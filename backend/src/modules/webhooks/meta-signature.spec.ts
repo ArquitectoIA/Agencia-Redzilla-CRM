@@ -47,6 +47,7 @@ describe('verifyMetaSignature: con secreto (A1-A3)', () => {
       `sha256=${valid}EXTRA`, // algo después de la firma
       ` sha256=${valid}`, // algo antes de la firma
       `${valid}`, // sin prefijo
+      `sha256=${'g'.repeat(64)}`, // 64 caracteres, pero no hexadecimales
     ];
     for (const header of malformed) {
       expect(verify({ header }), `cabecera: "${header}"`).toEqual({ ok: false, reason: 'malformed_header' });

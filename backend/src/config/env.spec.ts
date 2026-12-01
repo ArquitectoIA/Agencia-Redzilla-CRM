@@ -36,6 +36,13 @@ describe('parseEnv: secreto de firma de Meta (A4, A5)', () => {
     expect(parseEnv({ ...base }).ALLOW_UNSIGNED_WEBHOOKS).toBe(false);
   });
 
+  it('A5: cualquier valor distinto de "true" deja el opt-in apagado (false, 0, TRUE, vacío)', () => {
+    for (const value of ['false', '0', 'TRUE', 'no', '']) {
+      const parsed = parseEnv({ ...base, NODE_ENV: 'development', ALLOW_UNSIGNED_WEBHOOKS: value });
+      expect(parsed.ALLOW_UNSIGNED_WEBHOOKS, `valor: "${value}"`).toBe(false);
+    }
+  });
+
   it('A5: en desarrollo el opt-in explícito queda activo', () => {
     expect(parseEnv({ ...base, NODE_ENV: 'development', ALLOW_UNSIGNED_WEBHOOKS: 'true' }).ALLOW_UNSIGNED_WEBHOOKS).toBe(true);
   });
