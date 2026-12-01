@@ -13,7 +13,12 @@ const envSchema = z.object({
     .string()
     .refine((v) => Buffer.from(v, 'base64').length === 32, 'ENCRYPTION_KEY debe ser 32 bytes en base64'),
   WHATSAPP_VERIFY_TOKEN: z.string().default('redzy-verify-token'),
-  META_APP_SECRET: z.string().optional().default(''),
+  // `.trim()`: un secreto de solo espacios cuenta como vacío.
+  META_APP_SECRET: z
+    .string()
+    .optional()
+    .default('')
+    .transform((v) => v.trim()),
   META_GRAPH_VERSION: z.string().default('v23.0'),
   ANTHROPIC_API_KEY: z.string().optional().default(''),
   OPENAI_API_KEY: z.string().optional().default(''),
@@ -22,21 +27,45 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => v === 'true'),
+  /** Solo para desarrollo local: acepta webhooks de Meta sin firma. Nunca en producción. */
+  ALLOW_UNSIGNED_WEBHOOKS: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+}).superRefine((value, ctx) => {
+  // Regla 9 de la constitución: un webhook sin firma verificable no puede entrar. Falla cerrado.
+  if (value.NODE_ENV === 'production' && !value.META_APP_SECRET) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['META_APP_SECRET'],
+      message: 'META_APP_SECRET es obligatorio en producción: sin él no se puede verificar la firma de los webhooks de Meta',
+    });
+  }
+  if (value.NODE_ENV === 'production' && value.ALLOW_UNSIGNED_WEBHOOKS) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['ALLOW_UNSIGNED_WEBHOOKS'],
+      message: 'ALLOW_UNSIGNED_WEBHOOKS no se permite en producción',
+    });
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;
 
 let cached: Env | undefined;
 
+/** Valida un conjunto de variables de entorno. Falla con un mensaje claro si falta algo crítico. */
+export function parseEnv(source: NodeJS.ProcessEnv): Env {
+  const parsed = envSchema.safeParse(source);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
+    throw new Error(`Configuración inválida:\n${issues}`);
+  }
+  return parsed.data;
+}
+
 /** Variables de entorno validadas. Falla al arrancar si falta algo crítico. */
 export function env(): Env {
-  if (!cached) {
-    const parsed = envSchema.safeParse(process.env);
-    if (!parsed.success) {
-      const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
-      throw new Error(`Configuración inválida:\n${issues}`);
-    }
-    cached = parsed.data;
-  }
+  cached ??= parseEnv(process.env);
   return cached;
 }

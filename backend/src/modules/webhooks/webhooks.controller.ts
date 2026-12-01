@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Get,
   HttpCode,
+  Logger,
   NotFoundException,
   Param,
   Post,
@@ -28,6 +29,7 @@ import { WhatsAppCloudAdapter, type WhatsAppWebhook } from '../channels/adapters
 import { INBOUND_QUEUE } from '../inbox/inbox.types.js';
 import type { InboundJob } from '../inbox/inbound.processor.js';
 import type { InboundMessage } from '../channels/channel-adapter.js';
+import { verifyMetaSignature } from './meta-signature.js';
 
 const jobOpts = { attempts: 5, backoff: { type: 'exponential', delay: 2000 }, removeOnComplete: 1000, removeOnFail: 5000 };
 
@@ -36,6 +38,8 @@ const jobOpts = { attempts: 5, backoff: { type: 'exponential', delay: 2000 }, re
 @SkipThrottle()
 @Controller('webhooks')
 export class WebhooksController {
+  private readonly logger = new Logger(WebhooksController.name);
+
   constructor(
     @InjectQueue(INBOUND_QUEUE) private readonly inbound: Queue<InboundJob>,
     private readonly channels: ChannelsService,
@@ -52,13 +56,21 @@ export class WebhooksController {
   @Post('whatsapp')
   @HttpCode(200)
   async receive(@Req() req: RawBodyRequest<Request>, @Body() body: WhatsAppWebhook) {
-    const secret = env().META_APP_SECRET;
-    if (secret) {
-      const signature = req.headers['x-hub-signature-256'];
-      const expected = `sha256=${this.crypto.hmacSha256Hex(secret, req.rawBody ?? Buffer.from(''))}`;
-      if (typeof signature !== 'string' || !this.crypto.safeEqual(signature, expected)) {
-        throw new UnauthorizedException('Firma inválida');
-      }
+    const signature = req.headers['x-hub-signature-256'];
+    const result = verifyMetaSignature({
+      rawBody: req.rawBody ?? Buffer.alloc(0),
+      header: typeof signature === 'string' ? signature : undefined,
+      secret: env().META_APP_SECRET,
+      nodeEnv: env().NODE_ENV,
+      allowUnsigned: env().ALLOW_UNSIGNED_WEBHOOKS,
+    });
+    if (!result.ok) {
+      // Registro de seguridad: solo el motivo, nunca el contenido del mensaje.
+      this.logger.warn(`Webhook de WhatsApp rechazado: firma inválida (${result.reason})`);
+      throw new UnauthorizedException('Firma inválida');
+    }
+    if (result.unsigned) {
+      this.logger.warn('Webhook de WhatsApp aceptado sin verificar la firma: opt-in ALLOW_UNSIGNED_WEBHOOKS activo (solo desarrollo local)');
     }
     const phoneIds = (body.entry ?? []).flatMap((e) => (e.changes ?? []).map((c) => c.value?.metadata?.phone_number_id)).filter(Boolean) as string[];
     const map = await this.channels.mapByExternalIds('WHATSAPP', phoneIds);

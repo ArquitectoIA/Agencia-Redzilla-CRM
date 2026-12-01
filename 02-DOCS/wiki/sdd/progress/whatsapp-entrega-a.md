@@ -11,3 +11,17 @@
 - 2026-12-01 plan, tareas (T001-T019) y análisis hechos; hallazgos 2-8 corregidos en las tareas; hallazgo 1 (crítico) pendiente de decisión humana.
 - [review-after] Q5 — A5 ahora exige ALLOW_UNSIGNED_WEBHOOKS=true explícito para aceptar webhooks sin firma en desarrollo; antes bastaba con no estar en producción, spec A5 y backend/.env.example, T002
 - [review-after] Q6 — WHATSAPP_VERIFY_TOKEN tiene un valor por defecto público también en producción (hallazgo C4 del revisor, fuera del alcance de T002), backend/src/config/env.ts, decidir si exigirlo en producción
+
+## T001 — 2026-12-01
+- status: complete
+- red: 11 de 18 pruebas fallaron por aserción (firma ausente/errónea, producción sin secreto, registro sin contenido)
+- green: las mismas pasan; 58 pruebas del backend en total
+- files: backend/src/config/env.ts, env.spec.ts, backend/src/modules/webhooks/meta-signature.ts, meta-signature.spec.ts, webhooks.controller.ts, webhooks.controller.spec.ts, backend/.env.example
+
+## T002 — 2026-12-01
+- status: complete (pendiente de aprobación humana para unir: nivel 2)
+- risk: tier 2 (auth, por rsc risk) — panel de 3 refutadores
+- review: ronda 1 → 7 hallazgos (4 should-fix, 3 nits), todos tratados; ronda 2 → 5 hallazgos (2 should-fix, 3 nits); 3 rondas usadas de 3
+- decisión humana pendiente: A5 ahora exige opt-in explícito (Q5)
+- controls: tests ✅ (58) lint ✅ (solo avisos previos) build ✅ traceability ✅ (A1-A5, A30) security ✅ (panel de seguridad) e2e: NO EJECUTADO (necesita la base de datos de Docker; no hay endpoints nuevos en esta PR)
+- nota del registro: advertencia de posible hueco de evidencia en A3 y A4 por objeciones distintas entre rondas; las objeciones fueron de pruebas de límites y se cerraron con pruebas nuevas, no se debilitó ningún criterio
