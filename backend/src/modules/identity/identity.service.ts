@@ -19,6 +19,24 @@ export interface ResolvedPerson {
   created: boolean;
 }
 
+/** Aviso de Meta de que una persona cambió de número o de identificador de usuario (BSUID). */
+export interface IdentityChange {
+  kind: 'number' | 'userId';
+  /** Id del mensaje de sistema de Meta: sirve para el registro; la idempotencia sale del estado guardado. */
+  externalEventId: string;
+  previousPhone?: string;
+  newPhone?: string;
+  previousBsuid?: string;
+  newBsuid?: string;
+  /** Alcance del BSUID (el mismo con el que se guardó, hoy el id de la cuenta de WhatsApp Business). */
+  scope?: string;
+}
+
+export interface ApplyChangeResult {
+  result: 'Applied' | 'Suggested' | 'NoOp';
+  personId?: string;
+}
+
 /** Evento síncrono que cada módulo escucha para mover sus filas al fusionar personas. */
 export const IDENTITY_MERGING = 'identity.merging';
 export interface IdentityMergingEvent {
@@ -89,6 +107,71 @@ export class IdentityService {
       await this.suggestMerge(accountId, personId, candidateId, 'Comparten un identificador exacto');
     }
     return { personId, created: false };
+  }
+
+  /**
+   * Aviso de Meta de cambio de número (`user_changed_number`) o de usuario (`user_changed_user_id`).
+   * Es la misma persona: se añade el identificador nuevo y se retira el anterior (sigue sirviendo para
+   * reconocerla, no para escribirle). Si el identificador nuevo ya es de otra persona, nunca se unen solas:
+   * se deja una sugerencia para que una persona decida (regla de unión exacta del PDF, p.20).
+   * Es idempotente: repetir el aviso no cambia nada.
+   */
+  async applyChange(accountId: string, change: IdentityChange): Promise<ApplyChangeResult> {
+    const scope = change.scope ?? '';
+    const previousPhone = change.previousPhone ? normalizePhone(change.previousPhone) : null;
+    const newPhone = change.newPhone ? normalizePhone(change.newPhone) : null;
+
+    const previous: IdentifierInput[] = [];
+    if (previousPhone) previous.push({ type: 'PHONE', value: previousPhone, scope: '' });
+    if (change.previousBsuid) previous.push({ type: 'BSUID', value: change.previousBsuid.trim(), scope });
+    const next: IdentifierInput[] = [];
+    if (newPhone) next.push({ type: 'PHONE', value: newPhone, scope: '' });
+    if (change.newBsuid) next.push({ type: 'BSUID', value: change.newBsuid.trim(), scope });
+    if (!next.length) return { result: 'NoOp' };
+
+    // Se ubica a la persona por lo que ya conocemos de ella. El teléfono nuevo no sirve para ubicarla:
+    // podría ser de otra persona.
+    const locators = [...previous, ...next.filter((i) => i.type === 'BSUID')];
+    if (!locators.length) return { result: 'NoOp' };
+    const matches = await this.prisma.personIdentifier.findMany({
+      where: { accountId, OR: locators.map((i) => ({ type: i.type, value: i.value, scope: i.scope ?? '' })) },
+      select: { personId: true },
+    });
+    const personIds = [...new Set(matches.map((m) => m.personId))];
+    if (!personIds.length) return { result: 'NoOp' };
+    const [personId, ...others] = personIds as [string, ...string[]];
+    for (const otherId of others) {
+      await this.suggestMerge(accountId, personId, otherId, 'Aviso de Meta: el identificador anterior y el nuevo apuntan a personas distintas');
+    }
+
+    for (const identifier of next) {
+      const owner = await this.prisma.personIdentifier.findFirst({
+        where: { accountId, type: identifier.type, value: identifier.value, scope: identifier.scope ?? '' },
+        select: { personId: true },
+      });
+      if (owner && owner.personId !== personId) {
+        await this.suggestMerge(accountId, personId, owner.personId, 'Cambio de número o de usuario: el identificador nuevo ya pertenece a otra persona');
+        return { result: 'Suggested', personId };
+      }
+    }
+
+    const sameAs = (i: IdentifierInput) => ({ type: i.type, value: i.value, scope: i.scope ?? '' });
+    const alreadyThere = await this.prisma.personIdentifier.count({ where: { accountId, personId, OR: next.map(sameAs) } });
+    await this.attachIdentifiers(accountId, personId, next);
+    const reactivated = await this.prisma.personIdentifier.updateMany({
+      where: { accountId, personId, retiredAt: { not: null }, OR: next.map(sameAs) },
+      data: { retiredAt: null },
+    });
+    const toRetire = previous.filter((p) => !next.some((n) => n.type === p.type && n.value === p.value && (n.scope ?? '') === (p.scope ?? '')));
+    const retired = toRetire.length
+      ? await this.prisma.personIdentifier.updateMany({
+          where: { accountId, personId, retiredAt: null, OR: toRetire.map(sameAs) },
+          data: { retiredAt: new Date() },
+        })
+      : { count: 0 };
+
+    const changed = next.length - alreadyThere > 0 || reactivated.count > 0 || retired.count > 0;
+    return changed ? { result: 'Applied', personId } : { result: 'NoOp', personId };
   }
 
   async attachIdentifiers(accountId: string, personId: string, identifiers: IdentifierInput[]) {
