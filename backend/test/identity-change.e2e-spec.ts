@@ -112,4 +112,111 @@ describe('IdentityService.applyChange (A6-A9)', () => {
     expect(out).toEqual({ result: 'NoOp' });
     expect((await rows(personId)).map((i) => i.value)).toEqual([oldPhone]);
   });
+
+  it('A9: un aviso viejo reenviado fuera de orden no reactiva un número abandonado', async () => {
+    const [p1, p2, p3] = [phone(), phone(), phone()];
+    const personId = await newPerson([{ type: 'PHONE', value: p1 }]);
+    const [t1, t2] = [new Date('2026-12-01T10:00:00Z'), new Date('2026-12-01T11:00:00Z')];
+    const e1: IdentityChange = { kind: 'number', externalEventId: 'e1', previousPhone: p1, newPhone: p2, scope: SCOPE, occurredAt: t1 };
+    const e2: IdentityChange = { kind: 'number', externalEventId: 'e2', previousPhone: p2, newPhone: p3, scope: SCOPE, occurredAt: t2 };
+    expect((await identity.applyChange(accountId, e1)).result).toBe('Applied');
+    expect((await identity.applyChange(accountId, e2)).result).toBe('Applied');
+
+    // Meta reentrega E1 con retraso: ya quedó superado por E2.
+    expect((await identity.applyChange(accountId, e1)).result).toBe('NoOp');
+
+    const active = (await rows(personId)).filter((i) => !i.retiredAt).map((i) => i.value);
+    expect(active).toEqual([p3]);
+  });
+
+  it('A6: si la persona vuelve a su número anterior, ese número vuelve a estar vigente', async () => {
+    const [a, b] = [phone(), phone()];
+    const personId = await newPerson([{ type: 'PHONE', value: a }]);
+    const [t1, t2] = [new Date('2026-12-01T10:00:00Z'), new Date('2026-12-01T11:00:00Z')];
+    await identity.applyChange(accountId, { kind: 'number', externalEventId: 'g1', previousPhone: a, newPhone: b, scope: SCOPE, occurredAt: t1 });
+    const back = await identity.applyChange(accountId, { kind: 'number', externalEventId: 'g2', previousPhone: b, newPhone: a, scope: SCOPE, occurredAt: t2 });
+
+    expect(back).toEqual({ result: 'Applied', personId });
+    const all = await rows(personId);
+    expect(all.find((i) => i.value === a)?.retiredAt).toBeNull();
+    expect(all.find((i) => i.value === b)?.retiredAt).toBeInstanceOf(Date);
+  });
+
+  it('A8: la colisión también se detecta con BSUID: no se une sola y no se retira el anterior', async () => {
+    const [u1, u2] = [`CO.${unique()}c`, `CO.${unique()}d`];
+    const personId = await newPerson([{ type: 'BSUID', value: u1, scope: SCOPE }]);
+    const otherId = await newPerson([{ type: 'BSUID', value: u2, scope: SCOPE }]);
+
+    const out = await identity.applyChange(accountId, { kind: 'userId', externalEventId: 'c1', previousBsuid: u1, newBsuid: u2, scope: SCOPE });
+
+    expect(out.result).toBe('Suggested');
+    expect((await rows(personId))[0]?.retiredAt).toBeNull();
+    const pairs = await prisma.identitySuggestion.count({
+      where: { accountId, status: 'PENDING', OR: [{ personId, candidateId: otherId }, { personId: otherId, candidateId: personId }] },
+    });
+    expect(pairs).toBe(1);
+  });
+
+  it('A8: si el identificador anterior y el nuevo apuntan a personas distintas, solo se sugiere y no se cambia nada', async () => {
+    const [phoneA, phoneNew, bsuidB] = [phone(), phone(), `CO.${unique()}e`];
+    const personA = await newPerson([{ type: 'PHONE', value: phoneA }]);
+    const personB = await newPerson([{ type: 'BSUID', value: bsuidB, scope: SCOPE }]);
+
+    const out = await identity.applyChange(accountId, { kind: 'number', externalEventId: 'm1', previousPhone: phoneA, newPhone: phoneNew, newBsuid: bsuidB, scope: SCOPE });
+
+    expect(out.result).toBe('Suggested');
+    expect((await rows(personA)).map((i) => [i.value, i.retiredAt])).toEqual([[phoneA, null]]);
+    expect((await rows(personB)).map((i) => [i.value, i.retiredAt])).toEqual([[bsuidB, null]]);
+    const pairs = await prisma.identitySuggestion.count({
+      where: { accountId, status: 'PENDING', OR: [{ personId: personA, candidateId: personB }, { personId: personB, candidateId: personA }] },
+    });
+    expect(pairs).toBe(1);
+  });
+
+  it('A9: repetir un aviso que terminó en sugerencia no duplica la sugerencia', async () => {
+    const [oldPhone, takenPhone] = [phone(), phone()];
+    const personId = await newPerson([{ type: 'PHONE', value: oldPhone }]);
+    const otherId = await newPerson([{ type: 'PHONE', value: takenPhone }]);
+    const change: IdentityChange = { kind: 'number', externalEventId: 'r1', previousPhone: oldPhone, newPhone: takenPhone, scope: SCOPE };
+
+    await identity.applyChange(accountId, change);
+    await identity.applyChange(accountId, change);
+
+    expect(await prisma.identitySuggestion.count({ where: { accountId, status: 'PENDING', personId, candidateId: otherId } })).toBe(1);
+  });
+
+  it('A7: un aviso que trae solo el BSUID nuevo ubica a la persona por ese BSUID', async () => {
+    const [bsuid, newPhone] = [`CO.${unique()}f`, phone()];
+    const personId = await newPerson([{ type: 'BSUID', value: bsuid, scope: SCOPE }]);
+    const out = await identity.applyChange(accountId, { kind: 'number', externalEventId: 'n1', newPhone, newBsuid: bsuid, scope: SCOPE });
+    expect(out).toEqual({ result: 'Applied', personId });
+    expect((await rows(personId)).map((i) => i.value).sort()).toEqual([bsuid, newPhone].sort());
+  });
+
+  it('A6: si el número anterior y el nuevo son el mismo, no se retira', async () => {
+    const same = phone();
+    const personId = await newPerson([{ type: 'PHONE', value: same }]);
+    await identity.applyChange(accountId, { kind: 'number', externalEventId: 's1', previousPhone: same, newPhone: same, scope: SCOPE });
+    expect((await rows(personId))[0]?.retiredAt).toBeNull();
+  });
+
+  it('A8: si otro proceso toma el número nuevo justo antes de añadirlo, no se retira el anterior', async () => {
+    const [oldPhone, racedPhone] = [phone(), phone()];
+    const personId = await newPerson([{ type: 'PHONE', value: oldPhone }]);
+    let otherId = '';
+    const original = identity.attachIdentifiers.bind(identity);
+    const spy = vi.spyOn(identity, 'attachIdentifiers').mockImplementation(async (acc, pid, ids) => {
+      // Entra un mensaje desde el número nuevo y crea a otra persona antes de que se añada.
+      otherId = await newPerson([{ type: 'PHONE', value: racedPhone }]);
+      return original(acc, pid, ids);
+    });
+    try {
+      const out = await identity.applyChange(accountId, { kind: 'number', externalEventId: 'x1', previousPhone: oldPhone, newPhone: racedPhone, scope: SCOPE });
+      expect(out).toEqual({ result: 'Suggested', personId });
+    } finally {
+      spy.mockRestore();
+    }
+    expect((await rows(personId)).map((i) => [i.value, i.retiredAt])).toEqual([[oldPhone, null]]);
+    expect(await prisma.identitySuggestion.count({ where: { accountId, status: 'PENDING', personId, candidateId: otherId } })).toBe(1);
+  });
 });

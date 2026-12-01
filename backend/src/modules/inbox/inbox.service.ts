@@ -29,7 +29,7 @@ const conversationInclude = {
       name: true,
       avatarUrl: true,
       score: true,
-      identifiers: { select: { type: true, value: true } },
+      identifiers: { select: { type: true, value: true }, where: { retiredAt: null }, orderBy: { createdAt: 'desc' } },
       tags: { select: { source: true, tag: { select: { id: true, name: true, color: true } } } },
     },
   },
