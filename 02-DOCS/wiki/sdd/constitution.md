@@ -5,22 +5,22 @@ description: Reglas no negociables del proyecto (Proyecto Pingüino / Redzy). Ra
 tags: [sdd, constitution]
 timestamp: 2026-12-01T22:00:00Z
 topic: sdd
-version: v1.0.0
+version: v1.1.0
 ratified: 2026-12-01
 last_amended: 2026-12-01
 ---
 
-# Redzilla CRM — Constitution v1.0.0
+# Redzilla CRM — Constitution v1.1.0
 
 Meta del proyecto: lanzar Proyecto Pingüino (CRM omnicanal marca blanca con tracking, Redzilla CRM) como producto para clientes. Requisitos: `assets/Proyecto_Pinguino_CRM_omnicanal_final.pdf`; arquitectura: `docs/arquitectura.md`.
 
 ## 1. Stack canon
 
-1. La base técnica es: NestJS 12, Prisma 7, PostgreSQL 16, Redis/BullMQ y Socket.IO en `backend/`; Next.js 16 (App Router), React 19, Tailwind 4 y TanStack Query en `frontend/`; TypeScript, zod, pnpm y Vitest. Cambiar cualquiera exige enmendar esta constitución. *Se comprueba:* revisión contra `package.json`.
+1. La base técnica es: NestJS 12, Prisma 7, PostgreSQL 16, Redis/BullMQ y Socket.IO en `backend/`; Next.js 16 (App Router), React 19, Tailwind 4 y TanStack Query en `frontend/`; TypeScript, zod, pnpm, Vitest (backend) y Playwright (pruebas de la interfaz en `frontend/`). Cambiar cualquiera exige enmendar esta constitución. *Se comprueba:* revisión contra `package.json`.
 
 ## 2. Quality bar
 
-2. Todo comportamiento nuevo o corregido trae su prueba automática (Vitest). Antes de cada PR pasan limpios `pnpm lint`, `pnpm test` y `pnpm build` en `backend/`, y `pnpm lint` y `pnpm build` en `frontend/`. *Se comprueba:* los comandos.
+2. Todo comportamiento nuevo o corregido trae su prueba automática: Vitest en `backend/` y Playwright en `frontend/`. Antes de cada PR pasan limpios `pnpm lint`, `pnpm test` y `pnpm build` en `backend/`, y `pnpm lint`, `pnpm build` y `pnpm test:e2e` (Playwright) en `frontend/`. *Se comprueba:* los comandos.
 
 ## 3. Conventions
 
@@ -68,3 +68,4 @@ Un cambio está terminado cuando:
 |------|---------|--------|-----|
 | 2026-12-01 | draft | Borrador generado por `rsc onboard`. | El piso SDD necesita una constitución. |
 | 2026-12-01 | v1.0.0 | Ratificada: 15 reglas y Definition of Done. | La persona responsable las aprobó antes de la primera spec (Entrega A del canal WhatsApp). |
+| 2026-12-01 | v1.1.0 | Reglas 1 y 2: las pruebas de la interfaz se hacen con Playwright (`pnpm test:e2e` en `frontend/`). | `analyze` halló que el frontend no tenía herramienta de pruebas; la persona responsable eligió Playwright. MINOR: endurece la regla 2. |

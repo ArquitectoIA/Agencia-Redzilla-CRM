@@ -6,12 +6,13 @@ tags: [sdd, spec, whatsapp]
 timestamp: 2026-12-01T22:30:00Z
 topic: sdd
 slug: whatsapp-entrega-a
-status: draft
+status: clarified
+branch: feat/whatsapp-firma-webhook
 ---
 
 # Spec — Canal WhatsApp, Entrega A
 
-> Slug: `whatsapp-entrega-a` · Status: draft · Created: 2026-12-01
+> Slug: `whatsapp-entrega-a` · Status: clarified (aprobada en autopiloto, no punto por punto) · Created: 2026-12-01
 > Inherits: [constitution v1.0.0](../constitution.md)
 > Requisitos de origen: `assets/Proyecto_Pinguino_CRM_omnicanal_final.pdf` (CU-14, reglas de identidad p.19-20, canal WhatsApp p.3-6).
 
@@ -36,7 +37,7 @@ Arreglar solo la firma del webhook (cambio muy pequeño) y dejar el resto para d
 
 ## Goals
 
-- Solo entran a la bandeja los mensajes que Meta firmó; los demás se rechazan sin dejar rastro en la cuenta.
+- En producción solo entran a la bandeja los mensajes que Meta firmó; los demás se rechazan sin dejar rastro en la cuenta. La única excepción acotada es el desarrollo local sin secreto configurado (ver A5), y no puede darse en producción.
 - Una persona sigue siendo una sola aunque cambie de número o de nombre de usuario.
 - El asesor y el agente ven los archivos que manda el cliente y pueden enviar archivos al cliente.
 - Ubicaciones, reacciones, botones y listas recibidos se entienden y se muestran.
@@ -61,25 +62,26 @@ Arreglar solo la firma del webhook (cambio muy pequeño) y dejar el resto para d
 
 ## What the user can do
 
-- Un asesor, gerente o propietario de la cuenta puede ver los archivos recibidos y enviar archivos (imagen, audio, video, documento) a un cliente cuya ventana de 24 h está abierta.
-- Un asesor o gerente puede enviar un mensaje con botones de respuesta o una lista de opciones dentro de la ventana de 24 h.
+- Propietario, administrador, gerente y asesor pueden ver los archivos recibidos y enviar archivos (imagen, audio, video, documento) y mensajes con botones o listas a un cliente cuya ventana de 24 h está abierta. La ventana se calcula como hoy: 24 h desde el último mensaje del cliente.
 - El agente de IA puede enviar botones y listas en sus respuestas, con las mismas reglas.
 - El observador solo puede ver; no envía nada.
 - Un asesor solo ve las conversaciones y los archivos que ya podía ver: los suyos o los que su rol permite.
+- Tipos de archivo permitidos para enviar y recibir (los que WhatsApp admite): imagen JPEG y PNG; audio AAC, MP4, MPEG, AMR y OGG; video MP4 y 3GP; documento PDF, Word, Excel, PowerPoint y texto plano. Cualquier otro tipo se rechaza al enviar y, al recibir, se muestra como «tipo no soportado».
 
 ## What result they get
 
-Como no hay maqueta aprobada, la referencia es **verificable mecánicamente** (se confirma con la persona responsable al terminar la entrega, como entrada `review-after` de la cola de decisiones):
+Como no hay maqueta aprobada, hay dos referencias (la segunda se confirma con la persona responsable al terminar, como entrada `review-after` de la cola de decisiones):
 
-- Un webhook de Meta de prueba con cada tipo de mensaje (imagen, audio, video, documento, ubicación, reacción, botón, lista, cambio de número, cambio de usuario) produce en la bandeja exactamente el mensaje descrito en los criterios de aceptación de abajo.
-- Un webhook con firma mala o ausente produce la respuesta de rechazo y ningún mensaje en la bandeja.
-- La burbuja de cada tipo se ve así: imagen y video con vista previa; audio con reproductor; documento con nombre y tamaño; ubicación con dirección o coordenadas y enlace al mapa; reacción como emoji sobre el mensaje original; botones y listas con el texto y las opciones, y la opción elegida marcada.
+- **Comprobable por máquina:** un aviso de prueba de Meta por cada tipo de mensaje (imagen, audio, video, documento, ubicación, reacción, botón, lista, cambio de número, cambio de usuario) deja en la conversación un mensaje con el tipo, el texto y los datos que dicen los criterios de aceptación; un aviso con firma mala o ausente produce el rechazo y ningún mensaje.
+- **Comprobable por una persona (captura):** la burbuja de cada tipo se ve así: imagen y video con vista previa; audio con reproductor; documento con nombre y tamaño; ubicación con dirección o coordenadas y enlace al mapa; reacción como emoji sobre el mensaje original; botones y listas con el texto y las opciones, y la opción elegida marcada. La persona responsable confirma las capturas del simulador.
 
 ## What it must respect
 
 - Constitución v1.0.0: reglas 2 (pruebas), 7 (aislamiento por cuenta), 8 (`person_id` es la llave), 9 (firma obligatoria, falla cerrado), 10 (secretos cifrados), 11 (un webhook se procesa una sola vez), 12 (solo API oficial de WhatsApp).
 - Decisión 2026-12-01: se mantiene la base NestJS + Next.js (sin Chatwoot).
 - Decisión de la persona responsable: los archivos se guardan en **Cloudinary**. La plataforma no guarda credenciales de Cloudinary en el código ni en git.
+- Los archivos de un cliente son privados: solo los ven miembros autorizados de la cuenta con sesión iniciada. Si el plan de Cloudinary contratado no permite esa privacidad, el trabajo de archivos se detiene y se pregunta a la persona responsable (es un bloqueo, no una opción por defecto).
+- La vista «sin responder», el SLA y la cola de sugerencias de unión de identidad ya existen; esta entrega los usa y no los rediseña.
 - La ventana de 24 h: fuera de ella solo se envían plantillas; esto no cambia.
 - Lo que ya funciona sigue igual: texto, plantillas, estados de entrega, simulador, reparto, SLA, agente de IA y automatizaciones.
 - Un asesor no ve conversaciones ni archivos ajenos; otra cuenta nunca ve archivos de esta.
@@ -97,7 +99,7 @@ Como no hay maqueta aprobada, la referencia es **verificable mecánicamente** (s
 - **Main path — firma:** Meta envía un aviso con firma válida → el mensaje entra. Sin firma o con firma falsa → se rechaza con error de autorización, no se encola nada y se deja un registro de seguridad sin datos del mensaje.
 - **Main path — cambio de número:** Meta avisa que un usuario cambió su número → el número nuevo se añade a la misma persona, el viejo queda como histórico, y la conversación muestra una nota «El cliente cambió de número».
 - **Main path — cambio de usuario:** Meta avisa que cambió el identificador de usuario → se añade el nuevo a la misma persona; el viejo sigue valiendo para reconocerla.
-- **Main path — archivo entrante:** llega una imagen, audio, video o documento → se guarda una copia propia y el asesor la ve en la conversación en cuanto llega.
+- **Main path — archivo entrante:** llega una imagen, audio, video o documento → se guarda una copia propia y el asesor la ve en la conversación, sin recargar. La regla 14 (menos de 400 ms) aplica a la interfaz al abrir la conversación, no a la descarga del archivo desde Meta.
 - **Main path — archivo saliente:** el asesor adjunta un archivo válido → se envía y se ve con su estado (enviado, entregado, leído).
 - **Main path — otros tipos:** una ubicación, reacción, respuesta a botón o a lista se muestra como se describe arriba y alimenta al agente de IA como texto.
 - **Main path — enviar interactivos:** el asesor o la IA compone botones o una lista con texto → el cliente los ve en WhatsApp; si toca uno, llega como respuesta con la opción elegida.
@@ -111,7 +113,8 @@ Firma
 - **A2.** Given un webhook con firma errónea, When llega, Then responde no autorizado y no entra ningún mensaje.
 - **A3.** Given un webhook sin cabecera de firma, When llega y hay secreto configurado, Then responde no autorizado.
 - **A4.** Given el sistema en producción sin secreto de firma configurado, When arranca, Then se niega a arrancar con un mensaje claro.
-- **A5.** Given desarrollo sin secreto, When llega un webhook, Then se acepta y queda un aviso en el registro.
+- **A5.** Given el entorno de desarrollo o de pruebas (el sistema sabe en qué entorno corre por su configuración de entorno) sin secreto de firma, When llega un webhook, Then se acepta y queda un aviso en el registro. Esta es la única excepción a la regla 9 y no existe en producción.
+- **A30.** Given un webhook rechazado por firma, When se rechaza, Then queda un registro de seguridad sin el contenido del mensaje y no se encola ningún trabajo.
 
 Identidad
 - **A6.** Given una persona con teléfono X, When Meta avisa que cambió a Y, Then sigue siendo la misma persona con Y como número actual y X como histórico.
@@ -122,7 +125,8 @@ Identidad
 Archivos entrantes
 - **A10.** Given una imagen, audio, video o documento entrante, When se procesa, Then el asesor ve el archivo (vista previa, reproductor o nombre y tamaño) en la conversación.
 - **A11.** Given un archivo entrante con texto de pie, When se procesa, Then el pie se muestra con el archivo.
-- **A12.** Given que la descarga del archivo falla, When se procesa, Then el mensaje aparece con aviso «archivo no disponible» y se reintenta antes de darlo por perdido.
+- **A12.** Given que la descarga del archivo falla, When se procesa, Then el mensaje aparece con aviso «archivo no disponible», se reintenta hasta 3 veces durante 4 minutos, y si sigue fallando el aviso queda como definitivo.
+- **A31.** Given que Meta reenvía un mensaje con archivo o un mensaje interactivo ya procesado, When llega de nuevo, Then no se duplica el mensaje ni el archivo.
 - **A13.** Given un archivo de la cuenta A, When alguien de la cuenta B intenta verlo, Then se le niega.
 - **A14.** Given un asesor sin acceso a la conversación, When intenta ver su archivo, Then se le niega.
 
@@ -143,7 +147,8 @@ Enviar botones y listas
 - **A24.** Given una ventana abierta, When el asesor envía 1 a 3 botones con título de hasta 20 caracteres, Then el cliente los ve en WhatsApp.
 - **A25.** Given una ventana abierta, When envía una lista de hasta 10 opciones, Then el cliente la ve en WhatsApp.
 - **A26.** Given más de 3 botones, más de 10 opciones o un título demasiado largo, When intenta enviar, Then se rechaza antes de enviarlo con el motivo.
-- **A27.** Given que el agente de IA decide ofrecer opciones, When responde, Then envía botones o lista que cumplen las mismas reglas; si no las cumplen, cae a texto normal.
+- **A27.** Given una respuesta del agente de IA que incluye botones o una lista, When se valida, Then si cumple las reglas de A24 a A26 se envía como botones o lista, y si no las cumple se envía como texto normal con las opciones escritas.
+- **A32.** Given cada endpoint nuevo de esta entrega (ver archivo, enviar archivo, enviar botones o lista), When lo usa alguien de otra cuenta, Then se le niega.
 - **A28.** Given una ventana cerrada, When se intenta enviar botones o lista, Then se rechaza y se sugiere una plantilla.
 
 No regresión
@@ -151,13 +156,14 @@ No regresión
 
 ## Points to clarify
 
-- **suposición tomada** — los archivos de clientes no son públicos: solo los ven miembros autorizados de la cuenta, y un enlace copiado deja de servir pronto. *Base:* son datos personales y comprobantes (regla 7). *Riesgo:* si el plan de Cloudinary no permite entrega privada, hay que decidir entre pagar un plan mayor o pasar por la plataforma.
+- **suposición tomada** — los archivos de clientes son privados (ver «What it must respect»); cómo se logra con Cloudinary lo decide el plan. *Base:* son datos personales y comprobantes (regla 7). *Riesgo:* si el plan contratado no lo permite, el trabajo de archivos se detiene hasta decidirlo (entrada `blocking`).
+- **suposición tomada** — los tipos de archivo se limitan a la lista de WhatsApp (ver «What the user can do»); eso es también la defensa mínima contra archivos peligrosos en esta entrega. *Base:* es lo que Meta acepta. *Riesgo:* clientes que manden formatos raros verán «tipo no soportado».
+- **suposición tomada** — la unión sugerida de A8 usa la cola de sugerencias de identidad que ya existe, sin pantallas nuevas. *Base:* la barra lateral ya muestra «uniones sugeridas». *Riesgo:* ninguno.
 - **suposición tomada** — un archivo mayor que lo que permita el plan de Cloudinary no se puede guardar y se trata como «archivo no disponible», sin bloquear el mensaje. *Base:* los planes gratuitos suelen tener límites menores que los de WhatsApp. *Riesgo:* documentos grandes de clientes no se podrían ver.
 - **suposición tomada** — las credenciales de Cloudinary las pone la persona responsable en la configuración local (`.env`, fuera de git); no se piden por chat. *Base:* regla 10. *Riesgo:* sin credenciales, solo se puede probar con almacenamiento simulado.
 - **suposición tomada** — un cambio de número o usuario avisado por Meta se une solo cuando el número nuevo no pertenece a otra persona. *Base:* regla de unión exacta del PDF (p.20); lo irreversible lo decide una persona. *Riesgo:* ninguno si coincide con CU-14.
 - **suposición tomada** — una reacción se muestra como emoji sobre el mensaje original y no cuenta como respuesta pendiente. *Base:* es lo que hace WhatsApp. *Riesgo:* cambia A20 si se prefiere otra cosa.
 - **suposición tomada** — el simulador de desarrollo sigue funcionando sin firma, porque no pasa por el webhook real. *Base:* está en `webhooks/dev-simulator`. *Riesgo:* ninguno.
 - **suposición tomada** — el agente de IA decide cuándo usar botones y listas dentro del mismo turno de respuesta que ya genera, sin una pantalla de configuración nueva. *Base:* mantiene el alcance acotado. *Riesgo:* quizá cada cuenta querrá apagarlo.
-- **pregunta abierta** — ¿cuánto tiempo se conservan los archivos de un cliente que pide borrar sus datos? Hay que cruzarlo con la política de datos del PDF (borrado por solicitud).
-- **decisión diferida** — reacciones enviadas por el asesor o la IA; límite de tamaño total por cuenta; transcripción de audios.
-- **área no formulable** — qué hacer con archivos peligrosos (virus, formatos raros); sospecho que hace falta una política y todavía no sé enunciar la pregunta.
+- **decisión diferida** — conservación y borrado por solicitud de los archivos de un cliente (política de datos del PDF); reacciones enviadas por el asesor o la IA; límite de tamaño total por cuenta; transcripción de audios. Lo único que se exige ahora es que el almacenamiento permita borrar un archivo cuando esa política exista.
+- **área no formulable** — análisis de virus o contenido peligroso más allá de la lista de tipos permitidos; sospecho que hará falta una política y todavía no sé enunciar la pregunta.
