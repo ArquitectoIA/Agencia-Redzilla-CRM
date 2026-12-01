@@ -7,7 +7,7 @@ timestamp: 2026-12-01T22:30:00Z
 topic: sdd
 slug: whatsapp-entrega-a
 status: clarified
-branch: feat/whatsapp-firma-webhook
+branch: feat/whatsapp-identidad-datos
 ---
 
 # Spec — Canal WhatsApp, Entrega A
@@ -103,7 +103,7 @@ Como no hay maqueta aprobada, hay dos referencias (la segunda se confirma con la
 - **Main path — archivo saliente:** el asesor adjunta un archivo válido → se envía y se ve con su estado (enviado, entregado, leído).
 - **Main path — otros tipos:** una ubicación, reacción, respuesta a botón o a lista se muestra como se describe arriba y alimenta al agente de IA como texto.
 - **Main path — enviar interactivos:** el asesor o la IA compone botones o una lista con texto → el cliente los ve en WhatsApp; si toca uno, llega como respuesta con la opción elegida.
-- **Edge cases:** Meta reenvía el mismo aviso → no se duplica nada. El número nuevo ya pertenece a otra persona de la cuenta → se crea una sugerencia de unión y nunca se unen solas. Archivo más grande que el límite → se avisa al asesor y no se envía. Meta pide archivo y falla la descarga → el mensaje queda visible con aviso «archivo no disponible» y se reintenta; si caduca el enlace, el aviso es definitivo. Reacción vacía → quita el emoji. Fuera de la ventana de 24 h → no se pueden enviar archivos ni interactivos; se sugiere una plantilla.
+- **Edge cases:** Meta reenvía el mismo aviso → no se duplica nada. El número nuevo ya pertenece a otra persona de la cuenta → se crea una sugerencia de unión y nunca se unen solas. Archivo más grande que el límite → se avisa al asesor y no se envía. Meta pide archivo y falla la descarga → el mensaje queda visible con aviso «archivo no disponible» y se reintenta; si caduca el enlace, el aviso es definitivo. Reacción sin emoji → quita el emoji. Fuera de la ventana de 24 h → no se pueden enviar archivos ni interactivos; se sugiere una plantilla.
 - **Error paths:** si Cloudinary no responde, el mensaje del cliente igual aparece (con aviso) y el envío del asesor falla con un mensaje claro. Ninguna respuesta de error revela secretos, tokens ni enlaces internos.
 
 ## Acceptance criteria
@@ -139,7 +139,7 @@ Archivos salientes
 Otros tipos de mensaje
 - **A19.** Given una ubicación, When llega, Then se muestra con coordenadas y enlace al mapa (y nombre o dirección si vienen).
 - **A20.** Given una reacción con emoji a un mensaje, When llega, Then el emoji aparece sobre ese mensaje y no crea un mensaje nuevo ni marca la conversación como sin responder.
-- **A21.** Given una reacción vacía, When llega, Then se quita el emoji previo.
+- **A21.** Given una reacción sin emoji (Meta omite el emoji cuando la persona quita su reacción), When llega, Then se quita el emoji previo.
 - **A22.** Given que el cliente toca un botón o elige un elemento de una lista, When llega, Then se muestra como su respuesta con el texto elegido y el agente de IA la recibe como texto.
 - **A23.** Given un tipo de mensaje no soportado (por ejemplo un sticker o contacto), When llega, Then se muestra «[tipo no soportado]» y no se pierde ni rompe la conversación.
 

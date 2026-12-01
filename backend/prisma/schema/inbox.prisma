@@ -108,6 +108,9 @@ enum MessageType {
   DOCUMENT
   TEMPLATE
   NOTE
+  LOCATION
+  INTERACTIVE
+  UNSUPPORTED
 }
 
 enum MessageStatus {
@@ -129,6 +132,8 @@ model Message {
   type           MessageType      @default(TEXT)
   body           String?
   mediaUrl       String?
+  /// Datos estructurados: ubicación { lat, lng, name?, address? } o interactivo { kind, body, options, chosenId? }
+  payload        Json?
   templateName   String?
   /// wamid u otro ID del canal
   externalId     String?
@@ -138,10 +143,70 @@ model Message {
   aiModel        String?
   createdAt      DateTime         @default(now())
 
-  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  attachment   MessageAttachment?
+  reactions    MessageReaction[]
 
   @@unique([accountId, externalId])
   @@index([conversationId, createdAt])
+}
+
+enum AttachmentKind {
+  IMAGE
+  AUDIO
+  VIDEO
+  DOCUMENT
+}
+
+enum AttachmentStatus {
+  PENDING
+  READY
+  UNAVAILABLE
+}
+
+/// Archivo de un mensaje (uno por mensaje en la Entrega A). Un adjunto subido por el asesor
+/// puede existir antes de enviarse: entonces messageId es nulo.
+model MessageAttachment {
+  id              String           @id @default(cuid())
+  accountId       String
+  messageId       String?          @unique
+  kind            AttachmentKind
+  mimeType        String
+  fileName        String?
+  sizeBytes       Int?
+  /// Referencia en el almacenamiento de archivos (privado)
+  storageRef      String?
+  /// ID del archivo en Meta, para (re)pedir su enlace de descarga
+  providerMediaId String?
+  status          AttachmentStatus @default(PENDING)
+  attempts        Int              @default(0)
+  error           String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  message Message? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, status])
+}
+
+enum ReactionActor {
+  CONTACT
+}
+
+/// Reacción con emoji de quien escribe sobre un mensaje. Una por mensaje y actor.
+model MessageReaction {
+  id        String        @id @default(cuid())
+  accountId String
+  messageId String
+  actor     ReactionActor @default(CONTACT)
+  emoji     String
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, actor])
+  @@index([accountId])
 }
 
 enum TemplateCategory {

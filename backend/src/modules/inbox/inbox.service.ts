@@ -9,6 +9,7 @@ import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/c
 import type { AiState, ConversationStatus, Message, Prisma, SenderType } from '../../generated/prisma/client.js';
 import type { InboundMessage } from '../channels/channel-adapter.js';
 import { INBOX_VIEWS, SERVICE_WINDOW_MS, type InboxView } from './inbox.types.js';
+import { pickRecipient } from './recipient.js';
 
 export interface ListConversationsParams {
   view?: InboxView;
@@ -28,7 +29,7 @@ const conversationInclude = {
       name: true,
       avatarUrl: true,
       score: true,
-      identifiers: { select: { type: true, value: true } },
+      identifiers: { select: { type: true, value: true }, where: { retiredAt: null }, orderBy: { createdAt: 'desc' } },
       tags: { select: { source: true, tag: { select: { id: true, name: true, color: true } } } },
     },
   },
@@ -404,9 +405,8 @@ export class InboxService {
       include: { channel: true, person: { include: { identifiers: true } } },
     });
     const adapter = this.channels.adapter(conversation.channel.type);
-    const identifier = adapter.recipientIdentifier
-      .map((t) => conversation.person.identifiers.find((i) => i.type === t))
-      .find(Boolean);
+    // Nunca se le escribe a un identificador retirado (la persona cambió de número o de usuario).
+    const identifier = pickRecipient(conversation.person.identifiers, adapter.recipientIdentifier);
 
     let message = await this.prisma.message.create({
       data: {

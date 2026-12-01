@@ -25,3 +25,23 @@
 - decisión humana pendiente: A5 ahora exige opt-in explícito (Q5)
 - controls: tests ✅ (58) lint ✅ (solo avisos previos) build ✅ traceability ✅ (A1-A5, A30) security ✅ (panel de seguridad) e2e: NO EJECUTADO (necesita la base de datos de Docker; no hay endpoints nuevos en esta PR)
 - nota del registro: advertencia de posible hueco de evidencia en A3 y A4 por objeciones distintas entre rondas; las objeciones fueron de pruebas de límites y se cerraron con pruebas nuevas, no se debilitó ningún criterio
+
+## T003 — 2026-12-01
+- status: complete
+- evidencia: 17 fixtures en backend/test/fixtures/whatsapp/ con la URL de origen de cada uno; verificación en decisions.md
+- hallazgos que cambian el diseño: los cambios de número y usuario llegan como mensajes `system` dentro de messages[]; la reacción quitada omite la clave emoji (spec A21 corregida); el enlace de descarga de archivos caduca a los 5 minutos y el id a los 7 días
+
+## T004 — 2026-12-01
+- status: complete (pendiente de panel de revisión nivel 2 junto con T006)
+- red: 5 pruebas de esquema fallaron (modelos y valores inexistentes); green: migración aditiva aplicada, 5 pruebas pasan
+- files: backend/prisma/schema/inbox.prisma, identity.prisma, prisma/migrations/20261201230615_*, backend/test/whatsapp-schema.e2e-spec.ts
+- controls: unit 58 ✅, e2e 12 ✅, lint ✅, build ✅; migración solo agrega tablas y columnas (reversible quitándolas)
+- [review-after] Q7 — un identificador retirado sigue reconociendo a la persona; si el operador reasigna el número viejo a otra persona, sus mensajes se unirían a la anterior. Decidir si se corta el reconocimiento tras un plazo o se avisa en la interfaz, backend/src/modules/identity/identity.service.ts, T006
+- [review-after] Q8 — MessageAttachment y MessageReaction llevan accountId sin garantía de que coincida con el del mensaje; validar message.accountId === accountId al escribir en T007 en adelante, backend/prisma/schema/inbox.prisma, T004
+- [review-after] Q9 — cuando T010 conecte applyChange al webhook: accountId y scope salen del canal verificado por firma, nunca del cuerpo del aviso; añadir prueba de que previous/new vienen del mensaje de sistema, T010
+
+## T004 — T006 cierre — 2026-12-01
+- status: complete (pendiente de aprobación humana para unir: nivel 2, migración)
+- review: panel de 3 refutadores, 3 rondas usadas; ronda 1 → 9 hallazgos, ronda 2 → 11; todo corregido salvo 2 diseños en la cola (Q7, Q8) y 2 nits (misma hora, desempate tras reactivar)
+- controls: unit 68 ✅, e2e 36 ✅ (base real), lint ✅, build ✅, frontend lint ✅ (solo avisos previos); 6 mutantes nuevos detectados por las pruebas
+- limitación: applyChange todavía no tiene llamador (T010); quien lo cablee debe pasar la hora del mensaje de sistema como occurredAt, reintentar cuando devuelva Unmatched, y sacar accountId y scope del canal verificado por firma

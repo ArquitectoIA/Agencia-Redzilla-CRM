@@ -231,7 +231,7 @@ Comandos: se ejecutan desde `backend/` (o `frontend/` donde se indica). «Riesgo
 - Produces: HTTP 401 si falla; nada encolado; registro de seguridad sin contenido del mensaje; el arranque falla si `NODE_ENV=production` y no hay secreto.
 
 **T006 — Interfaces**
-- Consumes: `IdentityChange { kind: 'number' | 'userId'; externalEventId: string; oldValue: string; newValue: string; scope?: string }`.
+- Consumes: `IdentityChange { kind: 'number' | 'userId'; externalEventId: string; previousPhone?: string; newPhone?: string; previousBsuid?: string; newBsuid?: string; scope: string; occurredAt?: Date }`. `scope` es obligatorio; `occurredAt` (hora del mensaje de sistema de Meta) descarta avisos viejos reenviados fuera de orden.
 - Produces: `Applied | Suggested | NoOp`; añade el identificador nuevo a la misma persona y marca el viejo con fecha de retiro; ante un identificador de otra persona crea `IdentitySuggestion` y no une.
 
 **T011 — Interfaces**

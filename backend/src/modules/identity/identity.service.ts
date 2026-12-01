@@ -19,6 +19,30 @@ export interface ResolvedPerson {
   created: boolean;
 }
 
+/** Aviso de Meta de que una persona cambió de número o de identificador de usuario (BSUID). */
+export interface IdentityChange {
+  kind: 'number' | 'userId';
+  /** Id del mensaje de sistema de Meta: sirve para el registro; la idempotencia sale del estado guardado. */
+  externalEventId: string;
+  previousPhone?: string;
+  newPhone?: string;
+  previousBsuid?: string;
+  newBsuid?: string;
+  /** Alcance del BSUID: el mismo con el que se guardó (hoy el id de la cuenta de WhatsApp Business). Obligatorio. */
+  scope: string;
+  /**
+   * Cuándo ocurrió el cambio según Meta (la hora del mensaje de sistema). Es obligatoria: sin ella no se pueden
+   * descartar avisos viejos reenviados fuera de orden. Una hora futura se recorta al momento actual.
+   */
+  occurredAt: Date;
+}
+
+export interface ApplyChangeResult {
+  /** `Unmatched`: no se pudo ubicar a la persona (p. ej. llegó antes el aviso posterior); quien llama debe reintentar. */
+  result: 'Applied' | 'Suggested' | 'NoOp' | 'Unmatched';
+  personId?: string;
+}
+
 /** Evento síncrono que cada módulo escucha para mover sus filas al fusionar personas. */
 export const IDENTITY_MERGING = 'identity.merging';
 export interface IdentityMergingEvent {
@@ -91,6 +115,102 @@ export class IdentityService {
     return { personId, created: false };
   }
 
+  /**
+   * Aviso de Meta de cambio de número (`user_changed_number`) o de usuario (`user_changed_user_id`).
+   * Es la misma persona: se añade el identificador nuevo y se retira el anterior (sigue sirviendo para
+   * reconocerla, no para escribirle). Si el identificador nuevo ya es de otra persona, o el aviso toca a
+   * dos personas, nunca se unen solas: se deja una sugerencia para que una persona decida (regla de unión
+   * exacta del PDF, p.20).
+   *
+   * Es idempotente y tolera desorden: repetir un aviso no cambia nada, y un aviso viejo reenviado después
+   * de uno más reciente se descarta (se compara su hora de origen con la hora en que se retiró el
+   * identificador nuevo). Con la misma hora (Meta da segundos) gana el primer aviso en llegar.
+   *
+   * `Unmatched` significa que no se pudo ubicar a la persona (por ejemplo, llegó antes el aviso posterior):
+   * quien llama debe reintentar más tarde y no darlo por procesado.
+   */
+  async applyChange(accountId: string, change: IdentityChange): Promise<ApplyChangeResult> {
+    const scope = change.scope;
+    // Una hora adelantada (reloj desfasado de Meta) no debe poder bloquear avisos legítimos posteriores.
+    const now = new Date();
+    const occurredAt = change.occurredAt > now ? now : change.occurredAt;
+    const previousPhone = change.previousPhone ? normalizePhone(change.previousPhone) : null;
+    const newPhone = change.newPhone ? normalizePhone(change.newPhone) : null;
+
+    const previous: IdentifierInput[] = [];
+    if (previousPhone) previous.push({ type: 'PHONE', value: previousPhone, scope: '' });
+    if (change.previousBsuid) previous.push({ type: 'BSUID', value: change.previousBsuid.trim(), scope });
+    const next: IdentifierInput[] = [];
+    if (newPhone) next.push({ type: 'PHONE', value: newPhone, scope: '' });
+    if (change.newBsuid) next.push({ type: 'BSUID', value: change.newBsuid.trim(), scope });
+    if (!next.length) return { result: 'NoOp' };
+
+    const sameAs = (i: IdentifierInput) => ({ type: i.type, value: i.value, scope: i.scope ?? '' });
+
+    // Se ubica a la persona por lo que ya conocemos de ella. El teléfono nuevo no sirve para ubicarla:
+    // podría ser de otra persona.
+    const locators = [...previous, ...next.filter((i) => i.type === 'BSUID')];
+    if (!locators.length) return { result: 'Unmatched' };
+    const matches = await this.prisma.personIdentifier.findMany({
+      where: { accountId, OR: locators.map(sameAs) },
+      select: { personId: true },
+    });
+    const personIds = [...new Set(matches.map((m) => m.personId))].sort();
+    if (!personIds.length) return { result: 'Unmatched' };
+    const [personId, ...others] = personIds as [string, ...string[]];
+    if (others.length) {
+      // El aviso toca a dos personas distintas: no se decide solo, siempre el mismo resultado.
+      for (const otherId of others) {
+        await this.suggestMerge(accountId, personId, otherId, 'Aviso de Meta: el identificador anterior y el nuevo apuntan a personas distintas');
+      }
+      return { result: 'Suggested', personId };
+    }
+
+    const conflict = async () => {
+      const owners = await this.prisma.personIdentifier.findMany({
+        where: { accountId, OR: next.map(sameAs) },
+        select: { personId: true },
+      });
+      return owners.find((o) => o.personId !== personId)?.personId;
+    };
+    const suggestConflict = async (ownerId: string): Promise<ApplyChangeResult> => {
+      await this.suggestMerge(accountId, personId, ownerId, 'Cambio de número o de usuario: el identificador nuevo ya pertenece a otra persona');
+      return { result: 'Suggested', personId };
+    };
+
+    const owner = await conflict();
+    if (owner) return suggestConflict(owner);
+
+    // Aviso viejo reenviado fuera de orden: el identificador nuevo se retiró después de este aviso.
+    const known = await this.prisma.personIdentifier.findMany({ where: { accountId, personId, OR: next.map(sameAs) } });
+    if (known.some((i) => i.retiredAt && i.retiredAt >= occurredAt)) return { result: 'NoOp', personId };
+
+    await this.attachIdentifiers(accountId, personId, next);
+    // Otro proceso pudo tomar el identificador entre la comprobación y el alta: no se retira nada.
+    const raced = await conflict();
+    if (raced) {
+      // Si solo uno de los identificadores nuevos lo tomó otro proceso, se deshace el alta del otro.
+      const added = next.filter((n) => !known.some((k) => k.type === n.type && k.value === n.value && k.scope === (n.scope ?? '')));
+      if (added.length) await this.prisma.personIdentifier.deleteMany({ where: { accountId, personId, OR: added.map(sameAs) } });
+      return suggestConflict(raced);
+    }
+
+    const reactivated = await this.prisma.personIdentifier.updateMany({
+      where: { accountId, personId, retiredAt: { lt: occurredAt }, OR: next.map(sameAs) },
+      data: { retiredAt: null },
+    });
+    const toRetire = previous.filter((p) => !next.some((n) => n.type === p.type && n.value === p.value && (n.scope ?? '') === (p.scope ?? '')));
+    const retired = toRetire.length
+      ? await this.prisma.personIdentifier.updateMany({
+          where: { accountId, personId, retiredAt: null, OR: toRetire.map(sameAs) },
+          data: { retiredAt: occurredAt },
+        })
+      : { count: 0 };
+
+    const changed = next.length - known.length > 0 || reactivated.count > 0 || retired.count > 0;
+    return changed ? { result: 'Applied', personId } : { result: 'NoOp', personId };
+  }
+
   async attachIdentifiers(accountId: string, personId: string, identifiers: IdentifierInput[]) {
     for (const raw of identifiers) {
       const i = this.normalize(raw);
@@ -107,7 +227,14 @@ export class IdentityService {
 
   async suggestMerge(accountId: string, personId: string, candidateId: string, reason: string) {
     const exists = await this.prisma.identitySuggestion.count({
-      where: { accountId, personId, candidateId, status: 'PENDING' },
+      where: {
+        accountId,
+        status: 'PENDING',
+        OR: [
+          { personId, candidateId },
+          { personId: candidateId, candidateId: personId },
+        ],
+      },
     });
     if (!exists) await this.prisma.identitySuggestion.create({ data: { accountId, personId, candidateId, reason } });
   }
@@ -168,7 +295,7 @@ export class IdentityService {
       ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
       orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       include: {
-        identifiers: { select: { type: true, value: true } },
+        identifiers: { select: { type: true, value: true }, where: { retiredAt: null }, orderBy: { createdAt: 'desc' } },
         tags: { include: { tag: true } },
       },
     });

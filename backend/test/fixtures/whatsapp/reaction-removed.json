@@ -1,0 +1,44 @@
+{
+  "_source": "https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/reaction.md",
+  "_consulted": "2026-12-01",
+  "_note": "Al quitar la reacción el objeto trae solo message_id; la clave emoji se omite (no viene vacía).",
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "waba-1",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "573001110000",
+              "phone_number_id": "pn-1"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Ana Pérez"
+                },
+                "wa_id": "573001112233",
+                "user_id": "CO.13491208655302741918"
+              }
+            ],
+            "messages": [
+              {
+                "from": "573001112233",
+                "from_user_id": "CO.13491208655302741918",
+                "id": "wamid.REA2",
+                "timestamp": "1764600000",
+                "type": "reaction",
+                "reaction": {
+                  "message_id": "wamid.OUT1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

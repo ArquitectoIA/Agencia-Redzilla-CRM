@@ -67,6 +67,9 @@ model PersonIdentifier {
   /// Alcance del identificador (portafolio de Meta, página, cuenta de IG). Vacío = global.
   scope     String         @default("")
   method    LinkMethod     @default(EXACT)
+  /// Identificador que la persona dejó de usar (cambió de número o de usuario). Sigue sirviendo para
+  /// reconocerla, pero no para enviarle mensajes.
+  retiredAt DateTime?
   createdAt DateTime       @default(now())
 
   person Person @relation(fields: [personId], references: [id], onDelete: Cascade)

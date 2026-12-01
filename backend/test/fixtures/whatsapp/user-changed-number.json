@@ -1,0 +1,38 @@
+{
+  "_source": "https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/system.md",
+  "_consulted": "2026-12-01",
+  "_note": "from es el número ANTERIOR (inferido del ejemplo oficial) y system.wa_id el NUEVO. No trae contacts.",
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "waba-1",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "573001110000",
+              "phone_number_id": "pn-1"
+            },
+            "messages": [
+              {
+                "from": "573001112233",
+                "id": "wamid.SYS1",
+                "timestamp": "1764600000",
+                "type": "system",
+                "system": {
+                  "body": "User Ana changed from 573001112233 to 573009998877",
+                  "wa_id": "573009998877",
+                  "type": "user_changed_number",
+                  "user_id": "CO.13491208655302741918",
+                  "previous_user_id": "CO.11111111111111111111"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

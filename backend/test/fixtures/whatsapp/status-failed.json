@@ -1,0 +1,36 @@
+{
+  "_source": "Forma de statuses[] ya usada por el adaptador actual (parseWebhook); sin cambios en esta entrega",
+  "_consulted": "2026-12-01",
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "waba-1",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "573001110000",
+              "phone_number_id": "pn-1"
+            },
+            "statuses": [
+              {
+                "id": "wamid.OUT1",
+                "status": "failed",
+                "timestamp": "1764600000",
+                "recipient_id": "573001112233",
+                "errors": [
+                  {
+                    "code": 131049,
+                    "title": "Engagement limit"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -34,3 +34,19 @@
 ## 2026-12-01 — Firma de webhook: opt-in explícito (T002, ronda 2)
 - El revisor de seguridad halló que NODE_ENV vale development por defecto: un despliegue que lo omitiera aceptaría webhooks sin firma. Ahora hace falta ALLOW_UNSIGNED_WEBHOOKS=true explícito (solo fuera de producción) y un secreto en blanco cuenta como vacío.
 - Cambia el texto de A5 respecto a la spec original ('desarrollo sin secreto acepta'). La persona responsable debe confirmarlo (entrada review-after Q5).
+
+## 2026-12-01 — Formatos reales de los avisos de Meta (T003, riesgo 1 del plan)
+- Fuente: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/ (páginas text, image, audio, video, document, sticker, location, reaction, interactive, button, unsupported, system) y .../business-phone-numbers/media.md; consultadas el 2026-12-01. Los fixtures están en backend/test/fixtures/whatsapp/, cada uno con su fuente.
+- user_changed_number y user_changed_user_id llegan DENTRO de messages[] con type 'system' y el objeto system (wa_id nuevo, user_id nuevo, previous_user_id). No hay un campo user_id_update ni array contacts. En user_changed_number, from es el número anterior (inferido del ejemplo oficial, no definido de forma explícita).
+- Reacción quitada: el objeto reaction trae solo message_id; la clave emoji se omite (no viene vacía). Esto corrige el supuesto de la spec A21.
+- Medios: el webhook trae el id (la url puede no venir). La url de descarga caduca a los 5 minutos y el id a los 7 días: conviene pedir la url de nuevo en cada reintento. Tamaño máximo entrante: 100 MB.
+- No verificado: la nota del 5 de noviembre de 2026 de la página de BSUID (business-scoped-user-ids) no se leyó; puede haber cambios posteriores.
+
+## 2026-12-01 — Cambios de identidad: orden, carrera y unicidad (T006, ronda 1)
+- Un aviso se descarta si el identificador nuevo se retiró después de la hora del aviso (occurredAt del mensaje de sistema de Meta). Cubre reenvíos tardíos y el caso A->B, B->A.
+- Si el aviso toca a dos personas distintas, solo se sugiere la unión (resultado Suggested, siempre el mismo). Tras añadir el identificador se vuelve a comprobar que sigue sin dueño ajeno antes de retirar el anterior.
+- Las listas de bandeja, contactos y oportunidades muestran solo identificadores vigentes (el más reciente primero); el detalle de la persona conserva el historial.
+
+## 2026-12-01 — applyChange: contrato final (T006, ronda 3)
+- occurredAt es obligatorio y se recorta al presente; si no se encuentra a la persona el resultado es Unmatched (el llamador reintenta); si solo uno de los dos identificadores nuevos lo toma otro proceso, se deshace el alta del otro.
+- Con la misma hora (Meta da segundos) gana el primer aviso en llegar: decisión consciente (nit del revisor).
