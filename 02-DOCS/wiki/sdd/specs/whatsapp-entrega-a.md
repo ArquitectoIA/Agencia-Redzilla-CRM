@@ -37,7 +37,7 @@ Arreglar solo la firma del webhook (cambio muy pequeño) y dejar el resto para d
 
 ## Goals
 
-- En producción solo entran a la bandeja los mensajes que Meta firmó; los demás se rechazan sin dejar rastro en la cuenta. La única excepción acotada es el desarrollo local sin secreto configurado (ver A5), y no puede darse en producción.
+- En producción solo entran a la bandeja los mensajes que Meta firmó; los demás se rechazan sin dejar rastro en la cuenta. La única excepción acotada es el desarrollo local sin secreto configurado y con una activación explícita (ver A5), y no puede darse en producción.
 - Una persona sigue siendo una sola aunque cambie de número o de nombre de usuario.
 - El asesor y el agente ven los archivos que manda el cliente y pueden enviar archivos al cliente.
 - Ubicaciones, reacciones, botones y listas recibidos se entienden y se muestran.
@@ -112,8 +112,8 @@ Firma
 - **A1.** Given un webhook con firma válida, When llega, Then sus mensajes entran a la bandeja.
 - **A2.** Given un webhook con firma errónea, When llega, Then responde no autorizado y no entra ningún mensaje.
 - **A3.** Given un webhook sin cabecera de firma, When llega y hay secreto configurado, Then responde no autorizado.
-- **A4.** Given el sistema en producción sin secreto de firma configurado, When arranca, Then se niega a arrancar con un mensaje claro.
-- **A5.** Given el entorno de desarrollo o de pruebas (el sistema sabe en qué entorno corre por su configuración de entorno) sin secreto de firma, When llega un webhook, Then se acepta y queda un aviso en el registro. Esta es la única excepción a la regla 9 y no existe en producción.
+- **A4.** Given el sistema en producción sin secreto de firma configurado (o con uno de solo espacios), When arranca, Then se niega a arrancar con un mensaje claro.
+- **A5.** Given el entorno de desarrollo o de pruebas, sin secreto de firma y con la activación explícita `ALLOW_UNSIGNED_WEBHOOKS`, When llega un webhook, Then se acepta y queda un aviso en el registro. Sin esa activación se rechaza, aunque el entorno no esté declarado. Esta es la única excepción a la regla 9 y no existe en producción: allí, además, activar `ALLOW_UNSIGNED_WEBHOOKS` impide arrancar.
 - **A30.** Given un webhook rechazado por firma, When se rechaza, Then queda un registro de seguridad sin el contenido del mensaje y no se encola ningún trabajo.
 
 Identidad
