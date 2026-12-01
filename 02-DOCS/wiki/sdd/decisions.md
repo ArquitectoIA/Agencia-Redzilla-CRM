@@ -34,3 +34,10 @@
 ## 2026-12-01 — Firma de webhook: opt-in explícito (T002, ronda 2)
 - El revisor de seguridad halló que NODE_ENV vale development por defecto: un despliegue que lo omitiera aceptaría webhooks sin firma. Ahora hace falta ALLOW_UNSIGNED_WEBHOOKS=true explícito (solo fuera de producción) y un secreto en blanco cuenta como vacío.
 - Cambia el texto de A5 respecto a la spec original ('desarrollo sin secreto acepta'). La persona responsable debe confirmarlo (entrada review-after Q5).
+
+## 2026-12-01 — Formatos reales de los avisos de Meta (T003, riesgo 1 del plan)
+- Fuente: https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/ (páginas text, image, audio, video, document, sticker, location, reaction, interactive, button, unsupported, system) y .../business-phone-numbers/media.md; consultadas el 2026-12-01. Los fixtures están en backend/test/fixtures/whatsapp/, cada uno con su fuente.
+- user_changed_number y user_changed_user_id llegan DENTRO de messages[] con type 'system' y el objeto system (wa_id nuevo, user_id nuevo, previous_user_id). No hay un campo user_id_update ni array contacts. En user_changed_number, from es el número anterior (inferido del ejemplo oficial, no definido de forma explícita).
+- Reacción quitada: el objeto reaction trae solo message_id; la clave emoji se omite (no viene vacía). Esto corrige el supuesto de la spec A21.
+- Medios: el webhook trae el id (la url puede no venir). La url de descarga caduca a los 5 minutos y el id a los 7 días: conviene pedir la url de nuevo en cada reintento. Tamaño máximo entrante: 100 MB.
+- No verificado: la nota del 5 de noviembre de 2026 de la página de BSUID (business-scoped-user-ids) no se leyó; puede haber cambios posteriores.

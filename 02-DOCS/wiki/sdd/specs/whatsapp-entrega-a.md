@@ -7,7 +7,7 @@ timestamp: 2026-12-01T22:30:00Z
 topic: sdd
 slug: whatsapp-entrega-a
 status: clarified
-branch: feat/whatsapp-firma-webhook
+branch: feat/whatsapp-identidad-datos
 ---
 
 # Spec — Canal WhatsApp, Entrega A
