@@ -25,3 +25,14 @@
 - decisión humana pendiente: A5 ahora exige opt-in explícito (Q5)
 - controls: tests ✅ (58) lint ✅ (solo avisos previos) build ✅ traceability ✅ (A1-A5, A30) security ✅ (panel de seguridad) e2e: NO EJECUTADO (necesita la base de datos de Docker; no hay endpoints nuevos en esta PR)
 - nota del registro: advertencia de posible hueco de evidencia en A3 y A4 por objeciones distintas entre rondas; las objeciones fueron de pruebas de límites y se cerraron con pruebas nuevas, no se debilitó ningún criterio
+
+## T003 — 2026-12-01
+- status: complete
+- evidencia: 17 fixtures en backend/test/fixtures/whatsapp/ con la URL de origen de cada uno; verificación en decisions.md
+- hallazgos que cambian el diseño: los cambios de número y usuario llegan como mensajes `system` dentro de messages[]; la reacción quitada omite la clave emoji (spec A21 corregida); el enlace de descarga de archivos caduca a los 5 minutos y el id a los 7 días
+
+## T004 — 2026-12-01
+- status: complete (pendiente de panel de revisión nivel 2 junto con T006)
+- red: 5 pruebas de esquema fallaron (modelos y valores inexistentes); green: migración aditiva aplicada, 5 pruebas pasan
+- files: backend/prisma/schema/inbox.prisma, identity.prisma, prisma/migrations/20261201230615_*, backend/test/whatsapp-schema.e2e-spec.ts
+- controls: unit 58 ✅, e2e 12 ✅, lint ✅, build ✅; migración solo agrega tablas y columnas (reversible quitándolas)
