@@ -1,12 +1,13 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { Logger, UnauthorizedException } from '@nestjs/common';
 
 const envState = vi.hoisted(() => ({
   values: {
     NODE_ENV: 'test',
     META_APP_SECRET: '',
+    ALLOW_UNSIGNED_WEBHOOKS: false,
     WHATSAPP_VERIFY_TOKEN: 'verify',
-  } as Record<string, string>,
+  } as Record<string, string | boolean>,
 }));
 vi.mock('../../config/env.js', () => ({ env: () => envState.values }));
 
@@ -42,7 +43,10 @@ const body = {
     },
   ],
 };
-const rawBody = Buffer.from(JSON.stringify(body));
+// Meta firma los bytes exactos que envía, que no tienen por qué coincidir con JSON.stringify(body):
+// aquí van con sangría, saltos de línea y una barra escapada, como los puede mandar un emisor real.
+const rawBody = Buffer.from(JSON.stringify(body, null, 2).replace('hola secreto-del-cliente', 'hola secreto-del-cliente \\/ ok'));
+const reserialized = Buffer.from(JSON.stringify(body));
 
 function setup() {
   const addBulk = vi.fn().mockResolvedValue([]);
@@ -53,17 +57,10 @@ function setup() {
         new Map([['pn1', { accountId: 'acc1', channelId: 'ch1' }]]),
       ),
   };
-  const crypto = {
-    hmacSha256Hex: (key: string, payload: Buffer) =>
-      createHmac('sha256', key).update(payload).digest('hex'),
-    safeEqual: (a: string, b: string) =>
-      Buffer.from(a).length === Buffer.from(b).length &&
-      timingSafeEqual(Buffer.from(a), Buffer.from(b)),
-  };
   const controller = new WebhooksController(
     { addBulk } as never,
     channels as never,
-    crypto as never,
+    {} as never, // CryptoService: solo lo usa la verificación GET, que estas pruebas no ejercen
   );
   const call = (header?: string) =>
     controller.receive(
@@ -83,6 +80,7 @@ describe('WebhooksController.receive: firma obligatoria (A1-A5, A30)', () => {
     envState.values = {
       NODE_ENV: 'test',
       META_APP_SECRET: '',
+      ALLOW_UNSIGNED_WEBHOOKS: false,
       WHATSAPP_VERIFY_TOKEN: 'verify',
     };
     warn = vi
@@ -121,8 +119,34 @@ describe('WebhooksController.receive: firma obligatoria (A1-A5, A30)', () => {
     expect(addBulk).not.toHaveBeenCalled();
   });
 
-  it('A5: en desarrollo sin secreto acepta y deja un aviso en el registro', async () => {
+  it('A1: la firma se calcula sobre los bytes crudos, no sobre el cuerpo re-serializado', async () => {
+    envState.values.META_APP_SECRET = secret;
+    expect(reserialized.equals(rawBody)).toBe(false);
+    const accepted = setup();
+    await expect(accepted.call(hmac(secret, rawBody))).resolves.toEqual({ received: 1 });
+    const rejected = setup();
+    await expect(rejected.call(hmac(secret, reserialized))).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(rejected.addBulk).not.toHaveBeenCalled();
+  });
+
+  it('A4: sin NODE_ENV (vale development) y sin opt-in rechaza: no falla abierto', async () => {
     envState.values.NODE_ENV = 'development';
+    const { call, addBulk } = setup();
+    await expect(call(undefined)).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(addBulk).not.toHaveBeenCalled();
+  });
+
+  it('A4: en producción rechaza aunque el opt-in esté activo', async () => {
+    envState.values.NODE_ENV = 'production';
+    envState.values.ALLOW_UNSIGNED_WEBHOOKS = true;
+    const { call, addBulk } = setup();
+    await expect(call(undefined)).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(addBulk).not.toHaveBeenCalled();
+  });
+
+  it('A5: en desarrollo, con opt-in explícito y sin secreto, acepta y deja un aviso en el registro', async () => {
+    envState.values.NODE_ENV = 'development';
+    envState.values.ALLOW_UNSIGNED_WEBHOOKS = true;
     const { call, addBulk } = setup();
     await expect(call(undefined)).resolves.toEqual({ received: 1 });
     expect(addBulk).toHaveBeenCalledTimes(1);

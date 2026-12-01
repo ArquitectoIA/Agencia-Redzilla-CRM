@@ -23,7 +23,7 @@ status: draft
 - **Ramas y autoría (reglas 5 y 6):** rama nueva desde `desarrollo`, PR hacia `desarrollo`; sin pie ni firma de IA en commits o PR. Cambios en auth, cifrado, migraciones y verificación de webhooks son nivel 2: aprobación humana.
 - **Aislamiento (regla 7):** toda tabla nueva lleva `accountId`; toda consulta lo filtra; cada endpoint nuevo trae prueba de acceso cruzado negado.
 - **Identidad (regla 8):** la llave es `person_id`; el BSUID y los demás identificadores se guardan siempre; ningún identificador se descarta al cambiar.
-- **Firma (regla 9):** webhook sin firma válida → rechazo; producción sin `META_APP_SECRET` → el sistema no arranca. Única excepción: `NODE_ENV` distinto de `production` sin secreto (A5).
+- **Firma (regla 9):** webhook sin firma válida → rechazo; producción sin `META_APP_SECRET` → el sistema no arranca. Única excepción (A5): `NODE_ENV` distinto de `production`, sin secreto y con `ALLOW_UNSIGNED_WEBHOOKS=true` explícito; un secreto de solo espacios cuenta como vacío; en producción activar `ALLOW_UNSIGNED_WEBHOOKS` impide arrancar.
 - **Secretos (regla 10):** credenciales de Cloudinary y tokens solo por entorno (`.env`, fuera de git); nunca en registros ni respuestas de error.
 - **Idempotencia (regla 11):** un webhook se procesa una sola vez; reenvíos no duplican mensajes, archivos ni cambios de identidad.
 - **Solo API oficial (regla 12):** WhatsApp Cloud API; nunca Baileys ni WhatsApp Web.

@@ -1,49 +1,54 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
-const envSchema = z
-  .object({
-    NODE_ENV: z
-      .enum(['development', 'test', 'production'])
-      .default('development'),
-    PORT: z.coerce.number().default(4000),
-    APP_URL: z.string().url().default('http://localhost:3000'),
-    DATABASE_URL: z.string().min(1),
-    REDIS_URL: z.string().default('redis://localhost:6380'),
-    JWT_ACCESS_SECRET: z
-      .string()
-      .min(32, 'JWT_ACCESS_SECRET debe tener al menos 32 caracteres'),
-    JWT_REFRESH_SECRET: z
-      .string()
-      .min(32, 'JWT_REFRESH_SECRET debe tener al menos 32 caracteres'),
-    ENCRYPTION_KEY: z
-      .string()
-      .refine(
-        (v) => Buffer.from(v, 'base64').length === 32,
-        'ENCRYPTION_KEY debe ser 32 bytes en base64',
-      ),
-    WHATSAPP_VERIFY_TOKEN: z.string().default('redzy-verify-token'),
-    META_APP_SECRET: z.string().optional().default(''),
-    META_GRAPH_VERSION: z.string().default('v23.0'),
-    ANTHROPIC_API_KEY: z.string().optional().default(''),
-    OPENAI_API_KEY: z.string().optional().default(''),
-    AI_DEFAULT_PROVIDER: z.string().default('mock'),
-    ENABLE_DEV_TOOLS: z
-      .string()
-      .optional()
-      .transform((v) => v === 'true'),
-  })
-  .superRefine((value, ctx) => {
-    // Regla 9 de la constitución: en producción un webhook sin firma verificable no puede entrar.
-    if (value.NODE_ENV === 'production' && !value.META_APP_SECRET) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['META_APP_SECRET'],
-        message:
-          'META_APP_SECRET es obligatorio en producción: sin él no se puede verificar la firma de los webhooks de Meta',
-      });
-    }
-  });
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().default(4000),
+  APP_URL: z.string().url().default('http://localhost:3000'),
+  DATABASE_URL: z.string().min(1),
+  REDIS_URL: z.string().default('redis://localhost:6380'),
+  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET debe tener al menos 32 caracteres'),
+  JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET debe tener al menos 32 caracteres'),
+  ENCRYPTION_KEY: z
+    .string()
+    .refine((v) => Buffer.from(v, 'base64').length === 32, 'ENCRYPTION_KEY debe ser 32 bytes en base64'),
+  WHATSAPP_VERIFY_TOKEN: z.string().default('redzy-verify-token'),
+  // `.trim()`: un secreto de solo espacios cuenta como vacío.
+  META_APP_SECRET: z
+    .string()
+    .optional()
+    .default('')
+    .transform((v) => v.trim()),
+  META_GRAPH_VERSION: z.string().default('v23.0'),
+  ANTHROPIC_API_KEY: z.string().optional().default(''),
+  OPENAI_API_KEY: z.string().optional().default(''),
+  AI_DEFAULT_PROVIDER: z.string().default('mock'),
+  ENABLE_DEV_TOOLS: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+  /** Solo para desarrollo local: acepta webhooks de Meta sin firma. Nunca en producción. */
+  ALLOW_UNSIGNED_WEBHOOKS: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+}).superRefine((value, ctx) => {
+  // Regla 9 de la constitución: un webhook sin firma verificable no puede entrar. Falla cerrado.
+  if (value.NODE_ENV === 'production' && !value.META_APP_SECRET) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['META_APP_SECRET'],
+      message: 'META_APP_SECRET es obligatorio en producción: sin él no se puede verificar la firma de los webhooks de Meta',
+    });
+  }
+  if (value.NODE_ENV === 'production' && value.ALLOW_UNSIGNED_WEBHOOKS) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['ALLOW_UNSIGNED_WEBHOOKS'],
+      message: 'ALLOW_UNSIGNED_WEBHOOKS no se permite en producción',
+    });
+  }
+});
 
 export type Env = z.infer<typeof envSchema>;
 
@@ -53,9 +58,7 @@ let cached: Env | undefined;
 export function parseEnv(source: NodeJS.ProcessEnv): Env {
   const parsed = envSchema.safeParse(source);
   if (!parsed.success) {
-    const issues = parsed.error.issues
-      .map((i) => `  - ${i.path.join('.')}: ${i.message}`)
-      .join('\n');
+    const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
     throw new Error(`Configuración inválida:\n${issues}`);
   }
   return parsed.data;

@@ -11,25 +11,29 @@ export interface SignatureInput {
   header: string | undefined;
   secret: string;
   nodeEnv: string;
+  /** Opt-in explícito (ALLOW_UNSIGNED_WEBHOOKS) para desarrollo local; nunca vale en producción. */
+  allowUnsigned: boolean;
 }
 
 const HEADER_FORMAT = /^sha256=([0-9a-f]{64})$/i;
 
 /**
  * Verifica la firma `X-Hub-Signature-256` que Meta pone a cada webhook (regla 9 de la constitución).
- * Falla cerrado: sin secreto en producción, sin cabecera, con formato raro o con firma distinta → rechazo.
- * Única excepción: fuera de producción y sin secreto se acepta, avisando que no se verificó (A5).
+ * Falla cerrado: sin secreto, sin cabecera, con formato raro o con firma distinta → rechazo.
+ * Única excepción (A5): sin secreto, fuera de producción y con opt-in explícito se acepta, avisando que no
+ * se verificó. Que NODE_ENV falte o valga `development` por defecto no basta: hace falta el opt-in.
  */
 export function verifyMetaSignature({
   rawBody,
   header,
   secret,
   nodeEnv,
+  allowUnsigned,
 }: SignatureInput): SignatureResult {
-  if (!secret) {
-    return nodeEnv === 'production'
-      ? { ok: false, reason: 'missing_secret' }
-      : { ok: true, unsigned: true };
+  if (!secret.trim()) {
+    return nodeEnv !== 'production' && allowUnsigned
+      ? { ok: true, unsigned: true }
+      : { ok: false, reason: 'missing_secret' };
   }
   if (header === undefined) return { ok: false, reason: 'missing_header' };
   const match = HEADER_FORMAT.exec(header);

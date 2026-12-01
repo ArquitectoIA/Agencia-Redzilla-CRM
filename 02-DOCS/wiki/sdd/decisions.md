@@ -30,3 +30,7 @@
 ## 2026-12-01 — Constitución v1.1.0
 - Pruebas de la interfaz con Playwright (decisión de la persona responsable); nueva tarea T020. Resuelve el hallazgo crítico 1 del análisis.
 - Primera PR (firma del webhook) en rama nueva desde desarrollo.
+
+## 2026-12-01 — Firma de webhook: opt-in explícito (T002, ronda 2)
+- El revisor de seguridad halló que NODE_ENV vale development por defecto: un despliegue que lo omitiera aceptaría webhooks sin firma. Ahora hace falta ALLOW_UNSIGNED_WEBHOOKS=true explícito (solo fuera de producción) y un secreto en blanco cuenta como vacío.
+- Cambia el texto de A5 respecto a la spec original ('desarrollo sin secreto acepta'). La persona responsable debe confirmarlo (entrada review-after Q5).

@@ -1,10 +1,4 @@
-import {
-  Body,
-  Controller,
-  ForbiddenException,
-  HttpCode,
-  Post,
-} from '@nestjs/common';
+import { Body, Controller, ForbiddenException, HttpCode, Post } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { z } from 'zod';
@@ -47,28 +41,15 @@ export class DevSimulatorController {
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @Post('simulate/inbound')
   @HttpCode(202)
-  async simulate(
-    @Body({ schema: simulateSchema }) body: z.infer<typeof simulateSchema>,
-  ) {
-    if (!env().ENABLE_DEV_TOOLS)
-      throw new ForbiddenException('Herramientas de desarrollo desactivadas');
+  async simulate(@Body({ schema: simulateSchema }) body: z.infer<typeof simulateSchema>) {
+    if (!env().ENABLE_DEV_TOOLS) throw new ForbiddenException('Herramientas de desarrollo desactivadas');
     const { accountId } = TenantContext.current();
     const channel = await this.channels.findById(accountId, body.channelId);
     if (!channel) throw new ForbiddenException('Canal no encontrado');
-    const identifiers: {
-      type: 'PHONE' | 'BSUID' | 'VISIT_ID';
-      value: string;
-      scope?: string;
-    }[] = [];
+    const identifiers: { type: 'PHONE' | 'BSUID' | 'VISIT_ID'; value: string; scope?: string }[] = [];
     if (body.phone) identifiers.push({ type: 'PHONE', value: body.phone });
-    if (body.bsuid)
-      identifiers.push({
-        type: 'BSUID',
-        value: body.bsuid,
-        scope: 'sim-portfolio',
-      });
-    if (!identifiers.length)
-      identifiers.push({ type: 'VISIT_ID', value: `sim_${randomUUID()}` });
+    if (body.bsuid) identifiers.push({ type: 'BSUID', value: body.bsuid, scope: 'sim-portfolio' });
+    if (!identifiers.length) identifiers.push({ type: 'VISIT_ID', value: `sim_${randomUUID()}` });
     const externalMessageId = `simin_${randomUUID()}`;
     await this.inbound.add(
       'message',
