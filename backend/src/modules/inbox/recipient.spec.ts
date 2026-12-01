@@ -1,6 +1,6 @@
 import { pickRecipient } from './recipient.js';
 
-const phone = (value: string, retiredAt: Date | null = null) => ({ type: 'PHONE' as const, value, retiredAt });
+const phone = (value: string, retiredAt: Date | null = null, createdAt?: Date) => ({ type: 'PHONE' as const, value, retiredAt, createdAt });
 const bsuid = (value: string, retiredAt: Date | null = null) => ({ type: 'BSUID' as const, value, retiredAt });
 
 describe('pickRecipient: a quién se le escribe (A6, A7)', () => {
@@ -25,5 +25,12 @@ describe('pickRecipient: a quién se le escribe (A6, A7)', () => {
 
   it('sin identificadores de los tipos del canal devuelve nada', () => {
     expect(pickRecipient([{ type: 'EMAIL' as const, value: 'a@b.co' }], ['PHONE', 'BSUID'])).toBeUndefined();
+  });
+
+  it('con dos teléfonos vigentes elige el más reciente, sin importar el orden de la lista', () => {
+    const old = phone('573001112233', null, new Date('2026-01-01'));
+    const recent = phone('573009998877', null, new Date('2026-06-01'));
+    expect(pickRecipient([recent, old], ['PHONE'])?.value).toBe('573009998877');
+    expect(pickRecipient([old, recent], ['PHONE'])?.value).toBe('573009998877');
   });
 });

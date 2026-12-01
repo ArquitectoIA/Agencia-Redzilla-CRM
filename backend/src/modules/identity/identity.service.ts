@@ -30,12 +30,16 @@ export interface IdentityChange {
   newBsuid?: string;
   /** Alcance del BSUID: el mismo con el que se guardó (hoy el id de la cuenta de WhatsApp Business). Obligatorio. */
   scope: string;
-  /** Cuándo ocurrió el cambio según Meta; sirve para descartar avisos viejos reenviados fuera de orden. Por defecto, ahora. */
-  occurredAt?: Date;
+  /**
+   * Cuándo ocurrió el cambio según Meta (la hora del mensaje de sistema). Es obligatoria: sin ella no se pueden
+   * descartar avisos viejos reenviados fuera de orden. Una hora futura se recorta al momento actual.
+   */
+  occurredAt: Date;
 }
 
 export interface ApplyChangeResult {
-  result: 'Applied' | 'Suggested' | 'NoOp';
+  /** `Unmatched`: no se pudo ubicar a la persona (p. ej. llegó antes el aviso posterior); quien llama debe reintentar. */
+  result: 'Applied' | 'Suggested' | 'NoOp' | 'Unmatched';
   personId?: string;
 }
 
@@ -120,11 +124,16 @@ export class IdentityService {
    *
    * Es idempotente y tolera desorden: repetir un aviso no cambia nada, y un aviso viejo reenviado después
    * de uno más reciente se descarta (se compara su hora de origen con la hora en que se retiró el
-   * identificador nuevo).
+   * identificador nuevo). Con la misma hora (Meta da segundos) gana el primer aviso en llegar.
+   *
+   * `Unmatched` significa que no se pudo ubicar a la persona (por ejemplo, llegó antes el aviso posterior):
+   * quien llama debe reintentar más tarde y no darlo por procesado.
    */
   async applyChange(accountId: string, change: IdentityChange): Promise<ApplyChangeResult> {
     const scope = change.scope;
-    const occurredAt = change.occurredAt ?? new Date();
+    // Una hora adelantada (reloj desfasado de Meta) no debe poder bloquear avisos legítimos posteriores.
+    const now = new Date();
+    const occurredAt = change.occurredAt > now ? now : change.occurredAt;
     const previousPhone = change.previousPhone ? normalizePhone(change.previousPhone) : null;
     const newPhone = change.newPhone ? normalizePhone(change.newPhone) : null;
 
@@ -141,13 +150,13 @@ export class IdentityService {
     // Se ubica a la persona por lo que ya conocemos de ella. El teléfono nuevo no sirve para ubicarla:
     // podría ser de otra persona.
     const locators = [...previous, ...next.filter((i) => i.type === 'BSUID')];
-    if (!locators.length) return { result: 'NoOp' };
+    if (!locators.length) return { result: 'Unmatched' };
     const matches = await this.prisma.personIdentifier.findMany({
       where: { accountId, OR: locators.map(sameAs) },
       select: { personId: true },
     });
     const personIds = [...new Set(matches.map((m) => m.personId))].sort();
-    if (!personIds.length) return { result: 'NoOp' };
+    if (!personIds.length) return { result: 'Unmatched' };
     const [personId, ...others] = personIds as [string, ...string[]];
     if (others.length) {
       // El aviso toca a dos personas distintas: no se decide solo, siempre el mismo resultado.
@@ -179,7 +188,12 @@ export class IdentityService {
     await this.attachIdentifiers(accountId, personId, next);
     // Otro proceso pudo tomar el identificador entre la comprobación y el alta: no se retira nada.
     const raced = await conflict();
-    if (raced) return suggestConflict(raced);
+    if (raced) {
+      // Si solo uno de los identificadores nuevos lo tomó otro proceso, se deshace el alta del otro.
+      const added = next.filter((n) => !known.some((k) => k.type === n.type && k.value === n.value && k.scope === (n.scope ?? '')));
+      if (added.length) await this.prisma.personIdentifier.deleteMany({ where: { accountId, personId, OR: added.map(sameAs) } });
+      return suggestConflict(raced);
+    }
 
     const reactivated = await this.prisma.personIdentifier.updateMany({
       where: { accountId, personId, retiredAt: { lt: occurredAt }, OR: next.map(sameAs) },

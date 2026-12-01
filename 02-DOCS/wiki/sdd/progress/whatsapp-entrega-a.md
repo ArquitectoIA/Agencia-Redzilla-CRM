@@ -39,3 +39,9 @@
 - [review-after] Q7 — un identificador retirado sigue reconociendo a la persona; si el operador reasigna el número viejo a otra persona, sus mensajes se unirían a la anterior. Decidir si se corta el reconocimiento tras un plazo o se avisa en la interfaz, backend/src/modules/identity/identity.service.ts, T006
 - [review-after] Q8 — MessageAttachment y MessageReaction llevan accountId sin garantía de que coincida con el del mensaje; validar message.accountId === accountId al escribir en T007 en adelante, backend/prisma/schema/inbox.prisma, T004
 - [review-after] Q9 — cuando T010 conecte applyChange al webhook: accountId y scope salen del canal verificado por firma, nunca del cuerpo del aviso; añadir prueba de que previous/new vienen del mensaje de sistema, T010
+
+## T004 — T006 cierre — 2026-12-01
+- status: complete (pendiente de aprobación humana para unir: nivel 2, migración)
+- review: panel de 3 refutadores, 3 rondas usadas; ronda 1 → 9 hallazgos, ronda 2 → 11; todo corregido salvo 2 diseños en la cola (Q7, Q8) y 2 nits (misma hora, desempate tras reactivar)
+- controls: unit 68 ✅, e2e 36 ✅ (base real), lint ✅, build ✅, frontend lint ✅ (solo avisos previos); 6 mutantes nuevos detectados por las pruebas
+- limitación: applyChange todavía no tiene llamador (T010); quien lo cablee debe pasar la hora del mensaje de sistema como occurredAt, reintentar cuando devuelva Unmatched, y sacar accountId y scope del canal verificado por firma

@@ -46,3 +46,7 @@
 - Un aviso se descarta si el identificador nuevo se retiró después de la hora del aviso (occurredAt del mensaje de sistema de Meta). Cubre reenvíos tardíos y el caso A->B, B->A.
 - Si el aviso toca a dos personas distintas, solo se sugiere la unión (resultado Suggested, siempre el mismo). Tras añadir el identificador se vuelve a comprobar que sigue sin dueño ajeno antes de retirar el anterior.
 - Las listas de bandeja, contactos y oportunidades muestran solo identificadores vigentes (el más reciente primero); el detalle de la persona conserva el historial.
+
+## 2026-12-01 — applyChange: contrato final (T006, ronda 3)
+- occurredAt es obligatorio y se recorta al presente; si no se encuentra a la persona el resultado es Unmatched (el llamador reintenta); si solo uno de los dos identificadores nuevos lo toma otro proceso, se deshace el alta del otro.
+- Con la misma hora (Meta da segundos) gana el primer aviso en llegar: decisión consciente (nit del revisor).
