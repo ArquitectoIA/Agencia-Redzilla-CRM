@@ -1,0 +1,63 @@
+version: 1
+project:
+  root: .
+  stacks: [nestjs, prisma, postgres, redis-bullmq, nextjs, react, tailwind]
+  package_managers: [pnpm]
+  monorepo: false          # dos paquetes independientes (backend/ y frontend/), cada uno con su pnpm-workspace.yaml
+  signals:
+    - backend/package.json (NestJS 12, Prisma 7, Vitest, oxlint)
+    - frontend/package.json (Next.js 16, React 19, Tailwind 4, ESLint)
+    - docker-compose.yml (Postgres 5433, Redis 6380, Mailpit)
+sdd:
+  artifact_store: 02-DOCS/wiki/sdd
+  execution_mode: automatic   # autopiloto elegido por la persona responsable el 2026-12-01
+  registry_path: .rsc/skill-registry.json
+  review_budget:
+    line_budget: 400
+    file_budget: 12
+  delivery_strategy:
+    default: autochain
+testing:
+  strict_tdd: true
+  runners: [vitest, playwright-pendiente]   # Playwright se monta en T020; hoy el frontend no tiene pruebas
+  commands:
+    apply:
+      - "cd backend && pnpm vitest run"
+    verify:
+      - "cd backend && pnpm lint"
+      - "cd backend && pnpm test"
+      - "cd backend && pnpm test:e2e"
+      - "cd backend && pnpm build"
+      - "cd frontend && pnpm lint"
+      - "cd frontend && pnpm build"
+phase_rules:
+  proposal: optional-on-ambiguity
+  specify: requires intent or proposal
+  plan: requires spec
+  tasks: requires plan and spec
+  analyze: requires spec plan tasks
+  implement: requires analyze pass, strict_tdd when testing.strict_tdd is true
+  verify: requires spec tasks evidence
+  archive: requires verify record and review/ship outcome
+models:
+  enabled: false
+  provider: anthropic
+  tiers:
+    heavy: claude-opus-5-5
+    balanced: claude-sonnet-5-5
+    light: claude-haiku-5-5
+  phases:
+    constitution: heavy
+    specify: balanced
+    clarify: balanced
+    plan: heavy
+    tasks: balanced
+    analyze: heavy
+    implement: balanced
+    verify: balanced
+    review: heavy
+    ship: light
+    debug: heavy
+    worktrees: light
+    sdd-init: light
+  overrides: {}
