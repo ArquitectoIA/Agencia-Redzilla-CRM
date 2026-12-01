@@ -41,3 +41,8 @@
 - Reacción quitada: el objeto reaction trae solo message_id; la clave emoji se omite (no viene vacía). Esto corrige el supuesto de la spec A21.
 - Medios: el webhook trae el id (la url puede no venir). La url de descarga caduca a los 5 minutos y el id a los 7 días: conviene pedir la url de nuevo en cada reintento. Tamaño máximo entrante: 100 MB.
 - No verificado: la nota del 5 de noviembre de 2026 de la página de BSUID (business-scoped-user-ids) no se leyó; puede haber cambios posteriores.
+
+## 2026-12-01 — Cambios de identidad: orden, carrera y unicidad (T006, ronda 1)
+- Un aviso se descarta si el identificador nuevo se retiró después de la hora del aviso (occurredAt del mensaje de sistema de Meta). Cubre reenvíos tardíos y el caso A->B, B->A.
+- Si el aviso toca a dos personas distintas, solo se sugiere la unión (resultado Suggested, siempre el mismo). Tras añadir el identificador se vuelve a comprobar que sigue sin dueño ajeno antes de retirar el anterior.
+- Las listas de bandeja, contactos y oportunidades muestran solo identificadores vigentes (el más reciente primero); el detalle de la persona conserva el historial.

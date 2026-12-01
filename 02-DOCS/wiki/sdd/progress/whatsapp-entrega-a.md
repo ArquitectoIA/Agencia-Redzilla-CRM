@@ -36,3 +36,6 @@
 - red: 5 pruebas de esquema fallaron (modelos y valores inexistentes); green: migración aditiva aplicada, 5 pruebas pasan
 - files: backend/prisma/schema/inbox.prisma, identity.prisma, prisma/migrations/20261201230615_*, backend/test/whatsapp-schema.e2e-spec.ts
 - controls: unit 58 ✅, e2e 12 ✅, lint ✅, build ✅; migración solo agrega tablas y columnas (reversible quitándolas)
+- [review-after] Q7 — un identificador retirado sigue reconociendo a la persona; si el operador reasigna el número viejo a otra persona, sus mensajes se unirían a la anterior. Decidir si se corta el reconocimiento tras un plazo o se avisa en la interfaz, backend/src/modules/identity/identity.service.ts, T006
+- [review-after] Q8 — MessageAttachment y MessageReaction llevan accountId sin garantía de que coincida con el del mensaje; validar message.accountId === accountId al escribir en T007 en adelante, backend/prisma/schema/inbox.prisma, T004
+- [review-after] Q9 — cuando T010 conecte applyChange al webhook: accountId y scope salen del canal verificado por firma, nunca del cuerpo del aviso; añadir prueba de que previous/new vienen del mensaje de sistema, T010
