@@ -1,0 +1,136 @@
+"use client";
+
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { useSession } from "@/features/auth/store/session.store";
+import { ApiError } from "@/lib/api/client";
+import { inboxService, type SendInput } from "../api/inbox.service";
+import type { InboxFilters, Message } from "../types";
+
+/** Llaves de caché de la bandeja: un solo lugar para invalidar desde el tiempo real. */
+export const inboxKeys = {
+  all: (acc: string | null) => ["inbox", acc] as const,
+  list: (acc: string | null, f: InboxFilters) => ["inbox", acc, "list", f] as const,
+  counts: (acc: string | null) => ["inbox", acc, "counts"] as const,
+  detail: (acc: string | null, id: string) => ["inbox", acc, "conversation", id] as const,
+  messages: (acc: string | null, id: string) => ["inbox", acc, "messages", id] as const,
+};
+
+function useAcc() {
+  return useSession((s) => s.activeAccountId);
+}
+
+export function useConversations(filters: InboxFilters) {
+  const acc = useAcc();
+  return useInfiniteQuery({
+    queryKey: inboxKeys.list(acc, filters),
+    queryFn: ({ pageParam }) => inboxService.list({ ...filters, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    enabled: !!acc,
+  });
+}
+
+export function useInboxCounts() {
+  const acc = useAcc();
+  return useQuery({ queryKey: inboxKeys.counts(acc), queryFn: inboxService.counts, enabled: !!acc, refetchInterval: 60_000 });
+}
+
+export function useConversation(id: string | undefined) {
+  const acc = useAcc();
+  return useQuery({ queryKey: inboxKeys.detail(acc, id ?? ""), queryFn: () => inboxService.get(id!), enabled: !!acc && !!id });
+}
+
+export function useMessages(id: string | undefined) {
+  const acc = useAcc();
+  return useQuery({ queryKey: inboxKeys.messages(acc, id ?? ""), queryFn: () => inboxService.messages(id!), enabled: !!acc && !!id });
+}
+
+/** Envío optimista: el mensaje aparece al instante y se confirma después (umbral de Doherty). */
+export function useSendMessage(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const key = inboxKeys.messages(acc, conversationId);
+  return useMutation({
+    mutationFn: (input: SendInput) => inboxService.send(conversationId, input),
+    onMutate: async (input) => {
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData<Message[]>(key);
+      const temp: Message = {
+        id: `tmp_${Date.now()}`,
+        conversationId,
+        direction: "OUTBOUND",
+        senderType: "USER",
+        senderUserId: useSession.getState().user?.id ?? null,
+        type: input.type,
+        body: "body" in input ? input.body : `Plantilla: ${input.templateName}`,
+        mediaUrl: null,
+        templateName: input.type === "TEMPLATE" ? input.templateName : null,
+        status: "PENDING",
+        error: null,
+        aiModel: null,
+        createdAt: new Date().toISOString(),
+        optimistic: true,
+      };
+      qc.setQueryData<Message[]>(key, (old) => [...(old ?? []), temp]);
+      return { previous, tempId: temp.id };
+    },
+    onError: (error, _input, ctx) => {
+      qc.setQueryData(key, ctx?.previous);
+      if (error instanceof ApiError && error.code === "WINDOW_CLOSED") {
+        toast.error("La ventana de 24 h cerró", { description: "Envía una plantilla aprobada para retomar la conversación." });
+      } else toast.error(error.message);
+    },
+    onSuccess: (message, _input, ctx) => {
+      qc.setQueryData<Message[]>(key, (old) => {
+        const list = (old ?? []).filter((m) => m.id !== ctx?.tempId && m.id !== message.id);
+        return [...list, message];
+      });
+      qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, conversationId) });
+    },
+  });
+}
+
+export function useConversationActions(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: inboxKeys.all(acc) });
+  };
+  return {
+    setStatus: useMutation({
+      mutationFn: (status: "OPEN" | "RESOLVED") => inboxService.setStatus(conversationId, status),
+      onSuccess: (_d, status) => {
+        refresh();
+        toast.success(status === "RESOLVED" ? "Conversación resuelta" : "Conversación reabierta");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    setAi: useMutation({
+      mutationFn: (enabled: boolean) => inboxService.setAi(conversationId, enabled),
+      onSuccess: (_d, enabled) => {
+        refresh();
+        toast.success(enabled ? "El agente de IA atiende esta conversación" : "Agente de IA en pausa en esta conversación");
+      },
+    }),
+    assign: useMutation({
+      mutationFn: (userId: string | null) => inboxService.assign(conversationId, userId),
+      onSuccess: () => {
+        refresh();
+        toast.success("Conversación asignada");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    markRead: useMutation({ mutationFn: () => inboxService.markRead(conversationId), onSuccess: () => qc.invalidateQueries({ queryKey: inboxKeys.counts(acc) }) }),
+  };
+}
+
+export function useQuickReplies() {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["quick-replies", acc], queryFn: inboxService.quickReplies, enabled: !!acc, staleTime: 5 * 60_000 });
+}
+
+export function useTemplates() {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["templates", acc], queryFn: inboxService.templates, enabled: !!acc, staleTime: 5 * 60_000 });
+}

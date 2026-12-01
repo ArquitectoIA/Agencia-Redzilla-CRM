@@ -1,0 +1,50 @@
+import { z } from 'zod';
+
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Color hexadecimal, p. ej. #E52228');
+
+export const brandingSchema = z.object({
+  primaryColor: hexColor.optional(),
+  logoUrl: z.string().url().optional().or(z.literal('')),
+  productName: z.string().max(40).optional(),
+});
+
+const slug = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9-]{3,40}$/, 'Solo minúsculas, números y guiones (3-40)');
+
+export const createAgencySchema = z.object({
+  name: z.string().trim().min(2),
+  slug,
+  branding: brandingSchema.optional(),
+});
+
+export const createAccountSchema = z.object({
+  agencyId: z.string().min(1),
+  name: z.string().trim().min(2),
+  slug,
+  niche: z.string().max(60).optional(),
+  ownerEmail: z.string().email(),
+  ownerName: z.string().trim().min(2),
+  /** Si no se envía, se genera una invitación para que el dueño cree su contraseña. */
+  ownerPassword: z.string().min(10).optional(),
+});
+
+export const updateTenantStatusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED']) });
+
+export const updateAccountSettingsSchema = z.object({
+  name: z.string().trim().min(2).optional(),
+  branding: brandingSchema.optional(),
+  saleLabel: z.enum(['Oportunidad', 'Pedido', 'Negocio', 'Cotización']).optional(),
+  niche: z.string().max(60).optional(),
+  currency: z.string().length(3).optional(),
+  timezone: z.string().optional(),
+  monthlySalesGoal: z.coerce.number().nonnegative().optional(),
+  slaNewLeadMinutes: z.coerce.number().int().min(1).max(240).optional(),
+  slaOngoingMinutes: z.coerce.number().int().min(1).max(1440).optional(),
+});
+
+export type CreateAgencyInput = z.infer<typeof createAgencySchema>;
+export type CreateAccountInput = z.infer<typeof createAccountSchema>;
+export type UpdateAccountSettingsInput = z.infer<typeof updateAccountSettingsSchema>;

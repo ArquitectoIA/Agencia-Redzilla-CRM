@@ -1,0 +1,261 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { EventsService } from '../events/events.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
+import type { IdentifierType, LinkMethod, Prisma } from '../../generated/prisma/client.js';
+import { normalizePhone } from './phone.js';
+
+export interface IdentifierInput {
+  type: IdentifierType;
+  value: string;
+  scope?: string;
+  method?: LinkMethod;
+}
+
+export interface ResolvedPerson {
+  personId: string;
+  created: boolean;
+}
+
+/** Evento síncrono que cada módulo escucha para mover sus filas al fusionar personas. */
+export const IDENTITY_MERGING = 'identity.merging';
+export interface IdentityMergingEvent {
+  accountId: string;
+  keepId: string;
+  absorbedId: string;
+}
+
+@Injectable()
+export class IdentityService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly events: EventsService,
+    private readonly emitter: EventEmitter2,
+    private readonly audit: AuditService,
+  ) {}
+
+  private normalize(input: IdentifierInput): IdentifierInput | null {
+    if (input.type === 'PHONE') {
+      const value = normalizePhone(input.value);
+      return value ? { ...input, value, scope: '' } : null;
+    }
+    if (input.type === 'EMAIL') return { ...input, value: input.value.trim().toLowerCase(), scope: '' };
+    return { ...input, value: input.value.trim(), scope: input.scope ?? '' };
+  }
+
+  /**
+   * Regla 1 del PDF (unión automática y exacta): mismo teléfono, BSUID, IGSID, PSID…
+   * Devuelve la persona existente o crea una nueva. Nunca une por nombre.
+   */
+  async resolvePerson(accountId: string, rawIdentifiers: IdentifierInput[], profile: { name?: string } = {}): Promise<ResolvedPerson> {
+    const identifiers = rawIdentifiers.map((i) => this.normalize(i)).filter((i): i is IdentifierInput => !!i);
+    if (!identifiers.length) throw new BadRequestException('Se necesita al menos un identificador válido');
+
+    const matches = await this.prisma.personIdentifier.findMany({
+      where: {
+        accountId,
+        OR: identifiers.map((i) => ({ type: i.type, value: i.value, scope: i.scope ?? '' })),
+      },
+      select: { personId: true },
+    });
+    const personIds = [...new Set(matches.map((m) => m.personId))];
+
+    if (personIds.length === 0) {
+      const person = await this.prisma.person.create({
+        data: {
+          accountId,
+          name: profile.name,
+          identifiers: {
+            create: identifiers.map((i) => ({ accountId, type: i.type, value: i.value, scope: i.scope ?? '', method: i.method ?? 'EXACT' })),
+          },
+        },
+      });
+      await this.events.publish(accountId, 'contact.created', {
+        personId: person.id,
+        identifiers: identifiers.map((i) => ({ type: i.type, value: i.value })),
+      });
+      return { personId: person.id, created: true };
+    }
+
+    const [personId, ...others] = personIds;
+    await this.attachIdentifiers(accountId, personId, identifiers);
+    if (profile.name) {
+      await this.prisma.person.updateMany({ where: { id: personId, name: null }, data: { name: profile.name } });
+    }
+    // Varias personas comparten identificadores exactos: se propone fusionar, no se fusiona sola.
+    for (const candidateId of others) {
+      await this.suggestMerge(accountId, personId, candidateId, 'Comparten un identificador exacto');
+    }
+    return { personId, created: false };
+  }
+
+  async attachIdentifiers(accountId: string, personId: string, identifiers: IdentifierInput[]) {
+    for (const raw of identifiers) {
+      const i = this.normalize(raw);
+      if (!i) continue;
+      const result = await this.prisma.personIdentifier.createMany({
+        data: [{ accountId, personId, type: i.type, value: i.value, scope: i.scope ?? '', method: i.method ?? 'EXACT' }],
+        skipDuplicates: true,
+      });
+      if (result.count > 0) {
+        await this.events.publish(accountId, 'identity.linked', { personId, type: i.type, method: i.method ?? 'EXACT' });
+      }
+    }
+  }
+
+  async suggestMerge(accountId: string, personId: string, candidateId: string, reason: string) {
+    const exists = await this.prisma.identitySuggestion.count({
+      where: { accountId, personId, candidateId, status: 'PENDING' },
+    });
+    if (!exists) await this.prisma.identitySuggestion.create({ data: { accountId, personId, candidateId, reason } });
+  }
+
+  /** Fusiona dos personas conservando todo el historial (cada módulo mueve sus filas). */
+  async merge(keepId: string, absorbedId: string) {
+    const { accountId } = TenantContext.current();
+    if (keepId === absorbedId) throw new BadRequestException('Elige dos personas distintas');
+    const people = await this.prisma.person.count({ where: { accountId, id: { in: [keepId, absorbedId] } } });
+    if (people !== 2) throw new NotFoundException('Persona no encontrada');
+
+    await this.emitter.emitAsync(IDENTITY_MERGING, { accountId, keepId, absorbedId } satisfies IdentityMergingEvent);
+    await this.prisma.$transaction(async (tx) => {
+      const ids = await tx.personIdentifier.findMany({ where: { personId: absorbedId } });
+      for (const id of ids) {
+        await tx.personIdentifier.update({ where: { id: id.id }, data: { personId: keepId } }).catch(() => tx.personIdentifier.delete({ where: { id: id.id } }));
+      }
+      await tx.personNote.updateMany({ where: { personId: absorbedId }, data: { personId: keepId } });
+      await tx.person.update({ where: { id: absorbedId }, data: { mergedIntoId: keepId } });
+      await tx.identitySuggestion.updateMany({
+        where: { accountId, status: 'PENDING', OR: [{ personId: absorbedId }, { candidateId: absorbedId }] },
+        data: { status: 'ACCEPTED', resolvedAt: new Date() },
+      });
+    });
+    await this.events.publish(accountId, 'identity.merged', { personId: keepId, absorbedPersonId: absorbedId });
+    await this.audit.log('person.merged', 'Person', keepId, { absorbedId });
+    return { personId: keepId };
+  }
+
+  async resolveSuggestion(id: string, accept: boolean) {
+    const { accountId } = TenantContext.current();
+    const s = await this.prisma.identitySuggestion.findFirst({ where: { id, accountId, status: 'PENDING' } });
+    if (!s) throw new NotFoundException('Sugerencia no encontrada');
+    if (accept) return this.merge(s.personId, s.candidateId);
+    await this.prisma.identitySuggestion.update({ where: { id }, data: { status: 'REJECTED', resolvedAt: new Date() } });
+    return { personId: s.personId };
+  }
+
+  // ───────────── Consultas para la UI ─────────────
+
+  async list(params: { search?: string; tagId?: string; ownerId?: string; cursor?: string; take?: number }) {
+    const scope = TenantContext.current();
+    const take = Math.min(params.take ?? 30, 100);
+    const where: Prisma.PersonWhereInput = { accountId: scope.accountId, mergedIntoId: null };
+    if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
+    else if (params.ownerId) where.ownerId = params.ownerId;
+    if (params.tagId) where.tags = { some: { tagId: params.tagId } };
+    if (params.search) {
+      const phone = normalizePhone(params.search);
+      where.OR = [
+        { name: { contains: params.search, mode: 'insensitive' } },
+        { identifiers: { some: { value: { contains: phone ?? params.search.toLowerCase() } } } },
+      ];
+    }
+    const items = await this.prisma.person.findMany({
+      where,
+      take: take + 1,
+      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      include: {
+        identifiers: { select: { type: true, value: true } },
+        tags: { include: { tag: true } },
+      },
+    });
+    const hasMore = items.length > take;
+    return { items: items.slice(0, take), nextCursor: hasMore ? items[take - 1].id : null };
+  }
+
+  async get(personId: string) {
+    const scope = TenantContext.current();
+    const person = await this.prisma.person.findFirst({
+      where: { id: personId, accountId: scope.accountId },
+      include: {
+        identifiers: { orderBy: { createdAt: 'asc' } },
+        notes: { orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }] },
+        tags: { include: { tag: true } },
+      },
+    });
+    if (!person) throw new NotFoundException('Contacto no encontrado');
+    if (isAdvisorScoped(scope) && person.ownerId && person.ownerId !== scope.userId) {
+      throw new NotFoundException('Contacto no encontrado');
+    }
+    const suggestions = await this.prisma.identitySuggestion.findMany({
+      where: { accountId: scope.accountId, status: 'PENDING', OR: [{ personId }, { candidateId: personId }] },
+    });
+    return { ...person, suggestions };
+  }
+
+  async createManual(input: { name: string; phone?: string; email?: string }) {
+    const { accountId, userId } = TenantContext.current();
+    const identifiers: IdentifierInput[] = [];
+    if (input.phone) identifiers.push({ type: 'PHONE', value: input.phone, method: 'MANUAL' });
+    if (input.email) identifiers.push({ type: 'EMAIL', value: input.email, method: 'MANUAL' });
+    if (!identifiers.length) throw new BadRequestException('Escribe un teléfono o un correo');
+    const result = await this.resolvePerson(accountId, identifiers, { name: input.name });
+    if (result.created) await this.prisma.person.update({ where: { id: result.personId }, data: { ownerId: userId } });
+    return result;
+  }
+
+  async update(personId: string, data: { name?: string; city?: string; language?: string; ownerId?: string | null; customFields?: Record<string, unknown> }) {
+    const { accountId } = TenantContext.current();
+    await this.ensure(personId, accountId);
+    const updated = await this.prisma.person.update({
+      where: { id: personId },
+      data: { ...data, customFields: data.customFields as Prisma.InputJsonValue | undefined },
+    });
+    await this.audit.log('person.updated', 'Person', personId, data);
+    return updated;
+  }
+
+  async addNote(personId: string, body: string, pinned = false) {
+    const { accountId, userId } = TenantContext.current();
+    await this.ensure(personId, accountId);
+    return this.prisma.personNote.create({ data: { accountId, personId, authorId: userId, body, pinned } });
+  }
+
+  async optOut(personId: string) {
+    const { accountId } = TenantContext.current();
+    await this.ensure(personId, accountId);
+    return this.prisma.person.update({ where: { id: personId }, data: { optedOutAt: new Date() } });
+  }
+
+  // ───────────── API para otros módulos (sin contexto HTTP) ─────────────
+
+  findById(accountId: string, personId: string) {
+    return this.prisma.person.findFirst({
+      where: { id: personId, accountId },
+      include: { identifiers: { select: { type: true, value: true, scope: true } } },
+    });
+  }
+
+  updateFromAi(personId: string, data: { summary?: string; score?: number; qualification?: unknown; name?: string; city?: string }) {
+    return this.prisma.person.update({
+      where: { id: personId },
+      data: { ...data, qualification: data.qualification as Prisma.InputJsonValue | undefined },
+    });
+  }
+
+  setOwnerIfEmpty(personId: string, ownerId: string) {
+    return this.prisma.person.updateMany({ where: { id: personId, ownerId: null }, data: { ownerId } });
+  }
+
+  setOwner(personId: string, ownerId: string) {
+    return this.prisma.person.update({ where: { id: personId }, data: { ownerId } });
+  }
+
+  private async ensure(personId: string, accountId: string) {
+    const exists = await this.prisma.person.count({ where: { id: personId, accountId } });
+    if (!exists) throw new NotFoundException('Contacto no encontrado');
+  }
+}

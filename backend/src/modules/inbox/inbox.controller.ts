@@ -1,0 +1,106 @@
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { InboxService } from './inbox.service.js';
+import { INBOX_VIEWS, type InboxView } from './inbox.types.js';
+
+const listQuery = z.object({
+  view: z.enum(INBOX_VIEWS as [InboxView, ...InboxView[]]).optional(),
+  channelId: z.string().optional(),
+  assigneeId: z.string().optional(),
+  tagId: z.string().optional(),
+  personId: z.string().optional(),
+  search: z.string().max(80).optional(),
+  sort: z.enum(['recent', 'sla']).optional(),
+  cursor: z.string().optional(),
+});
+
+const sendSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('TEXT'), body: z.string().min(1).max(4096) }),
+  z.object({ type: z.literal('NOTE'), body: z.string().min(1).max(4096) }),
+  z.object({ type: z.literal('TEMPLATE'), templateName: z.string().min(1), templateParams: z.array(z.string()).optional() }),
+]);
+
+@Controller('conversations')
+export class InboxController {
+  constructor(private readonly inbox: InboxService) {}
+
+  @AccountScoped()
+  @Get()
+  list(@Query({ schema: listQuery }) query: z.infer<typeof listQuery>) {
+    return this.inbox.list(query);
+  }
+
+  @AccountScoped()
+  @Get('counts')
+  counts() {
+    return this.inbox.counts();
+  }
+
+  @AccountScoped()
+  @Get(':id')
+  get(@Param('id') id: string) {
+    return this.inbox.get(id);
+  }
+
+  @AccountScoped()
+  @Get(':id/messages')
+  messages(@Param('id') id: string, @Query('before') before?: string) {
+    return this.inbox.messages(id, before);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/messages')
+  send(@Param('id') id: string, @Body({ schema: sendSchema }) body: z.infer<typeof sendSchema>) {
+    return this.inbox.sendFromUser(id, body);
+  }
+
+  @AccountScoped()
+  @Post(':id/read')
+  @HttpCode(204)
+  read(@Param('id') id: string) {
+    return this.inbox.markRead(id);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Patch(':id/status')
+  status(@Param('id') id: string, @Body({ schema: z.object({ status: z.enum(['OPEN', 'RESOLVED']) }) }) body: { status: 'OPEN' | 'RESOLVED' }) {
+    return this.inbox.setStatus(id, body.status);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Patch(':id/ai')
+  ai(@Param('id') id: string, @Body({ schema: z.object({ enabled: z.boolean() }) }) body: { enabled: boolean }) {
+    return this.inbox.setAi(id, body.enabled);
+  }
+}
+
+@Controller()
+export class InboxResourcesController {
+  constructor(private readonly inbox: InboxService) {}
+
+  @AccountScoped()
+  @Get('quick-replies')
+  quickReplies() {
+    return this.inbox.quickReplies();
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post('quick-replies')
+  createQuickReply(@Body({ schema: z.object({ shortcut: z.string().regex(/^[a-z0-9_-]{2,30}$/), content: z.string().min(1).max(1000) }) }) body: { shortcut: string; content: string }) {
+    return this.inbox.createQuickReply(body.shortcut, body.content);
+  }
+
+  @AccountScoped()
+  @Post('quick-replies/:id/use')
+  @HttpCode(204)
+  useQuickReply(@Param('id') id: string) {
+    return this.inbox.useQuickReply(id);
+  }
+
+  @AccountScoped()
+  @Get('templates')
+  templates() {
+    return this.inbox.templates();
+  }
+}

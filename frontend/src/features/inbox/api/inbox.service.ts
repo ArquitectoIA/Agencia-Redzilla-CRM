@@ -1,0 +1,27 @@
+import { api } from "@/lib/api/client";
+import type { ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply } from "../types";
+
+export type SendInput =
+  | { type: "TEXT"; body: string }
+  | { type: "NOTE"; body: string }
+  | { type: "TEMPLATE"; templateName: string; templateParams?: string[] };
+
+export const inboxService = {
+  list: (filters: InboxFilters & { cursor?: string }) =>
+    api.get<{ items: ConversationListItem[]; nextCursor: string | null }>("/conversations", { query: { ...filters } }),
+  counts: () => api.get<InboxCounts>("/conversations/counts"),
+  get: (id: string) => api.get<ConversationDetail>(`/conversations/${id}`),
+  messages: (id: string, before?: string) => api.get<Message[]>(`/conversations/${id}/messages`, { query: { before } }),
+  send: (id: string, input: SendInput) => api.post<Message>(`/conversations/${id}/messages`, input),
+  markRead: (id: string) => api.post<void>(`/conversations/${id}/read`),
+  setStatus: (id: string, status: "OPEN" | "RESOLVED") => api.patch<ConversationListItem>(`/conversations/${id}/status`, { status }),
+  setAi: (id: string, enabled: boolean) => api.patch<ConversationListItem>(`/conversations/${id}/ai`, { enabled }),
+  assign: (id: string, userId: string | null) => api.patch<ConversationListItem>(`/conversations/${id}/assignee`, { userId }),
+  quickReplies: () => api.get<QuickReply[]>("/quick-replies"),
+  useQuickReply: (id: string) => api.post<void>(`/quick-replies/${id}/use`),
+  templates: () => api.get<MessageTemplate[]>("/templates"),
+  suggest: (id: string) => api.post<{ text: string; model: string | null }>(`/ai/conversations/${id}/suggest`),
+  summarize: (id: string) => api.post<{ summary: string }>(`/ai/conversations/${id}/summarize`),
+  simulateInbound: (input: { channelId: string; phone?: string; name?: string; text: string; fromAd?: { headline: string } }) =>
+    api.post<{ accepted: boolean }>("/dev/simulate/inbound", input),
+};

@@ -1,0 +1,7 @@
+allowBuilds:
+  argon2: true
+  msgpackr-extract: true
+  esbuild: true
+  prisma: true
+  "@prisma/engines": true
+  "@scarf/scarf": false

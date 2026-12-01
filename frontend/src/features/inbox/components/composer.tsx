@@ -1,0 +1,186 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FileText, Lock, SendHorizontal, Sparkles, StickyNote } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Tip } from "@/components/ui/primitives";
+import { cn } from "@/lib/utils";
+import { inboxService } from "../api/inbox.service";
+import { useQuickReplies, useSendMessage, useTemplates } from "../hooks/use-inbox";
+import type { ConversationDetail } from "../types";
+
+type Mode = "reply" | "note";
+
+/**
+ * Caja de respuesta: responder o nota interna, «/» para respuestas rápidas con vista previa,
+ * sugerencia de IA y plantillas. Fuera de la ventana de 24 h el texto libre se cambia por plantillas.
+ */
+export function Composer({ conversation, readOnly }: { conversation: ConversationDetail; readOnly?: boolean }) {
+  const [mode, setMode] = useState<Mode>("reply");
+  const draftKey = `redzy.draft.${conversation.id}`;
+  const [text, setText] = useState(() => {
+    try {
+      return window.localStorage.getItem(draftKey) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const [suggesting, setSuggesting] = useState(false);
+  const [quickIndex, setQuickIndex] = useState(0);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const send = useSendMessage(conversation.id);
+  const { data: quickReplies } = useQuickReplies();
+  const { data: templates } = useTemplates();
+  const windowClosed = conversation.window.applies && !conversation.window.isOpen;
+  const firstName = conversation.person.name?.split(" ")[0] ?? "";
+
+  // Borradores guardados solos (diseño tolerante a errores).
+  useEffect(() => {
+    try {
+      if (text) window.localStorage.setItem(draftKey, text);
+      else window.localStorage.removeItem(draftKey);
+    } catch {
+      /* sin almacenamiento */
+    }
+  }, [text, draftKey]);
+
+  const slash = text.startsWith("/") && !text.includes(" ") ? text.slice(1).toLowerCase() : null;
+  const matches = useMemo(() => (slash === null ? [] : (quickReplies ?? []).filter((q) => q.shortcut.includes(slash)).slice(0, 6)), [slash, quickReplies]);
+
+  function autosize() {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  }
+  useEffect(autosize, [text]);
+
+  function applyQuick(i: number) {
+    const q = matches[i];
+    if (!q) return;
+    setText(q.content.replace(/\{\{\s*nombre\s*\}\}/g, firstName));
+    void inboxService.useQuickReply(q.id);
+    ref.current?.focus();
+  }
+
+  function submit() {
+    const body = text.trim();
+    if (!body || send.isPending) return;
+    send.mutate(mode === "note" ? { type: "NOTE", body } : { type: "TEXT", body });
+    setText("");
+  }
+
+  async function suggest() {
+    setSuggesting(true);
+    try {
+      const res = await inboxService.suggest(conversation.id);
+      if (res.text) {
+        setMode("reply");
+        setText(res.text);
+        ref.current?.focus();
+      } else toast("La IA no tiene una sugerencia todavía");
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      setSuggesting(false);
+    }
+  }
+
+  if (readOnly) {
+    return <div className="border-t border-border bg-surface px-4 py-3 text-center text-sm text-muted">Tienes acceso de solo lectura.</div>;
+  }
+
+  return (
+    <div className="border-t border-border bg-surface">
+      <div className="flex items-center gap-1 px-3 pt-2">
+        {(["reply", "note"] as Mode[]).map((m) => (
+          <button
+            key={m}
+            onClick={() => setMode(m)}
+            className={cn(
+              "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium transition",
+              mode === m ? (m === "note" ? "bg-note text-warning" : "bg-brand-soft text-brand") : "text-muted hover:text-foreground",
+            )}
+          >
+            {m === "reply" ? <SendHorizontal className="size-3.5" /> : <StickyNote className="size-3.5" />}
+            {m === "reply" ? "Responder" : "Nota interna"}
+          </button>
+        ))}
+        <div className="ml-auto flex items-center gap-1">
+          <Tip content="Sugerir respuesta con IA">
+            <Button size="sm" variant="ghost" onClick={suggest} loading={suggesting} className="text-brand">
+              {!suggesting ? <Sparkles /> : null} Sugerir
+            </Button>
+          </Tip>
+        </div>
+      </div>
+
+      {mode === "reply" && windowClosed ? (
+        <div className="p-3">
+          <div className="mb-2 flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">
+            <Lock className="size-4" />
+            La ventana de 24 h cerró: solo puedes enviar una plantilla aprobada por Meta.
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {templates
+              ?.filter((t) => t.status === "APPROVED")
+              .map((t) => (
+                <Button key={t.id} size="sm" variant="secondary" onClick={() => send.mutate({ type: "TEMPLATE", templateName: t.name, templateParams: [firstName || "cliente"] })}>
+                  <FileText /> {t.name}
+                </Button>
+              ))}
+          </div>
+        </div>
+      ) : (
+        <div className="relative p-3 pt-2">
+          {matches.length ? (
+            <div className="absolute right-3 bottom-full left-3 mb-1 overflow-hidden rounded-xl border border-border bg-surface shadow-pop">
+              {matches.map((q, i) => (
+                <button
+                  key={q.id}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    applyQuick(i);
+                  }}
+                  className={cn("block w-full px-3 py-2 text-left", i === quickIndex && "bg-surface-2")}
+                >
+                  <span className="text-[13px] font-semibold text-brand">/{q.shortcut}</span>
+                  <span className="ml-2 line-clamp-1 text-[13px] text-muted">{q.content}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div className={cn("flex items-end gap-2 rounded-xl border px-3 py-2 transition focus-within:ring-4", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>
+            <textarea
+              ref={ref}
+              value={text}
+              rows={1}
+              onChange={(e) => {
+                setText(e.target.value);
+                setQuickIndex(0);
+              }}
+              onKeyDown={(e) => {
+                if (matches.length) {
+                  if (e.key === "ArrowDown") return (e.preventDefault(), setQuickIndex((i) => Math.min(i + 1, matches.length - 1)));
+                  if (e.key === "ArrowUp") return (e.preventDefault(), setQuickIndex((i) => Math.max(i - 1, 0)));
+                  if (e.key === "Enter" || e.key === "Tab") return (e.preventDefault(), applyQuick(quickIndex));
+                }
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  submit();
+                }
+              }}
+              placeholder={mode === "note" ? "Nota visible solo para el equipo…" : "Escribe un mensaje · «/» para respuestas rápidas"}
+              className="max-h-44 min-h-6 flex-1 resize-none bg-transparent text-[14px] leading-6 outline-none placeholder:text-muted"
+            />
+            <Button size="icon-sm" variant={mode === "note" ? "secondary" : "primary"} onClick={submit} disabled={!text.trim()} aria-label="Enviar">
+              <SendHorizontal />
+            </Button>
+          </div>
+          <p className="mt-1.5 px-1 text-[11px] text-muted">Enter para enviar · Shift + Enter para nueva línea</p>
+        </div>
+      )}
+    </div>
+  );
+}

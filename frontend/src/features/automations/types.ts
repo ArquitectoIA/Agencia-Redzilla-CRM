@@ -1,0 +1,74 @@
+export type TriggerType = "MESSAGE_RECEIVED" | "CONVERSATION_CREATED" | "STAGE_CHANGED" | "TAG_ADDED";
+
+export interface AutomationTrigger {
+  type: TriggerType;
+  keywords?: string[];
+  stageName?: string;
+  tagName?: string;
+}
+
+export type NodeData =
+  | { kind: "trigger" }
+  | { kind: "condition"; field: "message_contains" | "channel_type" | "has_tag" | "within_business_hours"; value?: string }
+  | { kind: "wait"; minutes: number }
+  | {
+      kind: "action";
+      action: "send_message" | "send_template" | "add_tag" | "assign_round_robin" | "move_stage" | "webhook" | "disable_ai" | "handoff" | "internal_note";
+      text?: string;
+      templateName?: string;
+      tagName?: string;
+      stageName?: string;
+      url?: string;
+    };
+
+export interface GraphNode {
+  id: string;
+  type?: string;
+  position: { x: number; y: number };
+  data: NodeData;
+}
+
+export interface GraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  sourceHandle?: string | null;
+}
+
+export interface Automation {
+  id: string;
+  name: string;
+  isActive: boolean;
+  trigger: AutomationTrigger;
+  graph: { nodes: GraphNode[]; edges: GraphEdge[] };
+  runCount: number;
+  lastRunAt: string | null;
+  createdAt: string;
+  runs?: { id: string; status: string; createdAt: string; log: { node: string; result: string; at: string }[] }[];
+}
+
+export const TRIGGER_LABEL: Record<TriggerType, string> = {
+  MESSAGE_RECEIVED: "Llega un mensaje",
+  CONVERSATION_CREATED: "Empieza una conversación",
+  STAGE_CHANGED: "Cambia de etapa",
+  TAG_ADDED: "Se pone una etiqueta",
+};
+
+export const ACTION_LABEL: Record<Extract<NodeData, { kind: "action" }>["action"], string> = {
+  send_message: "Enviar mensaje",
+  send_template: "Enviar plantilla",
+  add_tag: "Poner etiqueta",
+  assign_round_robin: "Asignar por turno",
+  move_stage: "Mover de etapa",
+  webhook: "Llamar webhook",
+  disable_ai: "Pausar IA",
+  handoff: "Pasar a asesor",
+  internal_note: "Nota interna",
+};
+
+export const CONDITION_LABEL: Record<Extract<NodeData, { kind: "condition" }>["field"], string> = {
+  message_contains: "El mensaje contiene",
+  channel_type: "El canal es",
+  has_tag: "Tiene la etiqueta",
+  within_business_hours: "Está en horario de atención",
+};

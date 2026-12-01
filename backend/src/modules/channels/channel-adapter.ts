@@ -1,0 +1,57 @@
+import type { ChannelConnection, ChannelType, IdentifierType, MessageType } from '../../generated/prisma/client.js';
+
+/** Mensaje entrante normalizado: todos los canales llegan con esta forma al inbox. */
+export interface InboundMessage {
+  accountId: string;
+  channelId: string;
+  externalMessageId?: string;
+  from: {
+    identifiers: { type: IdentifierType; value: string; scope?: string }[];
+    name?: string;
+  };
+  type: MessageType;
+  body?: string;
+  mediaUrl?: string;
+  /** referral del anuncio (ctwa_clid, source_id, headline, thumbnail_url…) */
+  referral?: Record<string, unknown>;
+  timestamp: string;
+}
+
+export interface MessageStatusUpdate {
+  accountId: string;
+  externalMessageId: string;
+  status: 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
+  error?: string;
+}
+
+/** A quién se le responde dentro del canal (wa_id/BSUID, PSID, visitor…). */
+export interface OutboundTarget {
+  recipient: string;
+}
+
+export interface OutboundMessage {
+  type: 'TEXT' | 'TEMPLATE';
+  body?: string;
+  templateName?: string;
+  templateLanguage?: string;
+  templateParams?: string[];
+}
+
+export interface SendResult {
+  externalId: string;
+}
+
+/**
+ * Contrato que implementa cada canal. Agregar Messenger, Telegram o TikTok
+ * es escribir un adaptador nuevo, sin tocar el inbox.
+ */
+export interface ChannelAdapter {
+  readonly type: ChannelType;
+  /** ¿Aplica la ventana de 24 h para texto libre? */
+  readonly hasServiceWindow: boolean;
+  /** Tipo de identificador con el que se responde en este canal. */
+  readonly recipientIdentifier: IdentifierType[];
+  send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult>;
+}
+
+export const CHANNEL_ADAPTERS = Symbol('CHANNEL_ADAPTERS');

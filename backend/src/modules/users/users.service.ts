@@ -1,0 +1,109 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
+import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { TenantContext } from '../../common/context/tenant-context.js';
+import type { AccountRole, Presence } from '../../generated/prisma/client.js';
+import { env } from '../../config/env.js';
+
+@Injectable()
+export class UsersService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly crypto: CryptoService,
+    private readonly realtime: RealtimeService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async listMembers() {
+    const { accountId } = TenantContext.current();
+    const members = await this.prisma.membership.findMany({
+      where: { accountId },
+      orderBy: { createdAt: 'asc' },
+      include: { user: { select: { id: true, name: true, email: true, avatarUrl: true } } },
+    });
+    const invitations = await this.prisma.invitation.findMany({
+      where: { accountId, acceptedAt: null, expiresAt: { gt: new Date() } },
+      select: { id: true, email: true, role: true, expiresAt: true },
+    });
+    return {
+      members: members.map((m) => ({
+        id: m.id,
+        userId: m.user.id,
+        name: m.user.name,
+        email: m.user.email,
+        avatarUrl: m.user.avatarUrl,
+        role: m.role,
+        presence: m.presence,
+        attentionScore: m.attentionScore,
+        isActive: m.isActive,
+        lastSeenAt: m.lastSeenAt,
+      })),
+      invitations,
+    };
+  }
+
+  async invite(email: string, role: AccountRole) {
+    const { accountId, userId } = TenantContext.current();
+    if (role === 'OWNER') throw new BadRequestException('Solo puede haber un propietario; invita como administrador');
+    const token = this.crypto.randomToken();
+    await this.prisma.invitation.create({
+      data: {
+        accountId,
+        email: email.toLowerCase(),
+        role,
+        tokenHash: this.crypto.sha256(token),
+        invitedById: userId,
+        expiresAt: new Date(Date.now() + 7 * 86_400_000),
+      },
+    });
+    await this.audit.log('member.invited', 'Invitation', undefined, { email, role });
+    // Mientras no haya correo configurado, se devuelve el enlace para compartirlo.
+    return { inviteUrl: `${env().APP_URL}/invitacion/${token}` };
+  }
+
+  async updateMember(membershipId: string, data: { role?: AccountRole; isActive?: boolean }) {
+    const { accountId } = TenantContext.current();
+    const member = await this.prisma.membership.findFirst({ where: { id: membershipId, accountId } });
+    if (!member) throw new NotFoundException('Miembro no encontrado');
+    if (member.role === 'OWNER') throw new BadRequestException('No se puede cambiar al propietario');
+    const updated = await this.prisma.membership.update({ where: { id: membershipId }, data });
+    await this.audit.log('member.updated', 'Membership', membershipId, data);
+    return updated;
+  }
+
+  async setPresence(presence: Presence) {
+    const { accountId, userId } = TenantContext.current();
+    await this.prisma.membership.update({
+      where: { accountId_userId: { accountId, userId } },
+      data: { presence, lastSeenAt: new Date() },
+    });
+    this.realtime.toAccount(accountId, 'presence.updated', { userId, presence });
+    return { presence };
+  }
+
+  /** Asesores activos de la cuenta, para el reparto. */
+  advisorsForRouting(accountId: string) {
+    return this.prisma.membership.findMany({
+      where: { accountId, isActive: true, role: { in: ['ADVISOR', 'MANAGER'] } },
+      select: { userId: true, presence: true, attentionScore: true, role: true },
+    });
+  }
+
+  async adjustAttentionScore(accountId: string, userId: string, delta: number) {
+    const m = await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId } } });
+    if (!m) return;
+    const score = Math.max(0, Math.min(100, m.attentionScore + delta));
+    await this.prisma.membership.update({ where: { id: m.id }, data: { attentionScore: score } });
+  }
+
+  async namesById(accountId: string, ids: string[]) {
+    if (!ids.length) return new Map<string, string>();
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: ids }, memberships: { some: { accountId } } },
+      select: { id: true, name: true },
+    });
+    return new Map(users.map((u) => [u.id, u.name]));
+  }
+}

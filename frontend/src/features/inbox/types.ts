@@ -1,0 +1,101 @@
+export type ChannelType = "WHATSAPP" | "WEBCHAT" | "INSTAGRAM" | "MESSENGER" | "TELEGRAM" | "TIKTOK";
+export type ConversationStatus = "BOT" | "OPEN" | "RESOLVED";
+export type AiState = "ATTENDING" | "PAUSED" | "HANDED_OFF";
+export type InboxView = "unanswered" | "unread" | "mine" | "unassigned" | "overdue" | "bot" | "all" | "resolved";
+
+export interface PersonTagRef {
+  source: "MANUAL" | "AI";
+  tag: { id: string; name: string; color: string };
+}
+
+export interface ConversationListItem {
+  id: string;
+  accountId: string;
+  personId: string;
+  channelId: string;
+  assigneeId: string | null;
+  status: ConversationStatus;
+  unreadCount: number;
+  lastMessageAt: string;
+  lastMessagePreview: string | null;
+  lastInboundAt: string | null;
+  awaitingSince: string | null;
+  slaDueAt: string | null;
+  firstResponseAt: string | null;
+  aiEnabled: boolean;
+  aiState: AiState;
+  summary: string | null;
+  priority: number;
+  referral: { headline?: string; body?: string; source_id?: string; ctwa_clid?: string; thumbnail_url?: string } | null;
+  createdAt: string;
+  person: {
+    id: string;
+    name: string | null;
+    avatarUrl: string | null;
+    score: number | null;
+    identifiers: { type: string; value: string }[];
+    tags: PersonTagRef[];
+  };
+  channel: { id: string; type: ChannelType; name: string; displayIdentifier: string | null };
+}
+
+export interface ConversationDetail extends ConversationListItem {
+  window: { applies: boolean; expiresAt: string | null; isOpen: boolean };
+  otherChannels: { id: string; name: string; type: ChannelType; displayIdentifier: string | null }[];
+}
+
+export interface Message {
+  id: string;
+  conversationId: string;
+  direction: "INBOUND" | "OUTBOUND";
+  senderType: "CONTACT" | "USER" | "AI" | "SYSTEM";
+  senderUserId: string | null;
+  type: "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "DOCUMENT" | "TEMPLATE" | "NOTE";
+  body: string | null;
+  mediaUrl: string | null;
+  templateName: string | null;
+  status: "PENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED" | "RECEIVED";
+  error: string | null;
+  aiModel: string | null;
+  createdAt: string;
+  /** Solo en mensajes optimistas */
+  optimistic?: boolean;
+}
+
+export interface QuickReply {
+  id: string;
+  shortcut: string;
+  content: string;
+  usageCount: number;
+}
+
+export interface MessageTemplate {
+  id: string;
+  name: string;
+  language: string;
+  category: "MARKETING" | "UTILITY" | "AUTHENTICATION";
+  body: string;
+  status: "APPROVED" | "PENDING" | "REJECTED";
+}
+
+export type InboxCounts = Record<InboxView, number>;
+
+export interface InboxFilters {
+  view: InboxView;
+  channelId?: string;
+  assigneeId?: string;
+  tagId?: string;
+  search?: string;
+  sort?: "recent" | "sla";
+}
+
+export const VIEW_LABEL: Record<InboxView, string> = {
+  unanswered: "Sin responder",
+  unread: "No leídas",
+  mine: "Asignadas a mí",
+  unassigned: "Sin asignar",
+  overdue: "Vencidas",
+  bot: "Con la IA",
+  all: "Todas",
+  resolved: "Resueltas",
+};

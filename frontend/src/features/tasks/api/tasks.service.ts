@@ -1,0 +1,11 @@
+import { api } from "@/lib/api/client";
+import type { Task, TaskBucket, CreateTaskInput } from "../types";
+
+export const tasksService = {
+  list: (q: { bucket?: TaskBucket; mine?: boolean; personId?: string; from?: string; to?: string }) => api.get<Task[]>("/tasks", { query: q }),
+  counts: () => api.get<{ overdue: number; today: number; upcoming: number }>("/tasks/counts"),
+  nextAction: (conversationId: string) => api.get<Task | null>(`/tasks/next-action/${conversationId}`),
+  create: (input: CreateTaskInput) => api.post<Task>("/tasks", input),
+  complete: (id: string, status: "DONE" | "DISMISSED" = "DONE") => api.post<Task>(`/tasks/${id}/complete`, { status }),
+  update: (id: string, data: { title?: string; dueAt?: string; assigneeId?: string }) => api.patch<Task>(`/tasks/${id}`, data),
+};

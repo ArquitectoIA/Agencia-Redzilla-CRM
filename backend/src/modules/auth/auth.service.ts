@@ -1,0 +1,169 @@
+import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
+import { env } from '../../config/env.js';
+import { PasswordService } from './password.service.js';
+import type { AcceptInvitationInput, LoginInput } from './auth.schemas.js';
+
+const ACCESS_TTL_SECONDS = 15 * 60;
+export const REFRESH_TTL_DAYS = 30;
+const MAX_FAILED_ATTEMPTS = 5;
+const LOCK_MINUTES = 15;
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly jwt: JwtService,
+    private readonly crypto: CryptoService,
+    private readonly passwords: PasswordService,
+  ) {}
+
+  async login(input: LoginInput) {
+    const user = await this.prisma.user.findUnique({ where: { email: input.email } });
+    // Siempre verificamos (hash ficticio si no hay usuario) antes de decidir.
+    const valid = await this.passwords.verify(input.password, user?.passwordHash);
+
+    if (user?.lockedUntil && user.lockedUntil > new Date()) {
+      throw new UnauthorizedException('Demasiados intentos. Intenta de nuevo en unos minutos.');
+    }
+    if (!user || !valid) {
+      if (user) {
+        const attempts = user.failedLoginAttempts + 1;
+        await this.prisma.user.update({
+          where: { id: user.id },
+          data: {
+            failedLoginAttempts: attempts >= MAX_FAILED_ATTEMPTS ? 0 : attempts,
+            lockedUntil: attempts >= MAX_FAILED_ATTEMPTS ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null,
+          },
+        });
+      }
+      throw new UnauthorizedException('Correo o contraseña incorrectos');
+    }
+
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
+    });
+    return this.issueTokens(user.id);
+  }
+
+  /** Rota el refresh token. Si llega uno ya usado, se revocan todos (posible robo). */
+  async refresh(rawToken: string | undefined) {
+    if (!rawToken) throw new UnauthorizedException('Inicia sesión de nuevo');
+    const tokenHash = this.crypto.sha256(rawToken);
+    const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
+    if (!stored) throw new UnauthorizedException('Inicia sesión de nuevo');
+    if (stored.revokedAt) {
+      await this.prisma.refreshToken.updateMany({
+        where: { userId: stored.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      throw new UnauthorizedException('Tu sesión se cerró por seguridad. Inicia sesión de nuevo.');
+    }
+    if (stored.expiresAt < new Date()) throw new UnauthorizedException('Tu sesión venció');
+
+    const revoked = await this.prisma.refreshToken.updateMany({
+      where: { id: stored.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    if (revoked.count === 0) throw new UnauthorizedException('Inicia sesión de nuevo');
+    return this.issueTokens(stored.userId);
+  }
+
+  async logout(rawToken: string | undefined) {
+    if (!rawToken) return;
+    await this.prisma.refreshToken.updateMany({
+      where: { tokenHash: this.crypto.sha256(rawToken), revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  async acceptInvitation(input: AcceptInvitationInput) {
+    const invitation = await this.prisma.invitation.findUnique({
+      where: { tokenHash: this.crypto.sha256(input.token) },
+    });
+    if (!invitation || invitation.acceptedAt || invitation.expiresAt < new Date()) {
+      throw new BadRequestException('La invitación no es válida o ya venció');
+    }
+    const passwordHash = await this.passwords.hash(input.password);
+    const user = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.user.findUnique({ where: { email: invitation.email } });
+      const u =
+        existing ??
+        (await tx.user.create({ data: { email: invitation.email, name: input.name, passwordHash } }));
+      await tx.membership.upsert({
+        where: { accountId_userId: { accountId: invitation.accountId, userId: u.id } },
+        create: { accountId: invitation.accountId, userId: u.id, role: invitation.role },
+        update: { role: invitation.role, isActive: true },
+      });
+      await tx.invitation.update({ where: { id: invitation.id }, data: { acceptedAt: new Date() } });
+      return u;
+    });
+    return this.issueTokens(user.id);
+  }
+
+  /** Perfil del usuario con sus cuentas (para el selector de cuenta y la marca). */
+  async me(userId: string) {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        avatarUrl: true,
+        isPlatformAdmin: true,
+        memberships: {
+          where: { isActive: true },
+          select: {
+            role: true,
+            account: {
+              select: { id: true, name: true, slug: true, branding: true, status: true, saleLabel: true, currency: true, agency: { select: { id: true, name: true, branding: true } } },
+            },
+          },
+        },
+        agencyMemberships: { select: { agency: { select: { id: true, name: true, slug: true } } } },
+      },
+    });
+    const accounts = user.memberships.map((m) => ({ ...m.account, role: m.role }));
+    // El operador entra a todas las cuentas como propietario; una agencia, a las suyas como administradora.
+    const agencyIds = user.agencyMemberships.map((a) => a.agency.id);
+    if (user.isPlatformAdmin || agencyIds.length) {
+      const extra = await this.prisma.account.findMany({
+        where: {
+          id: { notIn: accounts.map((a) => a.id) },
+          ...(user.isPlatformAdmin ? {} : { agencyId: { in: agencyIds } }),
+        },
+        select: { id: true, name: true, slug: true, branding: true, status: true, saleLabel: true, currency: true, agency: { select: { id: true, name: true, branding: true } } },
+        orderBy: { createdAt: 'asc' },
+      });
+      accounts.push(...extra.map((a) => ({ ...a, role: (user.isPlatformAdmin ? 'OWNER' : 'ADMIN') as typeof accounts[number]['role'] })));
+    }
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      avatarUrl: user.avatarUrl,
+      isPlatformAdmin: user.isPlatformAdmin,
+      accounts,
+      agencies: user.agencyMemberships.map((a) => a.agency),
+    };
+  }
+
+  private async issueTokens(userId: string) {
+    const accessToken = await this.jwt.signAsync(
+      { sub: userId },
+      { secret: env().JWT_ACCESS_SECRET, expiresIn: ACCESS_TTL_SECONDS },
+    );
+    const refreshToken = this.crypto.randomToken(48);
+    await this.prisma.refreshToken.create({
+      data: {
+        userId,
+        tokenHash: this.crypto.sha256(refreshToken),
+        expiresAt: new Date(Date.now() + REFRESH_TTL_DAYS * 86_400_000),
+      },
+    });
+    return { accessToken, refreshToken, expiresIn: ACCESS_TTL_SECONDS, user: await this.me(userId) };
+  }
+}

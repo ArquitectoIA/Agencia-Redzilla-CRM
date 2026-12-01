@@ -1,0 +1,225 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import { InjectQueue } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
+import { InboxService } from '../inbox/inbox.service.js';
+import { TagsService } from '../tags/tags.service.js';
+import { PipelineService } from '../pipeline/pipeline.service.js';
+import { RoutingService } from '../routing/routing.service.js';
+import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import {
+  AUTOMATIONS_QUEUE,
+  type AutomationContext,
+  type AutomationGraph,
+  type AutomationNode,
+  type AutomationTrigger,
+  type TriggerType,
+} from './automation.types.js';
+
+const MAX_STEPS = 50;
+
+/** Motor de reglas «cuando pase esto, haz esto», con condiciones, esperas y webhooks. */
+@Injectable()
+export class AutomationsEngine {
+  private readonly logger = new Logger(AutomationsEngine.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly crypto: CryptoService,
+    private readonly inbox: InboxService,
+    private readonly tags: TagsService,
+    private readonly pipeline: PipelineService,
+    private readonly routing: RoutingService,
+    @InjectQueue(AUTOMATIONS_QUEUE) private readonly queue: Queue,
+  ) {}
+
+  // ───────────── Disparadores ─────────────
+
+  @OnEvent(onDomain('message.received'))
+  onMessage(e: DomainEventEnvelope<{ conversationId: string; personId: string; body: string | null }>) {
+    return this.fire('MESSAGE_RECEIVED', { accountId: e.accountId, conversationId: e.payload.conversationId, personId: e.payload.personId, messageText: e.payload.body ?? '' });
+  }
+
+  @OnEvent(onDomain('conversation.created'))
+  onConversation(e: DomainEventEnvelope<{ conversationId: string; personId: string; firstText: string | null }>) {
+    return this.fire('CONVERSATION_CREATED', { accountId: e.accountId, conversationId: e.payload.conversationId, personId: e.payload.personId, messageText: e.payload.firstText ?? '' });
+  }
+
+  @OnEvent(onDomain('opportunity.stage_changed'))
+  onStage(e: DomainEventEnvelope<{ personId?: string; toStageName: string }>) {
+    return this.fire('STAGE_CHANGED', { accountId: e.accountId, personId: e.payload.personId, stageName: e.payload.toStageName });
+  }
+
+  @OnEvent(onDomain('lead.tagged'))
+  onTag(e: DomainEventEnvelope<{ personId: string; tag: string }>) {
+    return this.fire('TAG_ADDED', { accountId: e.accountId, personId: e.payload.personId, tagName: e.payload.tag });
+  }
+
+  static matchesTrigger(trigger: AutomationTrigger, type: TriggerType, ctx: AutomationContext): boolean {
+    if (trigger.type !== type) return false;
+    if (type === 'MESSAGE_RECEIVED' && trigger.keywords?.length) {
+      const text = (ctx.messageText ?? '').toLowerCase();
+      return trigger.keywords.some((k) => text.includes(k.toLowerCase()));
+    }
+    if (type === 'STAGE_CHANGED' && trigger.stageName) return trigger.stageName === ctx.stageName;
+    if (type === 'TAG_ADDED' && trigger.tagName) return trigger.tagName === ctx.tagName;
+    return true;
+  }
+
+  private async fire(type: TriggerType, ctx: AutomationContext) {
+    try {
+      const automations = await this.prisma.automation.findMany({ where: { accountId: ctx.accountId, isActive: true } });
+      for (const automation of automations) {
+        if (!AutomationsEngine.matchesTrigger(automation.trigger as AutomationTrigger, type, ctx)) continue;
+        if (!ctx.conversationId && ctx.personId) {
+          const conv = await this.prisma.conversation.findFirst({
+            where: { accountId: ctx.accountId, personId: ctx.personId },
+            orderBy: { lastMessageAt: 'desc' },
+            select: { id: true },
+          });
+          ctx = { ...ctx, conversationId: conv?.id };
+        }
+        const graph = automation.graph as AutomationGraph;
+        const start = graph.nodes.find((n) => n.data.kind === 'trigger');
+        if (!start) continue;
+        const run = await this.prisma.automationRun.create({
+          data: { accountId: ctx.accountId, automationId: automation.id, conversationId: ctx.conversationId },
+        });
+        await this.prisma.automation.update({ where: { id: automation.id }, data: { runCount: { increment: 1 }, lastRunAt: new Date() } });
+        await this.continueRun(run.id, this.next(graph, start.id), ctx);
+      }
+    } catch (err) {
+      this.logger.error(`Automatización falló: ${(err as Error).message}`);
+    }
+  }
+
+  // ───────────── Ejecución ─────────────
+
+  private next(graph: AutomationGraph, nodeId: string, handle?: string): string | undefined {
+    return graph.edges.find((e) => e.source === nodeId && (handle ? e.sourceHandle === handle : true))?.target;
+  }
+
+  async continueRun(runId: string, nodeId: string | undefined, ctx: AutomationContext) {
+    const run = await this.prisma.automationRun.findUniqueOrThrow({ where: { id: runId }, include: { automation: true } });
+    const graph = run.automation.graph as AutomationGraph;
+    const log = (run.log as { node: string; result: string; at: string }[]) ?? [];
+    let current = nodeId;
+    let steps = 0;
+    try {
+      while (current && steps++ < MAX_STEPS) {
+        const node = graph.nodes.find((n) => n.id === current);
+        if (!node) break;
+        const data = node.data;
+        if (data.kind === 'wait') {
+          const next = this.next(graph, node.id);
+          log.push({ node: node.id, result: `espera ${data.minutes} min`, at: new Date().toISOString() });
+          await this.prisma.automationRun.update({ where: { id: runId }, data: { status: 'WAITING', log: log as Prisma.InputJsonValue } });
+          if (next) await this.queue.add('resume', { runId, nodeId: next, ctx }, { delay: data.minutes * 60_000, removeOnComplete: true });
+          return;
+        }
+        if (data.kind === 'condition') {
+          const ok = await this.evaluate(node, ctx);
+          log.push({ node: node.id, result: ok ? 'sí' : 'no', at: new Date().toISOString() });
+          current = this.next(graph, node.id, ok ? 'yes' : 'no');
+          continue;
+        }
+        if (data.kind === 'action') {
+          const result = await this.execute(node, ctx);
+          log.push({ node: node.id, result, at: new Date().toISOString() });
+        }
+        current = this.next(graph, node.id);
+      }
+      await this.prisma.automationRun.update({
+        where: { id: runId },
+        data: { status: 'COMPLETED', finishedAt: new Date(), log: log as Prisma.InputJsonValue },
+      });
+    } catch (err) {
+      log.push({ node: current ?? '?', result: `error: ${(err as Error).message}`, at: new Date().toISOString() });
+      await this.prisma.automationRun.update({ where: { id: runId }, data: { status: 'FAILED', finishedAt: new Date(), log: log as Prisma.InputJsonValue } });
+    }
+  }
+
+  private async evaluate(node: AutomationNode, ctx: AutomationContext): Promise<boolean> {
+    if (node.data.kind !== 'condition') return false;
+    const value = (node.data.value ?? '').toLowerCase();
+    switch (node.data.field) {
+      case 'message_contains':
+        return (ctx.messageText ?? '').toLowerCase().includes(value);
+      case 'channel_type': {
+        if (!ctx.conversationId) return false;
+        const c = await this.inbox.findForSystem(ctx.accountId, ctx.conversationId);
+        return c?.channel.type.toLowerCase() === value;
+      }
+      case 'has_tag': {
+        if (!ctx.personId) return false;
+        const count = await this.prisma.personTag.count({ where: { personId: ctx.personId, tag: { name: { equals: node.data.value, mode: 'insensitive' } } } });
+        return count > 0;
+      }
+      case 'within_business_hours': {
+        const hour = Number(new Intl.DateTimeFormat('es-CO', { hour: 'numeric', hour12: false, timeZone: 'America/Bogota' }).format(new Date()));
+        const day = new Date().toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/Bogota' });
+        return !['Sat', 'Sun'].includes(day) && hour >= 8 && hour < 18;
+      }
+    }
+  }
+
+  private async execute(node: AutomationNode, ctx: AutomationContext): Promise<string> {
+    if (node.data.kind !== 'action') return 'omitido';
+    const d = node.data;
+    const conv = ctx.conversationId;
+    switch (d.action) {
+      case 'send_message':
+        if (!conv || !d.text) return 'sin conversación o texto';
+        await this.inbox.deliver(ctx.accountId, conv, { senderType: 'SYSTEM', type: 'TEXT', body: d.text });
+        return 'mensaje enviado';
+      case 'send_template':
+        if (!conv || !d.templateName) return 'sin conversación o plantilla';
+        {
+          const t = await this.prisma.messageTemplate.findFirst({ where: { accountId: ctx.accountId, name: d.templateName } });
+          if (!t) return 'plantilla no existe';
+          await this.inbox.deliver(ctx.accountId, conv, { senderType: 'SYSTEM', type: 'TEMPLATE', body: t.body, templateName: t.name });
+        }
+        return 'plantilla enviada';
+      case 'internal_note':
+        if (!conv || !d.text) return 'sin conversación o texto';
+        await this.inbox.addSystemNote(ctx.accountId, conv, `⚙️ ${d.text}`);
+        return 'nota creada';
+      case 'add_tag':
+        if (!ctx.personId || !d.tagName) return 'sin persona o etiqueta';
+        await this.tags.tagPersonByNames(ctx.accountId, ctx.personId, [d.tagName]);
+        return `etiqueta ${d.tagName}`;
+      case 'assign_round_robin':
+        if (!conv) return 'sin conversación';
+        return (await this.routing.autoAssign(ctx.accountId, conv, 'ROUND_ROBIN')) ? 'asignada' : 'nadie conectado';
+      case 'move_stage': {
+        if (!ctx.personId || !d.stageName) return 'sin persona o etapa';
+        const opp = await this.prisma.opportunity.findFirst({ where: { accountId: ctx.accountId, personId: ctx.personId, closedAt: null }, orderBy: { updatedAt: 'desc' } });
+        if (!opp) return 'sin oportunidad abierta';
+        await this.pipeline.moveByStageName(ctx.accountId, opp.id, d.stageName);
+        return `movida a ${d.stageName}`;
+      }
+      case 'disable_ai':
+        if (!conv) return 'sin conversación';
+        await this.inbox.updateForSystem(ctx.accountId, conv, { aiState: 'PAUSED' });
+        return 'IA en pausa';
+      case 'handoff':
+        if (!conv) return 'sin conversación';
+        await this.routing.handoff(ctx.accountId, conv, { reason: 'Regla de automatización' });
+        return 'pasada a asesor';
+      case 'webhook': {
+        if (!d.url) return 'sin URL';
+        const body = JSON.stringify({ event: 'automation', ...ctx, at: new Date().toISOString() });
+        const res = await fetch(d.url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-redzy-signature': `sha256=${this.crypto.hmacSha256Hex(ctx.accountId, body)}` },
+          body,
+          signal: AbortSignal.timeout(10_000),
+        });
+        return `webhook ${res.status}`;
+      }
+    }
+  }
+}

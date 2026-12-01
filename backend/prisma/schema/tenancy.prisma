@@ -1,0 +1,56 @@
+// Módulo tenancy: Plataforma → Agencia (marca blanca) → Cuenta (cliente final)
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model Agency {
+  id        String       @id @default(cuid())
+  name      String
+  slug      String       @unique
+  status    TenantStatus @default(ACTIVE)
+  /// { primaryColor, logoUrl, productName }
+  branding  Json?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  accounts Account[]
+  members  AgencyMember[]
+}
+
+model Account {
+  id                String       @id @default(cuid())
+  agencyId          String
+  name              String
+  slug              String       @unique
+  status            TenantStatus @default(ACTIVE)
+  /// { primaryColor, logoUrl }
+  branding          Json?
+  timezone          String       @default("America/Bogota")
+  currency          String       @default("COP")
+  /// Nombre que la cuenta da a la venta: Oportunidad, Pedido, Negocio, Cotización
+  saleLabel         String       @default("Oportunidad")
+  niche             String?
+  monthlySalesGoal  Decimal?     @db.Decimal(14, 2)
+  slaNewLeadMinutes Int          @default(5)
+  slaOngoingMinutes Int          @default(15)
+  /// { mon: [["08:00","18:00"]], ... }
+  businessHours     Json?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  agency        Agency              @relation(fields: [agencyId], references: [id])
+  memberships   Membership[]
+  invitations   Invitation[]
+  persons       Person[]
+  channels      ChannelConnection[]
+  conversations Conversation[]
+  pipelines     Pipeline[]
+  tags          Tag[]
+  aiConfig      AiAgentConfig?
+  aiUsage       AiUsage[]
+  automations   Automation[]
+
+  @@index([agencyId])
+}

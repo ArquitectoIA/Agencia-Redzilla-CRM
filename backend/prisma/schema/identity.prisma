@@ -1,0 +1,103 @@
+// Módulo identity: la llave de todo es person_id; el teléfono es un identificador más.
+
+enum IdentifierType {
+  PHONE
+  BSUID
+  PARENT_BSUID
+  IGSID
+  PSID
+  TIKTOK_ID
+  TELEGRAM_ID
+  EMAIL
+  VISIT_ID
+}
+
+enum LinkMethod {
+  EXACT
+  DECLARED
+  BRIDGE
+  MANUAL
+}
+
+enum SuggestionStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+model Person {
+  id           String    @id @default(cuid())
+  accountId    String
+  name         String?
+  avatarUrl    String?
+  ownerId      String?
+  city         String?
+  language     String?
+  /// Campos personalizados de la ficha
+  customFields Json      @default("{}")
+  /// Resumen de la relación escrito por la IA
+  summary      String?
+  /// Respuestas de precalificación: [{ criterion, answer, source, quote }]
+  qualification Json?
+  score        Int?
+  consentAt    DateTime?
+  optedOutAt   DateTime?
+  mergedIntoId String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  account       Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  identifiers   PersonIdentifier[]
+  conversations Conversation[]
+  opportunities Opportunity[]
+  tags          PersonTag[]
+  notes         PersonNote[]
+  tasks         Task[]
+
+  @@index([accountId, createdAt])
+  @@index([accountId, ownerId])
+}
+
+model PersonIdentifier {
+  id        String         @id @default(cuid())
+  accountId String
+  personId  String
+  type      IdentifierType
+  value     String
+  /// Alcance del identificador (portafolio de Meta, página, cuenta de IG). Vacío = global.
+  scope     String         @default("")
+  method    LinkMethod     @default(EXACT)
+  createdAt DateTime       @default(now())
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, type, value, scope])
+  @@index([personId])
+}
+
+model IdentitySuggestion {
+  id          String           @id @default(cuid())
+  accountId   String
+  personId    String
+  candidateId String
+  reason      String
+  status      SuggestionStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  resolvedAt  DateTime?
+
+  @@index([accountId, status])
+}
+
+model PersonNote {
+  id        String   @id @default(cuid())
+  accountId String
+  personId  String
+  authorId  String
+  body      String
+  pinned    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId])
+}

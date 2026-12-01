@@ -1,0 +1,13 @@
+// Redzy · esquema base. Cada módulo del backend tiene su propio archivo .prisma
+// en esta carpeta; todas las tablas de negocio llevan accountId (aislamiento por cuenta).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}

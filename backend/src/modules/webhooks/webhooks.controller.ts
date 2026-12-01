@@ -1,0 +1,137 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  Post,
+  Query,
+  Req,
+  UnauthorizedException,
+} from '@nestjs/common';
+import type { RawBodyRequest } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
+import type { Queue } from 'bullmq';
+import type { Request } from 'express';
+import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
+import { Public } from '../../common/decorators/auth.decorators.js';
+import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { env } from '../../config/env.js';
+import { ChannelsService } from '../channels/channels.service.js';
+import { WhatsAppCloudAdapter, type WhatsAppWebhook } from '../channels/adapters/whatsapp-cloud.adapter.js';
+import { INBOUND_QUEUE } from '../inbox/inbox.types.js';
+import type { InboundJob } from '../inbox/inbound.processor.js';
+import type { InboundMessage } from '../channels/channel-adapter.js';
+
+const jobOpts = { attempts: 5, backoff: { type: 'exponential', delay: 2000 }, removeOnComplete: 1000, removeOnFail: 5000 };
+
+/** Webhooks de Meta (WhatsApp Cloud API). */
+@Public()
+@SkipThrottle()
+@Controller('webhooks')
+export class WebhooksController {
+  constructor(
+    @InjectQueue(INBOUND_QUEUE) private readonly inbound: Queue<InboundJob>,
+    private readonly channels: ChannelsService,
+    private readonly crypto: CryptoService,
+  ) {}
+
+  /** Verificación del webhook (hub.challenge). */
+  @Get('whatsapp')
+  verify(@Query('hub.mode') mode: string, @Query('hub.verify_token') token: string, @Query('hub.challenge') challenge: string) {
+    if (mode === 'subscribe' && token && this.crypto.safeEqual(token, env().WHATSAPP_VERIFY_TOKEN)) return challenge;
+    throw new ForbiddenException('Token de verificación inválido');
+  }
+
+  @Post('whatsapp')
+  @HttpCode(200)
+  async receive(@Req() req: RawBodyRequest<Request>, @Body() body: WhatsAppWebhook) {
+    const secret = env().META_APP_SECRET;
+    if (secret) {
+      const signature = req.headers['x-hub-signature-256'];
+      const expected = `sha256=${this.crypto.hmacSha256Hex(secret, req.rawBody ?? Buffer.from(''))}`;
+      if (typeof signature !== 'string' || !this.crypto.safeEqual(signature, expected)) {
+        throw new UnauthorizedException('Firma inválida');
+      }
+    }
+    const phoneIds = (body.entry ?? []).flatMap((e) => (e.changes ?? []).map((c) => c.value?.metadata?.phone_number_id)).filter(Boolean) as string[];
+    const map = await this.channels.mapByExternalIds('WHATSAPP', phoneIds);
+    const { messages, statuses } = WhatsAppCloudAdapter.parseWebhook(body, (id) => map.get(id));
+    await this.inbound.addBulk([
+      ...messages.map((message) => ({ name: 'message', data: { kind: 'message' as const, message }, opts: { ...jobOpts, jobId: message.externalMessageId } })),
+      ...statuses.map((status) => ({ name: 'status', data: { kind: 'status' as const, status }, opts: jobOpts })),
+    ]);
+    return { received: messages.length + statuses.length };
+  }
+}
+
+const webchatMessageSchema = z.object({
+  visitorId: z.string().min(8).max(80),
+  name: z.string().max(80).optional(),
+  phone: z.string().max(30).optional(),
+  text: z.string().min(1).max(2000),
+});
+
+/** Chat web propio: el único canal donde el contacto nace con su visit_id. */
+@Public()
+@Controller('webchat')
+export class WebchatController {
+  constructor(
+    @InjectQueue(INBOUND_QUEUE) private readonly inbound: Queue<InboundJob>,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post(':channelId/messages')
+  @HttpCode(202)
+  async send(@Param('channelId') channelId: string, @Body({ schema: webchatMessageSchema }) body: z.infer<typeof webchatMessageSchema>) {
+    const channel = await this.prisma.channelConnection.findFirst({ where: { id: channelId, type: 'WEBCHAT', status: 'CONNECTED' } });
+    if (!channel) throw new NotFoundException('Chat no disponible');
+    const identifiers: InboundMessage['from']['identifiers'] = [
+      { type: 'VISIT_ID', value: body.visitorId },
+    ];
+    if (body.phone) identifiers.push({ type: 'PHONE', value: body.phone });
+    const externalMessageId = `webin_${randomUUID()}`;
+    await this.inbound.add(
+      'message',
+      {
+        kind: 'message',
+        message: {
+          accountId: channel.accountId,
+          channelId: channel.id,
+          externalMessageId,
+          from: { identifiers, name: body.name },
+          type: 'TEXT',
+          body: body.text,
+          timestamp: new Date().toISOString(),
+        },
+      },
+      { ...jobOpts, jobId: externalMessageId },
+    );
+    return { accepted: true };
+  }
+
+  /** El widget consulta las respuestas de su visitante. */
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Get(':channelId/messages')
+  async history(@Param('channelId') channelId: string, @Query('visitorId') visitorId: string) {
+    if (!visitorId) throw new BadRequestException('Falta visitorId');
+    const identifier = await this.prisma.personIdentifier.findFirst({
+      where: { type: 'VISIT_ID', value: visitorId, person: { conversations: { some: { channelId } } } },
+    });
+    if (!identifier) return [];
+    const messages = await this.prisma.message.findMany({
+      where: { conversation: { channelId, personId: identifier.personId }, type: { not: 'NOTE' } },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+      select: { id: true, direction: true, body: true, createdAt: true, senderType: true },
+    });
+    return messages;
+  }
+}

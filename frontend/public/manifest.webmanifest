@@ -1,0 +1,14 @@
+{
+  "name": "Redzy · CRM omnicanal",
+  "short_name": "Redzy",
+  "description": "Bandeja omnicanal, embudo y agente de IA de Redzilla",
+  "start_url": "/inicio",
+  "display": "standalone",
+  "background_color": "#141414",
+  "theme_color": "#e52228",
+  "lang": "es",
+  "icons": [
+    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,154 @@
+// Módulos ai, automations, events y audit
+
+enum AiTask {
+  REPLY
+  SUGGEST
+  SUMMARIZE
+  TAG
+  QUALIFY
+  LAB
+}
+
+model AiAgentConfig {
+  accountId             String   @id
+  enabled               Boolean  @default(true)
+  /// true: el agente responde solo; false: solo sugiere al asesor
+  autoReply             Boolean  @default(true)
+  name                  String   @default("Redzy")
+  instructions          String   @default("")
+  tone                  String?
+  knowledgeBase         String   @default("")
+  /// [{ key, question, disqualifyIf? }]
+  qualificationCriteria Json     @default("[]")
+  /// Agrupa mensajes seguidos antes de responder
+  replyDelaySeconds     Int      @default(8)
+  primaryProvider       String   @default("mock")
+  primaryModel          String   @default("mock-small")
+  fallbackProvider      String   @default("mock")
+  fallbackModel         String   @default("mock-backup")
+  /// Llaves propias cifradas (AES-256-GCM). Vacías = llave de la plataforma
+  primaryApiKey         String?
+  fallbackApiKey        String?
+  monthlyBudgetUsd      Decimal? @db.Decimal(10, 2)
+  updatedAt             DateTime @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+}
+
+/// Registro por llamada al modelo: base del cobro y del costo por conversación
+model AiUsage {
+  id             String   @id @default(cuid())
+  accountId      String
+  conversationId String?
+  task           AiTask
+  provider       String
+  model          String
+  inputTokens    Int      @default(0)
+  outputTokens   Int      @default(0)
+  cachedTokens   Int      @default(0)
+  costUsd        Decimal  @default(0) @db.Decimal(12, 6)
+  isFallback     Boolean  @default(false)
+  success        Boolean  @default(true)
+  latencyMs      Int      @default(0)
+  error          String?
+  createdAt      DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+  @@index([conversationId])
+  @@index([model])
+}
+
+/// Precio vigente por modelo (USD por millón de tokens), con fecha
+model AiModelPrice {
+  id            String   @id @default(cuid())
+  provider      String
+  model         String
+  inputPerMTok  Decimal  @db.Decimal(10, 4)
+  outputPerMTok Decimal  @db.Decimal(10, 4)
+  cachedPerMTok Decimal  @default(0) @db.Decimal(10, 4)
+  effectiveFrom DateTime
+
+  @@unique([provider, model, effectiveFrom])
+}
+
+model Automation {
+  id        String   @id @default(cuid())
+  accountId String
+  name      String
+  isActive  Boolean  @default(false)
+  /// { type: MESSAGE_RECEIVED | CONVERSATION_CREATED | STAGE_CHANGED | TAG_ADDED, config }
+  trigger   Json
+  /// Grafo del constructor visual: { nodes, edges }
+  graph     Json
+  runCount  Int      @default(0)
+  lastRunAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  account Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  runs    AutomationRun[]
+
+  @@index([accountId, isActive])
+}
+
+enum RunStatus {
+  RUNNING
+  WAITING
+  COMPLETED
+  FAILED
+}
+
+model AutomationRun {
+  id             String    @id @default(cuid())
+  accountId      String
+  automationId   String
+  conversationId String?
+  status         RunStatus @default(RUNNING)
+  log            Json      @default("[]")
+  createdAt      DateTime  @default(now())
+  finishedAt     DateTime?
+
+  automation Automation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+
+  @@index([automationId, createdAt])
+}
+
+/// Outbox de eventos de dominio (contrato de eventos del PDF)
+model DomainEvent {
+  id          String    @id @default(cuid())
+  accountId   String
+  type        String
+  payload     Json
+  occurredAt  DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([accountId, occurredAt])
+  @@index([processedAt])
+}
+
+model WebhookSubscription {
+  id        String   @id @default(cuid())
+  accountId String
+  url       String
+  secret    String
+  events    String[]
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([accountId])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  accountId String?
+  actorId   String?
+  action    String
+  entity    String
+  entityId  String?
+  diff      Json?
+  createdAt DateTime @default(now())
+
+  @@index([accountId, createdAt])
+}

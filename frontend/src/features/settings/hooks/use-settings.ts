@@ -1,0 +1,51 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { useSession } from "@/features/auth/store/session.store";
+import { refreshSession } from "@/lib/api/client";
+import { settingsService } from "../api/settings.service";
+
+export function useChannels() {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["channels", acc], queryFn: settingsService.channels, enabled: !!acc, staleTime: 60_000 });
+}
+
+export function useAccountSettings() {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["account", acc], queryFn: settingsService.account, enabled: !!acc });
+}
+
+export function useSettingsMutations() {
+  const qc = useQueryClient();
+  const acc = useSession((s) => s.activeAccountId);
+  return {
+    updateAccount: useMutation({
+      mutationFn: settingsService.updateAccount,
+      onSuccess: async () => {
+        qc.invalidateQueries({ queryKey: ["account", acc] });
+        await refreshSession(); // marca y nombre de la cuenta en la sesión
+        toast.success("Ajustes guardados");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    createChannel: useMutation({
+      mutationFn: settingsService.createChannel,
+      onSuccess: () => {
+        qc.invalidateQueries({ queryKey: ["channels", acc] });
+        toast.success("Canal conectado");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    updateChannel: useMutation({
+      mutationFn: (v: { id: string; name?: string; status?: "CONNECTED" | "DISCONNECTED" }) => settingsService.updateChannel(v.id, v),
+      onSuccess: () => qc.invalidateQueries({ queryKey: ["channels", acc] }),
+    }),
+    createTag: useMutation({
+      mutationFn: settingsService.createTag,
+      onSuccess: () => qc.invalidateQueries({ queryKey: ["tags", acc] }),
+      onError: (e) => toast.error(e.message),
+    }),
+    deleteTag: useMutation({ mutationFn: settingsService.deleteTag, onSuccess: () => qc.invalidateQueries({ queryKey: ["tags", acc] }) }),
+  };
+}

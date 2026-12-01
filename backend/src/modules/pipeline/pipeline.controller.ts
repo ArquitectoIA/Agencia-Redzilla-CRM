@@ -1,0 +1,103 @@
+import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { PipelineService } from './pipeline.service.js';
+
+const createSchema = z.object({
+  personId: z.string(),
+  title: z.string().trim().min(1).max(120),
+  value: z.coerce.number().nonnegative().optional(),
+  stageId: z.string().optional(),
+  conversationId: z.string().optional(),
+  ownerId: z.string().optional(),
+});
+
+const moveSchema = z.object({
+  stageId: z.string(),
+  value: z.coerce.number().nonnegative().optional(),
+  lostReason: z.string().optional(),
+  lostNote: z.string().max(500).optional(),
+});
+
+const updateSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  value: z.coerce.number().nonnegative().optional(),
+  ownerId: z.string().nullable().optional(),
+});
+
+const stagesSchema = z.object({
+  stages: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        name: z.string().trim().min(1).max(40),
+        probability: z.coerce.number().int().min(0).max(100),
+        staleDays: z.coerce.number().int().min(1).max(365).default(7),
+        isQualified: z.boolean().optional(),
+        color: z.string().optional(),
+      }),
+    )
+    .min(1),
+});
+
+const listQuery = z.object({
+  status: z.enum(['open', 'won', 'lost', 'all']).optional(),
+  ownerId: z.string().optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+  minValue: z.coerce.number().optional(),
+  maxValue: z.coerce.number().optional(),
+});
+
+@Controller('pipeline')
+export class PipelineController {
+  constructor(private readonly pipeline: PipelineService) {}
+
+  @AccountScoped()
+  @Get()
+  pipelines() {
+    return this.pipeline.pipelines();
+  }
+
+  @AccountScoped()
+  @Get('lost-reasons')
+  lostReasons() {
+    return this.pipeline.lostReasons();
+  }
+
+  @AccountScoped()
+  @Get('board')
+  board(@Query('pipelineId') pipelineId?: string, @Query('ownerId') ownerId?: string, @Query('search') search?: string) {
+    return this.pipeline.board({ pipelineId, ownerId, search });
+  }
+
+  @AccountScoped()
+  @Get('opportunities')
+  list(@Query({ schema: listQuery }) query: z.infer<typeof listQuery>) {
+    return this.pipeline.list(query);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post('opportunities')
+  create(@Body({ schema: createSchema }) body: z.infer<typeof createSchema>) {
+    return this.pipeline.create(body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Patch('opportunities/:id/stage')
+  move(@Param('id') id: string, @Body({ schema: moveSchema }) body: z.infer<typeof moveSchema>) {
+    return this.pipeline.move(id, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Patch('opportunities/:id')
+  update(@Param('id') id: string, @Body({ schema: updateSchema }) body: z.infer<typeof updateSchema>) {
+    return this.pipeline.update(id, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Put(':pipelineId/stages')
+  stages(@Param('pipelineId') pipelineId: string, @Body({ schema: stagesSchema }) body: z.infer<typeof stagesSchema>) {
+    return this.pipeline.upsertStages(pipelineId, body.stages);
+  }
+}

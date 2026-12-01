@@ -1,0 +1,28 @@
+import { Global, Injectable, Module } from '@nestjs/common';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { TenantContext } from '../../common/context/tenant-context.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+
+/** Registro de quién cambió qué y cuándo. */
+@Injectable()
+export class AuditService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async log(action: string, entity: string, entityId?: string, diff?: Record<string, unknown>) {
+    const scope = TenantContext.maybe();
+    await this.prisma.auditLog.create({
+      data: {
+        accountId: scope?.accountId,
+        actorId: scope?.userId,
+        action,
+        entity,
+        entityId,
+        diff: diff as Prisma.InputJsonValue | undefined,
+      },
+    });
+  }
+}
+
+@Global()
+@Module({ providers: [AuditService], exports: [AuditService] })
+export class AuditModule {}

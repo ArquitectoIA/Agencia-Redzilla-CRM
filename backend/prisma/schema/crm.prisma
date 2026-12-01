@@ -1,0 +1,174 @@
+// Módulos pipeline, tasks, tags y routing
+
+enum StageKind {
+  OPEN
+  WON
+  LOST
+}
+
+model Pipeline {
+  id        String   @id @default(cuid())
+  accountId String
+  name      String
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  account       Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  stages        Stage[]
+  opportunities Opportunity[]
+
+  @@index([accountId])
+}
+
+model Stage {
+  id          String    @id @default(cuid())
+  accountId   String
+  pipelineId  String
+  name        String
+  position    Int
+  /// Probabilidad de cierre 0-100
+  probability Int       @default(10)
+  /// Días máximos antes de marcarla estancada
+  staleDays   Int       @default(7)
+  kind        StageKind @default(OPEN)
+  /// Etapa que cuenta como lead calificado
+  isQualified Boolean   @default(false)
+  color       String?
+
+  pipeline      Pipeline      @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  opportunities Opportunity[]
+
+  @@index([pipelineId, position])
+}
+
+model Opportunity {
+  id             String    @id @default(cuid())
+  accountId      String
+  pipelineId     String
+  stageId        String
+  personId       String
+  conversationId String?
+  ownerId        String?
+  title          String
+  value          Decimal   @default(0) @db.Decimal(14, 2)
+  currency       String    @default("COP")
+  score          Int?
+  stageEnteredAt DateTime  @default(now())
+  closedAt       DateTime?
+  lostReason     String?
+  lostNote       String?
+  /// Foto de atribución: ctwa_clid, gclid, visit_id…
+  attribution    Json?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  pipeline Pipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  stage    Stage    @relation(fields: [stageId], references: [id])
+  person   Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, stageId])
+  @@index([accountId, ownerId])
+}
+
+model LostReason {
+  id        String @id @default(cuid())
+  accountId String
+  label     String
+
+  @@unique([accountId, label])
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  DISMISSED
+}
+
+model Task {
+  id             String     @id @default(cuid())
+  accountId      String
+  personId       String?
+  conversationId String?
+  opportunityId  String?
+  assigneeId     String
+  createdById    String?
+  title          String
+  dueAt          DateTime
+  status         TaskStatus @default(OPEN)
+  /// Es la «siguiente acción» de la conversación
+  isNextAction   Boolean    @default(false)
+  suggestedByAi  Boolean    @default(false)
+  reason         String?
+  completedAt    DateTime?
+  createdAt      DateTime   @default(now())
+
+  person Person? @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, assigneeId, status, dueAt])
+  @@index([conversationId])
+}
+
+enum TagSource {
+  MANUAL
+  AI
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  accountId String
+  name      String
+  color     String   @default("#71717a")
+  /// servicio, intención, objeción, origen…
+  category  String?
+  createdAt DateTime @default(now())
+
+  account Account     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  persons PersonTag[]
+
+  @@unique([accountId, name])
+}
+
+model PersonTag {
+  personId   String
+  tagId      String
+  accountId  String
+  source     TagSource @default(MANUAL)
+  confidence Float?
+  addedById  String?
+  createdAt  DateTime  @default(now())
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([personId, tagId])
+}
+
+enum AssignmentReason {
+  ROUND_ROBIN
+  MANUAL
+  SLA_BREACH
+  HANDOFF
+  COVERAGE
+}
+
+/// Registro inmutable de asignaciones y reasignaciones (auditoría)
+model AssignmentLog {
+  id             String           @id @default(cuid())
+  accountId      String
+  conversationId String
+  fromUserId     String?
+  toUserId       String?
+  reason         AssignmentReason
+  overdueSeconds Int?
+  fromPresence   Presence?
+  createdAt      DateTime         @default(now())
+
+  @@index([accountId, createdAt])
+  @@index([conversationId])
+}
+
+model RoutingState {
+  accountId          String   @id
+  lastAssignedUserId String?
+  updatedAt          DateTime @updatedAt
+}

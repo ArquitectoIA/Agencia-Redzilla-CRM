@@ -1,0 +1,392 @@
+"use client";
+
+import { useState } from "react";
+import { Copy, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Avatar, Badge, Card, CardHeader, Field, Input, Segmented, Select, Switch } from "@/components/ui/primitives";
+import { PageContainer, PageHeader } from "@/components/layout/page-header";
+import { useActiveAccount } from "@/features/auth/store/session.store";
+import { ROLE_LABEL, type AccountRole } from "@/features/auth/types";
+import { useTags } from "@/features/contacts/hooks/use-contacts";
+import { ChannelIcon, CHANNEL_META } from "@/features/inbox/components/channel-icon";
+import type { ChannelType } from "@/features/inbox/types";
+import { usePipelineMutations, usePipelines } from "@/features/pipeline/hooks/use-pipeline";
+import { PRESENCE_COLOR, PRESENCE_LABEL, useMembers, useTeamMutations } from "@/features/team";
+import { timeAgo } from "@/lib/format";
+import { useAccountSettings, useChannels, useSettingsMutations } from "../hooks/use-settings";
+import type { AccountSettings } from "../api/settings.service";
+import type { Pipeline } from "@/features/pipeline/types";
+
+type Tab = "cuenta" | "equipo" | "canales" | "etiquetas" | "embudo";
+
+function AccountTab() {
+  const { data } = useAccountSettings();
+  if (!data) return null;
+  return <AccountForm key={data.id} data={data} />;
+}
+
+function AccountForm({ data }: { data: AccountSettings }) {
+  const { updateAccount } = useSettingsMutations();
+  const [form, setForm] = useState({
+    name: data.name,
+    color: data.branding?.primaryColor ?? "#e52228",
+    logoUrl: data.branding?.logoUrl ?? "",
+    saleLabel: data.saleLabel,
+    goal: data.monthlySalesGoal ? String(Number(data.monthlySalesGoal)) : "",
+    slaNew: data.slaNewLeadMinutes,
+    slaOngoing: data.slaOngoingMinutes,
+  });
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card>
+        <CardHeader title="Marca" description="Marca blanca: cambia el color y el logo, nunca la estructura." />
+        <div className="space-y-4 p-5">
+          <Field label="Nombre de la cuenta">
+            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          </Field>
+          <Field label="Color principal">
+            <div className="flex gap-2">
+              <input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} className="h-10 w-14 cursor-pointer rounded-lg border border-border bg-surface" />
+              <Input value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} className="font-mono" />
+            </div>
+          </Field>
+          <Field label="URL del logo (opcional)">
+            <Input value={form.logoUrl} onChange={(e) => setForm({ ...form, logoUrl: e.target.value })} placeholder="https://…/logo.png" />
+          </Field>
+          <div className="rounded-xl border border-border p-4">
+            <p className="mb-2 text-[12px] text-muted">Vista previa</p>
+            <div className="flex items-center gap-3">
+              <span className="rounded-lg px-3 py-1.5 text-sm font-medium text-white" style={{ background: form.color }}>
+                Acción principal
+              </span>
+              <span className="text-sm font-semibold" style={{ color: form.color }}>
+                Enlace destacado
+              </span>
+            </div>
+          </div>
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="Operación" description="Cómo trabaja tu equipo" />
+        <div className="space-y-4 p-5">
+          <Field label="¿Cómo llaman a la venta?" hint="Se usa igual en todas las pantallas">
+            <Select value={form.saleLabel} onChange={(e) => setForm({ ...form, saleLabel: e.target.value })}>
+              {["Oportunidad", "Pedido", "Negocio", "Cotización"].map((l) => (
+                <option key={l}>{l}</option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Meta de ventas del mes (COP)">
+            <Input inputMode="numeric" value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value.replace(/[^\d]/g, "") })} />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Respuesta a leads nuevos" hint="Minutos antes de reasignar">
+              <Input type="number" min={1} value={form.slaNew} onChange={(e) => setForm({ ...form, slaNew: Number(e.target.value) })} />
+            </Field>
+            <Field label="Conversaciones en curso" hint="Minutos antes de reasignar">
+              <Input type="number" min={1} value={form.slaOngoing} onChange={(e) => setForm({ ...form, slaOngoing: Number(e.target.value) })} />
+            </Field>
+          </div>
+          <p className="text-[12px] text-muted">Sugerido: 5 minutos para leads nuevos (contactar a los 5 minutos multiplica por 21 la probabilidad de calificar) y 15 para conversaciones en curso.</p>
+          <Button
+            variant="primary"
+            loading={updateAccount.isPending}
+            onClick={() =>
+              updateAccount.mutate({
+                name: form.name,
+                branding: { primaryColor: form.color, logoUrl: form.logoUrl || undefined },
+                saleLabel: form.saleLabel,
+                monthlySalesGoal: form.goal ? Number(form.goal) : undefined,
+                slaNewLeadMinutes: form.slaNew,
+                slaOngoingMinutes: form.slaOngoing,
+              })
+            }
+          >
+            Guardar ajustes
+          </Button>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function TeamTab() {
+  const { data } = useMembers();
+  const { invite, update } = useTeamMutations();
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<AccountRole>("ADVISOR");
+  const [link, setLink] = useState<string | null>(null);
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader title="Invitar al equipo" description="La persona recibe un enlace para crear su contraseña" />
+        <div className="flex flex-wrap gap-2 p-5">
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="correo@empresa.com" className="max-w-xs" />
+          <Select value={role} onChange={(e) => setRole(e.target.value as AccountRole)} className="w-44">
+            {(["ADMIN", "MANAGER", "ADVISOR", "VIEWER"] as AccountRole[]).map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABEL[r]}
+              </option>
+            ))}
+          </Select>
+          <Button variant="primary" loading={invite.isPending} disabled={!email} onClick={() => invite.mutate({ email, role }, { onSuccess: (r) => (setLink(r.inviteUrl), setEmail("")) })}>
+            <Plus /> Invitar
+          </Button>
+          {link ? (
+            <div className="flex w-full items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-[13px] text-success">
+              Enlace de invitación listo:
+              <code className="truncate">{link}</code>
+              <button onClick={() => (navigator.clipboard.writeText(link), toast.success("Enlace copiado"))} aria-label="Copiar">
+                <Copy className="size-4" />
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </Card>
+      <Card>
+        <CardHeader title="Miembros" description="El asesor ve solo lo suyo; el observador solo lee." />
+        <ul className="p-2">
+          {data?.members.map((m) => (
+            <li key={m.id} className="flex flex-wrap items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-surface-2/50">
+              <span className="relative">
+                <Avatar name={m.name} size={36} />
+                <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-surface" style={{ background: PRESENCE_COLOR[m.presence] }} />
+              </span>
+              <div className="min-w-40 flex-1">
+                <p className="font-medium">{m.name}</p>
+                <p className="text-[12px] text-muted">
+                  {m.email} · {PRESENCE_LABEL[m.presence]} {m.lastSeenAt ? `· ${timeAgo(m.lastSeenAt)}` : ""}
+                </p>
+              </div>
+              <Badge tone={m.attentionScore >= 60 ? "success" : "danger"}>Atención {m.attentionScore}</Badge>
+              {m.role === "OWNER" ? (
+                <Badge tone="brand">Propietario</Badge>
+              ) : (
+                <Select value={m.role} onChange={(e) => update.mutate({ id: m.id, role: e.target.value as AccountRole })} className="h-8 w-40 text-[13px]">
+                  {(["ADMIN", "MANAGER", "ADVISOR", "VIEWER"] as AccountRole[]).map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_LABEL[r]}
+                    </option>
+                  ))}
+                </Select>
+              )}
+              {m.role !== "OWNER" ? <Switch checked={m.isActive} onCheckedChange={(v) => update.mutate({ id: m.id, isActive: v })} label="Activo" /> : null}
+            </li>
+          ))}
+          {data?.invitations.map((i) => (
+            <li key={i.id} className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-muted">
+              <Avatar name={i.email} size={36} />
+              <span className="flex-1">{i.email}</span>
+              <Badge tone="warning">Invitación pendiente · {ROLE_LABEL[i.role]}</Badge>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </div>
+  );
+}
+
+function ChannelsTab() {
+  const { data } = useChannels();
+  const { createChannel, updateChannel } = useSettingsMutations();
+  const [form, setForm] = useState({ type: "WHATSAPP" as ChannelType, name: "", externalId: "", displayIdentifier: "", accessToken: "", simulated: false });
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+      <Card>
+        <CardHeader title="Canales conectados" description="Varios números de WhatsApp por cuenta, todos en una sola bandeja" />
+        <ul className="p-2">
+          {data?.map((c) => (
+            <li key={c.id} className="flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-surface-2/50">
+              <span className="grid size-10 place-items-center rounded-xl bg-surface-2">
+                <ChannelIcon type={c.type} className="size-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium">{c.name}</p>
+                <p className="text-[12px] text-muted">
+                  {CHANNEL_META[c.type].label} · {c.displayIdentifier ?? c.externalId} · {c.lastMessageAt ? `último mensaje ${timeAgo(c.lastMessageAt)}` : "sin mensajes"}
+                </p>
+              </div>
+              {c.settings?.simulated ? <Badge tone="info">Simulado</Badge> : null}
+              <Badge tone={c.status === "CONNECTED" ? "success" : "neutral"}>{c.status === "CONNECTED" ? "Conectado" : "Desconectado"}</Badge>
+              <Switch checked={c.status === "CONNECTED"} onCheckedChange={(v) => updateChannel.mutate({ id: c.id, status: v ? "CONNECTED" : "DISCONNECTED" })} label="Conectado" />
+            </li>
+          ))}
+        </ul>
+        <p className="border-t border-border px-5 py-3 text-[12px] text-muted">
+          Webhook de WhatsApp: <code>/api/webhooks/whatsapp</code> · Instagram, Messenger, Telegram y TikTok usan el mismo contrato de canal y se activan en las próximas fases.
+        </p>
+      </Card>
+      <Card>
+        <CardHeader title="Conectar un canal" description="WhatsApp Cloud API oficial (sin coexistencia)" />
+        <div className="space-y-3 p-5">
+          <Field label="Tipo">
+            <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as ChannelType })}>
+              <option value="WHATSAPP">WhatsApp</option>
+              <option value="WEBCHAT">Chat web</option>
+            </Select>
+          </Field>
+          <Field label="Nombre">
+            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="WhatsApp Ventas" />
+          </Field>
+          {form.type === "WHATSAPP" ? (
+            <>
+              <Field label="Número visible">
+                <Input value={form.displayIdentifier} onChange={(e) => setForm({ ...form, displayIdentifier: e.target.value })} placeholder="+57 300 000 0000" />
+              </Field>
+              <label className="flex items-center gap-2 text-sm">
+                <Switch checked={form.simulated} onCheckedChange={(v) => setForm({ ...form, simulated: v })} label="Simulado" /> Número de prueba (simulador, sin Meta)
+              </label>
+              {!form.simulated ? (
+                <>
+                  <Field label="Phone number ID">
+                    <Input value={form.externalId} onChange={(e) => setForm({ ...form, externalId: e.target.value })} />
+                  </Field>
+                  <Field label="Token de acceso" hint="Se guarda cifrado">
+                    <Input type="password" value={form.accessToken} onChange={(e) => setForm({ ...form, accessToken: e.target.value })} />
+                  </Field>
+                </>
+              ) : null}
+            </>
+          ) : null}
+          <Button
+            variant="primary"
+            className="w-full"
+            loading={createChannel.isPending}
+            disabled={!form.name}
+            onClick={() =>
+              createChannel.mutate(
+                {
+                  type: form.type,
+                  name: form.name,
+                  displayIdentifier: form.displayIdentifier || undefined,
+                  externalId: form.externalId || undefined,
+                  accessToken: form.accessToken || undefined,
+                  simulated: form.simulated,
+                },
+                { onSuccess: () => setForm({ ...form, name: "", externalId: "", accessToken: "", displayIdentifier: "" }) },
+              )
+            }
+          >
+            Conectar
+          </Button>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function TagsTab() {
+  const { data } = useTags();
+  const { createTag, deleteTag } = useSettingsMutations();
+  const [name, setName] = useState("");
+  const [color, setColor] = useState("#3b82f6");
+  const [category, setCategory] = useState("intención");
+  return (
+    <Card>
+      <CardHeader title="Catálogo de etiquetas" description="Catálogo cerrado: el agente de IA solo usa estos nombres, así filtros, reparto y difusiones hablan el mismo idioma." />
+      <div className="flex flex-wrap gap-2 p-5">
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre" className="max-w-56" />
+        <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 w-12 rounded-lg border border-border" />
+        <Select value={category} onChange={(e) => setCategory(e.target.value)} className="w-40">
+          {["servicio", "intención", "objeción", "origen", "ciudad"].map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </Select>
+        <Button variant="primary" disabled={!name} onClick={() => createTag.mutate({ name, color, category }, { onSuccess: () => setName("") })}>
+          <Plus /> Agregar
+        </Button>
+      </div>
+      <ul className="grid gap-2 px-5 pb-5 sm:grid-cols-2 lg:grid-cols-3">
+        {data?.map((t) => (
+          <li key={t.id} className="flex items-center gap-2 rounded-xl border border-border px-3 py-2">
+            <span className="size-3 rounded-full" style={{ background: t.color }} />
+            <span className="flex-1 text-sm font-medium">{t.name}</span>
+            <span className="text-[11px] text-muted">{t.category}</span>
+            <button onClick={() => deleteTag.mutate(t.id)} className="text-muted hover:text-danger" aria-label={`Eliminar ${t.name}`}>
+              <Trash2 className="size-4" />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function PipelineTab() {
+  const { data } = usePipelines();
+  const pipeline = data?.[0];
+  if (!pipeline) return null;
+  return <StagesEditor key={pipeline.stages.map((s) => s.id).join()} pipeline={pipeline} />;
+}
+
+function StagesEditor({ pipeline }: { pipeline: Pipeline }) {
+  const { saveStages } = usePipelineMutations();
+  const [stages, setStages] = useState(pipeline.stages);
+  const open = stages.filter((s) => s.kind === "OPEN");
+  return (
+    <Card>
+      <CardHeader title={`Etapas de «${pipeline.name}»`} description="Probabilidad de cierre y días máximos antes de marcar estancada. Ganado y perdido se renombran pero no se borran." />
+      <div className="space-y-2 p-5">
+        {open.map((s, i) => (
+          <div key={s.id ?? i} className="flex flex-wrap items-center gap-2">
+            <span className="w-6 text-center text-[12px] text-muted">{i + 1}</span>
+            <Input value={s.name} onChange={(e) => setStages(stages.map((x) => (x === s ? { ...x, name: e.target.value } : x)))} className="max-w-56" />
+            <Input type="number" min={0} max={100} value={s.probability} onChange={(e) => setStages(stages.map((x) => (x === s ? { ...x, probability: Number(e.target.value) } : x)))} className="w-24" aria-label="Probabilidad" />
+            <span className="text-[12px] text-muted">%</span>
+            <Input type="number" min={1} value={s.staleDays} onChange={(e) => setStages(stages.map((x) => (x === s ? { ...x, staleDays: Number(e.target.value) } : x)))} className="w-24" aria-label="Días a estancada" />
+            <span className="text-[12px] text-muted">días</span>
+            <label className="flex items-center gap-1.5 text-[12px]">
+              <input type="radio" name="qualified" checked={s.isQualified} onChange={() => setStages(stages.map((x) => ({ ...x, isQualified: x === s })))} className="accent-[var(--brand)]" /> Lead calificado
+            </label>
+          </div>
+        ))}
+        <div className="flex gap-2 pt-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setStages([...open, { id: "", pipelineId: pipeline.id, name: "Nueva etapa", position: open.length, probability: 50, staleDays: 7, kind: "OPEN", isQualified: false, color: null }, ...stages.filter((s) => s.kind !== "OPEN")])}
+          >
+            <Plus /> Agregar etapa
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            loading={saveStages.isPending}
+            onClick={() =>
+              saveStages.mutate({
+                pipelineId: pipeline.id,
+                stages: open.map((s) => ({ id: s.id || undefined, name: s.name, probability: s.probability, staleDays: s.staleDays, isQualified: s.isQualified, color: s.color ?? undefined })),
+              })
+            }
+          >
+            Guardar etapas
+          </Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+export function SettingsPage() {
+  const account = useActiveAccount();
+  const [tab, setTab] = useState<Tab>("cuenta");
+  return (
+    <PageContainer className="space-y-6">
+      <PageHeader title="Ajustes" description={account?.name} />
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "cuenta", label: "Cuenta y marca" },
+          { value: "equipo", label: "Equipo" },
+          { value: "canales", label: "Canales" },
+          { value: "etiquetas", label: "Etiquetas" },
+          { value: "embudo", label: "Embudo" },
+        ]}
+      />
+      {tab === "cuenta" ? <AccountTab /> : tab === "equipo" ? <TeamTab /> : tab === "canales" ? <ChannelsTab /> : tab === "etiquetas" ? <TagsTab /> : <PipelineTab />}
+    </PageContainer>
+  );
+}

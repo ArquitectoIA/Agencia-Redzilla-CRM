@@ -1,0 +1,136 @@
+import { ConflictException, Injectable } from '@nestjs/common';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
+import { PasswordService } from '../auth/password.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { TenantContext } from '../../common/context/tenant-context.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import type { CreateAccountInput, CreateAgencyInput, UpdateAccountSettingsInput } from './tenancy.schemas.js';
+import { AccountBootstrapService } from './account-bootstrap.service.js';
+
+@Injectable()
+export class TenancyService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly crypto: CryptoService,
+    private readonly passwords: PasswordService,
+    private readonly audit: AuditService,
+    private readonly bootstrap: AccountBootstrapService,
+  ) {}
+
+  // ───────────── Panel central (operador de plataforma) ─────────────
+
+  async listAgencies() {
+    const agencies = await this.prisma.agency.findMany({
+      orderBy: { createdAt: 'asc' },
+      include: { _count: { select: { accounts: true } } },
+    });
+    return agencies.map(({ _count, ...a }) => ({ ...a, accountCount: _count.accounts }));
+  }
+
+  async createAgency(input: CreateAgencyInput) {
+    await this.ensureSlugFree('agency', input.slug);
+    return this.prisma.agency.create({
+      data: { name: input.name, slug: input.slug, branding: input.branding as Prisma.InputJsonValue },
+    });
+  }
+
+  async listAccounts(agencyId?: string) {
+    const since = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+    const accounts = await this.prisma.account.findMany({
+      where: agencyId ? { agencyId } : undefined,
+      orderBy: { createdAt: 'asc' },
+      include: {
+        agency: { select: { id: true, name: true } },
+        _count: { select: { memberships: true, persons: true, conversations: true, channels: true } },
+      },
+    });
+    const spend = await this.prisma.aiUsage.groupBy({
+      by: ['accountId'],
+      where: { createdAt: { gte: since } },
+      _sum: { costUsd: true },
+    });
+    const spendByAccount = new Map(spend.map((s) => [s.accountId, Number(s._sum.costUsd ?? 0)]));
+    return accounts.map(({ _count, ...a }) => ({
+      ...a,
+      counts: _count,
+      aiSpendMonthUsd: spendByAccount.get(a.id) ?? 0,
+    }));
+  }
+
+  async createAccount(input: CreateAccountInput) {
+    await this.ensureSlugFree('account', input.slug);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const account = await tx.account.create({
+        data: { agencyId: input.agencyId, name: input.name, slug: input.slug, niche: input.niche },
+      });
+      let invitationToken: string | undefined;
+      if (input.ownerPassword) {
+        const existing = await tx.user.findUnique({ where: { email: input.ownerEmail } });
+        const user =
+          existing ??
+          (await tx.user.create({
+            data: {
+              email: input.ownerEmail,
+              name: input.ownerName,
+              passwordHash: await this.passwords.hash(input.ownerPassword),
+            },
+          }));
+        await tx.membership.create({ data: { accountId: account.id, userId: user.id, role: 'OWNER' } });
+      } else {
+        invitationToken = this.crypto.randomToken();
+        await tx.invitation.create({
+          data: {
+            accountId: account.id,
+            email: input.ownerEmail,
+            role: 'OWNER',
+            tokenHash: this.crypto.sha256(invitationToken),
+            invitedById: TenantContext.maybe()?.userId ?? 'platform',
+            expiresAt: new Date(Date.now() + 7 * 86_400_000),
+          },
+        });
+      }
+      return { account, invitationToken };
+    });
+    await this.bootstrap.bootstrap(result.account.id);
+    await this.audit.log('account.created', 'Account', result.account.id, { name: input.name });
+    return result;
+  }
+
+  async setAccountStatus(accountId: string, status: 'ACTIVE' | 'SUSPENDED') {
+    const account = await this.prisma.account.update({ where: { id: accountId }, data: { status } });
+    await this.audit.log(`account.${status.toLowerCase()}`, 'Account', accountId);
+    return account;
+  }
+
+  async setAgencyStatus(agencyId: string, status: 'ACTIVE' | 'SUSPENDED') {
+    return this.prisma.agency.update({ where: { id: agencyId }, data: { status } });
+  }
+
+  // ───────────── Ajustes de la cuenta activa ─────────────
+
+  getCurrentAccount() {
+    return this.prisma.account.findUniqueOrThrow({
+      where: { id: TenantContext.current().accountId },
+      include: { agency: { select: { id: true, name: true, branding: true } } },
+    });
+  }
+
+  async updateCurrentAccount(input: UpdateAccountSettingsInput) {
+    const { accountId } = TenantContext.current();
+    const updated = await this.prisma.account.update({
+      where: { id: accountId },
+      data: { ...input, branding: input.branding as Prisma.InputJsonValue | undefined },
+    });
+    await this.audit.log('account.settings_updated', 'Account', accountId, input);
+    return updated;
+  }
+
+  private async ensureSlugFree(kind: 'agency' | 'account', slug: string) {
+    const taken =
+      kind === 'agency'
+        ? await this.prisma.agency.count({ where: { slug } })
+        : await this.prisma.account.count({ where: { slug } });
+    if (taken) throw new ConflictException('Ese identificador ya está en uso');
+  }
+}

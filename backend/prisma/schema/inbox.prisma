@@ -1,0 +1,181 @@
+// Módulos channels e inbox
+
+enum ChannelType {
+  WHATSAPP
+  WEBCHAT
+  INSTAGRAM
+  MESSENGER
+  TELEGRAM
+  TIKTOK
+}
+
+enum ChannelStatus {
+  CONNECTED
+  DISCONNECTED
+  ERROR
+}
+
+model ChannelConnection {
+  id                String        @id @default(cuid())
+  accountId         String
+  type              ChannelType
+  name              String
+  /// phone_number_id de WhatsApp, page id, bot id, widget id…
+  externalId        String
+  /// Lo que ve el usuario: +57 300 123 4567, @cuenta, dominio web
+  displayIdentifier String?
+  /// JSON cifrado (AES-256-GCM) con tokens del canal
+  credentials       String?
+  status            ChannelStatus @default(CONNECTED)
+  settings          Json          @default("{}")
+  lastMessageAt     DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+
+  @@unique([type, externalId])
+  @@index([accountId])
+}
+
+enum ConversationStatus {
+  /// Atendida por el agente de IA (aún no entregada a un humano)
+  BOT
+  OPEN
+  RESOLVED
+}
+
+enum AiState {
+  ATTENDING
+  PAUSED
+  HANDED_OFF
+}
+
+model Conversation {
+  id                 String             @id @default(cuid())
+  accountId          String
+  personId           String
+  channelId          String
+  assigneeId         String?
+  status             ConversationStatus @default(BOT)
+  unreadCount        Int                @default(0)
+  lastMessageAt      DateTime           @default(now())
+  lastMessagePreview String?
+  /// Último mensaje de la persona: abre la ventana de 24 h
+  lastInboundAt      DateTime?
+  /// Hay un mensaje de la persona esperando respuesta humana desde…
+  awaitingSince      DateTime?
+  slaDueAt           DateTime?
+  firstResponseAt    DateTime?
+  aiEnabled          Boolean            @default(true)
+  aiState            AiState            @default(ATTENDING)
+  /// Resumen de la conversación escrito por la IA
+  summary            String?
+  priority           Int                @default(0)
+  /// referral del anuncio (ctwa_clid, ad id, título, miniatura)
+  referral           Json?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  account  Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  person   Person            @relation(fields: [personId], references: [id], onDelete: Cascade)
+  channel  ChannelConnection @relation(fields: [channelId], references: [id])
+  messages Message[]
+
+  @@index([accountId, lastMessageAt])
+  @@index([accountId, assigneeId])
+  @@index([personId])
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum SenderType {
+  CONTACT
+  USER
+  AI
+  SYSTEM
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  AUDIO
+  VIDEO
+  DOCUMENT
+  TEMPLATE
+  NOTE
+}
+
+enum MessageStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  RECEIVED
+}
+
+model Message {
+  id             String           @id @default(cuid())
+  accountId      String
+  conversationId String
+  direction      MessageDirection
+  senderType     SenderType
+  senderUserId   String?
+  type           MessageType      @default(TEXT)
+  body           String?
+  mediaUrl       String?
+  templateName   String?
+  /// wamid u otro ID del canal
+  externalId     String?
+  status         MessageStatus    @default(PENDING)
+  error          String?
+  /// Modelo de IA que escribió la respuesta
+  aiModel        String?
+  createdAt      DateTime         @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, externalId])
+  @@index([conversationId, createdAt])
+}
+
+enum TemplateCategory {
+  MARKETING
+  UTILITY
+  AUTHENTICATION
+}
+
+enum TemplateStatus {
+  APPROVED
+  PENDING
+  REJECTED
+}
+
+model MessageTemplate {
+  id        String           @id @default(cuid())
+  accountId String
+  name      String
+  language  String           @default("es")
+  category  TemplateCategory @default(UTILITY)
+  body      String
+  status    TemplateStatus   @default(APPROVED)
+  createdAt DateTime         @default(now())
+
+  @@unique([accountId, name, language])
+}
+
+model QuickReply {
+  id         String   @id @default(cuid())
+  accountId  String
+  shortcut   String
+  content    String
+  usageCount Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  @@unique([accountId, shortcut])
+}

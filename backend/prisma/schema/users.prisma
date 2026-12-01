@@ -1,0 +1,93 @@
+// Módulos auth y users
+
+enum AccountRole {
+  OWNER
+  ADMIN
+  MANAGER
+  ADVISOR
+  VIEWER
+}
+
+enum Presence {
+  ONLINE
+  BUSY
+  OFFLINE
+}
+
+model User {
+  id                  String    @id @default(cuid())
+  email               String    @unique
+  name                String
+  passwordHash        String
+  avatarUrl           String?
+  isPlatformAdmin     Boolean   @default(false)
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  memberships       Membership[]
+  agencyMemberships AgencyMember[]
+  refreshTokens     RefreshToken[]
+}
+
+model AgencyMember {
+  id        String   @id @default(cuid())
+  agencyId  String
+  userId    String
+  createdAt DateTime @default(now())
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([agencyId, userId])
+}
+
+model Membership {
+  id             String      @id @default(cuid())
+  accountId      String
+  userId         String
+  role           AccountRole
+  presence       Presence    @default(OFFLINE)
+  /// Puntaje de atención 0-100 (ordena el reparto)
+  attentionScore Int         @default(100)
+  isActive       Boolean     @default(true)
+  lastSeenAt     DateTime?
+  createdAt      DateTime    @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, userId])
+  @@index([accountId, role])
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Invitation {
+  id          String      @id @default(cuid())
+  accountId   String
+  email       String
+  role        AccountRole
+  tokenHash   String      @unique
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime    @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+}

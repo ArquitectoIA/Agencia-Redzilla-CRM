@@ -1,0 +1,278 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
+import { EventsService } from '../events/events.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
+import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
+import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+
+const DAY = 86_400_000;
+
+@Injectable()
+export class PipelineService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeService,
+    private readonly events: EventsService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async pipelines() {
+    return this.prisma.pipeline.findMany({
+      where: { accountId: TenantContext.current().accountId },
+      include: { stages: { orderBy: { position: 'asc' } } },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  lostReasons() {
+    return this.prisma.lostReason.findMany({ where: { accountId: TenantContext.current().accountId }, orderBy: { label: 'asc' } });
+  }
+
+  /** Tablero Kanban: columnas con total, valor esperado y tarjetas estancadas resaltadas. */
+  async board(params: { pipelineId?: string; ownerId?: string; search?: string }) {
+    const scope = TenantContext.current();
+    const pipeline = await this.prisma.pipeline.findFirst({
+      where: { accountId: scope.accountId, ...(params.pipelineId ? { id: params.pipelineId } : { isDefault: true }) },
+      include: { stages: { orderBy: { position: 'asc' } } },
+    });
+    if (!pipeline) throw new NotFoundException('Embudo no encontrado');
+
+    const where: Prisma.OpportunityWhereInput = { accountId: scope.accountId, pipelineId: pipeline.id };
+    if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
+    else if (params.ownerId) where.ownerId = params.ownerId;
+    if (params.search) where.OR = [{ title: { contains: params.search, mode: 'insensitive' } }, { person: { name: { contains: params.search, mode: 'insensitive' } } }];
+    // Las columnas de ganado/perdido solo muestran los cierres de los últimos 30 días.
+    const recent = new Date(Date.now() - 30 * DAY);
+    where.AND = [{ OR: [{ closedAt: null }, { closedAt: { gte: recent } }] }];
+
+    const opportunities = await this.prisma.opportunity.findMany({
+      where,
+      orderBy: [{ stageEnteredAt: 'asc' }],
+      include: {
+        person: {
+          select: { id: true, name: true, identifiers: { select: { type: true, value: true }, take: 2 }, tags: { select: { tag: { select: { id: true, name: true, color: true } } }, take: 3 } },
+        },
+      },
+    });
+    const now = Date.now();
+    const columns = pipeline.stages.map((stage) => {
+      const cards = opportunities
+        .filter((o) => o.stageId === stage.id)
+        .map((o) => {
+          const daysInStage = Math.floor((now - o.stageEnteredAt.getTime()) / DAY);
+          return { ...o, value: Number(o.value), daysInStage, isStale: stage.kind === 'OPEN' && daysInStage > stage.staleDays };
+        });
+      const total = cards.reduce((sum, c) => sum + c.value, 0);
+      return { stage, cards, count: cards.length, total, expected: Math.round((total * stage.probability) / 100) };
+    });
+    return { pipeline, columns };
+  }
+
+  async list(params: { status?: 'open' | 'won' | 'lost' | 'all'; ownerId?: string; from?: string; to?: string; minValue?: number; maxValue?: number }) {
+    const scope = TenantContext.current();
+    const where: Prisma.OpportunityWhereInput = { accountId: scope.accountId };
+    if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
+    else if (params.ownerId) where.ownerId = params.ownerId;
+    if (params.status === 'open') where.stage = { kind: 'OPEN' };
+    if (params.status === 'won') where.stage = { kind: 'WON' };
+    if (params.status === 'lost') where.stage = { kind: 'LOST' };
+    if (params.from || params.to) where.createdAt = { gte: params.from ? new Date(params.from) : undefined, lte: params.to ? new Date(params.to) : undefined };
+    if (params.minValue !== undefined || params.maxValue !== undefined) where.value = { gte: params.minValue, lte: params.maxValue };
+    const items = await this.prisma.opportunity.findMany({
+      where,
+      orderBy: { updatedAt: 'desc' },
+      take: 200,
+      include: { stage: true, person: { select: { id: true, name: true } } },
+    });
+    return items.map((o) => ({ ...o, value: Number(o.value) }));
+  }
+
+  async create(input: { personId: string; title: string; value?: number; stageId?: string; conversationId?: string; ownerId?: string }) {
+    const { accountId, userId } = TenantContext.current();
+    return this.createForSystem(accountId, { ...input, ownerId: input.ownerId ?? userId });
+  }
+
+  async createForSystem(
+    accountId: string,
+    input: { personId: string; title: string; value?: number; stageId?: string; conversationId?: string; ownerId?: string | null; attribution?: Record<string, unknown> | null },
+  ) {
+    const pipeline = await this.prisma.pipeline.findFirst({
+      where: { accountId, isDefault: true },
+      include: { stages: { orderBy: { position: 'asc' }, take: 1 } },
+    });
+    if (!pipeline) throw new BadRequestException('La cuenta no tiene embudo');
+    const stageId = input.stageId ?? pipeline.stages[0].id;
+    const opp = await this.prisma.opportunity.create({
+      data: {
+        accountId,
+        pipelineId: pipeline.id,
+        stageId,
+        personId: input.personId,
+        conversationId: input.conversationId,
+        ownerId: input.ownerId ?? null,
+        title: input.title,
+        value: input.value ?? 0,
+        attribution: (input.attribution ?? undefined) as Prisma.InputJsonValue | undefined,
+      },
+    });
+    await this.events.publish(accountId, 'opportunity.created', { opportunityId: opp.id, personId: input.personId, stageId });
+    this.realtime.toAccount(accountId, 'opportunity.updated', { id: opp.id });
+    return opp;
+  }
+
+  /**
+   * Mueve de etapa. Ganado pide el valor; perdido pide el motivo (y explicación si es «Otro»).
+   * La compra se reporta a los anuncios con el pago, no con la etapa (regla del PDF).
+   */
+  async move(opportunityId: string, input: { stageId: string; value?: number; lostReason?: string; lostNote?: string }) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede mover oportunidades');
+    const opp = await this.prisma.opportunity.findFirst({ where: { id: opportunityId, accountId: scope.accountId }, include: { stage: true } });
+    if (!opp) throw new NotFoundException('Oportunidad no encontrada');
+    if (isAdvisorScoped(scope) && opp.ownerId && opp.ownerId !== scope.userId) throw new ForbiddenException('No es tu oportunidad');
+    const stage = await this.prisma.stage.findFirst({ where: { id: input.stageId, pipelineId: opp.pipelineId } });
+    if (!stage) throw new BadRequestException('Etapa inválida');
+
+    const value = input.value ?? Number(opp.value);
+    if (stage.kind === 'WON' && !(value > 0)) throw new BadRequestException('Para marcar como ganada escribe el valor de la venta');
+    if (stage.kind === 'LOST') {
+      if (!input.lostReason) throw new BadRequestException('Elige el motivo de pérdida');
+      if (input.lostReason === 'Otro' && !input.lostNote?.trim()) throw new BadRequestException('Explica el motivo de pérdida');
+    }
+
+    const updated = await this.prisma.opportunity.update({
+      where: { id: opportunityId },
+      data: {
+        stageId: stage.id,
+        stageEnteredAt: stage.id === opp.stageId ? opp.stageEnteredAt : new Date(),
+        value,
+        closedAt: stage.kind === 'OPEN' ? null : new Date(),
+        lostReason: stage.kind === 'LOST' ? input.lostReason : null,
+        lostNote: stage.kind === 'LOST' ? input.lostNote : null,
+      },
+    });
+    if (stage.id !== opp.stageId) {
+      await this.events.publish(scope.accountId, 'opportunity.stage_changed', {
+        opportunityId,
+        personId: opp.personId,
+        fromStageId: opp.stageId,
+        toStageId: stage.id,
+        toStageName: stage.name,
+        isQualified: stage.isQualified,
+        ownerId: opp.ownerId,
+        value,
+      });
+      if (stage.kind === 'WON') await this.events.publish(scope.accountId, 'opportunity.won', { opportunityId, personId: opp.personId, value, ownerId: opp.ownerId });
+      if (stage.kind === 'LOST') await this.events.publish(scope.accountId, 'opportunity.lost', { opportunityId, reason: input.lostReason });
+    }
+    await this.audit.log('opportunity.moved', 'Opportunity', opportunityId, { from: opp.stage.name, to: stage.name, value });
+    this.realtime.toAccount(scope.accountId, 'opportunity.updated', { id: opportunityId });
+    return { ...updated, value: Number(updated.value) };
+  }
+
+  async update(opportunityId: string, data: { title?: string; value?: number; ownerId?: string | null }) {
+    const { accountId } = TenantContext.current();
+    const opp = await this.prisma.opportunity.findFirst({ where: { id: opportunityId, accountId } });
+    if (!opp) throw new NotFoundException('Oportunidad no encontrada');
+    const updated = await this.prisma.opportunity.update({ where: { id: opportunityId }, data });
+    this.realtime.toAccount(accountId, 'opportunity.updated', { id: opportunityId });
+    return { ...updated, value: Number(updated.value) };
+  }
+
+  // ───────────── Ajustes del embudo ─────────────
+
+  async upsertStages(pipelineId: string, stages: { id?: string; name: string; probability: number; staleDays: number; isQualified?: boolean; color?: string }[]) {
+    const { accountId } = TenantContext.current();
+    const pipeline = await this.prisma.pipeline.findFirst({ where: { id: pipelineId, accountId }, include: { stages: true } });
+    if (!pipeline) throw new NotFoundException('Embudo no encontrado');
+    const closing = pipeline.stages.filter((s) => s.kind !== 'OPEN');
+    await this.prisma.$transaction(async (tx) => {
+      let position = 0;
+      for (const s of stages) {
+        const existing = pipeline.stages.find((x) => x.id === s.id);
+        if (existing?.kind && existing.kind !== 'OPEN') continue; // ganado/perdido se renombran aparte
+        if (existing) {
+          await tx.stage.update({ where: { id: existing.id }, data: { name: s.name, probability: s.probability, staleDays: s.staleDays, isQualified: s.isQualified ?? false, color: s.color, position } });
+        } else {
+          await tx.stage.create({ data: { accountId, pipelineId, name: s.name, probability: s.probability, staleDays: s.staleDays, isQualified: s.isQualified ?? false, color: s.color, position } });
+        }
+        position++;
+      }
+      for (const c of closing) await tx.stage.update({ where: { id: c.id }, data: { position: position++ } });
+    });
+    return this.pipelines();
+  }
+
+  // ───────────── API para otros módulos ─────────────
+
+  openForPerson(accountId: string, personId: string) {
+    return this.prisma.opportunity.findMany({
+      where: { accountId, personId },
+      include: { stage: true },
+      orderBy: { updatedAt: 'desc' },
+    });
+  }
+
+  async moveToQualified(accountId: string, personId: string, score?: number) {
+    const opp = await this.prisma.opportunity.findFirst({
+      where: { accountId, personId, stage: { kind: 'OPEN' } },
+      include: { stage: true },
+      orderBy: { updatedAt: 'desc' },
+    });
+    if (!opp) return;
+    const qualified = await this.prisma.stage.findFirst({ where: { pipelineId: opp.pipelineId, isQualified: true } });
+    if (!qualified || opp.stage.position >= qualified.position) {
+      if (score !== undefined) await this.prisma.opportunity.update({ where: { id: opp.id }, data: { score } });
+      return;
+    }
+    await this.prisma.opportunity.update({ where: { id: opp.id }, data: { stageId: qualified.id, stageEnteredAt: new Date(), score } });
+    await this.events.publish(accountId, 'opportunity.stage_changed', {
+      opportunityId: opp.id,
+      personId,
+      fromStageId: opp.stageId,
+      toStageId: qualified.id,
+      toStageName: qualified.name,
+      isQualified: true,
+      by: 'ai',
+    });
+    this.realtime.toAccount(accountId, 'opportunity.updated', { id: opp.id });
+  }
+
+  async moveByStageName(accountId: string, opportunityId: string, stageName: string) {
+    const opp = await this.prisma.opportunity.findFirst({ where: { id: opportunityId, accountId } });
+    if (!opp) return;
+    const stage = await this.prisma.stage.findFirst({ where: { pipelineId: opp.pipelineId, name: stageName, kind: 'OPEN' } });
+    if (!stage || stage.id === opp.stageId) return;
+    await this.prisma.opportunity.update({ where: { id: opp.id }, data: { stageId: stage.id, stageEnteredAt: new Date() } });
+    await this.events.publish(accountId, 'opportunity.stage_changed', { opportunityId, fromStageId: opp.stageId, toStageId: stage.id, toStageName: stage.name, by: 'automation' });
+    this.realtime.toAccount(accountId, 'opportunity.updated', { id: opportunityId });
+  }
+
+  async setOwnerForConversation(accountId: string, conversationId: string, ownerId: string) {
+    await this.prisma.opportunity.updateMany({ where: { accountId, conversationId, closedAt: null }, data: { ownerId } });
+  }
+
+  /** Cada conversación nueva nace con su oportunidad vinculada al chat, con la foto de atribución. */
+  @OnEvent(onDomain('conversation.created'))
+  async onConversationCreated(e: DomainEventEnvelope<{ conversationId: string; personId: string; referral: Record<string, unknown> | null }>) {
+    const open = await this.prisma.opportunity.count({ where: { accountId: e.accountId, personId: e.payload.personId, closedAt: null } });
+    if (open > 0) return;
+    const person = await this.prisma.person.findUnique({ where: { id: e.payload.personId }, select: { name: true } });
+    const referral = e.payload.referral;
+    await this.createForSystem(e.accountId, {
+      personId: e.payload.personId,
+      conversationId: e.payload.conversationId,
+      title: person?.name ?? 'Nuevo lead',
+      attribution: referral ? { ctwa_clid: referral.ctwa_clid, ad_id: referral.source_id, headline: referral.headline } : null,
+    });
+  }
+
+  @OnEvent(IDENTITY_MERGING, { promisify: true })
+  async onMerge(e: IdentityMergingEvent) {
+    await this.prisma.opportunity.updateMany({ where: { accountId: e.accountId, personId: e.absorbedId }, data: { personId: e.keepId } });
+  }
+}

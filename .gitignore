@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.next/
+.env
+.env.local
+*.log
+coverage/
+backend/src/generated/
+backend/uploads/
+.DS_Store
+.next-build/

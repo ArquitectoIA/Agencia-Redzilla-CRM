@@ -1,0 +1,105 @@
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { AccountScoped, PlatformAdmin } from '../../common/decorators/auth.decorators.js';
+import { AgentService } from './agent.service.js';
+import { AiUsageService } from './ai-usage.service.js';
+
+const providerEnum = z.enum(['anthropic', 'openai', 'gemini', 'openrouter', 'mock']);
+
+const configSchema = z
+  .object({
+    enabled: z.boolean(),
+    autoReply: z.boolean(),
+    name: z.string().trim().min(1).max(40),
+    instructions: z.string().max(8000),
+    tone: z.string().max(300).nullable(),
+    knowledgeBase: z.string().max(60_000),
+    qualificationCriteria: z.array(z.object({ key: z.string().regex(/^[a-z0-9_]{2,30}$/), question: z.string().min(3).max(200) })).max(10),
+    replyDelaySeconds: z.coerce.number().int().min(0).max(120),
+    primaryProvider: providerEnum,
+    primaryModel: z.string().min(1).max(80),
+    fallbackProvider: providerEnum,
+    fallbackModel: z.string().min(1).max(80),
+    primaryApiKey: z.string().max(300).nullable(),
+    fallbackApiKey: z.string().max(300).nullable(),
+    monthlyBudgetUsd: z.coerce.number().nonnegative().nullable(),
+  })
+  .partial();
+
+const priceSchema = z.object({
+  provider: z.string().min(1),
+  model: z.string().min(1),
+  inputPerMTok: z.coerce.number().nonnegative(),
+  outputPerMTok: z.coerce.number().nonnegative(),
+  cachedPerMTok: z.coerce.number().nonnegative().optional(),
+  effectiveFrom: z.string().optional(),
+});
+
+@Controller('ai')
+export class AiController {
+  constructor(
+    private readonly agent: AgentService,
+    private readonly usage: AiUsageService,
+  ) {}
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('config')
+  config() {
+    return this.agent.getConfig();
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Put('config')
+  updateConfig(@Body({ schema: configSchema }) body: z.infer<typeof configSchema>) {
+    return this.agent.updateConfig(body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post('preview')
+  @HttpCode(200)
+  preview(@Body({ schema: z.object({ message: z.string().min(1).max(2000) }) }) body: { message: string }) {
+    return this.agent.preview(body.message);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post('conversations/:id/suggest')
+  @HttpCode(200)
+  suggest(@Param('id') id: string) {
+    return this.agent.suggest(id);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post('conversations/:id/summarize')
+  @HttpCode(200)
+  summarize(@Param('id') id: string) {
+    return this.agent.summarize(id);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('usage')
+  accountUsage(@Query('from') from?: string) {
+    return this.usage.forCurrentAccount(from);
+  }
+}
+
+/** Panel central: consumo de IA por empresa, modelo y conversación; tabla de precios con fecha. */
+@PlatformAdmin()
+@Controller('admin/ai')
+export class AdminAiController {
+  constructor(private readonly usage: AiUsageService) {}
+
+  @Get('usage')
+  usageReport(@Query('from') from?: string, @Query('accountId') accountId?: string) {
+    return this.usage.forPlatform({ from, accountId });
+  }
+
+  @Get('prices')
+  prices() {
+    return this.usage.prices();
+  }
+
+  @Post('prices')
+  setPrice(@Body({ schema: priceSchema }) body: z.infer<typeof priceSchema>) {
+    return this.usage.setPrice(body);
+  }
+}

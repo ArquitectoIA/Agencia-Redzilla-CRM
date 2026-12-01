@@ -1,0 +1,529 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
+import { EventsService } from '../events/events.service.js';
+import { ChannelsService } from '../channels/channels.service.js';
+import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
+import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
+import type { AiState, ConversationStatus, Message, Prisma, SenderType } from '../../generated/prisma/client.js';
+import type { InboundMessage } from '../channels/channel-adapter.js';
+import { INBOX_VIEWS, SERVICE_WINDOW_MS, type InboxView } from './inbox.types.js';
+
+export interface ListConversationsParams {
+  view?: InboxView;
+  channelId?: string;
+  assigneeId?: string;
+  tagId?: string;
+  search?: string;
+  personId?: string;
+  sort?: 'recent' | 'sla';
+  cursor?: string;
+}
+
+const conversationInclude = {
+  person: {
+    select: {
+      id: true,
+      name: true,
+      avatarUrl: true,
+      score: true,
+      identifiers: { select: { type: true, value: true } },
+      tags: { select: { source: true, tag: { select: { id: true, name: true, color: true } } } },
+    },
+  },
+  channel: { select: { id: true, type: true, name: true, displayIdentifier: true } },
+} satisfies Prisma.ConversationInclude;
+
+@Injectable()
+export class InboxService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeService,
+    private readonly events: EventsService,
+    private readonly channels: ChannelsService,
+  ) {}
+
+  // ───────────── Lectura (bandeja) ─────────────
+
+  private viewWhere(view: InboxView, scope: TenantScope): Prisma.ConversationWhereInput {
+    const notResolved: Prisma.ConversationWhereInput = { status: { not: 'RESOLVED' } };
+    switch (view) {
+      case 'unanswered':
+        return { ...notResolved, awaitingSince: { not: null } };
+      case 'unread':
+        return { ...notResolved, unreadCount: { gt: 0 } };
+      case 'mine':
+        return { ...notResolved, assigneeId: scope.userId };
+      case 'unassigned':
+        return { status: 'OPEN', assigneeId: null };
+      case 'overdue':
+        return { ...notResolved, slaDueAt: { lt: new Date() } };
+      case 'bot':
+        return { status: 'BOT' };
+      case 'resolved':
+        return { status: 'RESOLVED' };
+      default:
+        return notResolved;
+    }
+  }
+
+  private baseWhere(scope: TenantScope): Prisma.ConversationWhereInput {
+    const where: Prisma.ConversationWhereInput = { accountId: scope.accountId };
+    // El asesor ve solo lo suyo.
+    if (isAdvisorScoped(scope)) where.assigneeId = scope.userId;
+    return where;
+  }
+
+  async list(params: ListConversationsParams) {
+    const scope = TenantContext.current();
+    const take = 40;
+    const where: Prisma.ConversationWhereInput = {
+      AND: [this.baseWhere(scope), this.viewWhere(params.view ?? 'all', scope)],
+    };
+    const and = where.AND as Prisma.ConversationWhereInput[];
+    if (params.channelId) and.push({ channelId: params.channelId });
+    if (params.assigneeId) and.push({ assigneeId: params.assigneeId });
+    if (params.personId) and.push({ personId: params.personId });
+    if (params.tagId) and.push({ person: { tags: { some: { tagId: params.tagId } } } });
+    if (params.search) {
+      and.push({
+        OR: [
+          { person: { name: { contains: params.search, mode: 'insensitive' } } },
+          { person: { identifiers: { some: { value: { contains: params.search.replace(/\D/g, '') || params.search } } } } },
+          { lastMessagePreview: { contains: params.search, mode: 'insensitive' } },
+        ],
+      });
+    }
+    const orderBy: Prisma.ConversationOrderByWithRelationInput[] =
+      params.sort === 'sla'
+        ? [{ slaDueAt: { sort: 'asc', nulls: 'last' } }, { lastMessageAt: 'desc' }]
+        : [{ priority: 'desc' }, { lastMessageAt: 'desc' }, { id: 'desc' }];
+
+    const items = await this.prisma.conversation.findMany({
+      where,
+      orderBy,
+      take: take + 1,
+      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+      include: conversationInclude,
+    });
+    const hasMore = items.length > take;
+    return { items: items.slice(0, take), nextCursor: hasMore ? items[take - 1].id : null };
+  }
+
+  /** Contador por vista (efecto Zeigarnik: lo pendiente a la vista). */
+  async counts() {
+    const scope = TenantContext.current();
+    const base = this.baseWhere(scope);
+    const entries = await Promise.all(
+      INBOX_VIEWS.map(async (view) => [view, await this.prisma.conversation.count({ where: { AND: [base, this.viewWhere(view, scope)] } })] as const),
+    );
+    return Object.fromEntries(entries) as Record<InboxView, number>;
+  }
+
+  async get(conversationId: string) {
+    const scope = TenantContext.current();
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, ...this.baseWhere(scope) },
+      include: conversationInclude,
+    });
+    if (!conversation) throw new NotFoundException('Conversación no encontrada');
+    const adapter = this.channels.adapter(conversation.channel.type);
+    const windowExpiresAt =
+      adapter.hasServiceWindow && conversation.lastInboundAt
+        ? new Date(conversation.lastInboundAt.getTime() + SERVICE_WINDOW_MS)
+        : null;
+    // ¿Ya escribió antes a otro número de la cuenta?
+    const otherChannels = await this.prisma.conversation.findMany({
+      where: { accountId: scope.accountId, personId: conversation.personId, channelId: { not: conversation.channelId } },
+      select: { channel: { select: { id: true, name: true, type: true, displayIdentifier: true } } },
+      distinct: ['channelId'],
+    });
+    return {
+      ...conversation,
+      window: {
+        applies: adapter.hasServiceWindow,
+        expiresAt: windowExpiresAt,
+        isOpen: !adapter.hasServiceWindow || (windowExpiresAt ? windowExpiresAt > new Date() : false),
+      },
+      otherChannels: otherChannels.map((c) => c.channel),
+    };
+  }
+
+  async messages(conversationId: string, before?: string) {
+    await this.get(conversationId);
+    const items = await this.prisma.message.findMany({
+      where: { conversationId, ...(before ? { createdAt: { lt: new Date(before) } } : {}) },
+      orderBy: { createdAt: 'desc' },
+      take: 60,
+    });
+    return items.reverse();
+  }
+
+  // ───────────── Acciones del asesor ─────────────
+
+  async sendFromUser(
+    conversationId: string,
+    input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE'; body?: string; templateName?: string; templateParams?: string[] },
+  ) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede escribir');
+    const conversation = await this.get(conversationId);
+
+    if (input.type === 'NOTE') {
+      if (!input.body?.trim()) throw new BadRequestException('La nota está vacía');
+      const note = await this.prisma.message.create({
+        data: {
+          accountId: scope.accountId,
+          conversationId,
+          direction: 'OUTBOUND',
+          senderType: 'USER',
+          senderUserId: scope.userId,
+          type: 'NOTE',
+          body: input.body.trim(),
+          status: 'SENT',
+        },
+      });
+      this.realtime.toAccount(scope.accountId, 'message.created', note);
+      return note;
+    }
+
+    if (input.type === 'TEXT' && !conversation.window.isOpen) {
+      throw new UnprocessableEntityException({
+        message: 'No se envió porque la ventana de 24 h cerró. Envía una plantilla.',
+        code: 'WINDOW_CLOSED',
+      });
+    }
+
+    let body = input.body?.trim();
+    if (input.type === 'TEMPLATE') {
+      const template = await this.prisma.messageTemplate.findFirst({
+        where: { accountId: scope.accountId, name: input.templateName, status: 'APPROVED' },
+      });
+      if (!template) throw new BadRequestException('Plantilla no encontrada o sin aprobar');
+      body = template.body.replace(/\{\{(\d+)\}\}/g, (_, n) => input.templateParams?.[Number(n) - 1] ?? '');
+    }
+    if (!body) throw new BadRequestException('El mensaje está vacío');
+
+    const message = await this.deliver(scope.accountId, conversationId, {
+      senderType: 'USER',
+      senderUserId: scope.userId,
+      type: input.type,
+      body,
+      templateName: input.templateName,
+      templateParams: input.templateParams,
+    });
+
+    // Respuesta humana: corta el SLA, pausa a la IA y toma la conversación si nadie la tenía.
+    const now = new Date();
+    const wasAwaiting = conversation.awaitingSince;
+    const updated = await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: {
+        awaitingSince: null,
+        slaDueAt: null,
+        unreadCount: 0,
+        status: 'OPEN',
+        firstResponseAt: conversation.firstResponseAt ?? now,
+        aiState: conversation.aiState === 'ATTENDING' ? 'PAUSED' : conversation.aiState,
+        assigneeId: conversation.assigneeId ?? scope.userId,
+      },
+      include: conversationInclude,
+    });
+    this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
+    await this.events.publish(scope.accountId, 'message.sent', {
+      conversationId,
+      messageId: message.id,
+      senderType: 'USER',
+      userId: scope.userId,
+      respondedWithinSla: wasAwaiting && conversation.slaDueAt ? now <= conversation.slaDueAt : null,
+    });
+    return message;
+  }
+
+  async markRead(conversationId: string) {
+    const conversation = await this.get(conversationId);
+    if (conversation.unreadCount === 0) return;
+    const updated = await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: { unreadCount: 0 },
+      include: conversationInclude,
+    });
+    this.realtime.toAccount(conversation.accountId, 'conversation.updated', updated);
+  }
+
+  async setStatus(conversationId: string, status: ConversationStatus) {
+    const scope = TenantContext.current();
+    await this.get(conversationId);
+    const updated = await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: { status, ...(status === 'RESOLVED' ? { awaitingSince: null, slaDueAt: null, unreadCount: 0 } : {}) },
+      include: conversationInclude,
+    });
+    this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
+    if (status === 'RESOLVED') await this.events.publish(scope.accountId, 'conversation.resolved', { conversationId });
+    return updated;
+  }
+
+  /** Interruptor del agente de IA solo para esta conversación. */
+  async setAi(conversationId: string, enabled: boolean) {
+    const scope = TenantContext.current();
+    await this.get(conversationId);
+    const updated = await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: { aiEnabled: enabled, aiState: enabled ? 'ATTENDING' : 'PAUSED' },
+      include: conversationInclude,
+    });
+    this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
+    return updated;
+  }
+
+  // ───────────── Respuestas rápidas y plantillas ─────────────
+
+  quickReplies() {
+    return this.prisma.quickReply.findMany({
+      where: { accountId: TenantContext.current().accountId },
+      orderBy: [{ usageCount: 'desc' }, { shortcut: 'asc' }],
+    });
+  }
+
+  async createQuickReply(shortcut: string, content: string) {
+    return this.prisma.quickReply.create({ data: { accountId: TenantContext.current().accountId, shortcut, content } });
+  }
+
+  async useQuickReply(id: string) {
+    await this.prisma.quickReply.updateMany({
+      where: { id, accountId: TenantContext.current().accountId },
+      data: { usageCount: { increment: 1 } },
+    });
+  }
+
+  templates() {
+    return this.prisma.messageTemplate.findMany({
+      where: { accountId: TenantContext.current().accountId },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  // ───────────── API de sistema (colas, IA, reparto): reciben accountId explícito ─────────────
+
+  /** Guarda un mensaje entrante: crea o reabre la conversación del canal y avisa en tiempo real. */
+  async ingestInbound(msg: InboundMessage, personId: string) {
+    if (msg.externalMessageId) {
+      const dup = await this.prisma.message.findUnique({
+        where: { accountId_externalId: { accountId: msg.accountId, externalId: msg.externalMessageId } },
+      });
+      if (dup) return null; // Meta reintenta webhooks: idempotencia por wamid.
+    }
+    const now = new Date(msg.timestamp);
+    let conversation = await this.prisma.conversation.findFirst({
+      where: { accountId: msg.accountId, personId, channelId: msg.channelId, status: { not: 'RESOLVED' } },
+      orderBy: { lastMessageAt: 'desc' },
+    });
+    const isNew = !conversation;
+    if (!conversation) {
+      // Si la persona ya tenía asesor dueño en otra conversación, sigue con él.
+      const previous = await this.prisma.conversation.findFirst({
+        where: { accountId: msg.accountId, personId, assigneeId: { not: null } },
+        orderBy: { lastMessageAt: 'desc' },
+        select: { assigneeId: true },
+      });
+      conversation = await this.prisma.conversation.create({
+        data: {
+          accountId: msg.accountId,
+          personId,
+          channelId: msg.channelId,
+          referral: msg.referral as Prisma.InputJsonValue | undefined,
+          assigneeId: previous?.assigneeId ?? null,
+        },
+      });
+    }
+
+    const message = await this.prisma.message.create({
+      data: {
+        accountId: msg.accountId,
+        conversationId: conversation.id,
+        direction: 'INBOUND',
+        senderType: 'CONTACT',
+        type: msg.type,
+        body: msg.body,
+        mediaUrl: msg.mediaUrl,
+        externalId: msg.externalMessageId,
+        status: 'RECEIVED',
+        createdAt: now,
+      },
+    });
+
+    const humanHandling = conversation.status === 'OPEN' && conversation.assigneeId;
+    const updated = await this.prisma.conversation.update({
+      where: { id: conversation.id },
+      data: {
+        unreadCount: { increment: 1 },
+        lastMessageAt: now,
+        lastInboundAt: now,
+        lastMessagePreview: (msg.body ?? `[${msg.type.toLowerCase()}]`).slice(0, 140),
+        awaitingSince: humanHandling ? (conversation.awaitingSince ?? now) : conversation.awaitingSince,
+        referral: conversation.referral ?? (msg.referral as Prisma.InputJsonValue | undefined),
+      },
+      include: conversationInclude,
+    });
+    await this.channels.touch(msg.channelId);
+
+    this.realtime.toAccount(msg.accountId, 'message.created', message);
+    this.realtime.toAccount(msg.accountId, 'conversation.updated', updated);
+
+    if (isNew) {
+      await this.events.publish(msg.accountId, 'conversation.created', {
+        conversationId: conversation.id,
+        personId,
+        channelId: msg.channelId,
+        referral: msg.referral ?? null,
+        firstText: msg.body ?? null,
+      });
+    }
+    await this.events.publish(msg.accountId, 'message.received', {
+      conversationId: conversation.id,
+      messageId: message.id,
+      personId,
+      channelId: msg.channelId,
+      body: msg.body ?? null,
+      isNewConversation: isNew,
+      humanHandling: Boolean(humanHandling),
+    });
+    return { conversation: updated, message, isNew };
+  }
+
+  /** Envía por el canal y guarda el mensaje (usado por asesor, IA y automatizaciones). */
+  async deliver(
+    accountId: string,
+    conversationId: string,
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE'; body: string; templateName?: string; templateParams?: string[]; aiModel?: string },
+  ): Promise<Message> {
+    const conversation = await this.prisma.conversation.findFirstOrThrow({
+      where: { id: conversationId, accountId },
+      include: { channel: true, person: { include: { identifiers: true } } },
+    });
+    const adapter = this.channels.adapter(conversation.channel.type);
+    const identifier = adapter.recipientIdentifier
+      .map((t) => conversation.person.identifiers.find((i) => i.type === t))
+      .find(Boolean);
+
+    let message = await this.prisma.message.create({
+      data: {
+        accountId,
+        conversationId,
+        direction: 'OUTBOUND',
+        senderType: input.senderType,
+        senderUserId: input.senderUserId,
+        type: input.type,
+        body: input.body,
+        templateName: input.templateName,
+        aiModel: input.aiModel,
+        status: 'PENDING',
+      },
+    });
+    this.realtime.toAccount(accountId, 'message.created', message);
+
+    try {
+      if (!identifier) throw new Error('La persona no tiene un identificador para este canal');
+      const result = await this.channels.send(conversation.channel, { recipient: identifier.value }, {
+        type: input.type,
+        body: input.body,
+        templateName: input.templateName,
+        templateParams: input.templateParams,
+      });
+      message = await this.prisma.message.update({ where: { id: message.id }, data: { status: 'SENT', externalId: result.externalId } });
+    } catch (err) {
+      message = await this.prisma.message.update({
+        where: { id: message.id },
+        data: { status: 'FAILED', error: (err as Error).message.slice(0, 500) },
+      });
+    }
+    await this.prisma.conversation.update({
+      where: { id: conversationId },
+      data: { lastMessageAt: new Date(), lastMessagePreview: input.body.slice(0, 140) },
+    });
+    this.realtime.toAccount(accountId, 'message.updated', message);
+    return message;
+  }
+
+  async sendAsAi(accountId: string, conversationId: string, body: string, aiModel: string) {
+    const message = await this.deliver(accountId, conversationId, { senderType: 'AI', type: 'TEXT', body, aiModel });
+    await this.prisma.conversation.update({ where: { id: conversationId }, data: { unreadCount: 0 } });
+    await this.events.publish(accountId, 'message.sent', { conversationId, messageId: message.id, senderType: 'AI' });
+    await this.emitConversation(accountId, conversationId);
+    return message;
+  }
+
+  async addSystemNote(accountId: string, conversationId: string, body: string, senderType: SenderType = 'SYSTEM') {
+    const note = await this.prisma.message.create({
+      data: { accountId, conversationId, direction: 'OUTBOUND', senderType, type: 'NOTE', body, status: 'SENT' },
+    });
+    this.realtime.toAccount(accountId, 'message.created', note);
+    return note;
+  }
+
+  async updateStatusByExternalId(accountId: string, externalId: string, status: 'SENT' | 'DELIVERED' | 'READ' | 'FAILED', error?: string) {
+    const msg = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId, externalId } } });
+    if (!msg) return;
+    const order = { PENDING: 0, SENT: 1, DELIVERED: 2, READ: 3, FAILED: 4, RECEIVED: 0 };
+    if (status !== 'FAILED' && order[status] <= order[msg.status]) return;
+    const updated = await this.prisma.message.update({ where: { id: msg.id }, data: { status, error } });
+    this.realtime.toAccount(accountId, 'message.updated', updated);
+  }
+
+  findForSystem(accountId: string, conversationId: string) {
+    return this.prisma.conversation.findFirst({
+      where: { id: conversationId, accountId },
+      include: { channel: true, person: { include: { identifiers: true } } },
+    });
+  }
+
+  recentMessages(accountId: string, conversationId: string, take = 20) {
+    return this.prisma.message
+      .findMany({ where: { accountId, conversationId }, orderBy: { createdAt: 'desc' }, take })
+      .then((m) => m.reverse());
+  }
+
+  async updateForSystem(
+    accountId: string,
+    conversationId: string,
+    data: {
+      assigneeId?: string | null;
+      status?: ConversationStatus;
+      aiState?: AiState;
+      summary?: string;
+      awaitingSince?: Date | null;
+      slaDueAt?: Date | null;
+      priority?: number;
+    },
+  ) {
+    const updated = await this.prisma.conversation.update({
+      where: { id: conversationId, accountId },
+      data,
+      include: conversationInclude,
+    });
+    this.realtime.toAccount(accountId, 'conversation.updated', updated);
+    return updated;
+  }
+
+  /** Conversaciones abiertas por asesor (carga para el reparto). */
+  async openLoadByUser(accountId: string) {
+    const rows = await this.prisma.conversation.groupBy({
+      by: ['assigneeId'],
+      where: { accountId, status: 'OPEN', assigneeId: { not: null } },
+      _count: { _all: true },
+    });
+    return new Map(rows.map((r) => [r.assigneeId as string, r._count._all]));
+  }
+
+  async emitConversation(accountId: string, conversationId: string) {
+    const c = await this.prisma.conversation.findUnique({ where: { id: conversationId }, include: conversationInclude });
+    if (c) this.realtime.toAccount(accountId, 'conversation.updated', c);
+  }
+
+  @OnEvent(IDENTITY_MERGING, { promisify: true })
+  async onMerge(e: IdentityMergingEvent) {
+    await this.prisma.conversation.updateMany({ where: { accountId: e.accountId, personId: e.absorbedId }, data: { personId: e.keepId } });
+  }
+}

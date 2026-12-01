@@ -1,0 +1,55 @@
+"use client";
+
+import { create } from "zustand";
+import type { SessionUser } from "../types";
+
+const ACCOUNT_KEY = "redzy.activeAccountId";
+
+interface SessionState {
+  accessToken: string | null;
+  user: SessionUser | null;
+  activeAccountId: string | null;
+  status: "loading" | "authenticated" | "anonymous";
+  setSession: (accessToken: string, user: SessionUser) => void;
+  setAccessToken: (token: string) => void;
+  setActiveAccount: (accountId: string) => void;
+  clear: () => void;
+}
+
+function readStoredAccount() {
+  try {
+    return typeof window !== "undefined" ? window.localStorage.getItem(ACCOUNT_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sesión en memoria: el access token nunca va a localStorage (solo la cuenta activa,
+ * que es una preferencia). El refresh token vive en una cookie httpOnly.
+ */
+export const useSession = create<SessionState>((set, get) => ({
+  accessToken: null,
+  user: null,
+  activeAccountId: null,
+  status: "loading",
+  setSession: (accessToken, user) => {
+    const stored = readStoredAccount();
+    const valid = user.accounts.find((a) => a.id === (get().activeAccountId ?? stored));
+    set({ accessToken, user, status: "authenticated", activeAccountId: valid?.id ?? user.accounts[0]?.id ?? null });
+  },
+  setAccessToken: (accessToken) => set({ accessToken }),
+  setActiveAccount: (accountId) => {
+    try {
+      window.localStorage.setItem(ACCOUNT_KEY, accountId);
+    } catch {
+      /* almacenamiento no disponible */
+    }
+    set({ activeAccountId: accountId });
+  },
+  clear: () => set({ accessToken: null, user: null, status: "anonymous" }),
+}));
+
+export function useActiveAccount() {
+  return useSession((s) => s.user?.accounts.find((a) => a.id === s.activeAccountId) ?? null);
+}

@@ -1,0 +1,265 @@
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import { InjectQueue } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
+import { InboxService } from '../inbox/inbox.service.js';
+import { IdentityService } from '../identity/identity.service.js';
+import { TagsService } from '../tags/tags.service.js';
+import { PipelineService } from '../pipeline/pipeline.service.js';
+import { RoutingService } from '../routing/routing.service.js';
+import { EventsService } from '../events/events.service.js';
+import { TenantContext } from '../../common/context/tenant-context.js';
+import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { AiBudgetExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
+import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, type AgentTurn } from './agent.prompts.js';
+import { SUGGESTED_MODELS } from './providers/ai-provider.js';
+
+export const AI_QUEUE = 'ai-agent';
+const QUALIFIED_SCORE = 60;
+
+export interface UpdateAgentConfigInput {
+  enabled?: boolean;
+  autoReply?: boolean;
+  name?: string;
+  instructions?: string;
+  tone?: string | null;
+  knowledgeBase?: string;
+  qualificationCriteria?: { key: string; question: string }[];
+  replyDelaySeconds?: number;
+  primaryProvider?: string;
+  primaryModel?: string;
+  fallbackProvider?: string;
+  fallbackModel?: string;
+  primaryApiKey?: string | null;
+  fallbackApiKey?: string | null;
+  monthlyBudgetUsd?: number | null;
+}
+
+/** Agente de IA por cuenta: responde, etiqueta, precalifica, califica y pasa a un asesor. */
+@Injectable()
+export class AgentService {
+  private readonly logger = new Logger(AgentService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly crypto: CryptoService,
+    private readonly gateway: AiGatewayService,
+    private readonly inbox: InboxService,
+    private readonly identity: IdentityService,
+    private readonly tags: TagsService,
+    private readonly pipeline: PipelineService,
+    private readonly routing: RoutingService,
+    private readonly events: EventsService,
+    @InjectQueue(AI_QUEUE) private readonly queue: Queue,
+  ) {}
+
+  // ───────────── Disparadores ─────────────
+
+  /** Cada mensaje entrante: si la IA atiende, agenda una respuesta (agrupa mensajes seguidos). */
+  @OnEvent(onDomain('message.received'))
+  async onMessage(e: DomainEventEnvelope<{ conversationId: string; humanHandling: boolean }>) {
+    const cfg = await this.gateway.config(e.accountId);
+    if (!cfg.enabled) return;
+    const conversation = await this.inbox.findForSystem(e.accountId, e.payload.conversationId);
+    if (!conversation) return;
+    const botTurn = conversation.status === 'BOT' && conversation.aiEnabled && conversation.aiState === 'ATTENDING';
+    const kind = botTurn && cfg.autoReply ? 'reply' : 'analyze';
+    // En conversaciones humanas solo se actualizan resumen y etiquetas (con más espera, para agrupar).
+    const delay = kind === 'reply' ? cfg.replyDelaySeconds * 1000 : 20_000;
+    await this.debounce(kind, e.accountId, e.payload.conversationId, delay);
+  }
+
+  private async debounce(kind: 'reply' | 'analyze', accountId: string, conversationId: string, delay: number) {
+    const jobId = `${kind}_${conversationId}`;
+    const existing = await this.queue.getJob(jobId);
+    if (existing && (await existing.isDelayed())) await existing.remove();
+    else if (existing && (await existing.isActive())) return;
+    else if (existing) await existing.remove().catch(() => undefined);
+    await this.queue.add(kind, { accountId, conversationId }, { jobId, delay, removeOnComplete: true, removeOnFail: 200 });
+  }
+
+  // ───────────── Turno del agente ─────────────
+
+  async runTurn(accountId: string, conversationId: string, mode: 'reply' | 'analyze') {
+    const conversation = await this.inbox.findForSystem(accountId, conversationId);
+    if (!conversation) return;
+    if (mode === 'reply' && (conversation.status !== 'BOT' || !conversation.aiEnabled || conversation.aiState !== 'ATTENDING')) return;
+
+    const history = await this.inbox.recentMessages(accountId, conversationId, 30);
+    const last = history.filter((m) => m.type !== 'NOTE').at(-1);
+    if (!last || last.direction !== 'INBOUND') return; // nada nuevo que responder
+
+    const [cfg, account, catalog] = await Promise.all([
+      this.gateway.config(accountId),
+      this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
+      this.tags.catalog(accountId),
+    ]);
+    const promptCtx = {
+      config: cfg,
+      accountName: account.name,
+      personName: conversation.person.name,
+      knownQualification: conversation.person.qualification,
+      tagCatalog: catalog.map((t) => t.name),
+      referral: conversation.referral,
+    };
+
+    let turn: AgentTurn;
+    let model: string;
+    try {
+      const result = await this.gateway.run(
+        { accountId, conversationId, task: mode === 'reply' ? 'REPLY' : 'TAG' },
+        {
+          system: buildAgentSystem(promptCtx),
+          messages: toChatHistory(history, buildPersonContext(promptCtx)),
+          schema: agentTurnSchema,
+          maxTokens: 2000,
+        },
+      );
+      turn = result.data!;
+      model = result.model;
+    } catch (err) {
+      if (mode === 'reply' && (err instanceof AiUnavailableError || err instanceof AiBudgetExceededError)) {
+        // Cero conversaciones sin respuesta: si la IA no puede, pasa a un humano.
+        await this.routing.handoff(accountId, conversationId, {
+          reason: err instanceof AiBudgetExceededError ? 'Tope de gasto de IA alcanzado' : 'La IA no está disponible',
+        });
+        return;
+      }
+      throw err;
+    }
+
+    await this.applyInsights(accountId, conversation.personId, conversationId, turn);
+
+    if (mode === 'reply') {
+      if (turn.reply.trim()) await this.inbox.sendAsAi(accountId, conversationId, turn.reply.trim(), model);
+      if (turn.handoff) {
+        await this.routing.handoff(accountId, conversationId, {
+          reason: turn.handoffReason ?? 'Listo para atención personalizada',
+          summary: turn.summary,
+        });
+      }
+    }
+  }
+
+  /** Resumen, etiquetas (solo del catálogo), precalificación y puntaje en la ficha. */
+  private async applyInsights(accountId: string, personId: string, conversationId: string, turn: AgentTurn) {
+    const person = await this.identity.findById(accountId, personId);
+    const previous = (person && Array.isArray(person.qualification) ? person.qualification : []) as { key: string; answer: string; quote: string; source?: string }[];
+    const merged = [...previous];
+    for (const q of turn.qualification) {
+      const idx = merged.findIndex((p) => p.key === q.key);
+      const entry = { ...q, source: 'ai' };
+      if (idx >= 0) merged[idx] = entry;
+      else merged.push(entry);
+    }
+    await this.identity.updateFromAi(personId, { summary: turn.summary, score: turn.score, qualification: merged });
+    await this.inbox.updateForSystem(accountId, conversationId, { summary: turn.summary });
+    await this.tags.tagPersonByNames(accountId, personId, turn.tags, 0.8);
+
+    const cfg = await this.gateway.config(accountId);
+    const criteria = (cfg.qualificationCriteria as { key: string }[]) ?? [];
+    const allAnswered = criteria.length > 0 && criteria.every((c) => merged.some((m) => m.key === c.key));
+    if (turn.score >= QUALIFIED_SCORE && (allAnswered || turn.handoff)) {
+      await this.pipeline.moveToQualified(accountId, personId, turn.score);
+    }
+    await this.events.publish(accountId, 'lead.scored', { personId, score: turn.score });
+  }
+
+  // ───────────── Acciones a pedido del asesor ─────────────
+
+  /** Sugerencia de respuesta para el asesor (no se envía sola). */
+  async suggest(conversationId: string) {
+    const { accountId } = TenantContext.current();
+    const conversation = await this.inbox.findForSystem(accountId, conversationId);
+    if (!conversation) throw new NotFoundException('Conversación no encontrada');
+    const history = await this.inbox.recentMessages(accountId, conversationId, 30);
+    const [cfg, account, catalog] = await Promise.all([
+      this.gateway.config(accountId),
+      this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
+      this.tags.catalog(accountId),
+    ]);
+    const ctx = { config: cfg, accountName: account.name, personName: conversation.person.name, knownQualification: conversation.person.qualification, tagCatalog: catalog.map((t) => t.name) };
+    const messages = toChatHistory(history, buildPersonContext(ctx));
+    if (!messages.length) return { text: '', model: null };
+    if (messages.at(-1)?.role === 'assistant') messages.push({ role: 'user', content: '(La persona aún no responde. Sugiere un mensaje de seguimiento.)' });
+    const result = await this.gateway.run(
+      { accountId, conversationId, task: 'SUGGEST' },
+      {
+        system: `${buildAgentSystem(ctx)}\n\nEstás ayudando a un asesor humano: escribe SOLO el texto del próximo mensaje que él enviaría.`,
+        messages,
+        maxTokens: 800,
+      },
+    );
+    return { text: result.text, model: result.model, isFallback: result.isFallback };
+  }
+
+  async summarize(conversationId: string) {
+    const { accountId } = TenantContext.current();
+    const conversation = await this.inbox.findForSystem(accountId, conversationId);
+    if (!conversation) throw new NotFoundException('Conversación no encontrada');
+    const history = await this.inbox.recentMessages(accountId, conversationId, 60);
+    const transcript = history
+      .filter((m) => m.body)
+      .map((m) => `${m.type === 'NOTE' ? 'NOTA' : m.direction === 'INBOUND' ? 'Cliente' : m.senderType === 'AI' ? 'Agente IA' : 'Asesor'}: ${m.body}`)
+      .join('\n');
+    const result = await this.gateway.run(
+      { accountId, conversationId, task: 'SUMMARIZE' },
+      {
+        system: 'Resume conversaciones de venta para un asesor. En 3-5 líneas: quién es, qué necesita, qué datos dio, objeciones y siguiente paso sugerido.',
+        messages: [{ role: 'user', content: transcript || '(sin mensajes)' }],
+        maxTokens: 600,
+      },
+    );
+    await this.inbox.updateForSystem(accountId, conversationId, { summary: result.text });
+    return { summary: result.text, model: result.model };
+  }
+
+  // ───────────── Configuración ─────────────
+
+  async getConfig() {
+    const { accountId } = TenantContext.current();
+    const cfg = await this.gateway.config(accountId);
+    const spend = await this.gateway.monthSpendUsd(accountId);
+    return {
+      ...cfg,
+      monthlyBudgetUsd: cfg.monthlyBudgetUsd === null ? null : Number(cfg.monthlyBudgetUsd),
+      primaryApiKey: this.crypto.mask(cfg.primaryApiKey ? this.crypto.decrypt(cfg.primaryApiKey) : null),
+      fallbackApiKey: this.crypto.mask(cfg.fallbackApiKey ? this.crypto.decrypt(cfg.fallbackApiKey) : null),
+      monthSpendUsd: spend,
+      providers: SUGGESTED_MODELS,
+    };
+  }
+
+  async updateConfig(input: UpdateAgentConfigInput) {
+    const { accountId } = TenantContext.current();
+    const data: Prisma.AiAgentConfigUpdateInput = {
+      ...input,
+      qualificationCriteria: input.qualificationCriteria as Prisma.InputJsonValue | undefined,
+      // Llaves: undefined = no cambia; null o '' = usar la de la plataforma.
+      primaryApiKey: input.primaryApiKey === undefined ? undefined : input.primaryApiKey ? this.crypto.encrypt(input.primaryApiKey) : null,
+      fallbackApiKey: input.fallbackApiKey === undefined ? undefined : input.fallbackApiKey ? this.crypto.encrypt(input.fallbackApiKey) : null,
+    };
+    await this.prisma.aiAgentConfig.upsert({ where: { accountId }, create: { accountId }, update: {} });
+    await this.prisma.aiAgentConfig.update({ where: { accountId }, data });
+    return this.getConfig();
+  }
+
+  /** Prueba rápida del agente (sin enviar mensajes reales). */
+  async preview(message: string) {
+    const { accountId } = TenantContext.current();
+    const [cfg, account, catalog] = await Promise.all([
+      this.gateway.config(accountId),
+      this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
+      this.tags.catalog(accountId),
+    ]);
+    const ctx = { config: cfg, accountName: account.name, tagCatalog: catalog.map((t) => t.name) };
+    const result = await this.gateway.run(
+      { accountId, task: 'LAB' },
+      { system: buildAgentSystem(ctx), messages: [{ role: 'user', content: message }], schema: agentTurnSchema, maxTokens: 2000 },
+    );
+    return { ...result.data, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
+  }
+}

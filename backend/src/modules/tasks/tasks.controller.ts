@@ -1,0 +1,67 @@
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { TasksService } from './tasks.service.js';
+
+const createSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  dueAt: z.string().datetime({ offset: true }),
+  personId: z.string().optional(),
+  conversationId: z.string().optional(),
+  opportunityId: z.string().optional(),
+  assigneeId: z.string().optional(),
+  isNextAction: z.boolean().optional(),
+  reason: z.string().max(300).optional(),
+});
+
+const listQuery = z.object({
+  bucket: z.enum(['overdue', 'today', 'upcoming', 'done', 'all']).optional(),
+  mine: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+  personId: z.string().optional(),
+  from: z.string().optional(),
+  to: z.string().optional(),
+});
+
+@Controller('tasks')
+export class TasksController {
+  constructor(private readonly tasks: TasksService) {}
+
+  @AccountScoped()
+  @Get()
+  list(@Query({ schema: listQuery }) query: z.infer<typeof listQuery>) {
+    return this.tasks.list(query);
+  }
+
+  @AccountScoped()
+  @Get('counts')
+  counts() {
+    return this.tasks.counts();
+  }
+
+  @AccountScoped()
+  @Get('next-action/:conversationId')
+  nextAction(@Param('conversationId') conversationId: string) {
+    return this.tasks.nextActionFor(conversationId);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post()
+  create(@Body({ schema: createSchema }) body: z.infer<typeof createSchema>) {
+    return this.tasks.create(body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/complete')
+  complete(@Param('id') id: string, @Body({ schema: z.object({ status: z.enum(['DONE', 'DISMISSED']).default('DONE') }) }) body: { status: 'DONE' | 'DISMISSED' }) {
+    return this.tasks.complete(id, body.status);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Patch(':id')
+  update(@Param('id') id: string, @Body({ schema: createSchema.pick({ title: true, dueAt: true, assigneeId: true }).partial() }) body: { title?: string; dueAt?: string; assigneeId?: string }) {
+    return this.tasks.update(id, body);
+  }
+}
