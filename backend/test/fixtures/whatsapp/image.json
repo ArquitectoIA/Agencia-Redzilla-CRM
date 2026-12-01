@@ -1,0 +1,47 @@
+{
+  "_source": "https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/image.md",
+  "_consulted": "2026-12-01",
+  "_note": "El campo url puede no venir (se publica gradualmente): hay que descargar por id.",
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "waba-1",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "573001110000",
+              "phone_number_id": "pn-1"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Ana Pérez"
+                },
+                "wa_id": "573001112233",
+                "user_id": "CO.13491208655302741918"
+              }
+            ],
+            "messages": [
+              {
+                "from": "573001112233",
+                "from_user_id": "CO.13491208655302741918",
+                "id": "wamid.IMG",
+                "timestamp": "1764600000",
+                "type": "image",
+                "image": {
+                  "id": "media-img-1",
+                  "mime_type": "image/jpeg",
+                  "sha256": "sha-img",
+                  "caption": "Mi comprobante"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

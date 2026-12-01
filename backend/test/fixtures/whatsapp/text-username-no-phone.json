@@ -1,0 +1,43 @@
+{
+  "_source": "https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/text.md",
+  "_consulted": "2026-12-01",
+  "_note": "Persona con nombre de usuario: no vienen from ni wa_id, solo el BSUID.",
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "waba-1",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "573001110000",
+              "phone_number_id": "pn-1"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Sheena Nelson",
+                  "username": "realsheenanelson"
+                },
+                "user_id": "CO.13491208655302741918"
+              }
+            ],
+            "messages": [
+              {
+                "from_user_id": "CO.13491208655302741918",
+                "id": "wamid.TEXTUSER",
+                "timestamp": "1764600000",
+                "type": "text",
+                "text": {
+                  "body": "Hola desde un usuario"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

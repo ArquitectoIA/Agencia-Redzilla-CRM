@@ -1,0 +1,36 @@
+{
+  "_source": "https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/system.md",
+  "_consulted": "2026-12-01",
+  "_note": "Solo cambia el BSUID; no viene wa_id ni from. No trae contacts.",
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "waba-1",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "573001110000",
+              "phone_number_id": "pn-1"
+            },
+            "messages": [
+              {
+                "id": "wamid.SYS2",
+                "timestamp": "1764600000",
+                "type": "system",
+                "system": {
+                  "body": "User identifier changed",
+                  "type": "user_changed_user_id",
+                  "user_id": "CO.13491208655302741918",
+                  "previous_user_id": "CO.22222222222222222222"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
