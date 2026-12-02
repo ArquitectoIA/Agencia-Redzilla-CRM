@@ -7,7 +7,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
-import type { Prisma } from '../../generated/prisma/client.js';
+import type { Prisma, StageKind } from '../../generated/prisma/client.js';
 
 const DAY = 86_400_000;
 
@@ -89,6 +89,39 @@ export class PipelineService {
       include: { stage: true, person: { select: { id: true, name: true } } },
     });
     return items.map((o) => ({ ...o, value: Number(o.value) }));
+  }
+
+  /**
+   * Página de oportunidades para la API pública: orden estable (actualización e id) y paginación por cursor.
+   * Trae solo lo necesario de la etapa; el contrato público lo arma quien llama.
+   */
+  async listPage(params: { kind?: StageKind; personId?: string; cursor?: string; take?: number }) {
+    const scope = TenantContext.current();
+    const take = Math.min(params.take ?? 50, 100);
+    const where: Prisma.OpportunityWhereInput = { accountId: scope.accountId };
+    if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
+    if (params.kind) where.stage = { kind: params.kind };
+    if (params.personId) where.personId = params.personId;
+    const rows = await this.prisma.opportunity.findMany({
+      where,
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: take + 1,
+      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+      include: { stage: { select: { id: true, name: true, kind: true } } },
+    });
+    const hasMore = rows.length > take;
+    const items = rows.slice(0, take);
+    return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
+  }
+
+  /** Una oportunidad de la cuenta para la API pública. */
+  async findOne(id: string) {
+    const scope = TenantContext.current();
+    const where: Prisma.OpportunityWhereInput = { id, accountId: scope.accountId };
+    if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
+    const opportunity = await this.prisma.opportunity.findFirst({ where, include: { stage: { select: { id: true, name: true, kind: true } } } });
+    if (!opportunity) throw new NotFoundException('Oportunidad no encontrada');
+    return opportunity;
   }
 
   async create(input: { personId: string; title: string; value?: number; stageId?: string; conversationId?: string; ownerId?: string }) {

@@ -36,6 +36,30 @@ const conversationInclude = {
   channel: { select: { id: true, type: true, name: true, displayIdentifier: true } },
 } satisfies Prisma.ConversationInclude;
 
+/** Lo mínimo de un mensaje que lee la API pública: el texto, sin archivos, ubicación, plantilla, canal, error ni modelo de IA. */
+const publicMessageSelect = {
+  id: true,
+  direction: true,
+  senderType: true,
+  senderUserId: true,
+  type: true,
+  body: true,
+  status: true,
+  createdAt: true,
+} satisfies Prisma.MessageSelect;
+
+/** Lo mínimo de una conversación que lee la API pública. */
+const publicConversationSelect = {
+  id: true,
+  personId: true,
+  assigneeId: true,
+  status: true,
+  lastMessageAt: true,
+  lastInboundAt: true,
+  createdAt: true,
+  channel: { select: { type: true } },
+} satisfies Prisma.ConversationSelect;
+
 @Injectable()
 export class InboxService {
   constructor(
@@ -110,6 +134,64 @@ export class InboxService {
     });
     const hasMore = items.length > take;
     return { items: items.slice(0, take), nextCursor: hasMore ? items[take - 1].id : null };
+  }
+
+  /**
+   * Página de conversaciones para la API pública: orden estable (último mensaje e id, sin la prioridad interna
+   * de la bandeja, que cambia y rompería el cursor) y solo lo necesario: sin mensajes, vista previa ni resumen.
+   */
+  async listPage(params: { status?: ConversationStatus; personId?: string; cursor?: string; take?: number }) {
+    const scope = TenantContext.current();
+    const take = Math.min(params.take ?? 50, 100);
+    const where: Prisma.ConversationWhereInput = { ...this.baseWhere(scope) };
+    if (params.status) where.status = params.status;
+    if (params.personId) where.personId = params.personId;
+    const rows = await this.prisma.conversation.findMany({
+      where,
+      orderBy: [{ lastMessageAt: 'desc' }, { id: 'desc' }],
+      take: take + 1,
+      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+      select: publicConversationSelect,
+    });
+    const hasMore = rows.length > take;
+    const items = rows.slice(0, take);
+    return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
+  }
+
+  /** Una conversación de la cuenta para la API pública. */
+  async findOne(conversationId: string) {
+    const scope = TenantContext.current();
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, ...this.baseWhere(scope) },
+      select: publicConversationSelect,
+    });
+    if (!conversation) throw new NotFoundException('Conversación no encontrada');
+    return conversation;
+  }
+
+  /**
+   * Página de mensajes de una conversación para la API pública, del más reciente al más antiguo.
+   * Nunca incluye las notas internas ni las del sistema (tipo NOTE): son anotaciones del equipo, no parte
+   * de lo que se dijo el cliente, el equipo y el agente.
+   */
+  async messagesPage(conversationId: string, params: { cursor?: string; take?: number }) {
+    const scope = TenantContext.current();
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, ...this.baseWhere(scope) },
+      select: { id: true },
+    });
+    if (!conversation) throw new NotFoundException('Conversación no encontrada');
+    const take = Math.min(params.take ?? 50, 100);
+    const rows = await this.prisma.message.findMany({
+      where: { conversationId, accountId: scope.accountId, type: { not: 'NOTE' } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: take + 1,
+      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+      select: publicMessageSelect,
+    });
+    const hasMore = rows.length > take;
+    const items = rows.slice(0, take);
+    return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
   }
 
   /** Contador por vista (efecto Zeigarnik: lo pendiente a la vista). */

@@ -48,6 +48,6 @@ describe('Formato de la llave de API (B1, B9, B20)', () => {
   });
 
   it('B7: los permisos válidos son exactamente estos; escribir no implica leer', () => {
-    expect([...API_KEY_SCOPES]).toEqual(['people:read', 'people:write', 'tags:read']);
+    expect([...API_KEY_SCOPES]).toEqual(['people:read', 'people:write', 'tags:read', 'opportunities:read', 'conversations:read']);
   });
 });
