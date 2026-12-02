@@ -28,9 +28,16 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
   const scrollRef = useRef<HTMLDivElement>(null);
   const markRead = actions.markRead.mutate;
 
+  // Al abrir una conversación queda leída para mí (también quita el punto de «marcada como no leída»); y si llegan
+  // mensajes con ella abierta, se leen al llegar. Marcarla como no leída desde la lista no la vuelve a leer sola.
+  const abierta = conversation?.id;
+  const pendientes = conversation?.unreadCount ?? 0;
   useEffect(() => {
-    if (conversation && conversation.unreadCount > 0) markRead();
-  }, [conversation?.id, conversation?.unreadCount, markRead, conversation]);
+    if (abierta) markRead();
+  }, [abierta, markRead]);
+  useEffect(() => {
+    if (pendientes > 0) markRead();
+  }, [pendientes, markRead]);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;

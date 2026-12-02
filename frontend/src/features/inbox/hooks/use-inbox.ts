@@ -121,7 +121,29 @@ export function useConversationActions(conversationId: string) {
       },
       onError: (e) => toast.error(e.message),
     }),
-    markRead: useMutation({ mutationFn: () => inboxService.markRead(conversationId), onSuccess: () => qc.invalidateQueries({ queryKey: inboxKeys.counts(acc) }) }),
+    markRead: useMutation({
+      mutationFn: () => inboxService.markRead(conversationId),
+      onSuccess: () => {
+        qc.invalidateQueries({ queryKey: inboxKeys.counts(acc) });
+        qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
+      },
+    }),
+  };
+}
+
+/** Lo personal de una fila de la lista: marcar leído o no leído y fijar. No avisa al equipo, solo cambia mi lista. */
+export function useEstadoPersonal(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const refrescar = () => {
+    qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
+    qc.invalidateQueries({ queryKey: inboxKeys.counts(acc) });
+    qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, conversationId) });
+  };
+  return {
+    marcarLeida: useMutation({ mutationFn: () => inboxService.markRead(conversationId), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
+    marcarNoLeida: useMutation({ mutationFn: () => inboxService.markUnread(conversationId), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
+    fijar: useMutation({ mutationFn: (fijada: boolean) => inboxService.setPinned(conversationId, fijada), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
   };
 }
 
