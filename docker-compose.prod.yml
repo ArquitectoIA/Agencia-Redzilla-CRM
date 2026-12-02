@@ -4,7 +4,9 @@
 name: redzilla
 
 services:
-  postgres:
+  # Nombres únicos (no `postgres`/`redis`): el backend también está en dokploy-network y Docker resuelve
+  # el nombre en todas sus redes; otro proyecto con un servicio `postgres` podría responder en su lugar.
+  redzilla-db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -20,7 +22,7 @@ services:
       interval: 5s
       retries: 10
 
-  redis:
+  redzilla-cache:
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?define REDIS_PASSWORD}", "--appendonly", "yes"]
@@ -41,16 +43,16 @@ services:
     build: ./backend
     restart: unless-stopped
     depends_on:
-      postgres:
+      redzilla-db:
         condition: service_healthy
-      redis:
+      redzilla-cache:
         condition: service_healthy
     environment:
       NODE_ENV: production
       PORT: "4000"
       APP_URL: https://${DOMAIN:?define DOMAIN}
-      DATABASE_URL: postgresql://redzy:${POSTGRES_PASSWORD}@postgres:5432/redzy?schema=public
-      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      DATABASE_URL: postgresql://redzy:${POSTGRES_PASSWORD}@redzilla-db:5432/redzy?schema=public
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redzilla-cache:6379
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?define JWT_ACCESS_SECRET}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?define JWT_REFRESH_SECRET}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?define ENCRYPTION_KEY}

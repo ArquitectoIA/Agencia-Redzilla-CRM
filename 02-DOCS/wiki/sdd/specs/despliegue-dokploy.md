@@ -28,7 +28,7 @@ Un túnel temporal (por ejemplo cloudflared o ngrok) desde el equipo de desarrol
 - Redzilla (web y API) accesible en `https://redzy.agenciaredzilla.cloud` con certificado válido.
 - La persona responsable puede crear, actualizar y reiniciar el servicio desde el panel de Dokploy, sin acceso por SSH.
 - Los secretos viven solo en Dokploy, nunca en git.
-- Producción despliega la rama `main`; los cambios se validan en `desarrollo` y se promueven a `main` cuando la persona responsable lo decide.
+- Este despliegue sale de la rama `desarrollo`; `main` no se toca (la persona responsable lo ordenó así el 2026-12-01).
 - Datos de demostración (semilla) cargados una vez, para tener usuarios con los que entrar.
 
 ## Non-goals / out of scope
@@ -51,13 +51,13 @@ La persona responsable del proyecto, que despliega desde el panel de Dokploy y c
 `https://redzy.agenciaredzilla.cloud/api/health` responde 200 con `{"status":"ok"}`; la dirección raíz muestra la pantalla de inicio de sesión de Redzilla; el candado HTTPS es válido. Referencia: la respuesta esperada del punto de salud (aprobada por la persona al aprobar esta spec).
 
 ## What it must respect
-- Constitución 5: el cambio sale de `desarrollo` y vuelve a `desarrollo` por PR; `main` solo recibe `desarrollo`, y la persona responsable pidió expresamente esa promoción el 2026-12-02 para poder desplegar.
+- Constitución 5: el cambio sale de `desarrollo` y vuelve a `desarrollo` por PR; `main` no se toca: Dokploy despliega `desarrollo`.
 - Constitución 9 y 10: en producción el sistema no arranca sin `META_APP_SECRET`, los webhooks sin firma se rechazan, y ningún secreto entra en git ni en registros.
 - Constitución 6: ningún commit ni PR lleva firma de IA.
 - Los demás proyectos del VPS siguen funcionando igual: no se publican puertos nuevos en el servidor, no se usan nombres de contenedor fijos y las redes y volúmenes de Redzilla llevan su propio nombre.
 - Las herramientas de desarrollo (`/api/dev/*`) y los webhooks sin firma están apagados.
 - La contraseña pública de la semilla (`Redzy2026!`) no se usa nunca en producción: la semilla exige `SEED_PASSWORD` privada (mínimo 12 caracteres).
-- Los servicios que se unen a la red compartida de Dokploy llevan prefijo propio (`redzilla-backend`, `redzilla-web`) para no chocar con alias de otros proyectos.
+- Los servicios que se unen a la red compartida de Dokploy llevan prefijo propio (`redzilla-backend`, `redzilla-web`), y la base de datos y la caché también (`redzilla-db`, `redzilla-cache`), para no chocar con alias de otros proyectos.
 
 ## How it proves it
 - `docker compose -f docker-compose.prod.yml config` valida con las variables de producción.
@@ -92,16 +92,19 @@ La persona responsable del proyecto, que despliega desde el panel de Dokploy y c
 ## Points to clarify
 - **suposición tomada** — El primer acceso usa los usuarios de la semilla y el alta de usuarios reales se resuelve después. *Base:* decisión de la persona (2026-12-02). *Riesgo:* no hay alta pública; sin la semilla no habría ningún usuario.
 - **suposición tomada** — El resolvedor de certificados de Traefik se llama `letsencrypt` y existe la red `dokploy-network`. *Base:* valores por defecto de Dokploy. *Riesgo:* si difieren, el certificado no se emite y hay que cambiar las etiquetas del compose.
-- **suposición tomada** — Dokploy despliega `main` una vez promovido el PR de despliegue. *Base:* decisión de la persona (2026-12-02). *Riesgo:* ninguno mientras `main` y `desarrollo` coincidan.
+- **suposición tomada** — Dokploy despliega `desarrollo` una vez fusionado el PR de despliegue. *Base:* orden expresa de la persona (2026-12-01). *Riesgo:* `desarrollo` recibe cambios en curso; un redeploy publica lo que haya en la rama.
+- **riesgo aceptado** — `trust proxy = 1` supone que solo Traefik llega al backend, pero este también está en `dokploy-network`: otro contenedor de esa red podría falsear `X-Forwarded-For` y saltarse el límite de velocidad del login. Se acepta mientras el VPS solo aloje proyectos propios. Requiere además que el registro DNS esté en «solo DNS» (sin proxy de Cloudflare); comprobado el 2026-12-01: resuelve directo a 187.124.237.74.
 - **suposición tomada** — Los secretos de Meta llevan valores de relleno por ahora; la API arranca pero rechaza todo webhook. *Riesgo:* hay que sustituirlos antes de conectar con Meta.
 - **suposición tomada** — Todos los usuarios de la semilla comparten una contraseña privada (`SEED_PASSWORD`) definida en Dokploy. *Base:* decisión de la persona (2026-12-02), porque la app no tiene todavía cambio de contraseña. *Riesgo:* una sola contraseña para todas las cuentas de demostración; hay que sustituirlas por usuarios reales antes de usar datos reales.
 - **decisión diferida** — Cambio de contraseña y gestión de usuarios dentro de la app.
 - **área no formulable** — El frontend no compiló en el Docker local (error de `pnpm` solo dentro de `docker build`); puede haber un problema de entorno o de la versión de `pnpm`.
 - **decisión diferida** — Copias de seguridad programadas de la base de datos.
-- **decisión diferida** — Ocultar la documentación Swagger (`/api/docs`) en producción.
+- **resuelto** — Swagger (`/api/docs`) ya no se sirve con `NODE_ENV=production` (revisión de seguridad, 2026-12-01).
 - **decisión diferida** — Almacenamiento de archivos de WhatsApp (Cloudinary).
 
 ## Revisions
 - 2026-12-02 — Primera versión.
 - 2026-12-02 — Revisión con 3 lentes (corrección, seguridad, pruebas): la semilla pasa a exigir `SEED_PASSWORD` privada en producción (la contraseña pública no sirve en un dominio abierto y no existe cambio de contraseña), se añade `PATH` de `node_modules/.bin` para `tsx`, los servicios de red compartida llevan prefijo propio, y `trust proxy` se extrae a una función con prueba.
 - 2026-12-02 — La persona decide: desplegar `main`, cargar la semilla, dejar Meta para después y hacer los pasos del panel de Dokploy en el navegador integrado.
+- 2026-12-01 — La persona ordena en el chat desplegar `desarrollo` y no tocar `main`; esto sustituye la decisión anterior de desplegar `main`. Segunda revisión con 3 lentes: Postgres y Redis pasan a `redzilla-db` y `redzilla-cache` (los nombres genéricos podían resolver a servicios de otros proyectos en la red compartida), Swagger se apaga en producción y la guardia de `SEED_PASSWORD` se extrae a una función con prueba.
+- **No demostrado (declarado):** que `main.ts` llame a `applyTrustProxy` y a la condición de Swagger no tiene prueba automática; se comprueba al desplegar (`/api/docs` debe dar 404).

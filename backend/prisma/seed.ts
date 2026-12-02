@@ -10,14 +10,11 @@ import argon2 from 'argon2';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { bootstrapAccountDefaults } from '../src/modules/tenancy/account-bootstrap.service.js';
+import { resolveSeedPassword } from '../src/common/seed-password.js';
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 // En producción la contraseña es obligatoria y privada (SEED_PASSWORD): la de desarrollo está publicada en el repositorio.
-const PUBLIC_DEV_PASSWORD = 'Redzy2026!';
-const PASSWORD = process.env.SEED_PASSWORD || PUBLIC_DEV_PASSWORD;
-if (process.env.NODE_ENV === 'production' && (!process.env.SEED_PASSWORD || process.env.SEED_PASSWORD.length < 12)) {
-  throw new Error('En producción define SEED_PASSWORD (mínimo 12 caracteres): no se siembra con la contraseña pública.');
-}
+const PASSWORD = resolveSeedPassword(process.env);
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
 const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
 

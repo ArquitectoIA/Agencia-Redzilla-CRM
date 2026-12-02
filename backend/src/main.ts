@@ -17,13 +17,17 @@ async function bootstrap() {
   app.enableCors({ origin: config.APP_URL, credentials: true });
   app.enableShutdownHooks();
 
-  const doc = SwaggerModule.createDocument(
-    app,
-    new DocumentBuilder().setTitle('Redzy API').setVersion('1.0').addBearerAuth().addApiKey({ type: 'apiKey', in: 'header', name: 'X-Account-Id' }, 'account').build(),
-  );
-  SwaggerModule.setup('api/docs', app, doc);
+  // La documentación de la API no se publica en producción: sería un mapa gratuito de rutas para cualquiera.
+  const docsEnabled = config.NODE_ENV !== 'production';
+  if (docsEnabled) {
+    const doc = SwaggerModule.createDocument(
+      app,
+      new DocumentBuilder().setTitle('Redzy API').setVersion('1.0').addBearerAuth().addApiKey({ type: 'apiKey', in: 'header', name: 'X-Account-Id' }, 'account').build(),
+    );
+    SwaggerModule.setup('api/docs', app, doc);
+  }
 
   await app.listen(config.PORT);
-  Logger.log(`Redzy API escuchando en http://localhost:${config.PORT}/api (docs en /api/docs)`, 'Bootstrap');
+  Logger.log(`Redzy API escuchando en http://localhost:${config.PORT}/api${docsEnabled ? ' (docs en /api/docs)' : ''}`, 'Bootstrap');
 }
 await bootstrap();
