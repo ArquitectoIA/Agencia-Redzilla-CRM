@@ -2,16 +2,21 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Avatar } from "@/components/ui/primitives";
+import { useSession } from "@/features/auth/store/session.store";
 import { useInboxCounts } from "@/features/inbox/hooks/use-inbox";
+import { PRESENCE_COLOR } from "@/features/team";
 import { cn } from "@/lib/utils";
 import { PRIMARY_NAV } from "../navigation";
+import { UserMenu } from "./user-menu";
 
 /** PWA: navegación al alcance del pulgar (Ley de Fitts). */
 export function MobileNav() {
   const pathname = usePathname();
+  const user = useSession((s) => s.user);
   const { data: counts } = useInboxCounts();
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
       {PRIMARY_NAV.map((item) => {
         const active = pathname.startsWith(item.href);
         const Icon = item.icon;
@@ -24,6 +29,24 @@ export function MobileNav() {
           </Link>
         );
       })}
+      {/* En el celular no hay barra lateral: el menú de la persona (estado, avisos, tema, cerrar sesión) vive aquí. */}
+      {user ? (
+        <UserMenu
+          align="end"
+          aria-label="Mi perfil"
+          triggerClassName="relative flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-muted"
+        >
+          {({ presence }) => (
+            <>
+              <span className="relative">
+                <Avatar name={user.name} src={user.avatarUrl} size={22} />
+                <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-surface" style={{ background: PRESENCE_COLOR[presence] }} />
+              </span>
+              Perfil
+            </>
+          )}
+        </UserMenu>
+      ) : null}
     </nav>
   );
 }

@@ -79,7 +79,6 @@ function PwaOnboarding() {
   // Este componente solo se monta con la sesión abierta (siempre en el navegador), así que leer `window` aquí es seguro.
   const browser = typeof window !== "undefined";
   const [ios] = useState(() => browser && isIOS());
-  const [standalone] = useState(() => browser && isStandalone());
   const [installOpen, setInstallOpen] = useState(() => browser && !isStandalone() && !wasSeen(INSTALL_SEEN));
   const [pushDismissed, setPushDismissed] = useState(() => !browser || wasSeen(PUSH_SEEN));
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
@@ -93,8 +92,9 @@ function PwaOnboarding() {
     return () => window.removeEventListener("beforeinstallprompt", onPrompt);
   }, []);
 
-  // Primero la guía de instalación; ya instalada y con los avisos disponibles, se ofrece activarlos (una vez cada una).
-  const step = installOpen ? "install" : standalone && status === "off" && !pushDismissed ? "push" : null;
+  // Primero la guía de instalación; después, si el navegador admite avisos y aún no están activos, se ofrecen (una vez cada una).
+  // En iPhone fuera de la app instalada el estado es «needs-install», así que allí no se ofrece hasta instalarla.
+  const step = installOpen ? "install" : status === "off" && !pushDismissed ? "push" : null;
 
   function close() {
     if (step === "install") {
@@ -166,7 +166,7 @@ function PwaOnboarding() {
           </>
         }
       >
-        <p className="text-sm text-muted">Puedes cambiarlo cuando quieras en Ajustes, en «Mis avisos».</p>
+        <p className="text-sm text-muted">Puedes cambiarlo cuando quieras desde el menú de tu usuario, en «Avisos en este dispositivo».</p>
       </Dialog>
     );
   }

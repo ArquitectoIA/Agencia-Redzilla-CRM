@@ -1,4 +1,4 @@
 export * from "./hooks/use-push-notifications";
 export { PushBootstrap } from "./components/pwa-onboarding";
-export { PushSettingsCard } from "./components/push-settings-card";
+export { PushSettingsDialog } from "./components/push-settings-dialog";
 export { detachDeviceFromServer } from "./lib/device-push";
