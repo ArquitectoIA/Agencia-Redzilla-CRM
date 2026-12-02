@@ -25,7 +25,7 @@ Tiene tres niveles:
 | Identidad: `person_id`, BSUID, uniones exactas y sugeridas | ✅ | `identity` |
 | Reasignación por no responder, puntaje de atención y registro inmutable | ✅ | `routing` |
 | Marca blanca: logo, colores, roles y cuentas por cliente | ✅ (color y logo) | `tenancy`, `globals.css` |
-| PWA instalable | 🟡 Manifest e íconos; falta el push | `frontend/public/manifest.webmanifest` |
+| PWA instalable con avisos push y guía de instalación | 🟡 Hecho y desplegado (avisos de conversación asignada y respuesta vencida); falta probar en iPhone y MB-5 (cola sin conexión) | `frontend/public/sw.js`, `modules/notifications`, [spec](../02-DOCS/wiki/sdd/specs/avisos-push.md) |
 | Informes: inicio, embudo, origen, equipo, agente de IA | ✅ (MVP) | `analytics` |
 | API pública + webhooks firmados | 🟡 Webhooks salientes y outbox listos; faltan llaves de API y OAuth | `events` |
 | Atribución (Trackly): píxel, `visit_id`, click IDs, confianza | ⏳ Fase siguiente | `modules/attribution/README.md` |

@@ -46,6 +46,7 @@ Todo el código de negocio vive en `backend/src/modules/<módulo>`. Cada módulo
 | `analytics` | Inicio, «Mi día», informes y equipo |
 | `events` | Outbox `DomainEvent` + EventEmitter + webhooks salientes con reintentos |
 | `audit` | Quién cambió qué y cuándo |
+| `notifications` | Dispositivos con avisos push (`PushSubscription`) y envío con Web Push (VAPID) al reaccionar a `conversation.assigned` y `sla.breached`; solo escucha eventos |
 
 ### Reglas de dependencia
 
