@@ -14,6 +14,19 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // El service worker nunca se cachea (si no, una versión vieja se queda pegada) y solo puede cargar código propio.
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+        ],
+      },
+    ];
+  },
   // Mismo origen para la API: las cookies de sesión (refresh token) funcionan sin CORS.
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_URL}/api/:path*` }];

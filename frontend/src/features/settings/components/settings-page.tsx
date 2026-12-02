@@ -9,6 +9,7 @@ import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ROLE_LABEL, type AccountRole } from "@/features/auth/types";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
+import { PushSettingsCard } from "@/features/push";
 import { ChannelIcon, CHANNEL_META } from "@/features/inbox/components/channel-icon";
 import type { ChannelType } from "@/features/inbox/types";
 import { usePipelineMutations, usePipelines } from "@/features/pipeline/hooks/use-pipeline";
@@ -18,7 +19,7 @@ import { useAccountSettings, useChannels, useSettingsMutations } from "../hooks/
 import type { AccountSettings } from "../api/settings.service";
 import type { Pipeline } from "@/features/pipeline/types";
 
-type Tab = "cuenta" | "equipo" | "canales" | "etiquetas" | "embudo";
+type Tab = "cuenta" | "equipo" | "canales" | "etiquetas" | "embudo" | "avisos";
 
 function AccountTab() {
   const { data } = useAccountSettings();
@@ -384,9 +385,24 @@ export function SettingsPage() {
           { value: "canales", label: "Canales" },
           { value: "etiquetas", label: "Etiquetas" },
           { value: "embudo", label: "Embudo" },
+          { value: "avisos", label: "Mis avisos" },
         ]}
       />
-      {tab === "cuenta" ? <AccountTab /> : tab === "equipo" ? <TeamTab /> : tab === "canales" ? <ChannelsTab /> : tab === "etiquetas" ? <TagsTab /> : <PipelineTab />}
+      {tab === "cuenta" ? (
+        <AccountTab />
+      ) : tab === "equipo" ? (
+        <TeamTab />
+      ) : tab === "canales" ? (
+        <ChannelsTab />
+      ) : tab === "etiquetas" ? (
+        <TagsTab />
+      ) : tab === "avisos" ? (
+        <div className="max-w-xl">
+          <PushSettingsCard />
+        </div>
+      ) : (
+        <PipelineTab />
+      )}
     </PageContainer>
   );
 }

@@ -10,6 +10,7 @@ import { Sidebar } from "./sidebar";
 import { MobileNav } from "./mobile-nav";
 import { RealtimeBridge } from "./realtime-bridge";
 import { CommandPalette } from "./command-palette";
+import { PushBootstrap } from "@/features/push";
 
 /** Aplica el color de la marca blanca de la cuenta activa (cambia color y logo, nunca la estructura). */
 function BrandingStyle() {
@@ -58,6 +59,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="flex h-dvh overflow-hidden">
       <BrandingStyle />
       <RealtimeBridge />
+      <PushBootstrap />
       <Sidebar onOpenPalette={() => setPaletteOpen(true)} />
       <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto pb-16 md:pb-0">{children}</main>
       <MobileNav />

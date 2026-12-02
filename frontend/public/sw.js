@@ -1,0 +1,55 @@
+/*
+ * Service worker de la PWA de Redzy. Por ahora solo recibe avisos push (MB-4).
+ * No guarda nada en caché ni intercepta peticiones: la cola sin conexión es MB-5.
+ */
+
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+const FALLBACK_URL = "/inicio";
+
+/** Solo rutas de esta misma app: un aviso nunca puede mandar a otro sitio. */
+function safeUrl(value) {
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return FALLBACK_URL;
+  return value;
+}
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    // Aviso sin formato: igual se muestra uno genérico (iOS exige mostrar siempre algo).
+  }
+  const title = typeof data.title === "string" && data.title ? data.title : "Redzy";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: typeof data.body === "string" ? data.body : "",
+      // Los avisos con la misma etiqueta se reemplazan en vez de apilarse.
+      tag: typeof data.tag === "string" ? data.tag : undefined,
+      icon: "/brand/icon-192.png",
+      data: { url: safeUrl(data.url) },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(safeUrl(event.notification.data && event.notification.data.url), self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const client of windows) {
+        if (new URL(client.url).origin !== self.location.origin) continue;
+        try {
+          await client.focus();
+          if ("navigate" in client) await client.navigate(target);
+          return;
+        } catch {
+          // La ventana ya no responde: se abre una nueva.
+        }
+      }
+      await self.clients.openWindow(target);
+    })(),
+  );
+});

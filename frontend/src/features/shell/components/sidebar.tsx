@@ -12,6 +12,7 @@ import { useActiveAccount, useSession } from "@/features/auth/store/session.stor
 import { authService } from "@/features/auth/api/auth.service";
 import { ROLE_LABEL } from "@/features/auth/types";
 import { useInboxCounts } from "@/features/inbox/hooks/use-inbox";
+import { detachDeviceFromServer } from "@/features/push";
 import { useTaskCounts } from "@/features/tasks";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useMembers, useTeamMutations, type Presence } from "@/features/team";
 import { disconnectRealtime } from "@/lib/realtime/socket";
@@ -61,6 +62,8 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const productName = account?.agency.branding?.productName ?? "Redzy";
 
   async function logout() {
+    // Antes de cerrar la sesión (hace falta el token): este dispositivo deja de recibir los avisos de esta persona.
+    await detachDeviceFromServer().catch(() => undefined);
     await authService.logout().catch(() => undefined);
     disconnectRealtime();
     qc.clear();
