@@ -6,14 +6,18 @@ import { ApiCallLogService } from './api-call-log.service.js';
 import { API_KEY_SCOPES } from './api-key.js';
 import { ApiKeysService } from './api-keys.service.js';
 
-const createSchema = z.object({
+export const createApiKeySchema = z.object({
   name: z.string().trim().min(1).max(80),
   scopes: z
     .array(z.enum(API_KEY_SCOPES))
     .min(1)
     .transform((scopes) => [...new Set(scopes)]),
-  expiresAt: z.coerce
-    .date()
+  // Texto ISO (fecha y hora con desfase, o solo la fecha) convertido a Date después de validar. No se usa
+  // z.coerce.date(): la documentación interna (/api/docs, en desarrollo) no puede representar un Date y la
+  // API no arrancaba. Ver api-keys.controller.spec.ts.
+  expiresAt: z
+    .union([z.iso.datetime({ offset: true }), z.iso.date()])
+    .transform((value) => new Date(value))
     .refine((date) => date.getTime() > Date.now(), 'La fecha de vencimiento debe estar en el futuro')
     .optional(),
 });
@@ -40,7 +44,7 @@ export class ApiKeysController {
   /** Devuelve la llave completa una sola vez. */
   @AccountScoped('OWNER', 'ADMIN')
   @Post()
-  create(@Body({ schema: createSchema }) body: z.infer<typeof createSchema>) {
+  create(@Body({ schema: createApiKeySchema }) body: z.infer<typeof createApiKeySchema>) {
     return this.keys.create(body);
   }
 

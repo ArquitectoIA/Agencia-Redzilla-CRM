@@ -7,6 +7,7 @@ import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/com
 import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from '../src/app.module.js';
 
 const PASSWORD = 'Redzy2026!';
@@ -43,6 +44,17 @@ describe('Redzy API (e2e)', () => {
     expect(unknown.status).toBe(401);
     expect(wrong.status).toBe(401);
     expect(unknown.body.message).toBe(wrong.body.message);
+  });
+
+  it('la documentación interna de desarrollo (/api/docs) se genera con todos los módulos, como hace main.ts', () => {
+    // Un esquema de zod que no se puede representar (por ejemplo z.coerce.date) hacía que la API no arrancara en desarrollo.
+    const config = new DocumentBuilder()
+      .setTitle('Redzy API')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .addApiKey({ type: 'apiKey', in: 'header', name: 'X-Account-Id' }, 'account')
+      .build();
+    expect(() => SwaggerModule.createDocument(app, config)).not.toThrow();
   });
 
   it('exige sesión en las rutas privadas', async () => {
