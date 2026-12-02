@@ -22,6 +22,11 @@ const envSchema = z.object({
   META_GRAPH_VERSION: z.string().default('v23.0'),
   /** Tope de peticiones por minuto de cada llave de la API pública. */
   API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(120),
+  // Avisos push de la PWA (Web Push, VAPID). Sin las tres variables los avisos quedan apagados.
+  VAPID_PUBLIC_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  VAPID_PRIVATE_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  /** `mailto:` o `https:` de contacto que exige el estándar para identificar al emisor. */
+  VAPID_SUBJECT: z.string().optional().default('').transform((v) => v.trim()),
   ANTHROPIC_API_KEY: z.string().optional().default(''),
   OPENAI_API_KEY: z.string().optional().default(''),
   AI_DEFAULT_PROVIDER: z.string().default('mock'),
@@ -41,6 +46,22 @@ const envSchema = z.object({
       code: 'custom',
       path: ['META_APP_SECRET'],
       message: 'META_APP_SECRET es obligatorio en producción: sin él no se puede verificar la firma de los webhooks de Meta',
+    });
+  }
+  // Un par VAPID a medias haría fallar cada envío: o están las tres variables o ninguna.
+  const vapid = [value.VAPID_PUBLIC_KEY, value.VAPID_PRIVATE_KEY, value.VAPID_SUBJECT];
+  if (vapid.some(Boolean) && !vapid.every(Boolean)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['VAPID_PUBLIC_KEY'],
+      message: 'VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY y VAPID_SUBJECT deben definirse juntas (o ninguna)',
+    });
+  }
+  if (value.VAPID_SUBJECT && !/^(mailto:|https:\/\/)/.test(value.VAPID_SUBJECT)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['VAPID_SUBJECT'],
+      message: 'VAPID_SUBJECT debe empezar por mailto: o https://',
     });
   }
   if (value.NODE_ENV === 'production' && value.ALLOW_UNSIGNED_WEBHOOKS) {
