@@ -19,10 +19,27 @@ Spec: `02-DOCS/wiki/sdd/specs/api-publica-limites.md`.
 - **Registro de llamadas** (`ApiCallLogService`): una fila por llamada autenticada a `/v1` (cuenta, llave, método, ruta como patrón, estado, duración). No guarda llave, cabeceras, cuerpo, consulta ni IP. Se conserva 30 días (trabajo diario a las 03:00).
 - **Consulta:** `GET /api/api-keys/:id/calls?take=&cursor=` (propietario y administrador).
 
+## Hecho (PR 3)
+
+Spec: `02-DOCS/wiki/sdd/specs/api-publica-escritura.md`.
+
+- **`POST /api/v1/people`** (permiso `people:write`): crea una persona **sin dueño** con `{ name, phone?, email? }` (al menos uno de teléfono o correo). Usa la regla de identidad de la plataforma: si el teléfono, ya normalizado, o el correo existen en la cuenta, no duplica y devuelve esa persona con 200; si es nueva, 201. Publica `contact.created`.
+- **Idempotencia obligatoria** en toda escritura (`IdempotencyInterceptor`, cabecera `Idempotency-Key` de 8 a 64 caracteres entre letras, números, `-`, `_`, `.` y `:`). Misma llave y mismo cuerpo: misma respuesta y estado, con `Idempotent-Replayed: true`, sin ejecutar. Misma llave con otro cuerpo: 422. Otra petición en curso: 409 con `Retry-After`. Si la petición falla, la llave se libera. Es por llave de API y dura 24 h; una petición en curso de más de 2 minutos se considera abandonada. Un trabajo diario (03:30) borra las vencidas.
+- **`GET /api/v1/tags`** (permiso `tags:read`): etiquetas de la cuenta (`id`, `name`, `color`, `category`).
+- **Permisos nuevos:** `people:write` y `tags:read`. Escribir **no** da leer.
+
 ### Cómo usarla
 
 ```bash
+# Leer
 curl -H "Authorization: Bearer rzk_xxxxxxxx_…" "http://localhost:4000/api/v1/people?take=20"
+
+# Escribir: la Idempotency-Key es obligatoria; repetir la petición no duplica nada
+curl -X POST "http://localhost:4000/api/v1/people" \
+  -H "Authorization: Bearer rzk_xxxxxxxx_…" \
+  -H "Idempotency-Key: pedido-2026-12-02-001" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Ana Pérez","phone":"3001112233"}'
 ```
 
 ### Cómo añadir un recurso nuevo a `/v1`
@@ -34,8 +51,8 @@ curl -H "Authorization: Bearer rzk_xxxxxxxx_…" "http://localhost:4000/api/v1/p
 
 ## Por construir
 
-- Más recursos: oportunidades, conversaciones (solo lectura), etiquetas, productos, cotizaciones, pedidos, cobros, difusiones e informes (PR 3).
-- Idempotencia en cada escritura (`Idempotency-Key`): llega con la primera ruta de escritura, porque hoy `/v1` es solo lectura.
+- Más recursos: oportunidades, conversaciones (solo lectura), productos, cotizaciones, pedidos, cobros, difusiones e informes. Cada escritura nueva hereda la idempotencia con `@UseInterceptors(IdempotencyInterceptor)`.
+- Asignar etiquetas y notas por la API, y `PATCH`/`DELETE`.
 - OpenAPI pública con entorno de pruebas, y OAuth para aplicaciones de terceros (PR 4).
 - Pantalla de llaves en el frontend.
 

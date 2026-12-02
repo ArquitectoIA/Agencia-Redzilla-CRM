@@ -4,7 +4,7 @@
  */
 // Tope bajo para llegar a él en la prueba; debe fijarse antes de que se lea la configuración.
 vi.hoisted(() => {
-  process.env.API_RATE_LIMIT_PER_MINUTE = '6';
+  process.env.API_RATE_LIMIT_PER_MINUTE = '30';
 });
 
 import { Test } from '@nestjs/testing';
@@ -14,6 +14,9 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+import { normalizePhone } from '../src/modules/identity/phone.js';
+import { requestFingerprint, STALE_IN_PROGRESS_MS } from '../src/modules/public-api/idempotency.js';
+import { IdempotencyService } from '../src/modules/public-api/idempotency.service.js';
 
 const PASSWORD = 'Redzy2026!';
 /** El secreto va después de "rzk_" + 8 hex + "_" (13 caracteres); no se corta por "_" porque base64url puede contenerlo. */
@@ -52,6 +55,12 @@ describe('API pública: llaves y /v1/people (e2e)', () => {
     prisma = app.get(PrismaService);
   });
 
+  // Una cuenta admite 25 llaves activas: se borran las de cada prueba al terminar para no toparse con ese tope.
+  afterEach(async () => {
+    await prisma.apiKey.deleteMany({ where: { id: { in: createdKeyIds } } });
+    createdKeyIds.length = 0;
+  });
+
   afterAll(async () => {
     await prisma.apiKey.deleteMany({ where: { id: { in: createdKeyIds } } });
     await app.close();
@@ -68,7 +77,8 @@ describe('API pública: llaves y /v1/people (e2e)', () => {
   it('B7: rechaza permisos desconocidos, nombre vacío y vencimiento en el pasado', async () => {
     const s = await login('daniel@redzilla.co');
     const post = (body: unknown) => withSession(request(app.getHttpServer()).post('/api/api-keys'), s).send(body as object);
-    await post({ name: 'x', scopes: ['people:write'] }).expect(400);
+    await post({ name: 'x', scopes: ['people:delete'] }).expect(400);
+    await post({ name: 'x', scopes: ['people:read', 'inventada'] }).expect(400);
     await post({ name: 'x', scopes: [] }).expect(400);
     await post({ name: '  ', scopes: ['people:read'] }).expect(400);
     await post({ name: 'x', scopes: ['people:read'], expiresAt: '2020-01-01T00:00:00Z' }).expect(400);
@@ -150,7 +160,7 @@ describe('API pública: llaves y /v1/people (e2e)', () => {
   });
 
   describe('PR 2: límites por llave y registro de llamadas', () => {
-    const LIMIT = 6;
+    const LIMIT = 30;
 
     it('C1/C2/C3: al pasar el tope hay 429 con Retry-After; otra llave sigue entrando; el contador es por llave', async () => {
       const a = await createKey('daniel@redzilla.co');
@@ -245,6 +255,227 @@ describe('API pública: llaves y /v1/people (e2e)', () => {
       await withSession(request(app.getHttpServer()).get('/api/api-keys'), owner).expect(200);
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(await prisma.apiCallLog.count()).toBe(before);
+    });
+  });
+
+  describe('PR 3: POST /v1/people con idempotencia y GET /v1/tags', () => {
+    const createdPeople: string[] = [];
+    const runDigits = String(Math.floor(Math.random() * 900) + 100);
+    let counter = 0;
+    const newPhone = () => `3009${runDigits}${String(++counter).padStart(3, '0')}`;
+    const SCOPES = ['people:read', 'people:write', 'tags:read'];
+    const writer = (email = 'daniel@redzilla.co') => createKey(email, { name: 'e2e-escritura', scopes: SCOPES });
+
+    const send = (key: string, body: object | undefined, idempotencyKey?: string) => {
+      const req = request(app.getHttpServer()).post('/api/v1/people').set('authorization', `Bearer ${key}`);
+      return (idempotencyKey ? req.set('idempotency-key', idempotencyKey) : req).send(body);
+    };
+    /** Como `send`, pero apunta la persona creada para borrarla al final. */
+    const create = (key: string, body: object, idempotencyKey: string) => {
+      const done = send(key, body, idempotencyKey).then((res) => {
+        if (res.body?.id) createdPeople.push(res.body.id as string);
+        return res;
+      });
+      // Permite `.expect(201)` como en supertest, sobre la respuesta ya registrada.
+      return Object.assign(done, {
+        expect: async (status: number) => {
+          const res = await done;
+          expect(res.status, JSON.stringify(res.body)).toBe(status);
+          return res;
+        },
+      });
+    };
+    const personByPhone = (accountId: string, phone: string) =>
+      prisma.personIdentifier.findMany({ where: { accountId, type: 'PHONE', value: normalizePhone(phone)! }, include: { person: true } });
+
+    afterAll(async () => {
+      if (!createdPeople.length) return;
+      await prisma.domainEvent.deleteMany({ where: { type: 'contact.created', OR: createdPeople.map((id) => ({ payload: { path: ['personId'], equals: id } })) } });
+      await prisma.person.deleteMany({ where: { id: { in: createdPeople } } });
+    });
+
+    it('D1/D3/D7: crea la persona en la cuenta de la llave, sin dueño, con el teléfono normalizado y publica contact.created', async () => {
+      const { key, session } = await writer();
+      const phone = newPhone();
+      const res = await create(key, { name: 'Ana e2e', phone: `+57 ${phone.slice(0, 3)} ${phone.slice(3)}` }, 'crear-ana-e2e-01').expect(201);
+      expect(Object.keys(res.body).sort()).toEqual(['city', 'createdAt', 'customFields', 'id', 'identifiers', 'language', 'name', 'tags', 'updatedAt']);
+      expect(res.body.identifiers).toEqual([{ type: 'PHONE', value: normalizePhone(phone) }]);
+
+      const stored = await prisma.person.findUniqueOrThrow({ where: { id: res.body.id as string } });
+      expect(stored.accountId).toBe(session.accountId);
+      expect(stored.ownerId).toBeNull(); // nunca el identificador de la llave
+      expect(JSON.stringify(stored)).not.toContain('apikey');
+
+      const event = await prisma.domainEvent.findFirst({
+        where: { accountId: session.accountId, type: 'contact.created', payload: { path: ['personId'], equals: res.body.id as string } },
+      });
+      expect(event).not.toBeNull();
+    });
+
+    it('D2: el mismo teléfono con otro formato no duplica y responde 200 con la misma persona', async () => {
+      const { key, session } = await writer();
+      const phone = newPhone();
+      const first = await create(key, { name: 'Beto', phone }, 'beto-uno-e2e-01').expect(201);
+      const second = await create(key, { name: 'Beto otra vez', phone: `+57${phone}` }, 'beto-dos-e2e-02').expect(200);
+      expect(second.body.id).toBe(first.body.id);
+      expect(await personByPhone(session.accountId, phone)).toHaveLength(1);
+    });
+
+    it('D2/D5: el mismo teléfono en otra cuenta es otra persona, y la otra cuenta no ve la mía', async () => {
+      const a = await writer('daniel@redzilla.co');
+      const b = await writer('dueno@sonrisa.co');
+      const phone = newPhone();
+      const mine = await create(a.key, { name: 'Cruce', phone }, 'cruce-a-e2e-001').expect(201);
+      const theirs = await create(b.key, { name: 'Cruce', phone }, 'cruce-b-e2e-001').expect(201);
+      expect(theirs.body.id).not.toBe(mine.body.id);
+      const stored = await prisma.person.findMany({ where: { id: { in: [mine.body.id as string, theirs.body.id as string] } } });
+      expect(new Set(stored.map((p) => p.accountId))).toEqual(new Set([a.session.accountId, b.session.accountId]));
+      const get = (id: string, key: string) => request(app.getHttpServer()).get(`/api/v1/people/${id}`).set('authorization', `Bearer ${key}`);
+      await get(mine.body.id as string, b.key).expect(404);
+      await get(theirs.body.id as string, a.key).expect(404);
+    });
+
+    it('D4: una llave que solo lee recibe 403 al escribir; una que solo escribe crea pero no lee', async () => {
+      const readOnly = await createKey('daniel@redzilla.co', { name: 'solo-lee', scopes: ['people:read'] });
+      const phone = newPhone();
+      await send(readOnly.key, { name: 'Nadie', phone }, 'solo-lee-e2e-0001').expect(403);
+      expect(await personByPhone(readOnly.session.accountId, phone)).toHaveLength(0);
+
+      const writeOnly = await createKey('daniel@redzilla.co', { name: 'solo-escribe', scopes: ['people:write'] });
+      await create(writeOnly.key, { name: 'Escribe', phone: newPhone() }, 'solo-escribe-e2e1').expect(201);
+      await request(app.getHttpServer()).get('/api/v1/people').set('authorization', `Bearer ${writeOnly.key}`).expect(403);
+    });
+
+    it('D6/D8: cuerpo inválido da 400, y sin Idempotency-Key o con formato inválido también, sin crear nada', async () => {
+      const { key, session } = await writer();
+      const phone = newPhone();
+      await send(key, { name: 'Ana', phone }).expect(400); // sin cabecera
+      for (const bad of ['corta', 'con espacios aquí', 'a'.repeat(65)]) await send(key, { name: 'Ana', phone }, bad).expect(400);
+      for (const [i, body] of [{}, { name: '' }, { name: 'Ana' }, { name: 'Ana', email: 'no-es-correo' }, { name: 'Ana', phone: 'abc' }].entries()) {
+        await send(key, body, `invalido-e2e-${i}-aaaa`).expect(400);
+      }
+      expect(await personByPhone(session.accountId, phone)).toHaveLength(0);
+    });
+
+    it('D9: repetir la misma petición devuelve el mismo estado y cuerpo y no crea otra persona', async () => {
+      const { key, session } = await writer();
+      const phone = newPhone();
+      const first = await create(key, { name: 'Repetida', phone }, 'repetida-e2e-001').expect(201);
+      const again = await send(key, { phone, name: 'Repetida' }, 'repetida-e2e-001'); // otro orden de claves
+      expect(again.status).toBe(201);
+      expect(again.body).toEqual(first.body);
+      expect(again.headers['idempotent-replayed']).toBe('true');
+      expect(await personByPhone(session.accountId, phone)).toHaveLength(1);
+      const rows = await prisma.apiIdempotencyKey.findMany({ where: { apiKeyId: (await prisma.apiKey.findFirstOrThrow({ where: { prefix: key.slice(4, 12) } })).id } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ state: 'COMPLETED', responseStatus: 201 });
+    });
+
+    it('D10: la misma llave con un cuerpo distinto da 422 y no crea nada', async () => {
+      const { key, session } = await writer();
+      const [p1, p2] = [newPhone(), newPhone()];
+      await create(key, { name: 'Original', phone: p1 }, 'distinto-e2e-0001').expect(201);
+      await send(key, { name: 'Original', phone: p2 }, 'distinto-e2e-0001').expect(422);
+      expect(await personByPhone(session.accountId, p2)).toHaveLength(0);
+    });
+
+    it('D11: diez peticiones simultáneas con la misma llave crean una sola persona', async () => {
+      const { key, session } = await writer();
+      const phone = newPhone();
+      const results = await Promise.all(Array.from({ length: 10 }, () => send(key, { name: 'Carrera', phone }, 'carrera-e2e-0001')));
+      for (const r of results) if (r.body?.id) createdPeople.push(r.body.id as string);
+      expect(await personByPhone(session.accountId, phone)).toHaveLength(1);
+      for (const r of results) expect([201, 409]).toContain(r.status);
+      expect(results.filter((r) => r.status === 201 && !r.headers['idempotent-replayed'])).toHaveLength(1);
+    });
+
+    it('D12: si la petición falla, la llave se libera y se puede corregir y reintentar con la misma', async () => {
+      const { key } = await writer();
+      await send(key, { name: 'Corregir', email: 'mal-correo' }, 'corregir-e2e-0001').expect(400);
+      const fixed = await create(key, { name: 'Corregir', email: `corregir-${runDigits}@correo.co` }, 'corregir-e2e-0001').expect(201);
+      expect(fixed.headers['idempotent-replayed']).toBeUndefined();
+    });
+
+    it('D13: la llave de idempotencia es por llave de API, no se comparte entre llaves ni cuentas', async () => {
+      const a1 = await writer('daniel@redzilla.co');
+      const a2 = await writer('daniel@redzilla.co');
+      const b = await writer('dueno@sonrisa.co');
+      const phone = newPhone();
+      const first = await create(a1.key, { name: 'Compartida', phone }, 'compartida-e2e-01').expect(201);
+      const sameAccount = await create(a2.key, { name: 'Compartida', phone }, 'compartida-e2e-01');
+      expect(sameAccount.headers['idempotent-replayed']).toBeUndefined();
+      expect(sameAccount.status).toBe(200); // se ejecutó y encontró a la persona ya creada
+      expect(sameAccount.body.id).toBe(first.body.id);
+      const otherAccount = await create(b.key, { name: 'Compartida', phone }, 'compartida-e2e-01').expect(201);
+      expect(otherAccount.headers['idempotent-replayed']).toBeUndefined();
+      expect(otherAccount.body.id).not.toBe(first.body.id);
+      expect((await send(a1.key, { name: 'Compartida', phone }, 'compartida-e2e-01')).headers['idempotent-replayed']).toBe('true');
+    });
+
+    it('D14: una llave vencida se puede reutilizar y una petición abandonada se retoma; una reciente en curso da 409', async () => {
+      const { key, id, session } = await writer();
+      const [p1, p2, p3] = [newPhone(), newPhone(), newPhone()];
+
+      await create(key, { name: 'Vieja', phone: p1 }, 'vencida-e2e-00001').expect(201);
+      await prisma.apiIdempotencyKey.updateMany({ where: { apiKeyId: id, key: 'vencida-e2e-00001' }, data: { expiresAt: new Date(Date.now() - 1_000) } });
+      const reused = await create(key, { name: 'Nueva', phone: p2 }, 'vencida-e2e-00001').expect(201); // otro cuerpo y no es 422
+      expect(reused.headers['idempotent-replayed']).toBeUndefined();
+
+      const body = { name: 'Abandonada', phone: p3 };
+      const hash = requestFingerprint('POST', '/v1/people', body);
+      const row = (createdAt: Date, k: string) =>
+        prisma.apiIdempotencyKey.create({
+          data: { accountId: session.accountId, apiKeyId: id, key: k, requestHash: hash, state: 'IN_PROGRESS', expiresAt: new Date(Date.now() + 3_600_000), createdAt },
+        });
+      await row(new Date(Date.now() - STALE_IN_PROGRESS_MS - 5_000), 'abandonada-e2e-001');
+      const retaken = await create(key, body, 'abandonada-e2e-001').expect(201);
+      expect(retaken.headers['idempotent-replayed']).toBeUndefined();
+
+      await row(new Date(), 'en-curso-e2e-00001');
+      const busy = await send(key, body, 'en-curso-e2e-00001').expect(409);
+      expect(busy.headers['retry-after']).toBe('1');
+    });
+
+    it('D15: la limpieza diaria borra las llaves vencidas y deja las vigentes', async () => {
+      const { id, session } = await writer();
+      const make = (key: string, expiresAt: Date) =>
+        prisma.apiIdempotencyKey.create({ data: { accountId: session.accountId, apiKeyId: id, key, requestHash: 'h', state: 'COMPLETED', responseStatus: 201, responseBody: {}, expiresAt } });
+      await make('limpia-vencida-001', new Date(Date.now() - 1_000));
+      await make('limpia-vigente-001', new Date(Date.now() + 3_600_000));
+      await app.get(IdempotencyService).prune();
+      const left = await prisma.apiIdempotencyKey.findMany({ where: { apiKeyId: id } });
+      expect(left.map((r) => r.key)).toEqual(['limpia-vigente-001']);
+    });
+
+    it('D16: las escrituras y sus repeticiones quedan en el registro de llamadas', async () => {
+      const { key, id, session } = await writer();
+      const phone = newPhone();
+      await create(key, { name: 'Registro', phone }, 'registro-e2e-0001').expect(201);
+      await send(key, { name: 'Registro', phone }, 'registro-e2e-0001').expect(201);
+      const calls = async () =>
+        (await request(app.getHttpServer()).get(`/api/api-keys/${id}/calls?take=100`).set('authorization', `Bearer ${session.token}`).set('x-account-id', session.accountId).expect(200)).body
+          .data as { method: string; route: string; status: number }[];
+      await vi.waitFor(async () => expect((await calls()).filter((c) => c.method === 'POST')).toHaveLength(2), { timeout: 5_000 });
+      const posts = (await calls()).filter((c) => c.method === 'POST');
+      expect(posts.every((c) => c.route === '/v1/people' && c.status === 201)).toBe(true);
+      expect(JSON.stringify(posts)).not.toContain(phone);
+    });
+
+    it('D17: GET /v1/tags lista solo las etiquetas de la cuenta, con el contrato acordado, y pide tags:read', async () => {
+      const a = await writer('daniel@redzilla.co');
+      const b = await writer('dueno@sonrisa.co');
+      const list = (key: string) => request(app.getHttpServer()).get('/api/v1/tags').set('authorization', `Bearer ${key}`);
+      const mine = await list(a.key).expect(200);
+      const theirs = await list(b.key).expect(200);
+      const expected = await prisma.tag.findMany({ where: { accountId: a.session.accountId } });
+      const others = await prisma.tag.findMany({ where: { accountId: b.session.accountId } });
+      expect(new Set((mine.body.data as { id: string }[]).map((t) => t.id))).toEqual(new Set(expected.map((t) => t.id)));
+      expect(new Set((theirs.body.data as { id: string }[]).map((t) => t.id))).toEqual(new Set(others.map((t) => t.id)));
+      for (const tag of mine.body.data as Record<string, unknown>[]) expect(Object.keys(tag).sort()).toEqual(['category', 'color', 'id', 'name']);
+      expect(JSON.stringify(mine.body)).not.toContain('accountId');
+
+      const noTags = await createKey('daniel@redzilla.co', { name: 'sin-etiquetas', scopes: ['people:read'] });
+      await list(noTags.key).expect(403);
     });
   });
 

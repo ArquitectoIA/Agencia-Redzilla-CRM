@@ -69,3 +69,10 @@
 - Q3: ventana DESLIZANTE, no fija. Sustituye lo anotado arriba sobre la ventana fija y su ráfaga doble. Motivo: que una llave no pase del tope en ningún intervalo de 60 s.
 - Implementación: conjunto ordenado en Redis con script Lua atómico y reloj de Redis; las rechazadas no se anotan, así la memoria por llave queda acotada por el tope. Costo asumido: con topes muy altos cada llave activa guarda tantas entradas como su tope.
 - Se corrigió además que dos peticiones simultáneas al arrancar intentaran conectar a Redis a la vez, y API_RATE_LIMIT_PER_MINUTE ahora llega al contenedor desde el compose de producción. La migración no requiere acción manual: el contenedor ejecuta prisma migrate deploy al arrancar.
+
+## 2026-12-02 — API pública PR 3: primera escritura, idempotencia y etiquetas (spec api-publica-escritura)
+- POST /v1/people crea la persona sin dueño: la creación manual de la plataforma asigna la persona al usuario que la crea y una llave de API no es un usuario, así que se añadió IdentityService.createUnowned (createManual ahora la usa y sigue asignando dueño). Un teléfono que no se puede normalizar se rechaza con 400 en vez de descartarse en silencio.
+- Idempotencia obligatoria en toda escritura, por llave de API (no por cuenta), con vigencia de 24 h y huella SHA-256 de método, ruta y cuerpo con las claves ordenadas. Solo se guardan respuestas exitosas: un fallo libera la llave. Una petición en curso de más de 2 minutos se considera abandonada.
+- Se guarda el cuerpo de la respuesta durante 24 h para poder repetirla (son los mismos datos que la API ya devuelve a esa llave, con borrado automático).
+- Permisos nuevos people:write y tags:read; escribir no implica leer.
+- Pendiente de la persona responsable: idempotencia obligatoria (Q1), vigencia de 24 h (Q2), guardar el cuerpo de la respuesta (Q3) y repetir con el estado original (Q4).

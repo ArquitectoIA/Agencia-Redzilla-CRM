@@ -16,8 +16,9 @@ model ApiKey {
   revokedAt   DateTime?
   createdAt   DateTime  @default(now())
 
-  account Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  calls   ApiCallLog[]
+  account     Account             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  calls       ApiCallLog[]
+  idempotency ApiIdempotencyKey[]
 
   @@index([accountId, revokedAt])
 }
@@ -38,4 +39,30 @@ model ApiCallLog {
 
   @@index([apiKeyId, createdAt])
   @@index([createdAt])
+}
+
+enum IdempotencyState {
+  IN_PROGRESS
+  COMPLETED
+}
+
+/// Llave de idempotencia de una escritura a /v1. Única por llave de API; vence a las 24 h.
+model ApiIdempotencyKey {
+  id             String           @id @default(cuid())
+  accountId      String
+  apiKeyId       String
+  /// Cadena que envía el integrador en la cabecera Idempotency-Key
+  key            String
+  /// SHA-256 de método, ruta y cuerpo: la misma llave con otra huella es un choque
+  requestHash    String
+  state          IdempotencyState @default(IN_PROGRESS)
+  responseStatus Int?
+  responseBody   Json?
+  expiresAt      DateTime
+  createdAt      DateTime         @default(now())
+
+  apiKey ApiKey @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+
+  @@unique([apiKeyId, key])
+  @@index([expiresAt])
 }
