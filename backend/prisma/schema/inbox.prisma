@@ -82,10 +82,34 @@ model Conversation {
   person   Person            @relation(fields: [personId], references: [id], onDelete: Cascade)
   channel  ChannelConnection @relation(fields: [channelId], references: [id])
   messages Message[]
+  userStates ConversationUserState[]
 
   @@index([accountId, lastMessageAt])
   @@index([accountId, assigneeId])
   @@index([personId])
+}
+
+/// Estado personal de cada persona del equipo sobre una conversación (D6): qué ha leído y si la fijó.
+/// «Sin responder» sigue siendo del equipo; esto es solo lo que cada quien ve en su lista.
+model ConversationUserState {
+  id             String    @id @default(cuid())
+  accountId      String
+  userId         String
+  conversationId String
+  /// Hasta cuándo leyó: los mensajes entrantes posteriores son «nuevos» para esta persona
+  lastReadAt     DateTime  @default(now())
+  /// La marcó como no leída a mano (se ve un punto, sin número)
+  markedUnread   Boolean   @default(false)
+  pinnedAt       DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  account      Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, conversationId])
+  @@index([accountId, userId, pinnedAt])
+  @@index([conversationId])
 }
 
 enum MessageDirection {

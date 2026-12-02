@@ -15,9 +15,16 @@ export interface ConversationListItem {
   channelId: string;
   assigneeId: string | null;
   status: ConversationStatus;
+  /** Mensajes de la persona que ESTE usuario aún no ha leído (personal, no del equipo). */
   unreadCount: number;
+  /** La marcó como no leída a mano: se ve un punto, sin número. Personal. */
+  markedUnread?: boolean;
+  /** La fijó en su lista. Personal. */
+  pinned?: boolean;
   lastMessageAt: string;
   lastMessagePreview: string | null;
+  /** Quién escribió el último mensaje y cómo va su entrega. Solo viene en la lista. */
+  lastMessage?: { direction: "INBOUND" | "OUTBOUND"; senderType: "CONTACT" | "USER" | "AI" | "SYSTEM"; type: string; status: "PENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED" | "RECEIVED" } | null;
   lastInboundAt: string | null;
   awaitingSince: string | null;
   slaDueAt: string | null;

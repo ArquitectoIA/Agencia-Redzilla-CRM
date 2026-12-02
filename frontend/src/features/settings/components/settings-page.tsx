@@ -12,6 +12,7 @@ import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { ChannelIcon, CHANNEL_META } from "@/features/inbox/components/channel-icon";
 import type { ChannelType } from "@/features/inbox/types";
 import { usePipelineMutations, usePipelines } from "@/features/pipeline/hooks/use-pipeline";
+import { usePushMembers } from "@/features/push";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useMembers, useTeamMutations } from "@/features/team";
 import { timeAgo } from "@/lib/format";
 import { useAccountSettings, useChannels, useSettingsMutations } from "../hooks/use-settings";
@@ -115,6 +116,8 @@ function AccountForm({ data }: { data: AccountSettings }) {
 function TeamTab() {
   const { data } = useMembers();
   const { invite, update } = useTeamMutations();
+  const { data: push } = usePushMembers();
+  const devicesByUser = new Map((push?.members ?? []).map((p) => [p.userId, p.devices]));
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<AccountRole>("ADVISOR");
   const [link, setLink] = useState<string | null>(null);
@@ -161,6 +164,13 @@ function TeamTab() {
                 </p>
               </div>
               <Badge tone={m.attentionScore >= 60 ? "success" : "danger"}>Atención {m.attentionScore}</Badge>
+              {push?.enabled ? (
+                (devicesByUser.get(m.userId) ?? 0) > 0 ? (
+                  <Badge tone="success">Avisos activados · {devicesByUser.get(m.userId)} {devicesByUser.get(m.userId) === 1 ? "dispositivo" : "dispositivos"}</Badge>
+                ) : (
+                  <Badge tone="neutral">Sin avisos</Badge>
+                )
+              ) : null}
               {m.role === "OWNER" ? (
                 <Badge tone="brand">Propietario</Badge>
               ) : (

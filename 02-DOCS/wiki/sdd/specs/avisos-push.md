@@ -86,6 +86,9 @@ Enviar un correo al asesor al asignarle la conversación. No exige instalar nada
 - **C20.** Cada estado se explica con un mensaje claro: activado, apagado, bloqueado, iPhone sin instalar, servidor sin configurar y navegador sin soporte.
 - **C21.** Al iniciar sesión el dispositivo se vincula con la persona y la cuenta activas. Al cerrar sesión el servidor deja de avisarle.
 
+**Equipo**
+- **C24.** En Ajustes, pestaña Equipo, cada miembro muestra si tiene avisos activados («Avisos activados · N dispositivo(s)» o «Sin avisos»). El dato viene de `GET /push/members`, que solo permiten dueño, administrador y gerente, cuenta solo la cuenta activa y devuelve únicamente `userId`, número de dispositivos y fecha del último aviso entregado: nunca la dirección ni las claves. Si el servidor no tiene claves VAPID, la etiqueta no se muestra.
+
 **Despliegue**
 - **C22.** El compose de producción reenvía las tres variables VAPID al backend (vacías por defecto) y el ejemplo de entorno las documenta.
 - **C23.** Las claves de producción no son las de desarrollo y no se suben a git.
@@ -96,7 +99,7 @@ Enviar un correo al asesor al asignarle la conversación. No exige instalar nada
 - Navegador: `localStorage` guarda solo si ya se mostró cada ventana de bienvenida.
 
 ## Riesgos y preguntas abiertas
-- **iPhone sin probar.** Las reglas de iOS son distintas (app instalada, 16.4 o superior). Es el riesgo principal.
+- **iPhone.** Las reglas de iOS son distintas (app instalada, 16.4 o superior). Probado a mano el 2026-12-02: el aviso llegó. Sigue siendo la plataforma más delicada: iOS cancela los avisos de una app que recibe un push y no muestra nada, por eso el service worker siempre muestra la notificación.
 - **Cambiar las claves VAPID** deja sin avisos a los dispositivos ya suscritos hasta que se vuelvan a activar. El comportamiento exacto tras rotarlas no se probó.
 - **El frontend no tiene pruebas automáticas** (C16 a C21): Playwright no está montado (T020).
 - **Aviso doble** con la aplicación abierta: salen el mensaje interno y la notificación del sistema.
@@ -105,7 +108,7 @@ Enviar un correo al asesor al asignarle la conversación. No exige instalar nada
 - **Pendiente de ratificar por la persona responsable:** las decisiones de diseño de arriba las tomó quien implementó, durante el trabajo.
 
 ## Pruebas y evidencia
-Trazabilidad de cada criterio a su prueba automática. Total del módulo y su configuración: 50 pruebas en 5 archivos (`push.service.spec`, `push.listener.spec`, `web-push.client.node.spec`, `compose-env.spec` y `env.spec`) y 8 pruebas e2e (`push-subscriptions.e2e-spec`).
+Trazabilidad de cada criterio a su prueba automática. Total del módulo y su configuración: 53 pruebas en 5 archivos (`push.service.spec`, `push.listener.spec`, `web-push.client.node.spec`, `compose-env.spec` y `env.spec`) y 10 pruebas e2e (`push-subscriptions.e2e-spec`).
 
 | Criterio | Prueba |
 |---|---|
@@ -117,15 +120,17 @@ Trazabilidad de cada criterio a su prueba automática. Total del módulo y su co
 | C10 | `push.service.spec` («con los avisos apagados…», `publicKey`); `env.spec` («sin ninguna variable arranca») |
 | C11 | `env.spec`, bloque «claves VAPID» (8 casos) |
 | C13, C14, C15 | `push.listener.spec` (5 casos) |
+| C24 (servidor) | `push.service.spec`, bloque «estado de avisos del equipo» (3 casos: conteo por usuario de la cuenta activa, sin direcciones ni claves, servidor apagado); e2e «el gerente ve quién tiene avisos activados… el asesor no puede» y «solo cuenta la cuenta activa» |
 | C22 | `compose-env.spec` (6 casos); comprobado con `docker compose config` con y sin las variables |
 | Importación bajo Node real | `web-push.client.node.spec`; se comprobó que **falla con el import anterior** y pasa con el actual |
 
 **Verificado a mano, sin prueba automática:**
 - **C16:** cabeceras de `/sw.js` en el servidor real (sin caché y con CSP); un aviso real llegó a Chrome de escritorio (localhost) con el texto esperado y el servidor registró el envío.
-- **C17 a C21:** en el navegador, como asesor, en escritorio y en formato celular (menú, ventana de avisos, botón «Perfil», guía que aparece una sola vez). En un móvil contra el servidor real funcionó, según informó quien lo probó (sin anotar plataforma ni si el toque abrió la conversación).
+- **C17 a C21:** en el navegador, como asesor, en escritorio y en formato celular (menú, ventana de avisos, botón «Perfil», guía que aparece una sola vez). En un móvil contra el servidor real funcionó, y el 2026-12-02 quien lo probó informó que el aviso llegó también en iPhone (app instalada desde Safari) y que el toque abre la conversación en escritorio, Android e iPhone. Son pruebas a mano, sin registro automático.
+- **C24 (pantalla):** en el navegador, como dueño, con el backend local: la etiqueta verde en quien tenía un dispositivo y «Sin avisos» en el resto. Solo la ven dueño y administrador, porque Ajustes está oculto para los demás roles, aunque el servidor también permite el dato al gerente.
 - **C12, C23:** revisión de código y de `.gitignore`.
 
-**No demostrado:** iPhone (C17 a C21 en iOS); recibir el aviso con el teléfono bloqueado en cada plataforma; que el toque abra la conversación en cada plataforma; el comportamiento tras rotar las claves.
+**No demostrado:** recibir el aviso con el teléfono bloqueado en cada plataforma; el comportamiento tras rotar las claves; pruebas automáticas de navegador (Playwright, T020).
 
 ## Hallazgos fuera de alcance
 - **El backend no arranca en desarrollo.** `api-keys.controller.ts` (API pública, PR #11) declara `expiresAt: z.coerce.date()`, y Swagger no sabe describir ese tipo: con `NODE_ENV` distinto de `production` el arranque falla con «Date cannot be represented in JSON Schema». Las pruebas no lo detectan porque no generan la documentación; producción no lo sufre porque allí Swagger está apagado. Sigue así en `desarrollo` al escribir esto. Dueño: quien lo introdujo.

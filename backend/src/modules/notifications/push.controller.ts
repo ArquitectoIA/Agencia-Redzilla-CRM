@@ -23,6 +23,13 @@ export class PushController {
     return this.push.publicKey();
   }
 
+  /** Para la pestaña Equipo: quién tiene avisos activados. Solo quien administra o gestiona el equipo. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('members')
+  members() {
+    return this.push.membersStatus();
+  }
+
   @AccountScoped()
   @Post('subscriptions')
   subscribe(@Body({ schema: subscribeSchema }) body: z.infer<typeof subscribeSchema>) {

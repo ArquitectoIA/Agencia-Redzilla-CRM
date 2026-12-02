@@ -83,6 +83,23 @@ describe('Suscripciones push (MB-4)', () => {
     expect(rows[0]?.keysEncrypted).not.toContain(keys.p256dh);
   });
 
+  it('el gerente ve quién tiene avisos activados, sin direcciones ni claves; el asesor no puede', async () => {
+    await call('get', '/members', advisor).expect(403);
+    const res = await call('get', '/members', manager).expect(200);
+    const mine = (res.body.members as { userId: string; devices: number }[]).find((m) => m.devices >= 1);
+    expect(mine).toBeDefined();
+    expect(JSON.stringify(res.body)).not.toContain(endpoint);
+    expect(JSON.stringify(res.body)).not.toContain(keys.auth);
+    expect(Object.keys(res.body.members[0]).sort()).toEqual(['devices', 'lastSuccessAt', 'userId']);
+  });
+
+  it('el estado del equipo solo cuenta la cuenta activa', async () => {
+    const own = await call('get', '/members', manager).expect(200);
+    const foreignRes = await call('get', '/members', otherAccountOwner).expect(200);
+    const ownUserIds = new Set((own.body.members as { userId: string }[]).map((m) => m.userId));
+    for (const m of foreignRes.body.members as { userId: string }[]) expect(ownUserIds.has(m.userId)).toBe(false);
+  });
+
   it('otro usuario de la cuenta no puede quitar el dispositivo ajeno', async () => {
     await call('delete', '/subscriptions', advisor).send({ endpoint }).expect(204);
     expect(await prisma.pushSubscription.count({ where: { endpoint } })).toBe(1);

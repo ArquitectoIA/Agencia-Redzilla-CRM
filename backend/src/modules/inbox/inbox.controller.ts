@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { InboxService } from './inbox.service.js';
@@ -60,6 +60,27 @@ export class InboxController {
   @HttpCode(204)
   read(@Param('id') id: string) {
     return this.inbox.markRead(id);
+  }
+
+  @AccountScoped()
+  @Post(':id/unread')
+  @HttpCode(204)
+  unread(@Param('id') id: string) {
+    return this.inbox.markUnread(id);
+  }
+
+  @AccountScoped()
+  @Put(':id/pin')
+  @HttpCode(204)
+  pin(@Param('id') id: string) {
+    return this.inbox.setPinned(id, true);
+  }
+
+  @AccountScoped()
+  @Delete(':id/pin')
+  @HttpCode(204)
+  unpin(@Param('id') id: string) {
+    return this.inbox.setPinned(id, false);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
