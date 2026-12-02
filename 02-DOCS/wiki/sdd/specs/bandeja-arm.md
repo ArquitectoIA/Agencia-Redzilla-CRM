@@ -140,8 +140,8 @@ Cada PR sale de `desarrollo` y vuelve a `desarrollo`, con pruebas y capturas en 
 ## 6. Decisiones de la persona responsable
 
 **Resueltas el 2026-12-02:**
-- **D1.** La conexión de un número de WhatsApp de pruebas ya está en `desarrollo` (trabajo de otra persona del equipo). Aclaración verificada en el código: esa conexión hace que los mensajes lleguen, pero **la interpretación de archivos, stickers, ubicación y reacciones (Entrega A, T007–T020) sigue pendiente**. Propuesta: integrarla en P1-4 y P1-6 de este plan, salvo que esa persona la esté haciendo; confirmarlo antes de empezar P1. El número de pruebas permite verificar con mensajes reales.
-- **D2.** Sí: ver **stickers**, **reaccionar** a un mensaje y **responder citando** uno anterior. Amplía la Entrega A (A23 y la decisión diferida de reacciones enviadas).
+- **D1.** Otra persona del equipo **solo conectó el número de WhatsApp de pruebas** (ya se puede escribir por WhatsApp con la API oficial). **Nadie más está haciendo la recepción de fotos, audios, stickers, ubicación y reacciones** (Entrega A, T007–T020): la hace este plan, en P1-4 y P1-6. El número de pruebas permite verificar con mensajes reales.
+- **D2.** Ver **stickers** y **reacciones del cliente**; **enviar emojis** como texto; **reaccionar** a un mensaje y **responder citando** uno anterior. **Ver un sticker no implica poder enviarlo**: los stickers solo se reciben y se muestran, no se envían (decisión del 2026-12-02). Amplía la Entrega A (A23, que los trataba como «no soportado», y la decisión diferida de reacciones enviadas).
 - **D4.** Mascota en **ilustración vectorial plana** diseñada para Redzy, con bocetos para aprobar antes de usarla.
 - **D6.** «No leído» **personal por asesor**; «Sin responder» sigue siendo del equipo.
 
