@@ -25,11 +25,16 @@ const base = {
 describe('Conversación pública (E8)', () => {
   it('incluye solo los campos acordados', () => {
     const out = toPublicConversation(base);
-    expect(Object.keys(out).sort()).toEqual(['channelType', 'createdAt', 'id', 'lastInboundAt', 'lastMessageAt', 'personId', 'status']);
-    expect(out).toMatchObject({ id: 'c1', personId: 'p1', channelType: 'WHATSAPP', status: 'OPEN' });
+    expect(Object.keys(out).sort()).toEqual(['assigneeId', 'channelType', 'createdAt', 'id', 'lastInboundAt', 'lastMessageAt', 'personId', 'status']);
+    expect(out).toMatchObject({ id: 'c1', personId: 'p1', assigneeId: 'user-7', channelType: 'WHATSAPP', status: 'OPEN' });
   });
 
-  it('no filtra mensajes, vista previa, resumen de IA, asignado, referral, SLA ni datos del canal', () => {
+  it('Q2: devuelve el id del asignado tal cual, y null si no tiene', () => {
+    expect(toPublicConversation(base).assigneeId).toBe('user-7');
+    expect(toPublicConversation({ ...base, assigneeId: null })).toHaveProperty('assigneeId', null);
+  });
+
+  it('no filtra mensajes, vista previa, resumen de IA, referral, SLA ni datos del canal', () => {
     const json = JSON.stringify(toPublicConversation(base));
     for (const internal of [
       'cotizar',
@@ -37,8 +42,6 @@ describe('Conversación pública (E8)', () => {
       'lastMessagePreview',
       'Cliente interesado',
       'summary',
-      'user-7',
-      'assigneeId',
       'AbC123',
       'referral',
       'slaDueAt',

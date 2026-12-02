@@ -36,10 +36,23 @@ const conversationInclude = {
   channel: { select: { id: true, type: true, name: true, displayIdentifier: true } },
 } satisfies Prisma.ConversationInclude;
 
+/** Lo mínimo de un mensaje que lee la API pública: el texto, sin archivos, ubicación, plantilla, canal, error ni modelo de IA. */
+const publicMessageSelect = {
+  id: true,
+  direction: true,
+  senderType: true,
+  senderUserId: true,
+  type: true,
+  body: true,
+  status: true,
+  createdAt: true,
+} satisfies Prisma.MessageSelect;
+
 /** Lo mínimo de una conversación que lee la API pública. */
 const publicConversationSelect = {
   id: true,
   personId: true,
+  assigneeId: true,
   status: true,
   lastMessageAt: true,
   lastInboundAt: true,
@@ -154,6 +167,31 @@ export class InboxService {
     });
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
     return conversation;
+  }
+
+  /**
+   * Página de mensajes de una conversación para la API pública, del más reciente al más antiguo.
+   * Nunca incluye las notas internas ni las del sistema (tipo NOTE): son anotaciones del equipo, no parte
+   * de lo que se dijo el cliente, el equipo y el agente.
+   */
+  async messagesPage(conversationId: string, params: { cursor?: string; take?: number }) {
+    const scope = TenantContext.current();
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, ...this.baseWhere(scope) },
+      select: { id: true },
+    });
+    if (!conversation) throw new NotFoundException('Conversación no encontrada');
+    const take = Math.min(params.take ?? 50, 100);
+    const rows = await this.prisma.message.findMany({
+      where: { conversationId, accountId: scope.accountId, type: { not: 'NOTE' } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: take + 1,
+      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+      select: publicMessageSelect,
+    });
+    const hasMore = rows.length > take;
+    const items = rows.slice(0, take);
+    return { items, nextCursor: hasMore ? items[items.length - 1].id : null };
   }
 
   /** Contador por vista (efecto Zeigarnik: lo pendiente a la vista). */

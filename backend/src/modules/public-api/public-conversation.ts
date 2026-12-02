@@ -2,6 +2,7 @@
 export interface ConversationSource {
   id: string;
   personId: string;
+  assigneeId: string | null;
   status: string;
   lastMessageAt: Date;
   lastInboundAt: Date | null;
@@ -12,6 +13,7 @@ export interface ConversationSource {
 export interface PublicConversation {
   id: string;
   personId: string;
+  assigneeId: string | null;
   channelType: string;
   status: string;
   lastMessageAt: Date;
@@ -20,14 +22,15 @@ export interface PublicConversation {
 }
 
 /**
- * Contrato estable de /v1/conversations: el estado de la conversación, no lo que se escribió.
- * Se arma campo por campo a propósito: mensajes, vista previa, resumen de IA, asignado, referral y datos
- * del canal no llegan a la API sin decidirlo.
+ * Contrato estable de /v1/conversations: el estado de la conversación; sus mensajes se leen en
+ * `/v1/conversations/:id/messages`. Se arma campo por campo a propósito: vista previa, resumen de IA,
+ * referral, SLA y datos del canal no llegan a la API sin decidirlo.
  */
 export function toPublicConversation(c: ConversationSource): PublicConversation {
   return {
     id: c.id,
     personId: c.personId,
+    assigneeId: c.assigneeId,
     channelType: c.channel.type,
     status: c.status,
     lastMessageAt: c.lastMessageAt,

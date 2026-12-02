@@ -13,6 +13,7 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { Prisma } from '../src/generated/prisma/client.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { normalizePhone } from '../src/modules/identity/phone.js';
 import { requestFingerprint, STALE_IN_PROGRESS_MS } from '../src/modules/public-api/idempotency.js';
@@ -532,18 +533,72 @@ describe('API pública: llaves y /v1/people (e2e)', () => {
       expect(new Set(seen).size).toBe(seen.length);
     });
 
-    it('E4: el contrato público lleva el valor como número y no filtra campos internos', async () => {
+    it('E4: el contrato público lleva el valor como número y el dueño, y no filtra campos internos', async () => {
       const { key, session } = await reader();
-      const stored = await prisma.opportunity.findFirstOrThrow({ where: { accountId: session.accountId }, include: { stage: true } });
+      const stored = await prisma.opportunity.findFirstOrThrow({ where: { accountId: session.accountId, ownerId: { not: null } }, include: { stage: true } });
       const res = await get(`/v1/opportunities/${stored.id}`, key).expect(200);
       expect(Object.keys(res.body).sort()).toEqual(
-        ['closedAt', 'conversationId', 'createdAt', 'currency', 'id', 'lostReason', 'personId', 'pipelineId', 'stage', 'stageEnteredAt', 'title', 'updatedAt', 'value'].sort(),
+        [
+          'attribution',
+          'closedAt',
+          'conversationId',
+          'createdAt',
+          'currency',
+          'id',
+          'lostReason',
+          'ownerId',
+          'personId',
+          'pipelineId',
+          'stage',
+          'stageEnteredAt',
+          'title',
+          'updatedAt',
+          'value',
+        ].sort(),
       );
       expect(res.body.value).toBe(Number(stored.value));
       expect(typeof res.body.value).toBe('number');
+      expect(res.body.ownerId).toBe(stored.ownerId);
       expect(res.body.stage).toEqual({ id: stored.stage.id, name: stored.stage.name, kind: stored.stage.kind });
       const json = JSON.stringify(res.body);
-      for (const internal of ['ownerId', 'score', 'attribution', 'lostNote', 'accountId', 'probability', 'staleDays']) expect(json).not.toContain(internal);
+      for (const internal of ['"score"', 'lostNote', 'accountId', 'probability', 'staleDays']) expect(json).not.toContain(internal);
+    });
+
+    it('E4b/Q3: la atribución sale con la lista cerrada de claves y es null si no hay', async () => {
+      const { key, session } = await reader();
+      const rows = await prisma.opportunity.findMany({ where: { accountId: session.accountId } });
+      for (const stored of rows) {
+        const res = await get(`/v1/opportunities/${stored.id}`, key).expect(200);
+        if (stored.attribution && typeof stored.attribution === 'object') {
+          const raw = stored.attribution as Record<string, unknown>;
+          const allowed = ['ctwa_clid', 'ad_id', 'headline', 'gclid', 'visit_id'];
+          expect(Object.keys(res.body.attribution ?? {}).every((k) => allowed.includes(k))).toBe(true);
+          for (const [k, v] of Object.entries(res.body.attribution ?? {})) expect(String(raw[k])).toBe(String(v));
+        } else {
+          expect(res.body.attribution).toBeNull();
+        }
+      }
+    });
+
+    it('E4b/Q3: una clave ajena dentro de la atribución guardada no sale por la API', async () => {
+      const { key, session } = await reader();
+      const target = await prisma.opportunity.findFirstOrThrow({ where: { accountId: session.accountId } });
+      const original = target.attribution;
+      try {
+        await prisma.opportunity.update({
+          where: { id: target.id },
+          data: { attribution: { ctwa_clid: 'clid-e2e', secreto_interno: 'no-debe-salir-e2e', nested: { a: 1 } } },
+        });
+        const res = await get(`/v1/opportunities/${target.id}`, key).expect(200);
+        expect(res.body.attribution).toEqual({ ctwa_clid: 'clid-e2e' });
+        const list = await get('/v1/opportunities?take=100', key).expect(200);
+        for (const body of [res.body, list.body]) expect(JSON.stringify(body)).not.toMatch(/no-debe-salir-e2e|secreto_interno|nested/);
+      } finally {
+        await prisma.opportunity.update({
+          where: { id: target.id },
+          data: { attribution: original === null ? Prisma.DbNull : (original as Prisma.InputJsonValue) },
+        });
+      }
     });
 
     it('E5/E9: cada cuenta ve sus propias conversaciones y ninguna de la otra', async () => {
@@ -578,15 +633,79 @@ describe('API pública: llaves y /v1/people (e2e)', () => {
       expect(new Set(seen).size).toBe(seen.length);
     });
 
-    it('E8: el contrato de conversaciones no trae mensajes ni campos internos', async () => {
+    it('E8: el contrato de conversaciones lleva el asignado, y no trae mensajes ni campos internos', async () => {
       const { key, session } = await reader();
       const stored = await prisma.conversation.findFirstOrThrow({ where: { accountId: session.accountId }, include: { channel: true } });
       const res = await get(`/v1/conversations/${stored.id}`, key).expect(200);
-      expect(Object.keys(res.body).sort()).toEqual(['channelType', 'createdAt', 'id', 'lastInboundAt', 'lastMessageAt', 'personId', 'status']);
-      expect(res.body).toMatchObject({ id: stored.id, personId: stored.personId, status: stored.status, channelType: stored.channel.type });
+      expect(Object.keys(res.body).sort()).toEqual(['assigneeId', 'channelType', 'createdAt', 'id', 'lastInboundAt', 'lastMessageAt', 'personId', 'status']);
+      expect(res.body).toMatchObject({ id: stored.id, personId: stored.personId, assigneeId: stored.assigneeId, status: stored.status, channelType: stored.channel.type });
       const everything = JSON.stringify((await get('/v1/conversations?take=100', key).expect(200)).body);
-      for (const internal of ['assigneeId', 'lastMessagePreview', 'summary', 'referral', 'slaDueAt', 'unreadCount', 'displayIdentifier', 'accountId']) expect(everything).not.toContain(internal);
+      for (const internal of ['lastMessagePreview', 'summary', 'referral', 'slaDueAt', 'unreadCount', 'displayIdentifier', 'accountId']) expect(everything).not.toContain(internal);
       if (stored.lastMessagePreview) expect(everything).not.toContain(stored.lastMessagePreview);
+    });
+
+    it('E14: los mensajes de cada conversación coinciden con la base, del más reciente al más antiguo y sin repetir', async () => {
+      const { key, session } = await reader();
+      const conversations = await prisma.conversation.findMany({ where: { accountId: session.accountId }, select: { id: true } });
+      let total = 0;
+      for (const { id } of conversations) {
+        const expected = await prisma.message.findMany({
+          where: { conversationId: id, type: { not: 'NOTE' } },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { id: true },
+        });
+        const seen = await walk(`/v1/conversations/${id}/messages`, key, 2);
+        expect(seen).toEqual(expected.map((m) => m.id));
+        expect(new Set(seen).size).toBe(seen.length);
+        total += seen.length;
+      }
+      expect(total).toBeGreaterThan(0);
+    });
+
+    it('E15: las notas internas y del sistema nunca salen, ni su texto', async () => {
+      const { key, session } = await reader();
+      const notes = await prisma.message.findMany({ where: { accountId: session.accountId, type: 'NOTE' } });
+      expect(notes.length).toBeGreaterThan(0); // la demo trae al menos una nota interna
+      for (const note of notes) {
+        const res = await get(`/v1/conversations/${note.conversationId}/messages?take=100`, key).expect(200);
+        expect(idsOf(res)).not.toContain(note.id);
+        expect((res.body.data as { type: string }[]).every((m) => m.type !== 'NOTE')).toBe(true);
+        if (note.body) expect(JSON.stringify(res.body)).not.toContain(note.body);
+      }
+    });
+
+    it('E16: el mensaje trae quién lo escribió y no filtra datos internos', async () => {
+      const { key, session } = await reader();
+      const stored = await prisma.message.findFirstOrThrow({ where: { accountId: session.accountId, type: { not: 'NOTE' }, senderUserId: { not: null } } });
+      const res = await get(`/v1/conversations/${stored.conversationId}/messages?take=100`, key).expect(200);
+      const found = (res.body.data as Record<string, unknown>[]).find((m) => m.id === stored.id)!;
+      expect(Object.keys(found).sort()).toEqual(['body', 'createdAt', 'direction', 'id', 'senderType', 'senderUserId', 'status', 'type']);
+      expect(found).toMatchObject({ direction: stored.direction, senderType: stored.senderType, senderUserId: stored.senderUserId, type: stored.type, body: stored.body, status: stored.status });
+      for (const internal of ['mediaUrl', 'payload', 'externalId', 'templateName', 'aiModel', 'accountId', 'conversationId', '"error"']) {
+        expect(JSON.stringify(res.body)).not.toContain(internal);
+      }
+    });
+
+    it('E17/E9: otra cuenta no lee mensajes de la mía (404) y un cursor ajeno no filtra nada', async () => {
+      const demo = await reader('daniel@redzilla.co');
+      const other = await reader('dueno@sonrisa.co');
+      const conversation = await prisma.conversation.findFirstOrThrow({ where: { accountId: demo.session.accountId } });
+      const message = await prisma.message.findFirstOrThrow({ where: { conversationId: conversation.id, type: { not: 'NOTE' } } });
+      const foreign = await get(`/v1/conversations/${conversation.id}/messages`, other.key).expect(404);
+      expect(JSON.stringify(foreign.body)).not.toContain(message.body ?? '__sin_texto__');
+      await get(`/v1/conversations/${conversation.id}/messages?cursor=${message.id}`, other.key).expect(404);
+      await get('/v1/conversations/no-existe/messages', demo.key).expect(404);
+      const invented = await get(`/v1/conversations/${conversation.id}/messages?cursor=no-existe-este-id`, demo.key);
+      expect(invented.status, JSON.stringify(invented.body)).toBeLessThan(500);
+    });
+
+    it('E10/E11: los mensajes piden conversations:read y validan take', async () => {
+      const onlyConv = await reader('daniel@redzilla.co', ['conversations:read']);
+      const onlyOpp = await reader('daniel@redzilla.co', ['opportunities:read']);
+      const conversation = await prisma.conversation.findFirstOrThrow({ where: { accountId: onlyConv.session.accountId } });
+      await get(`/v1/conversations/${conversation.id}/messages`, onlyConv.key).expect(200);
+      await get(`/v1/conversations/${conversation.id}/messages`, onlyOpp.key).expect(403);
+      for (const q of ['take=0', 'take=101', 'take=abc']) await get(`/v1/conversations/${conversation.id}/messages?${q}`, onlyConv.key).expect(400);
     });
 
     it('E9: un cursor de otra cuenta o inventado no filtra datos ajenos ni da error', async () => {

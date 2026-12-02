@@ -33,9 +33,9 @@ const opp = (id: string, accountId: string, extra: Record<string, unknown> = {})
   lostReason: null,
   createdAt: date,
   updatedAt: date,
-  ownerId: 'user-secreto',
+  ownerId: 'user-dueno',
   score: 77,
-  attribution: { gclid: 'secreto' },
+  attribution: { ctwa_clid: 'clid-1', gclid: 'gclid-1', secreto_interno: 'no-debe-salir', nested: { a: 1 } },
   lostNote: 'nota interna',
   stage: { id: 's1', name: 'Nuevo', kind: 'OPEN' },
   ...extra,
@@ -48,10 +48,28 @@ const conv = (id: string, accountId: string, extra: Record<string, unknown> = {}
   lastMessageAt: date,
   lastInboundAt: null,
   createdAt: date,
-  assigneeId: 'user-secreto',
+  assigneeId: 'user-asignado',
   lastMessagePreview: 'texto privado del cliente',
   summary: 'resumen de IA',
   channel: { type: 'WHATSAPP' },
+  ...extra,
+});
+const msg = (id: string, accountId: string, conversationId: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  accountId,
+  conversationId,
+  direction: 'INBOUND',
+  senderType: 'CONTACT',
+  senderUserId: null,
+  type: 'TEXT',
+  body: `mensaje ${id}`,
+  status: 'RECEIVED',
+  createdAt: date,
+  mediaUrl: 'https://cdn.interno.co/privado.jpg',
+  payload: { lat: 4.6 },
+  externalId: 'wamid.interno',
+  error: 'error interno',
+  aiModel: 'modelo-interno',
   ...extra,
 });
 
@@ -76,7 +94,14 @@ describe('/v1/opportunities y /v1/conversations (HTTP, sin base de datos)', () =
     opp('4', 'acc-b'),
   ];
   const convs = [conv('1', 'acc-a'), conv('2', 'acc-a', { status: 'RESOLVED', personId: 'p-comun' }), conv('3', 'acc-b')];
-  const calls = { opp: [] as Record<string, unknown>[], conv: [] as Record<string, unknown>[] };
+  const msgs = [
+    msg('m1', 'acc-a', '1'),
+    msg('m2', 'acc-a', '1', { direction: 'OUTBOUND', senderType: 'USER', senderUserId: 'user-asignado', status: 'READ' }),
+    msg('m3', 'acc-a', '1'),
+    msg('m4', 'acc-a', '2'),
+    msg('m5', 'acc-b', '3'),
+  ];
+  const calls = { opp: [] as Record<string, unknown>[], conv: [] as Record<string, unknown>[], msg: [] as Record<string, unknown>[] };
 
   /** Imita al servicio real: filtra por la cuenta del contexto y por los filtros pedidos. */
   const page = <T extends { id: string; accountId: string }>(all: T[], filter: (row: T) => boolean, params: { cursor?: string; take?: number }) => {
@@ -108,6 +133,14 @@ describe('/v1/opportunities y /v1/conversations (HTTP, sin base de datos)', () =
         const found = convs.find((r) => r.id === id && r.accountId === TenantContext.current().accountId);
         if (!found) throw new NotFoundException('Conversación no encontrada');
         return found;
+      },
+      // Imita al servicio real: la conversación debe ser de la cuenta del contexto y los mensajes también.
+      // Que el servicio real excluya las notas internas se prueba en inbox.service.page.spec.ts y en la e2e.
+      messagesPage: async (conversationId: string, params: { cursor?: string; take?: number }) => {
+        calls.msg.push({ conversationId, ...params });
+        const { accountId } = TenantContext.current();
+        if (!convs.some((c) => c.id === conversationId && c.accountId === accountId)) throw new NotFoundException('Conversación no encontrada');
+        return page(msgs.filter((m) => m.conversationId === conversationId), () => true, params);
       },
     };
     const moduleRef = await Test.createTestingModule({
@@ -180,16 +213,40 @@ describe('/v1/opportunities y /v1/conversations (HTTP, sin base de datos)', () =
       await get('/v1/opportunities/no-existe', keyA).expect(404);
     });
 
-    it('E4: devuelve el contrato público y no filtra campos internos', async () => {
+    it('E4/Q2: devuelve el contrato público, con el dueño, y no filtra campos internos', async () => {
       const res = await get('/v1/opportunities/3', keyA).expect(200);
       expect(Object.keys(res.body).sort()).toEqual(
-        ['closedAt', 'conversationId', 'createdAt', 'currency', 'id', 'lostReason', 'personId', 'pipelineId', 'stage', 'stageEnteredAt', 'title', 'updatedAt', 'value'].sort(),
+        [
+          'attribution',
+          'closedAt',
+          'conversationId',
+          'createdAt',
+          'currency',
+          'id',
+          'lostReason',
+          'ownerId',
+          'personId',
+          'pipelineId',
+          'stage',
+          'stageEnteredAt',
+          'title',
+          'updatedAt',
+          'value',
+        ].sort(),
       );
-      expect(res.body).toMatchObject({ value: 1000, lostReason: 'Precio', stage: { kind: 'LOST', name: 'Perdido' } });
+      expect(res.body).toMatchObject({ value: 1000, ownerId: 'user-dueno', lostReason: 'Precio', stage: { kind: 'LOST', name: 'Perdido' } });
       const json = JSON.stringify(res.body);
-      for (const internal of ['user-secreto', 'ownerId', 'score', 'attribution', 'gclid', 'lostNote', 'nota interna', 'accountId', 'acc-a']) expect(json).not.toContain(internal);
+      for (const internal of ['score', 'lostNote', 'nota interna', 'accountId', 'acc-a']) expect(json).not.toContain(internal);
       const list = await get('/v1/opportunities', keyA).expect(200);
-      for (const internal of ['user-secreto', 'attribution', 'lostNote', 'accountId']) expect(JSON.stringify(list.body)).not.toContain(internal);
+      for (const internal of ['lostNote', 'accountId', 'score']) expect(JSON.stringify(list.body)).not.toContain(internal);
+    });
+
+    it('E4b/Q3: la atribución sale con la lista cerrada de claves y nada más', async () => {
+      const res = await get('/v1/opportunities/1', keyA).expect(200);
+      expect(res.body.attribution).toEqual({ ctwa_clid: 'clid-1', gclid: 'gclid-1' });
+      for (const internal of ['secreto_interno', 'no-debe-salir', 'nested']) expect(JSON.stringify(res.body)).not.toContain(internal);
+      const list = await get('/v1/opportunities', keyA).expect(200);
+      for (const internal of ['secreto_interno', 'no-debe-salir', 'nested']) expect(JSON.stringify(list.body)).not.toContain(internal);
     });
 
     it('E11: filtros inválidos responden 400 sin consultar', async () => {
@@ -240,13 +297,13 @@ describe('/v1/opportunities y /v1/conversations (HTTP, sin base de datos)', () =
       await get('/v1/conversations/1', keyB).expect(404);
     });
 
-    it('E8: devuelve el contrato público y no filtra mensajes ni campos internos', async () => {
+    it('E8/Q2: devuelve el contrato público, con el asignado, y no filtra mensajes ni campos internos', async () => {
       const res = await get('/v1/conversations/1', keyA).expect(200);
-      expect(Object.keys(res.body).sort()).toEqual(['channelType', 'createdAt', 'id', 'lastInboundAt', 'lastMessageAt', 'personId', 'status']);
-      expect(res.body).toMatchObject({ channelType: 'WHATSAPP', status: 'OPEN', lastInboundAt: null });
+      expect(Object.keys(res.body).sort()).toEqual(['assigneeId', 'channelType', 'createdAt', 'id', 'lastInboundAt', 'lastMessageAt', 'personId', 'status']);
+      expect(res.body).toMatchObject({ assigneeId: 'user-asignado', channelType: 'WHATSAPP', status: 'OPEN', lastInboundAt: null });
       for (const body of [res.body, (await get('/v1/conversations', keyA).expect(200)).body]) {
         const json = JSON.stringify(body);
-        for (const internal of ['user-secreto', 'assigneeId', 'texto privado', 'lastMessagePreview', 'resumen de IA', 'summary', 'accountId']) expect(json).not.toContain(internal);
+        for (const internal of ['texto privado', 'lastMessagePreview', 'resumen de IA', 'summary', 'accountId']) expect(json).not.toContain(internal);
       }
     });
 
@@ -260,6 +317,65 @@ describe('/v1/opportunities y /v1/conversations (HTTP, sin base de datos)', () =
       await get('/v1/conversations', keyOpp).expect(403);
       await get('/v1/conversations/1', keyOpp).expect(403);
       await get('/v1/conversations', keyPeople).expect(403);
+    });
+  });
+
+  // ───────── Mensajes ─────────
+
+  describe('GET /v1/conversations/:id/messages', () => {
+    it('E14/E9: devuelve los mensajes de la conversación de la cuenta, y solo de esa conversación', async () => {
+      expect(ids(await get('/v1/conversations/1/messages', keyA).expect(200))).toEqual(['m1', 'm2', 'm3']);
+      expect(ids(await get('/v1/conversations/2/messages', keyA).expect(200))).toEqual(['m4']);
+      expect(ids(await get('/v1/conversations/3/messages', keyB).expect(200))).toEqual(['m5']);
+    });
+
+    it('E17/E9: una conversación de otra cuenta, o inexistente, da 404 y no revela mensajes', async () => {
+      const foreign = await get('/v1/conversations/3/messages', keyA).expect(404);
+      expect(JSON.stringify(foreign.body)).not.toContain('mensaje m5');
+      await get('/v1/conversations/1/messages', keyB).expect(404);
+      await get('/v1/conversations/no-existe/messages', keyA).expect(404);
+    });
+
+    it('E14: pagina con cursor sin repetir y reenvía take y cursor al servicio', async () => {
+      const first = await get('/v1/conversations/1/messages?take=2', keyA).expect(200);
+      expect(ids(first)).toEqual(['m1', 'm2']);
+      expect(first.body.nextCursor).toBe('m2');
+      const second = await get(`/v1/conversations/1/messages?take=2&cursor=${first.body.nextCursor}`, keyA).expect(200);
+      expect(ids(second)).toEqual(['m3']);
+      expect(second.body.nextCursor).toBeNull();
+      expect(calls.msg.at(-1)).toMatchObject({ conversationId: '1', take: 2, cursor: 'm2' });
+    });
+
+    it('E16/Q2: devuelve el contrato público, con quién escribió, y no filtra archivos, ubicación ni datos internos', async () => {
+      const res = await get('/v1/conversations/1/messages', keyA).expect(200);
+      for (const m of res.body.data as Record<string, unknown>[]) {
+        expect(Object.keys(m).sort()).toEqual(['body', 'createdAt', 'direction', 'id', 'senderType', 'senderUserId', 'status', 'type']);
+      }
+      expect(res.body.data[1]).toMatchObject({ direction: 'OUTBOUND', senderType: 'USER', senderUserId: 'user-asignado', status: 'READ', body: 'mensaje m2' });
+      const json = JSON.stringify(res.body);
+      for (const internal of ['mediaUrl', 'cdn.interno', 'payload', 'externalId', 'wamid', 'error interno', 'aiModel', 'modelo-interno', 'accountId', 'conversationId']) {
+        expect(json).not.toContain(internal);
+      }
+    });
+
+    it('E11: take inválido responde 400 sin consultar', async () => {
+      const before = calls.msg.length;
+      for (const q of ['take=0', 'take=101', 'take=abc', `cursor=${'x'.repeat(65)}`]) await get(`/v1/conversations/1/messages?${q}`, keyA).expect(400);
+      expect(calls.msg).toHaveLength(before);
+    });
+
+    it('E10: con conversations:read se leen, y sin él responde 403, también con otros permisos', async () => {
+      await get('/v1/conversations/1/messages', keyConv).expect(200);
+      await get('/v1/conversations/1/messages', keyOpp).expect(403);
+      await get('/v1/conversations/1/messages', keyPeople).expect(403);
+    });
+
+    it('E12: sin llave, con una inventada o con un JWT de sesión responde 401', async () => {
+      const jwt = await app.get(JwtService).signAsync({ sub: 'user-1' }, { secret: 'secreto-de-prueba-con-mas-de-32-caracteres' });
+      const none = await get('/v1/conversations/1/messages').expect(401);
+      const fake = await get('/v1/conversations/1/messages', generateApiKey().key).expect(401);
+      await get('/v1/conversations/1/messages', jwt).expect(401);
+      expect(none.body.message).toBe(fake.body.message);
     });
   });
 
