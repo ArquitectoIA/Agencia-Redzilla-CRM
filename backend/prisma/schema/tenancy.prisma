@@ -52,6 +52,7 @@ model Account {
   aiUsage       AiUsage[]
   automations   Automation[]
   pushSubscriptions PushSubscription[]
+  notificationPreferences NotificationPreference[]
   apiKeys       ApiKey[]
   conversationStates ConversationUserState[]
 

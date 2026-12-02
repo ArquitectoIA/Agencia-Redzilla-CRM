@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
+import { PreferencesService } from './preferences.service.js';
 import { PushService } from './push.service.js';
 
 interface AssignedPayload {
@@ -20,12 +21,16 @@ interface SlaBreachedPayload {
  */
 @Injectable()
 export class PushListener {
-  constructor(private readonly push: PushService) {}
+  constructor(
+    private readonly push: PushService,
+    private readonly preferences: PreferencesService,
+  ) {}
 
   @OnEvent(onDomain('conversation.assigned'))
   async onAssigned(event: DomainEventEnvelope<AssignedPayload>) {
     const { conversationId, toUserId } = event.payload;
     if (!toUserId) return;
+    if (!(await this.preferences.isEnabled(event.accountId, toUserId, 'assigned'))) return;
     await this.push.sendToUser(event.accountId, toUserId, {
       title: 'Nueva conversación asignada',
       body: 'Tienes un contacto esperando tu respuesta.',
@@ -38,6 +43,7 @@ export class PushListener {
   async onSlaBreached(event: DomainEventEnvelope<SlaBreachedPayload>) {
     const { conversationId, userId } = event.payload;
     if (!userId) return;
+    if (!(await this.preferences.isEnabled(event.accountId, userId, 'sla'))) return;
     await this.push.sendToUser(event.accountId, userId, {
       title: 'Respuesta vencida',
       body: 'Una conversación pasó a otro asesor por no responder a tiempo.',
