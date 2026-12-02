@@ -2,21 +2,19 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useTheme } from "next-themes";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronsUpDown, LogOut, Moon, Search, Sun } from "lucide-react";
+import { Check, ChevronsUpDown, Search } from "lucide-react";
 import { Isotype } from "@/components/brand/brand";
 import { Avatar, Kbd } from "@/components/ui/primitives";
-import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
+import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
-import { authService } from "@/features/auth/api/auth.service";
 import { ROLE_LABEL } from "@/features/auth/types";
 import { useInboxCounts } from "@/features/inbox/hooks/use-inbox";
 import { useTaskCounts } from "@/features/tasks";
-import { PRESENCE_COLOR, PRESENCE_LABEL, useMembers, useTeamMutations, type Presence } from "@/features/team";
-import { disconnectRealtime } from "@/lib/realtime/socket";
+import { PRESENCE_COLOR, PRESENCE_LABEL } from "@/features/team";
 import { cn } from "@/lib/utils";
 import { PLATFORM_NAV, PRIMARY_NAV, SECONDARY_NAV, type NavItem } from "../navigation";
+import { UserMenu } from "./user-menu";
 
 function NavLink({ item, badge }: { item: NavItem; badge?: number }) {
   const pathname = usePathname();
@@ -43,30 +41,16 @@ function NavLink({ item, badge }: { item: NavItem; badge?: number }) {
 export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const user = useSession((s) => s.user)!;
   const setActiveAccount = useSession((s) => s.setActiveAccount);
-  const clear = useSession((s) => s.clear);
   const account = useActiveAccount();
   const role = account?.role;
   const { data: counts } = useInboxCounts();
   const { data: taskCounts } = useTaskCounts();
-  const { data: team } = useMembers();
-  const { presence } = useTeamMutations();
-  const { theme, setTheme } = useTheme();
   const router = useRouter();
   const qc = useQueryClient();
-  const me = team?.members.find((m) => m.userId === user.id);
-  const myPresence: Presence = me?.presence ?? "ONLINE";
 
   const badges = { inbox: counts ? (role === "ADVISOR" ? counts.mine : counts.unanswered) : 0, tasks: taskCounts?.overdue ?? 0 };
   const secondary = SECONDARY_NAV.filter((i) => !i.roles || (role && i.roles.includes(role)));
   const productName = account?.agency.branding?.productName ?? "Redzy";
-
-  async function logout() {
-    await authService.logout().catch(() => undefined);
-    disconnectRealtime();
-    qc.clear();
-    clear();
-    router.replace("/login");
-  }
 
   return (
     <aside className="hidden w-[248px] shrink-0 flex-col bg-sidebar text-sidebar-foreground md:flex">
@@ -141,37 +125,20 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
       </nav>
 
       <div className="border-t border-white/5 p-3">
-        <DropdownMenu>
-          <DropdownTrigger className="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition hover:bg-white/5">
-            <span className="relative">
-              <Avatar name={user.name} src={user.avatarUrl} size={32} />
-              <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-sidebar" style={{ background: PRESENCE_COLOR[myPresence] }} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px] font-semibold text-white">{user.name}</span>
-              <span className="block truncate text-[11px] text-sidebar-foreground/60">{PRESENCE_LABEL[myPresence]}</span>
-            </span>
-          </DropdownTrigger>
-          <DropdownContent align="start" side="top" className="w-60">
-            <DropdownLabel>Estado</DropdownLabel>
-            {(["ONLINE", "BUSY", "OFFLINE"] as Presence[]).map((p) => (
-              <DropdownItem key={p} onSelect={() => presence.mutate(p)}>
-                <span className="size-2.5 rounded-full" style={{ background: PRESENCE_COLOR[p] }} />
-                {PRESENCE_LABEL[p]}
-                {p === myPresence ? <Check className="ml-auto !text-brand" /> : null}
-              </DropdownItem>
-            ))}
-            <DropdownSeparator />
-            <DropdownItem onSelect={() => setTheme(theme === "dark" ? "light" : "dark")}>
-              {theme === "dark" ? <Sun /> : <Moon />}
-              Tema {theme === "dark" ? "claro" : "oscuro"}
-            </DropdownItem>
-            <DropdownItem onSelect={logout} className="text-danger">
-              <LogOut className="!text-danger" />
-              Cerrar sesión
-            </DropdownItem>
-          </DropdownContent>
-        </DropdownMenu>
+        <UserMenu triggerClassName="flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-left transition hover:bg-white/5">
+          {({ presence }) => (
+            <>
+              <span className="relative">
+                <Avatar name={user.name} src={user.avatarUrl} size={32} />
+                <span className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-sidebar" style={{ background: PRESENCE_COLOR[presence] }} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-semibold text-white">{user.name}</span>
+                <span className="block truncate text-[11px] text-sidebar-foreground/60">{PRESENCE_LABEL[presence]}</span>
+              </span>
+            </>
+          )}
+        </UserMenu>
       </div>
     </aside>
   );

@@ -11,6 +11,9 @@ export const metadata: Metadata = {
   description: "Bandeja omnicanal, embudo de ventas y agente de IA. Problemas para tu competencia.",
   manifest: "/manifest.webmanifest",
   applicationName: "Redzy",
+  // iOS: abre la app instalada sin la barra de Safari y usa este icono en la pantalla de inicio.
+  appleWebApp: { capable: true, title: "Redzy", statusBarStyle: "default" },
+  icons: { apple: "/brand/icon-192.png" },
 };
 
 export const viewport: Viewport = {
