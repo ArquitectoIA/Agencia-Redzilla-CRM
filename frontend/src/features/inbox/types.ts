@@ -25,6 +25,8 @@ export interface ConversationListItem {
   lastMessagePreview: string | null;
   /** Quién escribió el último mensaje y cómo va su entrega. Solo viene en la lista. */
   lastMessage?: { direction: "INBOUND" | "OUTBOUND"; senderType: "CONTACT" | "USER" | "AI" | "SYSTEM"; type: string; status: "PENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED" | "RECEIVED" } | null;
+  /** Solo al buscar: trozo del mensaje donde se encontró lo buscado, si no es el que ya muestra la fila. */
+  matchSnippet?: string | null;
   lastInboundAt: string | null;
   awaitingSince: string | null;
   slaDueAt: string | null;

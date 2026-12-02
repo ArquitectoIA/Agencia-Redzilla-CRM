@@ -246,7 +246,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         ) : (
           <>
             {items.map((c) => (
-              <ConversationItem key={c.id} c={c} active={c.id === activeId} consulta={consulta} assigneeName={c.assigneeId ? members.get(c.assigneeId)?.name : undefined} />
+              <ConversationItem key={c.id} c={c} active={c.id === activeId} consulta={consulta} busqueda={filtros.search} assigneeName={c.assigneeId ? members.get(c.assigneeId)?.name : undefined} />
             ))}
             {query.hasNextPage ? (
               <div className="p-3 text-center">
