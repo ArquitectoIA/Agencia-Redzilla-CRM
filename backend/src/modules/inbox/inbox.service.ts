@@ -130,10 +130,20 @@ export class InboxService {
       orderBy,
       take: take + 1,
       ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
-      include: conversationInclude,
+      include: {
+        ...conversationInclude,
+        // Solo el último mensaje (sin notas internas): la lista muestra quién lo escribió y las palomitas.
+        messages: {
+          where: { type: { not: 'NOTE' } },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+          select: { direction: true, senderType: true, type: true, status: true },
+        },
+      },
     });
     const hasMore = items.length > take;
-    return { items: items.slice(0, take), nextCursor: hasMore ? items[take - 1].id : null };
+    const page = items.slice(0, take).map(({ messages, ...conversation }) => ({ ...conversation, lastMessage: messages[0] ?? null }));
+    return { items: page, nextCursor: hasMore ? items[take - 1].id : null };
   }
 
   /**
