@@ -4,7 +4,12 @@ import { InboxService } from './inbox.service.js';
 /** P0-3: la lista trae quién escribió el último mensaje y su estado, para mostrar las palomitas como en WhatsApp. */
 function setup(rows: Record<string, unknown>[]) {
   const findMany = vi.fn(async (_args: Record<string, unknown>) => rows);
-  const prisma = { conversation: { findMany } };
+  const prisma = {
+    conversation: { findMany },
+    conversationUserState: { findMany: vi.fn(async () => []) },
+    message: { groupBy: vi.fn(async () => []) },
+    membership: { findFirst: vi.fn(async () => null) },
+  };
   const service = new InboxService(prisma as never, {} as never, {} as never, {} as never);
   const list = () => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'ADMIN', isPlatformAdmin: false }, () => service.list({}));
   return { findMany, list };
