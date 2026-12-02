@@ -97,3 +97,18 @@ describe('parseEnv: claves VAPID de los avisos push', () => {
     expect(() => parseEnv({ ...base, ...vapid, VAPID_SUBJECT: 'http://redzilla.co' })).toThrow(/VAPID_SUBJECT/);
   });
 });
+
+describe('parseEnv: publicación de la documentación de la API pública (F11, F13)', () => {
+  it('por defecto la documentación de /v1 está publicada, también en producción', () => {
+    expect(parseEnv({ ...base }).PUBLIC_API_DOCS).toBe(true);
+    expect(parseEnv({ ...base, NODE_ENV: 'production', META_APP_SECRET: 's3cret' }).PUBLIC_API_DOCS).toBe(true);
+  });
+
+  it('solo el texto «false» la apaga, sin importar mayúsculas ni espacios', () => {
+    for (const value of ['false', 'FALSE', ' False ']) expect(parseEnv({ ...base, PUBLIC_API_DOCS: value }).PUBLIC_API_DOCS, value).toBe(false);
+  });
+
+  it('cualquier otro valor la deja publicada, también una variable vacía que llega desde el compose', () => {
+    for (const value of ['true', '', '  ', '1', '0', 'no']) expect(parseEnv({ ...base, PUBLIC_API_DOCS: value }).PUBLIC_API_DOCS, JSON.stringify(value)).toBe(true);
+  });
+});

@@ -6,6 +6,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { env } from './config/env.js';
 import { applyTrustProxy } from './common/trust-proxy.js';
+import { mountPublicApiDocs } from './modules/public-api/public-api-docs.js';
 
 async function bootstrap() {
   const config = env();
@@ -27,7 +28,14 @@ async function bootstrap() {
     SwaggerModule.setup('api/docs', app, doc);
   }
 
+  // La documentación de la API pública sí se publica, también en producción: es el contrato que usan los integradores.
+  // Solo describe las rutas /v1 (que ya exigen llave), ninguna ruta interna. PUBLIC_API_DOCS=false la apaga.
+  mountPublicApiDocs(app, config.PUBLIC_API_DOCS);
+
   await app.listen(config.PORT);
-  Logger.log(`Redzy API escuchando en http://localhost:${config.PORT}/api${docsEnabled ? ' (docs en /api/docs)' : ''}`, 'Bootstrap');
+  Logger.log(
+    `Redzy API escuchando en http://localhost:${config.PORT}/api${docsEnabled ? ' (docs internas en /api/docs)' : ''}${config.PUBLIC_API_DOCS ? ' (API pública en /api/v1/docs)' : ''}`,
+    'Bootstrap',
+  );
 }
 await bootstrap();
