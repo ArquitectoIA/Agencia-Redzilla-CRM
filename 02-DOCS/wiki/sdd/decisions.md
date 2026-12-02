@@ -113,3 +113,8 @@
 - Sin validador OpenAPI externo para no añadir una dependencia (regla 1): la estructura se valida con una prueba propia.
 - Swagger UI incrusta el documento completo en su script de arranque; la página no depende de la URL del JSON.
 - Pendiente: entorno de pruebas (sandbox) con datos de ejemplo, y OAuth.
+
+## 2026-12-02 — Plantillas de Meta: alcance en dos partes (spec plantillas-meta)
+- Decisión de la persona responsable: las plantillas también se crearán desde Redzy, con botones, y se podrán editar y borrar. Se entrega en dos partes; la 1 trae las aprobadas y las envía con vista previa; la 2 crea, edita y borra.
+- Enviar plantillas aprobadas: todos los asesores. Crearlas: propietario y administrador, que pueden habilitar a asesores (parte 2).
+- Primera versión solo de texto; actualización con botón; las bajas («baja»/«stop») quedan para después.
