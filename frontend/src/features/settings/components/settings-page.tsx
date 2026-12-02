@@ -191,7 +191,7 @@ function TeamTab() {
 function ChannelsTab() {
   const { data } = useChannels();
   const { createChannel, updateChannel } = useSettingsMutations();
-  const [form, setForm] = useState({ type: "WHATSAPP" as ChannelType, name: "", externalId: "", displayIdentifier: "", accessToken: "", simulated: false });
+  const [form, setForm] = useState({ type: "WHATSAPP" as ChannelType, name: "", externalId: "", wabaId: "", displayIdentifier: "", accessToken: "", simulated: false });
   return (
     <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
       <Card>
@@ -243,6 +243,9 @@ function ChannelsTab() {
                   <Field label="Phone number ID">
                     <Input value={form.externalId} onChange={(e) => setForm({ ...form, externalId: e.target.value })} />
                   </Field>
+                  <Field label="ID de la cuenta de WhatsApp Business (WABA)" hint="En Meta: WhatsApp → Configuración de la API">
+                    <Input value={form.wabaId} onChange={(e) => setForm({ ...form, wabaId: e.target.value })} />
+                  </Field>
                   <Field label="Token de acceso" hint="Se guarda cifrado">
                     <Input type="password" value={form.accessToken} onChange={(e) => setForm({ ...form, accessToken: e.target.value })} />
                   </Field>
@@ -263,9 +266,10 @@ function ChannelsTab() {
                   displayIdentifier: form.displayIdentifier || undefined,
                   externalId: form.externalId || undefined,
                   accessToken: form.accessToken || undefined,
+                  wabaId: form.wabaId.trim() || undefined,
                   simulated: form.simulated,
                 },
-                { onSuccess: () => setForm({ ...form, name: "", externalId: "", accessToken: "", displayIdentifier: "" }) },
+                { onSuccess: () => setForm({ ...form, name: "", externalId: "", wabaId: "", accessToken: "", displayIdentifier: "" }) },
               )
             }
           >
