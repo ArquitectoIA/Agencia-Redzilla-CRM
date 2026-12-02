@@ -7,13 +7,13 @@ import { ApiKeyGuard, RequireScope } from './api-key.guard.js';
 import { IdempotencyInterceptor } from './idempotency.interceptor.js';
 import { toPublicPerson } from './public-person.js';
 
-const listQuery = z.object({
+export const listPeopleQuery = z.object({
   search: z.string().max(80).optional(),
   cursor: z.string().max(64).optional(),
   take: z.coerce.number().int().min(1).max(100).optional(),
 });
 
-const createSchema = z
+export const createPersonSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
     phone: z.string().trim().min(1).max(30).optional(),
@@ -33,7 +33,7 @@ export class PublicPeopleController {
   constructor(private readonly identity: IdentityService) {}
 
   @Get()
-  async list(@Query({ schema: listQuery }) query: z.infer<typeof listQuery>) {
+  async list(@Query({ schema: listPeopleQuery }) query: z.infer<typeof listPeopleQuery>) {
     const { items, nextCursor } = await this.identity.list(query);
     return { data: items.map(toPublicPerson), nextCursor };
   }
@@ -53,7 +53,7 @@ export class PublicPeopleController {
   @RequireScope('people:write')
   @UseInterceptors(IdempotencyInterceptor)
   @Post()
-  async create(@Body({ schema: createSchema }) body: z.infer<typeof createSchema>, @Res({ passthrough: true }) res: Response) {
+  async create(@Body({ schema: createPersonSchema }) body: z.infer<typeof createPersonSchema>, @Res({ passthrough: true }) res: Response) {
     const { personId, created } = await this.identity.createUnowned(body);
     const person = await this.identity.get(personId);
     res.status(created ? HttpStatus.CREATED : HttpStatus.OK);

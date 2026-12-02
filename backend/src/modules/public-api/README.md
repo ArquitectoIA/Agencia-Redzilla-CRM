@@ -42,6 +42,21 @@ Spec: `02-DOCS/wiki/sdd/specs/api-publica-lectura.md`.
 - **No se expone:** puntaje, resumen de IA, vista previa de los mensajes, referral del anuncio, SLA, nota de pérdida ni datos del canal.
 - **Permisos nuevos:** `opportunities:read` y `conversations:read`.
 
+## Hecho (PR 5)
+
+Spec: `02-DOCS/wiki/sdd/specs/api-publica-openapi.md`.
+
+- **Documentación OpenAPI 3.1 de las rutas `/v1`**: la página interactiva (Swagger UI) en **`/api/v1/docs`** y el contrato en **`/api/v1/openapi.json`**, para leer el contrato, probar llamadas con una llave y generar clientes. Es **pública** (sin sesión ni llave) y está publicada **también en producción**; solo describe `/v1` y ninguna ruta interna ni de administración de llaves. `PUBLIC_API_DOCS=false` la apaga. La documentación interna `/api/docs` sigue apagada en producción.
+- **Se construye desde el código** (`public-api-docs.ts`): los parámetros de consulta y el cuerpo de `POST` salen de los mismos esquemas de zod que validan las peticiones, y los enums, el formato de la llave de idempotencia y las claves de atribución salen de sus fuentes.
+- **No puede desactualizarse sin que una prueba lo note** (`public-api-docs.spec.ts` y la e2e): el documento debe tener exactamente las rutas y métodos reales, el permiso real de cada operación, `Idempotency-Key` justo en las escrituras, las propiedades de lo que devuelven las funciones `toPublic*`, y lo que devuelve la API viva con datos de la demo.
+
+### Cómo añadir una ruta nueva a `/v1` sin romper la documentación
+
+1. Añade el controlador a `PUBLIC_V1_CONTROLLERS` en `public-api-docs.ts`.
+2. Exporta sus esquemas de zod y descríbelos en `buildOperations()` con `queryParameters(...)`.
+3. Escribe su contrato de salida en `buildSchemas()`.
+4. Si olvidas cualquier paso, las pruebas de `public-api-docs.spec.ts` fallan diciendo cuál.
+
 ### Cómo usarla
 
 ```bash
@@ -67,7 +82,7 @@ curl -X POST "http://localhost:4000/api/v1/people" \
 
 - Más recursos: línea de tiempo de atribución por persona, productos, cotizaciones, pedidos, cobros, difusiones e informes; un recurso de usuarios que resuelva los ids de dueño y asignado; archivos y ubicaciones de los mensajes; y, si se decide, un permiso `messages:read` y una política de retención de mensajes. Cada escritura nueva hereda la idempotencia con `@UseInterceptors(IdempotencyInterceptor)`.
 - Asignar etiquetas y notas por la API, y `PATCH`/`DELETE`.
-- OpenAPI pública con entorno de pruebas, y OAuth para aplicaciones de terceros (PR 4).
+- Un entorno de pruebas (sandbox) con datos de ejemplo, y OAuth para aplicaciones de terceros.
 - Pantalla de llaves en el frontend.
 
 La integración con el ERP (Siigo o Alegra) se construye sobre esta API.

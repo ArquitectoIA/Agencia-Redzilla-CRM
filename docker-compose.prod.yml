@@ -61,6 +61,8 @@ services:
       META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
       # Tope de peticiones por minuto de cada llave de la API pública (1 a 100000).
       API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-120}
+      # Publica la documentación OpenAPI de la API pública (/api/v1/docs y /api/v1/openapi.json). Solo «false» la apaga.
+      PUBLIC_API_DOCS: ${PUBLIC_API_DOCS:-true}
       # Avisos push de la PWA (Web Push). Van las tres juntas o ninguna; sin ellas los avisos quedan apagados.
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}

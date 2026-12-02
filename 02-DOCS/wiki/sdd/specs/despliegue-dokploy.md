@@ -100,6 +100,7 @@ La persona responsable del proyecto, que despliega desde el panel de Dokploy y c
 - **área no formulable** — El frontend no compiló en el Docker local (error de `pnpm` solo dentro de `docker build`); puede haber un problema de entorno o de la versión de `pnpm`.
 - **decisión diferida** — Copias de seguridad programadas de la base de datos.
 - **resuelto** — Swagger (`/api/docs`) ya no se sirve con `NODE_ENV=production` (revisión de seguridad, 2026-12-01).
+- **excepción deliberada** — La documentación de la API pública (solo `/v1`: `/api/v1/docs` y `/api/v1/openapi.json`) sí se publica en producción, por decisión de la persona responsable (2026-12-02), spec `api-publica-openapi`. No expone rutas internas y se apaga con `PUBLIC_API_DOCS=false`.
 - **decisión diferida** — Almacenamiento de archivos de WhatsApp (Cloudinary).
 
 ## Revisions
