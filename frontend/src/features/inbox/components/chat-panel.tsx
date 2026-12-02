@@ -1,18 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
-import { ArrowLeft, Bot, CheckCircle2, Clock, RotateCcw, UserPlus } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeft, Bot, CheckCircle2, Clock, PanelRightClose, PanelRightOpen, RotateCcw, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { PRESENCE_COLOR, useMemberMap, useMembers } from "@/features/team";
+import { useVista } from "@/features/shell/store/vista.store";
 import { dayLabel, formatPhone } from "@/lib/format";
+import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { useConversation, useConversationActions, useMessages } from "../hooks/use-inbox";
 import { ChannelIcon, CHANNEL_META } from "./channel-icon";
 import { Composer } from "./composer";
-import { ContactSidebar } from "./contact-sidebar";
+import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
 import { MessageBubble } from "./message-bubble";
 import { NextActionBar } from "./next-action-bar";
 import { WindowCountdown } from "./window-countdown";
@@ -27,6 +29,26 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
   const { data: team } = useMembers();
   const scrollRef = useRef<HTMLDivElement>(null);
   const markRead = actions.markRead.mutate;
+
+  // La ficha: columna fija en pantallas anchas (abierta por defecto solo si son amplias y la persona puede recordarlo),
+  // panel sobre el chat en las medianas y pantalla completa en el celular. Cambiar de chat la cierra en esos dos últimos.
+  const hayColumna = useMediaQuery(ANCHO.columna);
+  const esAmplio = useMediaQuery(ANCHO.amplio);
+  const hayEscritorio = useMediaQuery(ANCHO.escritorio);
+  const fichaPreferida = useVista((s) => s.ficha);
+  const setFichaPreferida = useVista((s) => s.setFicha);
+  const [fichaTemporal, setFichaTemporal] = useState(false);
+  const fichaEnColumna = fichaPreferida ?? esAmplio;
+  const fichaAbierta = hayColumna ? fichaEnColumna : fichaTemporal;
+  const modoFicha: ModoFicha = hayColumna ? "columna" : hayEscritorio ? "superpuesta" : "pantalla";
+  const alternarFicha = () => (hayColumna ? setFichaPreferida(!fichaEnColumna) : setFichaTemporal((v) => !v));
+  const cerrarFicha = () => (hayColumna ? setFichaPreferida(false) : setFichaTemporal(false));
+  useEffect(() => {
+    if (!fichaAbierta || hayColumna) return;
+    const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && setFichaTemporal(false);
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, [fichaAbierta, hayColumna]);
 
   // Al abrir una conversación queda leída para mí (también quita el punto de «marcada como no leída»); y si llegan
   // mensajes con ella abierta, se leen al llegar. Marcarla como no leída desde la lista no la vuelve a leer sola.
@@ -61,23 +83,26 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
   const readOnly = account?.role === "VIEWER";
   const canAssignOthers = account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
   const overdue = conversation.slaDueAt && new Date(conversation.slaDueAt) < new Date();
+  // «WhatsApp · WhatsApp Ventas» repite la plataforma: si el nombre de la cuenta ya la dice, no se repite.
+  const plataforma = CHANNEL_META[conversation.channel.type].label;
+  const cuenta = conversation.channel.name.toLowerCase().startsWith(plataforma.toLowerCase()) ? conversation.channel.name : `${plataforma} · ${conversation.channel.name}`;
+  const detalleCuenta = `${cuenta}${phone ? ` · ${formatPhone(phone)}` : ""}`;
 
   return (
-    <div className="flex min-w-0 flex-1">
+    <div className="relative flex min-w-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-surface px-3 md:px-4">
+        <header className="flex h-16 shrink-0 items-center gap-1.5 border-b border-border bg-surface px-2 sm:gap-3 sm:px-3 md:px-4">
           <Link href={volverHref} className="rounded-md p-1.5 text-muted hover:bg-surface-2 md:hidden" aria-label="Volver">
             <ArrowLeft className="size-5" />
           </Link>
           <Avatar name={conversation.person.name} size={40} />
           <div className="min-w-0 flex-1">
-            <Link href={`/contactos/${conversation.personId}`} className="block truncate font-semibold hover:underline">
+            <Link href={`/contactos/${conversation.personId}`} title={conversation.person.name ?? undefined} className="block truncate font-semibold hover:underline">
               {conversation.person.name ?? "Sin nombre"}
             </Link>
-            <p className="flex items-center gap-1.5 truncate text-[12px] text-muted">
-              <ChannelIcon type={conversation.channel.type} className="size-3.5" />
-              {CHANNEL_META[conversation.channel.type].label} · {conversation.channel.name}
-              {phone ? ` · ${formatPhone(phone)}` : ""}
+            <p title={detalleCuenta} className="flex items-center gap-1.5 text-[12px] text-muted">
+              <ChannelIcon type={conversation.channel.type} className="size-3.5 shrink-0" />
+              <span className="truncate">{detalleCuenta}</span>
             </p>
           </div>
           <div className="hidden items-center gap-2 min-[1700px]:flex">
@@ -97,12 +122,23 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
             ) : null}
             <WindowCountdown window={conversation.window} />
           </div>
+          <Button
+            size="sm"
+            variant={fichaAbierta ? "subtle" : "ghost"}
+            onClick={alternarFicha}
+            aria-pressed={fichaAbierta}
+            aria-label={fichaAbierta ? "Ocultar ficha" : "Ver ficha"}
+            title={fichaAbierta ? "Ocultar ficha" : "Ver ficha del contacto"}
+          >
+            {fichaAbierta && hayColumna ? <PanelRightClose /> : <PanelRightOpen />}
+            <span className="hidden min-[1536px]:inline">Ficha</span>
+          </Button>
           {!readOnly ? (
             <DropdownMenu>
               <DropdownTrigger asChild>
-                <Button size="sm" variant="secondary" className="max-w-40">
+                <Button size="sm" variant="secondary" className="max-w-40" aria-label={assignee ? `Asignada a ${assignee.name}` : "Asignar"} title={assignee ? `Asignada a ${assignee.name}` : "Asignar conversación"}>
                   {assignee ? <Avatar name={assignee.name} size={20} /> : <UserPlus />}
-                  <span className="truncate">{assignee ? assignee.name.split(" ")[0] : "Asignar"}</span>
+                  <span className="hidden truncate min-[1536px]:inline">{assignee ? assignee.name.split(" ")[0] : "Asignar"}</span>
                 </Button>
               </DropdownTrigger>
               <DropdownContent align="end">
@@ -175,7 +211,12 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
 
         <Composer conversation={conversation} readOnly={readOnly} />
       </div>
-      <ContactSidebar conversation={conversation} />
+      {fichaAbierta ? (
+        <>
+          {modoFicha === "superpuesta" ? <div aria-hidden onClick={cerrarFicha} className="absolute inset-0 z-20 bg-black/25" /> : null}
+          <ContactSidebar conversation={conversation} modo={modoFicha} onCerrar={cerrarFicha} />
+        </>
+      ) : null}
     </div>
   );
 }
