@@ -62,8 +62,19 @@ export class RedisCounterStore implements CounterStore, OnModuleDestroy {
     this.redis.on('error', () => undefined); // los errores llegan por cada comando; evita ruido en el proceso
   }
 
+  /** Conecta una sola vez aunque lleguen varias peticiones a la vez; si falla, la próxima lo reintenta. */
+  private ready?: Promise<unknown>;
+  private connect() {
+    this.ready ??= this.redis.connect().catch((error: unknown) => {
+      this.ready = undefined;
+      throw error;
+    });
+    return this.ready;
+  }
+
   async hit(key: string, windowSeconds: number) {
-    if (this.redis.status === 'wait') await this.redis.connect();
+    // Tras la primera conexión, si Redis se cae ioredis reconecta solo y los comandos fallan rápido (falla abierta).
+    if (this.redis.status === 'wait' || this.redis.status === 'connecting') await this.connect();
     const results = await this.redis.multi().incr(key).ttl(key).exec();
     const count = Number(results?.[0]?.[1]);
     let ttlSeconds = Number(results?.[1]?.[1]);
