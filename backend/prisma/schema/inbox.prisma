@@ -173,6 +173,8 @@ model Message {
 
   @@unique([accountId, externalId])
   @@index([conversationId, createdAt])
+  /// Búsqueda de la bandeja por texto dentro de los mensajes (necesita la extensión pg_trgm)
+  @@index([body(ops: raw("gin_trgm_ops"))], type: Gin, map: "Message_body_trgm_idx")
 }
 
 enum AttachmentKind {
