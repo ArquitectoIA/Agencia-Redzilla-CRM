@@ -61,6 +61,10 @@ services:
       META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
       # Tope de peticiones por minuto de cada llave de la API pública (1 a 100000).
       API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-120}
+      # Avisos push de la PWA (Web Push). Van las tres juntas o ninguna; sin ellas los avisos quedan apagados.
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       AI_DEFAULT_PROVIDER: ${AI_DEFAULT_PROVIDER:-mock}
