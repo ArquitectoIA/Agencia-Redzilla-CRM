@@ -128,9 +128,11 @@ Mandar siempre todos los avisos nuevos a todos, con texto genérico. Es lo más 
 ## Datos
 - Tabla `NotificationPreference` en `prisma/schema/notifications.prisma`, junto a `PushSubscription`.
 - Claves permitidas: `assigned`, `sla`, `message`, `contact`, `handoff`. Valores: `ON`/`OFF` y, para `message`, `OFF`/`MINE`/`ALL`.
-- `conversation.created` suma el campo `isNewContact` (booleano). `message.received` suma `messageType`.
-- El servicio de la bandeja expone una consulta de los últimos mensajes sin leer de una conversación (número y hasta 3 líneas).
-- En el navegador, el service worker cierra los avisos de una conversación cuando la persona la abre.
+- `conversation.created` y `message.received` suman el campo `isNewContact` (booleano). No hace falta `messageType`: el aviso lee el tipo de cada mensaje sin leer directamente.
+- El servicio de la bandeja expone `unreadForUser`: lo no leído **por esa persona** (misma regla que el número de la bandeja: su última lectura o, si no hay, la fecha en que entró al equipo) y hasta 3 últimas líneas.
+- Cada aviso solo llega a personas activas de la cuenta (`UsersService.activeMembers`) y con la preferencia que el rol de hoy permite (`PreferencesService.valuesFor`).
+- El aviso lleva `conversationId` y `silent`: el primero de una ráfaga suena y los siguientes actualizan el mismo aviso sin sonar.
+- En el navegador, la pantalla de la conversación cierra los avisos de ella (`useCloseConversationNotices`) al abrirla o cuando llega otro mensaje con ella abierta.
 - Sin variables de entorno nuevas.
 
 ## Riesgos y preguntas abiertas

@@ -1,76 +1,206 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DomainEventEnvelope } from '../events/domain-events.js';
+import type { InboxService } from '../inbox/inbox.service.js';
+import type { UsersService } from '../users/users.service.js';
 import { PushListener } from './push.listener.js';
 import type { PreferencesService } from './preferences.service.js';
 import type { PushService } from './push.service.js';
 
-function build(enabled = true) {
+type Role = 'OWNER' | 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER';
+interface Member {
+  userId: string;
+  role: Role;
+}
+
+const PERSON = { name: 'María López', identifiers: [{ type: 'PHONE', value: '573001234567', retiredAt: null }] };
+const LABEL = 'María López · +57 300 123 4567';
+
+interface Setup {
+  members?: Member[];
+  /** valores por clave y persona; lo que falte vale lo que diga `fallback` */
+  values?: Record<string, Record<string, string>>;
+  fallback?: Record<string, string>;
+  ownerId?: string | null;
+  unread?: Record<string, { count: number; latest: { type: string; body: string | null }[] }>;
+}
+
+function build(setup: Setup = {}) {
+  const members = setup.members ?? [
+    { userId: 'm1', role: 'MANAGER' },
+    { userId: 'u1', role: 'ADVISOR' },
+  ];
   const push = { sendToUser: vi.fn(async () => ({ sent: 1, removed: 0 })) };
-  const preferences = { isEnabled: vi.fn(async () => enabled) };
-  return { listener: new PushListener(push as unknown as PushService, preferences as unknown as PreferencesService), push, preferences };
+  const preferences = {
+    valuesFor: vi.fn(async (_account: string, list: Member[], key: string) =>
+      new Map(list.map((m) => [m.userId, setup.values?.[key]?.[m.userId] ?? setup.fallback?.[key] ?? 'OFF'])),
+    ),
+  };
+  const inbox = {
+    findForSystem: vi.fn(async () => ({ person: PERSON, assigneeId: setup.ownerId === undefined ? 'u1' : setup.ownerId })),
+    recentMessages: vi.fn(async () => [{ type: 'TEXT', body: 'Hola, quiero información' }]),
+    unreadForUser: vi.fn(async (_a: string, _c: string, userId: string) => setup.unread?.[userId] ?? { count: 1, latest: [{ type: 'TEXT', body: 'Hola' }] }),
+  };
+  const users = {
+    activeMembers: vi.fn(async (_a: string, filter: { userIds?: string[]; roles?: Role[] }) =>
+      members.filter((m) => (!filter.userIds || filter.userIds.includes(m.userId)) && (!filter.roles || filter.roles.includes(m.role))),
+    ),
+  };
+  const listener = new PushListener(
+    push as unknown as PushService,
+    preferences as unknown as PreferencesService,
+    inbox as unknown as InboxService,
+    users as unknown as UsersService,
+  );
+  return { listener, push, preferences, inbox, users };
 }
 
 const envelope = <T>(type: DomainEventEnvelope['type'], payload: T) =>
   ({ eventId: 'e1', accountId: 'a1', type, occurredAt: new Date().toISOString(), payload }) as DomainEventEnvelope<T>;
 
-describe('PushListener', () => {
-  it('conversación asignada: avisa al asesor nuevo y abre esa conversación', async () => {
-    const { listener, push } = build();
+const sentTo = (push: ReturnType<typeof build>['push']) => push.sendToUser.mock.calls.map((c) => (c as unknown[])[1]);
+
+describe('asignada, respuesta vencida y la IA te pasó', () => {
+  it('asignada: avisa con los datos del contacto y abre la conversación', async () => {
+    const { listener, push } = build({ fallback: { assigned: 'ON' } });
     await listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: 'u1' }));
-    expect(push.sendToUser).toHaveBeenCalledWith('a1', 'u1', expect.objectContaining({ url: '/bandeja/c1', tag: 'assigned-c1' }));
+    expect(push.sendToUser).toHaveBeenCalledWith('a1', 'u1', expect.objectContaining({ url: '/bandeja/c1', tag: 'open-c1', body: expect.stringContaining(LABEL) }));
   });
 
-  it('conversación que queda sin asignar: no avisa a nadie', async () => {
-    const { listener, push } = build();
-    await listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: null }));
-    expect(push.sendToUser).not.toHaveBeenCalled();
+  it('asignada con la preferencia apagada, sin dueño o con alguien inactivo: no avisa', async () => {
+    const off = build({ fallback: { assigned: 'OFF' } });
+    await off.listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: 'u1' }));
+    const none = build({ fallback: { assigned: 'ON' } });
+    await none.listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: null }));
+    const inactive = build({ members: [], fallback: { assigned: 'ON' } });
+    await inactive.listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: 'u1' }));
+    expect(off.push.sendToUser).not.toHaveBeenCalled();
+    expect(none.push.sendToUser).not.toHaveBeenCalled();
+    expect(inactive.push.sendToUser).not.toHaveBeenCalled();
   });
 
-  it('respuesta vencida: avisa al asesor que no respondió', async () => {
-    const { listener, push } = build();
-    await listener.onSlaBreached(envelope('sla.breached', { conversationId: 'c1', userId: 'u1' }));
-    expect(push.sendToUser).toHaveBeenCalledWith('a1', 'u1', expect.objectContaining({ title: 'Respuesta vencida', tag: 'sla-c1' }));
-  });
-
-  it('respuesta vencida sin dueño: no avisa a nadie', async () => {
-    const { listener, push } = build();
-    await listener.onSlaBreached(envelope('sla.breached', { conversationId: 'c1', userId: null }));
-    expect(push.sendToUser).not.toHaveBeenCalled();
-  });
-
-  it('consulta la preferencia de «asignada» de quien recibe la conversación, en la cuenta del evento (A6)', async () => {
-    const { listener, preferences } = build();
-    await listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: 'u1' }));
-    expect(preferences.isEnabled).toHaveBeenCalledWith('a1', 'u1', 'assigned');
-  });
-
-  it('con «asignada» apagada no avisa (A6)', async () => {
-    const { listener, push } = build(false);
-    await listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: 'u1' }));
-    expect(push.sendToUser).not.toHaveBeenCalled();
-  });
-
-  it('consulta la preferencia de «respuesta vencida» y, apagada, no avisa (A6)', async () => {
-    const on = build();
+  it('respuesta vencida: avisa al asesor que no respondió, si lo tiene activado', async () => {
+    const on = build({ fallback: { sla: 'ON' } });
     await on.listener.onSlaBreached(envelope('sla.breached', { conversationId: 'c1', userId: 'u1' }));
-    expect(on.preferences.isEnabled).toHaveBeenCalledWith('a1', 'u1', 'sla');
-    const off = build(false);
+    expect(on.push.sendToUser).toHaveBeenCalledWith('a1', 'u1', expect.objectContaining({ title: 'Respuesta vencida', tag: 'sla-c1' }));
+    const off = build({ fallback: { sla: 'OFF' } });
     await off.listener.onSlaBreached(envelope('sla.breached', { conversationId: 'c1', userId: 'u1' }));
     expect(off.push.sendToUser).not.toHaveBeenCalled();
   });
 
-  it('sin dueño no consulta ninguna preferencia', async () => {
-    const { listener, preferences } = build();
-    await listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: null }));
-    await listener.onSlaBreached(envelope('sla.breached', { conversationId: 'c1', userId: null }));
-    expect(preferences.isEnabled).not.toHaveBeenCalled();
+  it('la IA te pasó: avisa a quien recibe la conversación, si lo tiene activado', async () => {
+    const on = build({ fallback: { handoff: 'ON' } });
+    await on.listener.onHandoff(envelope('conversation.handoff', { conversationId: 'c1', assigneeId: 'u1' }));
+    expect(on.push.sendToUser).toHaveBeenCalledWith('a1', 'u1', expect.objectContaining({ title: 'La IA te pasó una conversación', tag: 'open-c1' }));
+    const off = build({ fallback: { handoff: 'OFF' } });
+    await off.listener.onHandoff(envelope('conversation.handoff', { conversationId: 'c1', assigneeId: 'u1' }));
+    const nobody = build({ fallback: { handoff: 'ON' } });
+    await nobody.listener.onHandoff(envelope('conversation.handoff', { conversationId: 'c1', assigneeId: null }));
+    expect(off.push.sendToUser).not.toHaveBeenCalled();
+    expect(nobody.push.sendToUser).not.toHaveBeenCalled();
   });
 
-  it('los avisos no muestran datos del contacto (van a la pantalla bloqueada)', async () => {
-    const { listener, push } = build();
-    await listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: 'u1', personName: 'María Pérez', body: 'hola' }));
-    const payload = JSON.stringify((push.sendToUser.mock.calls[0] as unknown[])[2]);
-    expect(payload).not.toContain('María');
-    expect(payload).not.toContain('hola');
+  it('un fallo al preparar el aviso no se propaga', async () => {
+    const { listener, inbox } = build({ fallback: { assigned: 'ON' } });
+    inbox.findForSystem.mockRejectedValueOnce(new Error('boom'));
+    await expect(listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: 'u1' }))).resolves.toBeUndefined();
+  });
+});
+
+describe('contacto nuevo', () => {
+  const created = (isNewContact: boolean) => envelope('conversation.created', { conversationId: 'c1', isNewContact });
+
+  it('avisa a los gerentes que lo tienen activado, con el contacto y su primer mensaje', async () => {
+    const { listener, push } = build({ values: { contact: { m1: 'ON' } } });
+    await listener.onConversationCreated(created(true));
+    expect(sentTo(push)).toEqual(['m1']);
+    expect(push.sendToUser).toHaveBeenCalledWith('a1', 'm1', expect.objectContaining({ title: 'Contacto nuevo', body: `${LABEL}: Hola, quiero información`, tag: 'open-c1' }));
+  });
+
+  it('no avisa si el contacto ya existía ni a quien lo tiene apagado (por defecto)', async () => {
+    const existing = build({ values: { contact: { m1: 'ON' } } });
+    await existing.listener.onConversationCreated(created(false));
+    const off = build();
+    await off.listener.onConversationCreated(created(true));
+    expect(existing.push.sendToUser).not.toHaveBeenCalled();
+    expect(off.push.sendToUser).not.toHaveBeenCalled();
+  });
+
+  it('nunca avisa a un asesor, aunque su valor fuera ON', async () => {
+    const { listener, push } = build({ fallback: { contact: 'ON' } });
+    await listener.onConversationCreated(created(true));
+    expect(sentTo(push)).toEqual(['m1']);
+  });
+});
+
+describe('mensaje nuevo', () => {
+  const received = (over: Partial<{ isNewConversation: boolean; isNewContact: boolean; humanHandling: boolean }> = {}) =>
+    envelope('message.received', { conversationId: 'c1', isNewConversation: false, isNewContact: false, humanHandling: true, ...over });
+
+  it('«Solo mis chats»: avisa al dueño y a nadie más', async () => {
+    const { listener, push } = build({ fallback: { message: 'MINE' } });
+    await listener.onMessageReceived(received());
+    expect(sentTo(push)).toEqual(['u1']);
+    expect(push.sendToUser).toHaveBeenCalledWith('a1', 'u1', expect.objectContaining({ title: LABEL, body: 'Hola', tag: 'msg-c1', silent: false }));
+  });
+
+  it('«Todos los chats»: el gerente recibe los de otros; «apagado»: no recibe ninguno', async () => {
+    const { listener, push } = build({ values: { message: { m1: 'ALL', u1: 'OFF' } } });
+    await listener.onMessageReceived(received());
+    expect(sentTo(push)).toEqual(['m1']);
+  });
+
+  it('varios sin leer: actualiza el mismo aviso con el número y sin sonar', async () => {
+    const { listener, push } = build({
+      fallback: { message: 'MINE' },
+      unread: { u1: { count: 3, latest: [{ type: 'TEXT', body: 'Hola' }, { type: 'IMAGE', body: null }, { type: 'AUDIO', body: null }] } },
+    });
+    await listener.onMessageReceived(received());
+    expect(push.sendToUser).toHaveBeenCalledWith(
+      'a1',
+      'u1',
+      expect.objectContaining({ title: `${LABEL} · 3 mensajes`, body: 'Hola\n📷 Foto\n🎤 Audio', silent: true }),
+    );
+  });
+
+  it('sin mensajes sin leer para esa persona: no avisa', async () => {
+    const { listener, push } = build({ fallback: { message: 'MINE' }, unread: { u1: { count: 0, latest: [] } } });
+    await listener.onMessageReceived(received());
+    expect(push.sendToUser).not.toHaveBeenCalled();
+  });
+
+  it('conversación recién asignada (la IA no atendía): el dueño ya recibe el aviso de asignación, no este', async () => {
+    const { listener, push } = build({ fallback: { message: 'MINE' } });
+    await listener.onMessageReceived(received({ isNewConversation: true, humanHandling: false }));
+    expect(push.sendToUser).not.toHaveBeenCalled();
+  });
+
+  it('conversación nueva ya con dueño atendiendo: el dueño sí recibe «Mensaje nuevo»', async () => {
+    const { listener, push } = build({ fallback: { message: 'MINE' } });
+    await listener.onMessageReceived(received({ isNewConversation: true, humanHandling: true }));
+    expect(sentTo(push)).toEqual(['u1']);
+  });
+
+  it('contacto nuevo que escribe: quien tiene «Contacto nuevo» activado no recibe también «Mensaje nuevo»', async () => {
+    const { listener, push } = build({ values: { message: { m1: 'ALL' }, contact: { m1: 'ON' } }, ownerId: null });
+    await listener.onMessageReceived(received({ isNewConversation: true, isNewContact: true, humanHandling: false }));
+    expect(push.sendToUser).not.toHaveBeenCalled();
+  });
+
+  it('contacto nuevo que escribe, con «Contacto nuevo» apagado: el gerente sí recibe el mensaje', async () => {
+    const { listener, push } = build({ values: { message: { m1: 'ALL' }, contact: { m1: 'OFF' } }, ownerId: null });
+    await listener.onMessageReceived(received({ isNewConversation: true, isNewContact: true, humanHandling: false }));
+    expect(sentTo(push)).toEqual(['m1']);
+  });
+
+  it('el dueño que ya no está activo no recibe nada', async () => {
+    const { listener, push } = build({ members: [{ userId: 'm1', role: 'MANAGER' }], fallback: { message: 'MINE' } });
+    await listener.onMessageReceived(received());
+    expect(push.sendToUser).not.toHaveBeenCalled();
+  });
+
+  it('un gerente que además es dueño recibe un solo aviso', async () => {
+    const { listener, push } = build({ ownerId: 'm1', fallback: { message: 'ALL' } });
+    await listener.onMessageReceived(received());
+    expect(sentTo(push)).toEqual(['m1']);
   });
 });

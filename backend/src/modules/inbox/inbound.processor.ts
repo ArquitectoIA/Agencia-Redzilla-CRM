@@ -30,8 +30,8 @@ export class InboundProcessor extends WorkerHost {
       return;
     }
     const msg = job.data.message;
-    const { personId } = await this.identity.resolvePerson(msg.accountId, msg.from.identifiers, { name: msg.from.name });
-    const result = await this.inbox.ingestInbound(msg, personId);
+    const { personId, created } = await this.identity.resolvePerson(msg.accountId, msg.from.identifiers, { name: msg.from.name });
+    const result = await this.inbox.ingestInbound(msg, personId, { isNewContact: created });
     if (result) this.logger.debug(`Mensaje ${result.message.id} en conversación ${result.conversation.id}`);
   }
 }

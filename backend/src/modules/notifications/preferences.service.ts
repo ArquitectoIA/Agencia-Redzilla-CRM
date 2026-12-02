@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/com
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import type { AccountRole } from '../../generated/prisma/client.js';
-import { catalogForRole, checkAllowed, definitionOf, effectiveValue, type PreferenceDef, type PreferenceKey, type PreferenceValue } from './notification-catalog.js';
+import { catalogForRole, checkAllowed, effectiveValue, type PreferenceDef, type PreferenceKey, type PreferenceValue } from './notification-catalog.js';
 
 export interface PreferenceItem {
   key: PreferenceKey;
@@ -51,14 +51,17 @@ export class PreferencesService {
   }
 
   /**
-   * ¿Esta persona quiere este aviso de tipo sí/no? Se usa al enviar, fuera de una petición: recibe la
-   * cuenta y la persona. Sin fila vale el valor por defecto del catálogo.
+   * Qué valor aplica a cada persona para un aviso, con su rol de hoy (spec A2, A5): lo guardado si el rol lo permite,
+   * el valor por defecto si no hay fila, y «apagado» si el rol no puede recibir ese aviso. Se usa al enviar, fuera de
+   * una petición: recibe la cuenta y las personas, no usa el contexto.
    */
-  async isEnabled(accountId: string, userId: string, key: PreferenceKey): Promise<boolean> {
-    const row = await this.prisma.notificationPreference.findUnique({
-      where: { accountId_userId_key: { accountId, userId, key } },
-      select: { value: true },
+  async valuesFor(accountId: string, members: { userId: string; role: AccountRole }[], key: PreferenceKey): Promise<Map<string, PreferenceValue>> {
+    if (members.length === 0) return new Map();
+    const rows = await this.prisma.notificationPreference.findMany({
+      where: { accountId, key, userId: { in: members.map((m) => m.userId) } },
+      select: { userId: true, value: true },
     });
-    return (row?.value ?? definitionOf(key)!.default) === 'ON';
+    const stored = new Map(rows.map((row) => [row.userId, row.value]));
+    return new Map(members.map((m) => [m.userId, effectiveValue(m.role, key, stored.get(m.userId))]));
   }
 }

@@ -10,7 +10,14 @@ function build(initial: Row[] = []) {
   const rows = [...initial];
   const prisma = {
     notificationPreference: {
-      findMany: vi.fn(async ({ where }) => rows.filter((r) => r.accountId === where.accountId && r.userId === where.userId)),
+      findMany: vi.fn(async ({ where }) =>
+        rows.filter(
+          (r) =>
+            r.accountId === where.accountId &&
+            (where.key === undefined || r.key === where.key) &&
+            (typeof where.userId === 'string' ? r.userId === where.userId : where.userId.in.includes(r.userId)),
+        ),
+      ),
       findUnique: vi.fn(async ({ where }) => {
         const k = where.accountId_userId_key;
         return rows.find((r) => r.accountId === k.accountId && r.userId === k.userId && r.key === k.key) ?? null;
@@ -112,23 +119,46 @@ describe('PreferencesService.set (A3, A4)', () => {
   });
 });
 
-describe('PreferencesService.isEnabled (A6 para los avisos que ya existían)', () => {
+describe('PreferencesService.valuesFor (A2, A5, A6)', () => {
+  const advisor = { userId: 'u1', role: 'ADVISOR' as AccountRole };
+  const manager = { userId: 'm1', role: 'MANAGER' as AccountRole };
+
   it('sin fila usa el valor por defecto', async () => {
     const { service } = build();
-    expect(await service.isEnabled('a1', 'u1', 'assigned')).toBe(true);
-    expect(await service.isEnabled('a1', 'u1', 'contact')).toBe(false);
+    expect((await service.valuesFor('a1', [advisor], 'assigned')).get('u1')).toBe('ON');
+    expect((await service.valuesFor('a1', [manager], 'contact')).get('m1')).toBe('OFF');
+    expect((await service.valuesFor('a1', [advisor], 'message')).get('u1')).toBe('MINE');
   });
 
-  it('respeta lo guardado', async () => {
-    const { service } = build([{ accountId: 'a1', userId: 'u1', key: 'sla', value: 'OFF' }]);
-    expect(await service.isEnabled('a1', 'u1', 'sla')).toBe(false);
+  it('respeta lo guardado de cada persona', async () => {
+    const { service } = build([
+      { accountId: 'a1', userId: 'u1', key: 'sla', value: 'OFF' },
+      { accountId: 'a1', userId: 'm1', key: 'message', value: 'ALL' },
+    ]);
+    expect((await service.valuesFor('a1', [advisor], 'sla')).get('u1')).toBe('OFF');
+    expect((await service.valuesFor('a1', [manager], 'message')).get('m1')).toBe('ALL');
   });
 
-  it('consulta por cuenta y persona: lo guardado por otra persona o cuenta no cuenta', async () => {
+  it('con el rol de hoy: «todos los chats» guardado de quien bajó a asesor vale «solo mis chats», y un aviso que su rol no recibe, apagado', async () => {
+    const { service } = build([
+      { accountId: 'a1', userId: 'u1', key: 'message', value: 'ALL' },
+      { accountId: 'a1', userId: 'u1', key: 'contact', value: 'ON' },
+    ]);
+    expect((await service.valuesFor('a1', [advisor], 'message')).get('u1')).toBe('MINE');
+    expect((await service.valuesFor('a1', [advisor], 'contact')).get('u1')).toBe('OFF');
+  });
+
+  it('lo guardado por otra persona o por otra cuenta no cuenta', async () => {
     const { service } = build([
       { accountId: 'a1', userId: 'u2', key: 'sla', value: 'OFF' },
       { accountId: 'a2', userId: 'u1', key: 'sla', value: 'OFF' },
     ]);
-    expect(await service.isEnabled('a1', 'u1', 'sla')).toBe(true);
+    expect((await service.valuesFor('a1', [advisor], 'sla')).get('u1')).toBe('ON');
+  });
+
+  it('sin personas no consulta nada', async () => {
+    const { service, prisma } = build();
+    expect((await service.valuesFor('a1', [], 'sla')).size).toBe(0);
+    expect(prisma.notificationPreference.findMany).not.toHaveBeenCalled();
   });
 });
