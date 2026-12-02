@@ -12,7 +12,7 @@ branch: feat/api-publica-limites
 
 # Spec — API pública, PR 2: límites por llave y registro de llamadas
 
-> Slug: `api-publica-limites` · Status: draft (pendiente de revisión humana) · Created: 2026-12-02
+> Slug: `api-publica-limites` · Status: clarified (Q1–Q3 resueltas por la persona responsable el 2026-12-02; el código sigue pendiente de revisión humana) · Created: 2026-12-02
 > Inherits: [constitution v1.1.0](../constitution.md) · Continúa [api-publica-llaves](api-publica-llaves.md)
 > Requisitos de origen: `docs/PRD.md` API-3 («registro de cada llamada», «límites de uso»).
 
@@ -50,7 +50,8 @@ Subir o bajar el límite global por IP. No sirve: es por IP y no por llave, y si
 
 ## Decisiones de diseño
 
-- **Algoritmo:** ventana fija de 60 segundos por llave, con un contador en Redis (`INCR` y vencimiento). Es simple, funciona con varias instancias de la API y cuesta una ida y vuelta a Redis por petición. Su defecto conocido es que permite una ráfaga de hasta el doble en el cambio de ventana; se acepta para este corte.
+- **Algoritmo:** ventana **deslizante** de 60 segundos por llave (decisión de la persona responsable, 2026-12-02). Cada petición aceptada se anota con su hora en un conjunto ordenado de Redis; se descartan las de hace más de 60 s y se acepta la nueva solo si quedan menos que el tope. Todo ocurre en un script de Redis, de modo que es atómico entre instancias de la API y usa un solo reloj (el de Redis). Garantiza que una llave nunca pasa del tope en **ningún** intervalo de 60 s, sin la ráfaga doble de las ventanas fijas.
+- **Las rechazadas no se anotan:** seguir golpeando no extiende el bloqueo, y la memoria por llave queda acotada por el tope (a 120 por minuto, como máximo 120 entradas por llave que vencen solas a los 60 s). Con topes muy altos (hasta 100 000) cada llave activa puede guardar tantas entradas como su tope; es el costo de la exactitud.
 - **Qué cuenta:** solo las peticiones que habrían sido atendidas: llave válida, cuenta activa y con el permiso del recurso. Las rechazadas por llave inválida, vencida, revocada o sin permiso no consumen cupo.
 - **Si Redis falla:** la petición pasa (falla abierta) y queda un aviso en el registro del servidor. Es una decisión consciente: preferimos no tumbar la API de los clientes por un problema del contador. Los webhooks y la firma, que sí fallan cerrados, no cambian.
 - **Registro:** se guarda al terminar la respuesta (`finish`), sin esperar a la base y sin tumbar nada si falla. Se guarda la **ruta como patrón** (`/v1/people/:id`), no la dirección con el identificador real, y nunca la cadena de consulta.
@@ -60,11 +61,13 @@ Subir o bajar el límite global por IP. No sirve: es por IP y no por llave, y si
 ## Acceptance criteria
 
 **Límite de uso**
-- **C1.** Una llave puede hacer hasta el tope configurado de peticiones por ventana de 60 s; la siguiente recibe **429** con la cabecera `Retry-After` (segundos hasta que se reinicie la ventana) y un mensaje en español.
-- **C2.** Toda respuesta atendida de `/v1` lleva `X-RateLimit-Limit`, `X-RateLimit-Remaining` y `X-RateLimit-Reset` (segundos hasta el reinicio).
+- **C1.** Una llave puede hacer hasta el tope configurado de peticiones en cualquier intervalo de 60 s; la siguiente recibe **429** con la cabecera `Retry-After` (segundos hasta que se libere un cupo) y un mensaje en español.
+- **C2.** Toda respuesta atendida de `/v1` lleva `X-RateLimit-Limit`, `X-RateLimit-Remaining` y `X-RateLimit-Reset` (segundos hasta que sale de la ventana la petición más antigua, mínimo 1).
 - **C3.** El contador es **por llave**: agotar una no afecta a otra llave de la misma cuenta ni de otra cuenta.
 - **C4.** Una petición rechazada por llave inválida, revocada, vencida, sin permiso o de cuenta suspendida **no** consume cupo.
-- **C5.** Al terminar la ventana el cupo se restablece solo.
+- **C5.** El cupo se libera **de a poco**: a medida que cada petición cumple 60 s sale de la ventana y se libera un cupo, sin reinicios de golpe. No hay ráfaga doble en el cambio de minuto.
+- **C16.** Las peticiones rechazadas por el límite no se anotan: seguir golpeando no extiende el bloqueo.
+- **C17.** Es atómico: peticiones simultáneas, aunque lleguen por distintas instancias, nunca aceptan más que el tope.
 - **C6.** Si Redis no responde, la petición se atiende y se deja un aviso en el registro del servidor, sin incluir la llave.
 - **C7.** El tope por defecto es 120 por minuto y se cambia con `API_RATE_LIMIT_PER_MINUTE` (entero entre 1 y 100 000; un valor inválido impide arrancar).
 
@@ -88,12 +91,14 @@ Una tabla nueva, **`ApiCallLog`** (migración aditiva, nivel 2): `id`, `accountI
 
 - **Revisión humana:** la migración y el esquema de Prisma son rutas siempre humanas (`REVIEW.md`).
 - **Volumen:** una fila por llamada. A 120 por minuto por llave y 25 llaves por cuenta el máximo teórico es alto; con 30 días de retención es aceptable ahora, pero si una cuenta lo supera habrá que muestrear o agregar. Se revisa al ver uso real.
-- **Q1.** ¿120 por minuto es un buen tope inicial? Propuesta: sí, es ajustable sin desplegar código.
-- **Q2.** ¿Falla abierta si Redis cae? Propuesta: sí (ver decisiones de diseño).
-- **Q3.** La ráfaga doble en el cambio de ventana: ¿se acepta o se prefiere ventana deslizante? Propuesta: aceptar ahora y revisar cuando haya uso real.
+Resueltas por la persona responsable el 2026-12-02:
+- **Q1.** Tope inicial de **120 por minuto**, ajustable con `API_RATE_LIMIT_PER_MINUTE` (ya llega al contenedor desde Dokploy).
+- **Q2.** Si Redis cae, **se deja pasar** y queda un aviso en el registro del servidor.
+- **Q3.** **Ventana deslizante** (no fija): se reescribió el limitador para cumplir C5, C16 y C17.
 
 ## Pruebas previstas
 
-- **Unitarias (Vitest):** el limitador con un doble de Redis (cupo, 429, `Retry-After`, reinicio, falla abierta); el guard (no consume en rechazos, cabeceras, orden de las comprobaciones); el registro (campos, ruta como patrón, sin datos sensibles, no tumba la respuesta); la validación de la variable de entorno.
+- **Unitarias (Vitest):** el limitador con un almacén simulado (cupo restante, segundos para reintentar, falla abierta; el algoritmo se prueba en Redis real, abajo); el guard (no consume en rechazos, cabeceras, orden de las comprobaciones); el registro (campos, ruta como patrón, sin datos sensibles, no tumba la respuesta); la validación de la variable de entorno.
 - **HTTP sin base de datos:** extender `public-people.controller.spec.ts` para 429 y cabeceras.
 - **E2E (base de demo y Redis reales):** llegar al tope, ver el 429, comprobar que otra llave sigue entrando, y consultar el registro con aislamiento entre cuentas.
+- **E2E de la ventana deslizante (Redis real, `test/rate-limiter-redis.e2e-spec.ts`):** tope exacto, rechazadas que no se anotan, liberación gradual sin ráfaga doble, atomicidad con 60 peticiones simultáneas, conexión simultánea al arrancar, vencimiento de la llave de Redis y falla rápida con Redis inalcanzable.

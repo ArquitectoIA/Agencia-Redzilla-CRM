@@ -63,3 +63,9 @@
 - Solo consume cupo lo que se habría atendido (llave válida, cuenta activa y con permiso); lo rechazado antes no cuenta.
 - Registro de llamadas al terminar la respuesta, con la ruta como patrón y sin llave, cabeceras, cuerpo, consulta ni IP; se conserva 30 días.
 - Pendiente de la persona responsable: tope por defecto de 120 por minuto (Q1), falla abierta (Q2) y ventana fija frente a deslizante (Q3).
+
+## 2026-12-02 — API pública PR 2: decisiones de la persona responsable (Q1–Q3) y cambio de algoritmo
+- Q1: tope inicial de 120 por minuto por llave, ajustable con API_RATE_LIMIT_PER_MINUTE. Q2: si Redis cae, se deja pasar con aviso en el registro del servidor.
+- Q3: ventana DESLIZANTE, no fija. Sustituye lo anotado arriba sobre la ventana fija y su ráfaga doble. Motivo: que una llave no pase del tope en ningún intervalo de 60 s.
+- Implementación: conjunto ordenado en Redis con script Lua atómico y reloj de Redis; las rechazadas no se anotan, así la memoria por llave queda acotada por el tope. Costo asumido: con topes muy altos cada llave activa guarda tantas entradas como su tope.
+- Se corrigió además que dos peticiones simultáneas al arrancar intentaran conectar a Redis a la vez, y API_RATE_LIMIT_PER_MINUTE ahora llega al contenedor desde el compose de producción. La migración no requiere acción manual: el contenedor ejecuta prisma migrate deploy al arrancar.

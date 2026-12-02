@@ -1,80 +1,57 @@
-import { RateLimiter, type CounterStore } from './rate-limiter.js';
+import { RateLimiter, type WindowStore, type WindowTake } from './rate-limiter.js';
 
-/** Contador en memoria con la misma semántica que Redis: la ventana nace en el primer golpe. */
-function memoryStore(now: () => number) {
-  const entries = new Map<string, { count: number; expiresAt: number }>();
-  const store: CounterStore = {
-    async hit(key, windowSeconds) {
-      let entry = entries.get(key);
-      if (!entry || entry.expiresAt <= now()) {
-        entry = { count: 0, expiresAt: now() + windowSeconds * 1000 };
-        entries.set(key, entry);
-      }
-      entry.count += 1;
-      return { count: entry.count, ttlSeconds: Math.ceil((entry.expiresAt - now()) / 1000) };
-    },
-  };
-  return { store, entries };
+/**
+ * Aquí solo se prueba cómo el limitador traduce lo que responde el almacén (estado, cupo restante,
+ * segundos para reintentar, falla abierta). El algoritmo de la ventana deslizante vive en Redis y se
+ * prueba contra Redis real en test/rate-limiter-redis.e2e-spec.ts.
+ */
+function scriptedStore(result: WindowTake | Error) {
+  const take = vi.fn(async (_key: string, _limit: number, _windowMs: number): Promise<WindowTake> => {
+    if (result instanceof Error) throw result;
+    return result;
+  });
+  return { store: { take } as WindowStore, take };
 }
 
-describe('RateLimiter (C1–C6)', () => {
-  let t = 1_000_000;
-  const now = () => t;
-  beforeEach(() => {
-    t = 1_000_000;
+describe('RateLimiter (C1, C2, C6)', () => {
+  it('C2: una petición aceptada informa el cupo que queda', async () => {
+    const { store } = scriptedStore({ allowed: true, count: 1, resetMs: 60_000 });
+    expect(await new RateLimiter(store, 3).check('key-1')).toEqual({ allowed: true, limit: 3, remaining: 2, resetSeconds: 60 });
   });
 
-  it('C1/C2: deja pasar hasta el tope y dice cuánto queda', async () => {
-    const { store } = memoryStore(now);
-    const limiter = new RateLimiter(store, 3);
-    const first = await limiter.check('key-1');
-    expect(first).toEqual({ allowed: true, limit: 3, remaining: 2, resetSeconds: 60 });
-    expect((await limiter.check('key-1'))?.remaining).toBe(1);
-    expect((await limiter.check('key-1'))?.remaining).toBe(0);
+  it('C2: en la última petición aceptada el cupo restante es 0', async () => {
+    const { store } = scriptedStore({ allowed: true, count: 3, resetMs: 41_000 });
+    expect(await new RateLimiter(store, 3).check('key-1')).toEqual({ allowed: true, limit: 3, remaining: 0, resetSeconds: 41 });
   });
 
-  it('C1: la petición siguiente al tope se rechaza con los segundos para reintentar', async () => {
-    const { store } = memoryStore(now);
-    const limiter = new RateLimiter(store, 2);
-    await limiter.check('key-1');
-    await limiter.check('key-1');
-    t += 20_000;
-    const blocked = await limiter.check('key-1');
-    expect(blocked).toEqual({ allowed: false, limit: 2, remaining: 0, resetSeconds: 40 });
-    // seguir golpeando no baja el cupo por debajo de cero
-    expect((await limiter.check('key-1'))?.remaining).toBe(0);
+  it('C1: una rechazada dice cuántos segundos faltan para que se libere un cupo, redondeando hacia arriba', async () => {
+    const { store } = scriptedStore({ allowed: false, count: 3, resetMs: 12_300 });
+    expect(await new RateLimiter(store, 3).check('key-1')).toEqual({ allowed: false, limit: 3, remaining: 0, resetSeconds: 13 });
   });
 
-  it('C3: el contador es por llave', async () => {
-    const { store } = memoryStore(now);
-    const limiter = new RateLimiter(store, 1);
-    await limiter.check('key-1');
-    expect((await limiter.check('key-1'))?.allowed).toBe(false);
-    expect((await limiter.check('key-2'))?.allowed).toBe(true);
+  it('el tiempo de espera nunca baja de 1 segundo, para que Retry-After sea útil', async () => {
+    for (const resetMs of [0, 1, 400]) {
+      const { store } = scriptedStore({ allowed: false, count: 3, resetMs });
+      expect((await new RateLimiter(store, 3).check('key-1'))?.resetSeconds).toBe(1);
+    }
   });
 
-  it('C5: al terminar la ventana el cupo se restablece', async () => {
-    const { store } = memoryStore(now);
-    const limiter = new RateLimiter(store, 1);
-    await limiter.check('key-1');
-    expect((await limiter.check('key-1'))?.allowed).toBe(false);
-    t += 61_000;
-    expect(await limiter.check('key-1')).toMatchObject({ allowed: true, remaining: 0 });
+  it('el cupo restante nunca es negativo', async () => {
+    const { store } = scriptedStore({ allowed: false, count: 99, resetMs: 5_000 });
+    expect((await new RateLimiter(store, 3).check('key-1'))?.remaining).toBe(0);
+  });
+
+  it('C3: pide la ventana de 60 s con el tope y la clave de esa llave, nunca con el secreto', async () => {
+    const { store, take } = scriptedStore({ allowed: true, count: 1, resetMs: 60_000 });
+    const limiter = new RateLimiter(store, 120);
+    await limiter.check('key-abc');
+    await limiter.check('key-xyz');
+    expect(take).toHaveBeenNthCalledWith(1, 'redzy:ratelimit:apikey:key-abc', 120, 60_000);
+    expect(take).toHaveBeenNthCalledWith(2, 'redzy:ratelimit:apikey:key-xyz', 120, 60_000);
   });
 
   it('C6: si el contador falla se deja pasar (null) y no se propaga el error', async () => {
-    const failing: CounterStore = {
-      hit: async () => {
-        throw new Error('ECONNREFUSED redis://usuario:clave@host');
-      },
-    };
-    const limiter = new RateLimiter(failing, 5);
-    await expect(limiter.check('key-1')).resolves.toBeNull();
-  });
-
-  it('la clave del contador lleva el id de la llave, nunca el secreto', async () => {
-    const { store, entries } = memoryStore(now);
-    await new RateLimiter(store, 5).check('key-abc');
-    expect([...entries.keys()]).toEqual(['redzy:ratelimit:apikey:key-abc']);
+    const { store } = scriptedStore(new Error('ECONNREFUSED redis://usuario:clave@host'));
+    await expect(new RateLimiter(store, 5).check('key-1')).resolves.toBeNull();
   });
 });

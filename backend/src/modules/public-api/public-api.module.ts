@@ -5,7 +5,7 @@ import { ApiCallLogService } from './api-call-log.service.js';
 import { ApiKeysController } from './api-keys.controller.js';
 import { ApiKeysService } from './api-keys.service.js';
 import { PublicPeopleController } from './public-people.controller.js';
-import { COUNTER_STORE, RATE_LIMIT_PER_MINUTE, RateLimiter, RedisCounterStore } from './rate-limiter.js';
+import { RATE_LIMIT_PER_MINUTE, RateLimiter, RedisWindowStore, WINDOW_STORE } from './rate-limiter.js';
 
 /** API pública: llaves por cuenta (administración con sesión), rutas /v1 (autenticadas con llave), límites y registro. */
 @Module({
@@ -15,7 +15,7 @@ import { COUNTER_STORE, RATE_LIMIT_PER_MINUTE, RateLimiter, RedisCounterStore } 
     ApiKeysService,
     ApiCallLogService,
     RateLimiter,
-    { provide: COUNTER_STORE, useFactory: () => new RedisCounterStore(env().REDIS_URL) },
+    { provide: WINDOW_STORE, useFactory: () => new RedisWindowStore(env().REDIS_URL) },
     { provide: RATE_LIMIT_PER_MINUTE, useFactory: () => env().API_RATE_LIMIT_PER_MINUTE },
   ],
 })

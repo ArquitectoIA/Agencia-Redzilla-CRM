@@ -15,7 +15,7 @@ Ya existen el **outbox de eventos** (`DomainEvent`) y los **webhooks salientes f
 
 Spec: `02-DOCS/wiki/sdd/specs/api-publica-limites.md`.
 
-- **Límite por llave:** `RateLimiter` en ventana fija de 60 s con contador en Redis. Tope por defecto 120 por minuto (`API_RATE_LIMIT_PER_MINUTE`). Pasado el tope, 429 con `Retry-After`; toda respuesta atendida lleva `X-RateLimit-Limit`, `X-RateLimit-Remaining` y `X-RateLimit-Reset`. Falla abierta si Redis cae. Solo cuenta lo que se habría atendido.
+- **Límite por llave:** `RateLimiter` en ventana **deslizante** de 60 s sobre un conjunto ordenado de Redis, atómico (script Lua) y con el reloj de Redis. Una llave nunca pasa del tope en ningún intervalo de 60 s, y el cupo se libera de a poco. Tope por defecto 120 por minuto (`API_RATE_LIMIT_PER_MINUTE`). Pasado el tope, 429 con `Retry-After` (segundos hasta que se libere un cupo); toda respuesta atendida lleva `X-RateLimit-Limit`, `X-RateLimit-Remaining` y `X-RateLimit-Reset`. Las rechazadas no se anotan. Falla abierta si Redis cae. Solo cuenta lo que se habría atendido.
 - **Registro de llamadas** (`ApiCallLogService`): una fila por llamada autenticada a `/v1` (cuenta, llave, método, ruta como patrón, estado, duración). No guarda llave, cabeceras, cuerpo, consulta ni IP. Se conserva 30 días (trabajo diario a las 03:00).
 - **Consulta:** `GET /api/api-keys/:id/calls?take=&cursor=` (propietario y administrador).
 

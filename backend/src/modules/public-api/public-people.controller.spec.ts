@@ -14,21 +14,20 @@ import { IdentityService } from '../identity/identity.service.js';
 import { ApiCallLogService } from './api-call-log.service.js';
 import { generateApiKey } from './api-key.js';
 import { PublicPeopleController } from './public-people.controller.js';
-import { RateLimiter, type CounterStore } from './rate-limiter.js';
+import { RateLimiter, type WindowStore } from './rate-limiter.js';
 
 const LIMIT = 20;
-/** Contador en memoria: la ventana nace en el primer golpe, como en Redis. */
-function memoryStore(): CounterStore {
-  const entries = new Map<string, { count: number; expiresAt: number }>();
+/** Ventana deslizante en memoria, con la misma semántica que la de Redis (las rechazadas no se anotan). */
+function memoryStore(): WindowStore {
+  const logs = new Map<string, number[]>();
   return {
-    async hit(key, windowSeconds) {
-      let entry = entries.get(key);
-      if (!entry || entry.expiresAt <= Date.now()) {
-        entry = { count: 0, expiresAt: Date.now() + windowSeconds * 1000 };
-        entries.set(key, entry);
-      }
-      entry.count += 1;
-      return { count: entry.count, ttlSeconds: Math.ceil((entry.expiresAt - Date.now()) / 1000) };
+    async take(key, limit, windowMs) {
+      const now = Date.now();
+      const log = (logs.get(key) ?? []).filter((t) => t > now - windowMs);
+      const allowed = log.length < limit;
+      if (allowed) log.push(now);
+      logs.set(key, log);
+      return { allowed, count: log.length, resetMs: log.length ? log[0] + windowMs - now : windowMs };
     },
   };
 }
