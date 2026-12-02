@@ -92,3 +92,17 @@
 - Q2: se incluyen los ids de usuario (ownerId, assigneeId y, por coherencia, senderUserId de cada mensaje).
 - Q3: la atribución se incluye en la oportunidad.
 - Salvaguardas añadidas sin que fueran parte de la pregunta: las notas internas y del sistema (mensajes de tipo NOTE) nunca salen, y la atribución, que es un JSON libre, sale con una lista cerrada de claves (ctwa_clid, ad_id, headline, gclid, visit_id) y solo con valores de texto o número. Quedan registradas en la spec para que la persona responsable las revise.
+
+## 2026-12-02 — Avisos push de la PWA, MB-4 (spec avisos-push)
+- Se avisa solo cuando se asigna una conversación y cuando se vence una respuesta; no por cada mensaje, para no saturar. Los demás eventos (seguimientos vencidos, aviso antes del vencimiento, escalamiento REP-6) quedan para después.
+- El texto del aviso es genérico, sin nombre ni mensaje del contacto, porque aparece en la pantalla bloqueada.
+- Las claves VAPID son por entorno y van las tres o ninguna; sin ellas los avisos quedan apagados y el backend arranca igual. Las de producción son distintas de las de desarrollo. `VAPID_SUBJECT` usa la dirección del sitio y no un correo personal, porque viaja a Google y Apple en cada aviso.
+- Las claves de cada dispositivo se guardan cifradas; la dirección del dispositivo va en claro porque hace falta para consultar y borrar. La dirección es única en todo el sistema: si otra persona activa los avisos en el mismo navegador, el dispositivo pasa a ser suyo.
+- Al cerrar sesión el servidor deja de avisar a ese dispositivo, pero la suscripción del navegador se conserva y se vuelve a vincular al entrar.
+- Los avisos se activan desde el menú de usuario y no desde Ajustes, que solo ven dueño y administrador. El celular recibe un sexto botón «Perfil» porque no tenía menú de usuario (tampoco permitía cerrar sesión).
+- La invitación a activar los avisos se ofrece una sola vez a cualquier navegador compatible; en iPhone, fuera de la app instalada, no se ofrece porque iOS no lo permite.
+- El service worker solo recibe avisos, sin caché; la cola sin conexión es MB-5.
+- `web-push` 4 es solo ESM y se importa con `import * as webpush`. Se añadió una prueba con Node real porque Vitest no detecta ese fallo.
+- La migración se renombró a `20261202160000_push_subscriptions` antes de unirla, para ordenarse después de `api_keys`; su contenido no cambió.
+- Pendiente de la persona responsable: ratificar estas decisiones, que tomó quien implementó durante el trabajo (la spec se escribió después de implementar).
+- Hallazgo fuera de este trabajo: `api-keys.controller.ts` declara `expiresAt` con `z.coerce.date()` y Swagger no puede describirlo; el backend no arranca fuera de producción. Dueño: la API pública.

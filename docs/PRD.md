@@ -294,7 +294,7 @@ El estado sale de `requisitos-resumen.md` y `roadmap.md`, que describen módulos
 | MB-1 | Logo, colores, remitente de correo y textos por cuenta; el tema cambia color y logo, no la estructura | 1 | ✅ (color y logo) |
 | MB-2 | Roles: operador, agencia, gerente y asesor | 1 | 🟡 (ver 13.2) |
 | MB-3 | Panel de agencia: cuentas, marcas, webs, números, tiendas y medios de cobro | 2 | 🟡 |
-| MB-4 | PWA instalable con la marca; avisos push (iOS 16.4 o superior) y guía de instalación en el primer ingreso | 1 | 🟡 (falta el push) |
+| MB-4 | PWA instalable con la marca; avisos push (iOS 16.4 o superior) y guía de instalación en el primer ingreso | 1 | 🟡 (hecho y desplegado; falta probar en iPhone) |
 | MB-5 | PWA: cola sin conexión, borradores guardados solos y reintento de envíos fallidos | 1 | — |
 | API-1 | API pública: personas, oportunidades, conversaciones (solo lectura), etiquetas, productos, cotizaciones, pedidos, cobros y pagos, difusiones e informes | 1 | 🟡 |
 | API-2 | Webhooks firmados de cada evento del contrato, con reintentos | 1 | ✅ |
