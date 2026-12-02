@@ -11,6 +11,8 @@ import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 
 const PASSWORD = 'Redzy2026!';
+/** El secreto va después de "rzk_" + 8 hex + "_" (13 caracteres); no se corta por "_" porque base64url puede contenerlo. */
+const secretOf = (key: string) => key.slice(13);
 
 describe('API pública: llaves y /v1/people (e2e)', () => {
   let app: INestApplication<App>;
@@ -74,7 +76,7 @@ describe('API pública: llaves y /v1/people (e2e)', () => {
     const list = await withSession(request(app.getHttpServer()).get('/api/api-keys'), session).expect(200);
     const mine = (list.body as { id: string }[]).find((k) => k.id === id);
     expect(mine).toMatchObject({ name: 'e2e', scopes: ['people:read'], revoked: false });
-    const secret = key.split('_')[2];
+    const secret = secretOf(key);
     expect(JSON.stringify(list.body)).not.toContain(secret);
     expect(JSON.stringify(list.body)).not.toContain('keyHash');
 
@@ -147,6 +149,7 @@ describe('API pública: llaves y /v1/people (e2e)', () => {
     await withSession(request(app.getHttpServer()).delete(`/api/api-keys/${id}`), session).expect(200);
     const logs = await prisma.auditLog.findMany({ where: { entity: 'ApiKey', entityId: id } });
     expect(logs.map((l) => l.action).sort()).toEqual(['api_key.created', 'api_key.revoked']);
-    expect(JSON.stringify(logs)).not.toContain(key.split('_')[2]);
+    expect(secretOf(key).length).toBe(43);
+    expect(JSON.stringify(logs)).not.toContain(secretOf(key));
   });
 });
