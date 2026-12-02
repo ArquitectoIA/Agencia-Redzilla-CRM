@@ -18,6 +18,7 @@ import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { normalizePhone } from '../src/modules/identity/phone.js';
 import { requestFingerprint, STALE_IN_PROGRESS_MS } from '../src/modules/public-api/idempotency.js';
 import { IdempotencyService } from '../src/modules/public-api/idempotency.service.js';
+import { mountPublicApiDocs } from '../src/modules/public-api/public-api-docs.js';
 
 const PASSWORD = 'Redzy2026!';
 /** El secreto va después de "rzk_" + 8 hex + "_" (13 caracteres); no se corta por "_" porque base64url puede contenerlo. */
@@ -52,6 +53,7 @@ describe('API pública: llaves y /v1/people (e2e)', () => {
     app.setGlobalPrefix('api');
     app.use(cookieParser());
     app.useGlobalPipes(new StandardSchemaValidationPipe());
+    mountPublicApiDocs(app, true); // igual que main.ts
     await app.init();
     prisma = app.get(PrismaService);
   });
@@ -753,6 +755,120 @@ describe('API pública: llaves y /v1/people (e2e)', () => {
         (await request(app.getHttpServer()).get(`/api/api-keys/${id}/calls?take=100`).set('authorization', `Bearer ${session.token}`).set('x-account-id', session.accountId).expect(200)).body
           .data as { route: string }[];
       await vi.waitFor(async () => expect((await calls()).filter((c) => c.route === '/v1/opportunities' || c.route === '/v1/conversations').length).toBeGreaterThanOrEqual(2), { timeout: 5_000 });
+    });
+  });
+
+  describe('PR 5: documentación OpenAPI de /v1', () => {
+    type Json = Record<string, any>;
+    const fetchDoc = async () => (await request(app.getHttpServer()).get('/api/v1/openapi.json').expect(200)).body as Json;
+    const deref = (doc: Json, node: Json): Json => {
+      if (typeof node?.$ref !== 'string') return node;
+      return deref(doc, node.$ref.replace(/^#\//, '').split('/').reduce<Json>((acc, key) => acc[key], doc));
+    };
+    const sortedKeys = (o: Json) => Object.keys(o).sort();
+    const all = ['people:read', 'people:write', 'tags:read', 'opportunities:read', 'conversations:read'];
+
+    it('F10: el documento y la página son públicos: se leen sin llave ni sesión, con la aplicación completa y su guard global', async () => {
+      const doc = await fetchDoc();
+      expect(doc.openapi).toBe('3.1.0');
+      // 8 rutas y 9 operaciones: GET y POST comparten /v1/people
+      expect(Object.keys(doc.paths)).toHaveLength(8);
+      expect(Object.values(doc.paths as Json).flatMap((item) => Object.keys(item))).toHaveLength(9);
+      const page = await request(app.getHttpServer()).get('/api/v1/docs').expect(200);
+      expect(page.headers['content-type']).toMatch(/html/);
+      // una cabecera de autorización inválida tampoco la bloquea: no se mira
+      await request(app.getHttpServer()).get('/api/v1/openapi.json').set('authorization', 'Bearer basura').expect(200);
+    });
+
+    it('F9/F12: no documenta ninguna ruta interna ni de administración de llaves, y la documentación interna no existe', async () => {
+      const doc = await fetchDoc();
+      for (const path of Object.keys(doc.paths)) expect(path.startsWith('/v1/'), path).toBe(true);
+      expect(JSON.stringify(doc)).not.toMatch(/api-keys|\/auth|X-Account-Id/);
+      await request(app.getHttpServer()).get('/api/docs').expect(404);
+      await request(app.getHttpServer()).get('/api/v1/docs-json').expect(404);
+    });
+
+    it('F8: lo que devuelve la API viva coincide con lo que promete el documento, ruta por ruta', async () => {
+      const doc = await fetchDoc();
+      const { key, session } = await createKey('daniel@redzilla.co', { name: 'e2e-doc', scopes: all });
+      const call = (path: string) => request(app.getHttpServer()).get(`/api${path}`).set('authorization', `Bearer ${key}`);
+      const schemaOf = (path: string) => deref(doc, deref(doc, doc.paths[path].get.responses['200']).content['application/json'].schema);
+
+      // ids reales de la demo para las rutas con {id}
+      const person = await prisma.person.findFirstOrThrow({ where: { accountId: session.accountId, mergedIntoId: null } });
+      const opportunity = await prisma.opportunity.findFirstOrThrow({ where: { accountId: session.accountId } });
+      const conversation = await prisma.conversation.findFirstOrThrow({ where: { accountId: session.accountId, messages: { some: { type: { not: 'NOTE' } } } } });
+
+      const checks: { path: string; real: string; item: 'page' | 'list' | 'single' }[] = [
+        { path: '/v1/people', real: '/v1/people?take=100', item: 'page' },
+        { path: '/v1/people/{id}', real: `/v1/people/${person.id}`, item: 'single' },
+        { path: '/v1/tags', real: '/v1/tags', item: 'list' },
+        { path: '/v1/opportunities', real: '/v1/opportunities?take=100', item: 'page' },
+        { path: '/v1/opportunities/{id}', real: `/v1/opportunities/${opportunity.id}`, item: 'single' },
+        { path: '/v1/conversations', real: '/v1/conversations?take=100', item: 'page' },
+        { path: '/v1/conversations/{id}', real: `/v1/conversations/${conversation.id}`, item: 'single' },
+        { path: '/v1/conversations/{id}/messages', real: `/v1/conversations/${conversation.id}/messages?take=100`, item: 'page' },
+      ];
+      for (const { path, real, item } of checks) {
+        const res = await call(real).expect(200);
+        const schema = schemaOf(path);
+        if (item === 'single') {
+          expect(sortedKeys(res.body), path).toEqual(sortedKeys(schema.properties));
+          for (const required of schema.required as string[]) expect(res.body, `${path} · ${required}`).toHaveProperty(required);
+        } else {
+          expect(sortedKeys(res.body), path).toEqual(sortedKeys(schema.properties));
+          const itemSchema = deref(doc, schema.properties.data.items);
+          expect((res.body.data as unknown[]).length, `${path} sin datos de demo`).toBeGreaterThan(0);
+          for (const row of res.body.data as Json[]) {
+            expect(sortedKeys(row), path).toEqual(sortedKeys(itemSchema.properties));
+            for (const required of itemSchema.required as string[]) expect(row, `${path} · ${required}`).toHaveProperty(required);
+          }
+        }
+      }
+    });
+
+    it('F8: los valores de los enums de lo que devuelve la API viva están todos en el documento', async () => {
+      const doc = await fetchDoc();
+      const { key } = await createKey('daniel@redzilla.co', { name: 'e2e-doc-enums', scopes: all });
+      const get = async (path: string) => (await request(app.getHttpServer()).get(`/api${path}`).set('authorization', `Bearer ${key}`).expect(200)).body.data as Json[];
+      const conv = deref(doc, doc.components.schemas.Conversation).properties;
+      for (const c of await get('/v1/conversations?take=100')) {
+        expect(conv.status.enum).toContain(c.status);
+        expect(conv.channelType.enum).toContain(c.channelType);
+      }
+      const opp = deref(doc, doc.components.schemas.Opportunity).properties;
+      for (const o of await get('/v1/opportunities?take=100')) expect(opp.stage.properties.kind.enum).toContain(o.stage.kind);
+      const person = deref(doc, doc.components.schemas.Person).properties;
+      for (const p of await get('/v1/people?take=100')) for (const i of p.identifiers) expect(person.identifiers.items.properties.type.enum).toContain(i.type);
+      const conversation = await prisma.conversation.findFirstOrThrow({ where: { messages: { some: {} } } });
+      const msg = deref(doc, doc.components.schemas.Message).properties;
+      for (const m of await get(`/v1/conversations/${conversation.id}/messages?take=100`)) {
+        expect(msg.type.enum).toContain(m.type);
+        expect(msg.direction.enum).toContain(m.direction);
+        expect(msg.senderType.enum).toContain(m.senderType);
+        expect(msg.status.enum).toContain(m.status);
+      }
+    });
+
+    it('F4/F6: lo que el documento dice de los parámetros y errores es lo que hace la API viva', async () => {
+      const doc = await fetchDoc();
+      const { key } = await createKey('daniel@redzilla.co', { name: 'e2e-doc-errores', scopes: all });
+      const get = (path: string, auth = key) => request(app.getHttpServer()).get(`/api${path}`).set('authorization', `Bearer ${auth}`);
+      // take: de 1 a 100, como dice el documento
+      const take = deref(doc, doc.paths['/v1/opportunities'].get.parameters.find((p: Json) => p.name === 'take')).schema;
+      expect(take).toMatchObject({ minimum: 1, maximum: 100 });
+      await get(`/v1/opportunities?take=${take.maximum}`).expect(200);
+      await get(`/v1/opportunities?take=${take.maximum + 1}`).expect(400);
+      await get(`/v1/opportunities?take=${take.minimum - 1}`).expect(400);
+      // los errores documentados existen y tienen la forma del esquema Error
+      const required = deref(doc, doc.components.schemas.Error).required as string[];
+      for (const [path, status] of [['/v1/opportunities?kind=INVENTADA', 400], ['/v1/people/no-existe', 404]] as const) {
+        const res = await get(path).expect(status);
+        for (const field of required) expect(res.body, path).toHaveProperty(field);
+        expect(Object.keys(deref(doc, doc.paths[path.split('?')[0].replace('/no-existe', '/{id}')].get.responses)).includes(String(status))).toBe(true);
+      }
+      const unauthorized = await request(app.getHttpServer()).get('/api/v1/people').expect(401);
+      for (const field of required) expect(unauthorized.body).toHaveProperty(field);
     });
   });
 

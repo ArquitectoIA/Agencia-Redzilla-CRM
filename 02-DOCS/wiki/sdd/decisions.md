@@ -92,3 +92,10 @@
 - Q2: se incluyen los ids de usuario (ownerId, assigneeId y, por coherencia, senderUserId de cada mensaje).
 - Q3: la atribución se incluye en la oportunidad.
 - Salvaguardas añadidas sin que fueran parte de la pregunta: las notas internas y del sistema (mensajes de tipo NOTE) nunca salen, y la atribución, que es un JSON libre, sale con una lista cerrada de claves (ctwa_clid, ad_id, headline, gclid, visit_id) y solo con valores de texto o número. Quedan registradas en la spec para que la persona responsable las revise.
+
+## 2026-12-02 — API pública PR 5: documentación OpenAPI de /v1 (spec api-publica-openapi)
+- Decisión de la persona responsable, como se recomendó: la documentación de la API pública (solo las rutas /v1) se publica también en producción, con página interactiva (Swagger UI en /api/v1/docs) y archivo JSON (/api/v1/openapi.json). Es una excepción deliberada a la regla de no publicar documentación en producción, que sigue valiendo para la API interna (/api/docs). Se apaga con PUBLIC_API_DOCS=false.
+- El documento se construye desde el código en vez de escribirse aparte: parámetros y cuerpo salen de los esquemas de zod, y los enums, el formato de Idempotency-Key y las claves de atribución de sus fuentes. Pruebas de la propia documentación comprueban que coincide con las rutas, los permisos y los contratos reales, y la e2e la contrasta con la API viva.
+- Sin validador OpenAPI externo para no añadir una dependencia (regla 1): la estructura se valida con una prueba propia.
+- Swagger UI incrusta el documento completo en su script de arranque; la página no depende de la URL del JSON.
+- Pendiente: entorno de pruebas (sandbox) con datos de ejemplo, y OAuth.

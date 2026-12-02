@@ -5,7 +5,7 @@ import { PipelineService } from '../pipeline/pipeline.service.js';
 import { ApiKeyGuard, RequireScope } from './api-key.guard.js';
 import { toPublicOpportunity } from './public-opportunity.js';
 
-const listQuery = z.object({
+export const listOpportunitiesQuery = z.object({
   kind: z.enum(['OPEN', 'WON', 'LOST']).optional(),
   personId: z.string().max(64).optional(),
   cursor: z.string().max(64).optional(),
@@ -21,7 +21,7 @@ export class PublicOpportunitiesController {
   constructor(private readonly pipeline: PipelineService) {}
 
   @Get()
-  async list(@Query({ schema: listQuery }) query: z.infer<typeof listQuery>) {
+  async list(@Query({ schema: listOpportunitiesQuery }) query: z.infer<typeof listOpportunitiesQuery>) {
     const { items, nextCursor } = await this.pipeline.listPage(query);
     return { data: items.map(toPublicOpportunity), nextCursor };
   }

@@ -6,14 +6,14 @@ import { ApiKeyGuard, RequireScope } from './api-key.guard.js';
 import { toPublicConversation } from './public-conversation.js';
 import { toPublicMessage } from './public-message.js';
 
-const listQuery = z.object({
+export const listConversationsQuery = z.object({
   status: z.enum(['BOT', 'OPEN', 'RESOLVED']).optional(),
   personId: z.string().max(64).optional(),
   cursor: z.string().max(64).optional(),
   take: z.coerce.number().int().min(1).max(100).optional(),
 });
 
-const messagesQuery = z.object({
+export const listMessagesQuery = z.object({
   cursor: z.string().max(64).optional(),
   take: z.coerce.number().int().min(1).max(100).optional(),
 });
@@ -27,7 +27,7 @@ export class PublicConversationsController {
   constructor(private readonly inbox: InboxService) {}
 
   @Get()
-  async list(@Query({ schema: listQuery }) query: z.infer<typeof listQuery>) {
+  async list(@Query({ schema: listConversationsQuery }) query: z.infer<typeof listConversationsQuery>) {
     const { items, nextCursor } = await this.inbox.listPage(query);
     return { data: items.map(toPublicConversation), nextCursor };
   }
@@ -39,7 +39,7 @@ export class PublicConversationsController {
 
   /** Mensajes de la conversación, del más reciente al más antiguo. Nunca incluye las notas internas. */
   @Get(':id/messages')
-  async messages(@Param('id') id: string, @Query({ schema: messagesQuery }) query: z.infer<typeof messagesQuery>) {
+  async messages(@Param('id') id: string, @Query({ schema: listMessagesQuery }) query: z.infer<typeof listMessagesQuery>) {
     const { items, nextCursor } = await this.inbox.messagesPage(id, query);
     return { data: items.map(toPublicMessage), nextCursor };
   }

@@ -35,5 +35,6 @@ Desde el VPS: `docker exec <contenedor-redzilla-db> pg_dump -U redzy redzy | gzi
 
 ## Notas
 - `NEXT_PUBLIC_SOCKET_URL` y `API_URL` se incrustan al compilar la web: si cambia el dominio hay que reconstruir.
-- Swagger (`/api/docs`) no se sirve en producción: debe responder 404. Es una de las comprobaciones tras desplegar.
+- Swagger de la API interna (`/api/docs`) no se sirve en producción: debe responder 404. Es una de las comprobaciones tras desplegar.
+- La documentación de la **API pública** (solo las rutas `/v1`) sí se publica en producción, a propósito, para los integradores: la página en `/api/v1/docs` y el contrato en `/api/v1/openapi.json`, sin autenticación. Tras desplegar, ambas deben responder 200 y `/api/docs` seguir en 404. Para apagarla, `PUBLIC_API_DOCS=false` en Dokploy.
 - El backend confía en un proxy delante (`trust proxy`) en producción, para que el límite de velocidad cuente por IP real.
