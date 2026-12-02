@@ -6,13 +6,13 @@ tags: [sdd, spec, meta, privacidad]
 timestamp: 2026-12-02T20:30:00Z
 topic: sdd
 slug: politica-privacidad
-status: draft
+status: clarified
 branch: feat/politica-privacidad
 ---
 
 # Spec — Política de privacidad pública
 
-> Slug: `politica-privacidad` · Status: draft (pendiente de aprobación de la persona responsable) · Created: 2026-12-02
+> Slug: `politica-privacidad` · Status: clarified (aprobada por la persona responsable el 2026-12-02) · Created: 2026-12-02
 > Inherits: [constitution](../constitution.md)
 
 ## Problem & why
