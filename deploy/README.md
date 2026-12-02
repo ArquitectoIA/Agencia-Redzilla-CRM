@@ -2,7 +2,7 @@
 
 El VPS ya ejecuta Dokploy con Traefik en los puertos 80/443. Redzilla se despliega como una aplicación **Compose** más; no publica puertos en el host ni toca otros proyectos.
 
-Servicios: `postgres`, `redis`, `backend` (NestJS) y `frontend` (Next.js). Traefik enruta `https://<dominio>/api` y `/socket.io` al backend y el resto a la web, con certificado Let's Encrypt.
+Servicios: `postgres`, `redis`, `redzilla-backend` (NestJS) y `redzilla-web` (Next.js). Los dos últimos llevan prefijo propio porque se unen a la red compartida `dokploy-network`, donde el nombre del servicio es un alias DNS visible para los demás proyectos. Traefik enruta `https://<dominio>/api` y `/socket.io` al backend y el resto a la web, con certificado Let's Encrypt.
 
 ## Requisitos
 - Registro DNS `A` del dominio (`redzy.agenciaredzilla.cloud`) apuntando a la IP del VPS.
@@ -10,11 +10,11 @@ Servicios: `postgres`, `redis`, `backend` (NestJS) y `frontend` (Next.js). Traef
 
 ## Primer despliegue (panel de Dokploy)
 1. Proyecto nuevo → **Create Service → Compose**, tipo *Docker Compose*.
-2. Origen: GitHub `ArquitectoIA/Agencia-Redzilla-CRM`, rama `main` (producción), ruta del compose `./docker-compose.prod.yml`.
+2. Origen: GitHub `ArquitectoIA/Agencia-Redzilla-CRM`, rama `desarrollo`, ruta del compose `./docker-compose.prod.yml`.
 3. Pestaña **Environment**: pegar las variables de `deploy/.env.production.example` con valores reales (secretos con `openssl rand`). Mientras no se conecte Meta, `META_APP_SECRET` y `WHATSAPP_VERIFY_TOKEN` llevan valores de relleno (aleatorios): la API arranca y rechaza todo webhook sin firma válida.
 4. **Deploy**. El backend aplica `prisma migrate deploy` al arrancar.
 5. Comprobar `https://<dominio>/api/health` (200).
-6. **Semilla de demostración** (una sola vez, es repetible sin duplicar): en el contenedor `backend`, desde la terminal de Dokploy, ejecutar `node_modules/.bin/prisma db seed`. Crea `operador@redzy.app` (administrador de plataforma) y otros usuarios con la contraseña pública `Redzy2026!`: **cambiarla desde la app al primer acceso**.
+6. **Semilla de demostración** (una sola vez; si ya hay datos no hace nada): definir antes `SEED_PASSWORD` (privada, mínimo 12 caracteres) en Environment. Luego, en el contenedor `redzilla-backend`, desde la terminal de Dokploy: `prisma db seed`. Crea `operador@redzy.app` (administrador de plataforma) y otros usuarios, todos con la contraseña de `SEED_PASSWORD`. En producción la semilla se niega a correr sin ella: la contraseña pública `Redzy2026!` del repositorio nunca se usa. La app aún no tiene pantalla ni endpoint para cambiar contraseñas.
 
 ## Actualizar
 Redeploy desde Dokploy (o activar el auto-deploy por webhook de GitHub).

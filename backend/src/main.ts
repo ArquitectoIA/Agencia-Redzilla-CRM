@@ -5,12 +5,12 @@ import cookieParser from 'cookie-parser';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { env } from './config/env.js';
+import { applyTrustProxy } from './common/trust-proxy.js';
 
 async function bootstrap() {
   const config = env();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
-  // Detrás de Caddy: sin esto todas las peticiones llegan con la IP del proxy y el límite de velocidad sería global.
-  if (config.NODE_ENV === 'production') app.set('trust proxy', 1);
+  applyTrustProxy(app, config.NODE_ENV);
   app.setGlobalPrefix('api');
   app.use(cookieParser());
   app.useGlobalPipes(new StandardSchemaValidationPipe());

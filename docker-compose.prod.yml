@@ -35,7 +35,9 @@ services:
       interval: 5s
       retries: 10
 
-  backend:
+  # Los servicios que se unen a la red compartida de Dokploy llevan prefijo propio: el nombre del
+  # servicio se publica como alias DNS en esa red y `backend`/`frontend` podrían chocar con otros proyectos.
+  redzilla-backend:
     build: ./backend
     restart: unless-stopped
     depends_on:
@@ -58,6 +60,8 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       AI_DEFAULT_PROVIDER: ${AI_DEFAULT_PROVIDER:-mock}
+      # Solo lo lee la semilla (prisma db seed); obligatoria en producción para no usar la contraseña pública.
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
       ALLOW_UNSIGNED_WEBHOOKS: "false"
       ENABLE_DEV_TOOLS: "false"
     networks:
@@ -80,15 +84,15 @@ services:
       - traefik.http.routers.redzilla-api.service=redzilla-api
       - traefik.http.services.redzilla-api.loadbalancer.server.port=4000
 
-  frontend:
+  redzilla-web:
     build:
       context: ./frontend
       args:
-        API_URL: http://backend:4000
-        NEXT_PUBLIC_SOCKET_URL: https://${DOMAIN}
+        API_URL: http://redzilla-backend:4000
+        NEXT_PUBLIC_SOCKET_URL: https://${DOMAIN:?define DOMAIN}
     restart: unless-stopped
     depends_on:
-      - backend
+      - redzilla-backend
     networks:
       - internal
       - dokploy-network

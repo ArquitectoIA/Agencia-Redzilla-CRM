@@ -19,6 +19,8 @@ COPY --chown=node:node nest-cli.json tsconfig.json tsconfig.build.json ./
 COPY --chown=node:node src ./src
 RUN pnpm build
 
+# Las herramientas locales (tsx para la semilla de Prisma) deben estar en el PATH del contenedor.
+ENV PATH=/app/node_modules/.bin:$PATH
 ENV NODE_ENV=production
 EXPOSE 4000
 # Aplica las migraciones pendientes y arranca la API.

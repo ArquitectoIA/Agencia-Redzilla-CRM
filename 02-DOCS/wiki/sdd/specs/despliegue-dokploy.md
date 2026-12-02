@@ -56,6 +56,8 @@ La persona responsable del proyecto, que despliega desde el panel de Dokploy y c
 - Constitución 6: ningún commit ni PR lleva firma de IA.
 - Los demás proyectos del VPS siguen funcionando igual: no se publican puertos nuevos en el servidor, no se usan nombres de contenedor fijos y las redes y volúmenes de Redzilla llevan su propio nombre.
 - Las herramientas de desarrollo (`/api/dev/*`) y los webhooks sin firma están apagados.
+- La contraseña pública de la semilla (`Redzy2026!`) no se usa nunca en producción: la semilla exige `SEED_PASSWORD` privada (mínimo 12 caracteres).
+- Los servicios que se unen a la red compartida de Dokploy llevan prefijo propio (`redzilla-backend`, `redzilla-web`) para no chocar con alias de otros proyectos.
 
 ## How it proves it
 - `docker compose -f docker-compose.prod.yml config` valida con las variables de producción.
@@ -63,7 +65,14 @@ La persona responsable del proyecto, que despliega desde el panel de Dokploy y c
 - Tras desplegar: `curl https://redzy.agenciaredzilla.cloud/api/health` devuelve 200; el navegador muestra el candado válido y la pantalla de inicio de sesión.
 - Con valores de relleno para el secreto de Meta, un webhook sin firma válida se rechaza (la API no acepta nada sin firmar).
 - Entrar con el usuario operador de la semilla funciona.
+- `docker compose config` sin `META_APP_SECRET`, y con la variable vacía, **falla** nombrando la variable (control negativo); con todas las variables, pasa (control positivo).
+- El compose fija `ALLOW_UNSIGNED_WEBHOOKS=false`, `ENABLE_DEV_TOOLS=false` y `NODE_ENV=production`, y no publica ningún puerto del host (comprobado sobre la salida de `docker compose config`).
+- Una prueba automática (`trust-proxy.spec.ts`) comprueba que en producción la IP del cliente sale de `X-Forwarded-For` con un solo salto, y que fuera de producción no.
+- Escaneo de secretos sobre los archivos del cambio: `git grep -nIE` con patrones de llaves privadas y tokens, sin coincidencias.
+- «Los demás proyectos siguen igual»: antes y después del despliegue se anota en el panel de Dokploy el estado de cada proyecto existente (en marcha, sin reinicios) y se comparan.
 - La evidencia (salidas de los comandos) queda anotada en `02-DOCS/wiki/ftd/despliegue-vps.md`.
+
+**Lo que esta spec no demuestra (declarado):** la imagen del frontend no compiló en el Docker local; la semilla no se ha ejecutado dentro de la imagen de producción; las etiquetas de Traefik solo se validaron en sintaxis (prioridad, puerto, red y resolvedor `letsencrypt` solo se prueban con el despliegue real); el frontend no tiene comprobación de salud propia.
 
 ## Behaviour
 - Principal: el despliegue levanta Postgres, Redis, backend y frontend; el backend aplica las migraciones pendientes y arranca; Traefik enruta `/api` y `/socket.io` al backend y el resto a la web.
@@ -85,7 +94,8 @@ La persona responsable del proyecto, que despliega desde el panel de Dokploy y c
 - **suposición tomada** — El resolvedor de certificados de Traefik se llama `letsencrypt` y existe la red `dokploy-network`. *Base:* valores por defecto de Dokploy. *Riesgo:* si difieren, el certificado no se emite y hay que cambiar las etiquetas del compose.
 - **suposición tomada** — Dokploy despliega `main` una vez promovido el PR de despliegue. *Base:* decisión de la persona (2026-12-02). *Riesgo:* ninguno mientras `main` y `desarrollo` coincidan.
 - **suposición tomada** — Los secretos de Meta llevan valores de relleno por ahora; la API arranca pero rechaza todo webhook. *Riesgo:* hay que sustituirlos antes de conectar con Meta.
-- **suposición tomada** — La contraseña pública de la semilla (`Redzy2026!`) se cambia desde la app al primer acceso. *Riesgo:* hasta entonces cualquiera que lea el repositorio podría entrar con esas cuentas.
+- **suposición tomada** — Todos los usuarios de la semilla comparten una contraseña privada (`SEED_PASSWORD`) definida en Dokploy. *Base:* decisión de la persona (2026-12-02), porque la app no tiene todavía cambio de contraseña. *Riesgo:* una sola contraseña para todas las cuentas de demostración; hay que sustituirlas por usuarios reales antes de usar datos reales.
+- **decisión diferida** — Cambio de contraseña y gestión de usuarios dentro de la app.
 - **área no formulable** — El frontend no compiló en el Docker local (error de `pnpm` solo dentro de `docker build`); puede haber un problema de entorno o de la versión de `pnpm`.
 - **decisión diferida** — Copias de seguridad programadas de la base de datos.
 - **decisión diferida** — Ocultar la documentación Swagger (`/api/docs`) en producción.
@@ -93,4 +103,5 @@ La persona responsable del proyecto, que despliega desde el panel de Dokploy y c
 
 ## Revisions
 - 2026-12-02 — Primera versión.
+- 2026-12-02 — Revisión con 3 lentes (corrección, seguridad, pruebas): la semilla pasa a exigir `SEED_PASSWORD` privada en producción (la contraseña pública no sirve en un dominio abierto y no existe cambio de contraseña), se añade `PATH` de `node_modules/.bin` para `tsx`, los servicios de red compartida llevan prefijo propio, y `trust proxy` se extrae a una función con prueba.
 - 2026-12-02 — La persona decide: desplegar `main`, cargar la semilla, dejar Meta para después y hacer los pasos del panel de Dokploy en el navegador integrado.
