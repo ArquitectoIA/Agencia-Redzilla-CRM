@@ -8,12 +8,14 @@ import { cn } from "@/lib/utils";
 import { ChannelIcon } from "./channel-icon";
 import type { ConversationListItem } from "../types";
 
-export function ConversationItem({ c, active, assigneeName }: { c: ConversationListItem; active: boolean; assigneeName?: string }) {
+export function ConversationItem({ c, active, assigneeName, consulta }: { c: ConversationListItem; active: boolean; assigneeName?: string; consulta?: string }) {
   const overdue = c.slaDueAt && new Date(c.slaDueAt) < new Date() && c.status === "OPEN";
   const unread = c.unreadCount > 0;
   return (
     <Link
-      href={`/bandeja/${c.id}`}
+      // El enlace conserva la vista y los filtros de la lista: abrir un chat no los cambia.
+      href={consulta ? `/bandeja/${c.id}?${consulta}` : `/bandeja/${c.id}`}
+      aria-current={active ? "true" : undefined}
       className={cn(
         "group relative flex gap-3 border-b border-border/60 px-4 py-3 transition hover:bg-surface-2/70",
         active && "bg-brand-soft hover:bg-brand-soft",

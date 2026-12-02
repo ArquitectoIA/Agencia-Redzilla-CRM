@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowDownWideNarrow, FlaskConical, Search, SlidersHorizontal } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowDownWideNarrow, ChevronDown, FlaskConical, Search, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
-import { Popover } from "@/components/ui/overlays";
+import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger, Popover } from "@/components/ui/overlays";
 import { EmptyState } from "@/components/brand/brand";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMemberMap, useMembers } from "@/features/team";
@@ -12,29 +12,98 @@ import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { cn } from "@/lib/utils";
 import { useConversations, useInboxCounts } from "../hooks/use-inbox";
-import { VIEW_LABEL, type InboxFilters, type InboxView } from "../types";
+import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
+import { VACIO_DE_VISTA, VISTAS_PRINCIPALES_ASESOR, VISTAS_PRINCIPALES_EQUIPO } from "../lib/filters";
+import { VIEW_LABEL, type InboxView } from "../types";
 import { ConversationItem } from "./conversation-item";
 import { SimulatorDialog } from "./simulator-dialog";
 
-const TEAM_VIEWS: InboxView[] = ["unanswered", "unread", "mine", "unassigned", "overdue", "bot", "all", "resolved"];
-const ADVISOR_VIEWS: InboxView[] = ["unanswered", "unread", "mine", "overdue", "resolved"];
+/** Botón de vista. Marcado con `aria-pressed` para que se distinga también sin mirar el color. */
+function Chip({ activo, onClick, children, ...rest }: { activo: boolean; onClick?: () => void; children: ReactNode } & Omit<React.ComponentProps<"button">, "onClick" | "children">) {
+  return (
+    <button
+      type="button"
+      aria-pressed={activo}
+      onClick={onClick}
+      {...rest}
+      className={cn(
+        "flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition",
+        activo ? "border-foreground bg-foreground text-background" : "border-border text-muted hover:text-foreground",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
 
 export function ConversationList({ activeId }: { activeId?: string }) {
   const account = useActiveAccount();
-  const isAdvisor = account?.role === "ADVISOR";
-  const [filters, setFilters] = useState<InboxFilters>({ view: isAdvisor ? "mine" : "unanswered", sort: "recent" });
-  const [search, setSearch] = useState("");
+  const { filtros, consulta, cambiar, esAsesor, permitidas } = useFiltrosBandeja();
   const [simOpen, setSimOpen] = useState(false);
   const { data: counts } = useInboxCounts();
-  const query = useConversations({ ...filters, search: search.trim() || undefined });
+  const query = useConversations(filtros);
   const members = useMemberMap();
   const { data: team } = useMembers();
   const { data: tags } = useTags();
   const { data: channels } = useChannels();
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
-  const views = isAdvisor ? ADVISOR_VIEWS : TEAM_VIEWS;
-  const activeFilters = [filters.channelId, filters.assigneeId, filters.tagId].filter(Boolean).length;
+  const principales = esAsesor ? VISTAS_PRINCIPALES_ASESOR : VISTAS_PRINCIPALES_EQUIPO;
+  const secundarias = permitidas.filter((v) => !principales.includes(v));
+  const secundariaActiva = secundarias.includes(filtros.view);
+  const filtrosAvanzados = [filtros.channelId, filtros.assigneeId, filtros.tagId].filter(Boolean).length;
+  const hayFiltros = filtrosAvanzados > 0 || !!filtros.search;
   const canSimulate = account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
+
+  // Búsqueda: se escribe sin demora y pasa a la dirección a los 300 ms. `ultimoEnviado` evita pisar lo que se sigue
+  // escribiendo cuando la dirección responde, y deja entrar los cambios de afuera (atrás, «Limpiar filtros»).
+  const [texto, setTexto] = useState(filtros.search ?? "");
+  const ultimoEnviado = useRef(filtros.search ?? "");
+  useEffect(() => {
+    const enLaDireccion = filtros.search ?? "";
+    if (enLaDireccion !== ultimoEnviado.current) {
+      ultimoEnviado.current = enLaDireccion;
+      setTexto(enLaDireccion);
+    }
+  }, [filtros.search]);
+  useEffect(() => {
+    const espera = setTimeout(() => {
+      const limpio = texto.trim();
+      if (limpio !== ultimoEnviado.current) {
+        ultimoEnviado.current = limpio;
+        cambiar({ search: limpio || undefined });
+      }
+    }, 300);
+    return () => clearTimeout(espera);
+  }, [texto, cambiar]);
+
+  // Posición de la lista: se recuerda para cuando vuelve a mostrarse (en móvil se oculta al abrir un chat y el
+  // navegador la reinicia) y vuelve al principio cuando la persona cambia de vista o de filtro.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const posicion = useRef(0);
+  const claveDeVista = consulta;
+  const claveAnterior = useRef(claveDeVista);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (claveAnterior.current !== claveDeVista) {
+      claveAnterior.current = claveDeVista;
+      posicion.current = 0;
+      el.scrollTop = 0;
+    } else if (!activeId) {
+      el.scrollTop = posicion.current;
+    }
+  }, [claveDeVista, activeId]);
+
+  const quitarFiltros = { channelId: undefined, assigneeId: undefined, tagId: undefined, search: undefined };
+  const contador = (v: InboxView) => (counts && counts[v] > 0 && v !== "all" && v !== "resolved" ? counts[v] : 0);
+  const conContador = (v: InboxView, activo: boolean) =>
+    contador(v) ? <span className={cn("tabular text-[11px]", activo ? "text-background/70" : v === "overdue" ? "text-danger" : "text-foreground/60")}>{contador(v)}</span> : null;
+
+  const vacio = filtros.search
+    ? { titulo: `Nada coincide con «${filtros.search}»`, descripcion: "Prueba con otra palabra del nombre, el teléfono o el mensaje." }
+    : filtrosAvanzados
+      ? { titulo: "Ningún chat cumple estos filtros", descripcion: "Quita alguno para ver más conversaciones." }
+      : VACIO_DE_VISTA[filtros.view];
 
   return (
     <section className="flex h-full w-full flex-col border-r border-border bg-surface md:w-[360px] md:shrink-0 lg:w-[380px]">
@@ -49,28 +118,23 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                 </Button>
               </Tip>
             ) : null}
-            <Tip content={filters.sort === "sla" ? "Orden: por vencimiento" : "Orden: más recientes"}>
-              <Button
-                variant={filters.sort === "sla" ? "subtle" : "ghost"}
-                size="icon-sm"
-                onClick={() => setFilters((f) => ({ ...f, sort: f.sort === "sla" ? "recent" : "sla" }))}
-                aria-label="Cambiar orden"
-              >
+            <Tip content={filtros.sort === "sla" ? "Orden: por vencimiento" : "Orden: más recientes"}>
+              <Button variant={filtros.sort === "sla" ? "subtle" : "ghost"} size="icon-sm" onClick={() => cambiar({ sort: filtros.sort === "sla" ? "recent" : "sla" })} aria-label="Cambiar orden">
                 <ArrowDownWideNarrow />
               </Button>
             </Tip>
             <Popover
               align="end"
               trigger={
-                <Button variant={activeFilters ? "subtle" : "ghost"} size="icon-sm" aria-label="Filtros" className="relative">
+                <Button variant={filtrosAvanzados ? "subtle" : "ghost"} size="icon-sm" aria-label="Filtros" className="relative">
                   <SlidersHorizontal />
-                  {activeFilters ? <span className="absolute top-1 right-1 size-2 rounded-full bg-brand" /> : null}
+                  {filtrosAvanzados ? <span className="absolute top-1 right-1 size-2 rounded-full bg-brand" /> : null}
                 </Button>
               }
             >
               <div className="space-y-3">
                 <p className="text-sm font-semibold">Filtros</p>
-                <Select value={filters.channelId ?? ""} onChange={(e) => setFilters((f) => ({ ...f, channelId: e.target.value || undefined }))}>
+                <Select value={filtros.channelId ?? ""} onChange={(e) => cambiar({ channelId: e.target.value || undefined })}>
                   <option value="">Todos los canales y números</option>
                   {channels?.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -78,8 +142,8 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                     </option>
                   ))}
                 </Select>
-                {!isAdvisor ? (
-                  <Select value={filters.assigneeId ?? ""} onChange={(e) => setFilters((f) => ({ ...f, assigneeId: e.target.value || undefined }))}>
+                {!esAsesor ? (
+                  <Select value={filtros.assigneeId ?? ""} onChange={(e) => cambiar({ assigneeId: e.target.value || undefined })}>
                     <option value="">Cualquier responsable</option>
                     {team?.members.map((m) => (
                       <option key={m.userId} value={m.userId}>
@@ -88,7 +152,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                     ))}
                   </Select>
                 ) : null}
-                <Select value={filters.tagId ?? ""} onChange={(e) => setFilters((f) => ({ ...f, tagId: e.target.value || undefined }))}>
+                <Select value={filtros.tagId ?? ""} onChange={(e) => cambiar({ tagId: e.target.value || undefined })}>
                   <option value="">Cualquier etiqueta</option>
                   {tags?.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -96,8 +160,8 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                     </option>
                   ))}
                 </Select>
-                {activeFilters ? (
-                  <Button variant="link" size="sm" onClick={() => setFilters((f) => ({ view: f.view, sort: f.sort }))}>
+                {filtrosAvanzados ? (
+                  <Button variant="link" size="sm" onClick={() => cambiar({ channelId: undefined, assigneeId: undefined, tagId: undefined })}>
                     Limpiar filtros
                   </Button>
                 ) : null}
@@ -107,27 +171,47 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         </div>
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nombre, teléfono o mensaje" className="h-9 bg-surface-2 pl-9 shadow-none" />
+          <Input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por nombre, teléfono o mensaje" className="h-9 bg-surface-2 pl-9 shadow-none" />
         </div>
-        <div className="scroll-thin -mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5">
-          {views.map((v) => (
-            <button
-              key={v}
-              onClick={() => setFilters((f) => ({ ...f, view: v }))}
-              className={cn(
-                "flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition",
-                filters.view === v ? "border-foreground bg-foreground text-background" : "border-border text-muted hover:text-foreground",
-              )}
-            >
-              {VIEW_LABEL[v]}
-              {counts && counts[v] > 0 && v !== "all" && v !== "resolved" ? (
-                <span className={cn("tabular text-[11px]", filters.view === v ? "text-background/70" : v === "overdue" ? "text-danger" : "text-foreground/60")}>{counts[v]}</span>
-              ) : null}
-            </button>
-          ))}
+        {/* Las vistas se acomodan en filas: nunca obligan a desplazarse de lado. Las principales siempre a la vista, el resto en «Más». */}
+        <div role="group" aria-label="Vistas de la bandeja" className="flex flex-wrap gap-1.5">
+          {principales.map((v) => {
+            const activo = filtros.view === v;
+            return (
+              <Chip key={v} activo={activo} onClick={() => cambiar({ view: v })}>
+                {VIEW_LABEL[v]}
+                {conContador(v, activo)}
+              </Chip>
+            );
+          })}
+          {secundarias.length ? (
+            <DropdownMenu>
+              <DropdownTrigger asChild>
+                <Chip activo={secundariaActiva}>
+                  {secundariaActiva ? VIEW_LABEL[filtros.view] : "Más"}
+                  {secundariaActiva ? conContador(filtros.view, true) : null}
+                  <ChevronDown className="-mr-1 size-3.5" />
+                </Chip>
+              </DropdownTrigger>
+              <DropdownContent align="start">
+                {secundarias.map((v) => (
+                  <DropdownItem key={v} onSelect={() => cambiar({ view: v })}>
+                    {VIEW_LABEL[v]}
+                    {contador(v) ? <span className={cn("ml-auto tabular text-[11px]", v === "overdue" ? "text-danger" : "text-muted")}>{contador(v)}</span> : null}
+                  </DropdownItem>
+                ))}
+              </DropdownContent>
+            </DropdownMenu>
+          ) : null}
         </div>
       </header>
-      <div className="scroll-thin flex-1 overflow-y-auto">
+      <div
+        ref={scrollRef}
+        onScroll={(e) => {
+          posicion.current = e.currentTarget.scrollTop;
+        }}
+        className="scroll-thin flex-1 overflow-y-auto"
+      >
         {query.isPending ? (
           Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="flex gap-3 px-4 py-3">
@@ -142,13 +226,27 @@ export function ConversationList({ activeId }: { activeId?: string }) {
           <EmptyState
             compact
             pose="orden"
-            title={filters.view === "unanswered" || filters.view === "mine" ? "¡Bandeja en cero! 🎉" : "Nada por aquí"}
-            description={filters.view === "unanswered" ? "Respondiste a todos. El agente de IA sigue atendiendo los chats nuevos." : "Prueba otra vista o quita los filtros."}
+            title={vacio.titulo}
+            description={vacio.descripcion}
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {hayFiltros ? (
+                  <Button variant="secondary" size="sm" onClick={() => cambiar(quitarFiltros)}>
+                    Limpiar filtros
+                  </Button>
+                ) : null}
+                {filtros.view !== "all" && permitidas.includes("all") ? (
+                  <Button variant="ghost" size="sm" onClick={() => cambiar({ view: "all", ...quitarFiltros })}>
+                    Ver todas
+                  </Button>
+                ) : null}
+              </div>
+            }
           />
         ) : (
           <>
             {items.map((c) => (
-              <ConversationItem key={c.id} c={c} active={c.id === activeId} assigneeName={c.assigneeId ? members.get(c.assigneeId)?.name : undefined} />
+              <ConversationItem key={c.id} c={c} active={c.id === activeId} consulta={consulta} assigneeName={c.assigneeId ? members.get(c.assigneeId)?.name : undefined} />
             ))}
             {query.hasNextPage ? (
               <div className="p-3 text-center">
