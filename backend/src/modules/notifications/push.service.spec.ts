@@ -138,3 +138,37 @@ describe('PushService: envío', () => {
     expect(client.send).not.toHaveBeenCalled();
   });
 });
+
+
+describe('PushService: estado de avisos del equipo', () => {
+  function buildStatus(enabled = true) {
+    const groupBy = vi.fn(async () => [
+      { userId: 'u1', _count: { _all: 2 }, _max: { lastSuccessAt: new Date('2026-12-02T10:00:00Z') } },
+      { userId: 'u2', _count: { _all: 1 }, _max: { lastSuccessAt: null } },
+    ]);
+    const service = new PushService({ pushSubscription: { groupBy } } as never, crypto as never, { enabled, publicKey: 'P' } as unknown as WebPushClient);
+    const as = <T>(fn: () => T) => TenantContext.run({ userId: 'g1', accountId: 'a1', role: 'MANAGER', isPlatformAdmin: false }, fn);
+    return { service, groupBy, as };
+  }
+
+  it('cuenta los dispositivos por usuario de la cuenta activa', async () => {
+    const { service, groupBy, as } = buildStatus();
+    const result = await as(() => service.membersStatus());
+    expect(groupBy).toHaveBeenCalledWith(expect.objectContaining({ by: ['userId'], where: { accountId: 'a1' } }));
+    expect(result.members).toEqual([
+      { userId: 'u1', devices: 2, lastSuccessAt: new Date('2026-12-02T10:00:00Z') },
+      { userId: 'u2', devices: 1, lastSuccessAt: null },
+    ]);
+  });
+
+  it('no expone direcciones ni claves de los dispositivos', async () => {
+    const { service, as } = buildStatus();
+    const result = await as(() => service.membersStatus());
+    for (const member of result.members) expect(Object.keys(member).sort()).toEqual(['devices', 'lastSuccessAt', 'userId']);
+  });
+
+  it('informa si los avisos están apagados en el servidor', async () => {
+    const { service, as } = buildStatus(false);
+    expect((await as(() => service.membersStatus())).enabled).toBe(false);
+  });
+});

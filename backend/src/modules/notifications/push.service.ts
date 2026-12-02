@@ -56,6 +56,24 @@ export class PushService {
   }
 
   /**
+   * Quién tiene avisos activados en la cuenta activa: cuántos dispositivos y la última entrega lograda.
+   * Solo cuenta y fechas; el endpoint y las claves del dispositivo nunca salen del servicio.
+   */
+  async membersStatus() {
+    const { accountId } = TenantContext.current();
+    const rows = await this.prisma.pushSubscription.groupBy({
+      by: ['userId'],
+      where: { accountId },
+      _count: { _all: true },
+      _max: { lastSuccessAt: true },
+    });
+    return {
+      enabled: this.client.enabled,
+      members: rows.map((row) => ({ userId: row.userId, devices: row._count._all, lastSuccessAt: row._max.lastSuccessAt })),
+    };
+  }
+
+  /**
    * Avisa a todos los dispositivos de un usuario en una cuenta. Nunca lanza: un aviso que falla no debe
    * romper el flujo de negocio que lo originó (asignar, vencer el SLA).
    */
