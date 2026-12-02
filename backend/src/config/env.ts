@@ -20,6 +20,8 @@ const envSchema = z.object({
     .default('')
     .transform((v) => v.trim()),
   META_GRAPH_VERSION: z.string().default('v23.0'),
+  /** Tope de peticiones por minuto de cada llave de la API pública. */
+  API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(120),
   ANTHROPIC_API_KEY: z.string().optional().default(''),
   OPENAI_API_KEY: z.string().optional().default(''),
   AI_DEFAULT_PROVIDER: z.string().default('mock'),

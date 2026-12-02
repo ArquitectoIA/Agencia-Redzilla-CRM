@@ -1,4 +1,4 @@
-// Módulo public-api: llaves de API por cuenta
+// Módulo public-api: llaves de API por cuenta y registro de llamadas
 
 model ApiKey {
   id          String    @id @default(cuid())
@@ -16,7 +16,26 @@ model ApiKey {
   revokedAt   DateTime?
   createdAt   DateTime  @default(now())
 
-  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  calls   ApiCallLog[]
 
   @@index([accountId, revokedAt])
+}
+
+/// Una llamada autenticada a /v1. No guarda la llave, cabeceras, cuerpo, consulta ni IP.
+model ApiCallLog {
+  id         String   @id @default(cuid())
+  accountId  String
+  apiKeyId   String
+  method     String
+  /// Patrón de la ruta (/v1/people/:id), nunca la dirección con el identificador real
+  route      String
+  status     Int
+  durationMs Int
+  createdAt  DateTime @default(now())
+
+  apiKey ApiKey @relation(fields: [apiKeyId], references: [id], onDelete: Cascade)
+
+  @@index([apiKeyId, createdAt])
+  @@index([createdAt])
 }

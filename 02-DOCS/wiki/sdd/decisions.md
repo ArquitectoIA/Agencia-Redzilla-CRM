@@ -56,3 +56,10 @@
 - Las llaves se guardan como prefijo público más SHA-256 del secreto (secreto aleatorio de alta entropía, sin hash lento); el secreto se muestra una sola vez.
 - Las rutas /v1 se saltan el guard JWT global con @Public() y llevan su propio guard de llave, que llena TenantContext con el rol VIEWER para reutilizar los servicios sin cambios.
 - Pendiente de la persona responsable: formato de llave (Q1), vencimiento por defecto (Q2) y límite interino (Q3).
+
+## 2026-12-02 — API pública: segundo corte (spec api-publica-limites)
+- La idempotencia de escrituras se mueve al PR que añada la primera ruta de escritura: hoy /v1 es solo lectura y no hay nada que repetir. El PR 2 queda en límites por llave y registro de llamadas.
+- Límite por llave en ventana fija de 60 s con contador en Redis (INCR y TTL en una ida y vuelta). Falla abierta si Redis cae, con aviso en el registro del servidor. Se acepta la ráfaga de hasta el doble en el cambio de ventana.
+- Solo consume cupo lo que se habría atendido (llave válida, cuenta activa y con permiso); lo rechazado antes no cuenta.
+- Registro de llamadas al terminar la respuesta, con la ruta como patrón y sin llave, cabeceras, cuerpo, consulta ni IP; se conserva 30 días.
+- Pendiente de la persona responsable: tope por defecto de 120 por minuto (Q1), falla abierta (Q2) y ventana fija frente a deslizante (Q3).

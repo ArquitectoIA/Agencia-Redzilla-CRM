@@ -11,6 +11,14 @@ Ya existen el **outbox de eventos** (`DomainEvent`) y los **webhooks salientes f
 - **`ApiKeyGuard`**: autentica `Authorization: Bearer rzk_…` en las rutas `/v1` (con `@Public()` para saltar el guard JWT global). Fija la cuenta de la llave en `TenantContext` con rol `VIEWER`, de modo que los servicios existentes filtran por `accountId`.
 - **Recurso `people`** (solo lectura, permiso `people:read`): `GET /api/v1/people` y `GET /api/v1/people/:id`. El contrato se arma campo por campo en `public-person.ts`.
 
+## Hecho (PR 2)
+
+Spec: `02-DOCS/wiki/sdd/specs/api-publica-limites.md`.
+
+- **Límite por llave:** `RateLimiter` en ventana fija de 60 s con contador en Redis. Tope por defecto 120 por minuto (`API_RATE_LIMIT_PER_MINUTE`). Pasado el tope, 429 con `Retry-After`; toda respuesta atendida lleva `X-RateLimit-Limit`, `X-RateLimit-Remaining` y `X-RateLimit-Reset`. Falla abierta si Redis cae. Solo cuenta lo que se habría atendido.
+- **Registro de llamadas** (`ApiCallLogService`): una fila por llamada autenticada a `/v1` (cuenta, llave, método, ruta como patrón, estado, duración). No guarda llave, cabeceras, cuerpo, consulta ni IP. Se conserva 30 días (trabajo diario a las 03:00).
+- **Consulta:** `GET /api/api-keys/:id/calls?take=&cursor=` (propietario y administrador).
+
 ### Cómo usarla
 
 ```bash
@@ -26,8 +34,8 @@ curl -H "Authorization: Bearer rzk_xxxxxxxx_…" "http://localhost:4000/api/v1/p
 
 ## Por construir
 
-- Idempotencia en cada escritura, límites por llave y registro de cada llamada (PR 2).
 - Más recursos: oportunidades, conversaciones (solo lectura), etiquetas, productos, cotizaciones, pedidos, cobros, difusiones e informes (PR 3).
+- Idempotencia en cada escritura (`Idempotency-Key`): llega con la primera ruta de escritura, porque hoy `/v1` es solo lectura.
 - OpenAPI pública con entorno de pruebas, y OAuth para aplicaciones de terceros (PR 4).
 - Pantalla de llaves en el frontend.
 
