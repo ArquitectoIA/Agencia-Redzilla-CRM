@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import webpush from 'web-push';
+// web-push 4 es solo ESM y exporta funciones sueltas, sin `default`.
+import * as webpush from 'web-push';
 import { env } from '../../config/env.js';
 
 export interface PushTarget {
