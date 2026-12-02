@@ -12,7 +12,7 @@ branch: docs/bandeja-arm-plan
 
 # Spec — Bandeja ARM: plan por etapas
 
-> Slug: `bandeja-arm` · Status: draft (plan; pendiente de las decisiones D1–D7 de la persona responsable) · Created: 2026-12-02
+> Slug: `bandeja-arm` · Status: clarified (D1, D2, D4 y D6 resueltas el 2026-12-02; D3, D5 y D7 pendientes y no bloquean P0) · Created: 2026-12-02
 > Inherits: [constitution v1.1.0](../constitution.md)
 > Fuentes: «Redzy · Instrucción maestra para Claude Code» (especificación de la Bandeja ARM), documento «MEJORAS Y CORRECCIONES» (6 puntos con capturas) y las indicaciones de la persona responsable del 2026-12-02. Relacionado: [whatsapp-entrega-a](whatsapp-entrega-a.md) (archivos, reacciones, ubicación; tareas T007–T020 pendientes).
 
@@ -137,7 +137,17 @@ Cada PR sale de `desarrollo` y vuelve a `desarrollo`, con pruebas y capturas en 
 | P2-3 | Plazos diferenciados (primera respuesta, siguiente respuesta, resolución) donde haya política configurada | M |
 | P2-4 | Vistas guardadas (por cuenta, equipo, etiqueta y estado), acciones en lote y atajos de teclado | L |
 
-## 6. Decisiones que necesito de la persona responsable
+## 6. Decisiones de la persona responsable
+
+**Resueltas el 2026-12-02:**
+- **D1.** Otra persona del equipo **solo conectó el número de WhatsApp de pruebas** (ya se puede escribir por WhatsApp con la API oficial). **Nadie más está haciendo la recepción de fotos, audios, stickers, ubicación y reacciones** (Entrega A, T007–T020): la hace este plan, en P1-4 y P1-6. El número de pruebas permite verificar con mensajes reales.
+- **D2.** Ver **stickers** y **reacciones del cliente**; **enviar emojis** como texto; **reaccionar** a un mensaje y **responder citando** uno anterior. **Ver un sticker no implica poder enviarlo**: los stickers solo se reciben y se muestran, no se envían (decisión del 2026-12-02). Amplía la Entrega A (A23, que los trataba como «no soportado», y la decisión diferida de reacciones enviadas).
+- **D4.** Mascota en **ilustración vectorial plana** diseñada para Redzy, con bocetos para aprobar antes de usarla.
+- **D6.** «No leído» **personal por asesor**; «Sin responder» sigue siendo del equipo.
+
+**Pendientes (no bloquean P0):** D3 (almacenamiento: confirmar el plan de Cloudinary), D5 (selector de emojis) y D7 (conversión de audio en el servidor). Se deciden antes de P1-3 y P1-6.
+
+### Texto original de las decisiones
 
 - **D1. ¿Quién hace la Entrega A de WhatsApp** (descargar archivos, parser de reacciones, ubicación, stickers; T007–T020)? Antes se dijo que otra persona trabajaba en la bandeja; hoy no hay ninguna rama de eso en GitHub. Si sigue esa persona, P1-4 y P1-6 esperan su trabajo; si no, se integran a este plan.
 - **D2. Ampliar la Entrega A**: mostrar **stickers** (hoy la spec los trata como «no soportado», A23), **enviar reacciones** (hoy diferido) y **responder citando** (no estaba). Se pidieron en estas indicaciones; cambian una spec aprobada.
