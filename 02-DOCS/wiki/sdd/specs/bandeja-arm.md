@@ -117,7 +117,7 @@ Cada PR sale de `desarrollo` y vuelve a `desarrollo`, con pruebas y capturas en 
 | P0-6 | Ficha plegable, panel superpuesto en anchos intermedios, navegación compacta, preferencias por usuario; encabezado sin cortes; móvil: ficha bajo demanda y sin barra inferior dentro del chat | E5, E6, E11 | L | P0-2 |
 | P0-7 | Avisar antes de enviar (sin identificador, ventana, cuenta desconectada) y arreglar el visitante del chat web en la demo | E7 | S | — |
 
-**Avance (2026-12-02):** P0-1 (#24), P0-2 (#25) y P0-3 (#26) fusionadas. P0-4 en revisión, con estas decisiones tomadas al construirla:
+**Avance (2026-12-02):** P0-1 (#24), P0-2 (#25), P0-3 (#26) y P0-4 (#27) fusionadas. P0-5 en revisión: busca en cualquier mensaje (no en notas internas), por nombre, teléfono y nombre o número de la cuenta del canal; usa un índice `pg_trgm`; muestra el fragmento encontrado y resalta lo buscado. Un texto como «5 sedes» ya no se confunde con un teléfono. Queda para P1-2 abrir el chat directamente en el mensaje encontrado. Decisiones de P0-4:
 - Sin registro de lectura, un miembro cuenta como «nuevo» solo lo que llegó **después de entrar al equipo** (no hereda el histórico). La migración da registro de lectura «hasta ahora» a todos los miembros en todas las conversaciones que ya existen.
 - Máximo de **5 conversaciones fijadas** por persona (error `PIN_LIMIT`).
 - Quien responde deja la conversación leída para sí; los demás conservan sus no leídos.

@@ -11,6 +11,7 @@ import type { AiState, ConversationStatus, Message, SenderType } from '../../gen
 import type { InboundMessage } from '../channels/channel-adapter.js';
 import { INBOX_VIEWS, SERVICE_WINDOW_MS, type InboxView } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
+import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
 
 /** Cuántas conversaciones puede fijar cada persona (como en WhatsApp, pocas: las fijadas siempre van arriba). */
 export const MAX_PINNED = 5;
@@ -178,15 +179,8 @@ export class InboxService {
     if (params.assigneeId) and.push({ assigneeId: params.assigneeId });
     if (params.personId) and.push({ personId: params.personId });
     if (params.tagId) and.push({ person: { tags: { some: { tagId: params.tagId } } } });
-    if (params.search) {
-      and.push({
-        OR: [
-          { person: { name: { contains: params.search, mode: 'insensitive' } } },
-          { person: { identifiers: { some: { value: { contains: params.search.replace(/\D/g, '') || params.search } } } } },
-          { lastMessagePreview: { contains: params.search, mode: 'insensitive' } },
-        ],
-      });
-    }
+    const term = params.search?.trim();
+    if (term) and.push(condicionesDeBusqueda(term, scope.accountId));
     const orderBy: Prisma.ConversationOrderByWithRelationInput[] =
       params.sort === 'sla'
         ? [{ slaDueAt: { sort: 'asc', nulls: 'last' } }, { lastMessageAt: 'desc' }]
@@ -226,7 +220,30 @@ export class InboxService {
     });
     const hasMore = rows.length > take;
     const items = [...pinned, ...rows.slice(0, take)].map(({ messages, ...conversation }) => ({ ...conversation, lastMessage: messages[0] ?? null }));
-    return { items: await this.withPersonalState(scope, items), nextCursor: hasMore ? rows[take - 1].id : null };
+    const withState = await this.withPersonalState(scope, items);
+    const snippets = term ? await this.matchSnippets(scope, items, term) : new Map<string, string>();
+    return { items: withState.map((i) => ({ ...i, matchSnippet: snippets.get(i.id) ?? null })), nextCursor: hasMore ? rows[take - 1].id : null };
+  }
+
+  /**
+   * Para cada conversación de la página, el fragmento del mensaje más reciente donde aparece lo buscado. Solo se da cuando
+   * la fila no lo muestra ya (el último mensaje no lo contiene): así se ve por qué apareció la conversación en la búsqueda.
+   */
+  private async matchSnippets(scope: TenantScope, items: { id: string; lastMessagePreview: string | null }[], term: string) {
+    const result = new Map<string, string>();
+    if (term.length < MIN_BUSQUEDA_EN_MENSAJES || items.length === 0) return result;
+    const hits = await this.prisma.message.findMany({
+      where: { accountId: scope.accountId, conversationId: { in: items.map((i) => i.id) }, type: { not: 'NOTE' }, body: { contains: term, mode: 'insensitive' } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      distinct: ['conversationId'],
+      select: { conversationId: true, body: true },
+    });
+    const preview = new Map(items.map((i) => [i.id, i.lastMessagePreview ?? '']));
+    for (const hit of hits) {
+      if (!hit.body || preview.get(hit.conversationId)?.toLowerCase().includes(term.toLowerCase())) continue;
+      result.set(hit.conversationId, fragmentoAlrededor(hit.body, term));
+    }
+    return result;
   }
 
   /**

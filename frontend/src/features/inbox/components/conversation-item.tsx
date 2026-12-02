@@ -10,12 +10,13 @@ import { chatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useEstadoPersonal } from "../hooks/use-inbox";
 import { ChannelIcon } from "./channel-icon";
+import { TextoResaltado } from "./texto-resaltado";
 import type { ConversationListItem } from "../types";
 
 /** Cuánto hay que mantener el dedo para abrir el menú de la fila en el celular. */
 const PULSACION_LARGA_MS = 500;
 
-export function ConversationItem({ c, active, assigneeName, consulta }: { c: ConversationListItem; active: boolean; assigneeName?: string; consulta?: string }) {
+export function ConversationItem({ c, active, assigneeName, consulta, busqueda }: { c: ConversationListItem; active: boolean; assigneeName?: string; consulta?: string; busqueda?: string }) {
   const overdue = c.slaDueAt && new Date(c.slaDueAt) < new Date() && c.status === "OPEN";
   const conNumero = c.unreadCount > 0;
   const sinLeer = conNumero || !!c.markedUnread;
@@ -73,7 +74,9 @@ export function ConversationItem({ c, active, assigneeName, consulta }: { c: Con
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <span className={cn("truncate text-[14px] text-foreground", sinLeer ? "font-semibold" : "font-medium")}>{c.person.name ?? "Sin nombre"}</span>
+            <span className={cn("truncate text-[14px] text-foreground", sinLeer ? "font-semibold" : "font-medium")}>
+              <TextoResaltado texto={c.person.name ?? "Sin nombre"} termino={busqueda} />
+            </span>
             {c.pinned ? (
               <span role="img" aria-label="Fijada" className="shrink-0 self-center text-muted">
                 <Pin className="size-3 rotate-45" />
@@ -88,8 +91,15 @@ export function ConversationItem({ c, active, assigneeName, consulta }: { c: Con
               </span>
             ) : null}
             <p className={cn("line-clamp-1 flex-1 text-[13px]", sinLeer ? "text-foreground/90" : "text-muted")}>
-              {autor ? <span className="font-medium">{autor}: </span> : null}
-              {textoDeVistaPrevia(c.lastMessagePreview) || "—"}
+              {c.matchSnippet ? (
+                // Al buscar: el trozo del mensaje donde apareció lo buscado (no el último).
+                <TextoResaltado texto={c.matchSnippet} termino={busqueda} />
+              ) : (
+                <>
+                  {autor ? <span className="font-medium">{autor}: </span> : null}
+                  <TextoResaltado texto={textoDeVistaPrevia(c.lastMessagePreview) || "—"} termino={busqueda} />
+                </>
+              )}
             </p>
             {conNumero ? (
               <span aria-label={`${c.unreadCount} sin leer`} className="grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-white tabular">
