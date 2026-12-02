@@ -323,15 +323,29 @@ export class IdentityService {
     return { ...person, suggestions };
   }
 
+  /** Alta manual desde la interfaz: la persona nueva queda asignada a quien la crea. */
   async createManual(input: { name: string; phone?: string; email?: string }) {
-    const { accountId, userId } = TenantContext.current();
-    const identifiers: IdentifierInput[] = [];
-    if (input.phone) identifiers.push({ type: 'PHONE', value: input.phone, method: 'MANUAL' });
-    if (input.email) identifiers.push({ type: 'EMAIL', value: input.email, method: 'MANUAL' });
-    if (!identifiers.length) throw new BadRequestException('Escribe un teléfono o un correo');
-    const result = await this.resolvePerson(accountId, identifiers, { name: input.name });
+    const { userId } = TenantContext.current();
+    const result = await this.createUnowned(input);
     if (result.created) await this.prisma.person.update({ where: { id: result.personId }, data: { ownerId: userId } });
     return result;
+  }
+
+  /**
+   * Alta sin dueño, para integraciones por API: una llave de API no es un usuario, así que no se le
+   * asigna la persona. Misma regla de identidad que el resto: si el teléfono o el correo ya existen, no duplica.
+   */
+  async createUnowned(input: { name: string; phone?: string; email?: string }) {
+    const { accountId } = TenantContext.current();
+    const identifiers: IdentifierInput[] = [];
+    if (input.phone) {
+      // Un teléfono dado que no se puede normalizar se rechaza, en vez de descartarlo en silencio.
+      if (!normalizePhone(input.phone)) throw new BadRequestException('El teléfono no es válido');
+      identifiers.push({ type: 'PHONE', value: input.phone, method: 'MANUAL' });
+    }
+    if (input.email) identifiers.push({ type: 'EMAIL', value: input.email, method: 'MANUAL' });
+    if (!identifiers.length) throw new BadRequestException('Escribe un teléfono o un correo');
+    return this.resolvePerson(accountId, identifiers, { name: input.name });
   }
 
   async update(personId: string, data: { name?: string; city?: string; language?: string; ownerId?: string | null; customFields?: Record<string, unknown> }) {

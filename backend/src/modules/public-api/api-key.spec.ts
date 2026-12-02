@@ -47,7 +47,7 @@ describe('Formato de la llave de API (B1, B9, B20)', () => {
     expect(verifyApiKeySecret(secret, 'corto')).toBe(false);
   });
 
-  it('B7: en este corte el único permiso válido es people:read', () => {
-    expect([...API_KEY_SCOPES]).toEqual(['people:read']);
+  it('B7: los permisos válidos son exactamente estos; escribir no implica leer', () => {
+    expect([...API_KEY_SCOPES]).toEqual(['people:read', 'people:write', 'tags:read']);
   });
 });

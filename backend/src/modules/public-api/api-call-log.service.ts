@@ -11,18 +11,22 @@ export interface CallLogIds {
   apiKeyId: string;
 }
 
+/** Patrón de la ruta atendida (`/v1/people/:id`), sin el prefijo global `/api` ni el identificador real. */
+export function routePattern(req: Pick<Request, 'route'>): string {
+  return typeof req.route?.path === 'string' ? req.route.path.replace(/^\/api(?=\/)/, '') : '(sin ruta)';
+}
+
 /**
  * Arma el registro de una llamada. Se escoge campo por campo a propósito: ni la llave, ni las cabeceras,
  * ni el cuerpo, ni la cadena de consulta, ni la IP llegan a la base. La ruta es el patrón
  * (`/v1/people/:id`), no la dirección con el identificador real.
  */
 export function buildCallEntry(req: Pick<Request, 'method' | 'route'>, status: number, durationMs: number, ids: CallLogIds) {
-  const pattern = typeof req.route?.path === 'string' ? req.route.path.replace(/^\/api(?=\/)/, '') : '(sin ruta)';
   return {
     accountId: ids.accountId,
     apiKeyId: ids.apiKeyId,
     method: req.method,
-    route: pattern,
+    route: routePattern(req),
     status,
     durationMs: Math.max(0, Math.round(durationMs)),
   };
