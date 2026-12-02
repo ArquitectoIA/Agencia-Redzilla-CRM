@@ -117,7 +117,14 @@ Cada PR sale de `desarrollo` y vuelve a `desarrollo`, con pruebas y capturas en 
 | P0-6 | Ficha plegable, panel superpuesto en anchos intermedios, navegación compacta, preferencias por usuario; encabezado sin cortes; móvil: ficha bajo demanda y sin barra inferior dentro del chat | E5, E6, E11 | L | P0-2 |
 | P0-7 | Avisar antes de enviar (sin identificador, ventana, cuenta desconectada) y arreglar el visitante del chat web en la demo | E7 | S | — |
 
-**Avance (2026-12-02):** P0-1 (#24), P0-2 (#25), P0-3 (#26) y P0-4 (#27) fusionadas. P0-5 en revisión: busca en cualquier mensaje (no en notas internas), por nombre, teléfono y nombre o número de la cuenta del canal; usa un índice `pg_trgm`; muestra el fragmento encontrado y resalta lo buscado. Un texto como «5 sedes» ya no se confunde con un teléfono. Queda para P1-2 abrir el chat directamente en el mensaje encontrado. Decisiones de P0-4:
+**Avance (2026-12-02):** P0-1 a P0-5 fusionadas (#24, #25, #26, #27, #31). P0-6 en revisión, hecha en dos partes: **P0-6a** (esta PR, solo interfaz) y **P0-6b** (guardar las preferencias en el servidor para que acompañen a la persona a otro equipo; lleva migración y queda para una PR aparte). Decisiones de P0-6a:
+- La ficha tiene botón en el encabezado. **Desde 1280 px** es una columna fija que se puede plegar y se recuerda; **entre 768 y 1279 px** se abre como panel sobre el chat (Escape o su X la cierran); **en el celular** ocupa toda la pantalla. Arranca abierta solo desde **1500 px**.
+- El menú lateral se puede contraer a íconos (botón al pie). Si la persona no ha elegido, en la Bandeja se contrae solo cuando el chat necesita el sitio: por debajo de 1280 px, o con la ficha abierta por debajo de 1500 px.
+- Por ahora las preferencias se guardan **en el navegador** (`redzy.vista`), no en el servidor.
+- Encabezado: la cuenta ya no repite la plataforma («WhatsApp Ventas», no «WhatsApp · WhatsApp Ventas»); «Ficha» y «Asignar» muestran el texto solo desde 1536 px, con tooltip en el resto; en el celular los espacios son menores para que quepa el nombre.
+- En el celular la barra inferior se oculta dentro del chat (se vuelve con «Volver»).
+
+P0-5 (anterior): busca en cualquier mensaje (no en notas internas), por nombre, teléfono y nombre o número de la cuenta del canal; usa un índice `pg_trgm`; muestra el fragmento encontrado y resalta lo buscado. Un texto como «5 sedes» ya no se confunde con un teléfono. Queda para P1-2 abrir el chat directamente en el mensaje encontrado. Decisiones de P0-4:
 - Sin registro de lectura, un miembro cuenta como «nuevo» solo lo que llegó **después de entrar al equipo** (no hereda el histórico). La migración da registro de lectura «hasta ahora» a todos los miembros en todas las conversaciones que ya existen.
 - Máximo de **5 conversaciones fijadas** por persona (error `PIN_LIMIT`).
 - Quien responde deja la conversación leída para sí; los demás conservan sus no leídos.

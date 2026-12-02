@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { Bot, ChevronDown, ExternalLink, Fingerprint, Megaphone, Plus, RefreshCw, Sparkles, StickyNote, Target, Trophy, XCircle } from "lucide-react";
+import { Bot, ChevronDown, ExternalLink, Fingerprint, Megaphone, Plus, RefreshCw, Sparkles, StickyNote, Target, Trophy, X, XCircle } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -42,7 +42,9 @@ function Block({ icon, title, action, children, defaultOpen = true }: { icon: Re
  * Barra lateral de la conversación. Primero el resumen y las etiquetas (posición serial):
  * es lo que el asesor necesita para responder sin leer todo el chat.
  */
-export function ContactSidebar({ conversation }: { conversation: ConversationDetail }) {
+export type ModoFicha = "columna" | "superpuesta" | "pantalla";
+
+export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { conversation: ConversationDetail; modo?: ModoFicha; onCerrar?: () => void }) {
   const account = useActiveAccount();
   const acc = useSession((s) => s.activeAccountId);
   const qc = useQueryClient();
@@ -91,7 +93,24 @@ export function ContactSidebar({ conversation }: { conversation: ConversationDet
   }
 
   return (
-    <aside className="scroll-thin hidden w-[340px] shrink-0 space-y-3 overflow-y-auto border-l border-border bg-background p-3 xl:block">
+    <aside
+      aria-label="Ficha del contacto"
+      className={cn(
+        "scroll-thin space-y-3 overflow-y-auto border-l border-border bg-background p-3",
+        // Columna fija en pantallas anchas; panel sobre el chat en las medianas; pantalla completa en el celular.
+        modo === "columna" && "w-[340px] shrink-0",
+        modo === "superpuesta" && "absolute inset-y-0 right-0 z-30 w-[360px] max-w-full shadow-pop",
+        modo === "pantalla" && "fixed inset-0 z-50 w-full border-l-0 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[env(safe-area-inset-bottom)]",
+      )}
+    >
+      {modo !== "columna" ? (
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-base font-bold">Ficha</h2>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar ficha" className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground">
+            <X className="size-4" />
+          </button>
+        </div>
+      ) : null}
       {/* Resumen de la conversación */}
       <Block
         icon={<Sparkles className="text-brand" />}
