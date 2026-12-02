@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Bot, Clock, UserCheck } from "lucide-react";
+import { AlertCircle, Bot, Check, CheckCheck, Clock, UserCheck } from "lucide-react";
+import { autorDelUltimo, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
 import { Avatar } from "@/components/ui/primitives";
 import { chatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -11,6 +12,8 @@ import type { ConversationListItem } from "../types";
 export function ConversationItem({ c, active, assigneeName, consulta }: { c: ConversationListItem; active: boolean; assigneeName?: string; consulta?: string }) {
   const overdue = c.slaDueAt && new Date(c.slaDueAt) < new Date() && c.status === "OPEN";
   const unread = c.unreadCount > 0;
+  const palomitas = palomitasDelUltimo(c.lastMessage);
+  const autor = autorDelUltimo(c.lastMessage);
   return (
     <Link
       // El enlace conserva la vista y los filtros de la lista: abrir un chat no los cambia.
@@ -34,7 +37,15 @@ export function ConversationItem({ c, active, assigneeName, consulta }: { c: Con
           <span className={cn("ml-auto shrink-0 text-[11px] tabular", unread ? "font-semibold text-brand" : "text-muted")}>{chatTime(c.lastMessageAt)}</span>
         </div>
         <div className="mt-0.5 flex items-center gap-2">
-          <p className={cn("line-clamp-1 flex-1 text-[13px]", unread ? "text-foreground/90" : "text-muted")}>{c.lastMessagePreview ?? "—"}</p>
+          {palomitas ? (
+            <span role="img" aria-label={ETIQUETA_DE_PALOMITAS[palomitas]} className={cn("shrink-0", palomitas === "leido" ? "text-info" : palomitas === "fallido" ? "text-danger" : "text-muted")}>
+              {palomitas === "fallido" ? <AlertCircle className="size-3.5" /> : palomitas === "pendiente" ? <Clock className="size-3.5" /> : palomitas === "enviado" ? <Check className="size-3.5" /> : <CheckCheck className="size-3.5" />}
+            </span>
+          ) : null}
+          <p className={cn("line-clamp-1 flex-1 text-[13px]", unread ? "text-foreground/90" : "text-muted")}>
+            {autor ? <span className="font-medium">{autor}: </span> : null}
+            {textoDeVistaPrevia(c.lastMessagePreview) || "—"}
+          </p>
           {unread ? <span className="grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-white tabular">{c.unreadCount}</span> : null}
         </div>
         <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted">
