@@ -10,10 +10,11 @@ Servicios: `postgres`, `redis`, `backend` (NestJS) y `frontend` (Next.js). Traef
 
 ## Primer despliegue (panel de Dokploy)
 1. Proyecto nuevo → **Create Service → Compose**, tipo *Docker Compose*.
-2. Origen: GitHub `ArquitectoIA/Agencia-Redzilla-CRM`, rama `main`, ruta del compose `./docker-compose.prod.yml`.
-3. Pestaña **Environment**: pegar las variables de `deploy/.env.production.example` con valores reales (secretos con `openssl rand`).
-4. **Deploy**. El backend aplica `prisma migrate deploy` al arrancar. No se ejecuta la semilla de demo (usuarios con contraseña conocida).
+2. Origen: GitHub `ArquitectoIA/Agencia-Redzilla-CRM`, rama `main` (producción), ruta del compose `./docker-compose.prod.yml`.
+3. Pestaña **Environment**: pegar las variables de `deploy/.env.production.example` con valores reales (secretos con `openssl rand`). Mientras no se conecte Meta, `META_APP_SECRET` y `WHATSAPP_VERIFY_TOKEN` llevan valores de relleno (aleatorios): la API arranca y rechaza todo webhook sin firma válida.
+4. **Deploy**. El backend aplica `prisma migrate deploy` al arrancar.
 5. Comprobar `https://<dominio>/api/health` (200).
+6. **Semilla de demostración** (una sola vez, es repetible sin duplicar): en el contenedor `backend`, desde la terminal de Dokploy, ejecutar `node_modules/.bin/prisma db seed`. Crea `operador@redzy.app` (administrador de plataforma) y otros usuarios con la contraseña pública `Redzy2026!`: **cambiarla desde la app al primer acceso**.
 
 ## Actualizar
 Redeploy desde Dokploy (o activar el auto-deploy por webhook de GitHub).
