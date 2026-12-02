@@ -1,0 +1,84 @@
+import type { InboxFilters, InboxView } from "../types";
+
+/**
+ * La dirección (URL) es la fuente de verdad de la lista de la Bandeja: vista, filtros, búsqueda y orden.
+ * Así el botón «atrás», recargar y los enlaces directos conservan lo que la persona estaba viendo.
+ * Este módulo solo lee y escribe esa dirección; no usa React.
+ */
+
+/** Nombre de cada vista en la dirección (en español, legible al compartir el enlace). */
+export const SLUG_DE_VISTA: Record<InboxView, string> = {
+  all: "todas",
+  unread: "no-leidas",
+  unanswered: "sin-responder",
+  mine: "mias",
+  unassigned: "sin-asignar",
+  overdue: "vencidas",
+  bot: "con-ia",
+  resolved: "resueltas",
+};
+
+const VISTA_DE_SLUG = Object.fromEntries(Object.entries(SLUG_DE_VISTA).map(([vista, slug]) => [slug, vista])) as Record<string, InboxView>;
+
+/** Lo mínimo que se necesita de los parámetros: sirve `URLSearchParams` y el de `useSearchParams`. */
+interface Parametros {
+  get(nombre: string): string | null;
+}
+
+/**
+ * Lee los filtros de la dirección. Una vista desconocida, o que el rol no tiene (el asesor no tiene «Todas»),
+ * cae en la vista por defecto; un texto vacío se ignora.
+ */
+export function leerFiltros(params: Parametros, vistaPorDefecto: InboxView, permitidas: readonly InboxView[]): InboxFilters {
+  const slug = params.get("vista");
+  const pedida = slug ? VISTA_DE_SLUG[slug] : undefined;
+  const filtros: InboxFilters = {
+    view: pedida && permitidas.includes(pedida) ? pedida : vistaPorDefecto,
+    sort: params.get("orden") === "sla" ? "sla" : "recent",
+  };
+  const canal = params.get("canal");
+  const responsable = params.get("responsable");
+  const etiqueta = params.get("etiqueta");
+  const texto = params.get("q")?.trim();
+  if (canal) filtros.channelId = canal;
+  if (responsable) filtros.assigneeId = responsable;
+  if (etiqueta) filtros.tagId = etiqueta;
+  if (texto) filtros.search = texto;
+  return filtros;
+}
+
+/**
+ * Escribe los filtros como cadena de consulta (sin el «?»). La vista y el orden por defecto no se escriben,
+ * para que la dirección quede limpia, y el orden de los parámetros es siempre el mismo.
+ */
+export function escribirFiltros(filtros: InboxFilters, vistaPorDefecto: InboxView): string {
+  const params = new URLSearchParams();
+  if (filtros.view !== vistaPorDefecto) params.set("vista", SLUG_DE_VISTA[filtros.view]);
+  if (filtros.channelId) params.set("canal", filtros.channelId);
+  if (filtros.assigneeId) params.set("responsable", filtros.assigneeId);
+  if (filtros.tagId) params.set("etiqueta", filtros.tagId);
+  const texto = filtros.search?.trim();
+  if (texto) params.set("q", texto);
+  if (filtros.sort === "sla") params.set("orden", "sla");
+  return params.toString();
+}
+
+/** Vistas que ve cada rol, en el orden en que se muestran. */
+export const VISTAS_EQUIPO: InboxView[] = ["all", "unread", "unanswered", "mine", "unassigned", "overdue", "bot", "resolved"];
+export const VISTAS_ASESOR: InboxView[] = ["unread", "unanswered", "mine", "overdue", "resolved"];
+
+/** Las que van siempre a la vista; el resto va en «Más». */
+export const VISTAS_PRINCIPALES_EQUIPO: InboxView[] = ["all", "unread", "unanswered", "mine"];
+export const VISTAS_PRINCIPALES_ASESOR: InboxView[] = ["unread", "unanswered", "mine"];
+
+/** Qué dice la lista cuando una vista está vacía, nombrando la vista. */
+export const VACIO_DE_VISTA: Record<InboxView, { titulo: string; descripcion?: string }> = {
+  unanswered: { titulo: "No hay chats sin responder", descripcion: "Respondiste a todos. El agente de IA sigue atendiendo los chats nuevos." },
+  unread: { titulo: "No hay chats sin leer" },
+  mine: { titulo: "No tienes chats asignados", descripcion: "Cuando te asignen o tomes uno, aparecerá aquí." },
+  unassigned: { titulo: "No hay chats sin asignar" },
+  overdue: { titulo: "No hay chats vencidos", descripcion: "Todos están dentro de su plazo." },
+  bot: { titulo: "La IA no está atendiendo ningún chat" },
+  all: { titulo: "Todavía no hay conversaciones", descripcion: "Cuando un cliente escriba, aparecerá aquí." },
+  resolved: { titulo: "No hay chats resueltos" },
+};

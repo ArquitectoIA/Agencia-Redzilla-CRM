@@ -17,7 +17,7 @@ import { MessageBubble } from "./message-bubble";
 import { NextActionBar } from "./next-action-bar";
 import { WindowCountdown } from "./window-countdown";
 
-export function ChatPanel({ conversationId }: { conversationId: string }) {
+export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { conversationId: string; volverHref?: string }) {
   const { data: conversation, isPending } = useConversation(conversationId);
   const { data: messages } = useMessages(conversationId);
   const actions = useConversationActions(conversationId);
@@ -59,7 +59,7 @@ export function ChatPanel({ conversationId }: { conversationId: string }) {
     <div className="flex min-w-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-surface px-3 md:px-4">
-          <Link href="/bandeja" className="rounded-md p-1.5 text-muted hover:bg-surface-2 md:hidden" aria-label="Volver">
+          <Link href={volverHref} className="rounded-md p-1.5 text-muted hover:bg-surface-2 md:hidden" aria-label="Volver">
             <ArrowLeft className="size-5" />
           </Link>
           <Avatar name={conversation.person.name} size={40} />
