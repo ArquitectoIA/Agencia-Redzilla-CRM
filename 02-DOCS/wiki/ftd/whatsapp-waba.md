@@ -16,13 +16,18 @@ La pantalla de canales no pedía el WABA, y al cambiar el token de un canal se b
 - [x] Prueba que falla por el error — 3 de 7 fallaron por aserción antes del arreglo
 - [x] Cambiar el token conserva el WABA y cambiar el WABA conserva el token
 - [x] El formulario pide el WABA y lo envía
-- [ ] Revisión (nivel 1: un revisor)
+- [x] Revisión (nivel 1: un revisor) — 0 bloqueantes; atendidos los hallazgos de pruebas y registro
 - [ ] Rama subida; PR hacia `desarrollo`
 
 ## Evidence
-- Backend: `pnpm test` 85 de 85, `pnpm lint` y `pnpm build` terminan con 0.
+- Backend, tras la revisión: `pnpm test` 87 de 87, `pnpm lint` y `pnpm build` terminan con 0.
+- Control negativo: quitando `wabaId` de la validación de actualización, la prueba nueva falla.
 - Frontend: `pnpm lint` 0 errores (2 avisos previos), `pnpm build` termina con 0.
-- No ejecutado: pruebas con base de datos (Docker apagado) y la pantalla en navegador.
+- No ejecutado: pruebas con base de datos (Docker apagado), la pantalla en navegador y `pnpm test:e2e` del frontend (no existe, T020): el envío del WABA desde el formulario no tiene prueba automática.
+
+## Hallazgos no corregidos
+- Con «Simulado» activado, un WABA escrito antes se descarta: un canal simulado no llama a Meta y tampoco guarda token.
+- Dos cambios simultáneos de token y WABA en el mismo canal podrían pisarse: solo administradores y solo por la API; se acepta.
 
 ## Next
-Revisión, subir la rama y abrir la PR.
+Subir la rama y abrir la PR hacia `desarrollo`.
