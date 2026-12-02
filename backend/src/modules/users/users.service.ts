@@ -91,6 +91,23 @@ export class UsersService {
     });
   }
 
+  /**
+   * Miembros ACTIVOS de la cuenta, con su rol. Se puede acotar por personas y/o por roles. Para quien
+   * necesita saber a quién avisar fuera de una petición (recibe la cuenta, no usa el contexto).
+   */
+  activeMembers(accountId: string, filter: { userIds?: string[]; roles?: AccountRole[] } = {}) {
+    if (filter.userIds && filter.userIds.length === 0) return Promise.resolve([] as { userId: string; role: AccountRole }[]);
+    return this.prisma.membership.findMany({
+      where: {
+        accountId,
+        isActive: true,
+        ...(filter.userIds ? { userId: { in: filter.userIds } } : {}),
+        ...(filter.roles ? { role: { in: filter.roles } } : {}),
+      },
+      select: { userId: true, role: true },
+    });
+  }
+
   async adjustAttentionScore(accountId: string, userId: string, delta: number) {
     const m = await this.prisma.membership.findUnique({ where: { accountId_userId: { accountId, userId } } });
     if (!m) return;

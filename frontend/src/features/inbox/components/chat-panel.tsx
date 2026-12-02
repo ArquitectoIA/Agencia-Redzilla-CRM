@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
+import { useCloseConversationNotices } from "@/features/push";
 import { PRESENCE_COLOR, useMemberMap, useMembers } from "@/features/team";
 import { useVista } from "@/features/shell/store/vista.store";
 import { dayLabel, formatPhone } from "@/lib/format";
@@ -60,6 +61,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
   useEffect(() => {
     if (pendientes > 0) markRead();
   }, [pendientes, markRead]);
+  // Y se cierran sus avisos del dispositivo, también cuando llega otro mensaje con la conversación abierta.
+  useCloseConversationNotices(abierta, pendientes);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;

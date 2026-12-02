@@ -27,8 +27,11 @@ self.addEventListener("push", (event) => {
       body: typeof data.body === "string" ? data.body : "",
       // Los avisos con la misma etiqueta se reemplazan en vez de apilarse.
       tag: typeof data.tag === "string" ? data.tag : undefined,
+      // Los mensajes que se suman a un aviso ya mostrado lo actualizan sin sonar.
+      silent: data.silent === true,
       icon: "/brand/icon-192.png",
-      data: { url: safeUrl(data.url) },
+      // conversationId permite cerrar los avisos de una conversación cuando la persona la abre.
+      data: { url: safeUrl(data.url), conversationId: typeof data.conversationId === "string" ? data.conversationId : null },
     }),
   );
 });

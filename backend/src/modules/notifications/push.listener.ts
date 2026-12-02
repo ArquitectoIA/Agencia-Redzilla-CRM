@@ -1,8 +1,15 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
+import { MANAGE_ROLES } from '../../common/context/tenant-context.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
+import { InboxService } from '../inbox/inbox.service.js';
+import { UsersService } from '../users/users.service.js';
+import type { PreferenceKey } from './notification-catalog.js';
+import { contactLabel, previewOf } from './notice-text.js';
+import { assignedNotice, contactNotice, handoffNotice, messageNotice, slaNotice } from './notices.js';
 import { PreferencesService } from './preferences.service.js';
 import { PushService } from './push.service.js';
+import type { PushPayload } from './web-push.client.js';
 
 interface AssignedPayload {
   conversationId: string;
@@ -13,29 +20,46 @@ interface SlaBreachedPayload {
   /** El asesor que no respondió a tiempo (null si la conversación no tenía dueño). */
   userId: string | null;
 }
+interface ConversationCreatedPayload {
+  conversationId: string;
+  isNewContact?: boolean;
+}
+interface HandoffPayload {
+  conversationId: string;
+  assigneeId: string | null;
+}
+interface MessageReceivedPayload {
+  conversationId: string;
+  isNewConversation: boolean;
+  isNewContact?: boolean;
+  humanHandling: boolean;
+}
 
 /**
- * Convierte eventos de dominio en avisos push. Solo avisa lo que exige acción (una conversación nueva
- * o una respuesta vencida), no cada mensaje, para no saturar. Los textos son genéricos a propósito:
- * el aviso aparece en la pantalla bloqueada y no debe mostrar el nombre ni el mensaje del contacto.
+ * Convierte eventos de dominio en avisos push (spec avisos-configurables). Cada aviso respeta la preferencia de quien
+ * lo recibe, solo llega a personas activas de la cuenta y nunca se repite: un contacto nuevo que escribe recibe
+ * «Contacto nuevo» y no «Mensaje nuevo», y una conversación recién asignada avisa de la asignación, no del primer mensaje.
+ * Un fallo al avisar no debe afectar a quien publicó el evento: se registra (sin datos del contacto) y se sigue.
  */
 @Injectable()
 export class PushListener {
+  private readonly logger = new Logger(PushListener.name);
+
   constructor(
     private readonly push: PushService,
     private readonly preferences: PreferencesService,
+    private readonly inbox: InboxService,
+    private readonly users: UsersService,
   ) {}
 
   @OnEvent(onDomain('conversation.assigned'))
   async onAssigned(event: DomainEventEnvelope<AssignedPayload>) {
     const { conversationId, toUserId } = event.payload;
     if (!toUserId) return;
-    if (!(await this.preferences.isEnabled(event.accountId, toUserId, 'assigned'))) return;
-    await this.push.sendToUser(event.accountId, toUserId, {
-      title: 'Nueva conversación asignada',
-      body: 'Tienes un contacto esperando tu respuesta.',
-      url: `/bandeja/${conversationId}`,
-      tag: `assigned-${conversationId}`,
+    await this.safely('assigned', event, async () => {
+      if (!(await this.wants(event.accountId, toUserId, 'assigned'))) return;
+      const label = await this.labelOf(event.accountId, conversationId);
+      await this.push.sendToUser(event.accountId, toUserId, assignedNotice(conversationId, label));
     });
   }
 
@@ -43,12 +67,102 @@ export class PushListener {
   async onSlaBreached(event: DomainEventEnvelope<SlaBreachedPayload>) {
     const { conversationId, userId } = event.payload;
     if (!userId) return;
-    if (!(await this.preferences.isEnabled(event.accountId, userId, 'sla'))) return;
-    await this.push.sendToUser(event.accountId, userId, {
-      title: 'Respuesta vencida',
-      body: 'Una conversación pasó a otro asesor por no responder a tiempo.',
-      url: `/bandeja/${conversationId}`,
-      tag: `sla-${conversationId}`,
+    await this.safely('sla', event, async () => {
+      if (!(await this.wants(event.accountId, userId, 'sla'))) return;
+      const label = await this.labelOf(event.accountId, conversationId);
+      await this.push.sendToUser(event.accountId, userId, slaNotice(conversationId, label));
     });
+  }
+
+  @OnEvent(onDomain('conversation.handoff'))
+  async onHandoff(event: DomainEventEnvelope<HandoffPayload>) {
+    const { conversationId, assigneeId } = event.payload;
+    if (!assigneeId) return;
+    await this.safely('handoff', event, async () => {
+      if (!(await this.wants(event.accountId, assigneeId, 'handoff'))) return;
+      const label = await this.labelOf(event.accountId, conversationId);
+      await this.push.sendToUser(event.accountId, assigneeId, handoffNotice(conversationId, label));
+    });
+  }
+
+  @OnEvent(onDomain('conversation.created'))
+  async onConversationCreated(event: DomainEventEnvelope<ConversationCreatedPayload>) {
+    const { conversationId, isNewContact } = event.payload;
+    if (!isNewContact) return;
+    await this.safely('contact', event, async () => {
+      const managers = await this.users.activeMembers(event.accountId, { roles: [...MANAGE_ROLES] });
+      const values = await this.preferences.valuesFor(event.accountId, managers, 'contact');
+      const recipients = managers.filter((m) => values.get(m.userId) === 'ON');
+      if (recipients.length === 0) return;
+      const conversation = await this.inbox.findForSystem(event.accountId, conversationId);
+      if (!conversation) return;
+      const [first] = await this.inbox.recentMessages(event.accountId, conversationId, 1);
+      const notice = contactNotice(conversationId, contactLabel(conversation.person), first ? previewOf(first) : previewOf({ type: 'TEXT' }));
+      await this.sendAll(event.accountId, recipients.map((m) => m.userId), notice);
+    });
+  }
+
+  @OnEvent(onDomain('message.received'))
+  async onMessageReceived(event: DomainEventEnvelope<MessageReceivedPayload>) {
+    const { conversationId, isNewConversation, isNewContact, humanHandling } = event.payload;
+    await this.safely('message', event, async () => {
+      const { accountId } = event;
+      const conversation = await this.inbox.findForSystem(accountId, conversationId);
+      if (!conversation) return;
+      const ownerId = conversation.assigneeId;
+
+      const managers = await this.users.activeMembers(accountId, { roles: [...MANAGE_ROLES] });
+      const owner = ownerId && !managers.some((m) => m.userId === ownerId) ? await this.users.activeMembers(accountId, { userIds: [ownerId] }) : [];
+      const candidates = [...managers, ...owner];
+      const values = await this.preferences.valuesFor(accountId, candidates, 'message');
+      // Un contacto nuevo que escribe ya avisa como «Contacto nuevo» a quien lo tiene activado.
+      const contactValues = isNewContact && isNewConversation ? await this.preferences.valuesFor(accountId, managers, 'contact') : new Map();
+
+      const recipients = candidates.filter((m) => {
+        const value = values.get(m.userId);
+        if (!value || value === 'OFF') return false;
+        const isOwner = m.userId === ownerId;
+        if (value === 'MINE' && !isOwner) return false;
+        // Una conversación recién asignada ya avisa de la asignación.
+        if (isOwner && isNewConversation && !humanHandling) return false;
+        if (contactValues.get(m.userId) === 'ON') return false;
+        return true;
+      });
+      if (recipients.length === 0) return;
+
+      const label = contactLabel(conversation.person);
+      for (const member of recipients) {
+        const { count, latest } = await this.inbox.unreadForUser(accountId, conversationId, member.userId);
+        if (count === 0) continue;
+        // El primero de una ráfaga suena; los siguientes actualizan el mismo aviso sin sonar.
+        const notice = messageNotice(conversationId, label, count, latest.map(previewOf), count > 1);
+        await this.push.sendToUser(accountId, member.userId, notice);
+      }
+    });
+  }
+
+  /** ¿Esta persona sigue activa en la cuenta y quiere este aviso? (spec A5, A15) */
+  private async wants(accountId: string, userId: string, key: PreferenceKey): Promise<boolean> {
+    const members = await this.users.activeMembers(accountId, { userIds: [userId] });
+    if (members.length === 0) return false;
+    const values = await this.preferences.valuesFor(accountId, members, key);
+    return values.get(userId) === 'ON';
+  }
+
+  private async labelOf(accountId: string, conversationId: string): Promise<string> {
+    const conversation = await this.inbox.findForSystem(accountId, conversationId);
+    return contactLabel(conversation?.person);
+  }
+
+  private async sendAll(accountId: string, userIds: string[], notice: PushPayload) {
+    for (const userId of userIds) await this.push.sendToUser(accountId, userId, notice);
+  }
+
+  private async safely(kind: string, event: DomainEventEnvelope<unknown>, work: () => Promise<void>) {
+    try {
+      await work();
+    } catch (err) {
+      this.logger.warn(`No se pudo preparar el aviso «${kind}» (cuenta ${event.accountId}): ${err instanceof Error ? err.message : 'error'}`);
+    }
   }
 }

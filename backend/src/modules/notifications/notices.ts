@@ -1,0 +1,66 @@
+import type { PushPayload } from './web-push.client.js';
+
+/**
+ * Construye el contenido de cada aviso (catálogo de la spec avisos-configurables).
+ * `label` es el contacto ya formateado («María López · +57 300 123 4567»).
+ * Los avisos que abren una conversación (contacto nuevo, asignada, la IA te pasó) comparten etiqueta,
+ * así el dispositivo muestra uno solo si coinciden.
+ */
+const url = (conversationId: string) => `/bandeja/${conversationId}`;
+const openTag = (conversationId: string) => `open-${conversationId}`;
+
+export function assignedNotice(conversationId: string, label: string): PushPayload {
+  return {
+    title: 'Nueva conversación asignada',
+    body: `${label} espera tu respuesta.`,
+    url: url(conversationId),
+    tag: openTag(conversationId),
+    conversationId,
+  };
+}
+
+export function slaNotice(conversationId: string, label: string): PushPayload {
+  return {
+    title: 'Respuesta vencida',
+    body: `La conversación con ${label} pasó a otro asesor por no responder a tiempo.`,
+    url: url(conversationId),
+    tag: `sla-${conversationId}`,
+    conversationId,
+  };
+}
+
+export function contactNotice(conversationId: string, label: string, firstMessage: string): PushPayload {
+  return {
+    title: 'Contacto nuevo',
+    body: `${label}: ${firstMessage}`,
+    url: url(conversationId),
+    tag: openTag(conversationId),
+    conversationId,
+  };
+}
+
+export function handoffNotice(conversationId: string, label: string): PushPayload {
+  return {
+    title: 'La IA te pasó una conversación',
+    body: `${label} necesita una persona.`,
+    url: url(conversationId),
+    tag: openTag(conversationId),
+    conversationId,
+  };
+}
+
+/**
+ * Mensajes nuevos: un solo aviso por conversación que se va actualizando con el número de mensajes sin leer
+ * y las últimas líneas. `silent` lo decide quien lo envía: suena el primero de una ráfaga y los siguientes
+ * actualizan el aviso sin sonar.
+ */
+export function messageNotice(conversationId: string, label: string, unreadCount: number, lines: string[], silent: boolean): PushPayload {
+  return {
+    title: unreadCount > 1 ? `${label} · ${unreadCount} mensajes` : label,
+    body: lines.join('\n'),
+    url: url(conversationId),
+    tag: `msg-${conversationId}`,
+    conversationId,
+    silent,
+  };
+}

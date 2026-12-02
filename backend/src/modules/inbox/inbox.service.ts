@@ -533,8 +533,12 @@ export class InboxService {
 
   // ───────────── API de sistema (colas, IA, reparto): reciben accountId explícito ─────────────
 
-  /** Guarda un mensaje entrante: crea o reabre la conversación del canal y avisa en tiempo real. */
-  async ingestInbound(msg: InboundMessage, personId: string) {
+  /**
+   * Guarda un mensaje entrante: crea o reabre la conversación del canal y avisa en tiempo real.
+   * `isNewContact`: la persona se creó con este mensaje (lo sabe quien resolvió la identidad); los avisos lo usan
+   * para distinguir un contacto que escribe por primera vez de uno que abre otra conversación.
+   */
+  async ingestInbound(msg: InboundMessage, personId: string, options: { isNewContact?: boolean } = {}) {
     if (msg.externalMessageId) {
       const dup = await this.prisma.message.findUnique({
         where: { accountId_externalId: { accountId: msg.accountId, externalId: msg.externalMessageId } },
@@ -598,6 +602,7 @@ export class InboxService {
     this.realtime.toAccount(msg.accountId, 'message.created', message);
     this.realtime.toAccount(msg.accountId, 'conversation.updated', updated);
 
+    const isNewContact = isNew && Boolean(options.isNewContact);
     if (isNew) {
       await this.events.publish(msg.accountId, 'conversation.created', {
         conversationId: conversation.id,
@@ -605,6 +610,7 @@ export class InboxService {
         channelId: msg.channelId,
         referral: msg.referral ?? null,
         firstText: msg.body ?? null,
+        isNewContact,
       });
     }
     await this.events.publish(msg.accountId, 'message.received', {
@@ -614,6 +620,7 @@ export class InboxService {
       channelId: msg.channelId,
       body: msg.body ?? null,
       isNewConversation: isNew,
+      isNewContact,
       humanHandling: Boolean(humanHandling),
     });
     return { conversation: updated, message, isNew };
@@ -702,6 +709,30 @@ export class InboxService {
       where: { id: conversationId, accountId },
       include: { channel: true, person: { include: { identifiers: true } } },
     });
+  }
+
+  /**
+   * Lo que esta persona no ha leído de una conversación: cuántos mensajes del contacto llegaron después de su última
+   * lectura (o de que entró al equipo) y los últimos `limit`, del más viejo al más nuevo. Es lo mismo que cuenta la
+   * lista de la bandeja, para que el aviso y el número que ve la persona coincidan.
+   */
+  async unreadForUser(accountId: string, conversationId: string, userId: string, limit = 3) {
+    const [state, member] = await Promise.all([
+      this.prisma.conversationUserState.findFirst({ where: { accountId, userId, conversationId }, select: { lastReadAt: true } }),
+      this.prisma.membership.findFirst({ where: { accountId, userId }, select: { createdAt: true } }),
+    ]);
+    const where = {
+      accountId,
+      conversationId,
+      direction: 'INBOUND' as const,
+      type: { not: 'NOTE' as const },
+      createdAt: { gt: state?.lastReadAt ?? member?.createdAt ?? new Date(0) },
+    };
+    const [count, latest] = await Promise.all([
+      this.prisma.message.count({ where }),
+      this.prisma.message.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, select: { type: true, body: true, createdAt: true } }),
+    ]);
+    return { count, latest: latest.reverse() };
   }
 
   recentMessages(accountId: string, conversationId: string, take = 20) {
