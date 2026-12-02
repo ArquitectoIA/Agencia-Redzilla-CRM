@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
@@ -21,6 +21,7 @@ export interface CreateChannelInput {
 @Injectable()
 export class ChannelsService {
   private readonly adapters: Map<ChannelType, ChannelAdapter>;
+  private readonly logger = new Logger(ChannelsService.name);
 
   constructor(
     private readonly prisma: PrismaService,
@@ -67,20 +68,44 @@ export class ChannelsService {
     return this.toPublic(channel);
   }
 
-  async update(id: string, data: { name?: string; displayIdentifier?: string; accessToken?: string; status?: 'CONNECTED' | 'DISCONNECTED' }) {
+  async update(
+    id: string,
+    data: { name?: string; displayIdentifier?: string; accessToken?: string; wabaId?: string; status?: 'CONNECTED' | 'DISCONNECTED' },
+  ) {
     const { accountId } = TenantContext.current();
     const ch = await this.prisma.channelConnection.findFirst({ where: { id, accountId } });
     if (!ch) throw new NotFoundException('Canal no encontrado');
+    const credentials = data.accessToken || data.wabaId ? this.mergeCredentials(ch.credentials, data) : undefined;
     const updated = await this.prisma.channelConnection.update({
       where: { id },
       data: {
         name: data.name,
         displayIdentifier: data.displayIdentifier,
         status: data.status,
-        credentials: data.accessToken ? this.crypto.encrypt(JSON.stringify({ accessToken: data.accessToken })) : undefined,
+        credentials,
       },
     });
     return this.toPublic(updated);
+  }
+
+  /** Sella las credenciales nuevas sobre las guardadas: cambiar el token no borra el WABA, ni al revés. */
+  private mergeCredentials(stored: string | null, changes: { accessToken?: string; wabaId?: string }) {
+    const current = this.readCredentials(stored);
+    const accessToken = changes.accessToken || current.accessToken;
+    if (!accessToken) throw new BadRequestException('Para guardar la cuenta de WhatsApp (WABA) hace falta el token de acceso');
+    return this.crypto.encrypt(JSON.stringify({ accessToken, wabaId: changes.wabaId || current.wabaId }));
+  }
+
+  /** Credenciales ilegibles (por ejemplo, cambió la llave de cifrado) cuentan como vacías: se reemplazan con un token nuevo. */
+  private readCredentials(stored: string | null): { accessToken?: string; wabaId?: string } {
+    if (!stored) return {};
+    try {
+      return JSON.parse(this.crypto.decrypt(stored)) as { accessToken?: string; wabaId?: string };
+    } catch {
+      // Sin el contenido: solo queda constancia de que lo guardado se va a reemplazar.
+      this.logger.warn('No se pudieron leer las credenciales guardadas de un canal: se tratan como vacías');
+      return {};
+    }
   }
 
   // ───────────── API para otros módulos ─────────────
