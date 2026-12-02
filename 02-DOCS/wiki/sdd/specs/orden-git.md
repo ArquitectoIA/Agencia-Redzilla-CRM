@@ -60,7 +60,8 @@ Tras compilar el backend, `git status` no muestra ningún `tsbuildinfo`. El READ
 
 ## Behaviour
 - Principal: quien clona recibe `.rsc.json` y los enganches; si no ha construido las protecciones, se le avisa sin bloquear.
-- Borde: una carpeta con copias sin seguimiento de estos archivos debe retirarlas antes de actualizar a `desarrollo`.
+- Borde: una carpeta con copias sin seguimiento de estos archivos, o con cambios locales en `.gitignore` o en el `tsbuildinfo`, debe respaldarlos y retirarlos antes de actualizar a `desarrollo`. Los permisos personales van en `.claude/settings.local.json`.
+- Borde: reconstruir las protecciones en un clon (`rsc sync`) no añade permisos automáticos a `.claude/settings.json`.
 - Error: si falla un enganche, el asistente sigue funcionando.
 
 ## Acceptance criteria
@@ -73,5 +74,9 @@ Tras compilar el backend, `git status` no muestra ningún `tsbuildinfo`. El READ
 - **resuelto** — Los permisos automáticos de commit y push no se comparten (decisión de la persona, 2026-12-02).
 - **suposición tomada** — `origin/HEAD` local se queda en `main` para que la guarda de ramas la siga protegiendo. *Riesgo:* las herramientas calculan el riesgo comparando con `main`.
 
+- **decisión diferida** — En un clon nuevo `origin/HEAD` es `desarrollo`, así que la guarda local no vigila `main`. La solución propuesta es proteger `main` en GitHub; lo hace la persona responsable.
+- **decisión diferida** — En Windows, `rsc sync` puede dejar archivos marcados como modificados solo por el fin de línea (no hay `.gitattributes` en la raíz).
+
 ## Revisions
 - 2026-12-02 — Primera versión.
+- 2026-12-02 — Revisión de 3 lentes: se quita `gitPermissions` de `.rsc.json` (reconstruir devolvía los permisos automáticos), se amplían las exclusiones de archivos secretos y se aclaran el README y la actualización de carpetas existentes.
