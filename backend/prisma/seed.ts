@@ -275,6 +275,15 @@ async function main() {
         createdAt: minutesAgo(s.messages[0][2]),
       },
     });
+    // Lectura por persona (D6): cada miembro del equipo arranca con los mismos mensajes sin leer que indica `unread`.
+    const inboundTimes = s.messages.filter((m) => m[0] === 'in').map((m) => minutesAgo(m[2]).getTime()).sort((a, b) => a - b);
+    const unread = Math.min(s.unread ?? 0, inboundTimes.length);
+    // Los mensajes se crean unos milisegundos después de calcular estas horas: el margen de 30 s evita que el último leído cuente como nuevo.
+    const readUntil = unread === 0 ? new Date() : new Date(unread < inboundTimes.length ? inboundTimes[inboundTimes.length - unread - 1] + 30_000 : inboundTimes[0] - 60_000);
+    const teamMembers = await prisma.membership.findMany({ where: { accountId: account.id }, select: { userId: true } });
+    await prisma.conversationUserState.createMany({
+      data: teamMembers.map((m) => ({ accountId: account.id, userId: m.userId, conversationId: conversation.id, lastReadAt: readUntil })),
+    });
     for (const [dir, text, ago] of s.messages) {
       await prisma.message.create({
         data: {

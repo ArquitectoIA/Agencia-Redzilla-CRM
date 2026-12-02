@@ -6,10 +6,14 @@ import { EventsService } from '../events/events.service.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
-import type { AiState, ConversationStatus, Message, Prisma, SenderType } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
+import type { AiState, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
 import type { InboundMessage } from '../channels/channel-adapter.js';
 import { INBOX_VIEWS, SERVICE_WINDOW_MS, type InboxView } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
+
+/** Cuántas conversaciones puede fijar cada persona (como en WhatsApp, pocas: las fijadas siempre van arriba). */
+export const MAX_PINNED = 5;
 
 export interface ListConversationsParams {
   view?: InboxView;
@@ -77,7 +81,8 @@ export class InboxService {
       case 'unanswered':
         return { ...notResolved, awaitingSince: { not: null } };
       case 'unread':
-        return { ...notResolved, unreadCount: { gt: 0 } };
+        // Es personal: lo resuelve `resolveView` con las conversaciones sin leer de esta persona.
+        return notResolved;
       case 'mine':
         return { ...notResolved, assigneeId: scope.userId };
       case 'unassigned':
@@ -93,6 +98,68 @@ export class InboxService {
     }
   }
 
+  private async resolveView(view: InboxView, scope: TenantScope): Promise<Prisma.ConversationWhereInput> {
+    const where = this.viewWhere(view, scope);
+    if (view !== 'unread') return where;
+    return { ...where, id: { in: await this.unreadIds(scope) } };
+  }
+
+  /** Desde cuándo cuentan los mensajes para quien no tiene registro de lectura: desde que entró al equipo. */
+  private async memberSince(scope: TenantScope): Promise<Date> {
+    const member = await this.prisma.membership.findFirst({ where: { accountId: scope.accountId, userId: scope.userId }, select: { createdAt: true } });
+    return member?.createdAt ?? new Date(0);
+  }
+
+  /**
+   * Conversaciones sin leer de esta persona: las que marcó como no leídas y las que tienen mensajes de la persona
+   * posteriores a su última lectura. Siempre dentro de la cuenta; el alcance del asesor se aplica después con `baseWhere`.
+   */
+  private async unreadIds(scope: TenantScope): Promise<string[]> {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT c."id" FROM "Conversation" c
+      LEFT JOIN "ConversationUserState" s ON s."conversationId" = c."id" AND s."userId" = ${scope.userId}
+      LEFT JOIN "Membership" mb ON mb."accountId" = c."accountId" AND mb."userId" = ${scope.userId}
+      WHERE c."accountId" = ${scope.accountId} AND c."status" <> 'RESOLVED'
+        AND (s."markedUnread" = true OR EXISTS (
+          SELECT 1 FROM "Message" m
+          WHERE m."conversationId" = c."id" AND m."accountId" = ${scope.accountId}
+            AND m."direction" = 'INBOUND' AND m."type" <> 'NOTE'
+            AND m."createdAt" > COALESCE(s."lastReadAt", mb."createdAt", TIMESTAMP 'epoch')))`);
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Cambia lo compartido por lo personal: `unreadCount` pasa a ser lo que esta persona no ha leído, y se añade si la marcó
+   * como no leída (`markedUnread`) y si la fijó (`pinned`). El contador compartido de la conversación no sale de aquí.
+   */
+  private async withPersonalState<T extends { id: string }>(scope: TenantScope, items: T[]) {
+    if (items.length === 0) return [] as (T & { unreadCount: number; markedUnread: boolean; pinned: boolean })[];
+    const ids = items.map((i) => i.id);
+    const [states, since] = await Promise.all([
+      this.prisma.conversationUserState.findMany({
+        where: { accountId: scope.accountId, userId: scope.userId, conversationId: { in: ids } },
+        select: { conversationId: true, lastReadAt: true, markedUnread: true, pinnedAt: true },
+      }),
+      this.memberSince(scope),
+    ]);
+    const byConversation = new Map(states.map((s) => [s.conversationId, s]));
+    const groups = await this.prisma.message.groupBy({
+      by: ['conversationId'],
+      where: {
+        accountId: scope.accountId,
+        direction: 'INBOUND',
+        type: { not: 'NOTE' },
+        OR: ids.map((id) => ({ conversationId: id, createdAt: { gt: byConversation.get(id)?.lastReadAt ?? since } })),
+      },
+      _count: { _all: true },
+    });
+    const unread = new Map(groups.map((g) => [g.conversationId, g._count._all]));
+    return items.map((item) => {
+      const state = byConversation.get(item.id);
+      return { ...item, unreadCount: unread.get(item.id) ?? 0, markedUnread: state?.markedUnread ?? false, pinned: !!state?.pinnedAt };
+    });
+  }
+
   private baseWhere(scope: TenantScope): Prisma.ConversationWhereInput {
     const where: Prisma.ConversationWhereInput = { accountId: scope.accountId };
     // El asesor ve solo lo suyo.
@@ -104,7 +171,7 @@ export class InboxService {
     const scope = TenantContext.current();
     const take = 40;
     const where: Prisma.ConversationWhereInput = {
-      AND: [this.baseWhere(scope), this.viewWhere(params.view ?? 'all', scope)],
+      AND: [this.baseWhere(scope), await this.resolveView(params.view ?? 'all', scope)],
     };
     const and = where.AND as Prisma.ConversationWhereInput[];
     if (params.channelId) and.push({ channelId: params.channelId });
@@ -125,25 +192,41 @@ export class InboxService {
         ? [{ slaDueAt: { sort: 'asc', nulls: 'last' } }, { lastMessageAt: 'desc' }]
         : [{ priority: 'desc' }, { lastMessageAt: 'desc' }, { id: 'desc' }];
 
-    const items = await this.prisma.conversation.findMany({
+    const include = {
+      ...conversationInclude,
+      // Solo el último mensaje (sin notas internas): la lista muestra quién lo escribió y las palomitas.
+      messages: {
+        where: { type: { not: 'NOTE' } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: 1,
+        select: { direction: true, senderType: true, type: true, status: true },
+      },
+    } satisfies Prisma.ConversationInclude;
+
+    // Las fijadas de esta persona van siempre arriba (solo en la primera página) y no se repiten en el resto.
+    const pinnedStates = await this.prisma.conversationUserState.findMany({
+      where: { accountId: scope.accountId, userId: scope.userId, pinnedAt: { not: null } },
+      orderBy: { pinnedAt: 'desc' },
+      select: { conversationId: true },
+    });
+    const pinnedIds = pinnedStates.map((s) => s.conversationId);
+    const pinned =
+      !params.cursor && pinnedIds.length
+        ? await this.prisma.conversation.findMany({ where: { AND: [where, { id: { in: pinnedIds } }] }, include })
+        : [];
+    pinned.sort((a, b) => pinnedIds.indexOf(a.id) - pinnedIds.indexOf(b.id));
+    if (pinnedIds.length) and.push({ id: { notIn: pinnedIds } });
+
+    const rows = await this.prisma.conversation.findMany({
       where,
       orderBy,
       take: take + 1,
       ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
-      include: {
-        ...conversationInclude,
-        // Solo el último mensaje (sin notas internas): la lista muestra quién lo escribió y las palomitas.
-        messages: {
-          where: { type: { not: 'NOTE' } },
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          take: 1,
-          select: { direction: true, senderType: true, type: true, status: true },
-        },
-      },
+      include,
     });
-    const hasMore = items.length > take;
-    const page = items.slice(0, take).map(({ messages, ...conversation }) => ({ ...conversation, lastMessage: messages[0] ?? null }));
-    return { items: page, nextCursor: hasMore ? items[take - 1].id : null };
+    const hasMore = rows.length > take;
+    const items = [...pinned, ...rows.slice(0, take)].map(({ messages, ...conversation }) => ({ ...conversation, lastMessage: messages[0] ?? null }));
+    return { items: await this.withPersonalState(scope, items), nextCursor: hasMore ? rows[take - 1].id : null };
   }
 
   /**
@@ -209,7 +292,7 @@ export class InboxService {
     const scope = TenantContext.current();
     const base = this.baseWhere(scope);
     const entries = await Promise.all(
-      INBOX_VIEWS.map(async (view) => [view, await this.prisma.conversation.count({ where: { AND: [base, this.viewWhere(view, scope)] } })] as const),
+      INBOX_VIEWS.map(async (view) => [view, await this.prisma.conversation.count({ where: { AND: [base, await this.resolveView(view, scope)] } })] as const),
     );
     return Object.fromEntries(entries) as Record<InboxView, number>;
   }
@@ -232,8 +315,9 @@ export class InboxService {
       select: { channel: { select: { id: true, name: true, type: true, displayIdentifier: true } } },
       distinct: ['channelId'],
     });
+    const [personal] = await this.withPersonalState(scope, [conversation]);
     return {
-      ...conversation,
+      ...personal,
       window: {
         applies: adapter.hasServiceWindow,
         expiresAt: windowExpiresAt,
@@ -324,6 +408,8 @@ export class InboxService {
       include: conversationInclude,
     });
     this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
+    // Quien responde ya leyó la conversación (para los demás sigue como estaba).
+    await this.savePersonalState(conversationId, { lastReadAt: new Date(), markedUnread: false });
     await this.events.publish(scope.accountId, 'message.sent', {
       conversationId,
       messageId: message.id,
@@ -334,15 +420,45 @@ export class InboxService {
     return message;
   }
 
-  async markRead(conversationId: string) {
-    const conversation = await this.get(conversationId);
-    if (conversation.unreadCount === 0) return;
-    const updated = await this.prisma.conversation.update({
-      where: { id: conversationId },
-      data: { unreadCount: 0 },
-      include: conversationInclude,
+  /**
+   * Estado personal de esta persona sobre la conversación. Si todavía no tenía registro, nace «leído hasta que entró al
+   * equipo» para que fijar o marcar no borre lo que tenía sin leer. Solo avisa a las pantallas de esta persona.
+   */
+  private async savePersonalState(conversationId: string, data: { lastReadAt?: Date; markedUnread?: boolean; pinnedAt?: Date | null }) {
+    const scope = TenantContext.current();
+    await this.prisma.conversationUserState.upsert({
+      where: { userId_conversationId: { userId: scope.userId, conversationId } },
+      update: data,
+      create: { accountId: scope.accountId, userId: scope.userId, conversationId, ...data, lastReadAt: data.lastReadAt ?? (await this.memberSince(scope)) },
     });
-    this.realtime.toAccount(conversation.accountId, 'conversation.updated', updated);
+    this.realtime.toUser(scope.userId, 'conversation.updated', { id: conversationId });
+  }
+
+  /** Leído por esta persona. Lo de los demás no cambia (D6). */
+  async markRead(conversationId: string) {
+    await this.get(conversationId);
+    await this.savePersonalState(conversationId, { lastReadAt: new Date(), markedUnread: false });
+  }
+
+  /** La deja marcada como no leída para esta persona (punto sin número). */
+  async markUnread(conversationId: string) {
+    await this.get(conversationId);
+    await this.savePersonalState(conversationId, { markedUnread: true });
+  }
+
+  /** Fija o suelta la conversación en la lista de esta persona. Hay un máximo de fijadas por persona. */
+  async setPinned(conversationId: string, pinned: boolean) {
+    const scope = TenantContext.current();
+    await this.get(conversationId);
+    if (pinned) {
+      const already = await this.prisma.conversationUserState.count({
+        where: { accountId: scope.accountId, userId: scope.userId, pinnedAt: { not: null }, conversationId: { not: conversationId } },
+      });
+      if (already >= MAX_PINNED) {
+        throw new UnprocessableEntityException({ message: `Puedes fijar hasta ${MAX_PINNED} conversaciones. Suelta alguna para fijar esta.`, code: 'PIN_LIMIT' });
+      }
+    }
+    await this.savePersonalState(conversationId, { pinnedAt: pinned ? new Date() : null });
   }
 
   async setStatus(conversationId: string, status: ConversationStatus) {

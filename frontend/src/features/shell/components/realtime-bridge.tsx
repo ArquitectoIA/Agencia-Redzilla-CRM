@@ -35,7 +35,11 @@ export function RealtimeBridge() {
     const onConversation = (c: ConversationListItem) => {
       qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
       qc.invalidateQueries({ queryKey: inboxKeys.counts(acc) });
-      qc.setQueryData(inboxKeys.detail(acc, c.id), (old: object | undefined) => (old ? { ...old, ...c } : old));
+      // El aviso trae el contador compartido del equipo; lo que se muestra es el personal, que viene del servidor.
+      const compartido: Partial<ConversationListItem> = { ...c };
+      delete compartido.unreadCount;
+      qc.setQueryData(inboxKeys.detail(acc, c.id), (old: object | undefined) => (old ? { ...old, ...compartido } : old));
+      qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, c.id) });
     };
     const onOpportunity = () => qc.invalidateQueries({ queryKey: ["pipeline", acc] });
     const onTask = () => qc.invalidateQueries({ queryKey: ["tasks", acc] });

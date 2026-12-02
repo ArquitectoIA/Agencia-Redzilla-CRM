@@ -6,7 +6,12 @@ function setup(rows: { id: string }[] = [], messageRows: { id: string }[] = []) 
   const findMany = vi.fn(async (_args: Record<string, unknown>) => rows);
   const findFirst = vi.fn(async (_args: Record<string, unknown>) => (rows[0] as unknown) ?? null);
   const messageFindMany = vi.fn(async (_args: Record<string, unknown>) => messageRows);
-  const prisma = { conversation: { findMany, findFirst }, message: { findMany: messageFindMany } };
+  const prisma = {
+    conversation: { findMany, findFirst },
+    message: { findMany: messageFindMany, groupBy: vi.fn(async () => []) },
+    conversationUserState: { findMany: vi.fn(async () => []) },
+    membership: { findFirst: vi.fn(async () => null) },
+  };
   const service = new InboxService(prisma as never, {} as never, {} as never, {} as never);
   const as = <T>(accountId: string, fn: () => Promise<T>, role: 'VIEWER' | 'ADVISOR' = 'VIEWER') =>
     TenantContext.run({ userId: 'user-1', accountId, role, isPlatformAdmin: false }, fn);
