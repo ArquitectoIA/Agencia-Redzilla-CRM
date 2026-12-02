@@ -76,3 +76,7 @@
 - Se guarda el cuerpo de la respuesta durante 24 h para poder repetirla (son los mismos datos que la API ya devuelve a esa llave, con borrado automático).
 - Permisos nuevos people:write y tags:read; escribir no implica leer.
 - Pendiente de la persona responsable: idempotencia obligatoria (Q1), vigencia de 24 h (Q2), guardar el cuerpo de la respuesta (Q3) y repetir con el estado original (Q4).
+
+## 2026-12-02 — API pública PR 3: decisiones de la persona responsable (Q1–Q4)
+- Q1: la Idempotency-Key es obligatoria en toda escritura (400 si falta). Q2: vigencia de 24 horas. Q3: se guarda el cuerpo de la respuesta 24 h, con borrado automático, para poder repetirla. Q4: una repetición devuelve el estado original (201), distinguible por Idempotent-Replayed.
+- Las cuatro se aprobaron tal como estaban implementadas; no hubo cambios de código.

@@ -12,7 +12,7 @@ branch: feat/api-publica-escritura
 
 # Spec — API pública, PR 3: `POST /v1/people`, idempotencia y `GET /v1/tags`
 
-> Slug: `api-publica-escritura` · Status: draft (pendiente de revisión humana) · Created: 2026-12-02
+> Slug: `api-publica-escritura` · Status: clarified (Q1–Q4 resueltas por la persona responsable el 2026-12-02; el código sigue pendiente de revisión humana) · Created: 2026-12-02
 > Inherits: [constitution v1.1.0](../constitution.md) · Continúa [api-publica-llaves](api-publica-llaves.md) y [api-publica-limites](api-publica-limites.md)
 > Requisitos de origen: `docs/PRD.md` API-1 y API-3 («idempotencia en cada escritura»); sección de confiabilidad («idempotencia en cada escritura»).
 
@@ -99,10 +99,11 @@ El esquema de Prisma y la migración son rutas siempre humanas (`REVIEW.md`). Ta
 ## Riesgos y preguntas abiertas
 
 - **Revisión humana obligatoria:** migración, esquema y escritura en el módulo de identidad.
-- **Q1.** ¿Idempotencia obligatoria (400 si falta) u opcional? Propuesta: **obligatoria**, como pide el PRD; un integrador que olvide la cabecera se entera en la primera prueba, no con un duplicado en producción.
-- **Q2.** ¿Vigencia de 24 horas? Propuesta: sí, es el estándar de la industria y acota el tamaño de la tabla.
-- **Q3.** ¿Se guarda el cuerpo de la respuesta (datos de la persona) durante 24 horas para poder repetirla? Propuesta: sí, es lo que permite repetir la misma respuesta; son los mismos datos que la API ya devuelve a esa llave, con borrado automático. Si se prefiere no guardarlos, la alternativa es volver a leer la persona al repetir, a costa de que la respuesta pueda cambiar entre intentos.
-- **Q4.** El estado del `POST` repetido: se devuelve el estado original (201). Un integrador no puede distinguir «creada ahora» de «repetida» salvo por la cabecera `Idempotent-Replayed`. Propuesta: está bien.
+Resueltas por la persona responsable el 2026-12-02, todas como se propusieron:
+- **Q1.** La idempotencia es **obligatoria**: 400 si falta la cabecera, como pide el PRD.
+- **Q2.** Vigencia de **24 horas**.
+- **Q3.** **Se guarda** el cuerpo de la respuesta durante esas 24 horas, con borrado automático, para poder repetirla exactamente. Son los mismos datos que la API ya devuelve a esa llave.
+- **Q4.** Una repetición devuelve el **estado original** (201); se distingue solo por la cabecera `Idempotent-Replayed`.
 
 ## Pruebas previstas
 
