@@ -42,7 +42,7 @@ export const settingsService = {
   channels: () => api.get<Channel[]>("/channels"),
   createChannel: (data: { type: ChannelType; name: string; externalId?: string; displayIdentifier?: string; accessToken?: string; wabaId?: string; simulated?: boolean }) =>
     api.post<Channel>("/channels", data),
-  updateChannel: (id: string, data: { name?: string; status?: "CONNECTED" | "DISCONNECTED"; accessToken?: string }) => api.patch<Channel>(`/channels/${id}`, data),
+  updateChannel: (id: string, data: { name?: string; status?: "CONNECTED" | "DISCONNECTED"; accessToken?: string; wabaId?: string }) => api.patch<Channel>(`/channels/${id}`, data),
   createTag: (data: { name: string; color?: string; category?: string }) => api.post<Tag>("/tags", data),
   deleteTag: (id: string) => api.delete<void>(`/tags/${id}`),
 };

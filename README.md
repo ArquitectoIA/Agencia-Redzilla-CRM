@@ -11,6 +11,21 @@ Redzy une los chats de WhatsApp, la web y, más adelante, Instagram, Messenger, 
 
 Los requisitos vienen de `assets/Proyecto_Pinguino_CRM_omnicanal_final.pdf` («Proyecto Pingüino») y la referencia funcional es WACRM. Están resumidos en [docs/requisitos-resumen.md](docs/requisitos-resumen.md).
 
+## Flujo de ramas
+
+| Rama | Para qué |
+|---|---|
+| `main` | Producción y punto de regreso. Solo recibe `desarrollo`, cuando la persona responsable lo pide. |
+| `desarrollo` | Aquí se integra todo. Es la rama por defecto en GitHub y la que se despliega. |
+| Ramas de trabajo (`feat/…`, `fix/…`, `chore/…`) | Salen de `desarrollo` actualizado y vuelven a `desarrollo` por pull request (PR). |
+
+1. Antes de empezar: `git fetch origin` y crea la rama desde `origin/desarrollo`.
+2. Antes de la PR: `pnpm lint`, `pnpm test` y `pnpm build` en `backend/`; `pnpm lint` y `pnpm build` en `frontend/`. La constitución pide además `pnpm test:e2e` (Playwright) en `frontend/`; ese comando todavía no existe (tarea T020 pendiente).
+3. Abre la PR con **base `desarrollo`, nunca `main`**.
+4. Los commits usan gitmoji y no llevan firma de IA. Los cambios de autenticación, cifrado, pagos, migraciones o webhooks necesitan aprobación humana.
+
+Las reglas completas están en la [constitución](02-DOCS/wiki/sdd/constitution.md) (secciones 2 a 4).
+
 ## Estructura
 
 ```
