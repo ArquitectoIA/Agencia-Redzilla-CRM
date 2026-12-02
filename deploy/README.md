@@ -22,6 +22,14 @@ Redeploy desde Dokploy (o activar el auto-deploy por webhook de GitHub).
 ## Webhook de WhatsApp (Meta)
 URL: `https://<dominio>/api/webhooks/whatsapp`, con `WHATSAPP_VERIFY_TOKEN` como token de verificación. Con `NODE_ENV=production` la API exige `META_APP_SECRET` y rechaza webhooks sin firma.
 
+## Avisos push de la PWA
+Para que los asesores reciban avisos en el celular (conversación asignada, respuesta vencida):
+1. Generar el par de claves: `npx web-push generate-vapid-keys`.
+2. En **Environment** de Dokploy definir `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT` (`mailto:` o `https://`). Van las tres o ninguna: con una a medias el backend se niega a arrancar. La privada es un secreto.
+3. **Redeploy**. Se comprueba entrando como asesor, menú de usuario, «Avisos en este dispositivo»: no debe decir «servidor sin configurar».
+
+Los avisos exigen HTTPS (lo da Traefik) y, en iPhone, la app instalada en la pantalla de inicio (iOS 16.4 o superior). No cambies las claves cuando ya haya dispositivos suscritos: esos dispositivos dejan de recibir avisos hasta que se vuelvan a activar.
+
 ## Copia de seguridad de la base de datos
 Desde el VPS: `docker exec <contenedor-redzilla-db> pg_dump -U redzy redzy | gzip > redzy-AAAA-MM-DD.sql.gz` (el contenedor es el del servicio `redzilla-db`; el nombre exacto se ve en Dokploy o con `docker ps`; no uses el de otro proyecto). Programarlo y guardar copias fuera del VPS.
 
