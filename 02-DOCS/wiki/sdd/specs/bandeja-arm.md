@@ -1,0 +1,164 @@
+---
+type: spec
+title: Spec — Bandeja ARM (plan por etapas)
+description: Inventario verificado, decisiones de diseño y plan por etapas (P0, P1, P2) para que la Bandeja funcione como un WhatsApp de equipo con las limitaciones de la API oficial, sin dañar el móvil actual.
+tags: [sdd, spec, bandeja, frontend, arm]
+timestamp: 2026-12-02T21:30:00Z
+topic: sdd
+slug: bandeja-arm
+status: draft
+branch: docs/bandeja-arm-plan
+---
+
+# Spec — Bandeja ARM: plan por etapas
+
+> Slug: `bandeja-arm` · Status: draft (plan; pendiente de las decisiones D1–D7 de la persona responsable) · Created: 2026-12-02
+> Inherits: [constitution v1.1.0](../constitution.md)
+> Fuentes: «Redzy · Instrucción maestra para Claude Code» (especificación de la Bandeja ARM), documento «MEJORAS Y CORRECCIONES» (6 puntos con capturas) y las indicaciones de la persona responsable del 2026-12-02. Relacionado: [whatsapp-entrega-a](whatsapp-entrega-a.md) (archivos, reacciones, ubicación; tareas T007–T020 pendientes).
+
+## 1. Qué se pidió, en una frase
+
+Que la Bandeja **funcione como WhatsApp, pero para un equipo de ventas** (un ARM: atención + ventas), con las limitaciones de la API oficial: lectura clara, fijar chats, ver quién atiende cada conversación, filtros intuitivos, reacciones, stickers, responder citando un mensaje, adjuntos y audio, fondos bonitos de la marca y la mascota en poses nuevas. **Sin dañar el móvil tipo app que ya funciona.** Primero se planifica; se desarrolla después de aprobar.
+
+## 2. Estado actual verificado (2026-12-02, datos de demo, rama `desarrollo` en 4eb2c7d)
+
+Probado en la app real con el usuario de demo «Gerente», a 1366 px, 1024 px y 375 px (móvil emulado; no se probó aún en un teléfono real con teclado virtual).
+
+| # | Problema | Reproducido | Causa encontrada en el código |
+|---|---|---|---|
+| E1 | Al abrir un chat desde «Todas», la lista vuelve a «Sin responder» y el chat abierto desaparece de la lista (Word, punto 3) | **Sí** | Los filtros viven en la memoria del componente de la lista (`useState` en `conversation-list.tsx`); al navegar a `/bandeja/[id]` se pierden. No están en la dirección (URL). |
+| E2 | Los filtros obligan a desplazarse de lado (Word, punto 2) | **Sí** | Una sola fila de 8 botones con `overflow-x-auto`. |
+| E3 | Buscar «por mensaje» no encuentra frases que no sean el último mensaje (Word, punto 4) | Por código | El backend solo busca en `lastMessagePreview`, no en los mensajes. |
+| E4 | La fila no muestra si el último mensaje fue del asesor ni sus chulitos (Word, punto 5) | **Sí** | La lista solo trae el texto del último mensaje; no su dirección, estado ni autor. |
+| E5 | La ficha derecha no se puede plegar (Word, punto 1) y **desaparece por completo por debajo de 1280 px**, sin botón para abrirla. En el móvil no existe. | **Sí** (1024 px y 375 px) | `contact-sidebar.tsx` usa `hidden … xl:block`. |
+| E6 | El nombre y la cuenta se cortan en el encabezado («Carlos A…», «WhatsApp · Wl…») | **Sí** (1366 y 1024 px) | Encabezado con avatar, asignar y resolver compitiendo por el ancho, y la ficha fija ocupando un tercio. |
+| E7 | El chat web falla al responder: «La persona no tiene un identificador para este canal» (Word, imagen 1) | Por código | El chat web responde por `VISIT_ID`; el visitante de la demo solo tiene teléfono. La interfaz deja escribir y enviar y **falla después**, en vez de avisar antes. |
+| E8 | El historial salta al final cada vez que llega un mensaje; no se pueden cargar mensajes anteriores | Por código | `chat-panel.tsx` fuerza `scrollTop = scrollHeight` en cada cambio; el backend devuelve los 60 últimos y la interfaz no pide más. |
+| E9 | El borrador de «Nota interna» y el de «Responder» son el mismo texto | Por código | Un solo borrador por conversación (`redzy.draft.<id>`), sin modo ni asesor. |
+| E10 | «No leído» es un contador compartido por todo el equipo, no por asesor | Por código | `Conversation.unreadCount` único; abrir el chat lo pone en 0 para todos. |
+| E11 | En el móvil, la barra inferior de navegación sigue visible dentro del chat y le quita espacio a la escritura | **Sí** | `MobileNav` se muestra en todas las rutas. |
+| E12 | Reacciones, stickers, ubicación, archivos y audio no se ven | Por código | El parser de WhatsApp solo entiende texto, imagen, audio, video y documento (de estos últimos guarda solo la leyenda); no descarga archivos; la interfaz no tiene burbujas para esos tipos. Es el trabajo pendiente de la Entrega A (T007–T020). |
+| E13 | No se puede responder citando un mensaje anterior | Por código | Ni el modelo de datos ni el adaptador de WhatsApp manejan la cita (`context.message_id`). |
+| E14 | El compositor no tiene botones de emojis, respuestas rápidas, adjuntar ni grabar audio (Word, punto 6) | **Sí** | Solo atajo «/» y texto. |
+
+Lo que **funciona bien y se conserva**: el flujo móvil lista → chat como app, el envío optimista, los estados enviado/entregado/leído en las burbujas, la nota interna con fondo amarillo, la sugerencia de IA, las plantillas fuera de la ventana de 24 h, el contador de la ventana, la asignación, resolver/reabrir, la «siguiente acción», el resumen IA, el origen, la oportunidad, la identidad y el agente de IA en la ficha, la búsqueda global Ctrl+K, el simulador de la demo y el tiempo real por Socket.IO.
+
+## 3. Inventario de requisitos (especificación maestra + Word + indicaciones)
+
+**Existente** = ya funciona; **Parcial** = existe pero incompleto o con fallos; **Pendiente** = no existe; **Proveedor** = depende de Meta, de credenciales o de almacenamiento.
+
+| Requisito | Estado | Nota |
+|---|---|---|
+| Lista, chat y ficha en escritorio; lista → chat en móvil | Existente | Base a conservar. |
+| Navegación compacta (solo íconos) dentro de la Bandeja | Pendiente | |
+| Ficha plegable con botón «Ficha»; panel superpuesto en anchos intermedios; preferencia recordada | Pendiente | E5. |
+| Encabezado prioriza nombre completo, plataforma, cuenta y estado; acciones secundarias en ⋯ | Parcial | E6. |
+| Encabezado y compositor fijos, historial sin saltos, «Ir al último mensaje» | Parcial | E8. |
+| Filtros en el orden pedido: Todos, No leídos, Sin responder, Asignadas a mí, Sin asignar, Vencidas, Con la IA, Resueltas | Parcial | Existen, en otro orden y con desplazamiento lateral (E2). Se suma «Requiere asesor». |
+| Conservar vista, filtros, búsqueda, orden y posición al volver (app y navegador) | Pendiente | E1. |
+| Fila al estilo WhatsApp: nombre, hora o «Ayer», último mensaje con autor y chulitos, contador real | Parcial | E4. |
+| Canal + cuenta visibles (WhatsApp · Ventas · •0001) en fila, encabezado y junto a Enviar | Parcial | Solo ícono en la fila; nombre de canal en el encabezado. |
+| Quién atiende la conversación (asesor o IA) visible en la fila | Parcial | Primer nombre del asesor pequeño; IA como etiqueta. |
+| Etiquetas: dos y «+N», legibles | Parcial | Hoy se cortan. |
+| Lectura por asesor, marcar como no leído (punto), fijar | Pendiente | E10. |
+| Menú ⋯ por fila (leído/no leído, fijar, etiquetas, asignar, resolver) y pulsación larga en móvil | Pendiente | |
+| Búsqueda por nombre, teléfono, mensaje y alias de cuenta | Parcial | E3. |
+| Vacíos con nombre del filtro y «Ver todas» / «Limpiar filtros» | Parcial | |
+| Emojis con categorías, búsqueda y recientes | Pendiente | |
+| Botón visible de respuestas rápidas, con crear y editar ahí mismo | Parcial | Solo «/». |
+| Adjuntar imágenes y archivos con vista previa y progreso | Pendiente · **Proveedor** | Necesita almacenamiento privado (Cloudinary, Q3 de la Entrega A, bloqueante) y el envío por WhatsApp (T013). |
+| Grabar audio y enviarlo | Pendiente · **Proveedor** | Además del almacenamiento: el navegador graba en un formato que WhatsApp no acepta tal cual; hay que convertirlo en el servidor. |
+| Biblioteca de medios | Pendiente · **Proveedor** | Depende del almacenamiento. |
+| Ver imágenes, stickers, audio, video, documentos y ubicación | Pendiente · **Proveedor** | Depende de la Entrega A (T009–T012, T016). |
+| Ver reacciones del cliente | Pendiente | Entrega A (A20, A21). La tabla ya existe (T004). |
+| Reaccionar a un mensaje (enviar) | Pendiente | **La Entrega A lo dejó fuera** (decisión diferida). WhatsApp Cloud API sí permite enviar reacciones. |
+| Responder citando un mensaje anterior | Pendiente | No está en ningún plan. La API lo permite (`context.message_id`). |
+| Borradores por conversación, asesor y modo | Parcial | E9. |
+| Estados de envío y reintento sin duplicados | Parcial | Estados sí; reintento sin duplicados no (falta un identificador del lado del cliente). |
+| Avisar **antes** de enviar si no se puede (sin identificador, ventana cerrada, cuenta desconectada) | Parcial | Ventana sí; identificador y cuenta desconectada no (E7). |
+| Historial: agrupar por fecha, cargar anteriores, divisor de mensajes nuevos | Parcial | Agrupa por fecha; no carga anteriores ni marca nuevos. |
+| Fondo marfil con patrón propio de Redzy, opción lisa, burbujas suaves | Pendiente | Hoy hay una retícula de puntos. |
+| Mascota en poses nuevas (no las fotos actuales) | Pendiente | Hoy se usan 3 fotos 3D (`/brand/mascota-*.jpg`). |
+| Ficha: responsable, etapa y próximo paso arriba | Parcial | El orden actual pone primero resumen y etiquetas. |
+| Tomar, asignar, transferir, pausar y devolver a la IA | Parcial | Tomar, asignar y pausar existen; falta «devolver a la IA» y el estado «Requiere asesor» como vista. |
+| Aviso de que otro asesor está viendo o escribiendo | Pendiente | Hay tiempo real; no hay eventos de presencia por conversación. |
+| Plazos SLA diferenciados (primera respuesta, siguiente, resolución) | Parcial | Hay un solo `slaDueAt`. |
+| Vistas guardadas, acciones en lote, atajos de teclado | Pendiente | Fase P2. |
+| Pruebas de interfaz con Playwright en 1024, 1366, 1440, 360 y 390 px | Pendiente | La constitución (regla 2) exige `pnpm test:e2e` en el frontend y **aún no existe** (T020). |
+
+## 4. Decisiones de diseño propuestas
+
+1. **La dirección (URL) es la fuente de verdad de la lista.** Vista, filtros, búsqueda y orden se guardan en la dirección (`/bandeja?vista=todas&cuenta=…`), y la lista vive en un diseño compartido de la ruta para no volver a montarse al abrir un chat. Así se arreglan E1, el botón atrás del navegador y del móvil, y los enlaces directos. La posición de desplazamiento se guarda por vista.
+2. **Estado personal por asesor, en el servidor.** Una tabla nueva `ConversationUserState` (cuenta, usuario, conversación, último mensaje leído, «marcado como no leído», fijado). Los mensajes nuevos se calculan por asesor contando los mensajes entrantes después de su última lectura. Al migrar, **todas las conversaciones existentes arrancan como leídas hasta su último mensaje**, para no convertir el histórico en «nuevos». El contador compartido actual se conserva para lo que ya lo usa (SLA, reparto, «Sin responder»), que es un estado del equipo.
+3. **La fila sabe cómo terminó la conversación.** La conversación guarda un resumen del último mensaje (dirección, tipo, estado y autor), que se actualiza con cada mensaje y con cada cambio de estado (enviado, entregado, leído). La fila muestra «Tú: … ✓✓» o «Valentina: …» o «🎤 Audio» o «📷 Foto», con la hora o «Ayer».
+4. **Búsqueda real en los mensajes**, filtrada por cuenta y por permisos (el asesor solo encuentra lo suyo), con un índice de texto de PostgreSQL para que sea rápida con miles de mensajes, y mostrando el fragmento encontrado en la fila.
+5. **Filtros sin desplazamiento lateral:** las vistas principales (Todos, No leídos, Sin responder, Asignadas a mí) siempre visibles, y el resto (Sin asignar, Requiere asesor, Vencidas, Con la IA, Resueltas) en un «Más ▾» con sus contadores. Cuenta, responsable y etiqueta se combinan, y cada filtro activo se ve como una ficha que se quita con ×.
+6. **Identidad plataforma + cuenta en todas partes:** «WhatsApp · Ventas · •0001» (alias del canal más los últimos 4 dígitos) en la fila, el encabezado y junto al botón Enviar.
+7. **Avisar antes de enviar.** El detalle de la conversación dice si se puede enviar y, si no, por qué (sin identificador para ese canal, ventana cerrada, cuenta desconectada). El compositor lo muestra antes de escribir y conserva el borrador.
+8. **Envío sin duplicados:** cada mensaje lleva un identificador creado en el navegador. Si se reintenta tras un error de red, el servidor reconoce el mismo mensaje y no lo envía dos veces, igual que la idempotencia de la API pública.
+9. **Preferencias de vista por usuario y cuenta en el servidor** (ficha abierta o cerrada, navegación compacta, fondo), para que se conserven en otro equipo o en el celular.
+10. **Móvil: no se rehace.** Se conserva el diseño actual. Dentro del chat se oculta la barra inferior; la ficha se abre como panel completo desde el encabezado; el menú ⋯ y la pulsación larga dan las acciones por fila; se respetan las áreas seguras y el teclado virtual.
+11. **Diseño de marca:** fondo marfil con patrones propios de Redzy (por ejemplo contornos de burbujas con las púas del dino, huellas de dino, el isotipo en trama muy suave) y opción lisa; burbujas entrantes claras, salientes con tinte rojo muy suave y notas en amarillo; el rojo intenso solo para la acción principal, los mensajes nuevos y los fallos. Modo oscuro equivalente.
+12. **Mascota en poses nuevas, como ilustraciones vectoriales originales** (ver D4): bandeja en cero, sin resultados, cargando, sin conexión, elige una conversación, resuelto y fuera de horario.
+
+## 5. Plan por etapas
+
+Cada PR sale de `desarrollo` y vuelve a `desarrollo`, con pruebas y capturas en escritorio y móvil. Tamaños: S (1–2 días), M (3–4 días), L (una semana o más).
+
+### P0 · Bandeja confiable
+
+| PR | Qué incluye | Arregla | Tamaño | Depende de |
+|---|---|---|---|---|
+| P0-1 | Pruebas de interfaz con Playwright (T020) y capturas de referencia a 1024, 1366, 1440, 360 y 390 px | Regla 2 de la constitución | S | — |
+| P0-2 | Filtros, búsqueda y orden en la dirección; la lista no se vuelve a montar; posición y chat activo conservados; botón atrás; nuevo orden de filtros sin desplazamiento lateral; vacíos con nombre | E1, E2 | M | P0-1 |
+| P0-3 | Fila al estilo WhatsApp: autor y chulitos del último mensaje, hora o «Ayer», canal · cuenta · •0001, responsable con avatar o IA, dos etiquetas y «+N» | E4, parte de E6 | M | P0-2 |
+| P0-4 | Lectura por asesor, marcar como no leído, fijar; menú ⋯ por fila y pulsación larga (migración) | E10 | L | P0-3 |
+| P0-5 | Búsqueda real en mensajes y por alias de cuenta, con fragmento | E3 | M | P0-2 |
+| P0-6 | Ficha plegable, panel superpuesto en anchos intermedios, navegación compacta, preferencias por usuario; encabezado sin cortes; móvil: ficha bajo demanda y sin barra inferior dentro del chat | E5, E6, E11 | L | P0-2 |
+| P0-7 | Avisar antes de enviar (sin identificador, ventana, cuenta desconectada) y arreglar el visitante del chat web en la demo | E7 | S | — |
+
+### P1 · Conversación
+
+| PR | Qué incluye | Arregla | Tamaño | Depende de |
+|---|---|---|---|---|
+| P1-1 | Fondos de marca (varios, elegibles, y liso) y mascota en poses nuevas en vacíos y estados | Diseño | M | D4 |
+| P1-2 | Historial que no salta, «Ir al último mensaje», cargar anteriores, divisor «N mensajes nuevos» | E8 | M | P0-4 |
+| P1-3 | Compositor: emojis, botón de respuestas rápidas con crear y editar, borradores por modo y asesor, envío sin duplicados con reintento | E9, E14 (parte) | L | D5 |
+| P1-4 | Mensajes ricos recibidos: imagen, sticker, audio, video, documento, ubicación, botones y **reacciones del cliente** | E12 | L | **D1, D2** y Entrega A (T009–T012) |
+| P1-5 | Responder citando un mensaje y **reaccionar** a un mensaje (enviar) | E13 | M | **D2** |
+| P1-6 | Adjuntar archivos e imágenes, grabar y enviar audio, biblioteca de medios | E14 (parte) | L | **D3** (almacenamiento) y Entrega A (T013) |
+
+### P2 · Operación de equipo
+
+| PR | Qué incluye | Tamaño |
+|---|---|---|
+| P2-1 | Vista y estado «Requiere asesor», derivación IA → humano y «devolver a la IA», sin envíos duplicados de IA y humano | M |
+| P2-2 | Señales de concurrencia: «Valentina está viendo / escribiendo» y validación en servidor al tomar el chat | M |
+| P2-3 | Plazos diferenciados (primera respuesta, siguiente respuesta, resolución) donde haya política configurada | M |
+| P2-4 | Vistas guardadas (por cuenta, equipo, etiqueta y estado), acciones en lote y atajos de teclado | L |
+
+## 6. Decisiones que necesito de la persona responsable
+
+- **D1. ¿Quién hace la Entrega A de WhatsApp** (descargar archivos, parser de reacciones, ubicación, stickers; T007–T020)? Antes se dijo que otra persona trabajaba en la bandeja; hoy no hay ninguna rama de eso en GitHub. Si sigue esa persona, P1-4 y P1-6 esperan su trabajo; si no, se integran a este plan.
+- **D2. Ampliar la Entrega A**: mostrar **stickers** (hoy la spec los trata como «no soportado», A23), **enviar reacciones** (hoy diferido) y **responder citando** (no estaba). Se pidieron en estas indicaciones; cambian una spec aprobada.
+- **D3. Almacenamiento de archivos**: sigue bloqueado por la pregunta Q3 de la Entrega A (si el plan de Cloudinary contratado permite entrega privada). Sin esto no hay adjuntos, audio ni biblioteca de medios.
+- **D4. Estilo de la mascota**: ilustración vectorial plana diseñada por mí, consistente con el isotipo y el peluche (se ve nítida en cualquier tamaño y modo oscuro), o renders 3D como las imágenes actuales (eso requiere un ilustrador o un generador de imágenes; no puedo producir renders 3D con calidad de marca).
+- **D5. Selector de emojis**: componente propio liviano (sin dependencia nueva) o una librería conocida como `emoji-mart` (más completo, pero la regla 1 pide justificar dependencias nuevas).
+- **D6. Lectura por asesor**: que «no leído» pase a ser personal (cada asesor ve lo suyo) en vez de compartido. Cambia lo que ve todo el equipo.
+- **D7. Audio grabado**: para enviarlo por WhatsApp hay que convertir el formato en el servidor (por ejemplo con ffmpeg en el contenedor). ¿Se acepta esa pieza de infraestructura?
+
+## 7. Riesgos
+
+- **Superposición con la Entrega A** (D1): sin coordinar, dos personas tocarían el parser, el procesador de entrada y las burbujas a la vez.
+- **Migración de lectura por asesor** (P0-4): toca el esquema y la lógica de «no leídos»; requiere revisión humana (`REVIEW.md`).
+- **Rendimiento de la búsqueda en mensajes** con muchas conversaciones: se mitiga con índice de texto y paginación.
+- **Móvil**: cualquier cambio de escritorio se verifica en 360 y 390 px para no romper lo que funciona; la verificación con teclado virtual real (iOS y Android) necesita un teléfono.
+- **Capacidades de proveedor**: Instagram, Messenger y TikTok siguen sin conexión real; la interfaz debe mostrar solo lo que cada canal soporta.
+
+## 8. Fuera de alcance de este plan
+
+Informes, Ajustes, Embudo y Automatizaciones (salvo lo que la Bandeja necesite), publicación en producción, conexión de nuevas cuentas reales, Instagram/Messenger/TikTok en vivo, y la recuperación de mensajes ya guardados sin su archivo.
+
+## 9. Cómo se verifica (resumen de los criterios de la especificación maestra)
+
+Cada etapa se prueba con Playwright y capturas: misma empresa con WhatsApp Ventas y Soporte (cuenta correcta en fila, encabezado y envío), lectura personal de dos asesores, fijados tras recargar, navegación con filtros y vuelta atrás, derivación IA → asesor, compositor (emoji entre dos palabras, borrador por chat y por modo), fallo de envío sin duplicados, historial con mensaje entrante mientras se lee atrás, escritorio a 1024, 1366 y 1440 px, móvil a 360 y 390 px, dos empresas y roles distintos, y conversaciones creadas antes del cambio.
