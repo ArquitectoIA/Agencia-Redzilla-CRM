@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 /** Permisos por recurso que una llave puede llevar. Se amplía con cada recurso nuevo de /v1. */
-export const API_KEY_SCOPES = ['people:read', 'people:write', 'tags:read'] as const;
+export const API_KEY_SCOPES = ['people:read', 'people:write', 'tags:read', 'opportunities:read', 'conversations:read'] as const;
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
 /** Una cuenta puede tener como máximo esta cantidad de llaves activas. */

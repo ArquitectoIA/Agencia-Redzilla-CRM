@@ -479,6 +479,164 @@ describe('API pública: llaves y /v1/people (e2e)', () => {
     });
   });
 
+  describe('PR 4: GET /v1/opportunities y /v1/conversations', () => {
+    const reader = (email = 'daniel@redzilla.co', scopes = ['opportunities:read', 'conversations:read']) => createKey(email, { name: 'e2e-lectura', scopes });
+    const get = (path: string, key: string) => request(app.getHttpServer()).get(`/api${path}`).set('authorization', `Bearer ${key}`);
+    const idsOf = (res: { body: { data: { id: string }[] } }) => res.body.data.map((r) => r.id);
+
+    /** Recorre todas las páginas con el cursor y devuelve los ids en orden. */
+    async function walk(path: string, key: string, take: number) {
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      for (let page = 0; page < 20; page++) {
+        const res = await get(`${path}?take=${take}${cursor ? `&cursor=${cursor}` : ''}`, key).expect(200);
+        seen.push(...idsOf(res));
+        cursor = res.body.nextCursor as string | null;
+        if (!cursor) return seen;
+      }
+      throw new Error('la paginación no terminó');
+    }
+
+    it('E1/E9: cada cuenta ve sus propias oportunidades y ninguna de la otra', async () => {
+      const demo = await reader('daniel@redzilla.co');
+      const other = await reader('dueno@sonrisa.co');
+      const mine = await prisma.opportunity.findMany({ where: { accountId: demo.session.accountId }, select: { id: true } });
+      const theirs = await prisma.opportunity.findMany({ where: { accountId: other.session.accountId }, select: { id: true } });
+      expect(mine.length).toBeGreaterThan(0);
+      expect(new Set(idsOf(await get('/v1/opportunities?take=100', demo.key).expect(200)))).toEqual(new Set(mine.map((o) => o.id)));
+      expect(new Set(idsOf(await get('/v1/opportunities?take=100', other.key).expect(200)))).toEqual(new Set(theirs.map((o) => o.id)));
+      // y por id: la otra cuenta no ve una oportunidad de la demo
+      await get(`/v1/opportunities/${mine[0].id}`, demo.key).expect(200);
+      await get(`/v1/opportunities/${mine[0].id}`, other.key).expect(404);
+    });
+
+    it('E2: filtra por tipo de etapa y por persona', async () => {
+      const { key, session } = await reader();
+      for (const kind of ['OPEN', 'WON', 'LOST'] as const) {
+        const expected = await prisma.opportunity.findMany({ where: { accountId: session.accountId, stage: { kind } }, select: { id: true } });
+        const res = await get(`/v1/opportunities?kind=${kind}&take=100`, key).expect(200);
+        expect(new Set(idsOf(res))).toEqual(new Set(expected.map((o) => o.id)));
+        for (const o of res.body.data as { stage: { kind: string } }[]) expect(o.stage.kind).toBe(kind);
+      }
+      const sample = await prisma.opportunity.findFirstOrThrow({ where: { accountId: session.accountId } });
+      const byPerson = await get(`/v1/opportunities?personId=${sample.personId}&take=100`, key).expect(200);
+      expect(idsOf(byPerson)).toContain(sample.id);
+      for (const o of byPerson.body.data as { personId: string }[]) expect(o.personId).toBe(sample.personId);
+    });
+
+    it('E1: la paginación por cursor recorre todo sin repetir y en el orden de la base', async () => {
+      const { key, session } = await reader();
+      const expected = await prisma.opportunity.findMany({ where: { accountId: session.accountId }, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }], select: { id: true } });
+      const seen = await walk('/v1/opportunities', key, 2);
+      expect(seen).toEqual(expected.map((o) => o.id));
+      expect(new Set(seen).size).toBe(seen.length);
+    });
+
+    it('E4: el contrato público lleva el valor como número y no filtra campos internos', async () => {
+      const { key, session } = await reader();
+      const stored = await prisma.opportunity.findFirstOrThrow({ where: { accountId: session.accountId }, include: { stage: true } });
+      const res = await get(`/v1/opportunities/${stored.id}`, key).expect(200);
+      expect(Object.keys(res.body).sort()).toEqual(
+        ['closedAt', 'conversationId', 'createdAt', 'currency', 'id', 'lostReason', 'personId', 'pipelineId', 'stage', 'stageEnteredAt', 'title', 'updatedAt', 'value'].sort(),
+      );
+      expect(res.body.value).toBe(Number(stored.value));
+      expect(typeof res.body.value).toBe('number');
+      expect(res.body.stage).toEqual({ id: stored.stage.id, name: stored.stage.name, kind: stored.stage.kind });
+      const json = JSON.stringify(res.body);
+      for (const internal of ['ownerId', 'score', 'attribution', 'lostNote', 'accountId', 'probability', 'staleDays']) expect(json).not.toContain(internal);
+    });
+
+    it('E5/E9: cada cuenta ve sus propias conversaciones y ninguna de la otra', async () => {
+      const demo = await reader('daniel@redzilla.co');
+      const other = await reader('dueno@sonrisa.co');
+      const mine = await prisma.conversation.findMany({ where: { accountId: demo.session.accountId }, select: { id: true } });
+      const theirs = await prisma.conversation.findMany({ where: { accountId: other.session.accountId }, select: { id: true } });
+      expect(mine.length).toBeGreaterThan(0);
+      expect(new Set(idsOf(await get('/v1/conversations?take=100', demo.key).expect(200)))).toEqual(new Set(mine.map((c) => c.id)));
+      expect(new Set(idsOf(await get('/v1/conversations?take=100', other.key).expect(200)))).toEqual(new Set(theirs.map((c) => c.id)));
+      await get(`/v1/conversations/${mine[0].id}`, demo.key).expect(200);
+      await get(`/v1/conversations/${mine[0].id}`, other.key).expect(404);
+    });
+
+    it('E6: filtra por estado y por persona', async () => {
+      const { key, session } = await reader();
+      for (const status of ['BOT', 'OPEN', 'RESOLVED'] as const) {
+        const expected = await prisma.conversation.findMany({ where: { accountId: session.accountId, status }, select: { id: true } });
+        const res = await get(`/v1/conversations?status=${status}&take=100`, key).expect(200);
+        expect(new Set(idsOf(res))).toEqual(new Set(expected.map((c) => c.id)));
+      }
+      const sample = await prisma.conversation.findFirstOrThrow({ where: { accountId: session.accountId } });
+      const byPerson = await get(`/v1/conversations?personId=${sample.personId}&take=100`, key).expect(200);
+      expect(idsOf(byPerson)).toContain(sample.id);
+    });
+
+    it('E5: la paginación por cursor recorre todo sin repetir, de la actividad más reciente a la más antigua', async () => {
+      const { key, session } = await reader();
+      const expected = await prisma.conversation.findMany({ where: { accountId: session.accountId }, orderBy: [{ lastMessageAt: 'desc' }, { id: 'desc' }], select: { id: true } });
+      const seen = await walk('/v1/conversations', key, 2);
+      expect(seen).toEqual(expected.map((c) => c.id));
+      expect(new Set(seen).size).toBe(seen.length);
+    });
+
+    it('E8: el contrato de conversaciones no trae mensajes ni campos internos', async () => {
+      const { key, session } = await reader();
+      const stored = await prisma.conversation.findFirstOrThrow({ where: { accountId: session.accountId }, include: { channel: true } });
+      const res = await get(`/v1/conversations/${stored.id}`, key).expect(200);
+      expect(Object.keys(res.body).sort()).toEqual(['channelType', 'createdAt', 'id', 'lastInboundAt', 'lastMessageAt', 'personId', 'status']);
+      expect(res.body).toMatchObject({ id: stored.id, personId: stored.personId, status: stored.status, channelType: stored.channel.type });
+      const everything = JSON.stringify((await get('/v1/conversations?take=100', key).expect(200)).body);
+      for (const internal of ['assigneeId', 'lastMessagePreview', 'summary', 'referral', 'slaDueAt', 'unreadCount', 'displayIdentifier', 'accountId']) expect(everything).not.toContain(internal);
+      if (stored.lastMessagePreview) expect(everything).not.toContain(stored.lastMessagePreview);
+    });
+
+    it('E9: un cursor de otra cuenta o inventado no filtra datos ajenos ni da error', async () => {
+      const demo = await reader('daniel@redzilla.co');
+      const other = await reader('dueno@sonrisa.co');
+      const demoOpp = await prisma.opportunity.findFirstOrThrow({ where: { accountId: demo.session.accountId }, select: { id: true } });
+      const demoConv = await prisma.conversation.findFirstOrThrow({ where: { accountId: demo.session.accountId }, select: { id: true } });
+      for (const [path, foreign] of [['/v1/opportunities', demoOpp.id], ['/v1/conversations', demoConv.id]] as const) {
+        const withForeign = await get(`${path}?cursor=${foreign}`, other.key);
+        expect(withForeign.status, JSON.stringify(withForeign.body)).toBe(200);
+        expect(withForeign.body.data).toEqual([]); // la otra cuenta no tiene filas: no aparece nada de la demo
+        const invented = await get(`${path}?cursor=no-existe-este-id`, demo.key);
+        expect(invented.status, JSON.stringify(invented.body)).toBeLessThan(500);
+      }
+    });
+
+    it('E9: filtrar por una persona de otra cuenta no devuelve nada', async () => {
+      const demo = await reader('daniel@redzilla.co');
+      const other = await reader('dueno@sonrisa.co');
+      const demoOpp = await prisma.opportunity.findFirstOrThrow({ where: { accountId: demo.session.accountId }, select: { personId: true } });
+      expect((await get(`/v1/opportunities?personId=${demoOpp.personId}`, other.key).expect(200)).body.data).toEqual([]);
+      expect((await get(`/v1/conversations?personId=${demoOpp.personId}`, other.key).expect(200)).body.data).toEqual([]);
+    });
+
+    it('E10: sin el permiso responde 403, y leer personas no da leer oportunidades ni conversaciones', async () => {
+      const onlyOpp = await reader('daniel@redzilla.co', ['opportunities:read']);
+      const onlyConv = await reader('daniel@redzilla.co', ['conversations:read']);
+      const people = await reader('daniel@redzilla.co', ['people:read', 'people:write', 'tags:read']);
+      await get('/v1/opportunities', onlyConv.key).expect(403);
+      await get('/v1/conversations', onlyOpp.key).expect(403);
+      await get('/v1/opportunities', people.key).expect(403);
+      await get('/v1/conversations', people.key).expect(403);
+      await get('/v1/opportunities', onlyOpp.key).expect(200);
+      await get('/v1/conversations', onlyConv.key).expect(200);
+      await get('/v1/people', onlyOpp.key).expect(403);
+    });
+
+    it('E11/E12: filtros inválidos dan 400, un JWT de sesión no sirve y las llamadas quedan registradas', async () => {
+      const { key, id, session } = await reader();
+      for (const q of ['/v1/opportunities?kind=abierta', '/v1/opportunities?take=0', '/v1/conversations?status=open', '/v1/conversations?take=101']) await get(q, key).expect(400);
+      await request(app.getHttpServer()).get('/api/v1/opportunities').set('authorization', `Bearer ${session.token}`).expect(401);
+      await get('/v1/opportunities?take=1', key).expect(200);
+      await get('/v1/conversations?take=1', key).expect(200);
+      const calls = async () =>
+        (await request(app.getHttpServer()).get(`/api/api-keys/${id}/calls?take=100`).set('authorization', `Bearer ${session.token}`).set('x-account-id', session.accountId).expect(200)).body
+          .data as { route: string }[];
+      await vi.waitFor(async () => expect((await calls()).filter((c) => c.route === '/v1/opportunities' || c.route === '/v1/conversations').length).toBeGreaterThanOrEqual(2), { timeout: 5_000 });
+    });
+  });
+
   it('B8: crear y revocar quedan en la auditoría sin el secreto', async () => {
     const { id, key, session } = await createKey('daniel@redzilla.co');
     await withSession(request(app.getHttpServer()).delete(`/api/api-keys/${id}`), session).expect(200);

@@ -28,6 +28,16 @@ Spec: `02-DOCS/wiki/sdd/specs/api-publica-escritura.md`.
 - **`GET /api/v1/tags`** (permiso `tags:read`): etiquetas de la cuenta (`id`, `name`, `color`, `category`).
 - **Permisos nuevos:** `people:write` y `tags:read`. Escribir **no** da leer.
 
+## Hecho (PR 4)
+
+Spec: `02-DOCS/wiki/sdd/specs/api-publica-lectura.md`.
+
+- **`GET /api/v1/opportunities`** y **`/:id`** (permiso `opportunities:read`): oportunidades de la cuenta, paginadas por cursor (`take` de 1 a 100, 50 por defecto), de la más recientemente actualizada a la más antigua. Filtros `kind` (`OPEN`, `WON`, `LOST`: el tipo de etapa) y `personId`. Contrato: `id`, `personId`, `conversationId`, `pipelineId`, `title`, `value` (número), `currency`, `stage` (`id`, `name`, `kind`), `stageEnteredAt`, `closedAt`, `lostReason`, `createdAt`, `updatedAt`.
+- **`GET /api/v1/conversations`** y **`/:id`** (permiso `conversations:read`): el **estado** de las conversaciones, no su contenido. Paginadas por cursor, de la de actividad más reciente a la más antigua. Filtros `status` (`BOT`, `OPEN`, `RESOLVED`) y `personId`. Contrato: `id`, `personId`, `channelType`, `status`, `lastMessageAt`, `lastInboundAt`, `createdAt`.
+- **Métodos de lectura propios** en `PipelineService` (`listPage`, `findOne`) e `InboxService` (`listPage`, `findOne`), sin tocar los listados de las pantallas. El orden de las conversaciones no usa la prioridad interna de la bandeja, que cambia y rompería el cursor.
+- **No se expone:** dueño y asignado (ids de usuarios), puntaje, resumen de IA, vista previa y contenido de los mensajes, referral del anuncio, nota de pérdida ni atribución.
+- **Permisos nuevos:** `opportunities:read` y `conversations:read`.
+
 ### Cómo usarla
 
 ```bash
@@ -51,7 +61,7 @@ curl -X POST "http://localhost:4000/api/v1/people" \
 
 ## Por construir
 
-- Más recursos: oportunidades, conversaciones (solo lectura), productos, cotizaciones, pedidos, cobros, difusiones e informes. Cada escritura nueva hereda la idempotencia con `@UseInterceptors(IdempotencyInterceptor)`.
+- Más recursos: mensajes de una conversación (con permiso propio y política de retención), atribución, productos, cotizaciones, pedidos, cobros, difusiones e informes. Cada escritura nueva hereda la idempotencia con `@UseInterceptors(IdempotencyInterceptor)`.
 - Asignar etiquetas y notas por la API, y `PATCH`/`DELETE`.
 - OpenAPI pública con entorno de pruebas, y OAuth para aplicaciones de terceros (PR 4).
 - Pantalla de llaves en el frontend.

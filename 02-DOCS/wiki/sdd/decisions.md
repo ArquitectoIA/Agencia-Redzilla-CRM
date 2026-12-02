@@ -80,3 +80,9 @@
 ## 2026-12-02 — API pública PR 3: decisiones de la persona responsable (Q1–Q4)
 - Q1: la Idempotency-Key es obligatoria en toda escritura (400 si falta). Q2: vigencia de 24 horas. Q3: se guarda el cuerpo de la respuesta 24 h, con borrado automático, para poder repetirla. Q4: una repetición devuelve el estado original (201), distinguible por Idempotent-Replayed.
 - Las cuatro se aprobaron tal como estaban implementadas; no hubo cambios de código.
+
+## 2026-12-02 — API pública PR 4: lectura de oportunidades y conversaciones (spec api-publica-lectura)
+- Se añadieron métodos de lectura propios a PipelineService e InboxService (listPage, findOne) en vez de reutilizar los listados de las pantallas: el de oportunidades no pagina ni busca por id y el de conversaciones ordena por una prioridad interna que cambia y rompería el cursor. Los listados existentes no cambian.
+- Contratos acotados armados campo por campo: no se exponen ids de usuarios, puntaje, resumen de IA, vista previa ni contenido de los mensajes, referral, nota de pérdida ni atribución.
+- Sin migración ni esquema nuevos. Permisos nuevos: opportunities:read y conversations:read, separados de people:read.
+- Pendiente de la persona responsable: contenido de los mensajes fuera de este corte (Q1), ids internos de usuarios omitidos (Q2) y atribución fuera de este corte (Q3).
