@@ -51,6 +51,7 @@ model Account {
   aiConfig      AiAgentConfig?
   aiUsage       AiUsage[]
   automations   Automation[]
+  pushSubscriptions PushSubscription[]
 
   @@index([agencyId])
 }
