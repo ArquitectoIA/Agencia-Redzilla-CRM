@@ -1,0 +1,19 @@
+// Módulo notifications (avisos push de la PWA)
+
+model PushSubscription {
+  id            String    @id @default(cuid())
+  accountId     String
+  userId        String
+  /// Dirección única del dispositivo en el servicio push del navegador.
+  endpoint      String    @unique
+  /// { p256dh, auth } cifrado con AES-256-GCM (CryptoService). Nunca en claro.
+  keysEncrypted String
+  userAgent     String?
+  createdAt     DateTime  @default(now())
+  lastSuccessAt DateTime?
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, userId])
+}

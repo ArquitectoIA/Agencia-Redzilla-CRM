@@ -51,3 +51,33 @@ describe('parseEnv: secreto de firma de Meta (A4, A5)', () => {
     expect(() => parseEnv({ ...base, NODE_ENV: 'test' })).not.toThrow();
   });
 });
+
+describe('parseEnv: claves VAPID de los avisos push', () => {
+  const vapid = { VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv', VAPID_SUBJECT: 'mailto:equipo@redzilla.co' };
+
+  it('sin ninguna variable arranca y los avisos quedan apagados', () => {
+    const parsed = parseEnv({ ...base, NODE_ENV: 'production', META_APP_SECRET: 's3cret' });
+    expect(parsed.VAPID_PUBLIC_KEY).toBe('');
+  });
+
+  it('con las tres arranca, también en producción', () => {
+    expect(() => parseEnv({ ...base, NODE_ENV: 'production', META_APP_SECRET: 's3cret', ...vapid })).not.toThrow();
+  });
+
+  it('con un https:// como contacto también vale', () => {
+    expect(() => parseEnv({ ...base, ...vapid, VAPID_SUBJECT: 'https://redzilla.co' })).not.toThrow();
+  });
+
+  it.each(['VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT'] as const)('si falta solo %s se niega a arrancar', (missing) => {
+    expect(() => parseEnv({ ...base, ...vapid, [missing]: '' })).toThrow(/VAPID_/);
+  });
+
+  it('una variable de solo espacios cuenta como vacía', () => {
+    expect(() => parseEnv({ ...base, ...vapid, VAPID_PRIVATE_KEY: '   ' })).toThrow(/VAPID_/);
+  });
+
+  it('un contacto que no es mailto: ni https:// se rechaza', () => {
+    expect(() => parseEnv({ ...base, ...vapid, VAPID_SUBJECT: 'equipo@redzilla.co' })).toThrow(/VAPID_SUBJECT/);
+    expect(() => parseEnv({ ...base, ...vapid, VAPID_SUBJECT: 'http://redzilla.co' })).toThrow(/VAPID_SUBJECT/);
+  });
+});

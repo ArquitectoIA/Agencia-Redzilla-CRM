@@ -30,6 +30,7 @@ model User {
   memberships       Membership[]
   agencyMemberships AgencyMember[]
   refreshTokens     RefreshToken[]
+  pushSubscriptions PushSubscription[]
 }
 
 model AgencyMember {
