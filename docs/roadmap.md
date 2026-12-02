@@ -21,7 +21,7 @@ Arquitectura base, auth, multi-empresa y roles, bandeja, identidad, embudo, segu
    - tanda de prueba, costo estimado y real, y A/B.
 5. **Instagram y Messenger** (Embedded Signup v4) y **código puente** IG/Messenger → WhatsApp (D2).
 6. **API pública**: llaves por cuenta con permisos, idempotencia y OpenAPI publicada.
-7. **PWA**: notificaciones push (iOS 16.4+) y guía de instalación. ✅ Hecho y desplegado (PR #12, #14 y #17); falta probar en iPhone. Sigue pendiente MB-5 (cola sin conexión, borradores y reintentos) y REP-6 (que el aviso suba al gerente). Spec: [avisos-push](../02-DOCS/wiki/sdd/specs/avisos-push.md).
+7. **PWA**: notificaciones push (iOS 16.4+) y guía de instalación. ✅ Hecho, desplegado y probado en escritorio, Android e iPhone (PR #12, #14 y #17). Sigue pendiente MB-5 (cola sin conexión, borradores y reintentos) y REP-6 (que el aviso suba al gerente). Spec: [avisos-push](../02-DOCS/wiki/sdd/specs/avisos-push.md).
 
 ## Fase 2
 
