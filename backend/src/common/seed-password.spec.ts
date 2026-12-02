@@ -29,6 +29,7 @@ describe('resolveSeedPassword', () => {
   it('fuera de producción usa la definida o, si no, la pública de desarrollo', () => {
     expect(resolveSeedPassword({ NODE_ENV: 'development', SEED_PASSWORD: PRIVATE })).toBe(PRIVATE);
     expect(resolveSeedPassword({ NODE_ENV: 'development' })).toBe(PUBLIC_DEV_PASSWORD);
+    expect(resolveSeedPassword({ NODE_ENV: 'development', SEED_PASSWORD: '' })).toBe(PUBLIC_DEV_PASSWORD);
     expect(resolveSeedPassword({})).toBe(PUBLIC_DEV_PASSWORD);
   });
 });

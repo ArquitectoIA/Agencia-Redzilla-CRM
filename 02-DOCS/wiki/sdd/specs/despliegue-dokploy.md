@@ -105,6 +105,6 @@ La persona responsable del proyecto, que despliega desde el panel de Dokploy y c
 ## Revisions
 - 2026-12-02 — Primera versión.
 - 2026-12-02 — Revisión con 3 lentes (corrección, seguridad, pruebas): la semilla pasa a exigir `SEED_PASSWORD` privada en producción (la contraseña pública no sirve en un dominio abierto y no existe cambio de contraseña), se añade `PATH` de `node_modules/.bin` para `tsx`, los servicios de red compartida llevan prefijo propio, y `trust proxy` se extrae a una función con prueba.
-- 2026-12-02 — La persona decide: desplegar `main`, cargar la semilla, dejar Meta para después y hacer los pasos del panel de Dokploy en el navegador integrado.
+- 2026-12-02 — La persona decide: cargar la semilla, dejar Meta para después y hacer los pasos del panel de Dokploy en el navegador integrado. (Esta entrada decía también «desplegar `main`»; la sustituye la del 2026-12-01 de abajo: se despliega `desarrollo`.)
 - 2026-12-01 — La persona ordena en el chat desplegar `desarrollo` y no tocar `main`; esto sustituye la decisión anterior de desplegar `main`. Segunda revisión con 3 lentes: Postgres y Redis pasan a `redzilla-db` y `redzilla-cache` (los nombres genéricos podían resolver a servicios de otros proyectos en la red compartida), Swagger se apaga en producción y la guardia de `SEED_PASSWORD` se extrae a una función con prueba.
 - **No demostrado (declarado):** que `main.ts` llame a `applyTrustProxy` y a la condición de Swagger no tiene prueba automática; se comprueba al desplegar (`/api/docs` debe dar 404).
