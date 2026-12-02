@@ -113,3 +113,21 @@
 - Sin validador OpenAPI externo para no añadir una dependencia (regla 1): la estructura se valida con una prueba propia.
 - Swagger UI incrusta el documento completo en su script de arranque; la página no depende de la URL del JSON.
 - Pendiente: entorno de pruebas (sandbox) con datos de ejemplo, y OAuth.
+
+## 2026-12-02 — Avisos configurables y más eventos de aviso (spec avisos-configurables)
+- Decisión de la persona responsable: la primera entrega añade tres avisos (mensaje nuevo, contacto nuevo y paso de la IA a una persona) a los dos que ya había. Quedan fuera por ahora: conversación sin asignar, seguimiento vencido, canal desconectado y tope de IA.
+- Las preferencias de avisos se eligen por persona, no por dispositivo.
+- Mensaje nuevo: cada usuario elige entre apagado, solo los chats asignados a él, o todos los chats (esto último solo dueño, administrador y gerente), en lugar de fijarlo una sola vez para todos.
+- «Usuario nuevo» para gerencia es un contacto que escribe por primera vez, no cada conversación nueva.
+- Propuestas por quien redactó la spec, pendientes de ratificar: «Solo mis chats» por defecto en el mensaje nuevo, tope de un aviso por conversación cada 2 minutos y «Contacto nuevo» encendido por defecto para quien ve todo.
+
+## 2026-12-02 — Avisos configurables: ratificación y datos del contacto en el aviso (spec avisos-configurables)
+- Ratificadas por la persona responsable las tres propuestas de la spec: «Solo mis chats» por defecto para el mensaje nuevo; un aviso de mensaje por conversación y persona cada 2 minutos como máximo; y «Contacto nuevo» **apagado** por defecto (se había propuesto encendido para quien ve todo).
+- Un mismo hecho no genera dos avisos: si llega un contacto nuevo y escribe, solo se avisa «Contacto nuevo», no también «Mensaje nuevo».
+- **Cambia una decisión anterior** (`avisos-push`, «texto genérico, sin nombre ni mensaje del contacto»): ahora los avisos incluyen el nombre y teléfono del contacto y, en mensaje nuevo y contacto nuevo, el texto del mensaje, recortado a 100 caracteres. Motivo dado por la persona responsable: poder identificar el contacto sin abrir Redzy. Riesgo asumido: el contenido aparece en la pantalla bloqueada; viaja cifrado hasta el dispositivo y no se escribe en los registros.
+
+## 2026-12-02 — Avisos configurables: acumulación estilo WhatsApp, emojis y sin botón de respuesta (spec avisos-configurables)
+- Decisión de la persona responsable: los mensajes sin atender de una conversación se acumulan en un solo aviso que se actualiza («María López · 3 mensajes» con las últimas líneas), como WhatsApp. Reemplaza el tope de «un aviso por conversación cada 2 minutos» ratificado antes: el primer mensaje suena y los siguientes actualizan el aviso sin sonar.
+- Las fotos, videos, audios, documentos y ubicaciones se muestran con un emoji y un texto corto. Los audios van sin duración (WhatsApp no la envía con el mensaje y medirla exigiría descargar cada audio). Los stickers dependen de que el canal de WhatsApp los reconozca como tipo propio: hoy llegan como texto vacío.
+- Sin botón «Responder» en el aviso: el iPhone no admite botones en avisos web y escribir la respuesta dentro del aviso no funciona de forma fiable en ninguna plataforma. Tocar el aviso ya abre la conversación. Queda como idea para más adelante.
+- El aviso se cierra al abrir la conversación en ese dispositivo. No se sabe aún cómo se comporta iOS al reemplazar un aviso con la misma etiqueta: se comprueba a mano al implementar.
