@@ -1,6 +1,8 @@
-import { Body, Controller, Delete, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
+import { TenantContext } from '../../common/context/tenant-context.js';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { ApiCallLogService } from './api-call-log.service.js';
 import { API_KEY_SCOPES } from './api-key.js';
 import { ApiKeysService } from './api-keys.service.js';
 
@@ -16,10 +18,18 @@ const createSchema = z.object({
     .optional(),
 });
 
+const callsQuery = z.object({
+  cursor: z.string().max(64).optional(),
+  take: z.coerce.number().int().min(1).max(100).optional(),
+});
+
 /** Administración de llaves de API de la cuenta. Con sesión de persona, no con otra llave. */
 @Controller('api-keys')
 export class ApiKeysController {
-  constructor(private readonly keys: ApiKeysService) {}
+  constructor(
+    private readonly keys: ApiKeysService,
+    private readonly callLog: ApiCallLogService,
+  ) {}
 
   @AccountScoped('OWNER', 'ADMIN')
   @Get()
@@ -38,5 +48,14 @@ export class ApiKeysController {
   @Delete(':id')
   revoke(@Param('id') id: string) {
     return this.keys.revoke(id);
+  }
+
+  /** Últimas llamadas de una llave, de la más reciente a la más antigua. */
+  @AccountScoped('OWNER', 'ADMIN')
+  @Get(':id/calls')
+  async calls(@Param('id') id: string, @Query({ schema: callsQuery }) query: z.infer<typeof callsQuery>) {
+    const result = await this.callLog.list(TenantContext.current().accountId, id, query);
+    if (!result) throw new NotFoundException('Llave no encontrada');
+    return result;
   }
 }

@@ -1,8 +1,19 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, SetMetadata, UnauthorizedException } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  SetMetadata,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { ApiCallLogService } from './api-call-log.service.js';
 import { parseApiKey, verifyApiKeySecret, type ApiKeyScope } from './api-key.js';
+import { RateLimiter } from './rate-limiter.js';
 
 export const REQUIRED_SCOPE = 'redzy:apiKeyScope';
 
@@ -29,6 +40,8 @@ export class ApiKeyGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly prisma: PrismaService,
+    private readonly limiter: RateLimiter,
+    private readonly calls: ApiCallLogService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -55,6 +68,10 @@ export class ApiKeyGuard implements CanActivate {
     if (!key || !verifyApiKeySecret(parsed.secret, key.keyHash)) throw new UnauthorizedException(INVALID);
     if (key.revokedAt || (key.expiresAt && key.expiresAt.getTime() <= Date.now())) throw new UnauthorizedException(INVALID);
 
+    // Desde aquí la llave es válida: toda llamada queda registrada, termine como termine.
+    const res = context.switchToHttp().getResponse();
+    this.calls.track(req, res, { accountId: key.accountId, apiKeyId: key.id });
+
     if (key.account.status === 'SUSPENDED') throw new ForbiddenException('Esta cuenta está suspendida');
 
     const required = this.reflector.getAllAndOverride<ApiKeyScope | undefined>(REQUIRED_SCOPE, [
@@ -62,6 +79,21 @@ export class ApiKeyGuard implements CanActivate {
       context.getClass(),
     ]);
     if (required && !key.scopes.includes(required)) throw new ForbiddenException('La llave no tiene permiso para este recurso');
+
+    // Solo cuenta lo que se habría atendido; lo rechazado arriba no consume cupo.
+    const rate = await this.limiter.check(key.id);
+    if (rate) {
+      res.setHeader('X-RateLimit-Limit', rate.limit);
+      res.setHeader('X-RateLimit-Remaining', rate.remaining);
+      res.setHeader('X-RateLimit-Reset', rate.resetSeconds);
+      if (!rate.allowed) {
+        res.setHeader('Retry-After', rate.resetSeconds);
+        throw new HttpException(
+          `Superaste el límite de ${rate.limit} peticiones por minuto. Intenta de nuevo en ${rate.resetSeconds} segundos.`,
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
 
     this.touch(key.id, key.lastUsedAt);
 

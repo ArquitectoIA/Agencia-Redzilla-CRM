@@ -52,6 +52,22 @@ describe('parseEnv: secreto de firma de Meta (A4, A5)', () => {
   });
 });
 
+describe('parseEnv: tope de la API pública (C7)', () => {
+  it('por defecto son 120 peticiones por minuto', () => {
+    expect(parseEnv({ ...base }).API_RATE_LIMIT_PER_MINUTE).toBe(120);
+  });
+
+  it('se puede cambiar con un entero entre 1 y 100000', () => {
+    expect(parseEnv({ ...base, API_RATE_LIMIT_PER_MINUTE: '600' }).API_RATE_LIMIT_PER_MINUTE).toBe(600);
+    expect(parseEnv({ ...base, API_RATE_LIMIT_PER_MINUTE: '1' }).API_RATE_LIMIT_PER_MINUTE).toBe(1);
+    expect(parseEnv({ ...base, API_RATE_LIMIT_PER_MINUTE: '100000' }).API_RATE_LIMIT_PER_MINUTE).toBe(100000);
+  });
+
+  it.each(['0', '-5', '100001', '12.5', 'muchas', ''])('un valor inválido (%s) impide arrancar', (value) => {
+    expect(() => parseEnv({ ...base, API_RATE_LIMIT_PER_MINUTE: value })).toThrow(/API_RATE_LIMIT_PER_MINUTE/);
+  });
+});
+
 describe('parseEnv: claves VAPID de los avisos push', () => {
   const vapid = { VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv', VAPID_SUBJECT: 'mailto:equipo@redzilla.co' };
 

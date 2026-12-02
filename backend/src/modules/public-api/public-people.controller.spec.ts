@@ -11,8 +11,26 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { IdentityService } from '../identity/identity.service.js';
+import { ApiCallLogService } from './api-call-log.service.js';
 import { generateApiKey } from './api-key.js';
 import { PublicPeopleController } from './public-people.controller.js';
+import { RateLimiter, type WindowStore } from './rate-limiter.js';
+
+const LIMIT = 20;
+/** Ventana deslizante en memoria, con la misma semántica que la de Redis (las rechazadas no se anotan). */
+function memoryStore(): WindowStore {
+  const logs = new Map<string, number[]>();
+  return {
+    async take(key, limit, windowMs) {
+      const now = Date.now();
+      const log = (logs.get(key) ?? []).filter((t) => t > now - windowMs);
+      const allowed = log.length < limit;
+      if (allowed) log.push(now);
+      logs.set(key, log);
+      return { allowed, count: log.length, resetMs: log.length ? log[0] + windowMs - now : windowMs };
+    },
+  };
+}
 
 const person = (id: string, accountId: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -36,10 +54,13 @@ describe('GET /v1/people (HTTP, sin base de datos)', () => {
   let app: INestApplication<App>;
   const keyA = generateApiKey();
   const keyB = generateApiKey();
+  const keyC = generateApiKey();
+  const tracked: { accountId: string; apiKeyId: string }[] = [];
   const keys = new Map(
     [
       [keyA, 'key-a', 'acc-a'],
       [keyB, 'key-b', 'acc-b'],
+      [keyC, 'key-c', 'acc-a'],
     ].map(([k, id, accountId]) => [
       (k as typeof keyA).prefix,
       { id, accountId, keyHash: (k as typeof keyA).hash, scopes: ['people:read'], revokedAt: null, expiresAt: null, lastUsedAt: null, account: { status: 'ACTIVE' } },
@@ -63,6 +84,8 @@ describe('GET /v1/people (HTTP, sin base de datos)', () => {
       providers: [
         { provide: IdentityService, useValue: identity },
         { provide: PrismaService, useValue: { apiKey: { findUnique: async ({ where }: { where: { prefix: string } }) => keys.get(where.prefix) ?? null, update: async () => ({}) }, user: { findUnique: async () => null } } },
+        { provide: RateLimiter, useValue: new RateLimiter(memoryStore(), LIMIT) },
+        { provide: ApiCallLogService, useValue: { track: (_req: unknown, _res: unknown, ids: { accountId: string; apiKeyId: string }) => tracked.push(ids) } },
         // El guard de sesión global del producto: /v1 debe saltarlo con @Public().
         { provide: APP_GUARD, useClass: JwtAuthGuard },
       ],
@@ -117,6 +140,36 @@ describe('GET /v1/people (HTTP, sin base de datos)', () => {
   it('B13: un token de sesión (JWT) válido no sirve en /v1', async () => {
     const jwt = await app.get(JwtService).signAsync({ sub: 'user-1' }, { secret: 'secreto-de-prueba-con-mas-de-32-caracteres' });
     await get('/v1/people', jwt).expect(401);
+  });
+
+  it('C2: cada respuesta atendida lleva las cabeceras del límite', async () => {
+    const res = await get('/v1/people', keyA.key).expect(200);
+    expect(res.headers['x-ratelimit-limit']).toBe(String(LIMIT));
+    expect(Number(res.headers['x-ratelimit-remaining'])).toBeLessThan(LIMIT);
+    expect(Number(res.headers['x-ratelimit-reset'])).toBeGreaterThan(0);
+  });
+
+  it('C1/C3: al pasar el tope hay 429 con Retry-After, y otra llave de la misma cuenta sigue entrando', async () => {
+    for (let i = 0; i < LIMIT; i++) await get('/v1/people', keyC.key).expect(200);
+    const blocked = await get('/v1/people', keyC.key).expect(429);
+    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+    expect(blocked.headers['x-ratelimit-remaining']).toBe('0');
+    expect(blocked.body.message).toContain('Superaste el límite');
+    // key-a es de la misma cuenta que key-c y no se ve afectada
+    await get('/v1/people', keyA.key).expect(200);
+  });
+
+  it('C8: toda llamada de una llave válida se registra, también el 429', async () => {
+    const before = tracked.filter((t) => t.apiKeyId === 'key-c').length;
+    await get('/v1/people', keyC.key).expect(429);
+    expect(tracked.filter((t) => t.apiKeyId === 'key-c')).toHaveLength(before + 1);
+    expect(tracked.at(-1)).toEqual({ accountId: 'acc-a', apiKeyId: 'key-c' });
+  });
+
+  it('C4: una llave inventada no consume cupo de nadie ni se registra', async () => {
+    const count = tracked.length;
+    await get('/v1/people', generateApiKey().key).expect(401);
+    expect(tracked).toHaveLength(count);
   });
 
   it('valida la consulta: take fuera de rango da 400', async () => {

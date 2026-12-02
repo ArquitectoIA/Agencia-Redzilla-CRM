@@ -56,3 +56,16 @@
 - Las llaves se guardan como prefijo público más SHA-256 del secreto (secreto aleatorio de alta entropía, sin hash lento); el secreto se muestra una sola vez.
 - Las rutas /v1 se saltan el guard JWT global con @Public() y llevan su propio guard de llave, que llena TenantContext con el rol VIEWER para reutilizar los servicios sin cambios.
 - Pendiente de la persona responsable: formato de llave (Q1), vencimiento por defecto (Q2) y límite interino (Q3).
+
+## 2026-12-02 — API pública: segundo corte (spec api-publica-limites)
+- La idempotencia de escrituras se mueve al PR que añada la primera ruta de escritura: hoy /v1 es solo lectura y no hay nada que repetir. El PR 2 queda en límites por llave y registro de llamadas.
+- Límite por llave en ventana fija de 60 s con contador en Redis (INCR y TTL en una ida y vuelta). Falla abierta si Redis cae, con aviso en el registro del servidor. Se acepta la ráfaga de hasta el doble en el cambio de ventana.
+- Solo consume cupo lo que se habría atendido (llave válida, cuenta activa y con permiso); lo rechazado antes no cuenta.
+- Registro de llamadas al terminar la respuesta, con la ruta como patrón y sin llave, cabeceras, cuerpo, consulta ni IP; se conserva 30 días.
+- Pendiente de la persona responsable: tope por defecto de 120 por minuto (Q1), falla abierta (Q2) y ventana fija frente a deslizante (Q3).
+
+## 2026-12-02 — API pública PR 2: decisiones de la persona responsable (Q1–Q3) y cambio de algoritmo
+- Q1: tope inicial de 120 por minuto por llave, ajustable con API_RATE_LIMIT_PER_MINUTE. Q2: si Redis cae, se deja pasar con aviso en el registro del servidor.
+- Q3: ventana DESLIZANTE, no fija. Sustituye lo anotado arriba sobre la ventana fija y su ráfaga doble. Motivo: que una llave no pase del tope en ningún intervalo de 60 s.
+- Implementación: conjunto ordenado en Redis con script Lua atómico y reloj de Redis; las rechazadas no se anotan, así la memoria por llave queda acotada por el tope. Costo asumido: con topes muy altos cada llave activa guarda tantas entradas como su tope.
+- Se corrigió además que dos peticiones simultáneas al arrancar intentaran conectar a Redis a la vez, y API_RATE_LIMIT_PER_MINUTE ahora llega al contenedor desde el compose de producción. La migración no requiere acción manual: el contenedor ejecuta prisma migrate deploy al arrancar.

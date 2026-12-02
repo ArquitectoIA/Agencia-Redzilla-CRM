@@ -20,6 +20,8 @@ const envSchema = z.object({
     .default('')
     .transform((v) => v.trim()),
   META_GRAPH_VERSION: z.string().default('v23.0'),
+  /** Tope de peticiones por minuto de cada llave de la API pública. */
+  API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(120),
   // Avisos push de la PWA (Web Push, VAPID). Sin las tres variables los avisos quedan apagados.
   VAPID_PUBLIC_KEY: z.string().optional().default('').transform((v) => v.trim()),
   VAPID_PRIVATE_KEY: z.string().optional().default('').transform((v) => v.trim()),

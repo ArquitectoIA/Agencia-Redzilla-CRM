@@ -2,6 +2,11 @@
  * E2E de la API pública (PR 1: llaves y GET /v1/people) contra la base de demo.
  * Requiere Postgres y Redis de docker-compose, `pnpm db:migrate` y `pnpm db:seed`.
  */
+// Tope bajo para llegar a él en la prueba; debe fijarse antes de que se lea la configuración.
+vi.hoisted(() => {
+  process.env.API_RATE_LIMIT_PER_MINUTE = '6';
+});
+
 import { Test } from '@nestjs/testing';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -142,6 +147,105 @@ describe('API pública: llaves y /v1/people (e2e)', () => {
     const other = await login('dueno@sonrisa.co');
     await withSession(request(app.getHttpServer()).delete(`/api/api-keys/${id}`), other).expect(404);
     await request(app.getHttpServer()).get('/api/v1/people').set('authorization', `Bearer ${key}`).expect(200);
+  });
+
+  describe('PR 2: límites por llave y registro de llamadas', () => {
+    const LIMIT = 6;
+
+    it('C1/C2/C3: al pasar el tope hay 429 con Retry-After; otra llave sigue entrando; el contador es por llave', async () => {
+      const a = await createKey('daniel@redzilla.co');
+      const b = await createKey('daniel@redzilla.co');
+      const get = (key: string) => request(app.getHttpServer()).get('/api/v1/people?take=1').set('authorization', `Bearer ${key}`);
+
+      for (let i = 1; i <= LIMIT; i++) {
+        const ok = await get(a.key).expect(200);
+        expect(ok.headers['x-ratelimit-limit']).toBe(String(LIMIT));
+        expect(ok.headers['x-ratelimit-remaining']).toBe(String(LIMIT - i));
+      }
+      const blocked = await get(a.key).expect(429);
+      expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+      expect(Number(blocked.headers['retry-after'])).toBeLessThanOrEqual(60);
+      expect(blocked.body.message).toContain('Superaste el límite');
+
+      await get(b.key).expect(200);
+    });
+
+    it('C4: las peticiones rechazadas por llave inválida no consumen cupo de la llave real', async () => {
+      const a = await createKey('daniel@redzilla.co');
+      for (let i = 0; i < 10; i++) {
+        await request(app.getHttpServer()).get('/api/v1/people').set('authorization', `Bearer rzk_${a.key.slice(4, 12)}_${'x'.repeat(43)}`).expect(401);
+      }
+      const ok = await request(app.getHttpServer()).get('/api/v1/people').set('authorization', `Bearer ${a.key}`).expect(200);
+      expect(ok.headers['x-ratelimit-remaining']).toBe(String(LIMIT - 1));
+    });
+
+    it('C8/C9/C11: cada llamada queda registrada, también el 429, sin datos sensibles', async () => {
+      const a = await createKey('daniel@redzilla.co');
+      const get = (path: string) => request(app.getHttpServer()).get(path).set('authorization', `Bearer ${a.key}`);
+      await get('/api/v1/people?take=1&search=ana').expect(200);
+      await get('/api/v1/people/no-existe').expect(404);
+      for (let i = 0; i < LIMIT; i++) await get('/api/v1/people?take=1');
+
+      const calls = async () =>
+        (await withSession(request(app.getHttpServer()).get(`/api/api-keys/${a.id}/calls?take=100`), a.session).expect(200)).body as {
+          data: { method: string; route: string; status: number; durationMs: number; createdAt: string }[];
+          nextCursor: string | null;
+        };
+      await vi.waitFor(async () => expect((await calls()).data.length).toBeGreaterThanOrEqual(LIMIT + 2));
+
+      const { data } = await calls();
+      expect(data.map((c) => c.status)).toContain(404);
+      expect(data.map((c) => c.status)).toContain(429);
+      expect(new Set(data.map((c) => c.route))).toEqual(new Set(['/v1/people', '/v1/people/:id']));
+      expect(data.every((c) => c.method === 'GET' && Number.isInteger(c.durationMs) && c.durationMs >= 0)).toBe(true);
+      // de la más nueva a la más antigua
+      const times = data.map((c) => new Date(c.createdAt).getTime());
+      expect(times).toEqual([...times].sort((x, y) => y - x));
+
+      const json = JSON.stringify(data);
+      for (const sensitive of [secretOf(a.key), 'no-existe', 'search', 'ana', 'authorization']) expect(json).not.toContain(sensitive);
+
+      const rows = await prisma.apiCallLog.findMany({ where: { apiKeyId: a.id } });
+      expect(JSON.stringify(rows)).not.toContain(secretOf(a.key));
+      expect(new Set(rows.map((r) => r.accountId))).toEqual(new Set([a.session.accountId]));
+    });
+
+    it('C11: la paginación por cursor recorre las llamadas sin repetir', async () => {
+      const a = await createKey('daniel@redzilla.co');
+      for (let i = 0; i < 4; i++) await request(app.getHttpServer()).get('/api/v1/people?take=1').set('authorization', `Bearer ${a.key}`).expect(200);
+      const page = (cursor?: string) =>
+        withSession(request(app.getHttpServer()).get(`/api/api-keys/${a.id}/calls?take=3${cursor ? `&cursor=${cursor}` : ''}`), a.session).expect(200);
+      await vi.waitFor(async () => expect((await prisma.apiCallLog.count({ where: { apiKeyId: a.id } })) >= 4).toBe(true));
+
+      const first = await page();
+      expect(first.body.data).toHaveLength(3);
+      expect(first.body.nextCursor).toBeTruthy();
+      const second = await page(first.body.nextCursor as string);
+      expect(second.body.data).toHaveLength(1);
+      expect(second.body.nextCursor).toBeNull();
+      const ids = [...first.body.data, ...second.body.data].map((c: { id: string }) => c.id);
+      expect(new Set(ids).size).toBe(4);
+    });
+
+    it('C12: otra cuenta no ve las llamadas de mi llave (404) y los demás roles no consultan (403)', async () => {
+      const a = await createKey('daniel@redzilla.co');
+      const other = await login('dueno@sonrisa.co');
+      await withSession(request(app.getHttpServer()).get(`/api/api-keys/${a.id}/calls`), other).expect(404);
+      for (const email of ['asesor1@redzilla.co', 'observador@redzilla.co', 'gerente@redzilla.co']) {
+        await withSession(request(app.getHttpServer()).get(`/api/api-keys/${a.id}/calls`), await login(email)).expect(403);
+      }
+    });
+
+    it('C15: las rutas que no son /v1 no escriben en el registro', async () => {
+      const owner = await login('daniel@redzilla.co');
+      // deja que terminen las escrituras asíncronas del registro de las pruebas anteriores
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const before = await prisma.apiCallLog.count();
+      await withSession(request(app.getHttpServer()).get('/api/contacts'), owner).expect(200);
+      await withSession(request(app.getHttpServer()).get('/api/api-keys'), owner).expect(200);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(await prisma.apiCallLog.count()).toBe(before);
+    });
   });
 
   it('B8: crear y revocar quedan en la auditoría sin el secreto', async () => {
