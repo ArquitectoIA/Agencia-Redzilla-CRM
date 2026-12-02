@@ -1,0 +1,22 @@
+// Módulo public-api: llaves de API por cuenta
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  accountId   String
+  name        String
+  /// Parte pública de la llave (rzk_<prefijo>_<secreto>): sirve para buscarla y reconocerla
+  prefix      String    @unique
+  /// SHA-256 del secreto; el secreto en claro nunca se guarda
+  keyHash     String
+  /// Permisos por recurso, p. ej. people:read
+  scopes      String[]
+  createdById String?
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, revokedAt])
+}
