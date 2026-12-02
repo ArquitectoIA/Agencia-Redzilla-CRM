@@ -1,6 +1,10 @@
 .env
+.env.*
+!.env.example
 keys/
 out/
+*.pem
+*.key
 *.p8
 *.p12
 *.jks

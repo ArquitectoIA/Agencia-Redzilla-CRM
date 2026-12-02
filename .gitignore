@@ -2,7 +2,10 @@ node_modules/
 dist/
 .next/
 .env
-.env.local
+.env.*
+!.env.example
+!.env.*.example
+.claude/settings.local.json
 *.log
 coverage/
 backend/src/generated/
