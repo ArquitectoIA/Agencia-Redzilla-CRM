@@ -96,7 +96,7 @@ Enviar un correo al asesor al asignarle la conversación. No exige instalar nada
 - Navegador: `localStorage` guarda solo si ya se mostró cada ventana de bienvenida.
 
 ## Riesgos y preguntas abiertas
-- **iPhone sin probar.** Las reglas de iOS son distintas (app instalada, 16.4 o superior). Es el riesgo principal.
+- **iPhone.** Las reglas de iOS son distintas (app instalada, 16.4 o superior). Probado a mano el 2026-12-02: el aviso llegó. Sigue siendo la plataforma más delicada: iOS cancela los avisos de una app que recibe un push y no muestra nada, por eso el service worker siempre muestra la notificación.
 - **Cambiar las claves VAPID** deja sin avisos a los dispositivos ya suscritos hasta que se vuelvan a activar. El comportamiento exacto tras rotarlas no se probó.
 - **El frontend no tiene pruebas automáticas** (C16 a C21): Playwright no está montado (T020).
 - **Aviso doble** con la aplicación abierta: salen el mensaje interno y la notificación del sistema.
@@ -122,10 +122,10 @@ Trazabilidad de cada criterio a su prueba automática. Total del módulo y su co
 
 **Verificado a mano, sin prueba automática:**
 - **C16:** cabeceras de `/sw.js` en el servidor real (sin caché y con CSP); un aviso real llegó a Chrome de escritorio (localhost) con el texto esperado y el servidor registró el envío.
-- **C17 a C21:** en el navegador, como asesor, en escritorio y en formato celular (menú, ventana de avisos, botón «Perfil», guía que aparece una sola vez). En un móvil contra el servidor real funcionó, según informó quien lo probó (sin anotar plataforma ni si el toque abrió la conversación).
+- **C17 a C21:** en el navegador, como asesor, en escritorio y en formato celular (menú, ventana de avisos, botón «Perfil», guía que aparece una sola vez). En un móvil contra el servidor real funcionó, y el 2026-12-02 quien lo probó informó que el aviso llegó también en iPhone (app instalada desde Safari) y que el toque abre la conversación en escritorio, Android e iPhone. Son pruebas a mano, sin registro automático.
 - **C12, C23:** revisión de código y de `.gitignore`.
 
-**No demostrado:** iPhone (C17 a C21 en iOS); recibir el aviso con el teléfono bloqueado en cada plataforma; que el toque abra la conversación en cada plataforma; el comportamiento tras rotar las claves.
+**No demostrado:** recibir el aviso con el teléfono bloqueado en cada plataforma; el comportamiento tras rotar las claves; pruebas automáticas de navegador (Playwright, T020).
 
 ## Hallazgos fuera de alcance
 - **El backend no arranca en desarrollo.** `api-keys.controller.ts` (API pública, PR #11) declara `expiresAt: z.coerce.date()`, y Swagger no sabe describir ese tipo: con `NODE_ENV` distinto de `production` el arranque falla con «Date cannot be represented in JSON Schema». Las pruebas no lo detectan porque no generan la documentación; producción no lo sufre porque allí Swagger está apagado. Sigue así en `desarrollo` al escribir esto. Dueño: quien lo introdujo.

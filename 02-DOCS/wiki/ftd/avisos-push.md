@@ -20,8 +20,8 @@ Módulo `backend/src/modules/notifications`, `frontend/src/features/push`, `fron
 - [x] Desplegado en el servidor real — Evidence: `/sw.js` 200 con cabeceras sin caché y con CSP, `/api/health` 200, Swagger 404.
 - [x] Aviso real en Chrome de escritorio (localhost) — Evidence: llegó «Nueva conversación asignada» y el servidor anotó `lastSuccessAt`.
 - [x] Funcionó en un móvil contra el servidor real — según informó quien lo probó, sin anotar plataforma.
-- [ ] **Probar en iPhone** (iOS 16.4 o superior, app instalada) — NO EJECUTADO.
-- [ ] Confirmar que el toque abre la conversación en cada plataforma — NO CONFIRMADO.
+- [x] Probado en iPhone (iOS 16.4 o superior, app instalada desde Safari) contra el servidor real — 2026-12-02, según informó quien lo probó: el aviso llegó.
+- [x] El toque sobre el aviso abre la conversación en escritorio, Android e iPhone — 2026-12-02, según informó quien lo probó.
 - [ ] Pruebas de Playwright del frontend — bloqueado por T020.
 - [ ] Ratificar las decisiones de diseño por la persona responsable.
 
@@ -60,11 +60,12 @@ La privada es un secreto: no va a git ni a chats. No cambiar las claves cuando y
   - Frontend: `pnpm lint` 0 errores (2 avisos antiguos de `<img>`), `tsc` y `pnpm build` limpios.
 - Servidor real, tras el despliegue: `/sw.js` 200, `/api/health` 200, `/api/docs` 404, `/api/push/public-key` sin sesión 401.
 - La prueba `web-push.client.node.spec.ts` falla con el import por defecto y pasa con `import * as webpush`.
-- No ejecutado: iPhone; Playwright; confirmar el toque sobre la notificación.
+- Probado a mano por quien lo implementó, sin captura ni registro automático (2026-12-02): el aviso llegó en iPhone y el toque abrió la conversación en escritorio, Android e iPhone.
+- No ejecutado: Playwright; recibir el aviso con el teléfono bloqueado en cada plataforma; rotar las claves con dispositivos ya suscritos.
 
 ## Next
-1. Probar en iPhone y confirmar el toque sobre la notificación en cada plataforma.
-2. Evitar el aviso doble con la aplicación abierta.
-3. REP-6: que el aviso suba al gerente y luego al administrador si nadie responde.
-4. MB-5, en una entrega aparte.
+1. Columna «Avisos» en la página Equipo, para ver qué asesores tienen avisos activados.
+2. Evitar el aviso doble con la aplicación abierta (aplazado: en iPhone no se puede omitir el aviso).
+3. REP-6: que el aviso suba al gerente y luego al administrador si nadie responde (aplazado).
+4. MB-5, en una entrega aparte (aplazado).
 5. Avisar al dueño de la API pública del error que impide arrancar el backend en desarrollo (ver la spec, «Hallazgos fuera de alcance»).
