@@ -113,3 +113,10 @@
 - Sin validador OpenAPI externo para no añadir una dependencia (regla 1): la estructura se valida con una prueba propia.
 - Swagger UI incrusta el documento completo en su script de arranque; la página no depende de la URL del JSON.
 - Pendiente: entorno de pruebas (sandbox) con datos de ejemplo, y OAuth.
+
+## 2026-12-02 — Avisos configurables y más eventos de aviso (spec avisos-configurables)
+- Decisión de la persona responsable: la primera entrega añade tres avisos (mensaje nuevo, contacto nuevo y paso de la IA a una persona) a los dos que ya había. Quedan fuera por ahora: conversación sin asignar, seguimiento vencido, canal desconectado y tope de IA.
+- Las preferencias de avisos se eligen por persona, no por dispositivo.
+- Mensaje nuevo: cada usuario elige entre apagado, solo los chats asignados a él, o todos los chats (esto último solo dueño, administrador y gerente), en lugar de fijarlo una sola vez para todos.
+- «Usuario nuevo» para gerencia es un contacto que escribe por primera vez, no cada conversación nueva.
+- Propuestas por quien redactó la spec, pendientes de ratificar: «Solo mis chats» por defecto en el mensaje nuevo, tope de un aviso por conversación cada 2 minutos y «Contacto nuevo» encendido por defecto para quien ve todo.
