@@ -1,0 +1,118 @@
+# Producción en Dokploy (Traefik gestiona dominio y HTTPS). Desarrollo local: docker-compose.yml.
+# Variables: se definen en la pestaña Environment de Dokploy (plantilla: deploy/.env.production.example).
+# No publica puertos en el host y no usa container_name, para no chocar con otros proyectos del VPS.
+name: redzilla
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: redzy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}
+      POSTGRES_DB: redzy
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U redzy -d redzy"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?define REDIS_PASSWORD}", "--appendonly", "yes"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    volumes:
+      - redisdata:/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep PONG"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      APP_URL: https://${DOMAIN:?define DOMAIN}
+      DATABASE_URL: postgresql://redzy:${POSTGRES_PASSWORD}@postgres:5432/redzy?schema=public
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?define JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?define JWT_REFRESH_SECRET}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?define ENCRYPTION_KEY}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:?define WHATSAPP_VERIFY_TOKEN}
+      META_APP_SECRET: ${META_APP_SECRET:?define META_APP_SECRET}
+      META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AI_DEFAULT_PROVIDER: ${AI_DEFAULT_PROVIDER:-mock}
+      ALLOW_UNSIGNED_WEBHOOKS: "false"
+      ENABLE_DEV_TOOLS: "false"
+    networks:
+      - internal
+      - dokploy-network
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      # API REST, webhooks de Meta y Socket.IO → backend (prioridad mayor que la web).
+      - traefik.http.routers.redzilla-api.rule=Host(`${DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/socket.io`))
+      - traefik.http.routers.redzilla-api.priority=20
+      - traefik.http.routers.redzilla-api.entrypoints=websecure
+      - traefik.http.routers.redzilla-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.redzilla-api.service=redzilla-api
+      - traefik.http.services.redzilla-api.loadbalancer.server.port=4000
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        API_URL: http://backend:4000
+        NEXT_PUBLIC_SOCKET_URL: https://${DOMAIN}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    networks:
+      - internal
+      - dokploy-network
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=dokploy-network
+      - traefik.http.routers.redzilla-web.rule=Host(`${DOMAIN}`)
+      - traefik.http.routers.redzilla-web.priority=1
+      - traefik.http.routers.redzilla-web.entrypoints=websecure
+      - traefik.http.routers.redzilla-web.tls.certresolver=letsencrypt
+      - traefik.http.routers.redzilla-web.service=redzilla-web
+      - traefik.http.services.redzilla-web.loadbalancer.server.port=3000
+      # Redirección http → https
+      - traefik.http.routers.redzilla-http.rule=Host(`${DOMAIN}`)
+      - traefik.http.routers.redzilla-http.entrypoints=web
+      - traefik.http.routers.redzilla-http.middlewares=redzilla-https
+      - traefik.http.routers.redzilla-http.service=noop@internal
+      - traefik.http.middlewares.redzilla-https.redirectscheme.scheme=https
+
+networks:
+  internal:
+  dokploy-network:
+    external: true
+
+volumes:
+  pgdata:
+  redisdata:
