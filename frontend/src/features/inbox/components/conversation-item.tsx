@@ -2,20 +2,29 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlertCircle, Archive, ArchiveRestore, Bot, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, UserCheck } from "lucide-react";
+import { AlertCircle, Archive, ArchiveRestore, Bot, BotOff, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, Tag, UserCheck } from "lucide-react";
 import { autorDelUltimo, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
 import { Avatar } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { chatTime } from "@/lib/format";
+import { useVista, type DensidadLista } from "@/features/shell/store/vista.store";
 import { cn } from "@/lib/utils";
 import { useEstadoPersonal } from "../hooks/use-inbox";
 import { ChannelIcon } from "./channel-icon";
+import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { TextoResaltado } from "./texto-resaltado";
 import { estaVencido } from "../lib/plazos";
 import type { ConversationListItem } from "../types";
 
 /** Cuánto hay que mantener el dedo para abrir el menú de la fila en el celular. */
 const PULSACION_LARGA_MS = 500;
+
+/** Medidas de la fila según la densidad que eligió la persona. «normal» es el tamaño de siempre. */
+const MEDIDAS: Record<DensidadLista, { avatar: number; fila: string; nombre: string; texto: string; arribaTexto: string; arribaEtiquetas: string }> = {
+  compacta: { avatar: 34, fila: "gap-2.5 px-3 py-1.5", nombre: "text-[14px]", texto: "text-[12.5px]", arribaTexto: "mt-0", arribaEtiquetas: "mt-0.5" },
+  normal: { avatar: 44, fila: "gap-3 px-4 py-3", nombre: "text-[15px]", texto: "text-[13px]", arribaTexto: "mt-0.5", arribaEtiquetas: "mt-1.5" },
+  amplia: { avatar: 54, fila: "gap-4 px-5 py-5", nombre: "text-[16.5px]", texto: "text-[14.5px]", arribaTexto: "mt-1.5", arribaEtiquetas: "mt-3" },
+};
 
 export function ConversationItem({ c, active, assigneeName, consulta, busqueda, archivada = false }: { c: ConversationListItem; active: boolean; assigneeName?: string; consulta?: string; busqueda?: string; archivada?: boolean }) {
   const overdue = estaVencido(c);
@@ -24,9 +33,14 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
   const palomitas = palomitasDelUltimo(c.lastMessage);
   const autor = autorDelUltimo(c.lastMessage);
   const personal = useEstadoPersonal(c.id);
+  // Como en WhatsApp: si hay una respuesta escrita y sin enviar, la fila la muestra como «Borrador:». No en el chat abierto
+  // (ya está en la caja) ni al buscar (ahí se muestra dónde coincide lo buscado).
+  const borrador = !active && !c.matchSnippet && c.draft ? c.draft.replace(/\s+/g, " ").trim() : null;
+  const medidas = MEDIDAS[useVista((s) => s.densidad)];
 
   // Menú de la fila: botón ⋯ (al pasar el ratón o con el teclado), clic derecho y pulsación larga en pantallas táctiles.
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [etiquetando, setEtiquetando] = useState(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abrioConPulsacion = useRef(false);
   const cancelarPulsacion = () => {
@@ -62,18 +76,19 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
           }
         }}
         className={cn(
-          "relative flex gap-3 border-b border-border/60 px-4 py-3 transition select-none hover:bg-surface-2/70 md:select-auto [-webkit-touch-callout:none]",
+          "relative flex border-b border-border/60 transition select-none hover:bg-surface-2/70 md:select-auto [-webkit-touch-callout:none]",
+          medidas.fila,
           sinLeer && !active && "bg-brand-soft hover:bg-brand-soft",
           active && "bg-success/10 hover:bg-success/10",
         )}
       >
         {active || sinLeer ? <span className={cn("absolute inset-y-0 left-0 w-[3px]", active ? "bg-success" : "bg-brand")} /> : null}
-        <Avatar name={c.person.name} src={c.person.avatarUrl} size={44} />
+        <Avatar name={c.person.name} src={c.person.avatarUrl} size={medidas.avatar} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             {sinLeer ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-brand" /> : null}
             <ChannelIcon type={c.channel.type} className="size-[18px] shrink-0" />
-            <span className={cn("truncate text-[15px] text-foreground", sinLeer ? "font-bold" : "font-semibold")}>
+            <span className={cn("truncate text-foreground", medidas.nombre, sinLeer ? "font-bold" : "font-semibold")}>
               <TextoResaltado texto={c.person.name ?? "Sin nombre"} termino={busqueda} />
             </span>
             {c.pinned ? (
@@ -81,16 +96,35 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
                 <Pin className="size-3 rotate-45" />
               </span>
             ) : null}
-            <span className={cn("ml-auto shrink-0 text-[11px] tabular", sinLeer ? "font-semibold text-brand" : "text-muted")}>{chatTime(c.lastMessageAt)}</span>
+            <span className="ml-auto flex shrink-0 items-center gap-2">
+              {/* ¿El bot atiende este chat? Se distingue por forma y por color, en modo claro y oscuro. */}
+              <span
+                role="img"
+                aria-label={c.aiEnabled ? "Bot activado" : "Bot desactivado"}
+                title={c.aiEnabled ? "Bot activado" : "Bot desactivado"}
+                className={cn(
+                  "grid size-6 place-items-center rounded-md ring-1 ring-inset",
+                  c.aiEnabled ? "bg-success/15 text-success ring-success/40" : "bg-surface-2 text-muted ring-border",
+                )}
+              >
+                {c.aiEnabled ? <Bot className="size-4" strokeWidth={2.25} /> : <BotOff className="size-4" strokeWidth={2.25} />}
+              </span>
+              <span className={cn("text-[11px] tabular", sinLeer ? "font-semibold text-brand" : "text-muted")}>{chatTime(c.lastMessageAt)}</span>
+            </span>
           </div>
-          <div className="mt-0.5 flex items-center gap-2">
-            {palomitas ? (
+          <div className={cn("flex items-center gap-2", medidas.arribaTexto)}>
+            {palomitas && !borrador ? (
               <span role="img" aria-label={ETIQUETA_DE_PALOMITAS[palomitas]} className={cn("shrink-0", palomitas === "leido" ? "text-info" : palomitas === "fallido" ? "text-danger" : "text-muted")}>
                 {palomitas === "fallido" ? <AlertCircle className="size-3.5" /> : palomitas === "pendiente" ? <Clock className="size-3.5" /> : palomitas === "enviado" ? <Check className="size-3.5" /> : <CheckCheck className="size-3.5" />}
               </span>
             ) : null}
-            <p className={cn("line-clamp-1 flex-1 text-[13px]", sinLeer ? "font-medium text-foreground" : "text-muted")}>
-              {c.matchSnippet ? (
+            <p className={cn("line-clamp-1 flex-1", medidas.texto, sinLeer ? "font-medium text-foreground" : "text-muted")}>
+              {borrador ? (
+                <>
+                  <span className="font-semibold text-success">Borrador: </span>
+                  {borrador}
+                </>
+              ) : c.matchSnippet ? (
                 // Al buscar: el trozo del mensaje donde apareció lo buscado (no el último).
                 <TextoResaltado texto={c.matchSnippet} termino={busqueda} />
               ) : (
@@ -108,7 +142,7 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
               <span role="img" aria-label="Marcada como no leída" className="size-2.5 shrink-0 rounded-full bg-brand" />
             ) : null}
           </div>
-          <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted">
+          <div className={cn("flex items-center gap-1.5 text-[11px] text-muted", medidas.arribaEtiquetas)}>
             {overdue ? (
               <span className="inline-flex items-center gap-1 rounded bg-danger/10 px-1.5 py-0.5 font-medium text-danger">
                 <Clock className="size-3" /> Vencida
@@ -148,6 +182,9 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
           </button>
         </DropdownTrigger>
         <DropdownContent align="end">
+          <DropdownItem onSelect={() => setEtiquetando(true)}>
+            <Tag /> Etiquetas…
+          </DropdownItem>
           {archivada ? null : (
             <DropdownItem onSelect={() => personal.fijar.mutate(!c.pinned)}>
               {c.pinned ? <PinOff /> : <Pin />}
@@ -169,6 +206,7 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
           )}
         </DropdownContent>
       </DropdownMenu>
+      <EtiquetasDialogo persona={c.person} open={etiquetando} onOpenChange={setEtiquetando} />
     </div>
   );
 }

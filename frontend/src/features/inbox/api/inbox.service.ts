@@ -12,6 +12,8 @@ export const inboxService = {
   list: (filters: InboxFilters & { cursor?: string }) =>
     api.get<{ items: ConversationListItem[]; nextCursor: string | null }>("/conversations", { query: { ...filters } }),
   counts: () => api.get<InboxCounts>("/conversations/counts"),
+  /** Cuántos chats tiene cada etiqueta, por id de etiqueta. */
+  countsByTag: () => api.get<Record<string, number>>("/conversations/counts/tags"),
   get: (id: string) => api.get<ConversationDetail>(`/conversations/${id}`),
   messages: (id: string, before?: string) => api.get<Message[]>(`/conversations/${id}/messages`, { query: { before } }),
   send: (id: string, input: SendInput) =>
@@ -23,6 +25,8 @@ export const inboxService = {
   markRead: (id: string) => api.post<void>(`/conversations/${id}/read`),
   markUnread: (id: string) => api.post<void>(`/conversations/${id}/unread`),
   setPinned: (id: string, pinned: boolean) => (pinned ? api.put<void>(`/conversations/${id}/pin`) : api.delete<void>(`/conversations/${id}/pin`)),
+  /** Guarda el borrador de respuesta de esta persona; un texto vacío lo borra. */
+  setDraft: (id: string, text: string) => api.put<void>(`/conversations/${id}/draft`, { text }),
   setArchived: (id: string, archived: boolean) => (archived ? api.put<void>(`/conversations/${id}/archive`) : api.delete<void>(`/conversations/${id}/archive`)),
   setStatus: (id: string, status: "OPEN" | "RESOLVED") => api.patch<ConversationListItem>(`/conversations/${id}/status`, { status }),
   setAi: (id: string, enabled: boolean) => api.patch<ConversationListItem>(`/conversations/${id}/ai`, { enabled }),

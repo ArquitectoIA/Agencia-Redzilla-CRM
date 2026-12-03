@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, Bot, CheckCircle2, Clock, Loader2, PanelRightClose, PanelRightOpen, RotateCcw, UserPlus } from "lucide-react";
+import { ArrowDown, ArrowLeft, Bot, CheckCircle2, Clock, Loader2, PanelRightClose, PanelRightOpen, RotateCcw, Tag, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { plazosDelChat } from "../lib/plazos";
@@ -19,6 +19,7 @@ import type { Message } from "../types";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
 import { ChannelIcon, CHANNEL_META } from "./channel-icon";
 import { Composer } from "./composer";
+import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
 import { MessageBubble, type AccionesDeMensaje } from "./message-bubble";
 import { NextActionBar } from "./next-action-bar";
@@ -41,6 +42,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
   const { data: conversation, isPending } = useConversation(conversationId);
   const { data: messages } = useMessages(conversationId);
   const actions = useConversationActions(conversationId);
+  const [etiquetando, setEtiquetando] = useState(false);
   const account = useActiveAccount();
   const me = useSession((s) => s.user);
   const members = useMemberMap();
@@ -220,6 +222,12 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
             <span className="hidden min-[1536px]:inline">Ficha</span>
           </Button>
           {!readOnly ? (
+            <Button size="sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" title="Etiquetas de esta conversación">
+              <Tag />
+              <span className="hidden min-[1536px]:inline">Etiquetas</span>
+            </Button>
+          ) : null}
+          {!readOnly ? (
             <DropdownMenu>
               <DropdownTrigger asChild>
                 <Button size="sm" variant="secondary" className="max-w-40" aria-label={assignee ? `Asignada a ${assignee.name}` : "Asignar"} title={assignee ? `Asignada a ${assignee.name}` : "Asignar conversación"}>
@@ -257,6 +265,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
             )
           ) : null}
         </header>
+        <EtiquetasDialogo persona={conversation.person} open={etiquetando} onOpenChange={setEtiquetando} />
 
         {/* En pantallas medianas el estado (SLA, IA, ventana) baja a su propia franja */}
         <div className="flex items-center gap-2 border-b border-border bg-surface px-4 py-1.5 min-[1700px]:hidden empty:hidden">

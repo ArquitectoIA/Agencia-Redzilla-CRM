@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { inboxService } from "../api/inbox.service";
-import { useQuickReplies, useSendMessage } from "../hooks/use-inbox";
+import { useGuardarBorrador, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
 import { useSession } from "@/features/auth/store/session.store";
 import type { ConversationDetail, Message } from "../types";
 import { anunciarEscribiendo } from "../hooks/use-presencia";
@@ -38,8 +38,10 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
         return "";
       }
     };
-    // Compatibilidad: antes había un solo borrador por conversación, que era la respuesta.
-    return { reply: leer(draftKey("reply")) || leer(`redzy.draft.${conversation.id}`), note: leer(draftKey("note")) };
+    // La respuesta viene del servidor (la misma en todos los dispositivos). Solo si allí no hay nada se aprovecha lo que
+    // este navegador guardó antes de que existiera el borrador en el servidor; se borra al leerlo, así no vuelve a salir.
+    const heredado = leer(draftKey("reply")) || leer(`redzy.draft.${conversation.id}`);
+    return { reply: conversation.draft ?? heredado, note: leer(draftKey("note")) };
   });
   const text = textos[mode];
   const setText = (valor: string) => setTextos((t) => ({ ...t, [mode]: valor }));
@@ -52,19 +54,53 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
   const windowClosed = conversation.window.applies && !conversation.window.isOpen;
   const firstName = conversation.person.name?.split(" ")[0] ?? "";
 
-  // Borradores guardados solos (diseño tolerante a errores).
+  // La nota interna se guarda sola en este navegador (diseño tolerante a errores). La respuesta ya no: va al servidor.
   useEffect(() => {
     try {
-      for (const m of ["reply", "note"] as Mode[]) {
-        const clave = `redzy.draft.${userId}.${conversation.id}.${m}`;
-        if (textos[m]) window.localStorage.setItem(clave, textos[m]);
-        else window.localStorage.removeItem(clave);
-      }
+      const clave = `redzy.draft.${userId}.${conversation.id}.note`;
+      if (textos.note) window.localStorage.setItem(clave, textos.note);
+      else window.localStorage.removeItem(clave);
+      window.localStorage.removeItem(`redzy.draft.${userId}.${conversation.id}.reply`);
       window.localStorage.removeItem(`redzy.draft.${conversation.id}`);
     } catch {
       /* sin almacenamiento */
     }
-  }, [textos, userId, conversation.id]);
+  }, [textos.note, userId, conversation.id]);
+
+  // Borrador de la respuesta en el servidor: se guarda solo, con una pequeña espera, y al salir del chat se guarda lo
+  // pendiente. Así acompaña a la persona a otro dispositivo y la lista lo muestra como «Borrador: …».
+  const guardarBorrador = useGuardarBorrador(conversation.id);
+  const respuesta = textos.reply;
+  const sync = useRef({ guardado: conversation.draft ?? "", visto: conversation.draft ?? "", actual: respuesta });
+  useEffect(() => {
+    sync.current.actual = respuesta;
+    if (respuesta === sync.current.guardado) return;
+    const espera = setTimeout(() => {
+      guardarBorrador(respuesta).then(
+        () => {
+          sync.current.guardado = respuesta;
+        },
+        () => undefined, // sin aviso: se reintenta con el siguiente cambio
+      );
+    }, 600);
+    return () => clearTimeout(espera);
+  }, [respuesta, guardarBorrador]);
+  useEffect(() => {
+    const estado = sync.current;
+    return () => {
+      if (estado.actual !== estado.guardado) void guardarBorrador(estado.actual).catch(() => undefined);
+    };
+  }, [guardarBorrador]);
+  // Si el borrador cambió desde otro dispositivo, se adopta, salvo que aquí haya texto nuevo sin guardar (ese gana).
+  const remoto = conversation.draft ?? "";
+  useEffect(() => {
+    const estado = sync.current;
+    if (remoto === estado.visto) return;
+    estado.visto = remoto;
+    if (remoto === estado.guardado || estado.actual !== estado.guardado) return;
+    estado.guardado = remoto;
+    setTextos((t) => ({ ...t, reply: remoto }));
+  }, [remoto]);
 
   const slash = text.startsWith("/") && !text.includes(" ") ? text.slice(1).toLowerCase() : null;
   const matches = useMemo(() => (slash === null ? [] : (quickReplies ?? []).filter((q) => q.shortcut.includes(slash)).slice(0, 6)), [slash, quickReplies]);

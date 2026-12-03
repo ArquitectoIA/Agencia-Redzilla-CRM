@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Archive, ArrowDownWideNarrow, ArrowLeft, Check, ChevronDown, ChevronRight, FlaskConical, ImagePlus, Palette, Search, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Archive, ArrowDownWideNarrow, ArrowLeft, Check, ChevronDown, ChevronRight, FlaskConical, ImagePlus, Palette, Rows3, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger, Popover } from "@/components/ui/overlays";
 import { EmptyState } from "@/components/brand/brand";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMemberMap, useMembers } from "@/features/team";
-import { FONDOS, useVista } from "@/features/shell/store/vista.store";
+import { DENSIDADES, FONDOS, useVista } from "@/features/shell/store/vista.store";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { reducirImagen } from "@/lib/reducir-imagen";
@@ -18,6 +18,7 @@ import { useConversations, useInboxCounts } from "../hooks/use-inbox";
 import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
 import { VACIO_DE_VISTA, VISTAS_PRINCIPALES_ASESOR, VISTAS_PRINCIPALES_EQUIPO } from "../lib/filters";
 import { VIEW_LABEL, type InboxView } from "../types";
+import { BarraDeListas } from "./barra-de-listas";
 import { ConversationItem } from "./conversation-item";
 import { SimulatorDialog } from "./simulator-dialog";
 
@@ -42,6 +43,8 @@ function Chip({ activo, onClick, children, ...rest }: { activo: boolean; onClick
 export function ConversationList({ activeId }: { activeId?: string }) {
   const account = useActiveAccount();
   const { filtros, consulta, cambiar, esAsesor, permitidas } = useFiltrosBandeja();
+  const densidad = useVista((s) => s.densidad);
+  const setDensidad = useVista((s) => s.setDensidad);
   const fondo = useVista((s) => s.fondo);
   const setFondo = useVista((s) => s.setFondo);
   const fondoPropio = useVista((s) => s.fondoPropio);
@@ -197,6 +200,26 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                 e.target.value = "";
               }}
             />
+            <DropdownMenu>
+              <Tip content="Densidad de la lista">
+                <DropdownTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label="Densidad de la lista">
+                    <Rows3 />
+                  </Button>
+                </DropdownTrigger>
+              </Tip>
+              <DropdownContent align="end">
+                {DENSIDADES.map((d) => (
+                  <DropdownItem key={d.id} onSelect={() => setDensidad(d.id)}>
+                    <span className="flex flex-col">
+                      <span>{d.nombre}</span>
+                      <span className="text-xs text-muted">{d.detalle}</span>
+                    </span>
+                    {densidad === d.id ? <Check className="ml-auto !text-brand" /> : null}
+                  </DropdownItem>
+                ))}
+              </DropdownContent>
+            </DropdownMenu>
             <Tip content={filtros.sort === "sla" ? "Orden: por vencimiento" : "Orden: más recientes"}>
               <Button variant={filtros.sort === "sla" ? "subtle" : "ghost"} size="icon-sm" onClick={() => cambiar({ sort: filtros.sort === "sla" ? "recent" : "sla" })} aria-label="Cambiar orden">
                 <ArrowDownWideNarrow />
@@ -296,6 +319,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             </DropdownMenu>
           ) : null}
         </div>
+        {filtros.archived ? null : <BarraDeListas etiquetas={tags} activa={filtros.tagId} onElegir={(id) => cambiar({ tagId: id })} />}
         {filtros.archived ? null : (
           <button
             type="button"

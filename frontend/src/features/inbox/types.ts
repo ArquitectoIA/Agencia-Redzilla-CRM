@@ -21,6 +21,8 @@ export interface ConversationListItem {
   markedUnread?: boolean;
   /** La fijó en su lista. Personal. */
   pinned?: boolean;
+  /** Su borrador de respuesta sin enviar en este chat (guardado en el servidor, lo ve en cualquier dispositivo). Personal. */
+  draft?: string | null;
   lastMessageAt: string;
   lastMessagePreview: string | null;
   /** Quién escribió el último mensaje y cómo va su entrega. Solo viene en la lista. */

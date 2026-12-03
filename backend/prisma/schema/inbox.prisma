@@ -103,6 +103,8 @@ model ConversationUserState {
   pinnedAt       DateTime?
   /// La archivó de su lista. Vuelve sola a la bandeja si llega un mensaje de la persona posterior a este momento
   archivedAt     DateTime?
+  /// Borrador de respuesta sin enviar de esta persona: la acompaña a cualquier dispositivo y se ve en la lista
+  draft          String?
   updatedAt      DateTime  @updatedAt
 
   account      Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)

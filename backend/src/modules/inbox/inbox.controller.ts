@@ -25,6 +25,9 @@ const sendSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('TEMPLATE'), templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId }),
 ]);
 
+/** Mismo tope que un mensaje de texto: un borrador no puede ser más largo de lo que se podría enviar. */
+const draftSchema = z.object({ text: z.string().max(4096) });
+
 const reactionSchema = z.object({ emoji: z.string().min(1).max(16).nullable() });
 
 @Controller('conversations')
@@ -41,6 +44,13 @@ export class InboxController {
   @Get('counts')
   counts() {
     return this.inbox.counts();
+  }
+
+  /** Chats por etiqueta. Va antes de `:id` para que «counts/tags» no se lea como un id. */
+  @AccountScoped()
+  @Get('counts/tags')
+  countsByTag() {
+    return this.inbox.countsByTag();
   }
 
   @AccountScoped()
@@ -111,6 +121,14 @@ export class InboxController {
   @HttpCode(204)
   unpin(@Param('id') id: string) {
     return this.inbox.setPinned(id, false);
+  }
+
+  /** Guarda (o borra, si va vacío) el borrador de respuesta de esta persona en esta conversación. */
+  @AccountScoped()
+  @Put(':id/draft')
+  @HttpCode(204)
+  draft(@Param('id') id: string, @Body({ schema: draftSchema }) body: z.infer<typeof draftSchema>) {
+    return this.inbox.setDraft(id, body.text);
   }
 
   @AccountScoped()

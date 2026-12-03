@@ -200,12 +200,12 @@ export class InboxService {
    * como no leída (`markedUnread`) y si la fijó (`pinned`). El contador compartido de la conversación no sale de aquí.
    */
   private async withPersonalState<T extends { id: string; createdAt: Date; status: 'BOT' | 'OPEN' | 'RESOLVED' }>(scope: TenantScope, items: T[]) {
-    if (items.length === 0) return [] as (T & { unreadCount: number; markedUnread: boolean; pinned: boolean; resolutionDueAt: Date | null })[];
+    if (items.length === 0) return [] as (T & { unreadCount: number; markedUnread: boolean; pinned: boolean; draft: string | null; resolutionDueAt: Date | null })[];
     const ids = items.map((i) => i.id);
     const [states, since, horas] = await Promise.all([
       this.prisma.conversationUserState.findMany({
         where: { accountId: scope.accountId, userId: scope.userId, conversationId: { in: ids } },
-        select: { conversationId: true, lastReadAt: true, markedUnread: true, pinnedAt: true },
+        select: { conversationId: true, lastReadAt: true, markedUnread: true, pinnedAt: true, draft: true },
       }),
       this.memberSince(scope),
       this.resolutionHours(scope),
@@ -229,6 +229,7 @@ export class InboxService {
         unreadCount: unread.get(item.id) ?? 0,
         markedUnread: state?.markedUnread ?? false,
         pinned: !!state?.pinnedAt,
+        draft: state?.draft ?? null,
         resolutionDueAt: resolutionDueAt(item.createdAt, horas, item.status),
       };
     });
@@ -392,6 +393,21 @@ export class InboxService {
     // Cuántos chats tiene archivados esta persona (dentro de lo que ella puede ver): va en la burbuja de «Archivadas».
     const archived = archivedIds.length ? await this.prisma.conversation.count({ where: { AND: [this.baseWhere(scope), { id: { in: archivedIds } }] } }) : 0;
     return { ...(Object.fromEntries(entries) as Record<InboxView, number>), archived };
+  }
+
+  /**
+   * Cuántos chats tiene cada etiqueta (las listas de la barra de la Bandeja). Cuenta lo que esta persona puede ver y deja
+   * fuera lo que archivó, igual que los contadores de las vistas. Las etiquetas sin chats salen con 0.
+   */
+  async countsByTag(): Promise<Record<string, number>> {
+    const scope = TenantContext.current();
+    const archivedIds = await this.archivedIds(scope);
+    const base: Prisma.ConversationWhereInput = { AND: [this.baseWhere(scope), archivedIds.length ? { id: { notIn: archivedIds } } : {}] };
+    const tags = await this.prisma.tag.findMany({ where: { accountId: scope.accountId }, select: { id: true } });
+    const entries = await Promise.all(
+      tags.map(async (t) => [t.id, await this.prisma.conversation.count({ where: { AND: [base, { person: { tags: { some: { tagId: t.id } } } }] } })] as const),
+    );
+    return Object.fromEntries(entries);
   }
 
   async get(conversationId: string) {
@@ -596,7 +612,7 @@ export class InboxService {
    * Estado personal de esta persona sobre la conversación. Si todavía no tenía registro, nace «leído hasta que entró al
    * equipo» para que fijar o marcar no borre lo que tenía sin leer. Solo avisa a las pantallas de esta persona.
    */
-  private async savePersonalState(conversationId: string, data: { lastReadAt?: Date; markedUnread?: boolean; pinnedAt?: Date | null; archivedAt?: Date | null }) {
+  private async savePersonalState(conversationId: string, data: { lastReadAt?: Date; markedUnread?: boolean; pinnedAt?: Date | null; archivedAt?: Date | null; draft?: string | null }) {
     const scope = TenantContext.current();
     await this.prisma.conversationUserState.upsert({
       where: { userId_conversationId: { userId: scope.userId, conversationId } },
@@ -631,6 +647,15 @@ export class InboxService {
       }
     }
     await this.savePersonalState(conversationId, { pinnedAt: pinned ? new Date() : null });
+  }
+
+  /**
+   * Guarda el borrador de respuesta de esta persona (el texto escrito y sin enviar). Un texto vacío lo borra. Es personal:
+   * lo ve en la lista de cualquiera de sus dispositivos y no lo ve nadie más.
+   */
+  async setDraft(conversationId: string, text: string) {
+    await this.get(conversationId);
+    await this.savePersonalState(conversationId, { draft: text.trim() === '' ? null : text });
   }
 
   /** Archiva o desarchiva la conversación en la lista de esta persona. Al archivar se suelta de fijadas. */

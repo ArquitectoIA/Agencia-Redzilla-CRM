@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
@@ -34,6 +35,12 @@ export function useConversations(filters: InboxFilters) {
 export function useInboxCounts() {
   const acc = useAcc();
   return useQuery({ queryKey: inboxKeys.counts(acc), queryFn: inboxService.counts, enabled: !!acc, refetchInterval: 60_000 });
+}
+
+/** Chats por etiqueta (las listas de la barra). Se renueva con las demás consultas de la Bandeja al etiquetar. */
+export function useConteoPorEtiqueta() {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "tag-counts"], queryFn: inboxService.countsByTag, enabled: !!acc, refetchInterval: 60_000 });
 }
 
 export function useConversation(id: string | undefined) {
@@ -226,6 +233,22 @@ export function useEstadoPersonal(conversationId: string) {
       onError: (e) => toast.error(e.message),
     }),
   };
+}
+
+/**
+ * Guarda el borrador de respuesta en el servidor y refresca la lista para que muestre «Borrador: …». Si falla, no
+ * molesta con un aviso: el texto sigue en la caja y se vuelve a guardar en el siguiente cambio.
+ */
+export function useGuardarBorrador(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useCallback(
+    async (texto: string) => {
+      await inboxService.setDraft(conversationId, texto);
+      qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
+    },
+    [acc, qc, conversationId],
+  );
 }
 
 export function useQuickReplies() {
