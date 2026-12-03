@@ -60,6 +60,8 @@ export interface ListConversationsParams {
   search?: string;
   personId?: string;
   sort?: 'recent' | 'sla';
+  /** Ver solo las conversaciones que esta persona archivó (por defecto no salen en la lista). */
+  archived?: boolean;
   cursor?: string;
 }
 
@@ -142,6 +144,19 @@ export class InboxService {
     return { ...where, id: { in: await this.unreadIds(scope) } };
   }
 
+  /**
+   * Conversaciones archivadas por esta persona: las que archivó y donde el contacto no ha escrito después. Así una
+   * conversación archivada vuelve sola a la bandeja cuando el cliente escribe de nuevo.
+   */
+  private async archivedIds(scope: TenantScope): Promise<string[]> {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT c."id" FROM "Conversation" c
+      JOIN "ConversationUserState" s ON s."conversationId" = c."id" AND s."userId" = ${scope.userId}
+      WHERE c."accountId" = ${scope.accountId} AND s."archivedAt" IS NOT NULL
+        AND (c."lastInboundAt" IS NULL OR c."lastInboundAt" <= s."archivedAt")`);
+    return rows.map((r) => r.id);
+  }
+
   /** Desde cuándo cuentan los mensajes para quien no tiene registro de lectura: desde que entró al equipo. */
   private async memberSince(scope: TenantScope): Promise<Date> {
     const member = await this.prisma.membership.findFirst({ where: { accountId: scope.accountId, userId: scope.userId }, select: { createdAt: true } });
@@ -212,6 +227,10 @@ export class InboxService {
       AND: [this.baseWhere(scope), await this.resolveView(params.view ?? 'all', scope)],
     };
     const and = where.AND as Prisma.ConversationWhereInput[];
+    // Las archivadas de esta persona no salen en la lista normal; solo en su vista de archivadas.
+    const archivedIds = await this.archivedIds(scope);
+    if (params.archived) and.push({ id: { in: archivedIds } });
+    else if (archivedIds.length) and.push({ id: { notIn: archivedIds } });
     if (params.channelId) and.push({ channelId: params.channelId });
     if (params.assigneeId) and.push({ assigneeId: params.assigneeId });
     if (params.personId) and.push({ personId: params.personId });
@@ -344,7 +363,8 @@ export class InboxService {
   /** Contador por vista (efecto Zeigarnik: lo pendiente a la vista). */
   async counts() {
     const scope = TenantContext.current();
-    const base = this.baseWhere(scope);
+    const archivedIds = await this.archivedIds(scope);
+    const base: Prisma.ConversationWhereInput = { AND: [this.baseWhere(scope), archivedIds.length ? { id: { notIn: archivedIds } } : {}] };
     const entries = await Promise.all(
       INBOX_VIEWS.map(async (view) => [view, await this.prisma.conversation.count({ where: { AND: [base, await this.resolveView(view, scope)] } })] as const),
     );
@@ -553,7 +573,7 @@ export class InboxService {
    * Estado personal de esta persona sobre la conversación. Si todavía no tenía registro, nace «leído hasta que entró al
    * equipo» para que fijar o marcar no borre lo que tenía sin leer. Solo avisa a las pantallas de esta persona.
    */
-  private async savePersonalState(conversationId: string, data: { lastReadAt?: Date; markedUnread?: boolean; pinnedAt?: Date | null }) {
+  private async savePersonalState(conversationId: string, data: { lastReadAt?: Date; markedUnread?: boolean; pinnedAt?: Date | null; archivedAt?: Date | null }) {
     const scope = TenantContext.current();
     await this.prisma.conversationUserState.upsert({
       where: { userId_conversationId: { userId: scope.userId, conversationId } },
@@ -588,6 +608,12 @@ export class InboxService {
       }
     }
     await this.savePersonalState(conversationId, { pinnedAt: pinned ? new Date() : null });
+  }
+
+  /** Archiva o desarchiva la conversación en la lista de esta persona. Al archivar se suelta de fijadas. */
+  async setArchived(conversationId: string, archived: boolean) {
+    await this.get(conversationId);
+    await this.savePersonalState(conversationId, archived ? { archivedAt: new Date(), pinnedAt: null } : { archivedAt: null });
   }
 
   async setStatus(conversationId: string, status: ConversationStatus) {

@@ -11,6 +11,7 @@ function setup(rows: { id: string }[] = [], messageRows: { id: string }[] = []) 
     message: { findMany: messageFindMany, groupBy: vi.fn(async () => []) },
     conversationUserState: { findMany: vi.fn(async () => []) },
     membership: { findFirst: vi.fn(async () => null) },
+    $queryRaw: vi.fn(async () => []),
   };
   const service = new InboxService(prisma as never, {} as never, {} as never, {} as never);
   const as = <T>(accountId: string, fn: () => Promise<T>, role: 'VIEWER' | 'ADVISOR' = 'VIEWER') =>

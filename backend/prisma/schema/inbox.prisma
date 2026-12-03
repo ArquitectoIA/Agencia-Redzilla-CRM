@@ -101,6 +101,8 @@ model ConversationUserState {
   /// La marcó como no leída a mano (se ve un punto, sin número)
   markedUnread   Boolean   @default(false)
   pinnedAt       DateTime?
+  /// La archivó de su lista. Vuelve sola a la bandeja si llega un mensaje de la persona posterior a este momento
+  archivedAt     DateTime?
   updatedAt      DateTime  @updatedAt
 
   account      Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)

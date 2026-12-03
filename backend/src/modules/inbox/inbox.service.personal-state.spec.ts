@@ -35,7 +35,8 @@ function setup(f: Fake = {}) {
   const conversationFindFirst = vi.fn(async (_args: Record<string, unknown>) => (f.found === undefined ? null : f.found));
   const count = vi.fn(async (_args: Record<string, unknown>) => 0);
   const stateCount = vi.fn(async (_args: Record<string, unknown>) => f.pinnedCount ?? 0);
-  const queryRaw = vi.fn(async (..._args: unknown[]) => (f.unreadIds ?? []).map((id) => ({ id })));
+  // La consulta de «archivadas» también pasa por aquí: en estas pruebas no hay ninguna archivada.
+  const queryRaw = vi.fn(async (...args: unknown[]) => (JSON.stringify(args).includes('archivedAt') ? [] : (f.unreadIds ?? []).map((id) => ({ id }))));
   const prisma = {
     conversation: { findMany: conversationFindMany, findFirst: conversationFindFirst, count },
     conversationUserState: { findMany: stateFindMany, upsert, count: stateCount },
@@ -82,8 +83,9 @@ describe('No leídos por asesor', () => {
   it('la vista «No leídas» usa las conversaciones sin leer de esta persona (en la cuenta del contexto)', async () => {
     const { service, as, conversationFindMany, queryRaw } = setup({ unreadIds: ['c7', 'c8'] });
     await as(() => service.list({ view: 'unread' }));
-    expect(queryRaw).toHaveBeenCalledTimes(1);
-    const sql = JSON.stringify(queryRaw.mock.calls[0]);
+    const sinLeer = queryRaw.mock.calls.filter((c) => JSON.stringify(c).includes('markedUnread'));
+    expect(sinLeer).toHaveLength(1);
+    const sql = JSON.stringify(sinLeer[0]);
     expect(sql).toContain('acc-1');
     expect(sql).toContain('u1');
     expect(JSON.stringify((conversationFindMany.mock.calls[0][0] as Record<string, unknown>).where)).toContain('"id":{"in":["c7","c8"]}');
