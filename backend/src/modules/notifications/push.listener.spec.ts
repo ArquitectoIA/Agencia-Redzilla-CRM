@@ -21,6 +21,7 @@ interface Setup {
   values?: Record<string, Record<string, string>>;
   fallback?: Record<string, string>;
   ownerId?: string | null;
+  badges?: Record<string, number>;
   unread?: Record<string, { count: number; latest: { type: string; body: string | null }[] }>;
 }
 
@@ -38,6 +39,7 @@ function build(setup: Setup = {}) {
   const inbox = {
     findForSystem: vi.fn(async () => ({ person: PERSON, assigneeId: setup.ownerId === undefined ? 'u1' : setup.ownerId })),
     recentMessages: vi.fn(async () => [{ type: 'TEXT', body: 'Hola, quiero información' }]),
+    unreadConversationsFor: vi.fn(async (_a: string, userId: string) => setup.badges?.[userId] ?? 1),
     unreadForUser: vi.fn(async (_a: string, _c: string, userId: string) => setup.unread?.[userId] ?? { count: 1, latest: [{ type: 'TEXT', body: 'Hola' }] }),
   };
   const users = {
@@ -160,6 +162,21 @@ describe('mensaje nuevo', () => {
       'u1',
       expect.objectContaining({ title: `${LABEL} · 3 mensajes`, body: 'Hola\n📷 Foto\n🎤 Audio', silent: true }),
     );
+  });
+
+  it('el aviso lleva cuántas conversaciones tiene sin leer esa persona, para el número sobre el icono', async () => {
+    const { listener, push, inbox } = build({ fallback: { message: 'MINE' }, badges: { u1: 4 } });
+    await listener.onMessageReceived(received());
+    expect(inbox.unreadConversationsFor).toHaveBeenCalledWith('a1', 'u1', 'ADVISOR');
+    expect(push.sendToUser).toHaveBeenCalledWith('a1', 'u1', expect.objectContaining({ badge: 4 }));
+  });
+
+  it('si no se puede contar lo no leído, el aviso sale igual, sin número', async () => {
+    const { listener, push, inbox } = build({ fallback: { message: 'MINE' } });
+    inbox.unreadConversationsFor.mockRejectedValueOnce(new Error('boom'));
+    await listener.onMessageReceived(received());
+    const payload = (push.sendToUser.mock.calls[0] as unknown[])[2] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty('badge');
   });
 
   it('sin mensajes sin leer para esa persona: no avisa', async () => {

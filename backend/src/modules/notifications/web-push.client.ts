@@ -20,6 +20,8 @@ export interface PushPayload {
   conversationId?: string;
   /** Actualiza el aviso sin sonar ni vibrar (los mensajes siguientes de una conversación ya avisada). */
   silent?: boolean;
+  /** Conversaciones sin leer de quien recibe el aviso: el número sobre el icono de la app instalada. */
+  badge?: number;
 }
 
 /** Envoltura delgada de `web-push`: aísla la librería para poder simularla en las pruebas. */

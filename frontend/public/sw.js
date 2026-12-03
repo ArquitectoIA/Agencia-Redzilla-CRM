@@ -22,17 +22,31 @@ self.addEventListener("push", (event) => {
     // Aviso sin formato: igual se muestra uno genérico (iOS exige mostrar siempre algo).
   }
   const title = typeof data.title === "string" && data.title ? data.title : "Redzy";
+  // Número sobre el icono de la app instalada: conversaciones sin leer de esta persona (0 lo quita). Si no se puede, se ignora.
+  const badge = Number.isInteger(data.badge) && data.badge >= 0 ? data.badge : null;
+  const updateBadge = async () => {
+    if (badge === null || !self.navigator || !("setAppBadge" in self.navigator)) return;
+    try {
+      if (badge === 0) await self.navigator.clearAppBadge();
+      else await self.navigator.setAppBadge(badge);
+    } catch {
+      // Sin permiso o sin soporte: el aviso se muestra igual.
+    }
+  };
   event.waitUntil(
-    self.registration.showNotification(title, {
-      body: typeof data.body === "string" ? data.body : "",
-      // Los avisos con la misma etiqueta se reemplazan en vez de apilarse.
-      tag: typeof data.tag === "string" ? data.tag : undefined,
-      // Los mensajes que se suman a un aviso ya mostrado lo actualizan sin sonar.
-      silent: data.silent === true,
-      icon: "/brand/icon-192.png",
-      // conversationId permite cerrar los avisos de una conversación cuando la persona la abre.
-      data: { url: safeUrl(data.url), conversationId: typeof data.conversationId === "string" ? data.conversationId : null },
-    }),
+    Promise.all([
+      updateBadge(),
+      self.registration.showNotification(title, {
+        body: typeof data.body === "string" ? data.body : "",
+        // Los avisos con la misma etiqueta se reemplazan en vez de apilarse.
+        tag: typeof data.tag === "string" ? data.tag : undefined,
+        // Los mensajes que se suman a un aviso ya mostrado lo actualizan sin sonar.
+        silent: data.silent === true,
+        icon: "/brand/icon-192.png",
+        // conversationId permite cerrar los avisos de una conversación cuando la persona la abre.
+        data: { url: safeUrl(data.url), conversationId: typeof data.conversationId === "string" ? data.conversationId : null },
+      }),
+    ]),
   );
 });
 

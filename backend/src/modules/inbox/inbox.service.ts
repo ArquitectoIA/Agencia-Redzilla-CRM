@@ -7,7 +7,7 @@ import { ChannelsService } from '../channels/channels.service.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
-import type { AiState, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
+import type { AccountRole, AiState, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
 import type { InboundMessage } from '../channels/channel-adapter.js';
 import { INBOX_VIEWS, SERVICE_WINDOW_MS, type InboxView } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
@@ -773,6 +773,15 @@ export class InboxService {
       this.prisma.message.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, select: { type: true, body: true, createdAt: true } }),
     ]);
     return { count, latest: latest.reverse() };
+  }
+
+  /**
+   * Cuántas conversaciones tiene esta persona sin leer: el mismo número de su vista «No leídas», con el alcance de su rol
+   * (un asesor solo cuenta las suyas). Se usa fuera de una petición, para el número sobre el icono de la app.
+   */
+  async unreadConversationsFor(accountId: string, userId: string, role: AccountRole): Promise<number> {
+    const scope: TenantScope = { accountId, userId, role, isPlatformAdmin: false };
+    return this.prisma.conversation.count({ where: { AND: [this.baseWhere(scope), await this.resolveView('unread', scope)] } });
   }
 
   recentMessages(accountId: string, conversationId: string, take = 20) {

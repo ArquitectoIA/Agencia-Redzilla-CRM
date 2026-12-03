@@ -54,8 +54,9 @@ export function handoffNotice(conversationId: string, label: string): PushPayloa
  * y las últimas líneas. `silent` lo decide quien lo envía: suena el primero de una ráfaga y los siguientes
  * actualizan el aviso sin sonar.
  */
-export function messageNotice(conversationId: string, label: string, unreadCount: number, lines: string[], silent: boolean): PushPayload {
+export function messageNotice(conversationId: string, label: string, unreadCount: number, lines: string[], silent: boolean, badge?: number): PushPayload {
   return {
+    ...(badge === undefined ? {} : { badge }),
     title: unreadCount > 1 ? `${label} · ${unreadCount} mensajes` : label,
     body: lines.join('\n'),
     url: url(conversationId),
