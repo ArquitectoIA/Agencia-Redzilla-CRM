@@ -71,3 +71,6 @@ backend/uploads/
 
 # Archivos generados por el compilador
 *.tsbuildinfo
+
+# rsc local state (hooks, seals, logs) and managed skill links — machine-local
+.claude/commands/rsc-ship.md
