@@ -44,3 +44,6 @@ Ningún secreto está en git: clave secreta y token de verificación viven en Do
 
 ## Next
 Fase 4 del plan, cada punto en su rama desde `desarrollo`: plantillas reales de Meta, cambio de token en pantalla, comprobación de conexión al guardar el canal y resto de la Entrega A. Fase 5: número propio, método de pago y producción.
+
+## Related
+- [[plantillas-meta]]: plantillas reales de Meta, parte 1 (rama `feat/plantillas-meta`). Estado y evidencia en `../sdd/progress/plantillas-meta.md`. Falta la prueba con el número de Meta.
