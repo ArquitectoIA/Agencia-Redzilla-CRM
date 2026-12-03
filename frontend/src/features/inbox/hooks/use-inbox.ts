@@ -156,3 +156,24 @@ export function useTemplates() {
   const acc = useAcc();
   return useQuery({ queryKey: ["templates", acc], queryFn: inboxService.templates, enabled: !!acc, staleTime: 5 * 60_000 });
 }
+
+/** Trae los mensajes anteriores a los que ya se ven y los pone al principio, sin tocar lo demás. */
+export function useCargarAnteriores(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const key = inboxKeys.messages(acc, conversationId);
+  return useMutation({
+    mutationFn: async () => {
+      const actuales = qc.getQueryData<Message[]>(key) ?? [];
+      const primero = actuales[0];
+      if (!primero) return { traidos: 0 };
+      const anteriores = await inboxService.messages(conversationId, primero.createdAt);
+      qc.setQueryData<Message[]>(key, (old) => {
+        const ya = new Set((old ?? []).map((m) => m.id));
+        return [...anteriores.filter((m) => !ya.has(m.id)), ...(old ?? [])];
+      });
+      return { traidos: anteriores.length };
+    },
+    onError: () => toast.error("No se pudieron cargar los mensajes anteriores"),
+  });
+}
