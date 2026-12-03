@@ -117,7 +117,12 @@ Cada PR sale de `desarrollo` y vuelve a `desarrollo`, con pruebas y capturas en 
 | P0-6 | Ficha plegable, panel superpuesto en anchos intermedios, navegación compacta, preferencias por usuario; encabezado sin cortes; móvil: ficha bajo demanda y sin barra inferior dentro del chat | E5, E6, E11 | L | P0-2 |
 | P0-7 | Avisar antes de enviar (sin identificador, ventana, cuenta desconectada) y arreglar el visitante del chat web en la demo | E7 | S | — |
 
-**Avance (2026-12-02):** P0-1 a P0-6a fusionadas (#24, #25, #26, #27, #31, #32). **P0-7 en revisión** (esta PR). **P0-6b** (guardar las preferencias en el servidor para que acompañen a la persona a otro equipo; lleva migración) queda para una PR aparte.
+**Avance (2026-12-02):** P0-1 a P0-7 fusionadas (#24, #25, #26, #27, #31, #32, #37). **P0-6b en revisión** (esta PR): la vista (ficha y menú) se guarda en el servidor por persona y cuenta.
+
+Decisiones de P0-6b:
+- Tabla nueva `UserViewPreference` (migración `20261203000000_user_view_preference`), única por persona y cuenta; `null` = sin elegir (decide el ancho de la pantalla).
+- `GET` y `PUT /members/me/view`; el `PUT` guarda solo lo que llega.
+- El navegador sigue guardando una copia (`redzy.vista`) para que no parpadee al cargar. Al entrar se lee el servidor y manda; si el servidor no tiene nada, lo que la persona ya había elegido en ese navegador sube una vez. Si el servidor falla, la vista sigue con lo del navegador.
 
 Decisiones de P0-7:
 - El detalle de la conversación trae `send: { canSend, reason }`. `reason` es `NO_RECIPIENT` (la persona no tiene un identificador que sirva para ese canal), `CHANNEL_DISCONNECTED` (cuenta del canal desconectada o con error) o `WINDOW_CLOSED` (solo plantillas; sigue permitido enviar).

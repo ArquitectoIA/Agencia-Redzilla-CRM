@@ -16,6 +16,32 @@ export class UsersService {
     private readonly audit: AuditService,
   ) {}
 
+  /** Cómo prefiere ver la Bandeja esta persona en esta cuenta; null = sin elegir (decide el ancho de la pantalla). */
+  async getViewPreferences() {
+    const { userId, accountId } = TenantContext.current();
+    const row = await this.prisma.userViewPreference.findUnique({
+      where: { userId_accountId: { userId, accountId } },
+      select: { ficha: true, menuCompacto: true },
+    });
+    return { ficha: row?.ficha ?? null, menuCompacto: row?.menuCompacto ?? null };
+  }
+
+  /** Guarda solo lo que llega; lo demás se queda como estaba. */
+  async setViewPreferences(input: { ficha?: boolean | null; menuCompacto?: boolean | null }) {
+    const { userId, accountId } = TenantContext.current();
+    const changes = {
+      ...(input.ficha !== undefined ? { ficha: input.ficha } : {}),
+      ...(input.menuCompacto !== undefined ? { menuCompacto: input.menuCompacto } : {}),
+    };
+    const row = await this.prisma.userViewPreference.upsert({
+      where: { userId_accountId: { userId, accountId } },
+      create: { userId, accountId, ...changes },
+      update: changes,
+      select: { ficha: true, menuCompacto: true },
+    });
+    return { ficha: row.ficha ?? null, menuCompacto: row.menuCompacto ?? null };
+  }
+
   async listMembers() {
     const { accountId } = TenantContext.current();
     const members = await this.prisma.membership.findMany({
