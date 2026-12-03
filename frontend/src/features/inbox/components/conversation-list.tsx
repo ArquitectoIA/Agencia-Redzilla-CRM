@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Archive, ArrowDownWideNarrow, ArrowLeft, Check, ChevronDown, ChevronRight, FlaskConical, ImagePlus, ListChecks, Palette, Rows3, Search, ShieldBan, SlidersHorizontal, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/overlays";
 import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger, Popover } from "@/components/ui/overlays";
 import { EmptyState } from "@/components/brand/brand";
@@ -17,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useAccionesEnLote, useConversations, useInboxCounts } from "../hooks/use-inbox";
 import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
+import { ATAJOS, atajoDeTecla, chatVecino } from "../lib/atajos";
 import { VACIO_DE_VISTA, VISTAS_PRINCIPALES_ASESOR, VISTAS_PRINCIPALES_EQUIPO } from "../lib/filters";
 import { VIEW_LABEL, type InboxView } from "../types";
 import { BarraDeListas } from "./barra-de-listas";
@@ -97,6 +100,30 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     if (!siguientes.delete(id)) siguientes.add(id);
     setEleccion({ clave: consulta, activa: true, ids: siguientes });
   };
+  // Atajos de teclado: solo cuando el foco no está en un campo de texto.
+  const router = useRouter();
+  const campoDeBusqueda = useRef<HTMLInputElement>(null);
+  const [ayuda, setAyuda] = useState(false);
+  const puedeActuar = !!account && account.role !== "VIEWER";
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => {
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      const escribiendo = !!el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || !!el.closest("[role=dialog]"));
+      const accion = atajoDeTecla({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, escribiendo });
+      if (!accion) return;
+      e.preventDefault();
+      if (accion === "ayuda") return setAyuda(true);
+      if (accion === "buscar") return campoDeBusqueda.current?.focus();
+      if (accion === "archivar") {
+        if (activeId && puedeActuar && !lote.isPending) lote.mutate({ accion: filtros.archived ? "desarchivar" : "archivar", ids: [activeId] });
+        return;
+      }
+      const destino = chatVecino(items.map((c) => c.id), activeId, accion === "siguiente" ? 1 : -1);
+      if (destino && destino !== activeId) router.push(consulta ? `/bandeja/${destino}?${consulta}` : `/bandeja/${destino}`);
+    };
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  });
   const principales = esAsesor ? VISTAS_PRINCIPALES_ASESOR : VISTAS_PRINCIPALES_EQUIPO;
   const secundarias = permitidas.filter((v) => !principales.includes(v));
   const secundariaActiva = secundarias.includes(filtros.view);
@@ -325,7 +352,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         </div>
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-          <Input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por nombre, teléfono o mensaje" className="h-9 bg-surface-2 pl-9 shadow-none" />
+          <Input ref={campoDeBusqueda} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por nombre, teléfono o mensaje" className="h-9 bg-surface-2 pl-9 shadow-none" />
         </div>
         {filtros.archived || filtros.blocked ? (
           // Vista de archivados o bloqueados: una sola fila para volver a la bandeja (conserva la vista y los filtros que había).
@@ -478,6 +505,18 @@ export function ConversationList({ activeId }: { activeId?: string }) {
           onAccion={(accion) => lote.mutate({ accion, ids: elegidosVigentes }, { onSuccess: salirDeSeleccion })}
         />
       ) : null}
+      <Dialog open={ayuda} onOpenChange={setAyuda} title="Atajos de teclado" description="Funcionan cuando no estás escribiendo en un campo.">
+        <dl className="space-y-2 text-sm">
+          {ATAJOS.map((a) => (
+            <div key={a.accion} className="flex items-center justify-between gap-4">
+              <dt>{a.descripcion}</dt>
+              <dd>
+                <kbd className="rounded border border-border bg-surface-2 px-2 py-0.5 font-mono text-xs">{a.tecla}</kbd>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </Dialog>
       {canSimulate ? <SimulatorDialog open={simOpen} onOpenChange={setSimOpen} /> : null}
       <NuevoContactoDialog open={nuevoContacto} onOpenChange={setNuevoContacto} />
     </section>
