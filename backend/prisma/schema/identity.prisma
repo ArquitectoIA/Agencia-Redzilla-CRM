@@ -25,10 +25,22 @@ enum SuggestionStatus {
   REJECTED
 }
 
+/// Género de la persona. Sin dato (null) se muestra como «Desconocido».
+enum PersonGender {
+  FEMALE
+  MALE
+  OTHER
+}
+
 model Person {
   id           String    @id @default(cuid())
   accountId    String
+  /// Nombre para mostrar. Los canales lo traen completo (el del perfil); en el alta manual es «nombre apellidos»
   name         String?
+  /// Nombre y apellidos tal como se escribieron en el alta manual (aparte de `name`, que es para mostrar)
+  firstName    String?
+  lastName     String?
+  gender       PersonGender?
   avatarUrl    String?
   ownerId      String?
   city         String?

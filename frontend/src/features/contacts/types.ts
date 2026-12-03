@@ -2,6 +2,9 @@ import type { ConversationListItem } from "@/features/inbox/types";
 import type { Opportunity } from "@/features/pipeline/types";
 import type { Task } from "@/features/tasks";
 
+/** Género de la persona; sin dato es «Desconocido». */
+export type PersonGender = "FEMALE" | "MALE" | "OTHER";
+
 export interface ContactListItem {
   id: string;
   name: string | null;
