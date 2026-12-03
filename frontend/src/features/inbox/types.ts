@@ -50,6 +50,8 @@ export interface ConversationListItem {
 
 export interface ConversationDetail extends ConversationListItem {
   window: { applies: boolean; expiresAt: string | null; isOpen: boolean };
+  /** Si se puede responder ahora y, si no, por qué (el aviso sale antes de escribir). */
+  send: { canSend: boolean; reason: "NO_RECIPIENT" | "CHANNEL_DISCONNECTED" | "WINDOW_CLOSED" | null };
   otherChannels: { id: string; name: string; type: ChannelType; displayIdentifier: string | null }[];
 }
 

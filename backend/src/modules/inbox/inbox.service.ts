@@ -11,6 +11,7 @@ import type { AiState, ConversationStatus, Message, SenderType } from '../../gen
 import type { InboundMessage } from '../channels/channel-adapter.js';
 import { INBOX_VIEWS, SERVICE_WINDOW_MS, type InboxView } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
+import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
 
 /** Cuántas conversaciones puede fijar cada persona (como en WhatsApp, pocas: las fijadas siempre van arriba). */
@@ -38,7 +39,7 @@ const conversationInclude = {
       tags: { select: { source: true, tag: { select: { id: true, name: true, color: true } } } },
     },
   },
-  channel: { select: { id: true, type: true, name: true, displayIdentifier: true } },
+  channel: { select: { id: true, type: true, name: true, displayIdentifier: true, status: true } },
 } satisfies Prisma.ConversationInclude;
 
 /** Lo mínimo de un mensaje que lee la API pública: el texto, sin archivos, ubicación, plantilla, canal, error ni modelo de IA. */
@@ -333,13 +334,20 @@ export class InboxService {
       distinct: ['channelId'],
     });
     const [personal] = await this.withPersonalState(scope, [conversation]);
+    const isOpen = !adapter.hasServiceWindow || (windowExpiresAt ? windowExpiresAt > new Date() : false);
     return {
       ...personal,
       window: {
         applies: adapter.hasServiceWindow,
         expiresAt: windowExpiresAt,
-        isOpen: !adapter.hasServiceWindow || (windowExpiresAt ? windowExpiresAt > new Date() : false),
+        isOpen,
       },
+      send: sendState({
+        identifiers: conversation.person.identifiers,
+        accepted: adapter.recipientIdentifier,
+        channelStatus: conversation.channel.status,
+        windowOpen: isOpen,
+      }),
       otherChannels: otherChannels.map((c) => c.channel),
     };
   }
@@ -382,6 +390,11 @@ export class InboxService {
       return note;
     }
 
+    // Se avisa antes de crear el mensaje, en vez de dejarlo fallido.
+    if (!conversation.send.canSend) {
+      const reason = conversation.send.reason as SendBlock;
+      throw new UnprocessableEntityException({ message: SEND_BLOCK_MESSAGES[reason], code: reason });
+    }
     if (input.type === 'TEXT' && !conversation.window.isOpen) {
       throw new UnprocessableEntityException({
         message: 'No se envió porque la ventana de 24 h cerró. Envía una plantilla.',

@@ -117,7 +117,15 @@ Cada PR sale de `desarrollo` y vuelve a `desarrollo`, con pruebas y capturas en 
 | P0-6 | Ficha plegable, panel superpuesto en anchos intermedios, navegación compacta, preferencias por usuario; encabezado sin cortes; móvil: ficha bajo demanda y sin barra inferior dentro del chat | E5, E6, E11 | L | P0-2 |
 | P0-7 | Avisar antes de enviar (sin identificador, ventana, cuenta desconectada) y arreglar el visitante del chat web en la demo | E7 | S | — |
 
-**Avance (2026-12-02):** P0-1 a P0-5 fusionadas (#24, #25, #26, #27, #31). P0-6 en revisión, hecha en dos partes: **P0-6a** (esta PR, solo interfaz) y **P0-6b** (guardar las preferencias en el servidor para que acompañen a la persona a otro equipo; lleva migración y queda para una PR aparte). Decisiones de P0-6a:
+**Avance (2026-12-02):** P0-1 a P0-6a fusionadas (#24, #25, #26, #27, #31, #32). **P0-7 en revisión** (esta PR). **P0-6b** (guardar las preferencias en el servidor para que acompañen a la persona a otro equipo; lleva migración) queda para una PR aparte.
+
+Decisiones de P0-7:
+- El detalle de la conversación trae `send: { canSend, reason }`. `reason` es `NO_RECIPIENT` (la persona no tiene un identificador que sirva para ese canal), `CHANNEL_DISCONNECTED` (cuenta del canal desconectada o con error) o `WINDOW_CLOSED` (solo plantillas; sigue permitido enviar).
+- Si no se puede enviar, el servidor responde 422 con ese código **antes** de crear el mensaje (antes quedaba un mensaje fallido). Las notas internas siempre se pueden.
+- El compositor muestra el aviso en lugar del cuadro de texto al responder y deja a mano la nota interna; lo ya escrito en el borrador no se pierde.
+- Demo: «Visitante web» ahora tiene identificador `VISIT_ID` (el chat web responde por ese). Para verlo hay que volver a sembrar la base local (`pnpm db:reset`).
+
+Decisiones de P0-6a:
 - La ficha tiene botón en el encabezado. **Desde 1280 px** es una columna fija que se puede plegar y se recuerda; **entre 768 y 1279 px** se abre como panel sobre el chat (Escape o su X la cierran); **en el celular** ocupa toda la pantalla. Arranca abierta solo desde **1500 px**.
 - El menú lateral se puede contraer a íconos (botón al pie). Si la persona no ha elegido, en la Bandeja se contrae solo cuando el chat necesita el sitio: por debajo de 1280 px, o con la ficha abierta por debajo de 1500 px.
 - Por ahora las preferencias se guardan **en el navegador** (`redzy.vista`), no en el servidor.
