@@ -5,6 +5,7 @@ import { InboxService } from './inbox.service.js';
 function setup(rows: Record<string, unknown>[]) {
   const findMany = vi.fn(async (_args: Record<string, unknown>) => rows);
   const prisma = {
+    account: { findUnique: vi.fn(async () => ({ slaResolutionHours: null })) },
     conversation: { findMany },
     conversationUserState: { findMany: vi.fn(async () => []) },
     message: { groupBy: vi.fn(async () => []) },

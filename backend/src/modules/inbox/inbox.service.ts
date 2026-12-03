@@ -10,6 +10,7 @@ import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/c
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AccountRole, AiState, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
 import type { InboundMessage } from '../channels/channel-adapter.js';
+import { resolutionDueAt } from './sla-policy.js';
 import { INBOX_VIEWS, SERVICE_WINDOW_MS, type InboxView } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
@@ -115,7 +116,7 @@ export class InboxService {
 
   // ───────────── Lectura (bandeja) ─────────────
 
-  private viewWhere(view: InboxView, scope: TenantScope): Prisma.ConversationWhereInput {
+  private viewWhere(view: InboxView, scope: TenantScope, resolutionHours: number | null = null): Prisma.ConversationWhereInput {
     const notResolved: Prisma.ConversationWhereInput = { status: { not: 'RESOLVED' } };
     switch (view) {
       case 'unanswered':
@@ -128,7 +129,11 @@ export class InboxService {
       case 'unassigned':
         return { status: 'OPEN', assigneeId: null };
       case 'overdue':
-        return { ...notResolved, slaDueAt: { lt: new Date() } };
+        // Vencido el plazo para responder o, si la cuenta lo configuró, el plazo para resolver.
+        return {
+          ...notResolved,
+          OR: [{ slaDueAt: { lt: new Date() } }, ...(resolutionHours ? [{ createdAt: { lt: new Date(Date.now() - resolutionHours * 3_600_000) } }] : [])],
+        };
       case 'bot':
         return { status: 'BOT' };
       case 'handoff':
@@ -142,7 +147,7 @@ export class InboxService {
   }
 
   private async resolveView(view: InboxView, scope: TenantScope): Promise<Prisma.ConversationWhereInput> {
-    const where = this.viewWhere(view, scope);
+    const where = this.viewWhere(view, scope, view === 'overdue' ? await this.resolutionHours(scope) : null);
     if (view !== 'unread') return where;
     return { ...where, id: { in: await this.unreadIds(scope) } };
   }
@@ -158,6 +163,12 @@ export class InboxService {
       WHERE c."accountId" = ${scope.accountId} AND s."archivedAt" IS NOT NULL
         AND (c."lastInboundAt" IS NULL OR c."lastInboundAt" <= s."archivedAt")`);
     return rows.map((r) => r.id);
+  }
+
+  /** Horas que la cuenta da para resolver un chat (sin valor: no tiene ese plazo). */
+  private async resolutionHours(scope: TenantScope): Promise<number | null> {
+    const account = await this.prisma.account.findUnique({ where: { id: scope.accountId }, select: { slaResolutionHours: true } });
+    return account?.slaResolutionHours ?? null;
   }
 
   /** Desde cuándo cuentan los mensajes para quien no tiene registro de lectura: desde que entró al equipo. */
@@ -188,15 +199,16 @@ export class InboxService {
    * Cambia lo compartido por lo personal: `unreadCount` pasa a ser lo que esta persona no ha leído, y se añade si la marcó
    * como no leída (`markedUnread`) y si la fijó (`pinned`). El contador compartido de la conversación no sale de aquí.
    */
-  private async withPersonalState<T extends { id: string }>(scope: TenantScope, items: T[]) {
-    if (items.length === 0) return [] as (T & { unreadCount: number; markedUnread: boolean; pinned: boolean })[];
+  private async withPersonalState<T extends { id: string; createdAt: Date; status: 'BOT' | 'OPEN' | 'RESOLVED' }>(scope: TenantScope, items: T[]) {
+    if (items.length === 0) return [] as (T & { unreadCount: number; markedUnread: boolean; pinned: boolean; resolutionDueAt: Date | null })[];
     const ids = items.map((i) => i.id);
-    const [states, since] = await Promise.all([
+    const [states, since, horas] = await Promise.all([
       this.prisma.conversationUserState.findMany({
         where: { accountId: scope.accountId, userId: scope.userId, conversationId: { in: ids } },
         select: { conversationId: true, lastReadAt: true, markedUnread: true, pinnedAt: true },
       }),
       this.memberSince(scope),
+      this.resolutionHours(scope),
     ]);
     const byConversation = new Map(states.map((s) => [s.conversationId, s]));
     const groups = await this.prisma.message.groupBy({
@@ -212,7 +224,13 @@ export class InboxService {
     const unread = new Map(groups.map((g) => [g.conversationId, g._count._all]));
     return items.map((item) => {
       const state = byConversation.get(item.id);
-      return { ...item, unreadCount: unread.get(item.id) ?? 0, markedUnread: state?.markedUnread ?? false, pinned: !!state?.pinnedAt };
+      return {
+        ...item,
+        unreadCount: unread.get(item.id) ?? 0,
+        markedUnread: state?.markedUnread ?? false,
+        pinned: !!state?.pinnedAt,
+        resolutionDueAt: resolutionDueAt(item.createdAt, horas, item.status),
+      };
     });
   }
 

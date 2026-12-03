@@ -11,13 +11,14 @@ import { cn } from "@/lib/utils";
 import { useEstadoPersonal } from "../hooks/use-inbox";
 import { ChannelIcon } from "./channel-icon";
 import { TextoResaltado } from "./texto-resaltado";
+import { estaVencido } from "../lib/plazos";
 import type { ConversationListItem } from "../types";
 
 /** Cuánto hay que mantener el dedo para abrir el menú de la fila en el celular. */
 const PULSACION_LARGA_MS = 500;
 
 export function ConversationItem({ c, active, assigneeName, consulta, busqueda, archivada = false }: { c: ConversationListItem; active: boolean; assigneeName?: string; consulta?: string; busqueda?: string; archivada?: boolean }) {
-  const overdue = c.slaDueAt && new Date(c.slaDueAt) < new Date() && c.status === "OPEN";
+  const overdue = estaVencido(c);
   const conNumero = c.unreadCount > 0;
   const sinLeer = conNumero || !!c.markedUnread;
   const palomitas = palomitasDelUltimo(c.lastMessage);
