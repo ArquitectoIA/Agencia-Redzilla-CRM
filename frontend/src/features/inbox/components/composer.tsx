@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileText, Lock, SendHorizontal, Sparkles, StickyNote } from "lucide-react";
+import { FileText, Lock, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/primitives";
@@ -9,17 +9,21 @@ import { cn } from "@/lib/utils";
 import { inboxService } from "../api/inbox.service";
 import { useQuickReplies, useSendMessage, useTemplates } from "../hooks/use-inbox";
 import { useSession } from "@/features/auth/store/session.store";
-import type { ConversationDetail } from "../types";
+import type { ConversationDetail, Message } from "../types";
 import { EmojiPicker } from "./emoji-picker";
 import { RespuestasRapidas } from "./respuestas-rapidas";
 
 type Mode = "reply" | "note";
 
+const ETIQUETAS_DE_TIPO: Partial<Record<Message["type"], string>> = { IMAGE: "📷 Imagen", AUDIO: "🎤 Audio", VIDEO: "🎬 Video", DOCUMENT: "📄 Documento", LOCATION: "📍 Ubicación" };
+/** Resumen de un mensaje sin texto (imagen, audio, ubicación…) para mostrarlo citado. */
+const textoDeCita = (m: Message) => ETIQUETAS_DE_TIPO[m.type] ?? "Mensaje";
+
 /**
  * Caja de respuesta: responder o nota interna, «/» para respuestas rápidas con vista previa,
  * sugerencia de IA y plantillas. Fuera de la ventana de 24 h el texto libre se cambia por plantillas.
  */
-export function Composer({ conversation, readOnly }: { conversation: ConversationDetail; readOnly?: boolean }) {
+export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conversation: ConversationDetail; readOnly?: boolean; cita?: Message | null; onQuitarCita?: () => void }) {
   const [mode, setMode] = useState<Mode>("reply");
   // Un borrador por conversación, por modo (respuesta y nota no se mezclan) y por persona del equipo en el mismo equipo.
   const userId = useSession((s) => s.user?.id) ?? "anon";
@@ -95,7 +99,13 @@ export function Composer({ conversation, readOnly }: { conversation: Conversatio
     const body = text.trim();
     if (!body || send.isPending) return;
     const clientId = crypto.randomUUID();
-    send.mutate(mode === "note" ? { type: "NOTE", body, clientId } : { type: "TEXT", body, clientId });
+    if (mode === "note") send.mutate({ type: "NOTE", body, clientId });
+    else {
+      // Si se está citando un mensaje, la respuesta lo lleva citado; después la cita se quita.
+      const citaVista = cita ? { id: cita.id, preview: (cita.body ?? textoDeCita(cita)).slice(0, 120), fromContact: cita.direction === "INBOUND" } : undefined;
+      send.mutate({ type: "TEXT", body, clientId, replyToMessageId: cita?.id, cita: citaVista });
+      onQuitarCita?.();
+    }
     setText("");
   }
 
@@ -186,6 +196,17 @@ export function Composer({ conversation, readOnly }: { conversation: Conversatio
                   <span className="ml-2 line-clamp-1 text-[13px] text-muted">{q.content}</span>
                 </button>
               ))}
+            </div>
+          ) : null}
+          {mode === "reply" && cita ? (
+            <div className="mb-2 flex items-start gap-2 rounded-lg border-l-4 border-brand/60 bg-surface-2 px-3 py-1.5 text-[12.5px]">
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-semibold text-brand">Respondiendo a {cita.direction === "INBOUND" ? "la persona" : "un mensaje del equipo"}</p>
+                <p className="line-clamp-2 break-words text-muted">{cita.body ?? textoDeCita(cita)}</p>
+              </div>
+              <button type="button" aria-label="Quitar la cita" onClick={onQuitarCita} className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-foreground">
+                <X className="size-4" />
+              </button>
             </div>
           ) : null}
           <div className={cn("flex items-end gap-2 rounded-xl border px-3 py-2 transition focus-within:ring-4", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>

@@ -17,6 +17,7 @@ interface WhatsAppCredentials {
 export class WhatsAppCloudAdapter implements ChannelAdapter {
   readonly type = 'WHATSAPP' as const;
   readonly hasServiceWindow = true;
+  readonly canReact = true;
   readonly recipientIdentifier: IdentifierType[] = ['PHONE', 'BSUID'];
   private readonly logger = new Logger(WhatsAppCloudAdapter.name);
 
@@ -25,21 +26,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
   async send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult> {
     if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
     const creds = JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
-    const payload =
-      message.type === 'TEMPLATE'
-        ? {
-            messaging_product: 'whatsapp',
-            to: target.recipient,
-            type: 'template',
-            template: {
-              name: message.templateName,
-              language: { code: message.templateLanguage ?? 'es' },
-              components: message.templateParams?.length
-                ? [{ type: 'body', parameters: message.templateParams.map((text) => ({ type: 'text', text })) }]
-                : undefined,
-            },
-          }
-        : { messaging_product: 'whatsapp', to: target.recipient, type: 'text', text: { body: message.body, preview_url: true } };
+    const payload = WhatsAppCloudAdapter.buildPayload(target.recipient, message);
 
     const res = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${channel.externalId}/messages`, {
       method: 'POST',
@@ -53,6 +40,33 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
       throw new Error(data.error?.message ?? `WhatsApp respondió ${res.status}`);
     }
     return { externalId: data.messages[0].id };
+  }
+
+  /** Arma lo que se le manda a Meta: plantilla, reacción o texto (con cita si responde a un mensaje). */
+  static buildPayload(recipient: string, message: OutboundMessage) {
+    const base = { messaging_product: 'whatsapp', to: recipient };
+    if (message.type === 'TEMPLATE') {
+      return {
+        ...base,
+        type: 'template',
+        template: {
+          name: message.templateName,
+          language: { code: message.templateLanguage ?? 'es' },
+          components: message.templateParams?.length
+            ? [{ type: 'body', parameters: message.templateParams.map((text) => ({ type: 'text', text })) }]
+            : undefined,
+        },
+      };
+    }
+    if (message.type === 'REACTION' && message.reaction) {
+      return { ...base, type: 'reaction', reaction: { message_id: message.reaction.targetExternalId, emoji: message.reaction.emoji ?? '' } };
+    }
+    return {
+      ...base,
+      type: 'text',
+      text: { body: message.body, preview_url: true },
+      ...(message.replyToExternalId ? { context: { message_id: message.replyToExternalId } } : {}),
+    };
   }
 
   /** Traduce el webhook de Meta a mensajes y estados normalizados. */

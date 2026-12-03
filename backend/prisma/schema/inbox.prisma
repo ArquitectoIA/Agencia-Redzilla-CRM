@@ -220,6 +220,8 @@ model MessageAttachment {
 
 enum ReactionActor {
   CONTACT
+  /// El equipo del negocio reaccionó desde la bandeja
+  USER
 }
 
 /// Reacción con emoji de quien escribe sobre un mensaje. Una por mensaje y actor.

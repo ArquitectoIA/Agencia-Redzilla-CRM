@@ -18,10 +18,12 @@ const listQuery = z.object({
 /** Identificador de envío: lo genera la pantalla; repetirlo no duplica el mensaje. */
 const clientId = z.string().min(8).max(64).optional();
 const sendSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('TEXT'), body: z.string().min(1).max(4096), clientId }),
+  z.object({ type: z.literal('TEXT'), body: z.string().min(1).max(4096), clientId, replyToMessageId: z.string().min(1).max(64).optional() }),
   z.object({ type: z.literal('NOTE'), body: z.string().min(1).max(4096), clientId }),
   z.object({ type: z.literal('TEMPLATE'), templateName: z.string().min(1), templateParams: z.array(z.string()).optional(), clientId }),
 ]);
+
+const reactionSchema = z.object({ emoji: z.string().min(1).max(16).nullable() });
 
 @Controller('conversations')
 export class InboxController {
@@ -55,6 +57,13 @@ export class InboxController {
   @Post(':id/messages')
   send(@Param('id') id: string, @Body({ schema: sendSchema }) body: z.infer<typeof sendSchema>) {
     return this.inbox.sendFromUser(id, body);
+  }
+
+  /** Reaccionar a un mensaje con un emoji; `emoji: null` quita la reacción. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Put(':id/messages/:messageId/reaction')
+  react(@Param('id') id: string, @Param('messageId') messageId: string, @Body({ schema: reactionSchema }) body: z.infer<typeof reactionSchema>) {
+    return this.inbox.reactToMessage(id, messageId, body.emoji);
   }
 
   @AccountScoped()
