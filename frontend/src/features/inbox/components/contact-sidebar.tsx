@@ -15,6 +15,7 @@ import { useMoveOpportunity, usePipelines } from "@/features/pipeline/hooks/use-
 import { CloseDealDialog } from "@/features/pipeline/components/close-deal-dialog";
 import { formatMoney, formatPhone, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { botAtiende } from "../lib/resumen";
 import { inboxService } from "../api/inbox.service";
 import { inboxKeys, useConversationActions } from "../hooks/use-inbox";
 import type { ConversationDetail } from "../types";
@@ -305,10 +306,10 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
       <Block icon={<Bot />} title="Agente de IA">
         <div className="flex items-center justify-between gap-3 text-[13px]">
           <div>
-            <p className="font-medium">{conversation.aiEnabled && conversation.aiState === "ATTENDING" ? "Atendiendo" : conversation.aiState === "HANDED_OFF" ? "Entregada a un asesor" : "En pausa"}</p>
+            <p className="font-medium">{botAtiende(conversation) ? "Atendiendo" : conversation.aiState === "HANDED_OFF" ? "Entregada a un asesor" : "En pausa"}</p>
             <p className="text-[12px] text-muted">Se pausa sola cuando un asesor responde.</p>
           </div>
-          <Switch checked={conversation.aiEnabled && conversation.aiState === "ATTENDING"} onCheckedChange={(v) => actions.setAi.mutate(v)} disabled={readOnly} label="Agente de IA en esta conversación" />
+          <Switch checked={botAtiende(conversation)} onCheckedChange={(v) => actions.setAi.mutate(v)} disabled={readOnly} label="Agente de IA en esta conversación" />
         </div>
         {conversation.aiState === "HANDED_OFF" && !readOnly ? (
           <Button size="sm" className="mt-2 w-full" loading={actions.setAi.isPending} onClick={() => actions.setAi.mutate(true)}>
