@@ -73,6 +73,48 @@ function ImagenDelMensaje({ m, esSticker }: { m: Message; esSticker: boolean }) 
 }
 
 /**
+ * Video recibido (los GIF de WhatsApp llegan así, como video mp4 sin sonido). Pesa más que una imagen: se descarga
+ * solo al pulsar «Reproducir», y entonces arranca solo. Los videos con sonido lo traen con sus controles.
+ */
+function VideoDelMensaje({ m }: { m: Message }) {
+  const [pedido, setPedido] = useState(false);
+  const { data: src, isPending, error } = useImagenDelMensaje(m.conversationId, m.id, pedido);
+  const leyenda = m.body ? <p className="mt-1 whitespace-pre-wrap break-words">{m.body}</p> : null;
+  if (pedido && error) {
+    return (
+      <>
+        <p className="text-muted italic">🎬 Video · {error instanceof Error ? error.message : "no se pudo cargar"}. Se ve en WhatsApp.</p>
+        {leyenda}
+      </>
+    );
+  }
+  if (src) {
+    return (
+      <>
+        <video src={src} controls autoPlay loop playsInline className="h-auto max-h-72 w-60 max-w-full rounded-lg bg-black" aria-label={m.body ?? "Video"} />
+        {leyenda}
+      </>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setPedido(true)}
+        disabled={pedido && isPending}
+        className="flex h-40 w-60 max-w-full flex-col items-center justify-center gap-1 rounded-lg bg-foreground/10 text-sm font-medium transition hover:bg-foreground/15 disabled:animate-pulse"
+      >
+        <span className="text-3xl" aria-hidden>
+          {pedido ? "⏳" : "▶"}
+        </span>
+        {pedido ? "Cargando video…" : "Reproducir video o GIF"}
+      </button>
+      {leyenda}
+    </>
+  );
+}
+
+/**
  * Lo que dice la burbuja según el tipo. Los archivos (imágenes, audio, video, documentos) y los stickers todavía no se
  * muestran aquí: se avisa qué llegó en vez de dejar la burbuja vacía. Stickers y reacciones se ven, no se envían.
  */
@@ -89,6 +131,7 @@ function Contenido({ m }: { m: Message }) {
   }
   // Con el archivo guardado (imagen o sticker recibidos desde que se guarda su id) se muestra de verdad.
   if (m.type === "IMAGE" && m.attachment?.kind === "IMAGE") return <ImagenDelMensaje m={m} esSticker={datos.kind === "sticker"} />;
+  if (m.type === "VIDEO" && m.attachment?.kind === "VIDEO") return <VideoDelMensaje m={m} />;
   if (m.type === "IMAGE" && datos.kind === "sticker") {
     return <p className="text-muted italic">🖼️ Sticker · todavía no se muestra aquí, se ve en WhatsApp</p>;
   }

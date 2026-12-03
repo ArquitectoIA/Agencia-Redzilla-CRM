@@ -88,6 +88,15 @@ describe('Entregar el archivo de un mensaje', () => {
     await expect(como(() => raro.service.getMedia('c1', 'm1'))).rejects.toBeInstanceOf(UnprocessableEntityException);
   });
 
+  it('un video (o GIF) se sirve solo si es mp4 o 3gpp; un video con otro tipo se rechaza', async () => {
+    const ok = setup({ mensaje: { id: 'm1', attachment: { ...ADJUNTO, kind: 'VIDEO', mimeType: 'video/mp4' } }, fetchMedia: async () => ({ data: new Uint8Array([9]), mimeType: 'video/mp4; codecs=avc1' }) });
+    expect((await como(() => ok.service.getMedia('c1', 'm1'))).mimeType).toBe('video/mp4');
+    const raro = setup({ mensaje: { id: 'm1', attachment: { ...ADJUNTO, kind: 'VIDEO', mimeType: 'video/x-flv' } }, fetchMedia: async () => ({ data: new Uint8Array([9]), mimeType: 'text/html' }) });
+    await expect(como(() => raro.service.getMedia('c1', 'm1'))).rejects.toBeInstanceOf(UnprocessableEntityException);
+    const imagenConTipoDeVideo = setup({ fetchMedia: async () => ({ data: new Uint8Array([9]), mimeType: 'video/mp4' }) });
+    await expect(como(() => imagenConTipoDeVideo.service.getMedia('c1', 'm1'))).rejects.toBeInstanceOf(UnprocessableEntityException);
+  });
+
   it('si el canal ya no tiene el archivo, se dice con claridad', async () => {
     const { service } = setup({ fetchMedia: async () => Promise.reject(new Error('El archivo ya no está disponible en WhatsApp')) });
     await expect(como(() => service.getMedia('c1', 'm1'))).rejects.toMatchObject({ message: 'El archivo ya no está disponible en WhatsApp' });

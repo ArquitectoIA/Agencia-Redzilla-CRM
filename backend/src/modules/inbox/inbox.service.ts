@@ -22,6 +22,8 @@ export const MAX_PINNED = 5;
 const ADJUNTO_VISIBLE = { select: { id: true, kind: true, mimeType: true, fileName: true } } as const;
 /** Tipos de imagen que se sirven tal cual. SVG queda fuera a propósito: puede llevar código. */
 const IMAGENES_SEGURAS = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+/** Los GIF de WhatsApp llegan como video mp4 (sin sonido); los videos normales, con su sonido. */
+const VIDEOS_SEGUROS = ['video/mp4', 'video/3gpp'];
 
 /** Mensaje al que se responde citándolo: id propio, id del canal (para que WhatsApp lo muestre citado) y un resumen. */
 interface ReplyTo {
@@ -378,7 +380,7 @@ export class InboxService {
   }
 
   /**
-   * El archivo de un mensaje recibido, pedido al canal en el momento. Solo imágenes y stickers, y solo con un tipo de imagen
+   * El archivo de un mensaje recibido, pedido al canal en el momento. Solo imágenes, stickers y videos (GIF incluidos), y solo con un tipo
    * seguro (nunca algo que el navegador pueda ejecutar). Quien no tiene acceso a la conversación no llega aquí (`get`).
    */
   async getMedia(conversationId: string, messageId: string): Promise<{ data: Uint8Array; mimeType: string }> {
@@ -390,7 +392,7 @@ export class InboxService {
     });
     const attachment = message?.attachment;
     if (!attachment?.providerMediaId) throw new NotFoundException('Este mensaje no tiene un archivo disponible');
-    if (attachment.kind !== 'IMAGE') throw new UnprocessableEntityException('Por ahora solo se muestran imágenes y stickers');
+    if (attachment.kind !== 'IMAGE' && attachment.kind !== 'VIDEO') throw new UnprocessableEntityException('Por ahora solo se muestran imágenes, stickers y videos');
 
     const conversation = await this.prisma.conversation.findFirstOrThrow({ where: { id: conversationId, accountId: scope.accountId }, include: { channel: true } });
     const adapter = this.channels.adapter(conversation.channel.type);
@@ -402,7 +404,8 @@ export class InboxService {
       throw new NotFoundException((err as Error).message);
     }
     const tipo = file.mimeType.split(';')[0].trim().toLowerCase();
-    if (!IMAGENES_SEGURAS.includes(tipo)) throw new UnprocessableEntityException('El archivo no es una imagen que se pueda mostrar');
+    const permitidos = attachment.kind === 'VIDEO' ? VIDEOS_SEGUROS : IMAGENES_SEGURAS;
+    if (!permitidos.includes(tipo)) throw new UnprocessableEntityException('El archivo no es de un tipo que se pueda mostrar');
     return { data: file.data, mimeType: tipo };
   }
 
