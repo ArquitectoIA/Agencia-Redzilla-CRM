@@ -116,7 +116,16 @@ export function Composer({ conversation, readOnly }: { conversation: Conversatio
         </div>
       </div>
 
-      {mode === "reply" && windowClosed ? (
+      {mode === "reply" && !conversation.send.canSend ? (
+        <div className="p-3">
+          <div role="alert" className="flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">
+            <Lock className="size-4 shrink-0" />
+            {conversation.send.reason === "CHANNEL_DISCONNECTED"
+              ? "No se puede responder: la cuenta del canal está desconectada. Puedes dejar una nota interna."
+              : "No se puede responder: esta persona no tiene un identificador para este canal. Puedes dejar una nota interna."}
+          </div>
+        </div>
+      ) : mode === "reply" && windowClosed ? (
         <div className="p-3">
           <div className="mb-2 flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">
             <Lock className="size-4" />
