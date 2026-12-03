@@ -21,3 +21,24 @@ describe('AutomationsEngine.matchesTrigger', () => {
     expect(AutomationsEngine.matchesTrigger({ type: 'STAGE_CHANGED', stageName: 'Ganado' }, 'STAGE_CHANGED', { accountId: 'a', stageName: 'Propuesta' })).toBe(false);
   });
 });
+
+describe('AutomationsEngine: acción «Enviar plantilla»', () => {
+  function run(result: { sent: boolean; reason?: string }) {
+    const sendTemplateForSystem = vi.fn().mockResolvedValue(result);
+    const engine = Object.create(AutomationsEngine.prototype) as AutomationsEngine;
+    Object.assign(engine, { inbox: { sendTemplateForSystem } });
+    const node = { id: 'n1', data: { kind: 'action', action: 'send_template', templateName: 'aviso', templateLanguage: 'es' } };
+    const out = (engine as unknown as { execute(n: unknown, c: unknown): Promise<string> }).execute(node, { accountId: 'a', conversationId: 'c1' });
+    return { out, sendTemplateForSystem };
+  }
+
+  it('envía por la bandeja con el idioma elegido', async () => {
+    const { out, sendTemplateForSystem } = run({ sent: true });
+    expect(await out).toBe('plantilla enviada');
+    expect(sendTemplateForSystem).toHaveBeenCalledWith('a', 'c1', 'aviso', 'es');
+  });
+
+  it('si no se envía deja el motivo en el historial', async () => {
+    expect(await run({ sent: false, reason: 'varios datos' }).out).toBe('plantilla no enviada: varios datos');
+  });
+});

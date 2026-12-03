@@ -1,0 +1,114 @@
+import { UnprocessableEntityException } from '@nestjs/common';
+import { TenantContext } from '../../common/context/tenant-context.js';
+import { InboxService } from './inbox.service.js';
+
+const prepared = { ok: true as const, name: 'aviso', language: 'en_US', body: 'Hola Ana', components: [{ type: 'body' }] };
+
+function setup(options: { prepare?: unknown; open?: boolean; send?: ReturnType<typeof vi.fn>; person?: string | null; slots?: number } = {}) {
+  const send = options.send ?? vi.fn().mockResolvedValue({ externalId: 'wamid.1' });
+  const conversation = {
+    id: 'c1', accountId: 'acc', channelId: 'ch1', channel: { id: 'ch1', type: 'WHATSAPP' }, window: { isOpen: options.open ?? false }, send: { canSend: true, reason: null },
+    person: { name: options.person === undefined ? 'Ana Ruiz' : options.person, identifiers: [{ type: 'PHONE', value: '57300', retiredAt: null, createdAt: new Date() }] },
+    aiState: 'OFF', firstResponseAt: new Date(), awaitingSince: null,
+  };
+  const prisma = {
+    conversationUserState: { upsert: vi.fn().mockResolvedValue({}) },
+    conversation: { findFirst: vi.fn().mockResolvedValue(conversation), findFirstOrThrow: vi.fn().mockResolvedValue(conversation), update: vi.fn().mockResolvedValue(conversation) },
+    message: {
+      create: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'm1', ...data })),
+      update: vi.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'm1', ...data })),
+    },
+  };
+  const templates = {
+    sendable: vi.fn().mockResolvedValue(['lista']),
+    prepare: vi.fn().mockImplementation((_a, _c, _r, valuesFor) => {
+      const slots = Array.from({ length: options.slots ?? 1 }, (_, i) => ({ key: `body.${i + 1}`, component: 'body', name: String(i + 1) }));
+      const values = valuesFor({ slots }) as Record<string, string>;
+      if (options.prepare) return Promise.resolve(options.prepare);
+      return Promise.resolve(slots.every((s) => values[s.key]) ? { ...prepared, body: `Hola ${values['body.1'] ?? ''}`.trim() } : { ok: false, reason: 'Faltan datos' });
+    }),
+  };
+  const service = Object.create(InboxService.prototype) as InboxService;
+  Object.assign(service, { prisma, templates, channels: { adapter: () => ({ recipientIdentifier: ['PHONE'] }), send }, realtime: { toAccount: vi.fn(), toUser: vi.fn() }, events: { publish: vi.fn() } });
+  service.get = vi.fn().mockResolvedValue(conversation) as never;
+  return { service, send, prisma, templates };
+}
+const as = <T>(role: 'ADVISOR' | 'VIEWER', fn: () => Promise<T>) => TenantContext.run({ userId: 'u', accountId: 'acc', role, isPlatformAdmin: false }, fn);
+const fromUser = { type: 'TEMPLATE' as const, templateId: 't1', values: { 'body.1': 'Ana' } };
+
+describe('InboxService: enviar plantillas', () => {
+  it.each([true, false])('envía con idioma y componentes y deja en el chat el texto final (ventana abierta: %s)', async (open) => {
+    const { service, send, prisma, templates } = setup({ open });
+    await as('ADVISOR', () => service.sendFromUser('c1', fromUser));
+    expect(templates.prepare).toHaveBeenCalledWith('acc', 'ch1', { id: 't1' }, expect.any(Function));
+    expect(send).toHaveBeenCalledWith(expect.anything(), expect.anything(), { type: 'TEMPLATE', body: 'Hola Ana', templateName: 'aviso', templateLanguage: 'en_US', templateComponents: [{ type: 'body' }] });
+    expect(prisma.message.create.mock.calls[0]![0].data).toMatchObject({ type: 'TEMPLATE', body: 'Hola Ana', templateName: 'aviso' });
+  });
+
+  it('si no se puede preparar la rechaza sin llamar a Meta ni guardar mensaje', async () => {
+    const { service, send, prisma } = setup({ prepare: { ok: false, reason: 'La plantilla no está aprobada por Meta' } });
+    await expect(as('ADVISOR', () => service.sendFromUser('c1', fromUser))).rejects.toThrow('no está aprobada');
+    expect(send).not.toHaveBeenCalled();
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('el observador no puede enviar', async () => {
+    const { service, send } = setup();
+    await expect(as('VIEWER', () => service.sendFromUser('c1', fromUser))).rejects.toThrow('observador');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('si Meta la rechaza el mensaje queda fallido con la razón', async () => {
+    const { service } = setup({ send: vi.fn().mockRejectedValue(new Error('(#131042) Falta método de pago')) });
+    expect(await as('ADVISOR', () => service.sendFromUser('c1', fromUser))).toMatchObject({ status: 'FAILED', error: '(#131042) Falta método de pago' });
+  });
+
+  it('el texto libre con la ventana cerrada sigue rechazado', async () => {
+    const { service, send } = setup({ open: false });
+    await expect(as('ADVISOR', () => service.sendFromUser('c1', { type: 'TEXT', body: 'hola' }))).rejects.toThrow(UnprocessableEntityException);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('las plantillas de una conversación pasan por la misma puerta que la conversación', async () => {
+    const { service, templates } = setup();
+    expect(await as('ADVISOR', () => service.sendableTemplates('c1'))).toEqual(['lista']);
+    expect(service.get).toHaveBeenCalledWith('c1');
+    expect(templates.sendable).toHaveBeenCalledWith('acc', 'ch1');
+  });
+});
+
+describe('InboxService.sendTemplateForSystem (automatizaciones)', () => {
+  it('llena el único hueco con el primer nombre', async () => {
+    const { service, send } = setup();
+    expect(await service.sendTemplateForSystem('acc', 'c1', 'aviso', 'es')).toEqual({ sent: true });
+    expect(send.mock.calls[0]![2]).toMatchObject({ body: 'Hola Ana' });
+  });
+
+  it('sin huecos envía aunque el contacto no tenga nombre', async () => {
+    const { service } = setup({ slots: 0, person: null });
+    expect(await service.sendTemplateForSystem('acc', 'c1', 'aviso')).toEqual({ sent: true });
+  });
+
+  it.each([
+    ['con varios huecos', { slots: 2 }, /varios datos/],
+    ['con un hueco y contacto sin nombre', { person: null }, /nombre/],
+    ['que no se puede preparar', { prepare: { ok: false, reason: 'La plantilla no existe en la cuenta de WhatsApp de este número' } }, /no existe/],
+  ])('no envía una plantilla %s y dice por qué', async (_n, options, reason) => {
+    const { service, send } = setup(options);
+    expect(await service.sendTemplateForSystem('acc', 'c1', 'aviso')).toEqual({ sent: false, reason: expect.stringMatching(reason) });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('si Meta la rechaza lo devuelve como no enviada', async () => {
+    const { service } = setup({ send: vi.fn().mockRejectedValue(new Error('rechazo')) });
+    expect(await service.sendTemplateForSystem('acc', 'c1', 'aviso')).toEqual({ sent: false, reason: expect.stringContaining('rechazo') });
+  });
+
+  it('una conversación de otra empresa no se toca', async () => {
+    const { service, prisma, send } = setup();
+    prisma.conversation.findFirst.mockResolvedValue(null);
+    expect(await service.sendTemplateForSystem('acc', 'ajena', 'aviso')).toEqual({ sent: false, reason: expect.any(String) });
+    expect(prisma.conversation.findFirst.mock.calls[0]![0].where).toEqual({ id: 'ajena', accountId: 'acc' });
+    expect(send).not.toHaveBeenCalled();
+  });
+});

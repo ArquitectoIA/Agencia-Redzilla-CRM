@@ -1,0 +1,108 @@
+import { TenantContext } from '../../common/context/tenant-context.js';
+import { TemplatesService } from './templates.service.js';
+
+type Row = Record<string, unknown> & { id: string; accountId: string; wabaId: string; name: string; language: string; status: string };
+
+const row = (over: Partial<Row> = {}): Row => ({
+  id: 't1', accountId: 'acc', wabaId: 'waba-1', name: 'aviso', language: 'es', category: 'UTILITY', status: 'APPROVED',
+  body: 'Hola {{1}}', components: [{ type: 'BODY', text: 'Hola {{1}}' }], parameterFormat: 'POSITIONAL', ...over,
+});
+const remote = (name: string, over: Record<string, unknown> = {}) => ({ name, language: 'es', status: 'APPROVED', category: 'UTILITY', parameterFormat: 'POSITIONAL', components: [{ type: 'BODY', text: `Texto ${name}` }], ...over });
+
+function setup(options: { rows?: Row[]; accounts?: { wabaId: string | null; channels: { id: string; name: string }[] }[]; fetch?: ReturnType<typeof vi.fn>; scope?: object; channel?: object | null } = {}) {
+  const rows = options.rows ?? [];
+  const messageTemplate = {
+    findMany: vi.fn().mockImplementation(({ where }) => Promise.resolve(rows.filter((r) => r.accountId === where.accountId && (where.wabaId === undefined || r.wabaId === where.wabaId) && (where.status === undefined || r.status === where.status)))),
+    findFirst: vi.fn().mockImplementation(({ where }) => Promise.resolve(rows.find((r) => r.accountId === where.accountId && r.wabaId === where.wabaId && (where.id === undefined || r.id === where.id) && (where.name === undefined || r.name === where.name) && (where.language === undefined || r.language === where.language)) ?? null)),
+    upsert: vi.fn().mockImplementation(({ create }) => Promise.resolve({ id: `id-${create.name}`, ...create })),
+    deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+  };
+  const channels = {
+    whatsappAccounts: vi.fn().mockResolvedValue(options.accounts ?? [{ wabaId: 'waba-1', channels: [{ id: 'ch1', name: 'Ventas' }] }]),
+    fetchTemplates: options.fetch ?? vi.fn().mockResolvedValue([]),
+    findById: vi.fn().mockResolvedValue(options.channel === undefined ? { id: 'ch1' } : options.channel),
+    templateScope: vi.fn().mockReturnValue(options.scope ?? { kind: 'waba', wabaId: 'waba-1' }),
+  };
+  const service = new TemplatesService({ messageTemplate } as never, channels as never);
+  return { service, messageTemplate, channels };
+}
+const asOwner = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u', accountId: 'acc', role: 'OWNER', isPlatformAdmin: false }, fn);
+
+describe('TemplatesService.sync', () => {
+  it('guarda lo que Meta devuelve y borra de esa cuenta lo que ya no viene', async () => {
+    const { service, messageTemplate } = setup({ fetch: vi.fn().mockResolvedValue([remote('a'), remote('b', { status: 'PAUSED', category: 'MARKETING' }), remote('c', { status: 'IN_APPEAL' }), remote('d', { status: 'DELETED' })]) });
+    const result = await asOwner(() => service.sync());
+    expect(result.accounts).toEqual([{ wabaId: 'waba-1', channels: ['Ventas'], ok: true, count: 3 }]);
+    expect(messageTemplate.upsert.mock.calls.map((c) => [c[0].create.name, c[0].create.status, c[0].create.accountId, c[0].create.wabaId])).toEqual([
+      ['a', 'APPROVED', 'acc', 'waba-1'], ['b', 'PAUSED', 'acc', 'waba-1'], ['c', 'OTHER', 'acc', 'waba-1'],
+    ]);
+    expect(messageTemplate.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc', wabaId: 'waba-1', id: { notIn: ['id-a', 'id-b', 'id-c'] } } });
+    expect(messageTemplate.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc', wabaId: { notIn: ['', 'waba-1'] } } });
+  });
+
+  it('la cuenta que falla conserva su lista y las demás se actualizan', async () => {
+    const fetch = vi.fn().mockRejectedValueOnce(new Error('Meta no respondió')).mockResolvedValueOnce([remote('a')]);
+    const { service, messageTemplate } = setup({ fetch, accounts: [{ wabaId: 'waba-1', channels: [{ id: 'ch1', name: 'Ventas' }] }, { wabaId: 'waba-2', channels: [{ id: 'ch2', name: 'Soporte' }] }] });
+    const result = await asOwner(() => service.sync());
+    expect(result.accounts[0]).toMatchObject({ ok: false, error: 'Meta no respondió' });
+    expect(result.accounts[1]).toMatchObject({ ok: true, count: 1 });
+    expect(messageTemplate.deleteMany.mock.calls.some((c) => c[0].where.wabaId === 'waba-1')).toBe(false);
+  });
+
+  it('si el token de un número falla prueba con otro de la misma cuenta', async () => {
+    const fetch = vi.fn().mockRejectedValueOnce(new Error('token')).mockResolvedValueOnce([remote('a')]);
+    const { service } = setup({ fetch, accounts: [{ wabaId: 'waba-1', channels: [{ id: 'ch1', name: 'Ventas' }, { id: 'ch2', name: 'Soporte' }] }] });
+    expect((await asOwner(() => service.sync())).accounts[0]).toMatchObject({ ok: true, count: 1 });
+  });
+
+  it('un número sin WABA se informa y no se purga nada ajeno', async () => {
+    const { service, messageTemplate, channels } = setup({ accounts: [{ wabaId: null, channels: [{ id: 'ch1', name: 'Ventas' }] }] });
+    const result = await asOwner(() => service.sync());
+    expect(result.accounts[0]).toMatchObject({ ok: false, error: expect.stringContaining('WABA') });
+    expect(channels.fetchTemplates).not.toHaveBeenCalled();
+    expect(messageTemplate.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('TemplatesService: lista y envío', () => {
+  it('lista solo las de la empresa, con su estructura y la cuenta a la que pertenecen', async () => {
+    const { service } = setup({ rows: [row(), row({ id: 'ajena', accountId: 'otra' })] });
+    const list = await asOwner(() => service.list());
+    expect(list.map((t) => t.id)).toEqual(['t1']);
+    expect(list[0]).toMatchObject({ channels: ['Ventas'], structure: { slots: [{ key: 'body.1' }] } });
+  });
+
+  it('a una conversación solo le ofrece las aprobadas y admitidas de su cuenta', async () => {
+    const { service } = setup({ rows: [row(), row({ id: 't2', status: 'PENDING' }), row({ id: 't3', wabaId: 'waba-2' }), row({ id: 't4', components: [{ type: 'HEADER', format: 'IMAGE' }, { type: 'BODY', text: 'x' }] })] });
+    expect((await service.sendable('acc', 'ch1')).map((t) => t.id)).toEqual(['t1']);
+  });
+
+  it('en un canal simulado ofrece las locales y en uno sin cuenta ninguna', async () => {
+    const rows = [row(), row({ id: 'local', wabaId: '', components: null })];
+    expect((await setup({ rows, scope: { kind: 'local' } }).service.sendable('acc', 'ch1')).map((t) => t.id)).toEqual(['local']);
+    expect(await setup({ rows, scope: { kind: 'none' } }).service.sendable('acc', 'ch1')).toEqual([]);
+  });
+
+  it('prepara el envío con idioma, componentes y texto final', async () => {
+    const { service } = setup({ rows: [row({ language: 'en_US' })] });
+    expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }))).toEqual({
+      ok: true, name: 'aviso', language: 'en_US', body: 'Hola Ana', components: [{ type: 'body', parameters: [{ type: 'text', text: 'Ana' }] }],
+    });
+  });
+
+  it.each([
+    ['no aprobada', [row({ status: 'PAUSED' })], {}, /aprobada/],
+    ['no admitida', [row({ category: 'AUTHENTICATION' })], {}, /disponible/],
+    ['de otra cuenta de WhatsApp', [row({ wabaId: 'waba-2' })], {}, /no existe/i],
+    ['de otra empresa', [row({ accountId: 'otra' })], {}, /no existe/i],
+    ['con huecos sin llenar', [row()], {}, /completar/i],
+  ])('no prepara una plantilla %s', async (_n, rows, values, reason) => {
+    const { service } = setup({ rows });
+    expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => values)).toEqual({ ok: false, reason: expect.stringMatching(reason) });
+  });
+
+  it('buscada por nombre con varios idiomas pide elegir', async () => {
+    const { service } = setup({ rows: [row(), row({ id: 't2', language: 'en_US' })] });
+    expect(await service.prepare('acc', 'ch1', { name: 'aviso' }, () => ({ 'body.1': 'Ana' }))).toEqual({ ok: false, reason: expect.stringMatching(/idioma/) });
+  });
+});

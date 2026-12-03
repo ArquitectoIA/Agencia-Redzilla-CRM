@@ -4,6 +4,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { EventsService } from '../events/events.service.js';
 import { ChannelsService } from '../channels/channels.service.js';
+import { TemplatesService, type PreparedTemplate } from './templates.service.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
@@ -73,6 +74,7 @@ export class InboxService {
     private readonly realtime: RealtimeService,
     private readonly events: EventsService,
     private readonly channels: ChannelsService,
+    private readonly templates: TemplatesService,
   ) {}
 
   // ───────────── Lectura (bandeja) ─────────────
@@ -366,7 +368,7 @@ export class InboxService {
 
   async sendFromUser(
     conversationId: string,
-    input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE'; body?: string; templateName?: string; templateParams?: string[] },
+    input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE'; body?: string; templateId?: string; values?: Record<string, string> },
   ) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede escribir');
@@ -403,12 +405,12 @@ export class InboxService {
     }
 
     let body = input.body?.trim();
+    let template: Extract<PreparedTemplate, { ok: true }> | undefined;
     if (input.type === 'TEMPLATE') {
-      const template = await this.prisma.messageTemplate.findFirst({
-        where: { accountId: scope.accountId, name: input.templateName, status: 'APPROVED' },
-      });
-      if (!template) throw new BadRequestException('Plantilla no encontrada o sin aprobar');
-      body = template.body.replace(/\{\{(\d+)\}\}/g, (_, n) => input.templateParams?.[Number(n) - 1] ?? '');
+      const prepared = await this.templates.prepare(scope.accountId, conversation.channelId, { id: input.templateId! }, () => input.values ?? {});
+      if (!prepared.ok) throw new BadRequestException(prepared.reason);
+      template = prepared;
+      body = prepared.body;
     }
     if (!body) throw new BadRequestException('El mensaje está vacío');
 
@@ -417,8 +419,9 @@ export class InboxService {
       senderUserId: scope.userId,
       type: input.type,
       body,
-      templateName: input.templateName,
-      templateParams: input.templateParams,
+      templateName: template?.name,
+      templateLanguage: template?.language,
+      templateComponents: template?.components,
     });
 
     // Respuesta humana: corta el SLA, pausa a la IA y toma la conversación si nadie la tenía.
@@ -564,11 +567,10 @@ export class InboxService {
     });
   }
 
-  templates() {
-    return this.prisma.messageTemplate.findMany({
-      where: { accountId: TenantContext.current().accountId },
-      orderBy: { name: 'asc' },
-    });
+  /** Plantillas que se pueden enviar en una conversación: pasa por la misma puerta que abrirla. */
+  async sendableTemplates(conversationId: string) {
+    const conversation = await this.get(conversationId);
+    return this.templates.sendable(TenantContext.current().accountId, conversation.channelId);
   }
 
   // ───────────── API de sistema (colas, IA, reparto): reciben accountId explícito ─────────────
@@ -670,7 +672,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE'; body: string; templateName?: string; templateParams?: string[]; aiModel?: string },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE'; body: string; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; aiModel?: string },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -702,7 +704,8 @@ export class InboxService {
         type: input.type,
         body: input.body,
         templateName: input.templateName,
-        templateParams: input.templateParams,
+        templateLanguage: input.templateLanguage,
+        templateComponents: input.templateComponents,
       });
       message = await this.prisma.message.update({ where: { id: message.id }, data: { status: 'SENT', externalId: result.externalId } });
     } catch (err) {
@@ -717,6 +720,33 @@ export class InboxService {
     });
     this.realtime.toAccount(accountId, 'message.updated', message);
     return message;
+  }
+
+  /**
+   * Plantilla enviada sin una persona delante (automatizaciones): solo si no tiene huecos, o tiene uno y el
+   * contacto tiene nombre. En cualquier otro caso no se llama a Meta y se devuelve el motivo.
+   */
+  async sendTemplateForSystem(accountId: string, conversationId: string, name: string, language?: string): Promise<{ sent: true } | { sent: false; reason: string }> {
+    const conversation = await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, include: { person: { select: { name: true } } } });
+    if (!conversation) return { sent: false, reason: 'La conversación no existe' };
+    const firstName = conversation.person.name?.trim().split(/\s+/)[0];
+    let blocked: string | undefined;
+    const prepared = await this.templates.prepare(accountId, conversation.channelId, { name, language }, (structure) => {
+      const [slot, ...others] = structure.slots;
+      if (others.length) blocked = 'La plantilla tiene varios datos por completar; solo la puede enviar una persona';
+      else if (slot && !firstName) blocked = 'La plantilla pide el nombre y el contacto no lo tiene';
+      return slot && !blocked ? { [slot.key]: firstName! } : {};
+    });
+    if (!prepared.ok) return { sent: false, reason: blocked ?? prepared.reason };
+    const message = await this.deliver(accountId, conversationId, {
+      senderType: 'SYSTEM',
+      type: 'TEMPLATE',
+      body: prepared.body,
+      templateName: prepared.name,
+      templateLanguage: prepared.language,
+      templateComponents: prepared.components,
+    });
+    return message.status === 'FAILED' ? { sent: false, reason: `No se pudo entregar: ${message.error}` } : { sent: true };
   }
 
   async sendAsAi(accountId: string, conversationId: string, body: string, aiModel: string) {

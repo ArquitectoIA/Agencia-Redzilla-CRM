@@ -6,13 +6,13 @@ tags: [sdd, spec, whatsapp, plantillas]
 timestamp: 2026-12-02T21:30:00Z
 topic: sdd
 slug: plantillas-meta
-status: draft
+status: clarified
 branch: feat/plantillas-meta
 ---
 
 # Spec — Plantillas de Meta, parte 1 (traer y enviar)
 
-> Slug: `plantillas-meta` · Status: draft (pendiente de aprobación) · Created: 2026-12-02
+> Slug: `plantillas-meta` · Status: clarified (aprobada por la persona responsable el 2026-12-03, en autopiloto) · Created: 2026-12-02
 > Inherits: [constitution](../constitution.md) · Requisito: CRM-10 e CAN-2 de `docs/PRD.md`
 
 ## Problem & why

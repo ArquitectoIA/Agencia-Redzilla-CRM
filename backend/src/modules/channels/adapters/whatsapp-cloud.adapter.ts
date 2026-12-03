@@ -2,11 +2,25 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { ChannelConnection, IdentifierType } from '../../../generated/prisma/client.js';
 import { CryptoService } from '../../../infrastructure/crypto/crypto.service.js';
 import { env } from '../../../config/env.js';
-import type { ChannelAdapter, InboundMessage, MessageStatusUpdate, OutboundMessage, OutboundTarget, SendResult } from '../channel-adapter.js';
+import type { ChannelAdapter, InboundMessage, MessageStatusUpdate, OutboundMessage, OutboundTarget, RemoteTemplate, SendResult } from '../channel-adapter.js';
 
 interface WhatsAppCredentials {
   accessToken: string;
   wabaId?: string;
+}
+
+const MAX_TEMPLATE_PAGES = 50;
+
+interface TemplatesPage {
+  data?: { name: string; language: string; status: string; category: string; components?: unknown[]; parameter_format?: string }[];
+  paging?: { cursors?: { after?: string }; next?: string };
+  error?: { message?: string; code?: number };
+}
+
+function templatesError(status: number, error: TemplatesPage['error']) {
+  if (error?.code === 190) return 'Meta rechazó el token de acceso del canal (vencido o inválido).';
+  if (error?.code === 10 || error?.code === 200) return 'El token del canal no tiene permiso sobre esta cuenta de WhatsApp.';
+  return `Meta no entregó las plantillas: ${error?.message ?? `respondió ${status}`}`;
 }
 
 /**
@@ -34,9 +48,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
             template: {
               name: message.templateName,
               language: { code: message.templateLanguage ?? 'es' },
-              components: message.templateParams?.length
-                ? [{ type: 'body', parameters: message.templateParams.map((text) => ({ type: 'text', text })) }]
-                : undefined,
+              components: message.templateComponents,
             },
           }
         : { messaging_product: 'whatsapp', to: target.recipient, type: 'text', text: { body: message.body, preview_url: true } };
@@ -53,6 +65,36 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
       throw new Error(data.error?.message ?? `WhatsApp respondió ${res.status}`);
     }
     return { externalId: data.messages[0].id };
+  }
+
+  /** Todas las plantillas de la cuenta de WhatsApp (WABA) del canal. Los errores salen en español y sin el token. */
+  async listTemplates(channel: ChannelConnection): Promise<RemoteTemplate[]> {
+    const creds = JSON.parse(this.crypto.decrypt(channel.credentials!)) as WhatsAppCredentials;
+    const templates: RemoteTemplate[] = [];
+    let after: string | undefined;
+    // La página siguiente se pide con el cursor, nunca siguiendo una URL recibida: el token solo va a Meta.
+    for (let page = 0; page < MAX_TEMPLATE_PAGES; page++) {
+      const url = new URL(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${encodeURIComponent(creds.wabaId!)}/message_templates`);
+      url.searchParams.set('fields', 'name,language,status,category,components,parameter_format');
+      url.searchParams.set('limit', '100');
+      if (after) url.searchParams.set('after', after);
+      const res = await fetch(url.toString(), { headers: { authorization: `Bearer ${creds.accessToken}` }, signal: AbortSignal.timeout(15_000) }).catch(() => {
+        throw new Error('Meta no respondió. Inténtalo de nuevo en unos minutos.');
+      });
+      const data = (await res.json().catch(() => ({}))) as TemplatesPage;
+      if (!res.ok || !Array.isArray(data.data)) {
+        const message = templatesError(res.status, data.error).replaceAll(creds.accessToken, '***');
+        this.logger.warn(`No se pudieron leer las plantillas: ${data.error?.code ?? res.status}`);
+        throw new Error(message);
+      }
+      for (const t of data.data) {
+        templates.push({ name: t.name, language: t.language, status: t.status, category: t.category, components: t.components ?? [], parameterFormat: t.parameter_format?.toUpperCase() === 'NAMED' ? 'NAMED' : 'POSITIONAL' });
+      }
+      after = data.paging?.next ? data.paging.cursors?.after : undefined;
+      if (!after) return templates;
+    }
+    // Una lista a medias borraría plantillas que sí existen.
+    throw new Error('Meta devolvió demasiadas páginas de plantillas; no se actualizó la lista.');
   }
 
   /** Traduce el webhook de Meta a mensajes y estados normalizados. */

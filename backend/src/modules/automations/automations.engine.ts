@@ -178,11 +178,9 @@ export class AutomationsEngine {
       case 'send_template':
         if (!conv || !d.templateName) return 'sin conversación o plantilla';
         {
-          const t = await this.prisma.messageTemplate.findFirst({ where: { accountId: ctx.accountId, name: d.templateName } });
-          if (!t) return 'plantilla no existe';
-          await this.inbox.deliver(ctx.accountId, conv, { senderType: 'SYSTEM', type: 'TEMPLATE', body: t.body, templateName: t.name });
+          const result = await this.inbox.sendTemplateForSystem(ctx.accountId, conv, d.templateName, d.templateLanguage);
+          return result.sent ? 'plantilla enviada' : `plantilla no enviada: ${result.reason}`;
         }
-        return 'plantilla enviada';
       case 'internal_note':
         if (!conv || !d.text) return 'sin conversación o texto';
         await this.inbox.addSystemNote(ctx.accountId, conv, `⚙️ ${d.text}`);

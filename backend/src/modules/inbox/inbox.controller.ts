@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { InboxService } from './inbox.service.js';
+import { TemplatesService } from './templates.service.js';
 import { INBOX_VIEWS, type InboxView } from './inbox.types.js';
 
 const listQuery = z.object({
@@ -18,7 +19,7 @@ const listQuery = z.object({
 const sendSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('TEXT'), body: z.string().min(1).max(4096) }),
   z.object({ type: z.literal('NOTE'), body: z.string().min(1).max(4096) }),
-  z.object({ type: z.literal('TEMPLATE'), templateName: z.string().min(1), templateParams: z.array(z.string()).optional() }),
+  z.object({ type: z.literal('TEMPLATE'), templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional() }),
 ]);
 
 @Controller('conversations')
@@ -47,6 +48,12 @@ export class InboxController {
   @Get(':id/messages')
   messages(@Param('id') id: string, @Query('before') before?: string) {
     return this.inbox.messages(id, before);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Get(':id/templates')
+  templates(@Param('id') id: string) {
+    return this.inbox.sendableTemplates(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
@@ -98,7 +105,10 @@ export class InboxController {
 
 @Controller()
 export class InboxResourcesController {
-  constructor(private readonly inbox: InboxService) {}
+  constructor(
+    private readonly inbox: InboxService,
+    private readonly templateStore: TemplatesService,
+  ) {}
 
   @AccountScoped()
   @Get('quick-replies')
@@ -138,6 +148,14 @@ export class InboxResourcesController {
   @AccountScoped()
   @Get('templates')
   templates() {
-    return this.inbox.templates();
+    return this.templateStore.list();
+  }
+
+  /** Traer las plantillas desde Meta: como la conexión de canales, solo propietario y administrador. */
+  @AccountScoped('OWNER', 'ADMIN')
+  @Post('templates/sync')
+  @HttpCode(200)
+  syncTemplates() {
+    return this.templateStore.sync();
   }
 }
