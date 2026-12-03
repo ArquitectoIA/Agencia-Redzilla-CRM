@@ -8,7 +8,7 @@ const colorDelChat = (page: Page) => page.locator("div.chat-pattern").first().ev
 
 async function elegir(page: Page, nombre: string) {
   await page.getByRole("button", { name: "Fondo del chat" }).click();
-  await page.getByRole("menuitem", { name: nombre }).click();
+  await page.getByRole("menuitem", { name: nombre, exact: true }).click();
 }
 
 test.describe("Fondo del chat", () => {
@@ -57,7 +57,11 @@ test.describe("Fondo del chat", () => {
   test("el selector está en la lista de la Bandeja y ofrece los ocho fondos", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await app.getByRole("button", { name: "Fondo del chat" }).click();
-    await expect(app.getByRole("menuitem")).toHaveCount(8);
+    // Los ocho fondos de siempre, más «Mi imagen» y «Subir mi imagen…» (sin imagen propia no hay «Quitar»).
+    await expect(app.getByRole("menuitem")).toHaveCount(10);
+    for (const nombre of ["Puntos", "Liso", "Beige", "Verde suave", "Color de la marca", "Ondas", "Cuadrícula", "Diagonales", "Mi imagen", "Subir mi imagen…"]) {
+      await expect(app.getByRole("menuitem", { name: nombre, exact: true })).toBeVisible();
+    }
     await app.keyboard.press("Escape");
   });
 });

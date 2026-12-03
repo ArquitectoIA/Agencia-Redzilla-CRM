@@ -70,7 +70,7 @@ test.describe("Mensajes que no son texto", () => {
   test("la respuesta a un botón muestra lo que eligió y lo no compatible lo avisa", async ({ app }) => {
     await conHistorial(app);
     await expect(app.getByText("Eligió: «Plan Pro»")).toBeVisible();
-    await expect(app.getByText("Mensaje que todavía no se puede mostrar aquí")).toBeVisible();
+    await expect(app.getByText(/WhatsApp no entrega este tipo de mensaje a las aplicaciones conectadas/)).toBeVisible();
   });
 
   test("la reacción del cliente se ve pegada a su mensaje", async ({ app }) => {
