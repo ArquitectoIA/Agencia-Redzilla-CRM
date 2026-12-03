@@ -635,6 +635,9 @@ export class InboxService {
       include: conversationInclude,
     });
     this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
+    if (conversation.aiState === 'ATTENDING') {
+      await this.addSystemNote(scope.accountId, conversationId, `⏸️ El bot se pausó porque ${await this.actorName(scope.userId)} respondió en el chat.`);
+    }
     // Quien responde ya leyó la conversación (para los demás sigue como estaba).
     await this.savePersonalState(conversationId, { lastReadAt: new Date(), markedUnread: false });
     await this.events.publish(scope.accountId, 'message.sent', {
@@ -784,7 +787,11 @@ export class InboxService {
       },
       include: conversationInclude,
     });
-    if (devolver) await this.addSystemNote(scope.accountId, conversationId, '🤖 Se devolvió el chat a la IA: vuelve a atender ella.');
+    const quien = await this.actorName(scope.userId);
+    if (devolver) await this.addSystemNote(scope.accountId, conversationId, `🤖 ${quien} devolvió el chat a la IA: vuelve a atender ella.`);
+    else if (current.aiEnabled !== enabled || (enabled && current.aiState !== 'ATTENDING') || (!enabled && current.aiState === 'ATTENDING')) {
+      await this.addSystemNote(scope.accountId, conversationId, enabled ? `🤖 ${quien} activó el bot en este chat.` : `⏸️ ${quien} desactivó el bot en este chat.`);
+    }
     this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
     return updated;
   }
@@ -1124,6 +1131,12 @@ export class InboxService {
     await this.events.publish(accountId, 'message.sent', { conversationId, messageId: message.id, senderType: 'AI' });
     await this.emitConversation(accountId, conversationId);
     return message;
+  }
+
+  /** Nombre de quien hace una acción, para dejarlo escrito en el chat. */
+  async actorName(userId: string): Promise<string> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    return user?.name ?? 'Un usuario';
   }
 
   async addSystemNote(accountId: string, conversationId: string, body: string, senderType: SenderType = 'SYSTEM') {

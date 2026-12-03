@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { Module } from '@nestjs/common';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
@@ -108,8 +108,14 @@ export class ContactsController {
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Post(':id/notes')
-  note(@Param('id') id: string, @Body({ schema: z.object({ body: z.string().min(1).max(4000), pinned: z.boolean().optional() }) }) body: { body: string; pinned?: boolean }) {
-    return this.identity.addNote(id, body.body, body.pinned);
+  note(@Param('id') id: string, @Body({ schema: z.object({ body: z.string().min(1).max(4000), pinned: z.boolean().optional(), conversationId: z.string().optional() }) }) body: { body: string; pinned?: boolean; conversationId?: string }) {
+    return this.identity.addNote(id, body.body, body.pinned, body.conversationId);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Delete(':id/notes/:noteId')
+  removeNote(@Param('id') id: string, @Param('noteId') noteId: string, @Query('conversationId') conversationId?: string) {
+    return this.identity.removeNote(id, noteId, conversationId);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { EventsService } from '../events/events.service.js';
@@ -370,10 +370,37 @@ export class IdentityService {
     return updated;
   }
 
-  async addNote(personId: string, body: string, pinned = false) {
+  async addNote(personId: string, body: string, pinned = false, conversationId?: string) {
     const { accountId, userId } = TenantContext.current();
     await this.ensure(personId, accountId);
-    return this.prisma.personNote.create({ data: { accountId, personId, authorId: userId, body, pinned } });
+    const note = await this.prisma.personNote.create({ data: { accountId, personId, authorId: userId, body, pinned } });
+    await this.registrarEnChat(accountId, personId, conversationId, userId, 'añadió una nota en la ficha');
+    return note;
+  }
+
+  /** Quitar una nota de la ficha: la puede quitar quien la escribió o quien gestiona el equipo. El observador, no. */
+  async removeNote(personId: string, noteId: string, conversationId?: string) {
+    const { accountId, userId, role } = TenantContext.current();
+    await this.ensure(personId, accountId);
+    const note = await this.prisma.personNote.findFirst({ where: { id: noteId, personId, accountId } });
+    if (!note) throw new NotFoundException('La nota no existe');
+    if (role === 'VIEWER' || (role === 'ADVISOR' && note.authorId !== userId)) {
+      throw new ForbiddenException('Solo puede quitar la nota quien la escribió o quien gestiona el equipo');
+    }
+    await this.prisma.personNote.delete({ where: { id: noteId } });
+    await this.registrarEnChat(accountId, personId, conversationId, userId, 'quitó una nota de la ficha');
+    return { ok: true };
+  }
+
+  /** Deja escrito en el chat quién hizo la acción (solo si el chat es de esa persona y de esta cuenta). */
+  private async registrarEnChat(accountId: string, personId: string, conversationId: string | undefined, userId: string, accion: string) {
+    if (!conversationId) return;
+    const chat = await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId, personId }, select: { id: true } });
+    if (!chat) return;
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+    await this.prisma.message.create({
+      data: { accountId, conversationId, direction: 'OUTBOUND', senderType: 'SYSTEM', type: 'NOTE', body: `📝 ${user?.name ?? 'Un usuario'} ${accion}.`, status: 'SENT' },
+    });
   }
 
   async optOut(personId: string) {
