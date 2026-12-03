@@ -70,7 +70,7 @@ function Contenido({ conversationId, firstName, onSent }: { conversationId: stri
         e.preventDefault();
         if (!isComplete(structure, values) || send.isPending) return;
         send.mutate(
-          { type: "TEMPLATE", templateId: selected.id, values, name: selected.name, body: templateText(structure, values), clientId: crypto.randomUUID() },
+          { type: "TEMPLATE", templateId: selected.id, values, name: selected.name, body: templateText(structure, values), buttons: structure.buttons, clientId: crypto.randomUUID() },
           { onSuccess: onSent },
         );
       }}

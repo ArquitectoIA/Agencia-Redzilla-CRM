@@ -582,6 +582,7 @@ export class InboxService {
         templateName: template?.name,
         templateLanguage: template?.language,
         templateComponents: template?.components,
+        templateButtons: template?.buttons,
         clientId: input.clientId,
       });
     } catch (e) {
@@ -947,7 +948,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE'; body: string; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; aiModel?: string; clientId?: string; replyTo?: ReplyTo },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE'; body: string; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; aiModel?: string; clientId?: string; replyTo?: ReplyTo },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -969,7 +970,11 @@ export class InboxService {
         templateName: input.templateName,
         aiModel: input.aiModel,
         clientId: input.clientId,
-        payload: input.replyTo ? { replyTo: { id: input.replyTo.id, preview: input.replyTo.preview, fromContact: input.replyTo.fromContact } } : undefined,
+        payload: input.replyTo
+          ? { replyTo: { id: input.replyTo.id, preview: input.replyTo.preview, fromContact: input.replyTo.fromContact } }
+          : input.templateButtons?.length
+            ? { buttons: input.templateButtons }
+            : undefined,
         status: 'PENDING',
       },
     });
@@ -1024,6 +1029,7 @@ export class InboxService {
       templateName: prepared.name,
       templateLanguage: prepared.language,
       templateComponents: prepared.components,
+      templateButtons: prepared.buttons,
     });
     return message.status === 'FAILED' ? { sent: false, reason: `No se pudo entregar: ${message.error}` } : { sent: true };
   }

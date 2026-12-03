@@ -134,7 +134,7 @@ export function useSendMessage(conversationId: string) {
         type: input.type,
         body: input.body,
         mediaUrl: null,
-        payload: input.cita ? { replyTo: input.cita } : null,
+        payload: input.cita ? { replyTo: input.cita } : input.type === "TEMPLATE" && input.buttons?.length ? { buttons: input.buttons } : null,
         templateName: input.type === "TEMPLATE" ? input.name : null,
         status: "PENDING",
         error: null,
