@@ -28,6 +28,9 @@ interface VistaState {
   /** Imagen propia como fondo (data URL reducida); `null` si no hay. */
   fondoPropio: string | null;
   setFondoPropio: (imagen: string | null) => void;
+  /** Cuánto se oscurece (+) o aclara (−) la imagen propia, de -70 a 70. */
+  fondoBrillo: number;
+  setFondoBrillo: (valor: number) => void;
   /** Ficha del contacto como columna fija (solo pantallas anchas). */
   ficha: boolean | null;
   /** Menú lateral de solo íconos. */
@@ -41,6 +44,8 @@ export const useVista = create<VistaState>()(
     (set) => ({
       fondo: "puntos",
       setFondo: (fondo) => set({ fondo }),
+      fondoBrillo: 0,
+      setFondoBrillo: (valor) => set({ fondoBrillo: Math.max(-70, Math.min(70, Math.round(valor))) }),
       fondoPropio: null,
       setFondoPropio: (fondoPropio) => set((s) => ({ fondoPropio, fondo: fondoPropio ? "propio" : s.fondo === "propio" ? "puntos" : s.fondo })),
       ficha: null,
@@ -48,6 +53,6 @@ export const useVista = create<VistaState>()(
       setFicha: (ficha) => set({ ficha }),
       setMenuCompacto: (menuCompacto) => set({ menuCompacto }),
     }),
-    { name: "redzy.vista", partialize: (s) => ({ ficha: s.ficha, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio }) },
+    { name: "redzy.vista", partialize: (s) => ({ ficha: s.ficha, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoBrillo: s.fondoBrillo }) },
   ),
 );

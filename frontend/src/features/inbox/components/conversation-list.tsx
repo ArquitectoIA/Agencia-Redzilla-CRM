@@ -46,6 +46,8 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   const setFondo = useVista((s) => s.setFondo);
   const fondoPropio = useVista((s) => s.fondoPropio);
   const setFondoPropio = useVista((s) => s.setFondoPropio);
+  const fondoBrillo = useVista((s) => s.fondoBrillo);
+  const setFondoBrillo = useVista((s) => s.setFondoBrillo);
   const selectorDeFondo = useRef<HTMLInputElement>(null);
   const subirFondo = async (archivo?: File) => {
     if (!archivo) return;
@@ -149,8 +151,50 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                     {fondo === f.id ? <Check className="ml-auto !text-brand" /> : null}
                   </DropdownItem>
                 ))}
+                <DropdownItem onSelect={() => (fondoPropio ? setFondo("propio") : selectorDeFondo.current?.click())}>
+                  Mi imagen
+                  {fondo === "propio" ? <Check className="ml-auto !text-brand" /> : null}
+                </DropdownItem>
+                <DropdownItem onSelect={() => selectorDeFondo.current?.click()}>
+                  <ImagePlus /> {fondoPropio ? "Cambiar mi imagen…" : "Subir mi imagen…"}
+                </DropdownItem>
+                {fondoPropio ? (
+                  // Control deslizante dentro del menú: se detienen los eventos para que no cierre ni mueva el foco del menú.
+                  <div className="px-3 py-2" onKeyDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+                    <div className="flex items-center justify-between text-xs text-muted">
+                      <span>Aclarar</span>
+                      <span>Oscurecer</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-70}
+                      max={70}
+                      step={5}
+                      value={fondoBrillo}
+                      onChange={(e) => setFondoBrillo(Number(e.target.value))}
+                      aria-label="Aclarar u oscurecer mi imagen"
+                      className="mt-1 w-44 accent-[var(--brand)]"
+                    />
+                  </div>
+                ) : null}
+                {fondoPropio ? (
+                  <DropdownItem onSelect={() => setFondoPropio(null)}>
+                    <Trash2 /> Quitar mi imagen
+                  </DropdownItem>
+                ) : null}
               </DropdownContent>
             </DropdownMenu>
+            <input
+              ref={selectorDeFondo}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              aria-label="Subir imagen de fondo"
+              onChange={(e) => {
+                void subirFondo(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
             <Tip content={filtros.sort === "sla" ? "Orden: por vencimiento" : "Orden: más recientes"}>
               <Button variant={filtros.sort === "sla" ? "subtle" : "ghost"} size="icon-sm" onClick={() => cambiar({ sort: filtros.sort === "sla" ? "recent" : "sla" })} aria-label="Cambiar orden">
                 <ArrowDownWideNarrow />
