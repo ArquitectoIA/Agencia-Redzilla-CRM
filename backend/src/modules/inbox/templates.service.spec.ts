@@ -113,8 +113,14 @@ describe('TemplatesService: lista y envío', () => {
   it('prepara el envío con idioma, componentes y texto final', async () => {
     const { service } = setup({ rows: [row({ language: 'en_US' })] });
     expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }))).toEqual({
-      ok: true, name: 'aviso', language: 'en_US', body: 'Hola Ana', components: [{ type: 'body', parameters: [{ type: 'text', text: 'Ana' }] }],
+      ok: true, name: 'aviso', language: 'en_US', body: 'Hola Ana', buttons: [], components: [{ type: 'body', parameters: [{ type: 'text', text: 'Ana' }] }],
     });
+  });
+
+  it('prepara también los nombres de los botones, para mostrarlos en el chat', async () => {
+    const components = [{ type: 'BODY', text: 'Hola {{1}}' }, { type: 'BUTTONS', buttons: [{ type: 'QUICK_REPLY', text: 'Recibido' }, { type: 'URL', text: 'Ver pedido', url: 'https://example.com' }] }];
+    const { service } = setup({ rows: [row({ components })] });
+    expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }))).toMatchObject({ ok: true, buttons: ['Recibido', 'Ver pedido'] });
   });
 
   it.each([

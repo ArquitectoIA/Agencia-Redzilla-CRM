@@ -128,6 +128,21 @@ test.describe("Plantillas en la conversación", () => {
   });
 });
 
+test("una plantilla enviada muestra sus botones en el chat, solo como información", async ({ app }) => {
+  const enviado = { id: "e2e_con_botones", conversationId: "x", direction: "OUTBOUND", senderType: "USER", senderUserId: null, type: "TEMPLATE", body: "Hola Ana, esta es una prueba", mediaUrl: null, templateName: "saludo_prueba", status: "DELIVERED", error: null, aiModel: null, createdAt: new Date(Date.UTC(2026, 11, 3, 15)).toISOString(), reactions: [], attachment: null, payload: { buttons: ["Recibido", "Confirmar_una_cita_con_un_nombre_larguísimo_sin_espacios_para_probar_el_ancho"] } };
+  await abrir(app, "/bandeja?vista=todas");
+  await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await route.fulfill({ json: [enviado] });
+  });
+  await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
+  const botones = app.getByRole("list", { name: "Botones de la plantilla" });
+  await expect(botones.getByRole("listitem")).toHaveText(["Recibido", /Confirmar_una_cita/]);
+  await expect(botones.getByRole("button")).toHaveCount(0);
+  expect(await botones.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  expect(await desplazamientoHorizontal(app)).toBe(0);
+});
+
 test.describe("Plantillas en Ajustes", () => {
   test.use({ rol: "gerente" });
 

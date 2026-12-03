@@ -392,6 +392,21 @@ export interface AccionesDeMensaje {
   onReaccionar: (m: Message, emoji: string | null) => void;
 }
 
+/** Los botones con los que le llegó la plantilla al cliente. Aquí solo se leen: quien los pulsa es él. */
+function BotonesDePlantilla({ payload }: { payload: Message["payload"] }) {
+  const botones = (payload as { buttons?: unknown } | null | undefined)?.buttons;
+  if (!Array.isArray(botones) || !botones.length) return null;
+  return (
+    <ul aria-label="Botones de la plantilla" className="mt-1.5 space-y-1 border-t border-foreground/10 pt-1.5">
+      {botones.map((b, i) => (
+        <li key={i} className="rounded-lg bg-surface/70 px-2 py-1 text-center text-[13px] font-medium break-all text-foreground">
+          {String(b)}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** El mensaje al que responde esta burbuja (si cita uno). */
 function Cita({ payload }: { payload: Message["payload"] }) {
   const cita = (payload as { replyTo?: { preview?: string; fromContact?: boolean } } | null | undefined)?.replyTo;
@@ -493,6 +508,7 @@ export function MessageBubble({ m, authorName, acciones }: { m: Message; authorN
         {m.type === "TEMPLATE" ? <p className="mb-0.5 text-[11px] font-semibold text-muted">Plantilla · {m.templateName}</p> : null}
         <Cita payload={m.payload} />
         <Contenido m={m} />
+        {m.type === "TEMPLATE" ? <BotonesDePlantilla payload={m.payload} /> : null}
         <div className="mt-0.5 flex items-center justify-end gap-1 text-[10.5px] text-muted">
           {m.aiModel ? <span className="mr-1 opacity-70">{m.aiModel}</span> : null}
           {time}
