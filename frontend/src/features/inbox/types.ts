@@ -61,9 +61,13 @@ export interface Message {
   direction: "INBOUND" | "OUTBOUND";
   senderType: "CONTACT" | "USER" | "AI" | "SYSTEM";
   senderUserId: string | null;
-  type: "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "DOCUMENT" | "TEMPLATE" | "NOTE";
+  type: "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "DOCUMENT" | "TEMPLATE" | "NOTE" | "LOCATION" | "INTERACTIVE" | "UNSUPPORTED";
   body: string | null;
   mediaUrl: string | null;
+  /** Datos propios del tipo: ubicación { lat, lng, name?, address? }, sticker { kind: "sticker" }, respuesta { kind: "reply" } */
+  payload?: Record<string, unknown> | null;
+  /** Reacciones de quien escribe (hoy una por mensaje) */
+  reactions?: { emoji: string; actor: "CONTACT" }[];
   templateName: string | null;
   status: "PENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED" | "RECEIVED";
   error: string | null;
