@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Loader2, Play, Reply, StickyNote, X } from "lucide-react";
+import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Loader2, Mic, Pause, Play, Reply, StickyNote, Video, X } from "lucide-react";
 import { format } from "date-fns";
 import { Popover } from "@/components/ui/overlays";
 import { inboxService } from "../api/inbox.service";
@@ -109,9 +109,9 @@ function ReproductorDelMensaje({ m }: { m: Message }) {
     return (
       <>
         {esVideo ? (
-          <video src={estado.url} controls autoPlay playsInline onError={noReproduce} className="max-h-72 w-60 max-w-full rounded-lg bg-black" />
+          <video src={estado.url} controls autoPlay playsInline onError={noReproduce} className="max-h-80 w-64 max-w-full rounded-lg bg-black" />
         ) : (
-          <audio src={estado.url} controls autoPlay onError={noReproduce} className="h-10 w-60 max-w-full" />
+          <NotaDeVoz url={estado.url} onError={noReproduce} />
         )}
         {pie}
       </>
@@ -131,24 +131,103 @@ function ReproductorDelMensaje({ m }: { m: Message }) {
     );
   }
   const cargando = estado.fase === "cargando";
+  const etiqueta = cargando ? `Cargando ${nombre}` : `Reproducir ${nombre}`;
+  if (esVideo) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={cargar}
+          disabled={cargando}
+          aria-label={etiqueta}
+          className="relative flex aspect-video w-64 max-w-full items-center justify-center overflow-hidden rounded-lg bg-gradient-to-br from-neutral-700 to-neutral-900 transition hover:brightness-110 disabled:cursor-wait"
+        >
+          <span className="flex size-14 items-center justify-center rounded-full bg-black/55 text-white ring-1 ring-white/30">
+            {cargando ? <Loader2 className="size-7 animate-spin" /> : <Play className="ml-1 size-7 fill-current" />}
+          </span>
+          <span className="absolute bottom-1.5 left-2 flex items-center gap-1 text-[12px] font-medium text-white/90">
+            <Video className="size-4" /> {cargando ? "Cargando…" : "Video"}
+          </span>
+        </button>
+        {pie}
+      </>
+    );
+  }
   return (
-    <>
-      <button
-        type="button"
-        onClick={cargar}
-        disabled={cargando}
-        aria-label={cargando ? `Cargando ${nombre}` : `Reproducir ${nombre}`}
-        className={cn(
-          "flex items-center justify-center gap-2 rounded-lg bg-foreground/10 text-[13px] font-medium transition hover:bg-foreground/15 disabled:cursor-wait",
-          esVideo ? "h-40 w-60 max-w-full flex-col" : "h-10 w-60 max-w-full",
-        )}
-      >
-        {cargando ? <Loader2 className="size-5 animate-spin" /> : <Play className={esVideo ? "size-9" : "size-4"} />}
-        {esVideo ? "Video" : "Nota de voz"}
-        {cargando ? " · cargando…" : ""}
+    <button
+      type="button"
+      onClick={cargar}
+      disabled={cargando}
+      aria-label={etiqueta}
+      className="flex h-11 w-64 max-w-full items-center gap-2.5 text-left disabled:cursor-wait"
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full text-foreground/70">
+        {cargando ? <Loader2 className="size-6 animate-spin" /> : <Play className="size-7 fill-current" />}
+      </span>
+      <Ondas progreso={0} />
+      <Mic className="size-4 shrink-0 text-muted" />
+    </button>
+  );
+}
+
+/** Alturas de las barras de la onda (decorativas: WhatsApp dibuja la forma real del audio, aquí es siempre la misma). */
+const ALTURAS_ONDA = [4, 8, 13, 7, 16, 10, 6, 15, 9, 5, 14, 11, 7, 17, 8, 12, 6, 10, 15, 9, 5, 13, 8, 16, 7, 11, 6, 14, 9, 5];
+
+function Ondas({ progreso }: { progreso: number }) {
+  const hechas = Math.round(progreso * ALTURAS_ONDA.length);
+  return (
+    <span className="flex h-6 flex-1 items-center gap-[2px]" aria-hidden>
+      {ALTURAS_ONDA.map((h, i) => (
+        <span key={i} style={{ height: h }} className={cn("w-[3px] rounded-full", i < hechas ? "bg-info" : "bg-foreground/30")} />
+      ))}
+    </span>
+  );
+}
+
+function minutos(s: number) {
+  const t = Math.max(0, Math.floor(Number.isFinite(s) ? s : 0));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+}
+
+/** Nota de voz ya descargada: botón de play o pausa, ondas que avanzan (se puede tocar para saltar) y el tiempo. */
+function NotaDeVoz({ url, onError }: { url: string; onError: () => void }) {
+  const audio = useRef<HTMLAudioElement>(null);
+  const [sonando, setSonando] = useState(false);
+  const [tiempo, setTiempo] = useState(0);
+  const [duracion, setDuracion] = useState(0);
+  const total = Number.isFinite(duracion) && duracion > 0 ? duracion : 0;
+  const alternar = () => (audio.current?.paused ? void audio.current.play().catch(() => undefined) : audio.current?.pause());
+  function saltar(e: React.MouseEvent<HTMLButtonElement>) {
+    if (!audio.current || !total) return;
+    const caja = e.currentTarget.getBoundingClientRect();
+    audio.current.currentTime = Math.min(1, Math.max(0, (e.clientX - caja.left) / caja.width)) * total;
+  }
+  return (
+    <div className="flex h-11 w-64 max-w-full items-center gap-2.5">
+      <audio
+        ref={audio}
+        src={url}
+        autoPlay
+        preload="metadata"
+        onError={onError}
+        onLoadedMetadata={(e) => setDuracion(e.currentTarget.duration)}
+        onDurationChange={(e) => setDuracion(e.currentTarget.duration)}
+        onTimeUpdate={(e) => setTiempo(e.currentTarget.currentTime)}
+        onPlay={() => setSonando(true)}
+        onPause={() => setSonando(false)}
+        onEnded={() => {
+          setSonando(false);
+          setTiempo(0);
+        }}
+      />
+      <button type="button" onClick={alternar} aria-label={sonando ? "Pausar audio" : "Reproducir audio"} className="flex size-9 shrink-0 items-center justify-center rounded-full text-foreground/70 hover:text-foreground">
+        {sonando ? <Pause className="size-7 fill-current" /> : <Play className="size-7 fill-current" />}
       </button>
-      {pie}
-    </>
+      <button type="button" onClick={saltar} aria-label="Avanzar o retroceder el audio" className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 text-left">
+        <Ondas progreso={total ? tiempo / total : 0} />
+        <span className="text-[11px] text-muted tabular-nums">{minutos(sonando || tiempo > 0 ? tiempo : total)}</span>
+      </button>
+    </div>
   );
 }
 
