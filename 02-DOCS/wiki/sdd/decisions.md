@@ -131,3 +131,10 @@
 - Las fotos, videos, audios, documentos y ubicaciones se muestran con un emoji y un texto corto. Los audios van sin duración (WhatsApp no la envía con el mensaje y medirla exigiría descargar cada audio). Los stickers dependen de que el canal de WhatsApp los reconozca como tipo propio: hoy llegan como texto vacío.
 - Sin botón «Responder» en el aviso: el iPhone no admite botones en avisos web y escribir la respuesta dentro del aviso no funciona de forma fiable en ninguna plataforma. Tocar el aviso ya abre la conversación. Queda como idea para más adelante.
 - El aviso se cierra al abrir la conversación en ese dispositivo. No se sabe aún cómo se comporta iOS al reemplazar un aviso con la misma etiqueta: se comprueba a mano al implementar.
+
+## 2026-12-03 — Avisos: número de «sin leer» sobre el icono de la app (spec avisos-configurables)
+- Decisión de la persona responsable: la app instalada muestra sobre su icono cuántas conversaciones tiene la persona sin leer, como WhatsApp. Es el mismo número de la vista «No leídas» de la bandeja (personal y con el alcance de su rol).
+- Se mantiene al día dentro de la app y, con la app cerrada, cada aviso de mensaje nuevo lleva el número actual y el service worker lo pone. Los avisos de asignación, respuesta vencida y contacto nuevo no lo actualizan: el número se corrige al abrir la app o con el siguiente mensaje.
+- Funciona donde el navegador admite el número sobre el icono (Chrome y Edge de escritorio, Android y iPhone con la app instalada). Donde no, no pasa nada. No se cambia el título de la pestaña del navegador.
+- Al salir de la sesión el número se quita.
+- Se descartan por ahora: horario de silencio, aviso de prueba, icono pequeño para Android, sonidos por tipo y aviso por mención.

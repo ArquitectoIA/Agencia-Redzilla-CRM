@@ -133,6 +133,7 @@ Mandar siempre todos los avisos nuevos a todos, con texto genérico. Es lo más 
 - Cada aviso solo llega a personas activas de la cuenta (`UsersService.activeMembers`) y con la preferencia que el rol de hoy permite (`PreferencesService.valuesFor`).
 - El aviso lleva `conversationId` y `silent`: el primero de una ráfaga suena y los siguientes actualizan el mismo aviso sin sonar.
 - En el navegador, la pantalla de la conversación cierra los avisos de ella (`useCloseConversationNotices`) al abrirla o cuando llega otro mensaje con ella abierta.
+- **Número sobre el icono de la app:** `InboxService.unreadConversationsFor` cuenta las conversaciones sin leer de una persona (igual que la vista «No leídas»). Los avisos de mensaje nuevo llevan `badge` y `sw.js` lo pone con la API de insignias; dentro de la app lo mantiene `useAppBadge` con el contador de la bandeja y se quita al salir de la sesión.
 - Sin variables de entorno nuevas.
 
 ## Riesgos y preguntas abiertas

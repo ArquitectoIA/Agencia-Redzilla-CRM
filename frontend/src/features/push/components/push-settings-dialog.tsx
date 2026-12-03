@@ -82,7 +82,8 @@ function PushSettingsBody() {
           )}
         </div>
       ) : null}
-      <PreferencesSection />
+      {/* Las opciones solo tienen sentido con los avisos activados en este dispositivo. */}
+      {status === "on" ? <PreferencesSection /> : null}
     </div>
   );
 }
