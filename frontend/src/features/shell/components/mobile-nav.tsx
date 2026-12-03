@@ -10,11 +10,16 @@ import { cn } from "@/lib/utils";
 import { PRIMARY_NAV } from "../navigation";
 import { UserMenu } from "./user-menu";
 
+/** ¿La ruta es una conversación abierta (`/bandeja/<id>`)? */
+export const estaEnUnChat = (pathname: string) => /^\/bandeja\/[^/]+/.test(pathname);
+
 /** PWA: navegación al alcance del pulgar (Ley de Fitts). */
 export function MobileNav() {
   const pathname = usePathname();
   const user = useSession((s) => s.user);
   const { data: counts } = useInboxCounts();
+  // Dentro de una conversación la barra inferior le quita espacio a la escritura; se vuelve con «Volver».
+  if (estaEnUnChat(pathname)) return null;
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
       {PRIMARY_NAV.map((item) => {

@@ -117,7 +117,52 @@ Cada PR sale de `desarrollo` y vuelve a `desarrollo`, con pruebas y capturas en 
 | P0-6 | Ficha plegable, panel superpuesto en anchos intermedios, navegación compacta, preferencias por usuario; encabezado sin cortes; móvil: ficha bajo demanda y sin barra inferior dentro del chat | E5, E6, E11 | L | P0-2 |
 | P0-7 | Avisar antes de enviar (sin identificador, ventana, cuenta desconectada) y arreglar el visitante del chat web en la demo | E7 | S | — |
 
-**Avance (2026-12-02):** P0-1 (#24), P0-2 (#25) y P0-3 (#26) fusionadas. P0-4 en revisión, con estas decisiones tomadas al construirla:
+**Avance (2026-12-02):** **Todo P0 está fusionado** (P0-1 a P0-7: #24, #25, #26, #27, #31, #32, #37, #38), **P1-2** (#39), los fondos de **P1-1** (#40) y la primera parte de **P1-3** (#41). **En revisión** (esta PR): rendimiento al abrir un chat y selector de emojis más claro. La mascota en poses nuevas sigue pendiente de aprobar los bocetos.
+
+Rendimiento (diagnóstico del 2026-12-02, con 5.000 conversaciones y 200.000 mensajes cargados en local): la lista, los contadores, el detalle y los mensajes responden en menos de 75 ms y la búsqueda en unos 250 ms; la base de datos no es el cuello de botella. En el sitio en producción cada petición tarda unos 0,35 s (red) y se sirve por HTTP/1.1, así que pesa el **número de peticiones en cadena** al abrir. Cambio de esta PR: abrir un chat ya leído ya no envía «marcar como leída» (ahorraba esa petición y 5 de refresco). Pendiente: habilitar HTTP/2 en el proxy y medir en producción con la pestaña Network.
+
+Decisiones de P1-3 (primera parte):
+- **D5 resuelta sin dependencia nueva**: selector de emojis propio y liviano (`lib/emojis.ts`, unas 130 con palabras para buscarlos). Si luego hace falta el catálogo completo, se cambia ese archivo.
+- Botón de emojis y botón de respuestas rápidas dentro de la caja de escribir; insertan donde está el cursor.
+- Respuestas rápidas: quien tiene rol de dueño, administrador o gerente crea, edita y borra desde el mismo botón (`PATCH` y `DELETE /quick-replies/:id`); el asesor solo las usa. Un atajo repetido se avisa con 409.
+- Borradores: uno por conversación, **por modo** (respuesta y nota no se mezclan) y **por persona** en el mismo equipo. El borrador antiguo (uno solo por conversación) se migra solo.
+- **Pendiente de P1-3**: envío sin duplicados con reintento (necesita un identificador de envío del cliente y cambios en el servidor).
+
+Decisiones de P1-1 (fondos):
+Decisiones de P1-1 (fondos):
+- Ocho fondos elegibles desde el botón de paleta en la lista de la Bandeja: Puntos (el de siempre), Liso, **Beige** y **Verde suave** (al estilo de los chats de mensajería, con puntos casi invisibles), Color de la marca, Ondas, Cuadrícula y Diagonales. Todos son tenues a propósito: la lectura manda.
+- Se aplican con `data-fondo` en `<html>` y funcionan en modo oscuro (se mezclan con el color base del chat).
+- Se guardan solo en este navegador (no en el servidor; no justifica otra migración).
+
+Decisiones de P1-2:
+
+Decisiones de P1-2 (solo interfaz, sin cambios en el servidor):
+- Al abrir una conversación va al último mensaje. Si llega algo mientras se lee más arriba, la pantalla **no se mueve** y aparece «N mensajes nuevos» (o «Ir al último»); lo que escribe la propia persona sí baja al final.
+- «Cargar mensajes anteriores» (páginas de 60) conserva exactamente lo que se estaba leyendo.
+- Divisor «N mensajes nuevos» donde empiezan los que esa persona no había leído al abrir (cuenta solo mensajes recibidos, no notas).
+- Queda para después abrir el chat directamente en el mensaje encontrado por la búsqueda.
+
+Decisiones de P0-6b (fusionada):
+
+Decisiones de P0-6b:
+- Tabla nueva `UserViewPreference` (migración `20261203000000_user_view_preference`), única por persona y cuenta; `null` = sin elegir (decide el ancho de la pantalla).
+- `GET` y `PUT /members/me/view`; el `PUT` guarda solo lo que llega.
+- El navegador sigue guardando una copia (`redzy.vista`) para que no parpadee al cargar. Al entrar se lee el servidor y manda; si el servidor no tiene nada, lo que la persona ya había elegido en ese navegador sube una vez. Si el servidor falla, la vista sigue con lo del navegador.
+
+Decisiones de P0-7:
+- El detalle de la conversación trae `send: { canSend, reason }`. `reason` es `NO_RECIPIENT` (la persona no tiene un identificador que sirva para ese canal), `CHANNEL_DISCONNECTED` (cuenta del canal desconectada o con error) o `WINDOW_CLOSED` (solo plantillas; sigue permitido enviar).
+- Si no se puede enviar, el servidor responde 422 con ese código **antes** de crear el mensaje (antes quedaba un mensaje fallido). Las notas internas siempre se pueden.
+- El compositor muestra el aviso en lugar del cuadro de texto al responder y deja a mano la nota interna; lo ya escrito en el borrador no se pierde.
+- Demo: «Visitante web» ahora tiene identificador `VISIT_ID` (el chat web responde por ese). Para verlo hay que volver a sembrar la base local (`pnpm db:reset`).
+
+Decisiones de P0-6a:
+- La ficha tiene botón en el encabezado. **Desde 1280 px** es una columna fija que se puede plegar y se recuerda; **entre 768 y 1279 px** se abre como panel sobre el chat (Escape o su X la cierran); **en el celular** ocupa toda la pantalla. Arranca abierta solo desde **1500 px**.
+- El menú lateral se puede contraer a íconos (botón al pie). Si la persona no ha elegido, en la Bandeja se contrae solo cuando el chat necesita el sitio: por debajo de 1280 px, o con la ficha abierta por debajo de 1500 px.
+- Por ahora las preferencias se guardan **en el navegador** (`redzy.vista`), no en el servidor.
+- Encabezado: la cuenta ya no repite la plataforma («WhatsApp Ventas», no «WhatsApp · WhatsApp Ventas»); «Ficha» y «Asignar» muestran el texto solo desde 1536 px, con tooltip en el resto; en el celular los espacios son menores para que quepa el nombre.
+- En el celular la barra inferior se oculta dentro del chat (se vuelve con «Volver»).
+
+P0-5 (anterior): busca en cualquier mensaje (no en notas internas), por nombre, teléfono y nombre o número de la cuenta del canal; usa un índice `pg_trgm`; muestra el fragmento encontrado y resalta lo buscado. Un texto como «5 sedes» ya no se confunde con un teléfono. Queda para P1-2 abrir el chat directamente en el mensaje encontrado. Decisiones de P0-4:
 - Sin registro de lectura, un miembro cuenta como «nuevo» solo lo que llegó **después de entrar al equipo** (no hereda el histórico). La migración da registro de lectura «hasta ahora» a todos los miembros en todas las conversaciones que ya existen.
 - Máximo de **5 conversaciones fijadas** por persona (error `PIN_LIMIT`).
 - Quien responde deja la conversación leída para sí; los demás conservan sus no leídos.

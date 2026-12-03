@@ -7,8 +7,10 @@ import { refreshSession } from "@/lib/api/client";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { Isotype } from "@/components/brand/brand";
 import { Sidebar } from "./sidebar";
-import { MobileNav } from "./mobile-nav";
+import { cn } from "@/lib/utils";
+import { MobileNav, estaEnUnChat } from "./mobile-nav";
 import { RealtimeBridge } from "./realtime-bridge";
+import { VistaSync } from "./vista-sync";
 import { CommandPalette } from "./command-palette";
 import { PushBootstrap } from "@/features/push";
 
@@ -60,8 +62,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <BrandingStyle />
       <RealtimeBridge />
       <PushBootstrap />
+      <VistaSync />
       <Sidebar onOpenPalette={() => setPaletteOpen(true)} />
-      <main className="relative flex min-w-0 flex-1 flex-col overflow-y-auto pb-16 md:pb-0">{children}</main>
+      <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto md:pb-0", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>{children}</main>
       <MobileNav />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>

@@ -248,7 +248,13 @@ async function main() {
         score: 40 + i * 10,
         city: i === 0 ? 'Medellín' : i === 2 ? 'Bogotá' : undefined,
         consentAt: daysAgo(3),
-        identifiers: { create: [{ accountId: account.id, type: 'PHONE', value: `57${s.phone}` }] },
+        // El chat web responde por el identificador de la visita; el visitante de la demo también lo tiene.
+        identifiers: {
+          create: [
+            { accountId: account.id, type: 'PHONE', value: `57${s.phone}` },
+            ...(s.channelId === webchat.id ? [{ accountId: account.id, type: 'VISIT_ID' as const, value: `demo_visit_${i}` }] : []),
+          ],
+        },
         tags: { create: s.tags.map((t) => ({ accountId: account.id, tagId: tag(t).id, source: 'AI' as const, confidence: 0.85 })) },
       },
     });

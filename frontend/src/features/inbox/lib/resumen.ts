@@ -19,6 +19,23 @@ export function textoDeVistaPrevia(preview: string | null): string {
   return m ? (NOMBRE_DE_TIPO[m[1]] ?? preview) : preview;
 }
 
+/** Parte un texto en trozos, marcando cuáles coinciden con lo buscado (sin distinguir mayúsculas). */
+export function partirPorBusqueda(texto: string, termino?: string): { texto: string; coincide: boolean }[] {
+  const buscado = termino?.trim();
+  if (!buscado) return [{ texto, coincide: false }];
+  const partes: { texto: string; coincide: boolean }[] = [];
+  const minusculas = texto.toLowerCase();
+  const objetivo = buscado.toLowerCase();
+  let desde = 0;
+  for (let i = minusculas.indexOf(objetivo); i >= 0; i = minusculas.indexOf(objetivo, desde)) {
+    if (i > desde) partes.push({ texto: texto.slice(desde, i), coincide: false });
+    partes.push({ texto: texto.slice(i, i + objetivo.length), coincide: true });
+    desde = i + objetivo.length;
+  }
+  if (desde < texto.length) partes.push({ texto: texto.slice(desde), coincide: false });
+  return partes.length ? partes : [{ texto, coincide: false }];
+}
+
 /** Quién habló último, como en WhatsApp: «Tú:» para el equipo, «IA:» para el agente y nada si escribió la persona. */
 export function autorDelUltimo(ultimo: ConversationListItem["lastMessage"]): string | null {
   if (!ultimo || ultimo.direction === "INBOUND") return null;

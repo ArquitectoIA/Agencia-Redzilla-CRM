@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
@@ -11,6 +11,8 @@ import type { AiState, ConversationStatus, Message, SenderType } from '../../gen
 import type { InboundMessage } from '../channels/channel-adapter.js';
 import { INBOX_VIEWS, SERVICE_WINDOW_MS, type InboxView } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
+import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
+import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
 
 /** Cuántas conversaciones puede fijar cada persona (como en WhatsApp, pocas: las fijadas siempre van arriba). */
 export const MAX_PINNED = 5;
@@ -37,7 +39,7 @@ const conversationInclude = {
       tags: { select: { source: true, tag: { select: { id: true, name: true, color: true } } } },
     },
   },
-  channel: { select: { id: true, type: true, name: true, displayIdentifier: true } },
+  channel: { select: { id: true, type: true, name: true, displayIdentifier: true, status: true } },
 } satisfies Prisma.ConversationInclude;
 
 /** Lo mínimo de un mensaje que lee la API pública: el texto, sin archivos, ubicación, plantilla, canal, error ni modelo de IA. */
@@ -178,15 +180,8 @@ export class InboxService {
     if (params.assigneeId) and.push({ assigneeId: params.assigneeId });
     if (params.personId) and.push({ personId: params.personId });
     if (params.tagId) and.push({ person: { tags: { some: { tagId: params.tagId } } } });
-    if (params.search) {
-      and.push({
-        OR: [
-          { person: { name: { contains: params.search, mode: 'insensitive' } } },
-          { person: { identifiers: { some: { value: { contains: params.search.replace(/\D/g, '') || params.search } } } } },
-          { lastMessagePreview: { contains: params.search, mode: 'insensitive' } },
-        ],
-      });
-    }
+    const term = params.search?.trim();
+    if (term) and.push(condicionesDeBusqueda(term, scope.accountId));
     const orderBy: Prisma.ConversationOrderByWithRelationInput[] =
       params.sort === 'sla'
         ? [{ slaDueAt: { sort: 'asc', nulls: 'last' } }, { lastMessageAt: 'desc' }]
@@ -226,7 +221,30 @@ export class InboxService {
     });
     const hasMore = rows.length > take;
     const items = [...pinned, ...rows.slice(0, take)].map(({ messages, ...conversation }) => ({ ...conversation, lastMessage: messages[0] ?? null }));
-    return { items: await this.withPersonalState(scope, items), nextCursor: hasMore ? rows[take - 1].id : null };
+    const withState = await this.withPersonalState(scope, items);
+    const snippets = term ? await this.matchSnippets(scope, items, term) : new Map<string, string>();
+    return { items: withState.map((i) => ({ ...i, matchSnippet: snippets.get(i.id) ?? null })), nextCursor: hasMore ? rows[take - 1].id : null };
+  }
+
+  /**
+   * Para cada conversación de la página, el fragmento del mensaje más reciente donde aparece lo buscado. Solo se da cuando
+   * la fila no lo muestra ya (el último mensaje no lo contiene): así se ve por qué apareció la conversación en la búsqueda.
+   */
+  private async matchSnippets(scope: TenantScope, items: { id: string; lastMessagePreview: string | null }[], term: string) {
+    const result = new Map<string, string>();
+    if (term.length < MIN_BUSQUEDA_EN_MENSAJES || items.length === 0) return result;
+    const hits = await this.prisma.message.findMany({
+      where: { accountId: scope.accountId, conversationId: { in: items.map((i) => i.id) }, type: { not: 'NOTE' }, body: { contains: term, mode: 'insensitive' } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      distinct: ['conversationId'],
+      select: { conversationId: true, body: true },
+    });
+    const preview = new Map(items.map((i) => [i.id, i.lastMessagePreview ?? '']));
+    for (const hit of hits) {
+      if (!hit.body || preview.get(hit.conversationId)?.toLowerCase().includes(term.toLowerCase())) continue;
+      result.set(hit.conversationId, fragmentoAlrededor(hit.body, term));
+    }
+    return result;
   }
 
   /**
@@ -316,13 +334,20 @@ export class InboxService {
       distinct: ['channelId'],
     });
     const [personal] = await this.withPersonalState(scope, [conversation]);
+    const isOpen = !adapter.hasServiceWindow || (windowExpiresAt ? windowExpiresAt > new Date() : false);
     return {
       ...personal,
       window: {
         applies: adapter.hasServiceWindow,
         expiresAt: windowExpiresAt,
-        isOpen: !adapter.hasServiceWindow || (windowExpiresAt ? windowExpiresAt > new Date() : false),
+        isOpen,
       },
+      send: sendState({
+        identifiers: conversation.person.identifiers,
+        accepted: adapter.recipientIdentifier,
+        channelStatus: conversation.channel.status,
+        windowOpen: isOpen,
+      }),
       otherChannels: otherChannels.map((c) => c.channel),
     };
   }
@@ -365,6 +390,11 @@ export class InboxService {
       return note;
     }
 
+    // Se avisa antes de crear el mensaje, en vez de dejarlo fallido.
+    if (!conversation.send.canSend) {
+      const reason = conversation.send.reason as SendBlock;
+      throw new UnprocessableEntityException({ message: SEND_BLOCK_MESSAGES[reason], code: reason });
+    }
     if (input.type === 'TEXT' && !conversation.window.isOpen) {
       throw new UnprocessableEntityException({
         message: 'No se envió porque la ventana de 24 h cerró. Envía una plantilla.',
@@ -497,7 +527,34 @@ export class InboxService {
   }
 
   async createQuickReply(shortcut: string, content: string) {
-    return this.prisma.quickReply.create({ data: { accountId: TenantContext.current().accountId, shortcut, content } });
+    try {
+      return await this.prisma.quickReply.create({ data: { accountId: TenantContext.current().accountId, shortcut, content } });
+    } catch (e) {
+      throw this.quickReplyError(e);
+    }
+  }
+
+  async updateQuickReply(id: string, changes: { shortcut?: string; content?: string }) {
+    const { accountId } = TenantContext.current();
+    let count: number;
+    try {
+      ({ count } = await this.prisma.quickReply.updateMany({ where: { id, accountId }, data: changes }));
+    } catch (e) {
+      throw this.quickReplyError(e);
+    }
+    if (!count) throw new NotFoundException('Respuesta rápida no encontrada');
+    return this.prisma.quickReply.findFirst({ where: { id, accountId } });
+  }
+
+  async deleteQuickReply(id: string) {
+    const { count } = await this.prisma.quickReply.deleteMany({ where: { id, accountId: TenantContext.current().accountId } });
+    if (!count) throw new NotFoundException('Respuesta rápida no encontrada');
+  }
+
+  /** Un atajo repetido en la cuenta es un choque claro, no un error del servidor. */
+  private quickReplyError(e: unknown) {
+    if ((e as { code?: string }).code === 'P2002') return new ConflictException('Ya existe una respuesta rápida con ese atajo');
+    return e;
   }
 
   async useQuickReply(id: string) {
@@ -516,8 +573,12 @@ export class InboxService {
 
   // ───────────── API de sistema (colas, IA, reparto): reciben accountId explícito ─────────────
 
-  /** Guarda un mensaje entrante: crea o reabre la conversación del canal y avisa en tiempo real. */
-  async ingestInbound(msg: InboundMessage, personId: string) {
+  /**
+   * Guarda un mensaje entrante: crea o reabre la conversación del canal y avisa en tiempo real.
+   * `isNewContact`: la persona se creó con este mensaje (lo sabe quien resolvió la identidad); los avisos lo usan
+   * para distinguir un contacto que escribe por primera vez de uno que abre otra conversación.
+   */
+  async ingestInbound(msg: InboundMessage, personId: string, options: { isNewContact?: boolean } = {}) {
     if (msg.externalMessageId) {
       const dup = await this.prisma.message.findUnique({
         where: { accountId_externalId: { accountId: msg.accountId, externalId: msg.externalMessageId } },
@@ -581,6 +642,7 @@ export class InboxService {
     this.realtime.toAccount(msg.accountId, 'message.created', message);
     this.realtime.toAccount(msg.accountId, 'conversation.updated', updated);
 
+    const isNewContact = isNew && Boolean(options.isNewContact);
     if (isNew) {
       await this.events.publish(msg.accountId, 'conversation.created', {
         conversationId: conversation.id,
@@ -588,6 +650,7 @@ export class InboxService {
         channelId: msg.channelId,
         referral: msg.referral ?? null,
         firstText: msg.body ?? null,
+        isNewContact,
       });
     }
     await this.events.publish(msg.accountId, 'message.received', {
@@ -597,6 +660,7 @@ export class InboxService {
       channelId: msg.channelId,
       body: msg.body ?? null,
       isNewConversation: isNew,
+      isNewContact,
       humanHandling: Boolean(humanHandling),
     });
     return { conversation: updated, message, isNew };
@@ -685,6 +749,30 @@ export class InboxService {
       where: { id: conversationId, accountId },
       include: { channel: true, person: { include: { identifiers: true } } },
     });
+  }
+
+  /**
+   * Lo que esta persona no ha leído de una conversación: cuántos mensajes del contacto llegaron después de su última
+   * lectura (o de que entró al equipo) y los últimos `limit`, del más viejo al más nuevo. Es lo mismo que cuenta la
+   * lista de la bandeja, para que el aviso y el número que ve la persona coincidan.
+   */
+  async unreadForUser(accountId: string, conversationId: string, userId: string, limit = 3) {
+    const [state, member] = await Promise.all([
+      this.prisma.conversationUserState.findFirst({ where: { accountId, userId, conversationId }, select: { lastReadAt: true } }),
+      this.prisma.membership.findFirst({ where: { accountId, userId }, select: { createdAt: true } }),
+    ]);
+    const where = {
+      accountId,
+      conversationId,
+      direction: 'INBOUND' as const,
+      type: { not: 'NOTE' as const },
+      createdAt: { gt: state?.lastReadAt ?? member?.createdAt ?? new Date(0) },
+    };
+    const [count, latest] = await Promise.all([
+      this.prisma.message.count({ where }),
+      this.prisma.message.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, select: { type: true, body: true, createdAt: true } }),
+    ]);
+    return { count, latest: latest.reverse() };
   }
 
   recentMessages(accountId: string, conversationId: string, take = 20) {

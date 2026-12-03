@@ -40,20 +40,22 @@ model Account {
   createdAt         DateTime     @default(now())
   updatedAt         DateTime     @updatedAt
 
-  agency        Agency              @relation(fields: [agencyId], references: [id])
-  memberships   Membership[]
-  invitations   Invitation[]
-  persons       Person[]
-  channels      ChannelConnection[]
-  conversations Conversation[]
-  pipelines     Pipeline[]
-  tags          Tag[]
-  aiConfig      AiAgentConfig?
-  aiUsage       AiUsage[]
-  automations   Automation[]
-  pushSubscriptions PushSubscription[]
-  apiKeys       ApiKey[]
-  conversationStates ConversationUserState[]
+  agency                  Agency                   @relation(fields: [agencyId], references: [id])
+  memberships             Membership[]
+  invitations             Invitation[]
+  persons                 Person[]
+  channels                ChannelConnection[]
+  conversations           Conversation[]
+  pipelines               Pipeline[]
+  tags                    Tag[]
+  aiConfig                AiAgentConfig?
+  aiUsage                 AiUsage[]
+  automations             Automation[]
+  pushSubscriptions       PushSubscription[]
+  notificationPreferences NotificationPreference[]
+  apiKeys                 ApiKey[]
+  conversationStates      ConversationUserState[]
+  viewPreferences         UserViewPreference[]
 
   @@index([agencyId])
 }

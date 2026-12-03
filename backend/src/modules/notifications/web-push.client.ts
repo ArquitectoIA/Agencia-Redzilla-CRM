@@ -16,6 +16,10 @@ export interface PushPayload {
   url: string;
   /** Avisos con la misma etiqueta se reemplazan entre sí en vez de apilarse. */
   tag: string;
+  /** La conversación del aviso: la aplicación lo usa para cerrarlo cuando la persona abre esa conversación. */
+  conversationId?: string;
+  /** Actualiza el aviso sin sonar ni vibrar (los mensajes siguientes de una conversación ya avisada). */
+  silent?: boolean;
 }
 
 /** Envoltura delgada de `web-push`: aísla la librería para poder simularla en las pruebas. */

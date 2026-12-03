@@ -25,6 +25,8 @@ export interface ConversationListItem {
   lastMessagePreview: string | null;
   /** Quién escribió el último mensaje y cómo va su entrega. Solo viene en la lista. */
   lastMessage?: { direction: "INBOUND" | "OUTBOUND"; senderType: "CONTACT" | "USER" | "AI" | "SYSTEM"; type: string; status: "PENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED" | "RECEIVED" } | null;
+  /** Solo al buscar: trozo del mensaje donde se encontró lo buscado, si no es el que ya muestra la fila. */
+  matchSnippet?: string | null;
   lastInboundAt: string | null;
   awaitingSince: string | null;
   slaDueAt: string | null;
@@ -48,6 +50,8 @@ export interface ConversationListItem {
 
 export interface ConversationDetail extends ConversationListItem {
   window: { applies: boolean; expiresAt: string | null; isOpen: boolean };
+  /** Si se puede responder ahora y, si no, por qué (el aviso sale antes de escribir). */
+  send: { canSend: boolean; reason: "NO_RECIPIENT" | "CHANNEL_DISCONNECTED" | "WINDOW_CLOSED" | null };
   otherChannels: { id: string; name: string; type: ChannelType; displayIdentifier: string | null }[];
 }
 

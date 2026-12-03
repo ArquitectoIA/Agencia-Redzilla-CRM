@@ -112,6 +112,22 @@ export class InboxResourcesController {
     return this.inbox.createQuickReply(body.shortcut, body.content);
   }
 
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Patch('quick-replies/:id')
+  updateQuickReply(
+    @Param('id') id: string,
+    @Body({ schema: z.object({ shortcut: z.string().regex(/^[a-z0-9_-]{2,30}$/).optional(), content: z.string().min(1).max(1000).optional() }) }) body: { shortcut?: string; content?: string },
+  ) {
+    return this.inbox.updateQuickReply(id, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Delete('quick-replies/:id')
+  @HttpCode(204)
+  deleteQuickReply(@Param('id') id: string) {
+    return this.inbox.deleteQuickReply(id);
+  }
+
   @AccountScoped()
   @Post('quick-replies/:id/use')
   @HttpCode(204)

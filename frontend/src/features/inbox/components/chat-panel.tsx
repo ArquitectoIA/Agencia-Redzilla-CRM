@@ -1,18 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useEffect, useLayoutEffect, useRef } from "react";
-import { ArrowLeft, Bot, CheckCircle2, Clock, RotateCcw, UserPlus } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowLeft, Bot, CheckCircle2, Clock, Loader2, PanelRightClose, PanelRightOpen, RotateCcw, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
+import { useCloseConversationNotices } from "@/features/push";
 import { PRESENCE_COLOR, useMemberMap, useMembers } from "@/features/team";
+import { useVista } from "@/features/shell/store/vista.store";
 import { dayLabel, formatPhone } from "@/lib/format";
-import { useConversation, useConversationActions, useMessages } from "../hooks/use-inbox";
+import { ANCHO, useMediaQuery } from "@/lib/use-media";
+import { useCargarAnteriores, useConversation, useConversationActions, useMessages } from "../hooks/use-inbox";
+import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
 import { ChannelIcon, CHANNEL_META } from "./channel-icon";
 import { Composer } from "./composer";
-import { ContactSidebar } from "./contact-sidebar";
+import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
 import { MessageBubble } from "./message-bubble";
 import { NextActionBar } from "./next-action-bar";
 import { WindowCountdown } from "./window-countdown";
@@ -28,21 +32,104 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
   const scrollRef = useRef<HTMLDivElement>(null);
   const markRead = actions.markRead.mutate;
 
+  // La ficha: columna fija en pantallas anchas (abierta por defecto solo si son amplias y la persona puede recordarlo),
+  // panel sobre el chat en las medianas y pantalla completa en el celular. Cambiar de chat la cierra en esos dos últimos.
+  const hayColumna = useMediaQuery(ANCHO.columna);
+  const esAmplio = useMediaQuery(ANCHO.amplio);
+  const hayEscritorio = useMediaQuery(ANCHO.escritorio);
+  const fichaPreferida = useVista((s) => s.ficha);
+  const setFichaPreferida = useVista((s) => s.setFicha);
+  const [fichaTemporal, setFichaTemporal] = useState(false);
+  const fichaEnColumna = fichaPreferida ?? esAmplio;
+  const fichaAbierta = hayColumna ? fichaEnColumna : fichaTemporal;
+  const modoFicha: ModoFicha = hayColumna ? "columna" : hayEscritorio ? "superpuesta" : "pantalla";
+  const alternarFicha = () => (hayColumna ? setFichaPreferida(!fichaEnColumna) : setFichaTemporal((v) => !v));
+  const cerrarFicha = () => (hayColumna ? setFichaPreferida(false) : setFichaTemporal(false));
+  useEffect(() => {
+    if (!fichaAbierta || hayColumna) return;
+    const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && setFichaTemporal(false);
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, [fichaAbierta, hayColumna]);
+
   // Al abrir una conversación queda leída para mí (también quita el punto de «marcada como no leída»); y si llegan
   // mensajes con ella abierta, se leen al llegar. Marcarla como no leída desde la lista no la vuelve a leer sola.
+  // Solo se avisa al servidor si hay algo que leer (mensajes nuevos o el punto de «marcada como no leída»): abrir un chat ya
+  // leído no cuesta ninguna petición, y cada una de esas peticiones obligaba a refrescar la lista y los contadores.
   const abierta = conversation?.id;
   const pendientes = conversation?.unreadCount ?? 0;
+  const hayAlgoSinLeer = pendientes > 0 || !!conversation?.markedUnread;
+  const sinLeerAlAbrir = useRef(false);
   useEffect(() => {
-    if (abierta) markRead();
+    sinLeerAlAbrir.current = hayAlgoSinLeer;
+  });
+  useEffect(() => {
+    if (abierta && sinLeerAlAbrir.current) markRead();
   }, [abierta, markRead]);
   useEffect(() => {
     if (pendientes > 0) markRead();
   }, [pendientes, markRead]);
+  // Y se cierran sus avisos del dispositivo, también cuando llega otro mensaje con la conversación abierta.
+  useCloseConversationNotices(abierta, pendientes);
+
+  // Historial: al abrir va al último mensaje; si llega algo mientras se lee más arriba no se mueve (aparece «N mensajes
+  // nuevos»); al cargar anteriores se conserva exactamente lo que se estaba leyendo.
+  const cargarAnteriores = useCargarAnteriores(conversationId);
+  const [agotado, setAgotado] = useState<string | null>(null);
+  const [alFinal, setAlFinal] = useState(true);
+  const [sinVer, setSinVer] = useState(0);
+  const listo = !!conversation;
+  const alFinalRef = useRef(true);
+  const previo = useRef<{ id: string; largo: number; primero?: string; ultimo?: string; altura: number }>({ id: "", largo: 0, altura: 0 });
+  // Lo que estaba sin leer al abrir (antes de que se marque como leído): fija dónde va el divisor.
+  const [nuevosAlAbrir, setNuevosAlAbrir] = useState<{ id: string; cuantos: number; desde: string | null | undefined }>({ id: "", cuantos: 0, desde: undefined });
+  if (conversation && nuevosAlAbrir.id !== conversationId) {
+    setNuevosAlAbrir({ id: conversationId, cuantos: conversation.unreadCount, desde: undefined });
+  } else if (messages && nuevosAlAbrir.id === conversationId && nuevosAlAbrir.desde === undefined) {
+    setNuevosAlAbrir({ ...nuevosAlAbrir, desde: inicioDeNuevos(messages, nuevosAlAbrir.cuantos) });
+  }
+  const divisorEn = nuevosAlAbrir.id === conversationId ? nuevosAlAbrir.desde : null;
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages?.length, conversationId]);
+    if (!el || !messages) return;
+    const p = previo.current;
+    const ultimo = messages.at(-1);
+    if (p.id !== conversationId || p.largo === 0) {
+      el.scrollTop = el.scrollHeight;
+      alFinalRef.current = true;
+      setAlFinal(true);
+      setSinVer(0);
+      // El tamaño de las burbujas puede terminar de asentarse un instante después: se vuelve a ir al final.
+      requestAnimationFrame(() => {
+        if (alFinalRef.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      });
+    } else if (messages[0]?.id !== p.primero && ultimo?.id === p.ultimo) {
+      // Llegaron mensajes anteriores: se compensa la altura que se sumó arriba.
+      el.scrollTop += el.scrollHeight - p.altura;
+    } else if (ultimo?.id !== p.ultimo) {
+      const mio = ultimo?.direction === "OUTBOUND" && ultimo.senderUserId === me?.id;
+      if (alFinalRef.current || mio) {
+        el.scrollTop = el.scrollHeight;
+      } else {
+        const llegaron = messages.length - p.largo;
+        if (llegaron > 0) setSinVer((n) => n + llegaron);
+      }
+    }
+    previo.current = { id: conversationId, largo: messages.length, primero: messages[0]?.id, ultimo: ultimo?.id, altura: el.scrollHeight };
+    // `listo`: la zona de mensajes solo existe cuando ya cargó la conversación (puede ser después de los mensajes).
+  }, [messages, conversationId, me?.id, listo]);
+
+  const alDesplazar = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const final = estaAlFinal(el);
+    alFinalRef.current = final;
+    setAlFinal((v) => (v === final ? v : final));
+    if (final) setSinVer(0);
+  };
+  const irAlUltimo = () => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
+  const hayMasAnteriores = !!messages && messages.length >= PAGINA_DE_MENSAJES && agotado !== conversationId;
 
   if (isPending || !conversation) {
     return (
@@ -61,23 +148,26 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
   const readOnly = account?.role === "VIEWER";
   const canAssignOthers = account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
   const overdue = conversation.slaDueAt && new Date(conversation.slaDueAt) < new Date();
+  // «WhatsApp · WhatsApp Ventas» repite la plataforma: si el nombre de la cuenta ya la dice, no se repite.
+  const plataforma = CHANNEL_META[conversation.channel.type].label;
+  const cuenta = conversation.channel.name.toLowerCase().startsWith(plataforma.toLowerCase()) ? conversation.channel.name : `${plataforma} · ${conversation.channel.name}`;
+  const detalleCuenta = `${cuenta}${phone ? ` · ${formatPhone(phone)}` : ""}`;
 
   return (
-    <div className="flex min-w-0 flex-1">
+    <div className="relative flex min-w-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-surface px-3 md:px-4">
+        <header className="flex h-16 shrink-0 items-center gap-1.5 border-b border-border bg-surface px-2 sm:gap-3 sm:px-3 md:px-4">
           <Link href={volverHref} className="rounded-md p-1.5 text-muted hover:bg-surface-2 md:hidden" aria-label="Volver">
             <ArrowLeft className="size-5" />
           </Link>
           <Avatar name={conversation.person.name} size={40} />
           <div className="min-w-0 flex-1">
-            <Link href={`/contactos/${conversation.personId}`} className="block truncate font-semibold hover:underline">
+            <Link href={`/contactos/${conversation.personId}`} title={conversation.person.name ?? undefined} className="block truncate font-semibold hover:underline">
               {conversation.person.name ?? "Sin nombre"}
             </Link>
-            <p className="flex items-center gap-1.5 truncate text-[12px] text-muted">
-              <ChannelIcon type={conversation.channel.type} className="size-3.5" />
-              {CHANNEL_META[conversation.channel.type].label} · {conversation.channel.name}
-              {phone ? ` · ${formatPhone(phone)}` : ""}
+            <p title={detalleCuenta} className="flex items-center gap-1.5 text-[12px] text-muted">
+              <ChannelIcon type={conversation.channel.type} className="size-3.5 shrink-0" />
+              <span className="truncate">{detalleCuenta}</span>
             </p>
           </div>
           <div className="hidden items-center gap-2 min-[1700px]:flex">
@@ -97,12 +187,23 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
             ) : null}
             <WindowCountdown window={conversation.window} />
           </div>
+          <Button
+            size="sm"
+            variant={fichaAbierta ? "subtle" : "ghost"}
+            onClick={alternarFicha}
+            aria-pressed={fichaAbierta}
+            aria-label={fichaAbierta ? "Ocultar ficha" : "Ver ficha"}
+            title={fichaAbierta ? "Ocultar ficha" : "Ver ficha del contacto"}
+          >
+            {fichaAbierta && hayColumna ? <PanelRightClose /> : <PanelRightOpen />}
+            <span className="hidden min-[1536px]:inline">Ficha</span>
+          </Button>
           {!readOnly ? (
             <DropdownMenu>
               <DropdownTrigger asChild>
-                <Button size="sm" variant="secondary" className="max-w-40">
+                <Button size="sm" variant="secondary" className="max-w-40" aria-label={assignee ? `Asignada a ${assignee.name}` : "Asignar"} title={assignee ? `Asignada a ${assignee.name}` : "Asignar conversación"}>
                   {assignee ? <Avatar name={assignee.name} size={20} /> : <UserPlus />}
-                  <span className="truncate">{assignee ? assignee.name.split(" ")[0] : "Asignar"}</span>
+                  <span className="hidden truncate min-[1536px]:inline">{assignee ? assignee.name.split(" ")[0] : "Asignar"}</span>
                 </Button>
               </DropdownTrigger>
               <DropdownContent align="end">
@@ -156,12 +257,32 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
         </div>
         {!readOnly && conversation.status !== "RESOLVED" ? <NextActionBar conversationId={conversation.id} personId={conversation.personId} /> : null}
 
-        <div ref={scrollRef} className="chat-pattern scroll-thin flex-1 space-y-1.5 overflow-y-auto px-4 py-4 md:px-8">
+        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={scrollRef} onScroll={alDesplazar} className="chat-pattern scroll-thin flex-1 space-y-1.5 overflow-y-auto px-4 py-4 md:px-8">
+          {hayMasAnteriores ? (
+            <div className="flex justify-center pb-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={cargarAnteriores.isPending}
+                onClick={() => cargarAnteriores.mutate(undefined, { onSuccess: (r) => r.traidos < PAGINA_DE_MENSAJES && setAgotado(conversationId) })}
+              >
+                {cargarAnteriores.isPending ? <Loader2 className="animate-spin" /> : null} Cargar mensajes anteriores
+              </Button>
+            </div>
+          ) : null}
           {messages?.map((m, i) => {
             const prev = messages[i - 1];
             const newDay = !prev || new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString();
             return (
               <Fragment key={m.id}>
+                {divisorEn === m.id && nuevosAlAbrir.cuantos > 0 ? (
+                  <div role="separator" className="my-3 flex items-center gap-3 text-[11px] font-semibold text-brand">
+                    <span className="h-px flex-1 bg-brand/30" />
+                    {etiquetaDeNuevos(nuevosAlAbrir.cuantos)}
+                    <span className="h-px flex-1 bg-brand/30" />
+                  </div>
+                ) : null}
                 {newDay ? (
                   <div className="sticky top-0 z-10 my-3 flex justify-center">
                     <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted capitalize shadow-card backdrop-blur">{dayLabel(m.createdAt)}</span>
@@ -172,10 +293,21 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
             );
           })}
         </div>
+        {!alFinal ? (
+          <Button size="sm" variant="secondary" onClick={irAlUltimo} className="absolute right-4 bottom-3 z-10 rounded-full shadow-card" aria-label={sinVer > 0 ? etiquetaDeNuevos(sinVer) : "Ir al último mensaje"}>
+            <ArrowDown /> {sinVer > 0 ? etiquetaDeNuevos(sinVer) : "Ir al último"}
+          </Button>
+        ) : null}
+        </div>
 
-        <Composer conversation={conversation} readOnly={readOnly} />
+        <Composer key={conversation.id} conversation={conversation} readOnly={readOnly} />
       </div>
-      <ContactSidebar conversation={conversation} />
+      {fichaAbierta ? (
+        <>
+          {modoFicha === "superpuesta" ? <div aria-hidden onClick={cerrarFicha} className="absolute inset-0 z-20 bg-black/25" /> : null}
+          <ContactSidebar conversation={conversation} modo={modoFicha} onCerrar={cerrarFicha} />
+        </>
+      ) : null}
     </div>
   );
 }

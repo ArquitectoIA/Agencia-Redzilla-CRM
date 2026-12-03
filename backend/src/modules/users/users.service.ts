@@ -16,6 +16,32 @@ export class UsersService {
     private readonly audit: AuditService,
   ) {}
 
+  /** Cómo prefiere ver la Bandeja esta persona en esta cuenta; null = sin elegir (decide el ancho de la pantalla). */
+  async getViewPreferences() {
+    const { userId, accountId } = TenantContext.current();
+    const row = await this.prisma.userViewPreference.findUnique({
+      where: { userId_accountId: { userId, accountId } },
+      select: { ficha: true, menuCompacto: true },
+    });
+    return { ficha: row?.ficha ?? null, menuCompacto: row?.menuCompacto ?? null };
+  }
+
+  /** Guarda solo lo que llega; lo demás se queda como estaba. */
+  async setViewPreferences(input: { ficha?: boolean | null; menuCompacto?: boolean | null }) {
+    const { userId, accountId } = TenantContext.current();
+    const changes = {
+      ...(input.ficha !== undefined ? { ficha: input.ficha } : {}),
+      ...(input.menuCompacto !== undefined ? { menuCompacto: input.menuCompacto } : {}),
+    };
+    const row = await this.prisma.userViewPreference.upsert({
+      where: { userId_accountId: { userId, accountId } },
+      create: { userId, accountId, ...changes },
+      update: changes,
+      select: { ficha: true, menuCompacto: true },
+    });
+    return { ficha: row.ficha ?? null, menuCompacto: row.menuCompacto ?? null };
+  }
+
   async listMembers() {
     const { accountId } = TenantContext.current();
     const members = await this.prisma.membership.findMany({
@@ -88,6 +114,23 @@ export class UsersService {
     return this.prisma.membership.findMany({
       where: { accountId, isActive: true, role: { in: ['ADVISOR', 'MANAGER'] } },
       select: { userId: true, presence: true, attentionScore: true, role: true },
+    });
+  }
+
+  /**
+   * Miembros ACTIVOS de la cuenta, con su rol. Se puede acotar por personas y/o por roles. Para quien
+   * necesita saber a quién avisar fuera de una petición (recibe la cuenta, no usa el contexto).
+   */
+  activeMembers(accountId: string, filter: { userIds?: string[]; roles?: AccountRole[] } = {}) {
+    if (filter.userIds && filter.userIds.length === 0) return Promise.resolve([] as { userId: string; role: AccountRole }[]);
+    return this.prisma.membership.findMany({
+      where: {
+        accountId,
+        isActive: true,
+        ...(filter.userIds ? { userId: { in: filter.userIds } } : {}),
+        ...(filter.roles ? { role: { in: filter.roles } } : {}),
+      },
+      select: { userId: true, role: true },
     });
   }
 

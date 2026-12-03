@@ -17,3 +17,20 @@ model PushSubscription {
 
   @@index([accountId, userId])
 }
+
+/// Qué avisos quiere recibir cada persona en cada cuenta. Sin fila = valor por defecto del catálogo.
+model NotificationPreference {
+  id        String   @id @default(cuid())
+  accountId String
+  userId    String
+  /// Clave del catálogo (assigned, sla, message, contact, handoff).
+  key       String
+  /// ON, OFF y, para message, MINE o ALL.
+  value     String
+  updatedAt DateTime @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, userId, key])
+}

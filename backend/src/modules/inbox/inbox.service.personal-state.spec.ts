@@ -44,13 +44,13 @@ function setup(f: Fake = {}) {
     $queryRaw: queryRaw,
   };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
-  const channels = { adapter: () => ({ hasServiceWindow: false }) };
+  const channels = { adapter: () => ({ hasServiceWindow: false, recipientIdentifier: ['PHONE'] }) };
   const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never);
   const as = <T>(fn: () => Promise<T>, role: 'ADMIN' | 'ADVISOR' = 'ADMIN') =>
     TenantContext.run({ userId: 'u1', accountId: 'acc-1', role, isPlatformAdmin: false }, fn);
   return { service, as, conversationFindMany, upsert, groupBy, queryRaw, realtime, stateCount, count };
 }
-const conv = (id: string, extra: Record<string, unknown> = {}) => ({ id, accountId: 'acc-1', unreadCount: 9, messages: [], channel: { type: 'WHATSAPP' }, ...extra });
+const conv = (id: string, extra: Record<string, unknown> = {}) => ({ id, accountId: 'acc-1', unreadCount: 9, messages: [], channel: { type: 'WHATSAPP', status: 'CONNECTED' }, person: { identifiers: [] }, ...extra });
 
 describe('No leídos por asesor', () => {
   it('cuenta los mensajes entrantes posteriores a la última lectura de ESTA persona y ignora el contador compartido', async () => {

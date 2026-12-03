@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDownWideNarrow, ChevronDown, FlaskConical, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowDownWideNarrow, Check, ChevronDown, FlaskConical, Palette, Search, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger, Popover } from "@/components/ui/overlays";
 import { EmptyState } from "@/components/brand/brand";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMemberMap, useMembers } from "@/features/team";
+import { FONDOS, useVista } from "@/features/shell/store/vista.store";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,8 @@ function Chip({ activo, onClick, children, ...rest }: { activo: boolean; onClick
 export function ConversationList({ activeId }: { activeId?: string }) {
   const account = useActiveAccount();
   const { filtros, consulta, cambiar, esAsesor, permitidas } = useFiltrosBandeja();
+  const fondo = useVista((s) => s.fondo);
+  const setFondo = useVista((s) => s.setFondo);
   const [simOpen, setSimOpen] = useState(false);
   const { data: counts } = useInboxCounts();
   const query = useConversations(filtros);
@@ -118,6 +121,23 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                 </Button>
               </Tip>
             ) : null}
+            <DropdownMenu>
+              <Tip content="Fondo del chat">
+                <DropdownTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label="Fondo del chat">
+                    <Palette />
+                  </Button>
+                </DropdownTrigger>
+              </Tip>
+              <DropdownContent align="end">
+                {FONDOS.map((f) => (
+                  <DropdownItem key={f.id} onSelect={() => setFondo(f.id)}>
+                    {f.nombre}
+                    {fondo === f.id ? <Check className="ml-auto !text-brand" /> : null}
+                  </DropdownItem>
+                ))}
+              </DropdownContent>
+            </DropdownMenu>
             <Tip content={filtros.sort === "sla" ? "Orden: por vencimiento" : "Orden: más recientes"}>
               <Button variant={filtros.sort === "sla" ? "subtle" : "ghost"} size="icon-sm" onClick={() => cambiar({ sort: filtros.sort === "sla" ? "recent" : "sla" })} aria-label="Cambiar orden">
                 <ArrowDownWideNarrow />
@@ -246,7 +266,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         ) : (
           <>
             {items.map((c) => (
-              <ConversationItem key={c.id} c={c} active={c.id === activeId} consulta={consulta} assigneeName={c.assigneeId ? members.get(c.assigneeId)?.name : undefined} />
+              <ConversationItem key={c.id} c={c} active={c.id === activeId} consulta={consulta} busqueda={filtros.search} assigneeName={c.assigneeId ? members.get(c.assigneeId)?.name : undefined} />
             ))}
             {query.hasNextPage ? (
               <div className="p-3 text-center">
