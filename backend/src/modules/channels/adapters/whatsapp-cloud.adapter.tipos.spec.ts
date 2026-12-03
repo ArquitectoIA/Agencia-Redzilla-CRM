@@ -56,7 +56,12 @@ describe('WhatsAppCloudAdapter.parseWebhook: mensajes que no son texto', () => {
 
   it('lo que no se entiende (contactos, pedidos…) queda como no compatible, sin perder el mensaje', () => {
     const [m] = traducir({ type: 'contacts', contacts: [{ name: { formatted_name: 'X' } }] });
-    expect(m).toMatchObject({ type: 'UNSUPPORTED' });
+    expect(m).toMatchObject({ type: 'UNSUPPORTED', payload: { kind: 'unsupported', originalType: 'contacts' } });
+  });
+
+  it('un mensaje que Meta no entrega guarda su tipo y el aviso de Meta, para saber qué fue', () => {
+    const [m] = traducir({ type: 'unsupported', errors: [{ code: 131051, title: 'Message type is not currently supported' }] });
+    expect(m).toMatchObject({ type: 'UNSUPPORTED', payload: { kind: 'unsupported', originalType: 'unsupported', errorCode: 131051, errorTitle: 'Message type is not currently supported' } });
   });
 
   it('el texto y las imágenes siguen igual', () => {

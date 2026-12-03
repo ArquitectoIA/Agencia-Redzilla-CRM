@@ -313,7 +313,7 @@ function Contenido({ m }: { m: Message }) {
     );
   }
   if (m.type === "INTERACTIVE") return <p className="break-words">Eligió: <span className="font-medium">«{m.body ?? "una opción"}»</span></p>;
-  if (m.type === "UNSUPPORTED") return <p className="text-muted italic">Mensaje que todavía no se puede mostrar aquí, se ve en WhatsApp</p>;
+  if (m.type === "UNSUPPORTED") return <p className="text-muted italic">WhatsApp no entrega este tipo de mensaje a las aplicaciones conectadas (por ejemplo, los stickers con sonido). Ábrelo en tu celular para verlo.</p>;
   return <p className="whitespace-pre-wrap break-words">{m.body}</p>;
 }
 
