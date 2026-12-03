@@ -14,8 +14,8 @@ Guardar los nombres de los botones en el mensaje (`payload`) y mostrarlos bajo l
 
 ## Checklist
 - [x] Pruebas que fallan antes y pasan después (servidor)
-- [ ] Controles y prueba de navegador
-- [ ] Revisión independiente
+- [x] Controles: unidad 719/719, servidor con base 145/145, navegador de plantillas y documentos en 1366 y 360, lint y build limpios
+- [x] Revisión independiente (riesgo nivel 1): sin fallos de datos. Corregido: contraste de los botones en tema oscuro y botones en el mensaje provisional
 - [ ] Unir a `desarrollo`, desplegar y comprobar con una plantilla real
 
 ## Evidence
