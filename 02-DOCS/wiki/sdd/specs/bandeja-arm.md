@@ -117,7 +117,15 @@ Cada PR sale de `desarrollo` y vuelve a `desarrollo`, con pruebas y capturas en 
 | P0-6 | Ficha plegable, panel superpuesto en anchos intermedios, navegación compacta, preferencias por usuario; encabezado sin cortes; móvil: ficha bajo demanda y sin barra inferior dentro del chat | E5, E6, E11 | L | P0-2 |
 | P0-7 | Avisar antes de enviar (sin identificador, ventana, cuenta desconectada) y arreglar el visitante del chat web en la demo | E7 | S | — |
 
-**Avance (2026-12-02):** P0-1 a P0-7 fusionadas (#24, #25, #26, #27, #31, #32, #37). **P0-6b en revisión** (esta PR): la vista (ficha y menú) se guarda en el servidor por persona y cuenta.
+**Avance (2026-12-02):** **Todo P0 está fusionado** (P0-1 a P0-7: #24, #25, #26, #27, #31, #32, #37, #38). **P1-2 en revisión** (esta PR): el historial no salta.
+
+Decisiones de P1-2 (solo interfaz, sin cambios en el servidor):
+- Al abrir una conversación va al último mensaje. Si llega algo mientras se lee más arriba, la pantalla **no se mueve** y aparece «N mensajes nuevos» (o «Ir al último»); lo que escribe la propia persona sí baja al final.
+- «Cargar mensajes anteriores» (páginas de 60) conserva exactamente lo que se estaba leyendo.
+- Divisor «N mensajes nuevos» donde empiezan los que esa persona no había leído al abrir (cuenta solo mensajes recibidos, no notas).
+- Queda para después abrir el chat directamente en el mensaje encontrado por la búsqueda.
+
+Decisiones de P0-6b (fusionada):
 
 Decisiones de P0-6b:
 - Tabla nueva `UserViewPreference` (migración `20261203000000_user_view_preference`), única por persona y cuenta; `null` = sin elegir (decide el ancho de la pantalla).
