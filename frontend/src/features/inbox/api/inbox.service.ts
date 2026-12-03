@@ -21,6 +21,7 @@ export const inboxService = {
   markRead: (id: string) => api.post<void>(`/conversations/${id}/read`),
   markUnread: (id: string) => api.post<void>(`/conversations/${id}/unread`),
   setPinned: (id: string, pinned: boolean) => (pinned ? api.put<void>(`/conversations/${id}/pin`) : api.delete<void>(`/conversations/${id}/pin`)),
+  setArchived: (id: string, archived: boolean) => (archived ? api.put<void>(`/conversations/${id}/archive`) : api.delete<void>(`/conversations/${id}/archive`)),
   setStatus: (id: string, status: "OPEN" | "RESOLVED") => api.patch<ConversationListItem>(`/conversations/${id}/status`, { status }),
   setAi: (id: string, enabled: boolean) => api.patch<ConversationListItem>(`/conversations/${id}/ai`, { enabled }),
   assign: (id: string, userId: string | null) => api.patch<ConversationListItem>(`/conversations/${id}/assignee`, { userId }),

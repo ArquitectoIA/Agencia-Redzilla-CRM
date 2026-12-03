@@ -12,6 +12,7 @@ const listQuery = z.object({
   personId: z.string().optional(),
   search: z.string().max(80).optional(),
   sort: z.enum(['recent', 'sla']).optional(),
+  archived: z.enum(['true', 'false']).optional(),
   cursor: z.string().optional(),
 });
 
@@ -32,7 +33,7 @@ export class InboxController {
   @AccountScoped()
   @Get()
   list(@Query({ schema: listQuery }) query: z.infer<typeof listQuery>) {
-    return this.inbox.list(query);
+    return this.inbox.list({ ...query, archived: query.archived === 'true' });
   }
 
   @AccountScoped()
@@ -103,6 +104,20 @@ export class InboxController {
   @HttpCode(204)
   unpin(@Param('id') id: string) {
     return this.inbox.setPinned(id, false);
+  }
+
+  @AccountScoped()
+  @Put(':id/archive')
+  @HttpCode(204)
+  archive(@Param('id') id: string) {
+    return this.inbox.setArchived(id, true);
+  }
+
+  @AccountScoped()
+  @Delete(':id/archive')
+  @HttpCode(204)
+  unarchive(@Param('id') id: string) {
+    return this.inbox.setArchived(id, false);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')

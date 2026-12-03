@@ -9,6 +9,7 @@ function setup(rows: Record<string, unknown>[]) {
     conversationUserState: { findMany: vi.fn(async () => []) },
     message: { groupBy: vi.fn(async () => []) },
     membership: { findFirst: vi.fn(async () => null) },
+    $queryRaw: vi.fn(async () => []),
   };
   const service = new InboxService(prisma as never, {} as never, {} as never, {} as never);
   const list = () => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'ADMIN', isPlatformAdmin: false }, () => service.list({}));

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlertCircle, Bot, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, UserCheck } from "lucide-react";
+import { AlertCircle, Archive, ArchiveRestore, Bot, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, UserCheck } from "lucide-react";
 import { autorDelUltimo, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
 import { Avatar } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
@@ -16,7 +16,7 @@ import type { ConversationListItem } from "../types";
 /** Cuánto hay que mantener el dedo para abrir el menú de la fila en el celular. */
 const PULSACION_LARGA_MS = 500;
 
-export function ConversationItem({ c, active, assigneeName, consulta, busqueda }: { c: ConversationListItem; active: boolean; assigneeName?: string; consulta?: string; busqueda?: string }) {
+export function ConversationItem({ c, active, assigneeName, consulta, busqueda, archivada = false }: { c: ConversationListItem; active: boolean; assigneeName?: string; consulta?: string; busqueda?: string; archivada?: boolean }) {
   const overdue = c.slaDueAt && new Date(c.slaDueAt) < new Date() && c.status === "OPEN";
   const conNumero = c.unreadCount > 0;
   const sinLeer = conNumero || !!c.markedUnread;
@@ -147,9 +147,15 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda }
           </button>
         </DropdownTrigger>
         <DropdownContent align="end">
-          <DropdownItem onSelect={() => personal.fijar.mutate(!c.pinned)}>
-            {c.pinned ? <PinOff /> : <Pin />}
-            {c.pinned ? "Quitar de fijadas" : "Fijar conversación"}
+          {archivada ? null : (
+            <DropdownItem onSelect={() => personal.fijar.mutate(!c.pinned)}>
+              {c.pinned ? <PinOff /> : <Pin />}
+              {c.pinned ? "Quitar de fijadas" : "Fijar conversación"}
+            </DropdownItem>
+          )}
+          <DropdownItem onSelect={() => personal.archivar.mutate(!archivada)}>
+            {archivada ? <ArchiveRestore /> : <Archive />}
+            {archivada ? "Desarchivar chat" : "Archivar chat"}
           </DropdownItem>
           {sinLeer ? (
             <DropdownItem onSelect={() => personal.marcarLeida.mutate()}>

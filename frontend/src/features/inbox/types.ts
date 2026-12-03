@@ -104,6 +104,8 @@ export interface InboxFilters {
   tagId?: string;
   search?: string;
   sort?: "recent" | "sla";
+  /** Ver solo los chats que esta persona archivó. */
+  archived?: boolean;
 }
 
 export const VIEW_LABEL: Record<InboxView, string> = {

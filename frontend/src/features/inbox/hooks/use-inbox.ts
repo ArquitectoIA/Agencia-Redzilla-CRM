@@ -207,6 +207,24 @@ export function useEstadoPersonal(conversationId: string) {
     marcarLeida: useMutation({ mutationFn: () => inboxService.markRead(conversationId), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
     marcarNoLeida: useMutation({ mutationFn: () => inboxService.markUnread(conversationId), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
     fijar: useMutation({ mutationFn: (fijada: boolean) => inboxService.setPinned(conversationId, fijada), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
+    // Archivar y desarchivar son de esta persona. Al archivar se ofrece «Deshacer» para devolver el chat al instante.
+    archivar: useMutation({
+      mutationFn: (archivada: boolean) => inboxService.setArchived(conversationId, archivada),
+      onSuccess: (_, archivada) => {
+        refrescar();
+        if (archivada) {
+          toast("Chat archivado", {
+            action: {
+              label: "Deshacer",
+              onClick: () => inboxService.setArchived(conversationId, false).then(refrescar, (e: Error) => toast.error(e.message)),
+            },
+          });
+        } else {
+          toast("Chat devuelto a la bandeja");
+        }
+      },
+      onError: (e) => toast.error(e.message),
+    }),
   };
 }
 

@@ -10,6 +10,7 @@ function setup(rows: Record<string, unknown>[], hits: Record<string, unknown>[] 
     conversationUserState: { findMany: vi.fn(async () => []) },
     message: { groupBy: vi.fn(async () => []), findMany: messageFindMany },
     membership: { findFirst: vi.fn(async () => null) },
+    $queryRaw: vi.fn(async () => []),
   };
   const service = new InboxService(prisma as never, {} as never, {} as never, {} as never);
   const list = (search?: string, role: 'ADMIN' | 'ADVISOR' = 'ADMIN') =>
