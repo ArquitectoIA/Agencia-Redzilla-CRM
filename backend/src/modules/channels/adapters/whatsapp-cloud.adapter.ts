@@ -17,13 +17,25 @@ const MAX_TEMPLATE_PAGES = 50;
 interface TemplatesPage {
   data?: { name: string; language: string; status: string; category: string; components?: unknown[]; parameter_format?: string }[];
   paging?: { cursors?: { after?: string }; next?: string };
-  error?: { message?: string; code?: number };
+  error?: MetaError;
+}
+
+interface MetaError {
+  message?: string;
+  code?: number;
+  error_subcode?: number;
+  error_user_title?: string;
+  error_user_msg?: string;
+  error_data?: { details?: string };
 }
 
 function templatesError(status: number, error: TemplatesPage['error']) {
   if (error?.code === 190) return 'Meta rechazó el token de acceso del canal (vencido o inválido).';
   if (error?.code === 10 || error?.code === 200) return 'El token del canal no tiene permiso sobre esta cuenta de WhatsApp.';
-  return `Meta no entregó las plantillas: ${error?.message ?? `respondió ${status}`}`;
+  // El motivo corto de Meta («Invalid parameter») no dice qué falló: la explicación viene en los otros campos.
+  const detail = [...new Set([error?.message, error?.error_user_title, error?.error_user_msg, error?.error_data?.details].filter(Boolean))].join(' · ');
+  const code = [error?.code, error?.error_subcode].filter(Boolean).join('/');
+  return `Meta no entregó las plantillas: ${detail || `respondió ${status}`}${code ? ` (código ${code})` : ''}`;
 }
 
 /**
@@ -71,7 +83,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     // La página siguiente se pide con el cursor, nunca siguiendo una URL recibida: el token solo va a Meta.
     for (let page = 0; page < MAX_TEMPLATE_PAGES; page++) {
       const url = new URL(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${encodeURIComponent(creds.wabaId!)}/message_templates`);
-      url.searchParams.set('fields', 'name,language,status,category,components,parameter_format');
+      // Sin `fields`: Meta rechazó la lista de campos, y por defecto ya entrega los que se usan.
       url.searchParams.set('limit', '100');
       if (after) url.searchParams.set('after', after);
       const res = await fetch(url.toString(), { headers: { authorization: `Bearer ${creds.accessToken}` }, signal: AbortSignal.timeout(15_000) }).catch(() => {
@@ -79,8 +91,10 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
       });
       const data = (await res.json().catch(() => ({}))) as TemplatesPage;
       if (!res.ok || !Array.isArray(data.data)) {
-        const message = templatesError(res.status, data.error).replaceAll(creds.accessToken, '***');
-        this.logger.warn(`No se pudieron leer las plantillas: ${data.error?.code ?? res.status}`);
+        // Texto libre de Meta: primero se tapa el token, luego se deja en una línea y se acota.
+        const message = templatesError(res.status, data.error).replaceAll(creds.accessToken, '***').replace(/\s+/g, ' ').slice(0, 500);
+        const code = [data.error?.code, data.error?.error_subcode].filter(Boolean).join('/') || '-';
+        this.logger.warn(`No se pudieron leer las plantillas (HTTP ${res.status}, código ${code}). ${message}`);
         throw new Error(message);
       }
       for (const t of data.data) {
