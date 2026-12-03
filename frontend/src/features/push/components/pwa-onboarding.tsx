@@ -5,6 +5,7 @@ import { BellRing, EllipsisVertical, Share, SquarePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { useSession } from "@/features/auth/store/session.store";
+import { useAppBadge } from "../hooks/use-app-badge";
 import { usePushNotifications } from "../hooks/use-push-notifications";
 import { registerServiceWorker, syncDeviceWithServer } from "../lib/device-push";
 import { isIOS, isStandalone } from "../lib/platform";
@@ -183,6 +184,7 @@ export function PushBootstrap() {
       .then(syncDeviceWithServer)
       .catch(() => undefined); // los avisos son un extra: si fallan, la app sigue igual
   }, [accountId]);
+  useAppBadge();
 
   return <PwaOnboarding />;
 }

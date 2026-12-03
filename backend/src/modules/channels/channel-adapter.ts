@@ -12,6 +12,10 @@ export interface InboundMessage {
   type: MessageType;
   body?: string;
   mediaUrl?: string;
+  /** Datos propios del tipo: ubicación { lat, lng, name?, address? }, sticker { kind: 'sticker' }, respuesta { kind: 'reply', chosenId } */
+  payload?: Record<string, unknown>;
+  /** La persona reaccionó (o quitó su reacción) a un mensaje: no es un mensaje nuevo. */
+  reaction?: { targetExternalId: string; emoji: string | null };
   /** referral del anuncio (ctwa_clid, source_id, headline, thumbnail_url…) */
   referral?: Record<string, unknown>;
   timestamp: string;

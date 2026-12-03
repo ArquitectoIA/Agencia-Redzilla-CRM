@@ -5,6 +5,7 @@ import type { Server } from 'socket.io';
 export type RealtimeEvent =
   | 'message.created'
   | 'message.updated'
+  | 'message.reaction'
   | 'conversation.updated'
   | 'conversation.assigned'
   | 'opportunity.updated'

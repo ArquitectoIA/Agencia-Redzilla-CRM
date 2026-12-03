@@ -135,7 +135,8 @@ export class PushListener {
         const { count, latest } = await this.inbox.unreadForUser(accountId, conversationId, member.userId);
         if (count === 0) continue;
         // El primero de una ráfaga suena; los siguientes actualizan el mismo aviso sin sonar.
-        const notice = messageNotice(conversationId, label, count, latest.map(previewOf), count > 1);
+        const badge = await this.inbox.unreadConversationsFor(accountId, member.userId, member.role).catch(() => undefined);
+        const notice = messageNotice(conversationId, label, count, latest.map(previewOf), count > 1, badge);
         await this.push.sendToUser(accountId, member.userId, notice);
       }
     });

@@ -8,11 +8,12 @@ import { TemplatesService, type PreparedTemplate } from './templates.service.js'
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
-import type { AiState, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
+import type { AccountRole, AiState, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
 import type { InboundMessage } from '../channels/channel-adapter.js';
 import { INBOX_VIEWS, SERVICE_WINDOW_MS, type InboxView } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
+import { vistaPreviaDelTipo } from './message-preview.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
 
 /** Cuántas conversaciones puede fijar cada persona (como en WhatsApp, pocas: las fijadas siempre van arriba). */
@@ -360,6 +361,7 @@ export class InboxService {
       where: { conversationId, ...(before ? { createdAt: { lt: new Date(before) } } : {}) },
       orderBy: { createdAt: 'desc' },
       take: 60,
+      include: { reactions: { select: { emoji: true, actor: true } } },
     });
     return items.reverse();
   }
@@ -575,12 +577,35 @@ export class InboxService {
 
   // ───────────── API de sistema (colas, IA, reparto): reciben accountId explícito ─────────────
 
+  /** Reacción de la persona (o su retiro) a un mensaje de esta cuenta. Devuelve null: no hay mensaje nuevo. */
+  private async applyReaction(accountId: string, reaction: { targetExternalId: string; emoji: string | null }) {
+    const target = await this.prisma.message.findUnique({
+      where: { accountId_externalId: { accountId, externalId: reaction.targetExternalId } },
+      select: { id: true, conversationId: true },
+    });
+    if (!target) return null;
+    if (reaction.emoji) {
+      await this.prisma.messageReaction.upsert({
+        where: { messageId_actor: { messageId: target.id, actor: 'CONTACT' } },
+        create: { accountId, messageId: target.id, actor: 'CONTACT', emoji: reaction.emoji },
+        update: { emoji: reaction.emoji },
+      });
+    } else {
+      await this.prisma.messageReaction.deleteMany({ where: { messageId: target.id, actor: 'CONTACT' } });
+    }
+    const reactions = await this.prisma.messageReaction.findMany({ where: { messageId: target.id }, select: { emoji: true, actor: true } });
+    this.realtime.toAccount(accountId, 'message.reaction', { conversationId: target.conversationId, messageId: target.id, reactions });
+    return null;
+  }
+
   /**
    * Guarda un mensaje entrante: crea o reabre la conversación del canal y avisa en tiempo real.
    * `isNewContact`: la persona se creó con este mensaje (lo sabe quien resolvió la identidad); los avisos lo usan
    * para distinguir un contacto que escribe por primera vez de uno que abre otra conversación.
    */
   async ingestInbound(msg: InboundMessage, personId: string, options: { isNewContact?: boolean } = {}) {
+    // Una reacción no es un mensaje: se pega al mensaje reaccionado y no abre ni mueve la conversación.
+    if (msg.reaction) return this.applyReaction(msg.accountId, msg.reaction);
     if (msg.externalMessageId) {
       const dup = await this.prisma.message.findUnique({
         where: { accountId_externalId: { accountId: msg.accountId, externalId: msg.externalMessageId } },
@@ -620,6 +645,7 @@ export class InboxService {
         type: msg.type,
         body: msg.body,
         mediaUrl: msg.mediaUrl,
+        payload: msg.payload as Prisma.InputJsonValue | undefined,
         externalId: msg.externalMessageId,
         status: 'RECEIVED',
         createdAt: now,
@@ -633,7 +659,7 @@ export class InboxService {
         unreadCount: { increment: 1 },
         lastMessageAt: now,
         lastInboundAt: now,
-        lastMessagePreview: (msg.body ?? `[${msg.type.toLowerCase()}]`).slice(0, 140),
+        lastMessagePreview: (msg.body ?? vistaPreviaDelTipo(msg.type, msg.payload)).slice(0, 140),
         awaitingSince: humanHandling ? (conversation.awaitingSince ?? now) : conversation.awaitingSince,
         referral: conversation.referral ?? (msg.referral as Prisma.InputJsonValue | undefined),
       },
@@ -803,6 +829,15 @@ export class InboxService {
       this.prisma.message.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, select: { type: true, body: true, createdAt: true } }),
     ]);
     return { count, latest: latest.reverse() };
+  }
+
+  /**
+   * Cuántas conversaciones tiene esta persona sin leer: el mismo número de su vista «No leídas», con el alcance de su rol
+   * (un asesor solo cuenta las suyas). Se usa fuera de una petición, para el número sobre el icono de la app.
+   */
+  async unreadConversationsFor(accountId: string, userId: string, role: AccountRole): Promise<number> {
+    const scope: TenantScope = { accountId, userId, role, isPlatformAdmin: false };
+    return this.prisma.conversation.count({ where: { AND: [this.baseWhere(scope), await this.resolveView('unread', scope)] } });
   }
 
   recentMessages(accountId: string, conversationId: string, take = 20) {

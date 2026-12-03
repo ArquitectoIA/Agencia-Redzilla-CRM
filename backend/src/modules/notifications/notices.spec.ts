@@ -57,6 +57,12 @@ describe('mensajes nuevos (A8)', () => {
     expect(notice.body).toBe('Hola\n¿Hay cupo?\n📷 Foto');
   });
 
+  it('lleva el número de conversaciones sin leer solo si se conoce (también el cero, que limpia el icono)', () => {
+    expect(messageNotice('c1', LABEL, 1, ['a'], false, 5).badge).toBe(5);
+    expect(messageNotice('c1', LABEL, 1, ['a'], false, 0).badge).toBe(0);
+    expect(messageNotice('c1', LABEL, 1, ['a'], false)).not.toHaveProperty('badge');
+  });
+
   it('respeta si debe sonar o actualizarse en silencio', () => {
     expect(messageNotice('c1', LABEL, 2, ['a', 'b'], true).silent).toBe(true);
     expect(messageNotice('c1', LABEL, 2, ['a', 'b'], false).silent).toBe(false);

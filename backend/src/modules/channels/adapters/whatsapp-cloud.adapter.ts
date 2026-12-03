@@ -125,12 +125,27 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
           if (msg.from) identifiers.push({ type: 'PHONE', value: msg.from });
           const bsuid = msg.from_user_id ?? contact?.user_id;
           if (bsuid) identifiers.push({ type: 'BSUID', value: bsuid, scope: entry.id });
+          const reply = msg.interactive?.button_reply ?? msg.interactive?.list_reply;
+          const location = msg.location;
           messages.push({
             ...channel,
             externalMessageId: msg.id,
             from: { identifiers, name: contact?.profile?.name },
             type: mapType(msg.type),
-            body: msg.text?.body ?? msg.button?.text ?? msg.interactive?.button_reply?.title ?? msg.image?.caption ?? undefined,
+            body:
+              msg.text?.body ??
+              msg.button?.text ??
+              reply?.title ??
+              msg.image?.caption ??
+              (location ? ([location.name, location.address].filter(Boolean).join(' · ') || undefined) : undefined),
+            payload: location
+              ? { lat: location.latitude, lng: location.longitude, ...(location.name ? { name: location.name } : {}), ...(location.address ? { address: location.address } : {}) }
+              : msg.type === 'sticker'
+                ? { kind: 'sticker' }
+                : reply
+                  ? { kind: 'reply', chosenId: reply.id }
+                  : undefined,
+            reaction: msg.type === 'reaction' && msg.reaction ? { targetExternalId: msg.reaction.message_id, emoji: msg.reaction.emoji || null } : undefined,
             referral: msg.referral as Record<string, unknown> | undefined,
             timestamp: new Date(Number(msg.timestamp) * 1000).toISOString(),
           });
@@ -156,8 +171,19 @@ function mapType(t: string): InboundMessage['type'] {
       return 'VIDEO';
     case 'document':
       return 'DOCUMENT';
-    default:
+    case 'sticker':
+      return 'IMAGE';
+    case 'location':
+      return 'LOCATION';
+    case 'interactive':
+      return 'INTERACTIVE';
+    case 'text':
+    case 'button':
+    case 'reaction':
       return 'TEXT';
+    default:
+      // Contactos, pedidos, mensajes de sistema…: se guarda que llegó algo, sin perderlo.
+      return 'UNSUPPORTED';
   }
 }
 
@@ -178,8 +204,11 @@ export interface WhatsAppWebhook {
           type: string;
           text?: { body: string };
           button?: { text: string };
-          interactive?: { button_reply?: { title: string } };
+          interactive?: { type?: string; button_reply?: { id: string; title: string }; list_reply?: { id: string; title: string } };
           image?: { caption?: string };
+          sticker?: { id?: string; mime_type?: string };
+          location?: { latitude: number; longitude: number; name?: string; address?: string };
+          reaction?: { message_id: string; emoji?: string };
           referral?: unknown;
         }[];
         statuses?: { id: string; status: 'sent' | 'delivered' | 'read' | 'failed'; errors?: { title: string }[] }[];

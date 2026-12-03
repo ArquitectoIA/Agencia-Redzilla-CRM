@@ -47,10 +47,11 @@ describe('Avisos nuevos: a quién llegan (e2e)', () => {
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
     prisma = app.get(PrismaService);
-    const res = await request(app.getHttpServer()).post('/api/auth/login').send({ email: 'gerente@redzilla.co', password: PASSWORD }).expect(200);
+    const res = await request(app.getHttpServer()).post('/api/auth/login').send({ email: 'daniel@redzilla.co', password: PASSWORD }).expect(200);
     ana = { token: res.body.accessToken, accountId: res.body.user.accounts[0].id, userId: res.body.user.id };
     const list = await request(app.getHttpServer()).get('/api/conversations?view=all').set(as(ana)).expect(200);
-    conversationId = list.body.items[0].id;
+    // La última de la lista: otras pruebas e2e se corren a la vez y usan la primera.
+    conversationId = list.body.items.at(-1).id;
     await request(app.getHttpServer()).post(`/api/conversations/${conversationId}/read`).set(as(ana)).expect(204);
     sendToUser = vi.spyOn(app.get(PushService), 'sendToUser').mockResolvedValue({ sent: 1, removed: 0 });
   });
@@ -104,6 +105,14 @@ describe('Avisos nuevos: a quién llegan (e2e)', () => {
     await request(app.getHttpServer()).post(`/api/conversations/${conversationId}/read`).set(as(ana)).expect(204);
     await app.get(PushListener).onMessageReceived(received());
     expect(sentTo()).not.toContain(ana.userId);
+  });
+
+  it('el número sobre el icono coincide con el contador «No leídas» de la bandeja', async () => {
+    // Una persona que ninguna otra prueba toca: el contador de ana cambia mientras corren las demás pruebas e2e.
+    const login = await request(app.getHttpServer()).post('/api/auth/login').send({ email: 'asesor2@redzilla.co', password: PASSWORD }).expect(200);
+    const advisor = { token: login.body.accessToken as string, accountId: login.body.user.accounts[0].id as string, userId: login.body.user.id as string };
+    const counts = await request(app.getHttpServer()).get('/api/conversations/counts').set(as(advisor)).expect(200);
+    expect(await app.get(InboxService).unreadConversationsFor(advisor.accountId, advisor.userId, 'ADVISOR')).toBe(counts.body.unread);
   });
 
   it('solo cuentan las personas activas de la cuenta (A15)', async () => {
