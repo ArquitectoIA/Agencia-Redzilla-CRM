@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { AlarmClock, AlertCircle, AlertTriangle, Archive, ArchiveRestore, Bot, BotOff, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, ShieldBan, ShieldCheck, Tag, UserCheck } from "lucide-react";
-import { autorDelUltimo, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
+import { autorDelUltimo, botAtiende, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
 import { Avatar } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
@@ -58,6 +58,7 @@ export function ConversationItem({
   const palomitas = palomitasDelUltimo(c.lastMessage);
   const autor = autorDelUltimo(c.lastMessage);
   const personal = useEstadoPersonal(c.id);
+  const botActivo = botAtiende(c);
   const puedeBloquear = useActiveAccount()?.role !== "VIEWER";
   const bloqueado = !!c.person.blockedAt;
   const [confirmandoBloqueo, setConfirmandoBloqueo] = useState(false);
@@ -162,14 +163,14 @@ export function ConversationItem({
               {/* ¿El bot atiende este chat? Se distingue por forma y por color, en modo claro y oscuro. */}
               <span
                 role="img"
-                aria-label={c.aiEnabled ? "Bot activado" : "Bot desactivado"}
-                title={c.aiEnabled ? "Bot activado" : "Bot desactivado"}
+                aria-label={botActivo ? "Bot activado" : "Bot desactivado"}
+                title={botActivo ? "Bot activado" : "Bot desactivado"}
                 className={cn(
                   "grid size-6 place-items-center rounded-md ring-1 ring-inset",
-                  c.aiEnabled ? "bg-success/15 text-success ring-success/40" : "bg-surface-2 text-muted ring-border",
+                  botActivo ? "bg-success/15 text-success ring-success/40" : "bg-surface-2 text-muted ring-border",
                 )}
               >
-                {c.aiEnabled ? <Bot className="size-4" strokeWidth={2.25} /> : <BotOff className="size-4" strokeWidth={2.25} />}
+                {botActivo ? <Bot className="size-4" strokeWidth={2.25} /> : <BotOff className="size-4" strokeWidth={2.25} />}
               </span>
               <span className={cn("text-[11px] tabular", sinLeer ? "font-semibold text-brand" : "text-muted")}>{chatTime(c.lastMessageAt)}</span>
             </span>

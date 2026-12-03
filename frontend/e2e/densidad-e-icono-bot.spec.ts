@@ -24,6 +24,51 @@ test.describe("Icono del bot en la fila", () => {
     }
   });
 
+  test("el icono dice «activado» solo si el bot atiende de verdad: en pausa o entregado a un asesor figura desactivado", async ({ app }) => {
+    // Los cuatro casos que importan, puestos a los primeros chats de la lista (la demostración no los tiene todos).
+    const casos = [
+      { aiEnabled: true, aiState: "ATTENDING" },
+      { aiEnabled: true, aiState: "PAUSED" },
+      { aiEnabled: true, aiState: "HANDED_OFF" },
+      { aiEnabled: false, aiState: "ATTENDING" },
+    ];
+    await app.route(/\/api\/conversations\?.*$/, async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      json.items = json.items.map((c: Record<string, unknown>, i: number) => (casos[i] ? { ...c, ...casos[i] } : c));
+      await route.fulfill({ response: res, json });
+    });
+    await abrir(app, "/bandeja?vista=todas");
+    const icono = (i: number) => filas(app).nth(i).getByRole("img", { name: /^Bot (activado|desactivado)$/ });
+    await expect(icono(0)).toHaveAttribute("aria-label", "Bot activado");
+    await expect(icono(1)).toHaveAttribute("aria-label", "Bot desactivado");
+    await expect(icono(2)).toHaveAttribute("aria-label", "Bot desactivado");
+    await expect(icono(3)).toHaveAttribute("aria-label", "Bot desactivado");
+  });
+
+  test("el icono de la fila y el panel de la derecha dicen lo mismo", async ({ app }) => {
+    await app.route(/\/api\/conversations\?.*$/, async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      json.items = json.items.map((c: Record<string, unknown>, i: number) => (i === 0 ? { ...c, aiEnabled: true, aiState: "PAUSED" } : c));
+      await route.fulfill({ response: res, json });
+    });
+    await app.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      await route.fulfill({ response: res, json: { ...json, aiEnabled: true, aiState: "PAUSED" } });
+    });
+    await abrir(app, "/bandeja?vista=todas");
+    const primera = filas(app).first();
+    await expect(primera.getByRole("img", { name: "Bot desactivado" })).toBeVisible();
+    await primera.click();
+    // La ficha puede estar cerrada según el ancho y lo que se eligió antes: se abre si hace falta.
+    const verFicha = app.getByRole("button", { name: "Ver ficha" });
+    await expect(verFicha.or(app.getByRole("button", { name: "Ocultar ficha" }))).toBeVisible();
+    if (await verFicha.isVisible()) await verFicha.click();
+    await expect(app.getByRole("complementary", { name: "Ficha del contacto" }).getByText("En pausa", { exact: true })).toBeVisible();
+  });
+
   test("el icono se ve de un tamaño claro, con su recuadro, y no solo un trazo fino", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     const caja = await filas(app).first().getByRole("img", { name: /^Bot (activado|desactivado)$/ }).boundingBox();

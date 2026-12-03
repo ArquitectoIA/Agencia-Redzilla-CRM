@@ -67,3 +67,12 @@ export const ETIQUETA_DE_PALOMITAS: Record<Palomitas, string> = {
   leido: "Leído",
   fallido: "No se pudo enviar",
 };
+
+/**
+ * ¿El bot está atendiendo este chat de verdad? Solo si la IA está encendida para él Y no está en pausa ni entregada a un
+ * asesor: es la misma condición con la que el servidor decide si responde. El icono de la fila y el panel de la derecha
+ * usan esta misma regla para no contradecirse.
+ */
+export function botAtiende(c: { aiEnabled: boolean; aiState: ConversationListItem["aiState"] }): boolean {
+  return c.aiEnabled && c.aiState === "ATTENDING";
+}
