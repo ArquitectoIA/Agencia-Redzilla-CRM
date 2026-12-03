@@ -18,12 +18,16 @@ export const FONDOS = [
   { id: "cuadricula", nombre: "Cuadrícula" },
   { id: "diagonales", nombre: "Diagonales" },
 ] as const;
-export type FondoChat = (typeof FONDOS)[number]["id"];
+/** «propio» es la imagen que sube la persona (se guarda solo en este navegador). */
+export type FondoChat = (typeof FONDOS)[number]["id"] | "propio";
 
 interface VistaState {
   /** Fondo detrás de los mensajes del chat (solo en este navegador). */
   fondo: FondoChat;
   setFondo: (fondo: FondoChat) => void;
+  /** Imagen propia como fondo (data URL reducida); `null` si no hay. */
+  fondoPropio: string | null;
+  setFondoPropio: (imagen: string | null) => void;
   /** Ficha del contacto como columna fija (solo pantallas anchas). */
   ficha: boolean | null;
   /** Menú lateral de solo íconos. */
@@ -37,11 +41,13 @@ export const useVista = create<VistaState>()(
     (set) => ({
       fondo: "puntos",
       setFondo: (fondo) => set({ fondo }),
+      fondoPropio: null,
+      setFondoPropio: (fondoPropio) => set((s) => ({ fondoPropio, fondo: fondoPropio ? "propio" : s.fondo === "propio" ? "puntos" : s.fondo })),
       ficha: null,
       menuCompacto: null,
       setFicha: (ficha) => set({ ficha }),
       setMenuCompacto: (menuCompacto) => set({ menuCompacto }),
     }),
-    { name: "redzy.vista", partialize: (s) => ({ ficha: s.ficha, menuCompacto: s.menuCompacto, fondo: s.fondo }) },
+    { name: "redzy.vista", partialize: (s) => ({ ficha: s.ficha, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio }) },
   ),
 );
