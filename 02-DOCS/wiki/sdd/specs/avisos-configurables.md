@@ -147,4 +147,6 @@ Mandar siempre todos los avisos nuevos a todos, con texto genérico. Es lo más 
 - **El frontend sigue sin pruebas automáticas** (Playwright, T020): A9, A16 y A17 se comprueban a mano.
 
 ## Pruebas y evidencia
-Se completa al implementar: cada criterio A1 a A18 se enlazará a su prueba (Vitest y e2e) o, para la pantalla, a su comprobación manual.
+- **A1–A6, A18 (preferencias):** `notification-catalog.spec.ts`, `preferences.service.spec.ts` (incluye `valuesFor`), `test/notification-preferences.e2e-spec.ts`.
+- **A7–A15 (avisos nuevos, acumulación, datos del contacto, solo personas activas):** `notice-text.spec.ts`, `notices.spec.ts`, `push.listener.spec.ts`, `test/notices-recipients.e2e-spec.ts`.
+- **Pantalla «Qué avisos quiero recibir»** (`PushSettingsDialog`): tipos y lint del frontend limpios; **comprobación manual pendiente** (cambiar una opción, recarga, rol asesor sin «todos los chats», celular) y prueba en iPhone real de la actualización silenciosa de un aviso.

@@ -154,7 +154,7 @@ function PwaOnboarding() {
         open
         onOpenChange={(open) => !open && close()}
         title="Activa los avisos"
-        description="Te avisamos cuando te asignen una conversación o se venza una respuesta, aunque Redzy esté cerrado."
+        description="Te avisamos de lo que elijas (mensajes, asignaciones, respuestas vencidas...), aunque Redzy esté cerrado."
         footer={
           <>
             <Button variant="ghost" onClick={close}>
