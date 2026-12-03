@@ -1,10 +1,11 @@
 import { api } from "@/lib/api/client";
 import type { ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply } from "../types";
 
+/** `clientId` identifica ESTE envío: si se repite (reintento tras un corte), el servidor no manda otro mensaje. */
 export type SendInput =
-  | { type: "TEXT"; body: string }
-  | { type: "NOTE"; body: string }
-  | { type: "TEMPLATE"; templateName: string; templateParams?: string[] };
+  | { type: "TEXT"; body: string; clientId?: string }
+  | { type: "NOTE"; body: string; clientId?: string }
+  | { type: "TEMPLATE"; templateName: string; templateParams?: string[]; clientId?: string };
 
 export const inboxService = {
   list: (filters: InboxFilters & { cursor?: string }) =>

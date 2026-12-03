@@ -46,6 +46,11 @@ export function useMessages(id: string | undefined) {
   return useQuery({ queryKey: inboxKeys.messages(acc, id ?? ""), queryFn: () => inboxService.messages(id!), enabled: !!acc && !!id });
 }
 
+/** Fallo de conexión (sin respuesta) o del proxy: el servidor pudo no haber recibido nada, o haber guardado ya el mensaje. */
+function esCorteDeRed(error: unknown) {
+  return !(error instanceof ApiError) || [502, 503, 504].includes(error.status);
+}
+
 /** Envío optimista: el mensaje aparece al instante y se confirma después (umbral de Doherty). */
 export function useSendMessage(conversationId: string) {
   const acc = useAcc();
@@ -53,6 +58,9 @@ export function useSendMessage(conversationId: string) {
   const key = inboxKeys.messages(acc, conversationId);
   return useMutation({
     mutationFn: (input: SendInput) => inboxService.send(conversationId, input),
+    // Si se cortó la conexión (o el proxy respondió 502/503/504) se reintenta con el MISMO clientId: no se duplica.
+    retry: (intento, error) => intento < 2 && esCorteDeRed(error),
+    retryDelay: (intento) => 800 * (intento + 1),
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: key });
       const previous = qc.getQueryData<Message[]>(key);
