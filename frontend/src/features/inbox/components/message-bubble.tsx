@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Loader2, Play, Reply, StickyNote, X } from "lucide-react";
+import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Loader2, Play, Reply, StickyNote, X } from "lucide-react";
 import { format } from "date-fns";
 import { Popover } from "@/components/ui/overlays";
 import { inboxService } from "../api/inbox.service";
@@ -152,6 +152,50 @@ function ReproductorDelMensaje({ m }: { m: Message }) {
   );
 }
 
+/** Descarga el archivo con el nombre que traía; nunca se abre dentro de la página. */
+function DocumentoDelMensaje({ m }: { m: Message }) {
+  const [estado, setEstado] = useState<"reposo" | "cargando" | { error: string }>("reposo");
+  const nombre = m.attachment?.fileName || "documento";
+  async function descargar() {
+    setEstado("cargando");
+    try {
+      const url = URL.createObjectURL(await inboxService.media(m.conversationId, m.id));
+      const enlace = document.createElement("a");
+      enlace.href = url;
+      enlace.download = nombre;
+      enlace.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setEstado("reposo");
+    } catch (e) {
+      setEstado({ error: e instanceof Error ? e.message : "no se pudo descargar" });
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        onClick={descargar}
+        disabled={estado === "cargando"}
+        aria-label={`Descargar ${nombre}`}
+        className="flex w-60 max-w-full items-center gap-2 rounded-lg bg-foreground/10 px-3 py-2 text-left text-[13px] font-medium transition hover:bg-foreground/15 disabled:cursor-wait"
+      >
+        {estado === "cargando" ? <Loader2 className="size-5 shrink-0 animate-spin" /> : <FileText className="size-5 shrink-0" />}
+        <span className="min-w-0 flex-1 truncate">{nombre}</span>
+        <Download className="size-4 shrink-0" />
+      </button>
+      {typeof estado === "object" ? (
+        <p className="mt-1 text-muted italic">
+          {estado.error}. Se ve en WhatsApp.{" "}
+          <button type="button" onClick={descargar} className="font-medium text-brand not-italic hover:underline">
+            Reintentar
+          </button>
+        </p>
+      ) : null}
+      {m.body ? <p className="mt-1 whitespace-pre-wrap break-words">{m.body}</p> : null}
+    </>
+  );
+}
+
 /**
  * Lo que dice la burbuja según el tipo. Los archivos (imágenes, audio, video, documentos) y los stickers todavía no se
  * muestran aquí: se avisa qué llegó en vez de dejar la burbuja vacía. Stickers y reacciones se ven, no se envían.
@@ -170,6 +214,7 @@ function Contenido({ m }: { m: Message }) {
   // Con el archivo guardado (imagen o sticker recibidos desde que se guarda su id) se muestra de verdad.
   if (m.type === "IMAGE" && m.attachment?.kind === "IMAGE") return <ImagenDelMensaje m={m} esSticker={datos.kind === "sticker"} />;
   if ((m.type === "AUDIO" || m.type === "VIDEO") && m.attachment?.kind === m.type) return <ReproductorDelMensaje m={m} />;
+  if (m.type === "DOCUMENT" && m.attachment?.kind === "DOCUMENT") return <DocumentoDelMensaje m={m} />;
   if (m.type === "IMAGE" && datos.kind === "sticker") {
     return <p className="text-muted italic">🖼️ Sticker · todavía no se muestra aquí, se ve en WhatsApp</p>;
   }

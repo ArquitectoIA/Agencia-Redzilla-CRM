@@ -131,6 +131,8 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
               msg.button?.text ??
               reply?.title ??
               msg.image?.caption ??
+              msg.video?.caption ??
+              msg.document?.caption ??
               (location ? ([location.name, location.address].filter(Boolean).join(' · ') || undefined) : undefined),
             payload: location
               ? { lat: location.latitude, lng: location.longitude, ...(location.name ? { name: location.name } : {}), ...(location.address ? { address: location.address } : {}) }
