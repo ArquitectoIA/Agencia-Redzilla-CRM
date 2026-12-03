@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { InboxService } from './inbox.service.js';
@@ -51,6 +51,17 @@ export class InboxController {
   @Get(':id/messages')
   messages(@Param('id') id: string, @Query('before') before?: string) {
     return this.inbox.messages(id, before);
+  }
+
+  /** Imagen o sticker de un mensaje recibido, pedido al canal en el momento (la pantalla la pide con su sesión). */
+  @AccountScoped()
+  @Get(':id/messages/:messageId/media')
+  @Header('Cache-Control', 'private, max-age=86400')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Content-Security-Policy', "default-src 'none'")
+  async media(@Param('id') id: string, @Param('messageId') messageId: string) {
+    const file = await this.inbox.getMedia(id, messageId);
+    return new StreamableFile(file.data, { type: file.mimeType, disposition: 'inline' });
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')

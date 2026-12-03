@@ -1,7 +1,9 @@
-import { useState } from "react";
-import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Reply, StickyNote } from "lucide-react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Reply, StickyNote, X } from "lucide-react";
 import { format } from "date-fns";
 import { Popover } from "@/components/ui/overlays";
+import { useImagenDelMensaje } from "../hooks/use-inbox";
 import { cn } from "@/lib/utils";
 import type { Message } from "../types";
 
@@ -16,6 +18,59 @@ function StatusIcon({ status }: { status: Message["status"] }) {
 }
 
 const ETIQUETA_DE_ARCHIVO: Partial<Record<Message["type"], string>> = { IMAGE: "📷 Imagen", AUDIO: "🎤 Audio", VIDEO: "🎬 Video", DOCUMENT: "📄 Documento" };
+
+/** La imagen a pantalla completa; se cierra con un toque, con la X o con Escape. Va al <body> porque la burbuja anima con transform. */
+function ImagenAPantallaCompleta({ src, alt, alCerrar }: { src: string; alt: string; alCerrar: () => void }) {
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && alCerrar();
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, [alCerrar]);
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label="Imagen ampliada" onClick={alCerrar} className="fixed inset-0 z-[100] flex animate-fade-in items-center justify-center bg-black/85 p-4">
+      <button type="button" aria-label="Cerrar la imagen" onClick={alCerrar} className="absolute top-3 right-3 inline-flex size-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25">
+        <X className="size-6" />
+      </button>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={alt} className="max-h-[90vh] max-w-[95vw] rounded-lg object-contain" />
+    </div>,
+    document.body,
+  );
+}
+
+/** Imagen o sticker recibido: se pide al servidor al verse y se muestra; si ya no está en WhatsApp, lo dice. */
+function ImagenDelMensaje({ m, esSticker }: { m: Message; esSticker: boolean }) {
+  const { data: src, isPending, error } = useImagenDelMensaje(m.conversationId, m.id, true);
+  const [grande, setGrande] = useState(false);
+  const etiqueta = esSticker ? "Sticker" : "Imagen";
+  if (isPending) {
+    return <div role="status" aria-label={`Cargando ${etiqueta.toLowerCase()}`} className={cn("animate-pulse rounded-lg bg-foreground/10", esSticker ? "size-32" : "h-44 w-56 max-w-full")} />;
+  }
+  if (error || !src) {
+    return (
+      <>
+        <p className="text-muted italic">
+          {esSticker ? "🖼️ Sticker" : "📷 Imagen"} · {error instanceof Error ? error.message : "no se pudo cargar"}. Se ve en WhatsApp.
+        </p>
+        {m.body ? <p className="mt-1 whitespace-pre-wrap break-words">{m.body}</p> : null}
+      </>
+    );
+  }
+  return (
+    <>
+      {/* Es una dirección de datos del propio navegador: next/image no aplica. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={m.body ?? etiqueta}
+        onClick={esSticker ? undefined : () => setGrande(true)}
+        className={cn("rounded-lg", esSticker ? "size-32 object-contain" : "h-auto max-h-72 w-60 max-w-full cursor-zoom-in object-cover")}
+      />
+      {m.body ? <p className="mt-1 whitespace-pre-wrap break-words">{m.body}</p> : null}
+      {grande ? <ImagenAPantallaCompleta src={src} alt={m.body ?? etiqueta} alCerrar={() => setGrande(false)} /> : null}
+    </>
+  );
+}
 
 /**
  * Lo que dice la burbuja según el tipo. Los archivos (imágenes, audio, video, documentos) y los stickers todavía no se
@@ -32,6 +87,8 @@ function Contenido({ m }: { m: Message }) {
       </a>
     );
   }
+  // Con el archivo guardado (imagen o sticker recibidos desde que se guarda su id) se muestra de verdad.
+  if (m.type === "IMAGE" && m.attachment?.kind === "IMAGE") return <ImagenDelMensaje m={m} esSticker={datos.kind === "sticker"} />;
   if (m.type === "IMAGE" && datos.kind === "sticker") {
     return <p className="text-muted italic">🖼️ Sticker · todavía no se muestra aquí, se ve en WhatsApp</p>;
   }

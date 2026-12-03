@@ -42,6 +42,26 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     return { externalId: data.messages[0].id };
   }
 
+  /**
+   * Pide a Meta un archivo recibido: primero el enlace (por el id del archivo) y luego el archivo mismo, los dos con el
+   * token del número. Meta lo conserva unos 30 días; pasado ese tiempo ya no está disponible.
+   */
+  async fetchMedia(channel: ChannelConnection, providerMediaId: string): Promise<{ data: Uint8Array; mimeType: string }> {
+    if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
+    const creds = JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
+    const headers = { authorization: `Bearer ${creds.accessToken}` };
+    const noDisponible = () => new Error('El archivo ya no está disponible en WhatsApp');
+
+    const info = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${encodeURIComponent(providerMediaId)}`, { headers, signal: AbortSignal.timeout(15_000) });
+    const meta = (await info.json().catch(() => ({}))) as { url?: string; mime_type?: string };
+    if (!info.ok || !meta.url) throw noDisponible();
+    if (!esEnlaceDeMeta(meta.url)) throw new Error('Meta devolvió un enlace de descarga que no es suyo');
+
+    const res = await fetch(meta.url, { headers, signal: AbortSignal.timeout(30_000) });
+    if (!res.ok) throw noDisponible();
+    return { data: new Uint8Array(await res.arrayBuffer()), mimeType: meta.mime_type ?? res.headers.get('content-type') ?? 'application/octet-stream' };
+  }
+
   /** Arma lo que se le manda a Meta: plantilla, reacción o texto (con cita si responde a un mensaje). */
   static buildPayload(recipient: string, message: OutboundMessage) {
     const base = { messaging_product: 'whatsapp', to: recipient };
@@ -111,6 +131,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
                 : reply
                   ? { kind: 'reply', chosenId: reply.id }
                   : undefined,
+            media: mediaDe(msg),
             reaction: msg.type === 'reaction' && msg.reaction ? { targetExternalId: msg.reaction.message_id, emoji: msg.reaction.emoji || null } : undefined,
             referral: msg.referral as Record<string, unknown> | undefined,
             timestamp: new Date(Number(msg.timestamp) * 1000).toISOString(),
@@ -124,6 +145,31 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
       }
     }
     return { messages, statuses };
+  }
+}
+
+type MensajeDeMeta = NonNullable<NonNullable<NonNullable<WhatsAppWebhook['entry']>[number]['changes']>[number]['value']>['messages'] extends (infer M)[] | undefined ? M : never;
+
+/** El archivo que trae un mensaje de imagen, sticker, audio, video o documento (si trae id). */
+function mediaDe(msg: MensajeDeMeta): InboundMessage['media'] {
+  const origen = ({ image: ['IMAGE', msg.image], sticker: ['IMAGE', msg.sticker], audio: ['AUDIO', msg.audio], video: ['VIDEO', msg.video], document: ['DOCUMENT', msg.document] } as const)[
+    msg.type as 'image'
+  ];
+  if (!origen) return undefined;
+  const [kind, file] = origen;
+  if (!file?.id) return undefined;
+  const filename = 'filename' in file && typeof file.filename === 'string' ? file.filename : undefined;
+  return { kind, providerMediaId: file.id, mimeType: file.mime_type ?? 'application/octet-stream', ...(filename ? { fileName: filename } : {}) };
+}
+
+/** Los archivos de Meta se descargan solo de sus propios servidores (con https), nunca de un enlace cualquiera. */
+const SERVIDORES_DE_ARCHIVOS = ['fbsbx.com', 'whatsapp.net', 'fbcdn.net', 'facebook.com'];
+function esEnlaceDeMeta(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && SERVIDORES_DE_ARCHIVOS.some((d) => u.hostname === d || u.hostname.endsWith(`.${d}`));
+  } catch {
+    return false;
   }
 }
 
@@ -171,8 +217,11 @@ export interface WhatsAppWebhook {
           text?: { body: string };
           button?: { text: string };
           interactive?: { type?: string; button_reply?: { id: string; title: string }; list_reply?: { id: string; title: string } };
-          image?: { caption?: string };
+          image?: { id?: string; mime_type?: string; caption?: string };
           sticker?: { id?: string; mime_type?: string };
+          audio?: { id?: string; mime_type?: string };
+          video?: { id?: string; mime_type?: string; caption?: string };
+          document?: { id?: string; mime_type?: string; filename?: string; caption?: string };
           location?: { latitude: number; longitude: number; name?: string; address?: string };
           reaction?: { message_id: string; emoji?: string };
           referral?: unknown;
