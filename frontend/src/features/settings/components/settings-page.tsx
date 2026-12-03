@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Card, CardHeader, Field, Input, Segmented, Select, Switch } from "@/components/ui/primitives";
@@ -16,8 +16,9 @@ import { usePushMembers } from "@/features/push";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useMembers, useTeamMutations } from "@/features/team";
 import { timeAgo } from "@/lib/format";
 import { useAccountSettings, useChannels, useSettingsMutations } from "../hooks/use-settings";
-import type { AccountSettings } from "../api/settings.service";
+import type { AccountSettings, Channel } from "../api/settings.service";
 import { PlantillasCard } from "./plantillas-card";
+import { AYUDA_CUENTA_MENSAJES, EditarCanal } from "./editar-canal";
 import type { Pipeline } from "@/features/pipeline/types";
 
 type Tab = "cuenta" | "equipo" | "canales" | "etiquetas" | "embudo";
@@ -202,6 +203,9 @@ function TeamTab() {
 function ChannelsTab() {
   const { data } = useChannels();
   const { createChannel, updateChannel } = useSettingsMutations();
+  const role = useActiveAccount()?.role;
+  const puedeEditar = role === "OWNER" || role === "ADMIN";
+  const [editando, setEditando] = useState<Channel | null>(null);
   const [form, setForm] = useState({ type: "WHATSAPP" as ChannelType, name: "", externalId: "", wabaId: "", displayIdentifier: "", accessToken: "", simulated: false });
   return (
     <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
@@ -209,7 +213,7 @@ function ChannelsTab() {
         <CardHeader title="Canales conectados" description="Varios números de WhatsApp por cuenta, todos en una sola bandeja" />
         <ul className="p-2">
           {data?.map((c) => (
-            <li key={c.id} className="flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-surface-2/50">
+            <li key={c.id} className="flex flex-wrap items-center gap-3 rounded-xl px-3 py-3 hover:bg-surface-2/50">
               <span className="grid size-10 place-items-center rounded-xl bg-surface-2">
                 <ChannelIcon type={c.type} className="size-5" />
               </span>
@@ -221,6 +225,11 @@ function ChannelsTab() {
               </div>
               {c.settings?.simulated ? <Badge tone="info">Simulado</Badge> : null}
               <Badge tone={c.status === "CONNECTED" ? "success" : "neutral"}>{c.status === "CONNECTED" ? "Conectado" : "Desconectado"}</Badge>
+              {puedeEditar && c.type === "WHATSAPP" && !c.settings?.simulated ? (
+                <Button size="sm" variant="ghost" aria-label={`Editar ${c.name}`} onClick={() => setEditando(c)}>
+                  <Pencil />
+                </Button>
+              ) : null}
               <Switch checked={c.status === "CONNECTED"} onCheckedChange={(v) => updateChannel.mutate({ id: c.id, status: v ? "CONNECTED" : "DISCONNECTED" })} label="Conectado" />
             </li>
           ))}
@@ -254,7 +263,7 @@ function ChannelsTab() {
                   <Field label="Phone number ID">
                     <Input value={form.externalId} onChange={(e) => setForm({ ...form, externalId: e.target.value })} />
                   </Field>
-                  <Field label="ID de la cuenta de WhatsApp Business (WABA)" hint="En Meta: WhatsApp → Configuración de la API">
+                  <Field label="ID de la cuenta de mensajes" hint={AYUDA_CUENTA_MENSAJES}>
                     <Input value={form.wabaId} onChange={(e) => setForm({ ...form, wabaId: e.target.value })} />
                   </Field>
                   <Field label="Token de acceso" hint="Se guarda cifrado">
@@ -289,6 +298,7 @@ function ChannelsTab() {
         </div>
       </Card>
       <PlantillasCard />
+      <EditarCanal channel={editando} onClose={() => setEditando(null)} />
     </div>
   );
 }

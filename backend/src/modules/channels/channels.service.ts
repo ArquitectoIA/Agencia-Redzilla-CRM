@@ -97,7 +97,7 @@ export class ChannelsService {
   private mergeCredentials(stored: string | null, changes: { accessToken?: string; wabaId?: string }) {
     const current = this.readCredentials(stored);
     const accessToken = changes.accessToken || current.accessToken;
-    if (!accessToken) throw new BadRequestException('Para guardar la cuenta de WhatsApp (WABA) hace falta el token de acceso');
+    if (!accessToken) throw new BadRequestException('Para guardar el ID de la cuenta de mensajes hace falta el token de acceso');
     return this.crypto.encrypt(JSON.stringify({ accessToken, wabaId: changes.wabaId || current.wabaId }));
   }
 
@@ -160,6 +160,8 @@ export class ChannelsService {
 
   private toPublic(c: ChannelConnection) {
     const { credentials, ...rest } = c;
-    return { ...rest, hasCredentials: Boolean(credentials), hasServiceWindow: this.adapters.get(c.type)?.hasServiceWindow ?? true };
+    // De las credenciales solo sale el ID de la cuenta, que no es secreto; el token nunca.
+    const wabaId = c.type === 'WHATSAPP' ? this.readCredentials(credentials).wabaId : undefined;
+    return { ...rest, wabaId, hasCredentials: Boolean(credentials), hasServiceWindow: this.adapters.get(c.type)?.hasServiceWindow ?? true };
   }
 }

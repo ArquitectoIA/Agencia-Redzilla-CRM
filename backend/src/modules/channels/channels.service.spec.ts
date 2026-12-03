@@ -68,8 +68,15 @@ describe('ChannelsService: credenciales de un canal', () => {
   });
 
   it('la validación de entrada deja pasar el WABA, sin espacios, al crear y al actualizar', () => {
-    expect(createSchema.parse({ type: 'WHATSAPP', name: 'Ventas', wabaId: ' waba-1 ' }).wabaId).toBe('waba-1');
-    expect(updateSchema.parse({ wabaId: ' waba-2 ' }).wabaId).toBe('waba-2');
+    expect(createSchema.parse({ type: 'WHATSAPP', name: 'Ventas', wabaId: ' 1001 ' }).wabaId).toBe('1001');
+    expect(updateSchema.parse({ wabaId: ' 2333366284060313 ' }).wabaId).toBe('2333366284060313');
+  });
+
+  it('el ID de la cuenta son solo números: un token pegado ahí por error no se guarda ni se vuelve visible', () => {
+    for (const wabaId of ['EAAGm0PX4ZCpsBAtoken', 'persona@correo.com', '12 34', '']) {
+      expect(updateSchema.safeParse({ wabaId }).success).toBe(false);
+      expect(createSchema.safeParse({ type: 'WHATSAPP', name: 'Ventas', wabaId }).success).toBe(false);
+    }
   });
 
   it('un canal que no es de la cuenta activa no se modifica', async () => {
@@ -83,5 +90,12 @@ describe('ChannelsService: credenciales de un canal', () => {
     const { service, findFirst } = setup(both);
     await asOwner(() => service.update('ch1', { accessToken: 'nuevo' }));
     expect(findFirst).toHaveBeenCalledWith({ where: { id: 'ch1', accountId: 'acc' } });
+  });
+
+  it('al guardar devuelve el ID de la cuenta para verlo en pantalla, nunca el token ni lo cifrado', async () => {
+    const { service } = setup(both);
+    const result = await asOwner(() => service.update('ch1', { wabaId: 'cuenta-de-mensajes' }));
+    expect(result).toMatchObject({ wabaId: 'cuenta-de-mensajes', hasCredentials: true });
+    expect(JSON.stringify(result)).not.toMatch(/viejo|accessToken|"credentials"|enc:/);
   });
 });
