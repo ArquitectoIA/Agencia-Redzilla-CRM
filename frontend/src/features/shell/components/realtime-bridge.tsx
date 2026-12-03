@@ -32,6 +32,10 @@ export function RealtimeBridge() {
         return [...withoutTemp, m];
       });
     };
+    // La persona reaccionó a un mensaje (o quitó su reacción): se actualiza solo ese mensaje.
+    const onReaction = (r: { conversationId: string; messageId: string; reactions: NonNullable<Message["reactions"]> }) => {
+      qc.setQueryData<Message[]>(inboxKeys.messages(acc, r.conversationId), (old) => old?.map((x) => (x.id === r.messageId ? { ...x, reactions: r.reactions } : x)));
+    };
     const onConversation = (c: ConversationListItem) => {
       qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
       qc.invalidateQueries({ queryKey: inboxKeys.counts(acc) });
@@ -55,6 +59,7 @@ export function RealtimeBridge() {
     socket.on("connect", onPresence);
     socket.on("message.created", onMessage);
     socket.on("message.updated", onMessage);
+    socket.on("message.reaction", onReaction);
     socket.on("conversation.updated", onConversation);
     socket.on("opportunity.updated", onOpportunity);
     socket.on("task.updated", onTask);
@@ -64,6 +69,7 @@ export function RealtimeBridge() {
       socket.off("connect", onPresence);
       socket.off("message.created", onMessage);
       socket.off("message.updated", onMessage);
+      socket.off("message.reaction", onReaction);
       socket.off("conversation.updated", onConversation);
       socket.off("opportunity.updated", onOpportunity);
       socket.off("task.updated", onTask);
