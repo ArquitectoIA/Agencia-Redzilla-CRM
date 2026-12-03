@@ -27,12 +27,13 @@ model User {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  memberships       Membership[]
-  agencyMemberships AgencyMember[]
-  refreshTokens     RefreshToken[]
-  pushSubscriptions PushSubscription[]
+  memberships             Membership[]
+  agencyMemberships       AgencyMember[]
+  refreshTokens           RefreshToken[]
+  pushSubscriptions       PushSubscription[]
   notificationPreferences NotificationPreference[]
-  conversationStates ConversationUserState[]
+  conversationStates      ConversationUserState[]
+  viewPreferences         UserViewPreference[]
 }
 
 model AgencyMember {
@@ -93,4 +94,21 @@ model Invitation {
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@index([accountId])
+}
+
+/// Cómo prefiere ver la Bandeja cada persona en cada cuenta. null = sin elegir: decide el ancho de la pantalla.
+model UserViewPreference {
+  id           String   @id @default(cuid())
+  userId       String
+  accountId    String
+  /// Ficha del contacto como columna fija
+  ficha        Boolean?
+  /// Menú lateral de solo íconos
+  menuCompacto Boolean?
+  updatedAt    DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, accountId])
 }
