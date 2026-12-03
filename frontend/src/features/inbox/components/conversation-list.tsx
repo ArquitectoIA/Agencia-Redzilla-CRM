@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Archive, ArrowDownWideNarrow, ArrowLeft, Check, ChevronDown, ChevronRight, FlaskConical, ImagePlus, Palette, Rows3, Search, SlidersHorizontal, Trash2, UserPlus } from "lucide-react";
+import { Archive, ArrowDownWideNarrow, ArrowLeft, Check, ChevronDown, ChevronRight, FlaskConical, ImagePlus, Palette, Rows3, Search, ShieldBan, SlidersHorizontal, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger, Popover } from "@/components/ui/overlays";
@@ -126,9 +126,11 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     ? { titulo: `Nada coincide con «${filtros.search}»`, descripcion: "Prueba con otra palabra del nombre, el teléfono o el mensaje." }
     : filtrosAvanzados
       ? { titulo: "Ningún chat cumple estos filtros", descripcion: "Quita alguno para ver más conversaciones." }
-      : filtros.archived
-        ? { titulo: "No tienes chats archivados", descripcion: "Los chats que archives aparecerán aquí. Si el cliente escribe de nuevo, vuelven solos a la bandeja." }
-        : VACIO_DE_VISTA[filtros.view];
+      : filtros.blocked
+        ? { titulo: "No tienes contactos bloqueados", descripcion: "Los contactos que bloquees aparecerán aquí, con la opción de desbloquearlos desde el menú ⋯ del chat." }
+        : filtros.archived
+          ? { titulo: "No tienes chats archivados", descripcion: "Los chats que archives aparecerán aquí. Si el cliente escribe de nuevo, vuelven solos a la bandeja." }
+          : VACIO_DE_VISTA[filtros.view];
 
   return (
     <section className="flex h-full w-full flex-col border-r border-border bg-surface md:w-[360px] md:shrink-0 lg:w-[380px]">
@@ -284,21 +286,21 @@ export function ConversationList({ activeId }: { activeId?: string }) {
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
           <Input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por nombre, teléfono o mensaje" className="h-9 bg-surface-2 pl-9 shadow-none" />
         </div>
-        {filtros.archived ? (
-          // Vista de archivados: una sola fila para volver a la bandeja (conserva la vista y los filtros que había).
+        {filtros.archived || filtros.blocked ? (
+          // Vista de archivados o bloqueados: una sola fila para volver a la bandeja (conserva la vista y los filtros que había).
           <button
             type="button"
-            onClick={() => cambiar({ archived: undefined })}
+            onClick={() => cambiar({ archived: undefined, blocked: undefined })}
             className="flex h-8 w-full items-center gap-2 rounded-lg text-[13px] font-semibold text-foreground transition hover:text-brand"
           >
             <ArrowLeft className="size-4" /> Volver a la bandeja
             <span className="ml-auto flex items-center gap-1.5 font-medium text-muted">
-              <Archive className="size-4" /> Archivadas
+              {filtros.blocked ? <ShieldBan className="size-4" /> : <Archive className="size-4" />} {filtros.blocked ? "Bloqueados" : "Archivadas"}
             </span>
           </button>
         ) : null}
         {/* Las vistas se acomodan en filas: nunca obligan a desplazarse de lado. Las principales siempre a la vista, el resto en «Más». */}
-        <div role="group" aria-label="Vistas de la bandeja" className={cn("flex flex-wrap gap-1.5", filtros.archived && "hidden")}>
+        <div role="group" aria-label="Vistas de la bandeja" className={cn("flex flex-wrap gap-1.5", (filtros.archived || filtros.blocked) && "hidden")}>
           {principales.map((v) => {
             const activo = filtros.view === v;
             return (
@@ -328,8 +330,8 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             </DropdownMenu>
           ) : null}
         </div>
-        {filtros.archived ? null : <BarraDeListas etiquetas={tags} activa={filtros.tagId} onElegir={(id) => cambiar({ tagId: id })} />}
-        {filtros.archived ? null : (
+        {filtros.archived || filtros.blocked ? null : <BarraDeListas etiquetas={tags} activa={filtros.tagId} onElegir={(id) => cambiar({ tagId: id })} />}
+        {filtros.archived || filtros.blocked ? null : (
           <button
             type="button"
             onClick={() => cambiar({ archived: true })}
@@ -343,6 +345,21 @@ export function ConversationList({ activeId }: { activeId?: string }) {
               </span>
             ) : null}
             <ChevronRight className={cn("size-4", !(counts && counts.archived > 0) && "ml-auto")} />
+          </button>
+        )}
+        {filtros.archived || filtros.blocked ? null : (
+          <button
+            type="button"
+            onClick={() => cambiar({ blocked: true })}
+            className="flex h-8 w-full items-center gap-2 rounded-lg text-[13px] font-medium text-muted transition hover:text-foreground"
+          >
+            <ShieldBan className="size-4" /> Bloqueados
+            {counts && counts.blocked > 0 ? (
+              <span aria-label={`${counts.blocked} bloqueados`} className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-white tabular">
+                {counts.blocked}
+              </span>
+            ) : null}
+            <ChevronRight className={cn("size-4", !(counts && counts.blocked > 0) && "ml-auto")} />
           </button>
         )}
       </header>
@@ -376,7 +393,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                     Limpiar filtros
                   </Button>
                 ) : null}
-                {!filtros.archived && filtros.view !== "all" && permitidas.includes("all") ? (
+                {!filtros.archived && !filtros.blocked && filtros.view !== "all" && permitidas.includes("all") ? (
                   <Button variant="ghost" size="sm" onClick={() => cambiar({ view: "all", ...quitarFiltros })}>
                     Ver todas
                   </Button>
