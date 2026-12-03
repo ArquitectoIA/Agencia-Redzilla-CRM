@@ -5,14 +5,14 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Avatar, Field, Input, Select, Skeleton, TagChip } from "@/components/ui/primitives";
-import { Dialog } from "@/components/ui/overlays";
+import { Avatar, Input, Select, Skeleton, TagChip } from "@/components/ui/primitives";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/brand/brand";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMemberMap } from "@/features/team";
 import { formatPhone, timeAgo } from "@/lib/format";
-import { useContactMutations, useContacts, useTags } from "../hooks/use-contacts";
+import { useContacts, useTags } from "../hooks/use-contacts";
+import { NuevoContactoDialog } from "./nuevo-contacto-dialog";
 
 export function ContactsPage() {
   const account = useActiveAccount();
@@ -21,11 +21,9 @@ export function ContactsPage() {
   const [search, setSearch] = useState("");
   const [tagId, setTagId] = useState("");
   const [creating, setCreating] = useState(() => params.get("nuevo") === "1");
-  const [form, setForm] = useState({ name: "", phone: "", email: "" });
   const query = useContacts({ search: search || undefined, tagId: tagId || undefined });
   const { data: tags } = useTags();
   const members = useMemberMap();
-  const { create } = useContactMutations();
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
 
   return (
@@ -114,49 +112,7 @@ export function ContactsPage() {
         ) : null}
       </div>
 
-      <Dialog
-        open={creating}
-        onOpenChange={setCreating}
-        title="Nuevo contacto"
-        description="Si el teléfono ya existe, se abre la misma persona (no se duplica)."
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setCreating(false)}>
-              Cancelar
-            </Button>
-            <Button
-              variant="primary"
-              loading={create.isPending}
-              disabled={!form.name.trim() || (!form.phone && !form.email)}
-              onClick={() =>
-                create.mutate(
-                  { name: form.name, phone: form.phone || undefined, email: form.email || undefined },
-                  {
-                    onSuccess: (r) => {
-                      setCreating(false);
-                      router.push(`/contactos/${r.personId}`);
-                    },
-                  },
-                )
-              }
-            >
-              Crear
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <Field label="Nombre">
-            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoFocus />
-          </Field>
-          <Field label="Teléfono" hint="Acepta +57, espacios o puntos">
-            <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="300 123 4567" />
-          </Field>
-          <Field label="Correo">
-            <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-          </Field>
-        </div>
-      </Dialog>
+      <NuevoContactoDialog open={creating} onOpenChange={setCreating} />
     </PageContainer>
   );
 }

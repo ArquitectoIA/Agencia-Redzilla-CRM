@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Archive, ArrowDownWideNarrow, ArrowLeft, Check, ChevronDown, ChevronRight, FlaskConical, ImagePlus, Palette, Rows3, Search, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Archive, ArrowDownWideNarrow, ArrowLeft, Check, ChevronDown, ChevronRight, FlaskConical, ImagePlus, Palette, Rows3, Search, SlidersHorizontal, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger, Popover } from "@/components/ui/overlays";
@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/brand/brand";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMemberMap, useMembers } from "@/features/team";
 import { DENSIDADES, FONDOS, useVista } from "@/features/shell/store/vista.store";
+import { NuevoContactoDialog } from "@/features/contacts/components/nuevo-contacto-dialog";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { reducirImagen } from "@/lib/reducir-imagen";
@@ -61,6 +62,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     }
   };
   const [simOpen, setSimOpen] = useState(false);
+  const [nuevoContacto, setNuevoContacto] = useState(false);
   const { data: counts } = useInboxCounts();
   const query = useConversations(filtros);
   const members = useMemberMap();
@@ -134,6 +136,13 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         <div className="flex items-center justify-between">
           <h1 className="font-display text-xl font-bold">Bandeja</h1>
           <div className="flex items-center gap-1">
+            {account && account.role !== "VIEWER" ? (
+              <Tip content="Añadir contacto">
+                <Button variant="ghost" size="icon-sm" onClick={() => setNuevoContacto(true)} aria-label="Añadir contacto" className="text-success hover:text-success">
+                  <UserPlus />
+                </Button>
+              </Tip>
+            ) : null}
             {canSimulate ? (
               <Tip content="Simular un mensaje entrante (demo)">
                 <Button variant="ghost" size="icon-sm" onClick={() => setSimOpen(true)} aria-label="Simulador">
@@ -391,6 +400,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         )}
       </div>
       {canSimulate ? <SimulatorDialog open={simOpen} onOpenChange={setSimOpen} /> : null}
+      <NuevoContactoDialog open={nuevoContacto} onOpenChange={setNuevoContacto} />
     </section>
   );
 }

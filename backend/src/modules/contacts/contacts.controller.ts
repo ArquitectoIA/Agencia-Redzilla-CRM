@@ -19,11 +19,22 @@ const listQuery = z.object({
   cursor: z.string().optional(),
   take: z.coerce.number().int().min(1).max(100).optional(),
 });
-const createSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  phone: z.string().max(30).optional(),
-  email: z.string().email().optional(),
-});
+/**
+ * Alta manual desde la interfaz. Nombre, apellidos y género son opcionales (un campo en blanco se ignora); lo único que
+ * se exige es un teléfono o un correo, porque es lo que identifica a la persona y evita duplicados.
+ */
+const textoOpcional = (max: number) => z.string().trim().max(max).optional();
+export const createSchema = z
+  .object({
+    firstName: textoOpcional(60),
+    lastName: textoOpcional(60),
+    gender: z.enum(['FEMALE', 'MALE', 'OTHER']).optional(),
+    phone: z.string().trim().max(30).optional(),
+    email: z.union([z.literal(''), z.string().trim().email().max(254)]).optional(),
+  })
+  .refine((body) => !!body.phone || !!body.email, { message: 'Escribe un teléfono o un correo' })
+  // Un correo en blanco se trata como «sin correo».
+  .transform((body) => ({ ...body, email: body.email || undefined, phone: body.phone || undefined }));
 const updateSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   city: z.string().max(80).optional(),
