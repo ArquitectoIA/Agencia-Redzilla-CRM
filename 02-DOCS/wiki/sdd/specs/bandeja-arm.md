@@ -117,7 +117,9 @@ Cada PR sale de `desarrollo` y vuelve a `desarrollo`, con pruebas y capturas en 
 | P0-6 | Ficha plegable, panel superpuesto en anchos intermedios, navegación compacta, preferencias por usuario; encabezado sin cortes; móvil: ficha bajo demanda y sin barra inferior dentro del chat | E5, E6, E11 | L | P0-2 |
 | P0-7 | Avisar antes de enviar (sin identificador, ventana, cuenta desconectada) y arreglar el visitante del chat web en la demo | E7 | S | — |
 
-**Avance (2026-12-02):** **Todo P0 está fusionado** (P0-1 a P0-7: #24, #25, #26, #27, #31, #32, #37, #38), **P1-2** (#39) y los fondos de **P1-1** (#40). **P1-3 en revisión, primera parte** (esta PR): emojis, respuestas rápidas y borradores. La mascota en poses nuevas sigue pendiente de aprobar los bocetos.
+**Avance (2026-12-02):** **Todo P0 está fusionado** (P0-1 a P0-7: #24, #25, #26, #27, #31, #32, #37, #38), **P1-2** (#39), los fondos de **P1-1** (#40) y la primera parte de **P1-3** (#41). **En revisión** (esta PR): rendimiento al abrir un chat y selector de emojis más claro. La mascota en poses nuevas sigue pendiente de aprobar los bocetos.
+
+Rendimiento (diagnóstico del 2026-12-02, con 5.000 conversaciones y 200.000 mensajes cargados en local): la lista, los contadores, el detalle y los mensajes responden en menos de 75 ms y la búsqueda en unos 250 ms; la base de datos no es el cuello de botella. En el sitio en producción cada petición tarda unos 0,35 s (red) y se sirve por HTTP/1.1, así que pesa el **número de peticiones en cadena** al abrir. Cambio de esta PR: abrir un chat ya leído ya no envía «marcar como leída» (ahorraba esa petición y 5 de refresco). Pendiente: habilitar HTTP/2 en el proxy y medir en producción con la pestaña Network.
 
 Decisiones de P1-3 (primera parte):
 - **D5 resuelta sin dependencia nueva**: selector de emojis propio y liviano (`lib/emojis.ts`, unas 130 con palabras para buscarlos). Si luego hace falta el catálogo completo, se cambia ese archivo.

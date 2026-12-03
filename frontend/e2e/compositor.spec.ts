@@ -22,6 +22,19 @@ test.describe("Compositor", () => {
     await caja(app).fill("");
   });
 
+  test("las categorías se llaman por su nombre y cambian los emojis que se ven", async ({ app }) => {
+    await abrirChat(app);
+    await app.getByRole("button", { name: "Emojis" }).click();
+    for (const nombre of ["Caras", "Gestos", "Fiesta", "Trabajo", "Comida"]) await expect(app.getByRole("tab", { name: nombre })).toBeVisible();
+    await expect(app.getByRole("option", { name: "👍" })).toHaveCount(0);
+    await app.getByRole("tab", { name: "Gestos" }).click();
+    await expect(app.getByRole("option", { name: "👍" })).toBeVisible();
+    await expect(app.getByText("Gestos", { exact: true }).nth(1)).toBeVisible();
+    await app.getByRole("option", { name: "👍" }).click();
+    await expect(caja(app)).toHaveValue("👍");
+    await caja(app).fill("");
+  });
+
   test("sin resultados lo dice, y por categoría se ven emojis", async ({ app }) => {
     await abrirChat(app);
     await app.getByRole("button", { name: "Emojis" }).click();

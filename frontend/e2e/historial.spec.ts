@@ -39,9 +39,13 @@ async function historialLargo(page: Page, sinLeer = 0) {
   });
   if (sinLeer) {
     await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
-      const res = await route.fetch();
-      const json = await res.json();
-      await route.fulfill({ response: res, json: { ...json, unreadCount: sinLeer } });
+      try {
+        const res = await route.fetch();
+        const json = await res.json();
+        await route.fulfill({ response: res, json: { ...json, unreadCount: sinLeer } });
+      } catch {
+        /* la prueba ya terminó y cerró la página */
+      }
     });
   }
 }
