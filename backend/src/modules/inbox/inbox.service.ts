@@ -194,7 +194,7 @@ export class InboxService {
     const [states, since] = await Promise.all([
       this.prisma.conversationUserState.findMany({
         where: { accountId: scope.accountId, userId: scope.userId, conversationId: { in: ids } },
-        select: { conversationId: true, lastReadAt: true, markedUnread: true, pinnedAt: true },
+        select: { conversationId: true, lastReadAt: true, markedUnread: true, pinnedAt: true, draft: true },
       }),
       this.memberSince(scope),
     ]);
@@ -212,7 +212,7 @@ export class InboxService {
     const unread = new Map(groups.map((g) => [g.conversationId, g._count._all]));
     return items.map((item) => {
       const state = byConversation.get(item.id);
-      return { ...item, unreadCount: unread.get(item.id) ?? 0, markedUnread: state?.markedUnread ?? false, pinned: !!state?.pinnedAt };
+      return { ...item, unreadCount: unread.get(item.id) ?? 0, markedUnread: state?.markedUnread ?? false, pinned: !!state?.pinnedAt, draft: state?.draft ?? null };
     });
   }
 
@@ -593,7 +593,7 @@ export class InboxService {
    * Estado personal de esta persona sobre la conversación. Si todavía no tenía registro, nace «leído hasta que entró al
    * equipo» para que fijar o marcar no borre lo que tenía sin leer. Solo avisa a las pantallas de esta persona.
    */
-  private async savePersonalState(conversationId: string, data: { lastReadAt?: Date; markedUnread?: boolean; pinnedAt?: Date | null; archivedAt?: Date | null }) {
+  private async savePersonalState(conversationId: string, data: { lastReadAt?: Date; markedUnread?: boolean; pinnedAt?: Date | null; archivedAt?: Date | null; draft?: string | null }) {
     const scope = TenantContext.current();
     await this.prisma.conversationUserState.upsert({
       where: { userId_conversationId: { userId: scope.userId, conversationId } },
@@ -628,6 +628,15 @@ export class InboxService {
       }
     }
     await this.savePersonalState(conversationId, { pinnedAt: pinned ? new Date() : null });
+  }
+
+  /**
+   * Guarda el borrador de respuesta de esta persona (el texto escrito y sin enviar). Un texto vacío lo borra. Es personal:
+   * lo ve en la lista de cualquiera de sus dispositivos y no lo ve nadie más.
+   */
+  async setDraft(conversationId: string, text: string) {
+    await this.get(conversationId);
+    await this.savePersonalState(conversationId, { draft: text.trim() === '' ? null : text });
   }
 
   /** Archiva o desarchiva la conversación en la lista de esta persona. Al archivar se suelta de fijadas. */
