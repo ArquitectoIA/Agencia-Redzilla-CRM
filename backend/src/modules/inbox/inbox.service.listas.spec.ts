@@ -11,7 +11,7 @@ function setup(f: { tags: string[]; archivedIds?: string[] }) {
     membership: { findFirst: vi.fn(async () => ({ createdAt: new Date('2026-01-01T00:00:00Z') })) },
     $queryRaw: vi.fn(async () => (f.archivedIds ?? []).map((id) => ({ id }))),
   };
-  const service = new InboxService(prisma as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, {} as never, {} as never);
+  const service = new InboxService(prisma as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, {} as never, {} as never, {} as never);
   const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'ADMIN', isPlatformAdmin: false }, fn);
   return { service, as, count, tagFindMany };
 }
