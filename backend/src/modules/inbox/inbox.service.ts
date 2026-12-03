@@ -368,7 +368,9 @@ export class InboxService {
     const entries = await Promise.all(
       INBOX_VIEWS.map(async (view) => [view, await this.prisma.conversation.count({ where: { AND: [base, await this.resolveView(view, scope)] } })] as const),
     );
-    return Object.fromEntries(entries) as Record<InboxView, number>;
+    // Cuántos chats tiene archivados esta persona (dentro de lo que ella puede ver): va en la burbuja de «Archivadas».
+    const archived = archivedIds.length ? await this.prisma.conversation.count({ where: { AND: [this.baseWhere(scope), { id: { in: archivedIds } }] } }) : 0;
+    return { ...(Object.fromEntries(entries) as Record<InboxView, number>), archived };
   }
 
   async get(conversationId: string) {

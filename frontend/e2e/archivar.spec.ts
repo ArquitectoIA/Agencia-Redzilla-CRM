@@ -68,6 +68,25 @@ test.describe("Archivar chats", () => {
     await expect(fila(app, laura)).toBeVisible();
   });
 
+  test("«Archivadas» muestra una burbuja con cuántos chats hay archivados y se apaga al desarchivar", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await expect(app.getByLabel(/\d+ archivados/)).toHaveCount(0);
+
+    await abrirMenu(app, laura);
+    await app.getByRole("menuitem", { name: "Archivar chat" }).click();
+    try {
+      await expect(app.getByLabel("1 archivados")).toHaveText("1");
+      await app.reload();
+      await expect(app.getByLabel("1 archivados")).toBeVisible();
+    } finally {
+      await abrir(app, "/bandeja?vista=todas&archivadas=1");
+      await abrirMenu(app, laura);
+      await app.getByRole("menuitem", { name: "Desarchivar chat" }).click();
+    }
+    await app.getByRole("button", { name: /Volver a la bandeja/ }).click();
+    await expect(app.getByLabel(/\d+ archivados/)).toHaveCount(0);
+  });
+
   test("sin chats archivados la vista lo dice con claridad", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas&archivadas=1");
     await expect(app.getByText("No tienes chats archivados")).toBeVisible();
