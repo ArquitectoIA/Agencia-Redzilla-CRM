@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WhatsAppCloudAdapter, type WhatsAppWebhook } from './whatsapp-cloud.adapter.js';
+import { MAX_ARCHIVO_BYTES, WhatsAppCloudAdapter, type WhatsAppWebhook } from './whatsapp-cloud.adapter.js';
 
 const channel = { accountId: 'acc1', channelId: 'ch1' };
 
@@ -78,6 +78,15 @@ describe('WhatsApp: pedir un archivo a Meta', () => {
   it('si Meta ya no tiene el archivo, falla con un mensaje claro', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: 'Media not found' } }), { status: 404 })));
     await expect(new WhatsAppCloudAdapter(crypto).fetchMedia(canal, 'MEDIA-X')).rejects.toThrow(/no está disponible/i);
+  });
+
+  it('un archivo más grande que el tope se rechaza antes de leerlo entero', async () => {
+    const fetchSim = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ url: 'https://lookaside.fbsbx.com/grande', mime_type: 'video/mp4' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([1]), { status: 200, headers: { 'content-length': String(MAX_ARCHIVO_BYTES + 1) } }));
+    vi.stubGlobal('fetch', fetchSim);
+    await expect(new WhatsAppCloudAdapter(crypto).fetchMedia(canal, 'MEDIA-G')).rejects.toThrow(/demasiado grande/i);
   });
 
   it('no descarga archivos de un enlace que no sea de Meta', async () => {

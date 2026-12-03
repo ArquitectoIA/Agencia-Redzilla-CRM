@@ -125,6 +125,11 @@
     background-size: 18px 18px;
   }
   /* Fondos elegibles del chat: se cambian con data-fondo en <html>. Todos usan el color de la marca con muy poca fuerza. */
+  :root[data-fondo="propio"] .chat-pattern {
+    background-image: var(--fondo-velo, none), var(--fondo-propio);
+    background-size: cover;
+    background-position: center;
+  }
   :root[data-fondo="liso"] .chat-pattern {
     background-image: none;
   }

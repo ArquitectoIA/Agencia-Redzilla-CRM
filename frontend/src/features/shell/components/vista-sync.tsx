@@ -19,9 +19,21 @@ export function VistaSync() {
   const accountId = useActiveAccount()?.id;
   // El fondo del chat se aplica con un atributo en <html> (los estilos están en globals.css).
   const fondo = useVista((s) => s.fondo);
+  const fondoPropio = useVista((s) => s.fondoPropio);
+  const fondoBrillo = useVista((s) => s.fondoBrillo);
   useEffect(() => {
-    document.documentElement.dataset.fondo = fondo;
-  }, [fondo]);
+    // Velo sobre la imagen propia: negro para oscurecer, blanco para aclarar.
+    const fuerza = Math.abs(fondoBrillo) / 100;
+    const color = fondoBrillo >= 0 ? "0 0 0" : "255 255 255";
+    document.documentElement.style.setProperty("--fondo-velo", `linear-gradient(rgb(${color} / ${fuerza}), rgb(${color} / ${fuerza}))`);
+  }, [fondoBrillo]);
+  useEffect(() => {
+    const raiz = document.documentElement;
+    const propioValido = fondoPropio?.startsWith("data:image/") ? fondoPropio : null;
+    raiz.dataset.fondo = fondo === "propio" && !propioValido ? "puntos" : fondo;
+    if (propioValido) raiz.style.setProperty("--fondo-propio", `url("${propioValido}")`);
+    else raiz.style.removeProperty("--fondo-propio");
+  }, [fondo, fondoPropio]);
 
   useEffect(() => {
     if (!accountId) return;
