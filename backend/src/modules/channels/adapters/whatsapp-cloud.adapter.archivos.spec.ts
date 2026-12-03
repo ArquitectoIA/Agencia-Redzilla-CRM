@@ -50,6 +50,11 @@ describe('WhatsApp: archivos que llegan', () => {
     });
   });
 
+  it('el texto que acompaña a un video o a un documento se conserva', () => {
+    expect(traducir({ type: 'video', video: { id: 'V1', mime_type: 'video/mp4', caption: 'El local' } })[0].body).toBe('El local');
+    expect(traducir({ type: 'document', document: { id: 'D1', mime_type: 'application/pdf', filename: 'a.pdf', caption: 'Mi cédula' } })[0].body).toBe('Mi cédula');
+  });
+
   it('un mensaje de texto no trae archivo', () => {
     expect(traducir({ type: 'text', text: { body: 'Hola' } })[0].media).toBeUndefined();
   });
