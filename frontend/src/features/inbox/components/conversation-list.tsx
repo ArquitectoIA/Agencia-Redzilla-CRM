@@ -303,7 +303,13 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             className="flex h-8 w-full items-center gap-2 rounded-lg text-[13px] font-medium text-muted transition hover:text-foreground"
           >
             <Archive className="size-4" /> Archivadas
-            <ChevronRight className="ml-auto size-4" />
+            {counts && counts.archived > 0 ? (
+              // Misma burbuja que el número de «sin leer» de cada chat.
+              <span aria-label={`${counts.archived} archivados`} className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-white tabular">
+                {counts.archived}
+              </span>
+            ) : null}
+            <ChevronRight className={cn("size-4", !(counts && counts.archived > 0) && "ml-auto")} />
           </button>
         )}
       </header>

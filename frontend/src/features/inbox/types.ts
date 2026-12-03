@@ -121,7 +121,8 @@ export interface TemplateSyncResult {
   accounts: { wabaId: string | null; channels: string[]; ok: boolean; count?: number; error?: string }[];
 }
 
-export type InboxCounts = Record<InboxView, number>;
+/** Contador por vista, más cuántos chats tiene archivados esta persona. */
+export type InboxCounts = Record<InboxView, number> & { archived: number };
 
 export interface InboxFilters {
   view: InboxView;

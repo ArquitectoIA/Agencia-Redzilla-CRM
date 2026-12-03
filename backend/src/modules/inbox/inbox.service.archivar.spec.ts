@@ -77,8 +77,31 @@ describe('Archivar conversaciones (personal)', () => {
   it('las archivadas no cuentan en los contadores de las vistas', async () => {
     const { service, as, count } = setup({ archivedIds: ['a1'] });
     await as(() => service.counts());
-    expect(count).toHaveBeenCalled();
-    for (const [args] of count.mock.calls) expect(JSON.stringify(args)).toContain('"notIn":["a1"]');
+    const vistas = count.mock.calls.filter(([args]) => !JSON.stringify(args).includes('"in":["a1"]'));
+    expect(vistas.length).toBeGreaterThan(0);
+    for (const [args] of vistas) expect(JSON.stringify(args)).toContain('"notIn":["a1"]');
+  });
+
+  it('dice cuántos chats tiene archivados esta persona, para la burbuja de «Archivadas»', async () => {
+    const { service, as, count } = setup({ archivedIds: ['a1', 'a2', 'a3'] });
+    count.mockImplementation(async (args) => (JSON.stringify(args).includes('"in":["a1","a2","a3"]') && !JSON.stringify(args).includes('"status"') ? 3 : 0));
+    const resultado = await as(() => service.counts());
+    expect(resultado.archived).toBe(3);
+  });
+
+  it('el número de archivados respeta lo que la persona puede ver (cuenta y asesor)', async () => {
+    const { service, as, count } = setup({ archivedIds: ['a1'] });
+    await as(() => service.counts());
+    const deArchivados = count.mock.calls.filter(([args]) => JSON.stringify(args).includes('"in":["a1"]') && !JSON.stringify(args).includes('"status"'));
+    expect(deArchivados).toHaveLength(1);
+    expect(JSON.stringify(deArchivados[0][0])).toContain('"accountId":"acc-1"');
+  });
+
+  it('sin archivados el número es 0 y no hace una consulta de más', async () => {
+    const { service, as, count } = setup();
+    const resultado = await as(() => service.counts());
+    expect(resultado.archived).toBe(0);
+    expect(count.mock.calls.some(([args]) => !JSON.stringify(args).includes('"status"'))).toBe(false);
   });
 
   it('«archivada» se decide en la base: solo cuenta si el cliente no ha escrito después de archivarla', async () => {
