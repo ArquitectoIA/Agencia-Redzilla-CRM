@@ -62,11 +62,11 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda }
         }}
         className={cn(
           "relative flex gap-3 border-b border-border/60 px-4 py-3 transition select-none hover:bg-surface-2/70 md:select-auto [-webkit-touch-callout:none]",
-          sinLeer && !active && "bg-brand-soft/60 hover:bg-brand-soft/80",
-          active && "bg-brand-soft hover:bg-brand-soft",
+          sinLeer && !active && "bg-brand-soft hover:bg-brand-soft",
+          active && "bg-success/10 hover:bg-success/10",
         )}
       >
-        {active || sinLeer ? <span className={cn("absolute inset-y-0 left-0 w-[3px] bg-brand", !active && "opacity-70")} /> : null}
+        {active || sinLeer ? <span className={cn("absolute inset-y-0 left-0 w-[3px]", active ? "bg-success" : "bg-brand")} /> : null}
         <Avatar name={c.person.name} src={c.person.avatarUrl} size={44} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
