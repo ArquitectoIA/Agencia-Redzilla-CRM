@@ -41,6 +41,11 @@ function automatable(templates: MessageTemplate[] | undefined) {
   return [...new Map(usable.map((t) => [`${t.name}|${t.language}`, t])).values()];
 }
 
+/** La plantilla guardada en el paso no está entre las que se pueden elegir. */
+function savedOnly(step: { templateName?: string; templateLanguage?: string }, templates: MessageTemplate[] | undefined) {
+  return !!step.templateName && !automatable(templates).some((t) => t.name === step.templateName && t.language === step.templateLanguage);
+}
+
 function describe(d: NodeData, trigger: AutomationTrigger): string {
   if (d.kind === "trigger") return TRIGGER_LABEL[trigger.type] + (trigger.keywords?.length ? ` · «${trigger.keywords.join("», «")}»` : trigger.tagName ? ` · ${trigger.tagName}` : trigger.stageName ? ` · ${trigger.stageName}` : "");
   if (d.kind === "condition") return `${CONDITION_LABEL[d.field]}${d.value ? ` «${d.value}»` : ""}`;
@@ -292,8 +297,13 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
                         }}
                       >
                         <option value="">Elige una plantilla</option>
-                        {/* Una automatización guardada antes no tiene idioma: se sigue mostrando su nombre. */}
-                        {selected.data.templateName && !selected.data.templateLanguage ? <option value={`${selected.data.templateName}|`}>{selected.data.templateName}</option> : null}
+                        {/* La elegida se sigue viendo aunque ya no se pueda enviar, o se haya guardado sin idioma. */}
+                        {savedOnly(selected.data, templates) ? (
+                          <option value={`${selected.data.templateName}|${selected.data.templateLanguage ?? ""}`}>
+                            {selected.data.templateName}
+                            {selected.data.templateLanguage ? ` · ${selected.data.templateLanguage} (ya no disponible)` : ""}
+                          </option>
+                        ) : null}
                         {automatable(templates).map((t) => (
                           <option key={`${t.name}|${t.language}`} value={`${t.name}|${t.language}`}>
                             {t.name} · {t.language}

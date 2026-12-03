@@ -58,11 +58,15 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
       headers: { authorization: `Bearer ${creds.accessToken}`, 'content-type': 'application/json' },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15_000),
+    }).catch(() => {
+      // El error original puede repetir la cabecera con el token: no se guarda ni se muestra.
+      throw new Error('No se pudo contactar a WhatsApp. Inténtalo de nuevo en unos minutos.');
     });
     const data = (await res.json().catch(() => ({}))) as { messages?: { id: string }[]; error?: { message: string; code: number } };
     if (!res.ok || !data.messages?.[0]?.id) {
-      this.logger.warn(`WhatsApp rechazó el envío: ${data.error?.code} ${data.error?.message}`);
-      throw new Error(data.error?.message ?? `WhatsApp respondió ${res.status}`);
+      const reason = (data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(creds.accessToken, '***');
+      this.logger.warn(`WhatsApp rechazó el envío: ${data.error?.code} ${reason}`);
+      throw new Error(reason);
     }
     return { externalId: data.messages[0].id };
   }
@@ -90,8 +94,10 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
       for (const t of data.data) {
         templates.push({ name: t.name, language: t.language, status: t.status, category: t.category, components: t.components ?? [], parameterFormat: t.parameter_format?.toUpperCase() === 'NAMED' ? 'NAMED' : 'POSITIONAL' });
       }
-      after = data.paging?.next ? data.paging.cursors?.after : undefined;
-      if (!after) return templates;
+      if (!data.paging?.next) return templates;
+      after = data.paging.cursors?.after;
+      // Una lista a medias borraría plantillas que sí existen.
+      if (!after) throw new Error('Meta devolvió una lista incompleta de plantillas; no se actualizó la lista.');
     }
     // Una lista a medias borraría plantillas que sí existen.
     throw new Error('Meta devolvió demasiadas páginas de plantillas; no se actualizó la lista.');

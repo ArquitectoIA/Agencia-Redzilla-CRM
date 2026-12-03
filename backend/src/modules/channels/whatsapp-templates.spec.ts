@@ -43,10 +43,30 @@ describe('WhatsAppCloudAdapter: plantillas', () => {
     [401, { error: { code: 190, message: 'Invalid TOKEN-SECRETO' } }, /token/i],
     [403, { error: { code: 200, message: 'Permissions error' } }, /permiso/i],
     [500, {}, /500/],
+    [400, { error: { code: 100, message: 'Invalid TOKEN-SECRETO' } }, /\*\*\*/],
   ])('si Meta responde %s explica el motivo sin mostrar el token', async (status, data, expected) => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(() => reply(status, data)));
     const error = await adapter.listTemplates(channel()).catch((e: Error) => e);
     expect((error as Error).message).toMatch(expected);
+    expect((error as Error).message).not.toContain('TOKEN-SECRETO');
+  });
+
+  it.each([
+    ['hay página siguiente pero sin cursor', { data: [], paging: { next: 'https://graph.facebook.com/x' } }, /incompleta/],
+    ['la respuesta no trae la lista', { paging: {} }, /no entregó/],
+    ['las páginas no se acaban', { data: [], paging: { cursors: { after: 'X' }, next: 'https://graph.facebook.com/x' } }, /demasiadas/],
+  ])('falla en vez de dar una lista a medias si %s', async (_n, data, expected) => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => reply(200, data)));
+    await expect(adapter.listTemplates(channel())).rejects.toThrow(expected);
+  });
+
+  it.each([
+    ['la petición no se puede hacer', () => Promise.reject(new TypeError('Headers.append: "Bearer TOKEN-SECRETO" is an invalid header value.'))],
+    ['Meta lo repite en su error', () => reply(400, { error: { code: 100, message: 'Bad TOKEN-SECRETO' } })],
+  ])('al enviar, el token no sale en el error si %s', async (_n, answer) => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(answer));
+    const error = await adapter.send(channel(), { recipient: '57300' }, { type: 'TEXT', body: 'hola' }).catch((e: Error) => e);
+    expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).not.toContain('TOKEN-SECRETO');
   });
 

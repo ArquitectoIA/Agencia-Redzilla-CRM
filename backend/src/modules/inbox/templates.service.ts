@@ -125,7 +125,12 @@ export class TemplatesService {
     if ('id' in ref) {
       template = await this.prisma.messageTemplate.findFirst({ where: { accountId, wabaId, id: ref.id } });
     } else {
-      const matches = (await this.prisma.messageTemplate.findMany({ where: { accountId, wabaId } })).filter((t) => t.name === ref.name && (!ref.language || t.language === ref.language));
+      let matches = (await this.prisma.messageTemplate.findMany({ where: { accountId, wabaId } })).filter((t) => t.name === ref.name && (!ref.language || t.language === ref.language));
+      if (matches.length > 1) {
+        // Solo hay que elegir entre los idiomas que de verdad se pueden enviar.
+        const usable = matches.filter((t) => t.status === 'APPROVED' && !parseTemplate(t).unsupported);
+        if (usable.length) matches = usable;
+      }
       if (matches.length > 1) return { ok: false, reason: 'La plantilla existe en varios idiomas: hay que elegir uno' };
       template = matches[0] ?? null;
     }

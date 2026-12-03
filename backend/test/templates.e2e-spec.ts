@@ -80,12 +80,22 @@ describe('Plantillas: aislamiento y permisos (e2e)', () => {
     await request(server()).get(`/api/conversations/${conversationId}/templates`).set(as(other)).expect(404);
   });
 
+  it('otra empresa no puede actualizar las plantillas de esta', async () => {
+    const res = await request(server()).post('/api/templates/sync').set(as({ token: other.token, accountId: owner.accountId }));
+    expect([403, 404]).toContain(res.status);
+  });
+
   it('otra empresa no puede enviar con una plantilla ajena, ni en su chat ni en el ajeno', async () => {
+    // Control: en su propio chat y con una plantilla suya sí envía, así que el rechazo de abajo es por la plantilla.
+    const theirs = await prisma.messageTemplate.create({ data: { accountId: other.accountId, name: `propia_e2e_${Date.now()}`, category: 'UTILITY', body: 'Hola {{1}}' } });
+    createdTemplates.push(theirs.id);
+    await send(other, otherConversationId, theirs.id).expect(201);
     const before = await prisma.message.count({ where: { accountId: other.accountId } });
     await send(other, conversationId, templateId).expect(404);
     const res = await send(other, otherConversationId, templateId);
     expect(res.status).toBeGreaterThanOrEqual(400);
     expect(res.status).toBeLessThan(500);
+    expect(res.body.message).toMatch(/no existe/i);
     expect(await prisma.message.count({ where: { accountId: other.accountId } })).toBe(before);
   });
 
@@ -107,12 +117,13 @@ describe('Plantillas: aislamiento y permisos (e2e)', () => {
 
   it('A2 y A15: solo propietario o administrador actualiza; el observador no ve el selector ni envía', async () => {
     await request(server()).post('/api/templates/sync').set(as(advisor)).expect(403);
+    await request(server()).post('/api/templates/sync').set(as(await login('gerente@redzilla.co'))).expect(403);
     await request(server()).post('/api/templates/sync').set(as(observer)).expect(403);
     await request(server()).get(`/api/conversations/${conversationId}/templates`).set(as(observer)).expect(403);
     await send(observer, conversationId, templateId).expect(403);
     // Sin números reales no hay nada que traer, y no se borra nada.
     const res = await request(server()).post('/api/templates/sync').set(as(owner)).expect(200);
     expect(res.body).toEqual({ accounts: [] });
-    expect(await prisma.messageTemplate.count({ where: { id: { in: createdTemplates } } })).toBe(2);
+    expect(await prisma.messageTemplate.count({ where: { id: { in: createdTemplates } } })).toBe(createdTemplates.length);
   });
 });

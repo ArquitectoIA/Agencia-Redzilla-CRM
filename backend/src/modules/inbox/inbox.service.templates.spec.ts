@@ -84,6 +84,18 @@ describe('InboxService.sendTemplateForSystem (automatizaciones)', () => {
     expect(send.mock.calls[0]![2]).toMatchObject({ body: 'Hola Ana' });
   });
 
+  it('pide la plantilla de la cuenta y el número de la conversación, con su idioma, y llena el hueco por su nombre', async () => {
+    const { service, templates } = setup();
+    let values: unknown;
+    templates.prepare.mockImplementation((_a, _c, _r, valuesFor) => {
+      values = valuesFor({ slots: [{ key: 'body.nombre', component: 'body', name: 'nombre' }] });
+      return Promise.resolve(prepared);
+    });
+    await service.sendTemplateForSystem('acc', 'c1', 'aviso', 'en_US');
+    expect(templates.prepare).toHaveBeenCalledWith('acc', 'ch1', { name: 'aviso', language: 'en_US' }, expect.any(Function));
+    expect(values).toEqual({ 'body.nombre': 'Ana' });
+  });
+
   it('sin huecos envía aunque el contacto no tenga nombre', async () => {
     const { service } = setup({ slots: 0, person: null });
     expect(await service.sendTemplateForSystem('acc', 'c1', 'aviso')).toEqual({ sent: true });

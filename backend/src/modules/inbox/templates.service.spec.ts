@@ -49,6 +49,33 @@ describe('TemplatesService.sync', () => {
     expect(messageTemplate.deleteMany.mock.calls.some((c) => c[0].where.wabaId === 'waba-1')).toBe(false);
   });
 
+  it('guarda categoría, estado, estructura y formato, también al actualizar una que ya existía', async () => {
+    const components = [{ type: 'HEADER', format: 'IMAGE' }, { type: 'BODY', text: 'Hola {{nombre}}' }];
+    const statuses = ['REJECTED', 'PENDING', 'DISABLED', 'PAUSED'];
+    const fetch = vi.fn().mockResolvedValue([remote('a', { category: 'MARKETING', parameterFormat: 'NAMED', components }), remote('b', { category: 'AUTHENTICATION' }), ...statuses.map((s) => remote(s, { status: s }))]);
+    const { service, messageTemplate } = setup({ fetch });
+    await asOwner(() => service.sync());
+    const [a, b, ...rest] = messageTemplate.upsert.mock.calls.map((c) => c[0]);
+    const data = { category: 'MARKETING', status: 'APPROVED', body: 'Hola {{nombre}}', components, parameterFormat: 'NAMED' };
+    expect(a.create).toMatchObject(data);
+    expect(a.update).toEqual(data);
+    expect(b.create.category).toBe('AUTHENTICATION');
+    expect(rest.map((c) => c.update.status)).toEqual(statuses);
+  });
+
+  it('al purgar cuentas sin número conserva la que falló', async () => {
+    const fetch = vi.fn().mockRejectedValueOnce(new Error('Meta no respondió')).mockResolvedValueOnce([remote('a')]);
+    const { service, messageTemplate } = setup({ fetch, accounts: [{ wabaId: 'waba-1', channels: [{ id: 'ch1', name: 'Ventas' }] }, { wabaId: 'waba-2', channels: [{ id: 'ch2', name: 'Soporte' }] }] });
+    await asOwner(() => service.sync());
+    expect(messageTemplate.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc', wabaId: { notIn: ['', 'waba-1', 'waba-2'] } } });
+  });
+
+  it('si algún número no tiene WABA no purga, aunque otros se actualicen', async () => {
+    const { service, messageTemplate } = setup({ accounts: [{ wabaId: 'waba-1', channels: [{ id: 'ch1', name: 'Ventas' }] }, { wabaId: null, channels: [{ id: 'ch2', name: 'Soporte' }] }] });
+    await asOwner(() => service.sync());
+    expect(messageTemplate.deleteMany.mock.calls.every((c) => c[0].where.wabaId === 'waba-1')).toBe(true);
+  });
+
   it('si el token de un número falla prueba con otro de la misma cuenta', async () => {
     const fetch = vi.fn().mockRejectedValueOnce(new Error('token')).mockResolvedValueOnce([remote('a')]);
     const { service } = setup({ fetch, accounts: [{ wabaId: 'waba-1', channels: [{ id: 'ch1', name: 'Ventas' }, { id: 'ch2', name: 'Soporte' }] }] });
@@ -99,6 +126,23 @@ describe('TemplatesService: lista y envío', () => {
   ])('no prepara una plantilla %s', async (_n, rows, values, reason) => {
     const { service } = setup({ rows });
     expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => values)).toEqual({ ok: false, reason: expect.stringMatching(reason) });
+  });
+
+  const languages = () => [row({ id: 'otra', name: 'otro' }), row(), row({ id: 't2', language: 'en_US', body: 'Hi {{1}}', components: [{ type: 'BODY', text: 'Hi {{1}}' }] })];
+
+  it('buscada por nombre e idioma prepara justo esa', async () => {
+    const { service } = setup({ rows: languages() });
+    expect(await service.prepare('acc', 'ch1', { name: 'aviso', language: 'en_US' }, () => ({ 'body.1': 'Ana' }))).toMatchObject({ ok: true, name: 'aviso', language: 'en_US', body: 'Hi Ana' });
+  });
+
+  it('buscada solo por nombre vale si hay un único idioma que se pueda enviar', async () => {
+    const { service } = setup({ rows: [row(), row({ id: 't2', language: 'en_US', status: 'PENDING' })] });
+    expect(await service.prepare('acc', 'ch1', { name: 'aviso' }, () => ({ 'body.1': 'Ana' }))).toMatchObject({ ok: true, language: 'es' });
+  });
+
+  it('con huecos con nombre el envío lleva parameter_name', async () => {
+    const { service } = setup({ rows: [row({ parameterFormat: 'NAMED', components: [{ type: 'BODY', text: 'Hola {{nombre}}' }] })] });
+    expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.nombre': 'Ana' }))).toMatchObject({ components: [{ type: 'body', parameters: [{ type: 'text', parameter_name: 'nombre', text: 'Ana' }] }] });
   });
 
   it('buscada por nombre con varios idiomas pide elegir', async () => {
