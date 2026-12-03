@@ -21,7 +21,18 @@ export const FONDOS = [
 /** «propio» es la imagen que sube la persona (se guarda solo en este navegador). */
 export type FondoChat = (typeof FONDOS)[number]["id"] | "propio";
 
+/** Cuánto espacio ocupa cada chat en la lista de la Bandeja. */
+export const DENSIDADES = [
+  { id: "compacta", nombre: "Compacta", detalle: "Más chats a la vez" },
+  { id: "normal", nombre: "Normal", detalle: "El tamaño de siempre" },
+  { id: "amplia", nombre: "Amplia", detalle: "Más aire y letra más grande" },
+] as const;
+export type DensidadLista = (typeof DENSIDADES)[number]["id"];
+
 interface VistaState {
+  /** Densidad de la lista de chats (solo en este navegador: el celular y el PC pueden tener la suya). */
+  densidad: DensidadLista;
+  setDensidad: (densidad: DensidadLista) => void;
   /** Fondo detrás de los mensajes del chat (solo en este navegador). */
   fondo: FondoChat;
   setFondo: (fondo: FondoChat) => void;
@@ -42,6 +53,8 @@ interface VistaState {
 export const useVista = create<VistaState>()(
   persist(
     (set) => ({
+      densidad: "normal",
+      setDensidad: (densidad) => set({ densidad }),
       fondo: "puntos",
       setFondo: (fondo) => set({ fondo }),
       fondoBrillo: 0,
@@ -53,6 +66,6 @@ export const useVista = create<VistaState>()(
       setFicha: (ficha) => set({ ficha }),
       setMenuCompacto: (menuCompacto) => set({ menuCompacto }),
     }),
-    { name: "redzy.vista", partialize: (s) => ({ ficha: s.ficha, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoBrillo: s.fondoBrillo }) },
+    { name: "redzy.vista", partialize: (s) => ({ densidad: s.densidad, ficha: s.ficha, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoBrillo: s.fondoBrillo }) },
   ),
 );
