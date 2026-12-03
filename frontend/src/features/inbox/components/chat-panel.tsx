@@ -5,6 +5,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, Bot, CheckCircle2, Clock, Loader2, PanelRightClose, PanelRightOpen, RotateCcw, Tag, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
+import { plazosDelChat } from "../lib/plazos";
 import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useCloseConversationNotices } from "@/features/push";
@@ -23,6 +24,19 @@ import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
 import { MessageBubble, type AccionesDeMensaje } from "./message-bubble";
 import { NextActionBar } from "./next-action-bar";
 import { WindowCountdown } from "./window-countdown";
+
+/** Los plazos que corren en el chat, cada uno con su nombre (primera respuesta, siguiente respuesta, resolución). */
+function InsigniasDePlazo({ conversation }: { conversation: Parameters<typeof plazosDelChat>[0] }) {
+  return (
+    <>
+      {plazosDelChat(conversation).map((p) => (
+        <Badge key={p.tipo} tone={p.vencido ? "danger" : "warning"}>
+          <Clock /> {p.texto}
+        </Badge>
+      ))}
+    </>
+  );
+}
 
 export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { conversationId: string; volverHref?: string }) {
   const { data: conversation, isPending } = useConversation(conversationId);
@@ -165,7 +179,6 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
       }
     : undefined;
   const canAssignOthers = account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
-  const overdue = conversation.slaDueAt && new Date(conversation.slaDueAt) < new Date();
   // «WhatsApp · WhatsApp Ventas» repite la plataforma: si el nombre de la cuenta ya la dice, no se repite.
   const plataforma = CHANNEL_META[conversation.channel.type].label;
   const cuenta = conversation.channel.name.toLowerCase().startsWith(plataforma.toLowerCase()) ? conversation.channel.name : `${plataforma} · ${conversation.channel.name}`;
@@ -189,15 +202,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
             </p>
           </div>
           <div className="hidden items-center gap-2 min-[1700px]:flex">
-            {overdue ? (
-              <Badge tone="danger">
-                <Clock /> SLA vencido
-              </Badge>
-            ) : conversation.slaDueAt ? (
-              <Badge tone="warning">
-                <Clock /> Responder antes de {new Date(conversation.slaDueAt).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}
-              </Badge>
-            ) : null}
+            <InsigniasDePlazo conversation={conversation} />
             {conversation.status === "BOT" ? (
               <Badge tone="info">
                 <Bot /> IA atendiendo
@@ -264,15 +269,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
 
         {/* En pantallas medianas el estado (SLA, IA, ventana) baja a su propia franja */}
         <div className="flex items-center gap-2 border-b border-border bg-surface px-4 py-1.5 min-[1700px]:hidden empty:hidden">
-          {overdue ? (
-            <Badge tone="danger">
-              <Clock /> SLA vencido
-            </Badge>
-          ) : conversation.slaDueAt ? (
-            <Badge tone="warning">
-              <Clock /> Responder antes de {new Date(conversation.slaDueAt).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}
-            </Badge>
-          ) : null}
+          <InsigniasDePlazo conversation={conversation} />
           {conversation.status === "BOT" ? (
             <Badge tone="info">
               <Bot /> IA atendiendo

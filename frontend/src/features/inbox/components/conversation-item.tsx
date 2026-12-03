@@ -16,6 +16,7 @@ import { ChannelIcon } from "./channel-icon";
 import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { RecordatorioDialogo } from "./recordatorio-dialogo";
 import { TextoResaltado } from "./texto-resaltado";
+import { estaVencido } from "../lib/plazos";
 import type { ConversationListItem } from "../types";
 
 /** Cuánto hay que mantener el dedo para abrir el menú de la fila en el celular. */
@@ -29,7 +30,7 @@ const MEDIDAS: Record<DensidadLista, { avatar: number; fila: string; nombre: str
 };
 
 export function ConversationItem({ c, active, assigneeName, consulta, busqueda, archivada = false }: { c: ConversationListItem; active: boolean; assigneeName?: string; consulta?: string; busqueda?: string; archivada?: boolean }) {
-  const overdue = c.slaDueAt && new Date(c.slaDueAt) < new Date() && c.status === "OPEN";
+  const overdue = estaVencido(c);
   const conNumero = c.unreadCount > 0;
   const sinLeer = conNumero || !!c.markedUnread;
   const palomitas = palomitasDelUltimo(c.lastMessage);

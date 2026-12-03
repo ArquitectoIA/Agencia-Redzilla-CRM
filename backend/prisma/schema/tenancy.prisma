@@ -35,6 +35,8 @@ model Account {
   monthlySalesGoal  Decimal?     @db.Decimal(14, 2)
   slaNewLeadMinutes Int          @default(5)
   slaOngoingMinutes Int          @default(15)
+  /// Horas para resolver un chat desde que se abre; sin valor, la cuenta no tiene plazo de resolución
+  slaResolutionHours Int?
   /// { mon: [["08:00","18:00"]], ... }
   businessHours     Json?
   createdAt         DateTime     @default(now())

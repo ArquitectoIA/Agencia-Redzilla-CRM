@@ -6,7 +6,7 @@ export type SendInput =
   | { type: "TEXT"; body: string; clientId?: string; replyToMessageId?: string }
   | { type: "NOTE"; body: string; clientId?: string }
   /** `name` y `body` solo sirven para pintar el mensaje al instante: no se envían al servidor. */
-  | { type: "TEMPLATE"; templateId: string; values: Record<string, string>; name: string; body: string; clientId?: string };
+  | { type: "TEMPLATE"; templateId: string; values: Record<string, string>; name: string; body: string; buttons?: string[]; clientId?: string };
 
 export const inboxService = {
   list: (filters: InboxFilters & { cursor?: string }) =>

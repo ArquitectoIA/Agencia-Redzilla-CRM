@@ -38,6 +38,7 @@ function setup(f: Fake = {}) {
   // La consulta de «archivadas» también pasa por aquí: en estas pruebas no hay ninguna archivada.
   const queryRaw = vi.fn(async (...args: unknown[]) => (JSON.stringify(args).includes('archivedAt') ? [] : (f.unreadIds ?? []).map((id) => ({ id }))));
   const prisma = {
+    account: { findUnique: vi.fn(async () => ({ slaResolutionHours: null })) },
     conversation: { findMany: conversationFindMany, findFirst: conversationFindFirst, count },
     scheduledReminder: { findMany: vi.fn(async () => []) },
     conversationUserState: { findMany: stateFindMany, upsert, count: stateCount },

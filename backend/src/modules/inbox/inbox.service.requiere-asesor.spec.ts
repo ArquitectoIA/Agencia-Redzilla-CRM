@@ -12,7 +12,7 @@ const como = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', acco
 function setup(conversation: Record<string, unknown> = { id: 'c1', status: 'OPEN', aiState: 'HANDED_OFF', aiEnabled: false }) {
   const count = vi.fn(async (_args: Record<string, unknown>) => 0);
   const update = vi.fn(async (args: Record<string, any>) => ({ id: 'c1', ...conversation, ...args.data }));
-  const prisma = { conversation: { count, update, findMany: vi.fn(async () => []) }, message: { create: vi.fn(async (a: Record<string, any>) => a.data) }, membership: { findFirst: vi.fn(async () => ({ createdAt: new Date(0) })) }, $queryRaw: vi.fn(async () => []) };
+  const prisma = { account: { findUnique: vi.fn(async () => ({ slaResolutionHours: null })) }, conversation: { count, update, findMany: vi.fn(async () => []) }, message: { create: vi.fn(async (a: Record<string, any>) => a.data) }, membership: { findFirst: vi.fn(async () => ({ createdAt: new Date(0) })) }, $queryRaw: vi.fn(async () => []) };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
   const service = new InboxService(prisma as never, realtime as never, {} as never, {} as never, {} as never);
   vi.spyOn(service, 'get').mockResolvedValue(conversation as never);

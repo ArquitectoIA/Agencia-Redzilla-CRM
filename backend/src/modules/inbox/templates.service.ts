@@ -7,7 +7,7 @@ import { ChannelsService } from '../channels/channels.service.js';
 import { missingSlots, parseTemplate, renderTemplate, sendComponents, type TemplateStructure } from '../channels/template-structure.js';
 
 export type PreparedTemplate =
-  | { ok: true; name: string; language: string; body: string; components: unknown[] | undefined }
+  | { ok: true; name: string; language: string; body: string; buttons: string[]; components: unknown[] | undefined }
   | { ok: false; reason: string };
 
 export interface SyncResult {
@@ -145,6 +145,8 @@ export class TemplatesService {
       name: template.name,
       language: template.language,
       body: renderTemplate(structure, values),
+      // Meta los pone solo (son fijos); se guardan para que el chat muestre lo mismo que ve el cliente.
+      buttons: structure.buttons,
       components: sendComponents(structure, values, template.parameterFormat),
     };
   }

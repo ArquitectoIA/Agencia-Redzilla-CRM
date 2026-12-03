@@ -45,6 +45,25 @@ describe('InboxService: enviar plantillas', () => {
     expect(prisma.message.create.mock.calls[0]![0].data).toMatchObject({ type: 'TEMPLATE', body: 'Hola Ana', templateName: 'aviso' });
   });
 
+  it('guarda en el mensaje los nombres de los botones, sin mandarlos aparte a Meta', async () => {
+    const { service, send, prisma } = setup({ prepare: { ...prepared, buttons: ['Recibido'] } });
+    await as('ADVISOR', () => service.sendFromUser('c1', fromUser));
+    expect(prisma.message.create.mock.calls[0]![0].data.payload).toEqual({ buttons: ['Recibido'] });
+    expect(send.mock.calls[0]![2]).not.toHaveProperty('buttons');
+  });
+
+  it('también los guarda cuando la envía una automatización', async () => {
+    const { service, prisma } = setup({ prepare: { ...prepared, buttons: ['Recibido'] } });
+    await service.sendTemplateForSystem('acc', 'c1', 'aviso');
+    expect(prisma.message.create.mock.calls[0]![0].data.payload).toEqual({ buttons: ['Recibido'] });
+  });
+
+  it('sin botones no guarda nada adicional', async () => {
+    const { service, prisma } = setup({ prepare: { ...prepared, buttons: [] } });
+    await as('ADVISOR', () => service.sendFromUser('c1', fromUser));
+    expect(prisma.message.create.mock.calls[0]![0].data.payload).toBeUndefined();
+  });
+
   it('si no se puede preparar la rechaza sin llamar a Meta ni guardar mensaje', async () => {
     const { service, send, prisma } = setup({ prepare: { ok: false, reason: 'La plantilla no está aprobada por Meta' } });
     await expect(as('ADVISOR', () => service.sendFromUser('c1', fromUser))).rejects.toThrow('no está aprobada');

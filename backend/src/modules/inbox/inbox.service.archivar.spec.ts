@@ -16,6 +16,7 @@ function setup(f: { archivedIds?: string[]; found?: Record<string, unknown> | nu
   const upsert = vi.fn(async (_args: Record<string, unknown>) => ({}));
   const queryRaw = vi.fn(async (..._args: unknown[]) => (f.archivedIds ?? []).map((id) => ({ id })));
   const prisma = {
+    account: { findUnique: vi.fn(async () => ({ slaResolutionHours: null })) },
     conversation: { findMany: conversationFindMany, findFirst: vi.fn(async () => (f.found === undefined ? null : f.found)), count },
     scheduledReminder: { findMany: vi.fn(async () => []) },
     conversationUserState: { findMany: vi.fn(async () => []), upsert },

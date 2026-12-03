@@ -28,6 +28,7 @@ function setup(f: { role?: 'ADMIN' | 'VIEWER'; found?: unknown; conversations?: 
       count: vi.fn(async (_args: Record<string, unknown>) => 0),
     },
     message: { create: noteCreate },
+    account: { findUnique: vi.fn(async () => ({ slaResolutionHours: null })) },
     $queryRaw: vi.fn(async () => []),
   };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };

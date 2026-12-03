@@ -29,6 +29,7 @@ export interface AccountSettings {
   monthlySalesGoal: string | null;
   slaNewLeadMinutes: number;
   slaOngoingMinutes: number;
+  slaResolutionHours: number | null;
 }
 
 export interface Tag {
