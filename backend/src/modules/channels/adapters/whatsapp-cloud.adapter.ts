@@ -188,7 +188,10 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
                 ? { kind: 'sticker' }
                 : reply
                   ? { kind: 'reply', chosenId: reply.id }
-                  : undefined,
+                  : mapType(msg.type) === 'UNSUPPORTED'
+                    ? // Lo que Meta no entrega (p. ej. stickers con sonido): se guarda el tipo y el aviso de Meta para saber qué fue.
+                      { kind: 'unsupported', originalType: msg.type, ...(msg.errors?.[0]?.code ? { errorCode: msg.errors[0].code } : {}), ...(msg.errors?.[0]?.title ? { errorTitle: msg.errors[0].title } : {}) }
+                    : undefined,
             media: mediaDe(msg),
             reaction: msg.type === 'reaction' && msg.reaction ? { targetExternalId: msg.reaction.message_id, emoji: msg.reaction.emoji || null } : undefined,
             referral: msg.referral as Record<string, unknown> | undefined,
@@ -283,6 +286,7 @@ export interface WhatsAppWebhook {
           location?: { latitude: number; longitude: number; name?: string; address?: string };
           reaction?: { message_id: string; emoji?: string };
           referral?: unknown;
+          errors?: { code?: number; title?: string }[];
         }[];
         statuses?: { id: string; status: 'sent' | 'delivered' | 'read' | 'failed'; errors?: { title: string }[] }[];
       };
