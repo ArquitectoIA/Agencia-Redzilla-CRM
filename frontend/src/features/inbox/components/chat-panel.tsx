@@ -293,7 +293,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
         ) : null}
         </div>
 
-        <Composer conversation={conversation} readOnly={readOnly} />
+        <Composer key={conversation.id} conversation={conversation} readOnly={readOnly} />
       </div>
       {fichaAbierta ? (
         <>

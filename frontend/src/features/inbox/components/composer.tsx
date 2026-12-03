@@ -8,7 +8,10 @@ import { Tip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { inboxService } from "../api/inbox.service";
 import { useQuickReplies, useSendMessage, useTemplates } from "../hooks/use-inbox";
+import { useSession } from "@/features/auth/store/session.store";
 import type { ConversationDetail } from "../types";
+import { EmojiPicker } from "./emoji-picker";
+import { RespuestasRapidas } from "./respuestas-rapidas";
 
 type Mode = "reply" | "note";
 
@@ -18,14 +21,22 @@ type Mode = "reply" | "note";
  */
 export function Composer({ conversation, readOnly }: { conversation: ConversationDetail; readOnly?: boolean }) {
   const [mode, setMode] = useState<Mode>("reply");
-  const draftKey = `redzy.draft.${conversation.id}`;
-  const [text, setText] = useState(() => {
-    try {
-      return window.localStorage.getItem(draftKey) ?? "";
-    } catch {
-      return "";
-    }
+  // Un borrador por conversación, por modo (respuesta y nota no se mezclan) y por persona del equipo en el mismo equipo.
+  const userId = useSession((s) => s.user?.id) ?? "anon";
+  const draftKey = (m: Mode) => `redzy.draft.${userId}.${conversation.id}.${m}`;
+  const [textos, setTextos] = useState<Record<Mode, string>>(() => {
+    const leer = (clave: string) => {
+      try {
+        return window.localStorage.getItem(clave) ?? "";
+      } catch {
+        return "";
+      }
+    };
+    // Compatibilidad: antes había un solo borrador por conversación, que era la respuesta.
+    return { reply: leer(draftKey("reply")) || leer(`redzy.draft.${conversation.id}`), note: leer(draftKey("note")) };
   });
+  const text = textos[mode];
+  const setText = (valor: string) => setTextos((t) => ({ ...t, [mode]: valor }));
   const [suggesting, setSuggesting] = useState(false);
   const [quickIndex, setQuickIndex] = useState(0);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -38,12 +49,16 @@ export function Composer({ conversation, readOnly }: { conversation: Conversatio
   // Borradores guardados solos (diseño tolerante a errores).
   useEffect(() => {
     try {
-      if (text) window.localStorage.setItem(draftKey, text);
-      else window.localStorage.removeItem(draftKey);
+      for (const m of ["reply", "note"] as Mode[]) {
+        const clave = `redzy.draft.${userId}.${conversation.id}.${m}`;
+        if (textos[m]) window.localStorage.setItem(clave, textos[m]);
+        else window.localStorage.removeItem(clave);
+      }
+      window.localStorage.removeItem(`redzy.draft.${conversation.id}`);
     } catch {
       /* sin almacenamiento */
     }
-  }, [text, draftKey]);
+  }, [textos, userId, conversation.id]);
 
   const slash = text.startsWith("/") && !text.includes(" ") ? text.slice(1).toLowerCase() : null;
   const matches = useMemo(() => (slash === null ? [] : (quickReplies ?? []).filter((q) => q.shortcut.includes(slash)).slice(0, 6)), [slash, quickReplies]);
@@ -55,6 +70,18 @@ export function Composer({ conversation, readOnly }: { conversation: Conversatio
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
   }
   useEffect(autosize, [text]);
+
+  /** Inserta texto donde está el cursor (o al final) y deja el cursor justo después. */
+  function insertar(fragmento: string) {
+    const el = ref.current;
+    const inicio = el?.selectionStart ?? text.length;
+    const fin = el?.selectionEnd ?? text.length;
+    setText(text.slice(0, inicio) + fragmento + text.slice(fin));
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(inicio + fragmento.length, inicio + fragmento.length);
+    });
+  }
 
   function applyQuick(i: number) {
     const q = matches[i];
@@ -161,6 +188,22 @@ export function Composer({ conversation, readOnly }: { conversation: Conversatio
             </div>
           ) : null}
           <div className={cn("flex items-end gap-2 rounded-xl border px-3 py-2 transition focus-within:ring-4", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>
+            {mode === "reply" ? (
+              <div className="flex shrink-0 items-center">
+                <EmojiPicker alElegir={insertar} />
+                <RespuestasRapidas
+                  nombre={firstName}
+                  alElegir={(q) => {
+                    insertar(q.content);
+                    void inboxService.useQuickReply(q.id);
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="flex shrink-0 items-center">
+                <EmojiPicker alElegir={insertar} />
+              </div>
+            )}
             <textarea
               ref={ref}
               value={text}

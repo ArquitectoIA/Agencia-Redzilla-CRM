@@ -152,6 +152,19 @@ export function useQuickReplies() {
   return useQuery({ queryKey: ["quick-replies", acc], queryFn: inboxService.quickReplies, enabled: !!acc, staleTime: 5 * 60_000 });
 }
 
+/** Crear, editar y borrar respuestas rápidas (solo equipo con permiso); refresca la lista al terminar. */
+export function useGestionarRespuestasRapidas() {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const refrescar = () => qc.invalidateQueries({ queryKey: ["quick-replies", acc] });
+  const alFallar = (e: Error) => toast.error(e.message);
+  return {
+    crear: useMutation({ mutationFn: inboxService.createQuickReply, onSuccess: refrescar, onError: alFallar }),
+    editar: useMutation({ mutationFn: (v: { id: string; shortcut?: string; content?: string }) => inboxService.updateQuickReply(v.id, { shortcut: v.shortcut, content: v.content }), onSuccess: refrescar, onError: alFallar }),
+    borrar: useMutation({ mutationFn: inboxService.deleteQuickReply, onSuccess: refrescar, onError: alFallar }),
+  };
+}
+
 export function useTemplates() {
   const acc = useAcc();
   return useQuery({ queryKey: ["templates", acc], queryFn: inboxService.templates, enabled: !!acc, staleTime: 5 * 60_000 });

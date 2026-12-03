@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
@@ -527,7 +527,34 @@ export class InboxService {
   }
 
   async createQuickReply(shortcut: string, content: string) {
-    return this.prisma.quickReply.create({ data: { accountId: TenantContext.current().accountId, shortcut, content } });
+    try {
+      return await this.prisma.quickReply.create({ data: { accountId: TenantContext.current().accountId, shortcut, content } });
+    } catch (e) {
+      throw this.quickReplyError(e);
+    }
+  }
+
+  async updateQuickReply(id: string, changes: { shortcut?: string; content?: string }) {
+    const { accountId } = TenantContext.current();
+    let count: number;
+    try {
+      ({ count } = await this.prisma.quickReply.updateMany({ where: { id, accountId }, data: changes }));
+    } catch (e) {
+      throw this.quickReplyError(e);
+    }
+    if (!count) throw new NotFoundException('Respuesta rápida no encontrada');
+    return this.prisma.quickReply.findFirst({ where: { id, accountId } });
+  }
+
+  async deleteQuickReply(id: string) {
+    const { count } = await this.prisma.quickReply.deleteMany({ where: { id, accountId: TenantContext.current().accountId } });
+    if (!count) throw new NotFoundException('Respuesta rápida no encontrada');
+  }
+
+  /** Un atajo repetido en la cuenta es un choque claro, no un error del servidor. */
+  private quickReplyError(e: unknown) {
+    if ((e as { code?: string }).code === 'P2002') return new ConflictException('Ya existe una respuesta rápida con ese atajo');
+    return e;
   }
 
   async useQuickReply(id: string) {
