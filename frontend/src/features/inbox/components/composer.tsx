@@ -94,7 +94,8 @@ export function Composer({ conversation, readOnly }: { conversation: Conversatio
   function submit() {
     const body = text.trim();
     if (!body || send.isPending) return;
-    send.mutate(mode === "note" ? { type: "NOTE", body } : { type: "TEXT", body });
+    const clientId = crypto.randomUUID();
+    send.mutate(mode === "note" ? { type: "NOTE", body, clientId } : { type: "TEXT", body, clientId });
     setText("");
   }
 
@@ -162,7 +163,7 @@ export function Composer({ conversation, readOnly }: { conversation: Conversatio
             {templates
               ?.filter((t) => t.status === "APPROVED")
               .map((t) => (
-                <Button key={t.id} size="sm" variant="secondary" onClick={() => send.mutate({ type: "TEMPLATE", templateName: t.name, templateParams: [firstName || "cliente"] })}>
+                <Button key={t.id} size="sm" variant="secondary" onClick={() => send.mutate({ type: "TEMPLATE", templateName: t.name, templateParams: [firstName || "cliente"], clientId: crypto.randomUUID() })}>
                   <FileText /> {t.name}
                 </Button>
               ))}

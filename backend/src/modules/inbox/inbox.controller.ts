@@ -15,10 +15,12 @@ const listQuery = z.object({
   cursor: z.string().optional(),
 });
 
+/** Identificador de envío: lo genera la pantalla; repetirlo no duplica el mensaje. */
+const clientId = z.string().min(8).max(64).optional();
 const sendSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('TEXT'), body: z.string().min(1).max(4096) }),
-  z.object({ type: z.literal('NOTE'), body: z.string().min(1).max(4096) }),
-  z.object({ type: z.literal('TEMPLATE'), templateName: z.string().min(1), templateParams: z.array(z.string()).optional() }),
+  z.object({ type: z.literal('TEXT'), body: z.string().min(1).max(4096), clientId }),
+  z.object({ type: z.literal('NOTE'), body: z.string().min(1).max(4096), clientId }),
+  z.object({ type: z.literal('TEMPLATE'), templateName: z.string().min(1), templateParams: z.array(z.string()).optional(), clientId }),
 ]);
 
 @Controller('conversations')

@@ -368,10 +368,15 @@ export class InboxService {
 
   async sendFromUser(
     conversationId: string,
-    input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE'; body?: string; templateName?: string; templateParams?: string[] },
+    input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE'; body?: string; templateName?: string; templateParams?: string[]; clientId?: string },
   ) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede escribir');
+    // Mismo envío repetido (conexión cortada, doble clic, reintento): se devuelve el mensaje que ya existe.
+    if (input.clientId) {
+      const ya = await this.prisma.message.findFirst({ where: { accountId: scope.accountId, conversationId, clientId: input.clientId } });
+      if (ya) return ya;
+    }
     const conversation = await this.get(conversationId);
 
     if (input.type === 'NOTE') {
@@ -385,6 +390,7 @@ export class InboxService {
           senderUserId: scope.userId,
           type: 'NOTE',
           body: input.body.trim(),
+          clientId: input.clientId,
           status: 'SENT',
         },
       });
@@ -414,14 +420,25 @@ export class InboxService {
     }
     if (!body) throw new BadRequestException('El mensaje está vacío');
 
-    const message = await this.deliver(scope.accountId, conversationId, {
-      senderType: 'USER',
-      senderUserId: scope.userId,
-      type: input.type,
-      body,
-      templateName: input.templateName,
-      templateParams: input.templateParams,
-    });
+    let message: Message;
+    try {
+      message = await this.deliver(scope.accountId, conversationId, {
+        senderType: 'USER',
+        senderUserId: scope.userId,
+        type: input.type,
+        body,
+        templateName: input.templateName,
+        templateParams: input.templateParams,
+        clientId: input.clientId,
+      });
+    } catch (e) {
+      // Dos peticiones iguales a la vez: la segunda choca con el índice único y devuelve la que ganó.
+      if (input.clientId && (e as { code?: string }).code === 'P2002') {
+        const ya = await this.prisma.message.findFirst({ where: { accountId: scope.accountId, conversationId, clientId: input.clientId } });
+        if (ya) return ya;
+      }
+      throw e;
+    }
 
     // Respuesta humana: corta el SLA, pausa a la IA y toma la conversación si nadie la tenía.
     const now = new Date();
@@ -696,7 +713,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE'; body: string; templateName?: string; templateParams?: string[]; aiModel?: string },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE'; body: string; templateName?: string; templateParams?: string[]; aiModel?: string; clientId?: string },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -717,6 +734,7 @@ export class InboxService {
         body: input.body,
         templateName: input.templateName,
         aiModel: input.aiModel,
+        clientId: input.clientId,
         status: 'PENDING',
       },
     });
