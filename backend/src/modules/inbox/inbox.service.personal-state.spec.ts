@@ -40,6 +40,7 @@ function setup(f: Fake = {}) {
   const prisma = {
     account: { findUnique: vi.fn(async () => ({ slaResolutionHours: null })) },
     conversation: { findMany: conversationFindMany, findFirst: conversationFindFirst, count },
+    scheduledReminder: { findMany: vi.fn(async () => []) },
     conversationUserState: { findMany: stateFindMany, upsert, count: stateCount },
     message: { groupBy },
     membership: { findFirst: vi.fn(async () => ({ createdAt: SINCE })) },

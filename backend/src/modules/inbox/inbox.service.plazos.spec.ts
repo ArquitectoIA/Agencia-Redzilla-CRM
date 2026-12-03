@@ -13,6 +13,7 @@ function setup(slaResolutionHours: number | null, conversaciones: Record<string,
   const count = vi.fn(async (_args: Record<string, unknown>) => 0);
   const prisma = {
     conversation: { count, findMany: vi.fn(async () => conversaciones) },
+    scheduledReminder: { findMany: vi.fn(async () => []) },
     conversationUserState: { findMany: vi.fn(async () => []), count: vi.fn(async () => 0) },
     message: { groupBy: vi.fn(async () => []) },
     account: { findUnique: vi.fn(async () => ({ slaResolutionHours })) },

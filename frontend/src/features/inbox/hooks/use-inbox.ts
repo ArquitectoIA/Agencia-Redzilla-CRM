@@ -254,6 +254,44 @@ export function useEstadoPersonal(conversationId: string) {
   };
 }
 
+/** Recordatorios programados de un chat (pendientes y fallidos). Siempre se lee al abrir: la lista está al día. */
+export function useRecordatorios(conversationId: string, enabled: boolean) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "recordatorios", conversationId], queryFn: () => inboxService.reminders(conversationId), enabled: !!acc && enabled, staleTime: 0, gcTime: 0 });
+}
+
+/** Flujos activos para elegir. Se leen cada vez que se abre la ventana, así aparecen los que se acaban de activar. */
+export function useFlujosActivos(enabled: boolean) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "flujos-activos"], queryFn: inboxService.reminderFlows, enabled: !!acc && enabled, staleTime: 0, gcTime: 0 });
+}
+
+/** Programar y cancelar recordatorios de un chat. Al terminar refresca la lista (el icono de la fila) y el detalle. */
+export function useAccionesRecordatorio(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const refrescar = () => {
+    qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
+    qc.invalidateQueries({ queryKey: ["inbox", acc, "recordatorios", conversationId] });
+    qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, conversationId) });
+  };
+  return {
+    programar: useMutation({
+      mutationFn: (input: Parameters<typeof inboxService.createReminder>[1]) => inboxService.createReminder(conversationId, input),
+      onSuccess: () => {
+        refrescar();
+        toast("Recordatorio programado correctamente", { duration: 2500 });
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    cancelar: useMutation({
+      mutationFn: (reminderId: string) => inboxService.cancelReminder(conversationId, reminderId),
+      onSuccess: refrescar,
+      onError: (e) => toast.error(e.message),
+    }),
+  };
+}
+
 /**
  * Guarda el borrador de respuesta en el servidor y refresca la lista para que muestre «Borrador: …». Si falla, no
  * molesta con un aviso: el texto sigue en la caja y se vuelve a guardar en el siguiente cambio.

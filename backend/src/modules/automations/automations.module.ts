@@ -13,5 +13,6 @@ import { AUTOMATIONS_QUEUE } from './automation.types.js';
   imports: [InboxModule, TagsModule, PipelineModule, RoutingModule, BullModule.registerQueue({ name: AUTOMATIONS_QUEUE })],
   controllers: [AutomationsController],
   providers: [AutomationsService, AutomationsEngine, AutomationsProcessor],
+  exports: [AutomationsEngine],
 })
 export class AutomationsModule {}

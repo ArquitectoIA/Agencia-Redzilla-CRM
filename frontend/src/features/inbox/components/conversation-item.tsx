@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlertCircle, Archive, ArchiveRestore, Bot, BotOff, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, ShieldBan, ShieldCheck, Tag, UserCheck } from "lucide-react";
+import { AlarmClock, AlertCircle, AlertTriangle, Archive, ArchiveRestore, Bot, BotOff, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, ShieldBan, ShieldCheck, Tag, UserCheck } from "lucide-react";
 import { autorDelUltimo, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
 import { Avatar } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { useEstadoPersonal } from "../hooks/use-inbox";
 import { ChannelIcon } from "./channel-icon";
 import { EtiquetasDialogo } from "./etiquetas-dialogo";
+import { RecordatorioDialogo } from "./recordatorio-dialogo";
 import { TextoResaltado } from "./texto-resaltado";
 import { estaVencido } from "../lib/plazos";
 import type { ConversationListItem } from "../types";
@@ -38,6 +39,9 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
   const puedeBloquear = useActiveAccount()?.role !== "VIEWER";
   const bloqueado = !!c.person.blockedAt;
   const [confirmandoBloqueo, setConfirmandoBloqueo] = useState(false);
+  const [programando, setProgramando] = useState(false);
+  const recordatorios = c.reminders ?? { pending: 0, failed: 0, nextAt: null };
+  const cuandoSale = recordatorios.nextAt ? new Intl.DateTimeFormat("es", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(recordatorios.nextAt)) : null;
   // Como en WhatsApp: si hay una respuesta escrita y sin enviar, la fila la muestra como «Borrador:». No en el chat abierto
   // (ya está en la caja) ni al buscar (ahí se muestra dónde coincide lo buscado).
   const borrador = !active && !c.matchSnippet && c.draft ? c.draft.replace(/\s+/g, " ").trim() : null;
@@ -102,6 +106,20 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
               </span>
             ) : null}
             <span className="ml-auto flex shrink-0 items-center gap-2">
+              {/* Recordatorios programados: rojo si alguno falló (hay que revisar el chat), si no, el día y la hora del próximo. */}
+              {recordatorios.failed > 0 || recordatorios.pending > 0 ? (
+                <span
+                  role="img"
+                  aria-label={recordatorios.failed > 0 ? "Falló un recordatorio programado" : "Recordatorio programado"}
+                  title={recordatorios.failed > 0 ? "Falló un recordatorio programado: revisa el chat" : `Recordatorio programado: ${cuandoSale}`}
+                  className={cn(
+                    "grid size-6 place-items-center rounded-md ring-1 ring-inset",
+                    recordatorios.failed > 0 ? "bg-danger/10 text-danger ring-danger/40" : "bg-info/10 text-info ring-info/40",
+                  )}
+                >
+                  {recordatorios.failed > 0 ? <AlertTriangle className="size-4" strokeWidth={2.25} /> : <AlarmClock className="size-4" strokeWidth={2.25} />}
+                </span>
+              ) : null}
               {/* ¿El bot atiende este chat? Se distingue por forma y por color, en modo claro y oscuro. */}
               <span
                 role="img"
@@ -210,6 +228,11 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
             </DropdownItem>
           )}
           {puedeBloquear ? (
+            <DropdownItem onSelect={() => setProgramando(true)}>
+              <AlarmClock /> Programar recordatorio…
+            </DropdownItem>
+          ) : null}
+          {puedeBloquear ? (
             <>
               <DropdownSeparator />
               {bloqueado ? (
@@ -226,6 +249,7 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
         </DropdownContent>
       </DropdownMenu>
       <EtiquetasDialogo persona={c.person} open={etiquetando} onOpenChange={setEtiquetando} />
+      <RecordatorioDialogo conversationId={c.id} channelType={c.channel.type} nombre={c.person.name} open={programando} onOpenChange={setProgramando} />
       <Dialog
         open={confirmandoBloqueo}
         onOpenChange={setConfirmandoBloqueo}

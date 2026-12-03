@@ -21,6 +21,8 @@ export interface ConversationListItem {
   markedUnread?: boolean;
   /** La fijó en su lista. Personal. */
   pinned?: boolean;
+  /** Recordatorios programados de este chat (del equipo): cuántos esperan, cuántos fallaron y cuándo es el próximo. */
+  reminders?: { pending: number; failed: number; nextAt: string | null };
   /** Su borrador de respuesta sin enviar en este chat (guardado en el servidor, lo ve en cualquier dispositivo). Personal. */
   draft?: string | null;
   lastMessageAt: string;
@@ -129,6 +131,24 @@ export interface TemplateSyncResult {
 
 /** Contador por vista, más cuántos chats tiene archivados esta persona y cuántos son de contactos bloqueados. */
 export type InboxCounts = Record<InboxView, number> & { archived: number; blocked: number };
+
+/** Un recordatorio programado en un chat: a su hora se envía un flujo o una plantilla. */
+export interface Recordatorio {
+  id: string;
+  runAt: string;
+  kind: "FLOW" | "TEMPLATE";
+  /** Nombre del flujo o de la plantilla. */
+  label: string;
+  status: "PENDING" | "SENDING" | "FAILED";
+  /** Por qué no salió (solo si falló). */
+  error: string | null;
+}
+
+/** Un flujo activo que se puede elegir para un recordatorio. */
+export interface FlujoElegible {
+  id: string;
+  name: string;
+}
 
 /** Qué pasó al bloquear o desbloquear: en cada canal se intentó y pudo o no. */
 export interface ResultadoBloqueo {

@@ -1,0 +1,12 @@
+import { Module } from '@nestjs/common';
+import { InboxModule } from '../inbox/inbox.module.js';
+import { AutomationsModule } from '../automations/automations.module.js';
+import { RemindersController } from './reminders.controller.js';
+import { RemindersService } from './reminders.service.js';
+
+@Module({
+  imports: [InboxModule, AutomationsModule],
+  controllers: [RemindersController],
+  providers: [RemindersService],
+})
+export class RemindersModule {}
