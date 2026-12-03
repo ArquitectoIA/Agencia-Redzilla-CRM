@@ -23,7 +23,7 @@ Configuración en Meta, Dokploy y Redzy (fases 1 a 3 del plan aprobado). El úni
 ## Datos (no secretos)
 - Número de prueba: +1 555 152 4842. Phone number ID: 1405754995962741.
 - Cuenta de WhatsApp (WABA): 1145969935083691.
-- Cuenta de mensajes de prueba: 2333366284060313 (no es el WABA).
+- Cuenta de mensajes de prueba: 2333366284060313. Meta separó la cuenta en dos: las plantillas viven en esta, y es el ID que pide Redzy (corrige la nota anterior «no es el WABA»; falta confirmarlo al actualizar plantillas).
 - Webhook: `https://redzy.agenciaredzilla.cloud/api/webhooks/whatsapp`.
 - Usuario del sistema: `redzy-crm-pruebas` (Employee), con tres activos: la app «Redzy CRM», «Test WhatsApp Account» y «Test Messaging Account».
 
