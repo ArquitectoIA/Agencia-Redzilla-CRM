@@ -1,41 +1,48 @@
 "use client";
 
-import { Tag } from "lucide-react";
+import { Check, ChevronDown, Tag } from "lucide-react";
+import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { cn } from "@/lib/utils";
 import { useConteoPorEtiqueta } from "../hooks/use-inbox";
 
 /**
- * Las etiquetas como listas: una franja de botones bajo las vistas, cada una con cuántos chats tiene. Tocar una filtra la
- * Bandeja (es el mismo filtro «etiqueta» de siempre, que queda en la dirección); tocarla otra vez, o «Todas», lo quita.
- * Sin etiquetas en el catálogo no se muestra nada.
+ * Las etiquetas como listas, como en WhatsApp: un solo botón con flecha que abre la lista completa (con cuántos chats
+ * tiene cada una). Al elegir una, el botón pasa a mostrar su nombre y color, y la Bandeja se filtra (es el mismo filtro
+ * «etiqueta» de siempre, que queda en la dirección). Sin etiquetas en el catálogo no se muestra nada.
  */
 export function BarraDeListas({ etiquetas, activa, onElegir }: { etiquetas: { id: string; name: string; color: string }[] | undefined; activa?: string; onElegir: (id: string | undefined) => void }) {
   const { data: conteo } = useConteoPorEtiqueta();
   if (!etiquetas?.length) return null;
-  const boton = "flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[12.5px] font-medium transition";
+  const elegida = etiquetas.find((t) => t.id === activa);
   return (
-    <div role="group" aria-label="Listas" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none]">
-      <button type="button" aria-pressed={!activa} onClick={() => onElegir(undefined)} className={cn(boton, !activa ? "border-foreground bg-foreground text-background" : "border-border text-muted hover:text-foreground")}>
-        <Tag className="size-3.5" /> Todas
-      </button>
-      {etiquetas.map((t) => {
-        const elegida = activa === t.id;
-        const cantidad = conteo?.[t.id];
-        return (
-          <button
-            key={t.id}
-            type="button"
-            aria-pressed={elegida}
-            onClick={() => onElegir(elegida ? undefined : t.id)}
-            className={cn(boton, elegida ? "border-transparent text-white" : "border-border hover:bg-surface-2")}
-            style={elegida ? { background: t.color } : undefined}
-          >
-            <span className="size-2 shrink-0 rounded-full" style={{ background: elegida ? "#fff" : t.color }} />
-            <span className="max-w-32 truncate">{t.name}</span>
-            {cantidad ? <span className={cn("tabular text-[11px]", elegida ? "text-white/85" : "text-muted")}>{cantidad}</span> : null}
-          </button>
-        );
-      })}
-    </div>
+    <DropdownMenu>
+      <DropdownTrigger asChild>
+        <button
+          type="button"
+          aria-label={elegida ? `Lista: ${elegida.name}` : "Filtrar por lista o etiqueta"}
+          className={cn(
+            "flex h-8 max-w-full items-center gap-2 self-start rounded-full border px-3 text-[13px] font-medium transition",
+            elegida ? "border-foreground bg-foreground text-background" : "border-border text-muted hover:text-foreground",
+          )}
+        >
+          {elegida ? <span className="size-2.5 shrink-0 rounded-full" style={{ background: elegida.color }} /> : <Tag className="size-4 shrink-0" />}
+          <span className="truncate">{elegida ? elegida.name : "Listas"}</span>
+          <ChevronDown className="-mr-1 size-4 shrink-0" />
+        </button>
+      </DropdownTrigger>
+      <DropdownContent align="start" className="max-h-80 min-w-60 overflow-y-auto">
+        <DropdownItem onSelect={() => onElegir(undefined)}>
+          <Tag /> Todas
+          {!activa ? <Check className="ml-auto !text-brand" /> : null}
+        </DropdownItem>
+        {etiquetas.map((t) => (
+          <DropdownItem key={t.id} onSelect={() => onElegir(t.id)}>
+            <span className="size-2.5 shrink-0 rounded-full" style={{ background: t.color }} />
+            <span className="truncate">{t.name}</span>
+            {activa === t.id ? <Check className="ml-auto !text-brand" /> : conteo?.[t.id] ? <span className="ml-auto pl-3 tabular text-[11px] text-muted">{conteo[t.id]}</span> : null}
+          </DropdownItem>
+        ))}
+      </DropdownContent>
+    </DropdownMenu>
   );
 }

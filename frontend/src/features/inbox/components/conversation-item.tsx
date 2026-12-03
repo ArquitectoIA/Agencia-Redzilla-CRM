@@ -133,7 +133,7 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
               <span role="img" aria-label="Marcada como no leída" className="size-2.5 shrink-0 rounded-full bg-brand" />
             ) : null}
           </div>
-          <div className={cn("flex items-center gap-1.5 text-[11px] text-muted", medidas.arribaEtiquetas)}>
+          <div className={cn("flex flex-wrap items-center gap-1.5 text-[11px] text-muted", medidas.arribaEtiquetas)}>
             {overdue ? (
               <span className="inline-flex items-center gap-1 rounded bg-danger/10 px-1.5 py-0.5 font-medium text-danger">
                 <Clock className="size-3" /> Vencida
@@ -144,7 +144,7 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
                 <Bot className="size-3" /> IA atendiendo
               </span>
             ) : null}
-            {c.person.tags.slice(0, 2).map((t) => (
+            {c.person.tags.map((t) => (
               <span key={t.tag.id} className="truncate rounded px-1.5 py-0.5" style={{ background: `${t.tag.color}18`, color: t.tag.color }}>
                 {t.tag.name}
               </span>

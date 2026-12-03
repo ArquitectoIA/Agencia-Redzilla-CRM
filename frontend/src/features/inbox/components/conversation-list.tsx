@@ -129,7 +129,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         : VACIO_DE_VISTA[filtros.view];
 
   return (
-    <section className="flex h-full w-full flex-col border-r border-border bg-surface md:w-[360px] md:shrink-0 lg:w-[380px]">
+    <section className="flex h-full w-full flex-col border-r border-border bg-surface md:w-[360px] md:shrink-0 lg:w-[400px] xl:w-[440px]">
       <header className="space-y-3 px-4 pt-4 pb-3">
         <div className="flex items-center justify-between">
           <h1 className="font-display text-xl font-bold">Bandeja</h1>

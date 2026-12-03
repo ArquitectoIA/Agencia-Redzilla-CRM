@@ -31,7 +31,7 @@ const ADJUNTO = (id: string, kind: "AUDIO" | "VIDEO", mimeType: string) => ({ id
 
 const HISTORIAL = [
   mensaje(1, { body: "Les mando un audio y un video" }),
-  mensaje(2, { type: "AUDIO", attachment: ADJUNTO("a2", "AUDIO", "audio/wav") }),
+  mensaje(2, { type: "AUDIO", payload: { kind: "audio", voice: true }, attachment: ADJUNTO("a2", "AUDIO", "audio/wav") }),
   mensaje(3, { type: "VIDEO", body: "El local por dentro", attachment: ADJUNTO("a3", "VIDEO", "video/webm") }),
   mensaje(4, { type: "VIDEO", body: "Este ya caducó", attachment: ADJUNTO("a4", "VIDEO", "video/webm") }),
   mensaje(5, { type: "AUDIO" }),
@@ -123,6 +123,39 @@ test.describe("Audios y videos recibidos", () => {
     await expect(app.getByText("0:00", { exact: true }).or(app.getByText("0:01", { exact: true }))).toBeVisible();
     await expect(audio).not.toHaveAttribute("controls");
     expect(pedidos).toEqual(["v2"]);
+  });
+
+  test("la nota de voz tiene ondas y el archivo de audio, barra y tiempos; los dos cambian la velocidad", async ({ app }) => {
+    const pedidos: string[] = [];
+    await abrirConMedios(app, pedidos);
+    await app.getByRole("button", { name: "Reproducir audio" }).click();
+    // Nota de voz (Meta la marca con voice): ondas que se tocan para saltar, sin barra deslizable.
+    await expect(app.getByRole("button", { name: "Avanzar o retroceder el audio" })).toBeVisible();
+    await expect(app.getByRole("slider", { name: "Avanzar o retroceder el audio" })).toHaveCount(0);
+    const velocidad = app.getByRole("button", { name: /^Velocidad/ });
+    await expect(velocidad).toHaveText("1×");
+    await velocidad.click();
+    await expect(velocidad).toHaveText("1,5×");
+    await expect.poll(() => app.locator("audio").evaluate((el: HTMLAudioElement) => el.playbackRate)).toBe(1.5);
+    await velocidad.click();
+    await expect(velocidad).toHaveText("2×");
+    await velocidad.click();
+    await expect(velocidad).toHaveText("1×");
+  });
+
+  test("un archivo de audio (mp3…) se ve distinto: ícono de música, barra deslizable y los dos tiempos", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await route.fulfill({ json: [mensaje(1, { body: "Te paso la canción" }), mensaje(2, { type: "AUDIO", payload: { kind: "audio", voice: false }, attachment: ADJUNTO("a2", "AUDIO", "audio/wav") })] });
+    });
+    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages\/v2\/media$/, (route) => route.fulfill({ status: 200, contentType: "audio/wav", body: wavDeSilencio() }));
+    await app.locator('a[href^="/bandeja/"]').first().click();
+    await expect(app.getByText("Te paso la canción")).toBeVisible();
+    await expect(app.getByText("Archivo de audio")).toBeVisible();
+    await app.getByRole("button", { name: "Reproducir audio" }).click();
+    await expect(app.getByRole("slider", { name: "Avanzar o retroceder el audio" })).toBeVisible();
+    await expect(app.getByRole("button", { name: /^Velocidad/ })).toBeVisible();
   });
 
   test("el video se descarga al tocarlo, se ve con su texto y el navegador lo reproduce", async ({ app }) => {
