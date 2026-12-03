@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { WhatsAppCloudAdapter } from './adapters/whatsapp-cloud.adapter.js';
 import { ChannelsService } from './channels.service.js';
 
@@ -37,6 +38,34 @@ describe('WhatsAppCloudAdapter: plantillas', () => {
     expect(second!.searchParams.get('after')).toBe('C2');
     expect(fetch.mock.calls[0]![1].headers.authorization).toBe('Bearer TOKEN-SECRETO');
     expect(first!.search).not.toContain('TOKEN-SECRETO');
+    // Sin lista de campos: Meta rechazó esa consulta («Invalid parameter») y por defecto ya entrega los que se usan.
+    expect(first!.searchParams.has('fields')).toBe(false);
+  });
+
+  it('muestra la explicación completa de Meta, sin el token y también en el registro', async () => {
+    const error = { code: 100, error_subcode: 2388001, message: 'Invalid parameter', error_user_title: 'Parámetro rechazado', error_user_msg: 'Revisa TOKEN-SECRETO', error_data: { details: 'fields no admitido' } };
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => reply(400, { error })));
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const failure = (await adapter.listTemplates(channel()).catch((e: Error) => e)) as Error;
+    expect(failure.message).toBe('Meta no entregó las plantillas: Invalid parameter · Parámetro rechazado · Revisa *** · fields no admitido (código 100/2388001)');
+    expect(warn).toHaveBeenCalledWith(`No se pudieron leer las plantillas (HTTP 400, código 100/2388001). ${failure.message}`);
+    warn.mockRestore();
+  });
+
+  it('el registro conserva el código aunque el aviso sea fijo, y un texto largo o con saltos de línea queda acotado', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => reply(403, { error: { code: 200, message: 'x' } })));
+    await adapter.listTemplates(channel()).catch(() => undefined);
+    expect(warn.mock.calls[0]![0]).toContain('(HTTP 403, código 200)');
+    // El token queda cerca del límite: se tapa antes de recortar, así no sobrevive un trozo.
+    const long = ['uno', `dos ${'a'.repeat(455)}TOKEN-SECRETO${'b'.repeat(900)}`].join(String.fromCharCode(10));
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => reply(400, { error: { code: 100, message: long } })));
+    const failure = (await adapter.listTemplates(channel()).catch((e: Error) => e)) as Error;
+    expect(failure.message).toContain('uno dos');
+    expect(failure.message).not.toContain(String.fromCharCode(10));
+    expect(failure.message).not.toContain('TOKEN');
+    expect(failure.message.length).toBeLessThanOrEqual(500);
+    warn.mockRestore();
   });
 
   it.each([
