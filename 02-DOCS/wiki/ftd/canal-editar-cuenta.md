@@ -17,8 +17,9 @@ Al traer plantillas con 1145969935083691, Meta respondió 100/2388339 «This API
 
 ## Checklist
 - [x] La API devuelve el ID guardado y nunca el token (prueba que falló antes)
-- [ ] Botón, ventana y pruebas de navegador en verde
-- [ ] Revisión independiente
+- [x] Botón, ventana y pruebas: unidad 678/678, servidor con base 145/145, navegador canales y plantillas 32/32 (1366 y 360), lint y build limpios
+- [x] Revisión independiente (riesgo nivel 1): sin fugas del token ni cruces entre empresas. Corregido: el ID solo admite números, no se puede dejar vacío, la lista de plantillas se refresca y el navegador no autocompleta el token
+- [ ] Pendiente aparte: con un ID mal escrito, «Actualizar plantillas» quita las plantillas traídas de la cuenta anterior (vuelven al corregirlo)
 - [ ] Unir a `desarrollo`, desplegar, cambiar el ID y actualizar plantillas contra Meta
 
 ## Next
