@@ -11,7 +11,7 @@ test.describe("Avisar antes de enviar", () => {
 
   test("si no se puede responder, lo dice antes de escribir y deja la nota interna", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    await app.route(/\/api\/inbox\/conversations\/[a-z0-9]+$/, async (route) => {
+    await app.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
       const res = await route.fetch();
       const json = await res.json();
       await route.fulfill({ response: res, json: { ...json, send: { canSend: false, reason: "NO_RECIPIENT" } } });
