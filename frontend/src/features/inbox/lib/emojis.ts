@@ -5,6 +5,8 @@
 export interface CategoriaDeEmojis {
   id: string;
   nombre: string;
+  /** Nombre corto para la pestaña. */
+  corto: string;
   icono: string;
   /** [emoji, palabras para buscarlo] */
   items: [string, string][];
@@ -13,7 +15,7 @@ export interface CategoriaDeEmojis {
 export const CATEGORIAS_DE_EMOJIS: CategoriaDeEmojis[] = [
   {
     id: "caras",
-    nombre: "Caritas",
+    nombre: "Caritas", corto: "Caras",
     icono: "😀",
     items: [
       ["😀", "feliz sonrisa alegre"], ["😃", "feliz contento"], ["😄", "risa feliz"], ["😁", "sonrisa dientes"], ["😆", "risa carcajada"],
@@ -26,7 +28,7 @@ export const CATEGORIAS_DE_EMOJIS: CategoriaDeEmojis[] = [
   },
   {
     id: "gestos",
-    nombre: "Gestos",
+    nombre: "Gestos", corto: "Gestos",
     icono: "👍",
     items: [
       ["👍", "bien ok si listo aprobado"], ["👎", "mal no"], ["👌", "perfecto ok"], ["✌️", "paz victoria"], ["🤞", "suerte dedos cruzados"],
@@ -37,7 +39,7 @@ export const CATEGORIAS_DE_EMOJIS: CategoriaDeEmojis[] = [
   },
   {
     id: "corazones",
-    nombre: "Corazones y fiesta",
+    nombre: "Corazones y fiesta", corto: "Fiesta",
     icono: "❤️",
     items: [
       ["❤️", "corazon amor rojo"], ["🧡", "corazon naranja"], ["💛", "corazon amarillo"], ["💚", "corazon verde"], ["💙", "corazon azul"],
@@ -48,7 +50,7 @@ export const CATEGORIAS_DE_EMOJIS: CategoriaDeEmojis[] = [
   },
   {
     id: "trabajo",
-    nombre: "Trabajo",
+    nombre: "Trabajo", corto: "Trabajo",
     icono: "💼",
     items: [
       ["💼", "maletin trabajo negocio"], ["📞", "telefono llamada"], ["📱", "celular movil"], ["💬", "mensaje chat"], ["📧", "correo email"],
@@ -62,7 +64,7 @@ export const CATEGORIAS_DE_EMOJIS: CategoriaDeEmojis[] = [
   },
   {
     id: "naturaleza",
-    nombre: "Comida y naturaleza",
+    nombre: "Comida y naturaleza", corto: "Comida",
     icono: "☕",
     items: [
       ["☕", "cafe"], ["🍕", "pizza"], ["🍔", "hamburguesa"], ["🥗", "ensalada"], ["🍰", "pastel torta"],

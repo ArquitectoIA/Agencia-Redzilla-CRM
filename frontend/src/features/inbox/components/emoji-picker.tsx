@@ -43,16 +43,20 @@ export function EmojiPicker({ alElegir, disabled }: { alElegir: (emoji: string) 
               aria-selected={categoria === c.id}
               title={c.nombre}
               onClick={() => setCategoria(c.id)}
-              className={cn("grid size-8 place-items-center rounded-lg text-lg transition", categoria === c.id ? "bg-brand-soft" : "hover:bg-surface-2")}
+              className={cn(
+                "flex-1 rounded-lg px-1.5 py-1 text-[12px] font-medium transition",
+                categoria === c.id ? "bg-brand-soft text-brand" : "text-muted hover:bg-surface-2 hover:text-foreground",
+              )}
             >
-              {c.icono}
+              {c.corto}
             </button>
           ))}
         </div>
       ) : null}
-      <div className="scroll-thin grid max-h-48 grid-cols-8 gap-0.5 overflow-y-auto" role="listbox" aria-label="Emojis">
+      <p className="mb-1 px-0.5 text-[11px] font-semibold tracking-wide text-muted uppercase">{buscando ? "Resultados" : (CATEGORIAS_DE_EMOJIS.find((c) => c.id === categoria)?.nombre ?? "")}</p>
+      <div className="scroll-thin grid max-h-48 grid-cols-8 gap-0.5 overflow-x-hidden overflow-y-auto" role="listbox" aria-label="Emojis">
         {lista.map((emoji) => (
-          <button key={emoji} type="button" role="option" aria-selected={false} onClick={() => alElegir(emoji)} className="grid size-9 place-items-center rounded-lg text-xl transition hover:bg-surface-2">
+          <button key={emoji} type="button" role="option" aria-selected={false} onClick={() => alElegir(emoji)} className="grid h-9 w-full place-items-center rounded-lg text-xl transition hover:bg-surface-2">
             {emoji}
           </button>
         ))}

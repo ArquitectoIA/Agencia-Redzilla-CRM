@@ -54,10 +54,17 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
 
   // Al abrir una conversación queda leída para mí (también quita el punto de «marcada como no leída»); y si llegan
   // mensajes con ella abierta, se leen al llegar. Marcarla como no leída desde la lista no la vuelve a leer sola.
+  // Solo se avisa al servidor si hay algo que leer (mensajes nuevos o el punto de «marcada como no leída»): abrir un chat ya
+  // leído no cuesta ninguna petición, y cada una de esas peticiones obligaba a refrescar la lista y los contadores.
   const abierta = conversation?.id;
   const pendientes = conversation?.unreadCount ?? 0;
+  const hayAlgoSinLeer = pendientes > 0 || !!conversation?.markedUnread;
+  const sinLeerAlAbrir = useRef(false);
   useEffect(() => {
-    if (abierta) markRead();
+    sinLeerAlAbrir.current = hayAlgoSinLeer;
+  });
+  useEffect(() => {
+    if (abierta && sinLeerAlAbrir.current) markRead();
   }, [abierta, markRead]);
   useEffect(() => {
     if (pendientes > 0) markRead();
