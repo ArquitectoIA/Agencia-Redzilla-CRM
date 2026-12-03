@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Loader2, Mic, Pause, Play, Reply, StickyNote, Video, X } from "lucide-react";
+import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Loader2, Mic, Music, Pause, Play, Reply, StickyNote, Video, X } from "lucide-react";
 import { format } from "date-fns";
 import { Popover } from "@/components/ui/overlays";
 import { inboxService } from "../api/inbox.service";
@@ -75,12 +75,20 @@ function ImagenDelMensaje({ m, esSticker }: { m: Message; esSticker: boolean }) 
 
 type EstadoDelReproductor = { fase: "reposo" | "cargando" } | { fase: "listo"; url: string } | { fase: "error"; mensaje: string };
 
+/** Nota de voz grabada en WhatsApp o archivo de audio (mp3…): Meta marca las notas con `voice`; si falta, se deduce del formato. */
+function esNotaDeVoz(m: Message): boolean {
+  const voz = ((m.payload ?? {}) as Record<string, unknown>).voice;
+  if (typeof voz === "boolean") return voz;
+  return /ogg|opus|amr/i.test(m.attachment?.mimeType ?? "");
+}
+
 /**
  * Audio o video recibido. No se pide nada hasta que alguien toca reproducir (un video puede pesar varios MB y abrir un chat
  * no debe pedirle todos sus archivos a WhatsApp); entonces se descarga con la sesión y suena o se ve ahí mismo.
  */
 function ReproductorDelMensaje({ m }: { m: Message }) {
   const esVideo = m.type === "VIDEO";
+  const nota = esNotaDeVoz(m);
   const nombre = esVideo ? "video" : "audio";
   const [estado, setEstado] = useState<EstadoDelReproductor>({ fase: "reposo" });
   const urlActual = useRef<string | null>(null);
@@ -111,7 +119,7 @@ function ReproductorDelMensaje({ m }: { m: Message }) {
         {esVideo ? (
           <video src={estado.url} controls autoPlay playsInline onError={noReproduce} className="max-h-80 w-64 max-w-full rounded-lg bg-black" />
         ) : (
-          <NotaDeVoz url={estado.url} onError={noReproduce} />
+          <ReproductorDeAudio url={estado.url} nota={nota} onError={noReproduce} />
         )}
         {pie}
       </>
@@ -153,6 +161,17 @@ function ReproductorDelMensaje({ m }: { m: Message }) {
       </>
     );
   }
+  if (!nota) {
+    return (
+      <button type="button" onClick={cargar} disabled={cargando} aria-label={etiqueta} className="flex h-14 w-64 max-w-full items-center gap-3 text-left disabled:cursor-wait">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-info/15 text-info">
+          <Music className="size-5" />
+        </span>
+        <span className="min-w-0 flex-1 text-[13px] font-medium">{cargando ? "Cargando audio…" : "Archivo de audio"}</span>
+        {cargando ? <Loader2 className="size-5 shrink-0 animate-spin text-muted" /> : <Play className="size-6 shrink-0 fill-current text-foreground/70" />}
+      </button>
+    );
+  }
   return (
     <button
       type="button"
@@ -189,21 +208,41 @@ function minutos(s: number) {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 }
 
-/** Nota de voz ya descargada: botón de play o pausa, ondas que avanzan (se puede tocar para saltar) y el tiempo. */
-function NotaDeVoz({ url, onError }: { url: string; onError: () => void }) {
+const VELOCIDADES = [1, 1.5, 2];
+
+/**
+ * Audio ya descargado. Nota de voz: botón, ondas que avanzan (se toca para saltar) y tiempo, como en WhatsApp. Archivo de
+ * audio (mp3…): ícono de música, barra deslizable y tiempo. En los dos: velocidad 1×, 1,5× y 2×.
+ */
+function ReproductorDeAudio({ url, nota, onError }: { url: string; nota: boolean; onError: () => void }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [sonando, setSonando] = useState(false);
   const [tiempo, setTiempo] = useState(0);
   const [duracion, setDuracion] = useState(0);
+  const [velocidad, setVelocidad] = useState(1);
   const total = Number.isFinite(duracion) && duracion > 0 ? duracion : 0;
   const alternar = () => (audio.current?.paused ? void audio.current.play().catch(() => undefined) : audio.current?.pause());
+  const ir = (segundos: number) => {
+    if (audio.current) audio.current.currentTime = segundos;
+    setTiempo(segundos);
+  };
   function saltar(e: React.MouseEvent<HTMLButtonElement>) {
-    if (!audio.current || !total) return;
+    if (!total) return;
     const caja = e.currentTarget.getBoundingClientRect();
-    audio.current.currentTime = Math.min(1, Math.max(0, (e.clientX - caja.left) / caja.width)) * total;
+    ir(Math.min(1, Math.max(0, (e.clientX - caja.left) / caja.width)) * total);
   }
+  function cambiarVelocidad() {
+    const siguiente = VELOCIDADES[(VELOCIDADES.indexOf(velocidad) + 1) % VELOCIDADES.length];
+    setVelocidad(siguiente);
+    if (audio.current) audio.current.playbackRate = siguiente;
+  }
+  const botonVelocidad = (
+    <button type="button" onClick={cambiarVelocidad} aria-label={`Velocidad ${velocidad}×, cambiar`} className="shrink-0 rounded-full bg-foreground/10 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums hover:bg-foreground/20">
+      {velocidad === 1.5 ? "1,5" : velocidad}×
+    </button>
+  );
   return (
-    <div className="flex h-11 w-64 max-w-full items-center gap-2.5">
+    <div className={cn("flex w-64 max-w-full items-center gap-2.5", nota ? "h-11" : "h-14")}>
       <audio
         ref={audio}
         src={url}
@@ -220,13 +259,39 @@ function NotaDeVoz({ url, onError }: { url: string; onError: () => void }) {
           setTiempo(0);
         }}
       />
-      <button type="button" onClick={alternar} aria-label={sonando ? "Pausar audio" : "Reproducir audio"} className="flex size-9 shrink-0 items-center justify-center rounded-full text-foreground/70 hover:text-foreground">
-        {sonando ? <Pause className="size-7 fill-current" /> : <Play className="size-7 fill-current" />}
-      </button>
-      <button type="button" onClick={saltar} aria-label="Avanzar o retroceder el audio" className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 text-left">
-        <Ondas progreso={total ? tiempo / total : 0} />
-        <span className="text-[11px] text-muted tabular-nums">{minutos(sonando || tiempo > 0 ? tiempo : total)}</span>
-      </button>
+      {nota ? (
+        <button type="button" onClick={alternar} aria-label={sonando ? "Pausar audio" : "Reproducir audio"} className="flex size-9 shrink-0 items-center justify-center rounded-full text-foreground/70 hover:text-foreground">
+          {sonando ? <Pause className="size-7 fill-current" /> : <Play className="size-7 fill-current" />}
+        </button>
+      ) : (
+        <button type="button" onClick={alternar} aria-label={sonando ? "Pausar audio" : "Reproducir audio"} className="flex size-11 shrink-0 items-center justify-center rounded-full bg-info/15 text-info hover:bg-info/25">
+          {sonando ? <Pause className="size-5 fill-current" /> : <Play className="ml-0.5 size-5 fill-current" />}
+        </button>
+      )}
+      {nota ? (
+        <button type="button" onClick={saltar} aria-label="Avanzar o retroceder el audio" className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 text-left">
+          <Ondas progreso={total ? tiempo / total : 0} />
+          <span className="text-[11px] text-muted tabular-nums">{minutos(sonando || tiempo > 0 ? tiempo : total)}</span>
+        </button>
+      ) : (
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
+          <input
+            type="range"
+            min={0}
+            max={total || 1}
+            step={0.1}
+            value={Math.min(tiempo, total || 1)}
+            onChange={(e) => ir(Number(e.target.value))}
+            aria-label="Avanzar o retroceder el audio"
+            className="h-1 w-full accent-[var(--info)]"
+          />
+          <span className="flex justify-between text-[11px] text-muted tabular-nums">
+            <span>{minutos(tiempo)}</span>
+            <span>{minutos(total)}</span>
+          </span>
+        </div>
+      )}
+      {botonVelocidad}
     </div>
   );
 }
