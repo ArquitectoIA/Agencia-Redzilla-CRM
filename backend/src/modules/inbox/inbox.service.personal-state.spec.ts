@@ -39,6 +39,7 @@ function setup(f: Fake = {}) {
   const queryRaw = vi.fn(async (...args: unknown[]) => (JSON.stringify(args).includes('archivedAt') ? [] : (f.unreadIds ?? []).map((id) => ({ id }))));
   const prisma = {
     conversation: { findMany: conversationFindMany, findFirst: conversationFindFirst, count },
+    scheduledReminder: { findMany: vi.fn(async () => []) },
     conversationUserState: { findMany: stateFindMany, upsert, count: stateCount },
     message: { groupBy },
     membership: { findFirst: vi.fn(async () => ({ createdAt: SINCE })) },

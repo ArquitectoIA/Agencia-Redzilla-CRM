@@ -7,6 +7,7 @@ function setup(rows: Record<string, unknown>[], hits: Record<string, unknown>[] 
   const messageFindMany = vi.fn(async (_args: Record<string, unknown>) => hits);
   const prisma = {
     conversation: { findMany: conversationFindMany },
+    scheduledReminder: { findMany: vi.fn(async () => []) },
     conversationUserState: { findMany: vi.fn(async () => []) },
     message: { groupBy: vi.fn(async () => []), findMany: messageFindMany },
     membership: { findFirst: vi.fn(async () => null) },

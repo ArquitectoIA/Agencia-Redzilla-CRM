@@ -24,6 +24,7 @@ import { TasksModule } from './modules/tasks/tasks.module.js';
 import { RoutingModule } from './modules/routing/routing.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
 import { AutomationsModule } from './modules/automations/automations.module.js';
+import { RemindersModule } from './modules/reminders/reminders.module.js';
 import { ContactsModule } from './modules/contacts/contacts.controller.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
@@ -55,6 +56,7 @@ import { PublicApiModule } from './modules/public-api/public-api.module.js';
     RoutingModule,
     AiModule,
     AutomationsModule,
+    RemindersModule,
     ContactsModule,
     AnalyticsModule,
     NotificationsModule,

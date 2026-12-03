@@ -14,6 +14,7 @@ function setup(f: { states?: Record<string, unknown>[]; found?: Record<string, u
   const stateFindMany = vi.fn(async (args: Record<string, any>) => (args.where?.pinnedAt ? [] : (f.states ?? [])));
   const prisma = {
     conversation: { findMany: vi.fn(async () => f.conversations ?? []), findFirst: vi.fn(async () => (f.found === undefined ? null : f.found)), count: vi.fn(async () => 0) },
+    scheduledReminder: { findMany: vi.fn(async () => []) },
     conversationUserState: { findMany: stateFindMany, upsert },
     message: { groupBy: vi.fn(async () => []) },
     membership: { findFirst: vi.fn(async () => ({ createdAt: SINCE })) },

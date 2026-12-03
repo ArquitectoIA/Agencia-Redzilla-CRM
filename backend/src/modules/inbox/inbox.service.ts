@@ -106,6 +106,13 @@ const publicConversationSelect = {
   channel: { select: { type: true } },
 } satisfies Prisma.ConversationSelect;
 
+/** Recordatorios programados de una conversación: cuántos esperan, cuántos fallaron y cuándo es el próximo. */
+export interface ReminderSummary {
+  pending: number;
+  failed: number;
+  nextAt: Date | null;
+}
+
 /** Cómo se nombra cada canal en los avisos. */
 const CANAL_NOMBRE: Partial<Record<ChannelType, string>> = { WHATSAPP: 'WhatsApp', INSTAGRAM: 'Instagram', MESSENGER: 'Messenger', TELEGRAM: 'Telegram', TIKTOK: 'TikTok', WEBCHAT: 'el chat web' };
 
@@ -195,16 +202,32 @@ export class InboxService {
    * como no leída (`markedUnread`) y si la fijó (`pinned`). El contador compartido de la conversación no sale de aquí.
    */
   private async withPersonalState<T extends { id: string }>(scope: TenantScope, items: T[]) {
-    if (items.length === 0) return [] as (T & { unreadCount: number; markedUnread: boolean; pinned: boolean })[];
+    if (items.length === 0) return [] as (T & { unreadCount: number; markedUnread: boolean; pinned: boolean; draft: string | null; reminders: ReminderSummary })[];
     const ids = items.map((i) => i.id);
-    const [states, since] = await Promise.all([
+    const [states, since, reminderRows] = await Promise.all([
       this.prisma.conversationUserState.findMany({
         where: { accountId: scope.accountId, userId: scope.userId, conversationId: { in: ids } },
         select: { conversationId: true, lastReadAt: true, markedUnread: true, pinnedAt: true, draft: true },
       }),
       this.memberSince(scope),
+      // Recordatorios del equipo: los que esperan su hora y los que fallaron (esos piden atención).
+      this.prisma.scheduledReminder.findMany({
+        where: { accountId: scope.accountId, conversationId: { in: ids }, status: { in: ['PENDING', 'SENDING', 'FAILED'] } },
+        select: { conversationId: true, status: true, runAt: true },
+        orderBy: { runAt: 'asc' },
+      }),
     ]);
     const byConversation = new Map(states.map((s) => [s.conversationId, s]));
+    const reminders = new Map<string, ReminderSummary>();
+    for (const r of reminderRows) {
+      const summary = reminders.get(r.conversationId) ?? { pending: 0, failed: 0, nextAt: null };
+      if (r.status === 'FAILED') summary.failed++;
+      else {
+        summary.pending++;
+        summary.nextAt ??= r.runAt;
+      }
+      reminders.set(r.conversationId, summary);
+    }
     const groups = await this.prisma.message.groupBy({
       by: ['conversationId'],
       where: {
@@ -218,7 +241,7 @@ export class InboxService {
     const unread = new Map(groups.map((g) => [g.conversationId, g._count._all]));
     return items.map((item) => {
       const state = byConversation.get(item.id);
-      return { ...item, unreadCount: unread.get(item.id) ?? 0, markedUnread: state?.markedUnread ?? false, pinned: !!state?.pinnedAt, draft: state?.draft ?? null };
+      return { ...item, unreadCount: unread.get(item.id) ?? 0, markedUnread: state?.markedUnread ?? false, pinned: !!state?.pinnedAt, draft: state?.draft ?? null, reminders: reminders.get(item.id) ?? { pending: 0, failed: 0, nextAt: null } };
     });
   }
 
@@ -621,6 +644,17 @@ export class InboxService {
   async markRead(conversationId: string) {
     await this.get(conversationId);
     await this.savePersonalState(conversationId, { lastReadAt: new Date(), markedUnread: false });
+  }
+
+  /** Igual que «marcar como no leída», pero para una persona concreta y sin una petición en curso (la usa el programador). */
+  async markUnreadFor(accountId: string, userId: string, conversationId: string) {
+    const since = (await this.prisma.membership.findFirst({ where: { accountId, userId }, select: { createdAt: true } }))?.createdAt ?? new Date(0);
+    await this.prisma.conversationUserState.upsert({
+      where: { userId_conversationId: { userId, conversationId } },
+      update: { markedUnread: true },
+      create: { accountId, userId, conversationId, markedUnread: true, lastReadAt: since },
+    });
+    this.realtime.toUser(userId, 'conversation.updated', { id: conversationId });
   }
 
   /** La deja marcada como no leída para esta persona (punto sin número). */

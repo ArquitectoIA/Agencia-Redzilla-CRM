@@ -83,6 +83,7 @@ model Conversation {
   channel  ChannelConnection @relation(fields: [channelId], references: [id])
   messages Message[]
   userStates ConversationUserState[]
+  reminders ScheduledReminder[]
 
   @@index([accountId, lastMessageAt])
   @@index([accountId, assigneeId])
@@ -286,4 +287,48 @@ model QuickReply {
   createdAt  DateTime @default(now())
 
   @@unique([accountId, shortcut])
+}
+
+enum ReminderKind {
+  /// Ejecutar una automatización (flujo) sobre la conversación
+  FLOW
+  /// Enviar una plantilla de mensaje aprobada
+  TEMPLATE
+}
+
+enum ReminderStatus {
+  PENDING
+  /// Tomado por el programador: evita que dos servidores lo ejecuten a la vez
+  SENDING
+  SENT
+  FAILED
+  /// Cancelado a mano (también sirve para descartar un fallo ya revisado)
+  CANCELED
+}
+
+/// Recordatorio programado en una conversación: a la hora indicada se envía un flujo o una plantilla.
+model ScheduledReminder {
+  id               String         @id @default(cuid())
+  accountId        String
+  conversationId   String
+  createdById      String
+  runAt            DateTime
+  kind             ReminderKind
+  automationId     String?
+  templateName     String?
+  templateLanguage String?
+  /// Nombre del flujo o de la plantilla al programar: se muestra aunque luego cambie o se borre
+  label            String
+  status           ReminderStatus @default(PENDING)
+  /// Por qué no salió (solo si falló)
+  error            String?
+  /// Cuándo lo tomó el programador (para reconocer un envío que se quedó a medias)
+  claimedAt        DateTime?
+  executedAt       DateTime?
+  createdAt        DateTime       @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([status, runAt])
+  @@index([conversationId, status])
 }

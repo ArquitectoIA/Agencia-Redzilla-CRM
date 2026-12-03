@@ -96,6 +96,28 @@ export class AutomationsEngine {
     }
   }
 
+  /**
+   * Ejecuta un flujo a mano sobre una conversación (recordatorio programado), sin esperar a su disparador. Solo corren
+   * los activos. Devuelve si salió bien o por qué no.
+   */
+  async runManually(accountId: string, automationId: string, conversationId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const automation = await this.prisma.automation.findFirst({ where: { id: automationId, accountId } });
+    if (!automation) return { ok: false, reason: 'El flujo ya no existe' };
+    if (!automation.isActive) return { ok: false, reason: 'El flujo está desactivado' };
+    const conversation = await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, select: { personId: true } });
+    if (!conversation) return { ok: false, reason: 'La conversación ya no existe' };
+    const graph = automation.graph as AutomationGraph;
+    const start = graph.nodes.find((n) => n.data.kind === 'trigger');
+    if (!start) return { ok: false, reason: 'El flujo no tiene un punto de inicio' };
+    const run = await this.prisma.automationRun.create({ data: { accountId, automationId, conversationId } });
+    await this.prisma.automation.update({ where: { id: automationId }, data: { runCount: { increment: 1 }, lastRunAt: new Date() } });
+    await this.continueRun(run.id, this.next(graph, start.id), { accountId, conversationId, personId: conversation.personId });
+    const after = await this.prisma.automationRun.findUniqueOrThrow({ where: { id: run.id } });
+    if (after.status !== 'FAILED') return { ok: true };
+    const last = ((after.log as { result: string }[] | null) ?? []).at(-1)?.result ?? 'falló un paso';
+    return { ok: false, reason: `El flujo se detuvo: ${last.replace(/^error: /, '')}` };
+  }
+
   // ───────────── Ejecución ─────────────
 
   private next(graph: AutomationGraph, nodeId: string, handle?: string): string | undefined {

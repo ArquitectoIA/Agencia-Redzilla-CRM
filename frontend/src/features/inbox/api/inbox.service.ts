@@ -1,5 +1,5 @@
 import { api } from "@/lib/api/client";
-import type { ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateSyncResult } from "../types";
+import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateSyncResult } from "../types";
 
 /** `clientId` identifica ESTE envío: si se repite (reintento tras un corte), el servidor no manda otro mensaje. */
 export type SendInput =
@@ -29,6 +29,11 @@ export const inboxService = {
   setDraft: (id: string, text: string) => api.put<void>(`/conversations/${id}/draft`, { text }),
   /** Bloquea o desbloquea a la persona de la conversación (en el CRM y, si se puede, en el canal). */
   setBlocked: (id: string, blocked: boolean) => api.put<ResultadoBloqueo>(`/conversations/${id}/block`, { blocked }),
+  /** Flujos activos que se pueden elegir en un recordatorio. */
+  reminderFlows: () => api.get<FlujoElegible[]>("/reminders/flows"),
+  reminders: (id: string) => api.get<Recordatorio[]>(`/conversations/${id}/reminders`),
+  createReminder: (id: string, input: { runAt: string } & ({ kind: "FLOW"; automationId: string } | { kind: "TEMPLATE"; templateId: string })) => api.post<Recordatorio>(`/conversations/${id}/reminders`, input),
+  cancelReminder: (id: string, reminderId: string) => api.delete<void>(`/conversations/${id}/reminders/${reminderId}`),
   setArchived: (id: string, archived: boolean) => (archived ? api.put<void>(`/conversations/${id}/archive`) : api.delete<void>(`/conversations/${id}/archive`)),
   setStatus: (id: string, status: "OPEN" | "RESOLVED") => api.patch<ConversationListItem>(`/conversations/${id}/status`, { status }),
   setAi: (id: string, enabled: boolean) => api.patch<ConversationListItem>(`/conversations/${id}/ai`, { enabled }),
