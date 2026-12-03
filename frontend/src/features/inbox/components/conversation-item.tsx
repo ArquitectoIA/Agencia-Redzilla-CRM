@@ -28,7 +28,29 @@ const MEDIDAS: Record<DensidadLista, { avatar: number; fila: string; nombre: str
   amplia: { avatar: 54, fila: "gap-4 px-5 py-5", nombre: "text-[16.5px]", texto: "text-[14.5px]", arribaTexto: "mt-1.5", arribaEtiquetas: "mt-3" },
 };
 
-export function ConversationItem({ c, active, assigneeName, consulta, busqueda, archivada = false }: { c: ConversationListItem; active: boolean; assigneeName?: string; consulta?: string; busqueda?: string; archivada?: boolean }) {
+/** Modo «Seleccionar»: la fila muestra una casilla y tocarla marca o desmarca el chat en vez de abrirlo. */
+export interface SeleccionDeFila {
+  marcada: boolean;
+  alternar: () => void;
+}
+
+export function ConversationItem({
+  c,
+  active,
+  assigneeName,
+  consulta,
+  busqueda,
+  archivada = false,
+  seleccion,
+}: {
+  c: ConversationListItem;
+  active: boolean;
+  assigneeName?: string;
+  consulta?: string;
+  busqueda?: string;
+  archivada?: boolean;
+  seleccion?: SeleccionDeFila;
+}) {
   const overdue = estaVencido(c);
   const conNumero = c.unreadCount > 0;
   const sinLeer = conNumero || !!c.markedUnread;
@@ -61,9 +83,10 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
         aria-current={active ? "true" : undefined}
         onContextMenu={(e) => {
           e.preventDefault();
-          setMenuAbierto(true);
+          if (!seleccion) setMenuAbierto(true);
         }}
         onTouchStart={() => {
+          if (seleccion) return;
           abrioConPulsacion.current = false;
           temporizador.current = setTimeout(() => {
             abrioConPulsacion.current = true;
@@ -74,6 +97,12 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
         onTouchEnd={cancelarPulsacion}
         onTouchCancel={cancelarPulsacion}
         onClick={(e) => {
+          // Eligiendo varios chats: tocar la fila los marca, no abre el chat.
+          if (seleccion) {
+            e.preventDefault();
+            seleccion.alternar();
+            return;
+          }
           // Si el menú se abrió con la pulsación larga, soltar el dedo no debe abrir el chat.
           if (abrioConPulsacion.current) {
             e.preventDefault();
@@ -88,6 +117,16 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
         )}
       >
         {active || sinLeer ? <span className={cn("absolute inset-y-0 left-0 w-[3px]", active ? "bg-success" : "bg-brand")} /> : null}
+        {seleccion ? (
+          <span
+            role="checkbox"
+            aria-checked={seleccion.marcada}
+            aria-label={`Elegir ${c.person.name ?? "la conversación"}`}
+            className={cn("grid size-5 shrink-0 place-items-center self-center rounded-md border-2 transition", seleccion.marcada ? "border-success bg-success text-white" : "border-border bg-surface")}
+          >
+            {seleccion.marcada ? <Check className="size-3.5" strokeWidth={3} /> : null}
+          </span>
+        ) : null}
         <Avatar name={c.person.name} src={c.person.avatarUrl} size={medidas.avatar} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -181,6 +220,7 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
             className={cn(
               "absolute top-1.5 right-2 grid size-7 place-items-center rounded-md bg-surface text-muted opacity-0 shadow-card transition hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:pointer-events-none",
               menuAbierto && "opacity-100",
+              seleccion && "hidden",
             )}
           >
             <MoreHorizontal className="size-4" />
