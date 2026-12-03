@@ -16,6 +16,8 @@ export const inboxService = {
   messages: (id: string, before?: string) => api.get<Message[]>(`/conversations/${id}/messages`, { query: { before } }),
   send: (id: string, input: SendInput) =>
     api.post<Message>(`/conversations/${id}/messages`, input.type === "TEMPLATE" ? { type: input.type, templateId: input.templateId, values: input.values, clientId: input.clientId } : input),
+  /** Imagen o sticker de un mensaje recibido (el servidor la pide a WhatsApp en el momento). */
+  media: (id: string, messageId: string) => api.blob(`/conversations/${id}/messages/${messageId}/media`),
   /** Reacciona con un emoji al mensaje; `null` quita la reacción. Devuelve las reacciones que quedan. */
   react: (id: string, messageId: string, emoji: string | null) => api.put<NonNullable<Message["reactions"]>>(`/conversations/${id}/messages/${messageId}/reaction`, { emoji }),
   markRead: (id: string) => api.post<void>(`/conversations/${id}/read`),

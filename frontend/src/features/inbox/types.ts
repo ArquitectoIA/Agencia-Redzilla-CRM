@@ -66,6 +66,8 @@ export interface Message {
   mediaUrl: string | null;
   /** Datos propios del tipo: ubicación { lat, lng, name?, address? }, sticker { kind: "sticker" }, respuesta { kind: "reply" }, cita { replyTo: { id, preview, fromContact } } */
   payload?: Record<string, unknown> | null;
+  /** Archivo que trae el mensaje (imagen, sticker, audio, video, documento). Se pide aparte, con la sesión. */
+  attachment?: { id: string; kind: "IMAGE" | "AUDIO" | "VIDEO" | "DOCUMENT"; mimeType: string; fileName: string | null } | null;
   /** Reacciones al mensaje: una de la persona (CONTACT) y una del equipo (USER) como máximo */
   reactions?: { emoji: string; actor: "CONTACT" | "USER" }[];
   templateName: string | null;

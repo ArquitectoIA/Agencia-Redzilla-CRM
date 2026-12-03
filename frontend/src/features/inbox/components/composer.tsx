@@ -10,6 +10,7 @@ import { inboxService } from "../api/inbox.service";
 import { useQuickReplies, useSendMessage } from "../hooks/use-inbox";
 import { useSession } from "@/features/auth/store/session.store";
 import type { ConversationDetail, Message } from "../types";
+import { anunciarEscribiendo } from "../hooks/use-presencia";
 import { EmojiPicker } from "./emoji-picker";
 import { RespuestasRapidas } from "./respuestas-rapidas";
 import { SelectorPlantillas } from "./selector-plantillas";
@@ -235,6 +236,8 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
               onChange={(e) => {
                 setText(e.target.value);
                 setQuickIndex(0);
+                // Solo cuando se escribe una respuesta al cliente (no una nota interna).
+                if (mode === "reply" && e.target.value) anunciarEscribiendo(conversation.id);
               }}
               onKeyDown={(e) => {
                 if (matches.length) {

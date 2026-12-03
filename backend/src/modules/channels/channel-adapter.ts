@@ -14,6 +14,8 @@ export interface InboundMessage {
   mediaUrl?: string;
   /** Datos propios del tipo: ubicación { lat, lng, name?, address? }, sticker { kind: 'sticker' }, respuesta { kind: 'reply', chosenId } */
   payload?: Record<string, unknown>;
+  /** Archivo que trae el mensaje (imagen, sticker, audio, video, documento): se guarda su id en el canal para pedirlo cuando se necesite. */
+  media?: { kind: 'IMAGE' | 'AUDIO' | 'VIDEO' | 'DOCUMENT'; providerMediaId: string; mimeType: string; fileName?: string };
   /** La persona reaccionó (o quitó su reacción) a un mensaje: no es un mensaje nuevo. */
   reaction?: { targetExternalId: string; emoji: string | null };
   /** referral del anuncio (ctwa_clid, source_id, headline, thumbnail_url…) */
@@ -72,6 +74,8 @@ export interface ChannelAdapter {
   readonly recipientIdentifier: IdentifierType[];
   /** ¿Permite reaccionar con emoji a un mensaje? */
   readonly canReact?: boolean;
+  /** Pide al canal el archivo de un mensaje recibido (por su id en el canal). Falla si ya no está disponible. */
+  fetchMedia?(channel: ChannelConnection, providerMediaId: string): Promise<{ data: Uint8Array; mimeType: string }>;
   send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult>;
   /** Solo los canales con plantillas aprobadas por la plataforma. */
   listTemplates?(channel: ChannelConnection): Promise<RemoteTemplate[]>;

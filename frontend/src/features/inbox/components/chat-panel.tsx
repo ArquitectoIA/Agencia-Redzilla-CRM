@@ -13,6 +13,7 @@ import { useVista } from "@/features/shell/store/vista.store";
 import { dayLabel, formatPhone } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { useCargarAnteriores, useConversation, useConversationActions, useMessages, useReaccionar } from "../hooks/use-inbox";
+import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-presencia";
 import type { Message } from "../types";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
 import { ChannelIcon, CHANNEL_META } from "./channel-icon";
@@ -36,6 +37,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
   const [citaElegida, setCitaElegida] = useState<{ conversationId: string; m: Message } | null>(null);
   const citado = citaElegida?.conversationId === conversationId ? citaElegida.m : null;
   const reaccionar = useReaccionar(conversationId);
+  const otrosEnElChat = usePresenciaDeConversacion(conversationId);
 
   // La ficha: columna fija en pantallas anchas (abierta por defecto solo si son amplias y la persona puede recordarlo),
   // panel sobre el chat en las medianas y pantalla completa en el celular. Cambiar de chat la cierra en esos dos últimos.
@@ -307,6 +309,11 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
             );
           })}
         </div>
+        {otrosEnElChat.length > 0 ? (
+          <p role="status" className="pointer-events-none absolute bottom-2 left-3 z-10 max-w-[60%] truncate rounded-full bg-surface/95 px-3 py-1 text-[12px] font-medium text-brand shadow-card">
+            {textoDePresencia(otrosEnElChat, (id) => members.get(id)?.name?.split(" ")[0] ?? "Alguien del equipo")}
+          </p>
+        ) : null}
         {!alFinal ? (
           <Button size="sm" variant="secondary" onClick={irAlUltimo} className="absolute right-4 bottom-3 z-10 rounded-full shadow-card" aria-label={sinVer > 0 ? etiquetaDeNuevos(sinVer) : "Ir al último mensaje"}>
             <ArrowDown /> {sinVer > 0 ? etiquetaDeNuevos(sinVer) : "Ir al último"}

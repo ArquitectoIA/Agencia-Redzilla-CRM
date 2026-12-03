@@ -19,6 +19,11 @@ import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } f
 /** Cuántas conversaciones puede fijar cada persona (como en WhatsApp, pocas: las fijadas siempre van arriba). */
 export const MAX_PINNED = 5;
 
+/** Del archivo de un mensaje, al cliente solo le llega esto (nunca el id interno de Meta). */
+const ADJUNTO_VISIBLE = { select: { id: true, kind: true, mimeType: true, fileName: true } } as const;
+/** Tipos de imagen que se sirven tal cual. SVG queda fuera a propósito: puede llevar código. */
+const IMAGENES_SEGURAS = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
 /** Mensaje al que se responde citándolo: id propio, id del canal (para que WhatsApp lo muestre citado) y un resumen. */
 interface ReplyTo {
   id: string;
@@ -369,9 +374,38 @@ export class InboxService {
       where: { conversationId, ...(before ? { createdAt: { lt: new Date(before) } } : {}) },
       orderBy: { createdAt: 'desc' },
       take: 60,
-      include: { reactions: { select: { emoji: true, actor: true } } },
+      include: { reactions: { select: { emoji: true, actor: true } }, attachment: ADJUNTO_VISIBLE },
     });
     return items.reverse();
+  }
+
+  /**
+   * El archivo de un mensaje recibido, pedido al canal en el momento. Solo imágenes y stickers, y solo con un tipo de imagen
+   * seguro (nunca algo que el navegador pueda ejecutar). Quien no tiene acceso a la conversación no llega aquí (`get`).
+   */
+  async getMedia(conversationId: string, messageId: string): Promise<{ data: Uint8Array; mimeType: string }> {
+    const scope = TenantContext.current();
+    await this.get(conversationId);
+    const message = await this.prisma.message.findFirst({
+      where: { id: messageId, accountId: scope.accountId, conversationId },
+      include: { attachment: true },
+    });
+    const attachment = message?.attachment;
+    if (!attachment?.providerMediaId) throw new NotFoundException('Este mensaje no tiene un archivo disponible');
+    if (attachment.kind !== 'IMAGE') throw new UnprocessableEntityException('Por ahora solo se muestran imágenes y stickers');
+
+    const conversation = await this.prisma.conversation.findFirstOrThrow({ where: { id: conversationId, accountId: scope.accountId }, include: { channel: true } });
+    const adapter = this.channels.adapter(conversation.channel.type);
+    if (!adapter.fetchMedia) throw new UnprocessableEntityException('Este canal todavía no entrega archivos');
+    let file: { data: Uint8Array; mimeType: string };
+    try {
+      file = await adapter.fetchMedia(conversation.channel, attachment.providerMediaId);
+    } catch (err) {
+      throw new NotFoundException((err as Error).message);
+    }
+    const tipo = file.mimeType.split(';')[0].trim().toLowerCase();
+    if (!IMAGENES_SEGURAS.includes(tipo)) throw new UnprocessableEntityException('El archivo no es una imagen que se pueda mostrar');
+    return { data: file.data, mimeType: tipo };
   }
 
   // ───────────── Acciones del asesor ─────────────
@@ -688,7 +722,21 @@ export class InboxService {
         externalId: msg.externalMessageId,
         status: 'RECEIVED',
         createdAt: now,
+        // El archivo no se descarga al recibirlo: se guarda su id en el canal y se pide cuando alguien lo abre.
+        attachment: msg.media
+          ? {
+              create: {
+                accountId: msg.accountId,
+                kind: msg.media.kind,
+                mimeType: msg.media.mimeType,
+                fileName: msg.media.fileName,
+                providerMediaId: msg.media.providerMediaId,
+                status: 'PENDING',
+              },
+            }
+          : undefined,
       },
+      include: { attachment: ADJUNTO_VISIBLE },
     });
 
     const humanHandling = conversation.status === 'OPEN' && conversation.assigneeId;

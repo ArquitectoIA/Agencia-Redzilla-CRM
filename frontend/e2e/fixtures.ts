@@ -6,7 +6,7 @@ import type { Rol } from "./usuarios";
 export { USUARIOS, type Rol } from "./usuarios";
 
 /** Sesión de un rol, la que dejó `global-setup.ts` al comienzo de la corrida. */
-function sesionDe(rol: Rol): string {
+export function sesionDe(rol: Rol): string {
   let guardadas: { sesiones: Partial<Record<Rol, string>> };
   try {
     guardadas = JSON.parse(readFileSync(ARCHIVO_SESIONES, "utf8"));

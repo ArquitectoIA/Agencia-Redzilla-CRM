@@ -51,6 +51,31 @@ function esCorteDeRed(error: unknown) {
   return !(error instanceof ApiError) || [502, 503, 504].includes(error.status);
 }
 
+function comoDireccionDeDatos(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const lector = new FileReader();
+    lector.onload = () => resolve(String(lector.result));
+    lector.onerror = () => reject(lector.error);
+    lector.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Imagen o sticker de un mensaje recibido. Se pide con la sesión y se guarda como dirección de datos (no como enlace de
+ * blob) para no tener que liberarla a mano. Una vez cargada no se vuelve a pedir; si WhatsApp ya no la tiene, no se insiste.
+ */
+export function useImagenDelMensaje(conversationId: string, messageId: string, activa: boolean) {
+  const acc = useAcc();
+  return useQuery({
+    queryKey: ["inbox", acc, "media", messageId],
+    queryFn: async () => comoDireccionDeDatos(await inboxService.media(conversationId, messageId)),
+    enabled: !!acc && activa,
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
+    retry: false,
+  });
+}
+
 /** Lo que se ve del mensaje citado dentro de la respuesta. */
 export interface CitaVista {
   id: string;

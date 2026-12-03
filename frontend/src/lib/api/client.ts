@@ -84,9 +84,27 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
   return data as T;
 }
 
+/** Pide un archivo (imagen…) con la sesión de la persona: un `<img src>` directo no puede llevar el token. */
+async function requestBlob(path: string, opts: RequestOptions = {}, retried = false): Promise<Blob> {
+  const { accessToken, activeAccountId } = useSession.getState();
+  const headers: Record<string, string> = {};
+  if (accessToken) headers.authorization = `Bearer ${accessToken}`;
+  if (!opts.noAccount && activeAccountId) headers["x-account-id"] = activeAccountId;
+  const res = await fetch(buildUrl(path, opts.query), { method: "GET", headers, credentials: "include", signal: opts.signal });
+  if (res.status === 401 && !retried) {
+    if (await refreshSession()) return requestBlob(path, opts, true);
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(data?.message ?? "No se pudo cargar el archivo", res.status, data?.code);
+  }
+  return res.blob();
+}
+
 /** Cliente HTTP único de la app. Los services de cada feature lo usan; los componentes no. */
 export const api = {
   get: <T>(path: string, opts?: RequestOptions) => request<T>("GET", path, opts),
+  blob: (path: string, opts?: RequestOptions) => requestBlob(path, opts),
   post: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>("POST", path, { ...opts, body: body ?? {} }),
   put: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>("PUT", path, { ...opts, body }),
   patch: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>("PATCH", path, { ...opts, body }),

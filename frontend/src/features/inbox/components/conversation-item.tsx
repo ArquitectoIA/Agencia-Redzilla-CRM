@@ -62,19 +62,17 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda }
         }}
         className={cn(
           "relative flex gap-3 border-b border-border/60 px-4 py-3 transition select-none hover:bg-surface-2/70 md:select-auto [-webkit-touch-callout:none]",
-          active && "bg-brand-soft hover:bg-brand-soft",
+          sinLeer && !active && "bg-brand-soft hover:bg-brand-soft",
+          active && "bg-success/10 hover:bg-success/10",
         )}
       >
-        {active ? <span className="absolute inset-y-0 left-0 w-[3px] bg-brand" /> : null}
-        <div className="relative">
-          <Avatar name={c.person.name} src={c.person.avatarUrl} size={44} />
-          <span className="absolute -right-1 -bottom-1">
-            <ChannelIcon type={c.channel.type} badge className="size-3" />
-          </span>
-        </div>
+        {active || sinLeer ? <span className={cn("absolute inset-y-0 left-0 w-[3px]", active ? "bg-success" : "bg-brand")} /> : null}
+        <Avatar name={c.person.name} src={c.person.avatarUrl} size={44} />
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            <span className={cn("truncate text-[14px] text-foreground", sinLeer ? "font-semibold" : "font-medium")}>
+          <div className="flex items-center gap-1.5">
+            {sinLeer ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-brand" /> : null}
+            <ChannelIcon type={c.channel.type} className="size-[18px] shrink-0" />
+            <span className={cn("truncate text-[15px] text-foreground", sinLeer ? "font-bold" : "font-semibold")}>
               <TextoResaltado texto={c.person.name ?? "Sin nombre"} termino={busqueda} />
             </span>
             {c.pinned ? (
@@ -90,7 +88,7 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda }
                 {palomitas === "fallido" ? <AlertCircle className="size-3.5" /> : palomitas === "pendiente" ? <Clock className="size-3.5" /> : palomitas === "enviado" ? <Check className="size-3.5" /> : <CheckCheck className="size-3.5" />}
               </span>
             ) : null}
-            <p className={cn("line-clamp-1 flex-1 text-[13px]", sinLeer ? "text-foreground/90" : "text-muted")}>
+            <p className={cn("line-clamp-1 flex-1 text-[13px]", sinLeer ? "font-medium text-foreground" : "text-muted")}>
               {c.matchSnippet ? (
                 // Al buscar: el trozo del mensaje donde apareció lo buscado (no el último).
                 <TextoResaltado texto={c.matchSnippet} termino={busqueda} />
