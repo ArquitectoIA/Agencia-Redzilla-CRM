@@ -19,9 +19,14 @@ export function VistaSync() {
   const accountId = useActiveAccount()?.id;
   // El fondo del chat se aplica con un atributo en <html> (los estilos están en globals.css).
   const fondo = useVista((s) => s.fondo);
+  const fondoPropio = useVista((s) => s.fondoPropio);
   useEffect(() => {
-    document.documentElement.dataset.fondo = fondo;
-  }, [fondo]);
+    const raiz = document.documentElement;
+    const propioValido = fondoPropio?.startsWith("data:image/") ? fondoPropio : null;
+    raiz.dataset.fondo = fondo === "propio" && !propioValido ? "puntos" : fondo;
+    if (propioValido) raiz.style.setProperty("--fondo-propio", `url("${propioValido}")`);
+    else raiz.style.removeProperty("--fondo-propio");
+  }, [fondo, fondoPropio]);
 
   useEffect(() => {
     if (!accountId) return;

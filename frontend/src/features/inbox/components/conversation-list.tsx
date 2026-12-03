@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDownWideNarrow, Check, ChevronDown, FlaskConical, Palette, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowDownWideNarrow, Check, ChevronDown, FlaskConical, ImagePlus, Palette, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger, Popover } from "@/components/ui/overlays";
@@ -11,7 +11,9 @@ import { useMemberMap, useMembers } from "@/features/team";
 import { FONDOS, useVista } from "@/features/shell/store/vista.store";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { useChannels } from "@/features/settings/hooks/use-settings";
+import { reducirImagen } from "@/lib/reducir-imagen";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 import { useConversations, useInboxCounts } from "../hooks/use-inbox";
 import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
 import { VACIO_DE_VISTA, VISTAS_PRINCIPALES_ASESOR, VISTAS_PRINCIPALES_EQUIPO } from "../lib/filters";
@@ -42,6 +44,17 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   const { filtros, consulta, cambiar, esAsesor, permitidas } = useFiltrosBandeja();
   const fondo = useVista((s) => s.fondo);
   const setFondo = useVista((s) => s.setFondo);
+  const fondoPropio = useVista((s) => s.fondoPropio);
+  const setFondoPropio = useVista((s) => s.setFondoPropio);
+  const selectorDeFondo = useRef<HTMLInputElement>(null);
+  const subirFondo = async (archivo?: File) => {
+    if (!archivo) return;
+    try {
+      setFondoPropio(await reducirImagen(archivo));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo usar esa imagen");
+    }
+  };
   const [simOpen, setSimOpen] = useState(false);
   const { data: counts } = useInboxCounts();
   const query = useConversations(filtros);
