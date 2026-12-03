@@ -19,9 +19,8 @@ branch: feat/plantillas-meta
 | Verificación de cierre | [segunda corrida del 2026-12-03](../verifications/plantillas-meta-2026-12-03-r2.md) |
 | Revisión de 3 lentes | hecha; correcciones en `01d0cd6` |
 | Unión con `desarrollo` (PR 47–53) | hecha (`bf31686`, `c7090d7`) |
-| Aprobación humana de la migración | pendiente |
+| Aprobación humana de la migración | aprobada (2026-12-03) |
 | Prueba real con el número de Meta | pendiente (requiere desplegar) |
 
 ## Cola de decisiones
-- La migración `20261203090000_plantillas_de_meta` necesita el visto bueno de la persona responsable (constitución 5).
 - Fallos que no vienen de esta rama (fondos e historial en navegador, e2e en paralelo, avisos de dependencias): arreglar aparte.
