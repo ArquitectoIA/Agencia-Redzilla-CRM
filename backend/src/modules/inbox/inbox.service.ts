@@ -22,13 +22,26 @@ export const MAX_PINNED = 5;
 /** Del archivo de un mensaje, al cliente solo le llega esto (nunca el id interno de Meta). */
 const ADJUNTO_VISIBLE = { select: { id: true, kind: true, mimeType: true, fileName: true } } as const;
 /**
- * Tipos de archivo que se sirven tal cual, por clase. SVG queda fuera a propósito (puede llevar código) y los documentos
- * todavía no se sirven. Lo que llega tiene que corresponder a la clase anunciada: un «audio» que llega como imagen no pasa.
+ * Tipos de archivo que se sirven tal cual, por clase. SVG queda fuera a propósito (puede llevar código); de los documentos entran solo los formatos de oficina. Lo que llega tiene que corresponder a la clase anunciada: un «audio» que llega como imagen no pasa.
  */
 const TIPOS_SEGUROS: Partial<Record<'IMAGE' | 'AUDIO' | 'VIDEO' | 'DOCUMENT', string[]>> = {
   IMAGE: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
   AUDIO: ['audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/amr', 'audio/webm', 'audio/wav'],
   VIDEO: ['video/mp4', 'video/3gpp', 'video/webm', 'video/quicktime'],
+  // Documentos: solo formatos de oficina y texto plano, que la pantalla descarga y nunca abre dentro de la página.
+  DOCUMENT: [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'text/plain',
+    'text/csv',
+    'application/rtf',
+    'application/zip',
+  ],
 };
 
 /** Mensaje al que se responde citándolo: id propio, id del canal (para que WhatsApp lo muestre citado) y un resumen. */
@@ -400,7 +413,7 @@ export class InboxService {
     const attachment = message?.attachment;
     if (!attachment?.providerMediaId) throw new NotFoundException('Este mensaje no tiene un archivo disponible');
     const permitidos = TIPOS_SEGUROS[attachment.kind];
-    if (!permitidos) throw new UnprocessableEntityException('Por ahora solo se muestran imágenes, stickers, audios y videos');
+    if (!permitidos) throw new UnprocessableEntityException('Este tipo de archivo no se puede abrir desde aquí');
 
     const conversation = await this.prisma.conversation.findFirstOrThrow({ where: { id: conversationId, accountId: scope.accountId }, include: { channel: true } });
     const adapter = this.channels.adapter(conversation.channel.type);

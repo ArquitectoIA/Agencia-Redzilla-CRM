@@ -106,10 +106,22 @@ describe('Entregar el archivo de un mensaje', () => {
     await expect(como(() => cruzado.service.getMedia('c1', 'm1'))).rejects.toBeInstanceOf(UnprocessableEntityException);
   });
 
-  it('los documentos todavía no se sirven y ni siquiera se piden al canal', async () => {
-    const doc = setup({ mensaje: { id: 'm1', attachment: { ...ADJUNTO, kind: 'DOCUMENT', mimeType: 'application/pdf' } } });
-    await expect(como(() => doc.service.getMedia('c1', 'm1'))).rejects.toBeInstanceOf(UnprocessableEntityException);
-    expect(doc.fetchMedia).not.toHaveBeenCalled();
+  it('un documento común (PDF, Word, Excel, texto…) se sirve con su tipo base', async () => {
+    const pdf = setup({
+      mensaje: { id: 'm1', attachment: { ...ADJUNTO, kind: 'DOCUMENT', mimeType: 'application/pdf' } },
+      fetchMedia: async () => ({ data: new Uint8Array([1]), mimeType: 'application/pdf' }),
+    });
+    await expect(como(() => pdf.service.getMedia('c1', 'm1'))).resolves.toMatchObject({ mimeType: 'application/pdf' });
+  });
+
+  it('un documento que el navegador podría ejecutar (html, svg, js, exe) se rechaza', async () => {
+    for (const mimeType of ['text/html', 'image/svg+xml', 'application/javascript', 'application/x-msdownload', 'application/xhtml+xml']) {
+      const doc = setup({
+        mensaje: { id: 'm1', attachment: { ...ADJUNTO, kind: 'DOCUMENT', mimeType: 'application/pdf' } },
+        fetchMedia: async () => ({ data: new Uint8Array([1]), mimeType }),
+      });
+      await expect(como(() => doc.service.getMedia('c1', 'm1'))).rejects.toBeInstanceOf(UnprocessableEntityException);
+    }
   });
 
   it('si el canal ya no tiene el archivo, se dice con claridad', async () => {
