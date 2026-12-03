@@ -43,6 +43,7 @@ export const updateAccountSettingsSchema = z.object({
   monthlySalesGoal: z.coerce.number().nonnegative().optional(),
   slaNewLeadMinutes: z.coerce.number().int().min(1).max(240).optional(),
   slaOngoingMinutes: z.coerce.number().int().min(1).max(1440).optional(),
+  slaResolutionHours: z.number().int().min(1).max(720).nullable().optional(),
 });
 
 export type CreateAgencyInput = z.infer<typeof createAgencySchema>;

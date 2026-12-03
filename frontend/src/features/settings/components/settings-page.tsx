@@ -39,6 +39,7 @@ function AccountForm({ data }: { data: AccountSettings }) {
     goal: data.monthlySalesGoal ? String(Number(data.monthlySalesGoal)) : "",
     slaNew: data.slaNewLeadMinutes,
     slaOngoing: data.slaOngoingMinutes,
+    slaResolution: data.slaResolutionHours ? String(data.slaResolutionHours) : "",
   });
 
   return (
@@ -92,6 +93,9 @@ function AccountForm({ data }: { data: AccountSettings }) {
               <Input type="number" min={1} value={form.slaOngoing} onChange={(e) => setForm({ ...form, slaOngoing: Number(e.target.value) })} />
             </Field>
           </div>
+          <Field label="Plazo para resolver un chat" hint="Horas desde que se abre; vacío = sin plazo">
+            <Input type="number" min={1} max={720} placeholder="Sin plazo" value={form.slaResolution} onChange={(e) => setForm({ ...form, slaResolution: e.target.value.replace(/[^\d]/g, "") })} />
+          </Field>
           <p className="text-[12px] text-muted">Sugerido: 5 minutos para leads nuevos (contactar a los 5 minutos multiplica por 21 la probabilidad de calificar) y 15 para conversaciones en curso.</p>
           <Button
             variant="primary"
@@ -104,6 +108,7 @@ function AccountForm({ data }: { data: AccountSettings }) {
                 monthlySalesGoal: form.goal ? Number(form.goal) : undefined,
                 slaNewLeadMinutes: form.slaNew,
                 slaOngoingMinutes: form.slaOngoing,
+                slaResolutionHours: form.slaResolution ? Number(form.slaResolution) : null,
               })
             }
           >

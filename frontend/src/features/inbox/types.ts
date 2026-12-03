@@ -33,6 +33,8 @@ export interface ConversationListItem {
   awaitingSince: string | null;
   slaDueAt: string | null;
   firstResponseAt: string | null;
+  /** Hora límite para resolver el chat, si la cuenta tiene ese plazo. */
+  resolutionDueAt?: string | null;
   aiEnabled: boolean;
   aiState: AiState;
   summary: string | null;
