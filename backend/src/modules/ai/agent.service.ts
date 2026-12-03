@@ -134,6 +134,9 @@ export class AgentService {
     await this.applyInsights(accountId, conversation.personId, conversationId, turn);
 
     if (mode === 'reply') {
+      // La IA tardó en pensar: si mientras tanto una persona tomó el chat o respondió, lo que iba a decir se descarta.
+      const ahora = await this.inbox.findForSystem(accountId, conversationId);
+      if (!ahora || ahora.status !== 'BOT' || !ahora.aiEnabled || ahora.aiState !== 'ATTENDING') return;
       if (turn.reply.trim()) await this.inbox.sendAsAi(accountId, conversationId, turn.reply.trim(), model);
       if (turn.handoff) {
         await this.routing.handoff(accountId, conversationId, {

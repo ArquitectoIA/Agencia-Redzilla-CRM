@@ -11,7 +11,7 @@ function setup(over: Record<string, unknown> = {}) {
     findFirst: vi.fn().mockResolvedValue({ id: 'q1', shortcut: 'hola', content: 'Hola' }),
     ...over,
   };
-  const service = new InboxService({ quickReply } as never, {} as never, {} as never, {} as never);
+  const service = new InboxService({ quickReply } as never, {} as never, {} as never, {} as never, {} as never);
   const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'MANAGER', isPlatformAdmin: false }, fn);
   return { service, as, quickReply };
 }

@@ -89,7 +89,7 @@ test.describe("Vistas de la bandeja", () => {
     expect(visibles.map((t) => t.replace(/\s*\d+\s*$/, "").trim())).toEqual(["Todas", "No leídas", "Sin responder", "Asignadas a mí", "Más"]);
     await chip(app, /^Más/).click();
     const resto = await app.getByRole("menuitem").allInnerTexts();
-    expect(resto.map((t) => t.replace(/\s*\d+\s*$/, "").trim())).toEqual(["Sin asignar", "Vencidas", "Con la IA", "Resueltas"]);
+    expect(resto.map((t) => t.replace(/\s*\d+\s*$/, "").trim())).toEqual(["Sin asignar", "Requiere asesor", "Vencidas", "Con la IA", "Resueltas"]);
   });
 
   test("elegir una vista de «Más» la deja marcada y en la dirección", async ({ app }) => {

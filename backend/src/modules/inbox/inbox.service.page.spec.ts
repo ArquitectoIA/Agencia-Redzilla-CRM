@@ -12,7 +12,7 @@ function setup(rows: { id: string }[] = [], messageRows: { id: string }[] = []) 
     conversationUserState: { findMany: vi.fn(async () => []) },
     membership: { findFirst: vi.fn(async () => null) },
   };
-  const service = new InboxService(prisma as never, {} as never, {} as never, {} as never);
+  const service = new InboxService(prisma as never, {} as never, {} as never, {} as never, {} as never);
   const as = <T>(accountId: string, fn: () => Promise<T>, role: 'VIEWER' | 'ADVISOR' = 'VIEWER') =>
     TenantContext.run({ userId: 'user-1', accountId, role, isPlatformAdmin: false }, fn);
   return { service, findMany, findFirst, messageFindMany, as };

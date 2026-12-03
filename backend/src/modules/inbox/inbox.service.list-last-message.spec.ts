@@ -10,7 +10,7 @@ function setup(rows: Record<string, unknown>[]) {
     message: { groupBy: vi.fn(async () => []) },
     membership: { findFirst: vi.fn(async () => null) },
   };
-  const service = new InboxService(prisma as never, {} as never, {} as never, {} as never);
+  const service = new InboxService(prisma as never, {} as never, {} as never, {} as never, {} as never);
   const list = () => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'ADMIN', isPlatformAdmin: false }, () => service.list({}));
   return { findMany, list };
 }

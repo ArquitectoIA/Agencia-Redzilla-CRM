@@ -11,7 +11,7 @@ function setup(rows: Record<string, unknown>[], hits: Record<string, unknown>[] 
     message: { groupBy: vi.fn(async () => []), findMany: messageFindMany },
     membership: { findFirst: vi.fn(async () => null) },
   };
-  const service = new InboxService(prisma as never, {} as never, {} as never, {} as never);
+  const service = new InboxService(prisma as never, {} as never, {} as never, {} as never, {} as never);
   const list = (search?: string, role: 'ADMIN' | 'ADVISOR' = 'ADMIN') =>
     TenantContext.run({ userId: 'u1', accountId: 'acc-1', role, isPlatformAdmin: false }, () => service.list({ search }));
   return { list, conversationFindMany, messageFindMany };
