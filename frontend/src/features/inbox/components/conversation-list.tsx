@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Archive, ArrowDownWideNarrow, ArrowLeft, Check, ChevronDown, ChevronRight, FlaskConical, ImagePlus, Palette, Rows3, Search, ShieldBan, SlidersHorizontal, Trash2, UserPlus } from "lucide-react";
+import { Archive, ArrowDownWideNarrow, ArrowLeft, Check, ChevronDown, ChevronRight, FlaskConical, ImagePlus, ListChecks, Palette, Rows3, Search, ShieldBan, SlidersHorizontal, Trash2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger, Popover } from "@/components/ui/overlays";
@@ -15,11 +15,12 @@ import { useChannels } from "@/features/settings/hooks/use-settings";
 import { reducirImagen } from "@/lib/reducir-imagen";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useConversations, useInboxCounts } from "../hooks/use-inbox";
+import { useAccionesEnLote, useConversations, useInboxCounts } from "../hooks/use-inbox";
 import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
 import { VACIO_DE_VISTA, VISTAS_PRINCIPALES_ASESOR, VISTAS_PRINCIPALES_EQUIPO } from "../lib/filters";
 import { VIEW_LABEL, type InboxView } from "../types";
 import { BarraDeListas } from "./barra-de-listas";
+import { BarraDeLote } from "./barra-de-lote";
 import { ConversationItem } from "./conversation-item";
 import { SimulatorDialog } from "./simulator-dialog";
 
@@ -70,6 +71,32 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   const { data: tags } = useTags();
   const { data: channels } = useChannels();
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+
+  // Elegir varios chats para actuar sobre todos a la vez. Se sale al cambiar de vista o de filtro, al terminar y con Escape.
+  const lote = useAccionesEnLote();
+  // La elección recuerda en qué vista se hizo: al cambiar de vista o de filtro deja de valer sola.
+  const [eleccion, setEleccion] = useState<{ clave: string; activa: boolean; ids: Set<string> }>({ clave: consulta, activa: false, ids: new Set() });
+  const vigente = eleccion.clave === consulta;
+  const seleccionando = vigente && eleccion.activa;
+  const elegidos = vigente ? eleccion.ids : new Set<string>();
+  const salirDeSeleccion = () => setEleccion({ clave: consulta, activa: false, ids: new Set() });
+  const empezarASeleccionar = () => setEleccion({ clave: consulta, activa: true, ids: new Set() });
+  const puedeElegir = !!account && account.role !== "VIEWER" && !filtros.blocked;
+  useEffect(() => {
+    if (!seleccionando) return;
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setEleccion({ clave: consulta, activa: false, ids: new Set() });
+    };
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, [seleccionando, consulta]);
+  const idsVisibles = items.map((c) => c.id);
+  const elegidosVigentes = idsVisibles.filter((id) => elegidos.has(id));
+  const alternarChat = (id: string) => {
+    const siguientes = new Set(elegidos);
+    if (!siguientes.delete(id)) siguientes.add(id);
+    setEleccion({ clave: consulta, activa: true, ids: siguientes });
+  };
   const principales = esAsesor ? VISTAS_PRINCIPALES_ASESOR : VISTAS_PRINCIPALES_EQUIPO;
   const secundarias = permitidas.filter((v) => !principales.includes(v));
   const secundariaActiva = secundarias.includes(filtros.view);
@@ -142,6 +169,20 @@ export function ConversationList({ activeId }: { activeId?: string }) {
               <Tip content="Añadir contacto">
                 <Button variant="ghost" size="icon-sm" onClick={() => setNuevoContacto(true)} aria-label="Añadir contacto" className="text-success hover:text-success">
                   <UserPlus />
+                </Button>
+              </Tip>
+            ) : null}
+            {puedeElegir ? (
+              <Tip content={seleccionando ? "Dejar de elegir" : "Elegir varios chats"}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => (seleccionando ? salirDeSeleccion() : empezarASeleccionar())}
+                  aria-label="Elegir varios chats"
+                  aria-pressed={seleccionando}
+                  className={cn(seleccionando && "bg-success/15 text-success")}
+                >
+                  <ListChecks />
                 </Button>
               </Tip>
             ) : null}
@@ -404,7 +445,16 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         ) : (
           <>
             {items.map((c) => (
-              <ConversationItem key={c.id} c={c} active={c.id === activeId} consulta={consulta} busqueda={filtros.search} archivada={!!filtros.archived} assigneeName={c.assigneeId ? members.get(c.assigneeId)?.name : undefined} />
+              <ConversationItem
+                key={c.id}
+                c={c}
+                active={c.id === activeId}
+                consulta={consulta}
+                busqueda={filtros.search}
+                archivada={!!filtros.archived}
+                assigneeName={c.assigneeId ? members.get(c.assigneeId)?.name : undefined}
+                seleccion={seleccionando ? { marcada: elegidos.has(c.id), alternar: () => alternarChat(c.id) } : undefined}
+              />
             ))}
             {query.hasNextPage ? (
               <div className="p-3 text-center">
@@ -416,6 +466,18 @@ export function ConversationList({ activeId }: { activeId?: string }) {
           </>
         )}
       </div>
+      {seleccionando ? (
+        <BarraDeLote
+          elegidos={elegidosVigentes.length}
+          visibles={idsVisibles.length}
+          archivadas={!!filtros.archived}
+          ocupada={lote.isPending}
+          puedeAsignarse={!!account}
+          onTodos={() => setEleccion({ clave: consulta, activa: true, ids: new Set(idsVisibles) })}
+          onCancelar={salirDeSeleccion}
+          onAccion={(accion) => lote.mutate({ accion, ids: elegidosVigentes }, { onSuccess: salirDeSeleccion })}
+        />
+      ) : null}
       {canSimulate ? <SimulatorDialog open={simOpen} onOpenChange={setSimOpen} /> : null}
       <NuevoContactoDialog open={nuevoContacto} onOpenChange={setNuevoContacto} />
     </section>

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
 import { ApiError } from "@/lib/api/client";
 import { inboxService, type SendInput } from "../api/inbox.service";
+import { aplicarEnLote, resumenDelLote } from "../lib/lote";
 import type { InboxFilters, Message } from "../types";
 
 /** Llaves de caché de la bandeja: un solo lugar para invalidar desde el tiempo real. */
@@ -366,5 +367,43 @@ export function useCargarAnteriores(conversationId: string) {
       return { traidos: anteriores.length };
     },
     onError: () => toast.error("No se pudieron cargar los mensajes anteriores"),
+  });
+}
+
+/** Lo que se puede hacer a varios chats a la vez desde la lista. */
+export type AccionDeLote = "leer" | "archivar" | "desarchivar" | "resolver" | "asignarme";
+
+const VERBO_DE_LOTE: Record<AccionDeLote, string> = {
+  leer: "marcaste como leídos",
+  archivar: "archivaste",
+  desarchivar: "devolviste a la bandeja",
+  resolver: "resolviste",
+  asignarme: "te asignaste",
+};
+
+/** Actúa sobre los chats elegidos de a pocos a la vez, cuenta qué salió bien y qué no, y refresca la lista. */
+export function useAccionesEnLote() {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const miId = useSession((s) => s.user?.id ?? null);
+  return useMutation({
+    mutationFn: ({ accion, ids }: { accion: AccionDeLote; ids: string[] }) => {
+      const hacer: Record<AccionDeLote, (id: string) => Promise<unknown>> = {
+        leer: (id) => inboxService.markRead(id),
+        archivar: (id) => inboxService.setArchived(id, true),
+        desarchivar: (id) => inboxService.setArchived(id, false),
+        resolver: (id) => inboxService.setStatus(id, "RESOLVED"),
+        asignarme: (id) => inboxService.assign(id, miId),
+      };
+      return aplicarEnLote(ids, hacer[accion]);
+    },
+    onSuccess: (resultado, { accion }) => {
+      qc.invalidateQueries({ queryKey: inboxKeys.all(acc) });
+      const resumen = resumenDelLote(VERBO_DE_LOTE[accion], resultado);
+      if (resumen.tipo === "ok") toast.success(resumen.texto);
+      else if (resumen.tipo === "parcial") toast.warning(resumen.texto, { description: resumen.detalle });
+      else toast.error(resumen.texto);
+    },
+    onError: (e) => toast.error(e.message),
   });
 }

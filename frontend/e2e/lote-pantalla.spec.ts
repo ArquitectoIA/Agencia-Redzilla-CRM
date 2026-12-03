@@ -1,0 +1,118 @@
+import type { Page } from "@playwright/test";
+import { abrir, expect, test } from "./fixtures";
+
+/**
+ * P2-4 (acciones en lote): elegir varios chats en la lista y actuar sobre todos a la vez. Las acciones se simulan para no
+ * tocar los datos de la demo; lo que se comprueba es qué se le pide al servidor y qué ve la persona.
+ */
+const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
+const boton = (page: Page) => page.getByRole("button", { name: "Elegir varios chats" });
+const barra = (page: Page) => page.getByRole("toolbar", { name: "Acciones sobre los chats elegidos" });
+
+/** Simula las acciones y anota a qué chats se las pidieron. `fallan` son chats a los que el servidor responde que no. */
+async function simularAcciones(page: Page, fallan: RegExp[] = []) {
+  const pedidos: string[] = [];
+  const responder = async (route: import("@playwright/test").Route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    pedidos.push(`${req.method()} ${url.pathname.replace(/^\/api\/conversations\//, "").replace(/^[a-z0-9]+/, "ID")}`);
+    if (fallan.some((f) => f.test(url.pathname))) return route.fulfill({ status: 403, json: { message: "No tienes permiso" } });
+    await route.fulfill({ status: 200, json: {} });
+  };
+  await page.route(/\/api\/conversations\/[a-z0-9]+\/(read|archive|status|assignee)$/, responder);
+  return pedidos;
+}
+
+test.describe("Elegir varios chats", () => {
+  test("el botón activa las casillas y tocar una fila la marca sin abrir el chat", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await expect(app.getByRole("checkbox")).toHaveCount(0);
+    await boton(app).click();
+    await expect(boton(app)).toHaveAttribute("aria-pressed", "true");
+    await expect(app.getByRole("checkbox").first()).toBeVisible();
+    const url = app.url();
+    await fila(app, /Carlos Andrés Pérez/).click();
+    await expect(app.getByRole("checkbox", { name: /Elegir Carlos Andrés Pérez/ })).toHaveAttribute("aria-checked", "true");
+    expect(app.url()).toBe(url);
+    await expect(barra(app).getByText("1 elegido")).toBeVisible();
+  });
+
+  test("«Elegir todos» marca los visibles y Escape sale sin hacer nada", async ({ app }) => {
+    const pedidos = await simularAcciones(app);
+    await abrir(app, "/bandeja?vista=todas");
+    await boton(app).click();
+    await barra(app).getByRole("button", { name: /^Elegir todos/ }).click();
+    const casillas = app.getByRole("checkbox");
+    const total = await casillas.count();
+    expect(total).toBeGreaterThan(1);
+    await expect(barra(app).getByText(`${total} elegidos`)).toBeVisible();
+    await app.keyboard.press("Escape");
+    await expect(barra(app)).toHaveCount(0);
+    await expect(app.getByRole("checkbox")).toHaveCount(0);
+    expect(pedidos).toEqual([]);
+  });
+
+  test("las acciones esperan a que haya chats elegidos", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await boton(app).click();
+    await expect(barra(app).getByText("Elige chats")).toBeVisible();
+    await expect(barra(app).getByRole("button", { name: /Archivar/ })).toBeDisabled();
+  });
+
+  test("marcar leídos y archivar piden a cada chat elegido lo suyo y avisan el resultado", async ({ app }) => {
+    const pedidos = await simularAcciones(app);
+    await abrir(app, "/bandeja?vista=todas");
+    await boton(app).click();
+    await fila(app, /Carlos Andrés Pérez/).click();
+    await fila(app, /Laura Gómez/).click();
+    await barra(app).getByRole("button", { name: /Marcar leídos/ }).click();
+    await expect(app.getByText("Marcaste como leídos 2 chats")).toBeVisible();
+    expect(pedidos.sort()).toEqual(["POST ID/read", "POST ID/read"]);
+    // Al terminar sale solo del modo de elegir.
+    await expect(barra(app)).toHaveCount(0);
+
+    pedidos.length = 0;
+    await boton(app).click();
+    await fila(app, /Carlos Andrés Pérez/).click();
+    await barra(app).getByRole("button", { name: /Archivar/ }).click();
+    await expect(app.getByText("Archivaste 1 chat")).toBeVisible();
+    expect(pedidos).toEqual(["PUT ID/archive"]);
+  });
+
+  test("si un chat falla, los demás se hacen y se dice cuántos salieron", async ({ app }) => {
+    // El primero que se pide falla: no importa cuál, el resultado cuenta 1 de 2.
+    let primero = true;
+    await app.route(/\/api\/conversations\/[a-z0-9]+\/status$/, async (route) => {
+      if (primero) {
+        primero = false;
+        return route.fulfill({ status: 403, json: { message: "No tienes permiso" } });
+      }
+      await route.fulfill({ status: 200, json: {} });
+    });
+    await abrir(app, "/bandeja?vista=todas");
+    await boton(app).click();
+    await fila(app, /Carlos Andrés Pérez/).click();
+    await fila(app, /Laura Gómez/).click();
+    await barra(app).getByRole("button", { name: /Resolver/ }).click();
+    await expect(app.getByText("Resolviste 1 de 2 chats")).toBeVisible();
+    await expect(app.getByText(/1 no se pudo: No tienes permiso/)).toBeVisible();
+  });
+
+  test("cambiar de vista deja de elegir", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await boton(app).click();
+    await expect(barra(app)).toBeVisible();
+    await app.getByRole("group", { name: "Vistas de la bandeja" }).getByRole("button", { name: /^Sin responder/ }).click();
+    await expect(barra(app)).toHaveCount(0);
+    await expect(boton(app)).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
+test.describe("Quien solo mira no elige", () => {
+  test.use({ rol: "observador" });
+  test("el observador no tiene el botón de elegir varios chats", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await expect(app.getByRole("button", { name: "Añadir contacto" })).toHaveCount(0);
+    await expect(boton(app)).toHaveCount(0);
+  });
+});
