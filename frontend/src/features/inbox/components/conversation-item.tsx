@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlertCircle, Archive, ArchiveRestore, Bot, BotOff, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, UserCheck } from "lucide-react";
+import { AlertCircle, Archive, ArchiveRestore, Bot, BotOff, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, Tag, UserCheck } from "lucide-react";
 import { autorDelUltimo, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
 import { Avatar } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
@@ -11,6 +11,7 @@ import { useVista, type DensidadLista } from "@/features/shell/store/vista.store
 import { cn } from "@/lib/utils";
 import { useEstadoPersonal } from "../hooks/use-inbox";
 import { ChannelIcon } from "./channel-icon";
+import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { TextoResaltado } from "./texto-resaltado";
 import type { ConversationListItem } from "../types";
 
@@ -35,6 +36,7 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
 
   // Menú de la fila: botón ⋯ (al pasar el ratón o con el teclado), clic derecho y pulsación larga en pantallas táctiles.
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [etiquetando, setEtiquetando] = useState(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abrioConPulsacion = useRef(false);
   const cancelarPulsacion = () => {
@@ -171,6 +173,9 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
           </button>
         </DropdownTrigger>
         <DropdownContent align="end">
+          <DropdownItem onSelect={() => setEtiquetando(true)}>
+            <Tag /> Etiquetas…
+          </DropdownItem>
           {archivada ? null : (
             <DropdownItem onSelect={() => personal.fijar.mutate(!c.pinned)}>
               {c.pinned ? <PinOff /> : <Pin />}
@@ -192,6 +197,7 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
           )}
         </DropdownContent>
       </DropdownMenu>
+      <EtiquetasDialogo persona={c.person} open={etiquetando} onOpenChange={setEtiquetando} />
     </div>
   );
 }

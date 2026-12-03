@@ -43,6 +43,13 @@ export class InboxController {
     return this.inbox.counts();
   }
 
+  /** Chats por etiqueta. Va antes de `:id` para que «counts/tags» no se lea como un id. */
+  @AccountScoped()
+  @Get('counts/tags')
+  countsByTag() {
+    return this.inbox.countsByTag();
+  }
+
   @AccountScoped()
   @Get(':id')
   get(@Param('id') id: string) {

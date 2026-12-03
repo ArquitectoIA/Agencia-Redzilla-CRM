@@ -376,6 +376,21 @@ export class InboxService {
     return { ...(Object.fromEntries(entries) as Record<InboxView, number>), archived };
   }
 
+  /**
+   * Cuántos chats tiene cada etiqueta (las listas de la barra de la Bandeja). Cuenta lo que esta persona puede ver y deja
+   * fuera lo que archivó, igual que los contadores de las vistas. Las etiquetas sin chats salen con 0.
+   */
+  async countsByTag(): Promise<Record<string, number>> {
+    const scope = TenantContext.current();
+    const archivedIds = await this.archivedIds(scope);
+    const base: Prisma.ConversationWhereInput = { AND: [this.baseWhere(scope), archivedIds.length ? { id: { notIn: archivedIds } } : {}] };
+    const tags = await this.prisma.tag.findMany({ where: { accountId: scope.accountId }, select: { id: true } });
+    const entries = await Promise.all(
+      tags.map(async (t) => [t.id, await this.prisma.conversation.count({ where: { AND: [base, { person: { tags: { some: { tagId: t.id } } } }] } })] as const),
+    );
+    return Object.fromEntries(entries);
+  }
+
   async get(conversationId: string) {
     const scope = TenantContext.current();
     const conversation = await this.prisma.conversation.findFirst({

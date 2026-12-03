@@ -12,6 +12,8 @@ export const inboxService = {
   list: (filters: InboxFilters & { cursor?: string }) =>
     api.get<{ items: ConversationListItem[]; nextCursor: string | null }>("/conversations", { query: { ...filters } }),
   counts: () => api.get<InboxCounts>("/conversations/counts"),
+  /** Cuántos chats tiene cada etiqueta, por id de etiqueta. */
+  countsByTag: () => api.get<Record<string, number>>("/conversations/counts/tags"),
   get: (id: string) => api.get<ConversationDetail>(`/conversations/${id}`),
   messages: (id: string, before?: string) => api.get<Message[]>(`/conversations/${id}/messages`, { query: { before } }),
   send: (id: string, input: SendInput) =>
