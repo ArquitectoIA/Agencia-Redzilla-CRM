@@ -4,7 +4,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { EventsService } from '../events/events.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
-import type { IdentifierType, LinkMethod, Prisma } from '../../generated/prisma/client.js';
+import type { IdentifierType, LinkMethod, PersonGender, Prisma } from '../../generated/prisma/client.js';
 import { normalizePhone } from './phone.js';
 
 export interface IdentifierInput {
@@ -324,10 +324,21 @@ export class IdentityService {
   }
 
   /** Alta manual desde la interfaz: la persona nueva queda asignada a quien la crea. */
-  async createManual(input: { name: string; phone?: string; email?: string }) {
+  async createManual(input: { name?: string; firstName?: string; lastName?: string; gender?: PersonGender; phone?: string; email?: string }) {
     const { userId } = TenantContext.current();
-    const result = await this.createUnowned(input);
-    if (result.created) await this.prisma.person.update({ where: { id: result.personId }, data: { ownerId: userId } });
+    const firstName = input.firstName?.trim() || undefined;
+    const lastName = input.lastName?.trim() || undefined;
+    // El nombre para mostrar es «nombre apellidos»: así lo ve igual toda la plataforma (lista, chat, búsqueda, avisos).
+    const name = input.name?.trim() || [firstName, lastName].filter(Boolean).join(' ') || undefined;
+    const result = await this.createUnowned({ name, phone: input.phone, email: input.email });
+    if (result.created) {
+      // Los datos nuevos solo se guardan si la persona es nueva: si ya existía, no se le pisa nada.
+      const data: Prisma.PersonUncheckedUpdateInput = { ownerId: userId };
+      if (firstName) data.firstName = firstName;
+      if (lastName) data.lastName = lastName;
+      if (input.gender) data.gender = input.gender;
+      await this.prisma.person.update({ where: { id: result.personId }, data });
+    }
     return result;
   }
 
@@ -335,7 +346,7 @@ export class IdentityService {
    * Alta sin dueño, para integraciones por API: una llave de API no es un usuario, así que no se le
    * asigna la persona. Misma regla de identidad que el resto: si el teléfono o el correo ya existen, no duplica.
    */
-  async createUnowned(input: { name: string; phone?: string; email?: string }) {
+  async createUnowned(input: { name?: string; phone?: string; email?: string }) {
     const { accountId } = TenantContext.current();
     const identifiers: IdentifierInput[] = [];
     if (input.phone) {

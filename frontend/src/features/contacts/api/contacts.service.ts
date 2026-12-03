@@ -1,11 +1,11 @@
 import { api } from "@/lib/api/client";
-import type { ContactListItem, ContactProfile, Person } from "../types";
+import type { ContactListItem, ContactProfile, Person, PersonGender } from "../types";
 
 export const contactsService = {
   list: (q: { search?: string; tagId?: string; ownerId?: string; cursor?: string; take?: number }) =>
     api.get<{ items: ContactListItem[]; nextCursor: string | null }>("/contacts", { query: q }),
   profile: (id: string) => api.get<ContactProfile>(`/contacts/${id}`),
-  create: (input: { name: string; phone?: string; email?: string }) => api.post<{ personId: string; created: boolean }>("/contacts", input),
+  create: (input: { firstName?: string; lastName?: string; gender?: PersonGender; phone?: string; email?: string }) => api.post<{ personId: string; created: boolean }>("/contacts", input),
   update: (id: string, data: Partial<Pick<Person, "name" | "city" | "language" | "ownerId">>) => api.patch<Person>(`/contacts/${id}`, data),
   addNote: (id: string, body: string, pinned?: boolean) => api.post(`/contacts/${id}/notes`, { body, pinned }),
   optOut: (id: string) => api.post(`/contacts/${id}/opt-out`),
