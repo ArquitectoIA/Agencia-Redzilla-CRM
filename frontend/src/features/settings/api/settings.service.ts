@@ -13,6 +13,8 @@ export interface Channel {
   lastMessageAt: string | null;
   hasCredentials: boolean;
   hasServiceWindow: boolean;
+  /** ID de la cuenta de mensajes de WhatsApp (antes, WABA). No es secreto. */
+  wabaId?: string;
 }
 
 export interface AccountSettings {

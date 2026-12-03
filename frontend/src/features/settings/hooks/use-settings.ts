@@ -38,8 +38,13 @@ export function useSettingsMutations() {
       onError: (e) => toast.error(e.message),
     }),
     updateChannel: useMutation({
-      mutationFn: (v: { id: string; name?: string; status?: "CONNECTED" | "DISCONNECTED" }) => settingsService.updateChannel(v.id, v),
-      onSuccess: () => qc.invalidateQueries({ queryKey: ["channels", acc] }),
+      mutationFn: (v: { id: string; name?: string; status?: "CONNECTED" | "DISCONNECTED"; accessToken?: string; wabaId?: string }) => settingsService.updateChannel(v.id, v),
+      onSuccess: () => {
+        qc.invalidateQueries({ queryKey: ["channels", acc] });
+        // Con otra cuenta cambian las plantillas que le corresponden a cada número.
+        qc.invalidateQueries({ queryKey: ["templates", acc] });
+      },
+      onError: (e) => toast.error(e.message),
     }),
     createTag: useMutation({
       mutationFn: settingsService.createTag,
