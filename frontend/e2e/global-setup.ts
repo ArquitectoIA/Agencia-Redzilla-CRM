@@ -7,7 +7,7 @@ import { USUARIOS, type Rol } from "./usuarios";
 export const ARCHIVO_SESIONES = join(__dirname, ".auth", "sesiones.json");
 
 /** Roles que usan las pruebas. Cada inicio de sesión cuenta para el límite de la API (10 por minuto). */
-const ROLES: Rol[] = ["gerente", "asesor", "observador", "otraEmpresa"];
+const ROLES: Rol[] = ["gerente", "propietario", "asesor", "observador", "otraEmpresa"];
 const CLAVE = process.env.E2E_PASSWORD ?? "Redzy2026!";
 
 const esperar = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

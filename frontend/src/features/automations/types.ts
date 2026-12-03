@@ -16,6 +16,7 @@ export type NodeData =
       action: "send_message" | "send_template" | "add_tag" | "assign_round_robin" | "move_stage" | "webhook" | "disable_ai" | "handoff" | "internal_note";
       text?: string;
       templateName?: string;
+      templateLanguage?: string;
       tagName?: string;
       stageName?: string;
       url?: string;

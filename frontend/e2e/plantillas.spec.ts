@@ -1,0 +1,128 @@
+import type { Page } from "@playwright/test";
+import { abrir, desplazamientoHorizontal, expect, test } from "./fixtures";
+
+/** Plantillas de Meta, parte 1 (spec plantillas-meta): elegir, ver, llenar y enviar. */
+async function abrirChat(page: Page, nombre: RegExp, vista = "todas") {
+  await abrir(page, `/bandeja?vista=${vista}`);
+  await page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre }).click();
+}
+
+/**
+ * Contesta el envío en el navegador y guarda lo que la pantalla mandó: así no se cambian las conversaciones de la demo,
+ * que otras pruebas usan. El envío de verdad contra la base está en backend/test/templates.e2e-spec.ts.
+ */
+async function interceptarEnvio(page: Page) {
+  const enviados: { type: string; templateId: string; values: Record<string, string> }[] = [];
+  await page.route("**/api/conversations/*/messages", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    enviados.push(route.request().postDataJSON());
+    const conversationId = new URL(route.request().url()).pathname.split("/").at(-2);
+    const message = { id: "e2e_plantilla", conversationId, direction: "OUTBOUND", senderType: "USER", senderUserId: null, type: "TEMPLATE", body: "Plantilla recibida por el servidor", mediaUrl: null, templateName: "e2e", status: "SENT", error: null, aiModel: null, createdAt: new Date().toISOString() };
+    await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify(message) });
+  });
+  return enviados;
+}
+
+const selector = (page: Page) => page.getByRole("dialog", { name: "Plantillas" });
+const enviar = (page: Page) => selector(page).getByRole("button", { name: "Enviar plantilla" });
+
+test.describe("Plantillas en la conversación", () => {
+  test("A5 y A9: con la ventana abierta se ve la vista previa, llega con el nombre y exige todos los datos", async ({ app }) => {
+    await abrirChat(app, /Carlos Andrés Pérez/);
+    await app.getByRole("button", { name: "Plantillas" }).click();
+    await selector(app).getByRole("button", { name: /seguimiento_general/ }).click();
+    const dato = selector(app).getByRole("textbox", { name: "Dato {{1}}" });
+    await expect(dato).toHaveValue("Carlos");
+    await expect(selector(app).getByRole("group", { name: "Vista previa" })).toContainText("Hola Carlos,");
+    await dato.fill("");
+    await expect(enviar(app)).toBeDisabled();
+    await dato.fill("Carlitos");
+    await expect(selector(app).getByRole("group", { name: "Vista previa" })).toContainText("Hola Carlitos,");
+    await expect(enviar(app)).toBeEnabled();
+  });
+
+  test("A23: las promociones llevan su etiqueta", async ({ app }) => {
+    await abrirChat(app, /Carlos Andrés Pérez/);
+    await app.getByRole("button", { name: "Plantillas" }).click();
+    await expect(selector(app).getByRole("button", { name: /reactivacion/ })).toContainText("Promoción");
+    await expect(selector(app).getByRole("button", { name: /seguimiento_general/ })).not.toContainText("Promoción");
+  });
+
+  test("A24: si el contacto no tiene nombre, el primer dato queda vacío y no se puede enviar", async ({ app }) => {
+    await app.route(/\/api\/conversations\/(?!counts)[^/?]+$/, async (route) => {
+      const respuesta = await route.fetch();
+      const conversacion = await respuesta.json();
+      await route.fulfill({ response: respuesta, json: { ...conversacion, person: { ...conversacion.person, name: null } } });
+    });
+    await abrirChat(app, /Carlos Andrés Pérez/);
+    await app.getByRole("button", { name: "Plantillas" }).click();
+    await selector(app).getByRole("button", { name: /seguimiento_general/ }).click();
+    await expect(selector(app).getByRole("textbox", { name: "Dato {{1}}" })).toHaveValue("");
+    await expect(enviar(app)).toBeDisabled();
+  });
+
+  test("A7: una plantilla sin datos se envía sin pedir nada", async ({ app }) => {
+    const enviados = await interceptarEnvio(app);
+    await abrirChat(app, /Carlos Andrés Pérez/);
+    await app.getByRole("button", { name: "Plantillas" }).click();
+    await selector(app).getByRole("button", { name: /aviso_horario/ }).click();
+    await expect(selector(app).getByRole("textbox")).toHaveCount(0);
+    await enviar(app).click();
+    await expect(selector(app)).toBeHidden();
+    expect(enviados).toEqual([{ type: "TEMPLATE", templateId: expect.any(String), values: {} }]);
+  });
+
+  test("A13 y A16: con la ventana cerrada se elige, se llena y se envía, sin desplazamiento horizontal", async ({ app }) => {
+    const enviados = await interceptarEnvio(app);
+    // La conversación de Jorge tiene su último mensaje de hace tres días.
+    await abrirChat(app, /Jorge Ramírez/, "resueltas");
+    await expect(app.getByRole("button", { name: "Elegir plantilla" })).toBeVisible();
+    await expect(app.getByPlaceholder(/Escribe un mensaje/)).toHaveCount(0);
+    await app.getByRole("button", { name: "Elegir plantilla" }).click();
+    await selector(app).getByRole("button", { name: /seguimiento_general/ }).click();
+    await selector(app).getByRole("textbox", { name: "Dato {{1}}" }).fill("Jorgito");
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+    await enviar(app).click();
+    await expect(selector(app)).toBeHidden();
+    expect(enviados).toEqual([{ type: "TEMPLATE", templateId: expect.any(String), values: { "body.1": "Jorgito" } }]);
+    await expect(app.getByRole("main").getByText("Plantilla recibida por el servidor")).toBeVisible();
+  });
+});
+
+test.describe("Plantillas en Ajustes", () => {
+  test.use({ rol: "gerente" });
+
+  test("A2: quien no es propietario ni administrador no ve el botón de actualizar", async ({ app }) => {
+    await abrir(app, "/ajustes");
+    await app.getByRole("main").getByRole("button", { name: "Canales", exact: true }).click();
+    await expect(app.getByRole("heading", { name: "Plantillas de WhatsApp" })).toBeVisible();
+    await expect(app.getByRole("button", { name: "Actualizar plantillas" })).toHaveCount(0);
+  });
+});
+
+test.describe("Plantillas en Ajustes (propietario)", () => {
+  test.use({ rol: "propietario" });
+
+  test("A1 y A23: ve la lista, la etiqueta de promoción y, sin números reales, se le explica al actualizar", async ({ app }) => {
+    await abrir(app, "/ajustes");
+    await app.getByRole("main").getByRole("button", { name: "Canales", exact: true }).click();
+    await expect(app.getByRole("listitem").filter({ hasText: "reactivacion" })).toContainText("Promoción");
+    await app.getByRole("button", { name: "Actualizar plantillas" }).click();
+    await expect(app.getByRole("status").filter({ hasText: "No hay números de WhatsApp reales" })).toBeVisible();
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+  });
+
+  test("A17: una plantilla no admitida aparece como «aún no disponible» con su motivo", async ({ app }) => {
+    await app.route("**/api/templates", async (route) => {
+      const respuesta = await route.fetch();
+      const conImagen = { id: "e2e_imagen", name: "oferta_con_imagen", language: "es", category: "MARKETING", body: "Mira", status: "APPROVED", wabaId: "1", channels: ["WhatsApp"], structure: { body: "Mira", buttons: [], slots: [], unsupported: "Encabezado con imagen, video, documento o ubicación" } };
+      await route.fulfill({ response: respuesta, json: [...(await respuesta.json()), conImagen] });
+    });
+    await abrir(app, "/ajustes");
+    await app.getByRole("main").getByRole("button", { name: "Canales", exact: true }).click();
+    const fila = app.getByRole("listitem").filter({ hasText: "oferta_con_imagen" });
+    await expect(fila).toContainText("Aún no disponible");
+    await expect(fila).toContainText("Encabezado con imagen");
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+  });
+});

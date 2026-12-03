@@ -1,10 +1,11 @@
 import { api } from "@/lib/api/client";
-import type { ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply } from "../types";
+import type { ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, TemplateSyncResult } from "../types";
 
 export type SendInput =
   | { type: "TEXT"; body: string }
   | { type: "NOTE"; body: string }
-  | { type: "TEMPLATE"; templateName: string; templateParams?: string[] };
+  /** `name` y `body` solo sirven para pintar el mensaje al instante: no se envían al servidor. */
+  | { type: "TEMPLATE"; templateId: string; values: Record<string, string>; name: string; body: string };
 
 export const inboxService = {
   list: (filters: InboxFilters & { cursor?: string }) =>
@@ -12,7 +13,8 @@ export const inboxService = {
   counts: () => api.get<InboxCounts>("/conversations/counts"),
   get: (id: string) => api.get<ConversationDetail>(`/conversations/${id}`),
   messages: (id: string, before?: string) => api.get<Message[]>(`/conversations/${id}/messages`, { query: { before } }),
-  send: (id: string, input: SendInput) => api.post<Message>(`/conversations/${id}/messages`, input),
+  send: (id: string, input: SendInput) =>
+    api.post<Message>(`/conversations/${id}/messages`, input.type === "TEMPLATE" ? { type: input.type, templateId: input.templateId, values: input.values } : input),
   markRead: (id: string) => api.post<void>(`/conversations/${id}/read`),
   markUnread: (id: string) => api.post<void>(`/conversations/${id}/unread`),
   setPinned: (id: string, pinned: boolean) => (pinned ? api.put<void>(`/conversations/${id}/pin`) : api.delete<void>(`/conversations/${id}/pin`)),
@@ -25,6 +27,8 @@ export const inboxService = {
   deleteQuickReply: (id: string) => api.delete<void>(`/quick-replies/${id}`),
   useQuickReply: (id: string) => api.post<void>(`/quick-replies/${id}/use`),
   templates: () => api.get<MessageTemplate[]>("/templates"),
+  syncTemplates: () => api.post<TemplateSyncResult>("/templates/sync"),
+  conversationTemplates: (id: string) => api.get<MessageTemplate[]>(`/conversations/${id}/templates`),
   suggest: (id: string) => api.post<{ text: string; model: string | null }>(`/ai/conversations/${id}/suggest`),
   summarize: (id: string) => api.post<{ summary: string }>(`/ai/conversations/${id}/summarize`),
   simulateInbound: (input: { channelId: string; phone?: string; name?: string; text: string; fromAd?: { headline: string } }) =>

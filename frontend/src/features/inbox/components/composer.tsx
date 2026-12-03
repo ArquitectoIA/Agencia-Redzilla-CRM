@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { inboxService } from "../api/inbox.service";
-import { useQuickReplies, useSendMessage, useTemplates } from "../hooks/use-inbox";
+import { useQuickReplies, useSendMessage } from "../hooks/use-inbox";
 import { useSession } from "@/features/auth/store/session.store";
 import type { ConversationDetail } from "../types";
 import { EmojiPicker } from "./emoji-picker";
 import { RespuestasRapidas } from "./respuestas-rapidas";
+import { SelectorPlantillas } from "./selector-plantillas";
 
 type Mode = "reply" | "note";
 
@@ -42,7 +43,7 @@ export function Composer({ conversation, readOnly }: { conversation: Conversatio
   const ref = useRef<HTMLTextAreaElement>(null);
   const send = useSendMessage(conversation.id);
   const { data: quickReplies } = useQuickReplies();
-  const { data: templates } = useTemplates();
+  const [plantillas, setPlantillas] = useState(false);
   const windowClosed = conversation.window.applies && !conversation.window.isOpen;
   const firstName = conversation.person.name?.split(" ")[0] ?? "";
 
@@ -135,6 +136,13 @@ export function Composer({ conversation, readOnly }: { conversation: Conversatio
           </button>
         ))}
         <div className="ml-auto flex items-center gap-1">
+          {mode === "reply" && conversation.window.applies && !windowClosed && conversation.send.canSend ? (
+            <Tip content="Enviar una plantilla de Meta">
+              <Button size="sm" variant="ghost" onClick={() => setPlantillas(true)} aria-label="Plantillas">
+                <FileText /> <span className="hidden sm:inline">Plantillas</span>
+              </Button>
+            </Tip>
+          ) : null}
           <Tip content="Sugerir respuesta con IA">
             <Button size="sm" variant="ghost" onClick={suggest} loading={suggesting} className="text-brand">
               {!suggesting ? <Sparkles /> : null} Sugerir
@@ -158,15 +166,9 @@ export function Composer({ conversation, readOnly }: { conversation: Conversatio
             <Lock className="size-4" />
             La ventana de 24 h cerró: solo puedes enviar una plantilla aprobada por Meta.
           </div>
-          <div className="flex flex-wrap gap-2">
-            {templates
-              ?.filter((t) => t.status === "APPROVED")
-              .map((t) => (
-                <Button key={t.id} size="sm" variant="secondary" onClick={() => send.mutate({ type: "TEMPLATE", templateName: t.name, templateParams: [firstName || "cliente"] })}>
-                  <FileText /> {t.name}
-                </Button>
-              ))}
-          </div>
+          <Button size="sm" variant="primary" onClick={() => setPlantillas(true)}>
+            <FileText /> Elegir plantilla
+          </Button>
         </div>
       ) : (
         <div className="relative p-3 pt-2">
@@ -233,6 +235,7 @@ export function Composer({ conversation, readOnly }: { conversation: Conversatio
           <p className="mt-1.5 px-1 text-[11px] text-muted">Enter para enviar · Shift + Enter para nueva línea</p>
         </div>
       )}
+      <SelectorPlantillas conversationId={conversation.id} firstName={firstName} open={plantillas} onOpenChange={setPlantillas} />
     </div>
   );
 }

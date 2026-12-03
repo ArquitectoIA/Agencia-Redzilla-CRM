@@ -77,6 +77,8 @@ async function main() {
   });
   await bootstrapAccountDefaults(prisma, account.id);
   await bootstrapAccountDefaults(prisma, otherAccount.id);
+  // Plantilla de ejemplo sin datos que llenar (los números de la demo son simulados).
+  await prisma.messageTemplate.create({ data: { accountId: account.id, name: 'aviso_horario', category: 'UTILITY', body: 'Hola, ya estamos disponibles para atenderte. ¿Seguimos?' } });
 
   await prisma.membership.createMany({
     data: [

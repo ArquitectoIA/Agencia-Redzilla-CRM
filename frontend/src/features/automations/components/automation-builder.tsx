@@ -27,12 +27,19 @@ import { Badge, Card, Field, Input, Select, Switch, Textarea } from "@/component
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { usePipelines } from "@/features/pipeline/hooks/use-pipeline";
 import { useTemplates } from "@/features/inbox/hooks/use-inbox";
+import type { MessageTemplate } from "@/features/inbox/types";
 import { fullDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useAutomation, useAutomationMutations } from "../hooks/use-automations";
 import { ACTION_LABEL, CONDITION_LABEL, TRIGGER_LABEL, type Automation, type AutomationTrigger, type NodeData, type TriggerType } from "../types";
 
 type FlowNode = Node<NodeData & Record<string, unknown>>;
+
+/** Las que una automatización puede enviar sola: aprobadas, admitidas y con un dato como máximo. */
+function automatable(templates: MessageTemplate[] | undefined) {
+  const usable = (templates ?? []).filter((t) => t.status === "APPROVED" && !t.structure.unsupported && t.structure.slots.length <= 1);
+  return [...new Map(usable.map((t) => [`${t.name}|${t.language}`, t])).values()];
+}
 
 function describe(d: NodeData, trigger: AutomationTrigger): string {
   if (d.kind === "trigger") return TRIGGER_LABEL[trigger.type] + (trigger.keywords?.length ? ` · «${trigger.keywords.join("», «")}»` : trigger.tagName ? ` · ${trigger.tagName}` : trigger.stageName ? ` · ${trigger.stageName}` : "");
@@ -276,11 +283,21 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
                     </Field>
                   ) : null}
                   {selected.data.action === "send_template" ? (
-                    <Field label="Plantilla">
-                      <Select value={selected.data.templateName ?? ""} onChange={(e) => patchSelected({ templateName: e.target.value })}>
+                    <Field label="Plantilla" hint="Solo se envía si es de la cuenta de WhatsApp del número y tiene como mucho un dato (se pone el nombre).">
+                      <Select
+                        value={selected.data.templateName ? `${selected.data.templateName}|${selected.data.templateLanguage ?? ""}` : ""}
+                        onChange={(e) => {
+                          const [templateName, templateLanguage] = e.target.value.split("|");
+                          patchSelected({ templateName, templateLanguage: templateLanguage || undefined });
+                        }}
+                      >
                         <option value="">Elige una plantilla</option>
-                        {templates?.map((t) => (
-                          <option key={t.id}>{t.name}</option>
+                        {/* Una automatización guardada antes no tiene idioma: se sigue mostrando su nombre. */}
+                        {selected.data.templateName && !selected.data.templateLanguage ? <option value={`${selected.data.templateName}|`}>{selected.data.templateName}</option> : null}
+                        {automatable(templates).map((t) => (
+                          <option key={`${t.name}|${t.language}`} value={`${t.name}|${t.language}`}>
+                            {t.name} · {t.language}
+                          </option>
                         ))}
                       </Select>
                     </Field>
