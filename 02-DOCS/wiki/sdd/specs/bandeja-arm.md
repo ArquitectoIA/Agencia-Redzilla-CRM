@@ -117,7 +117,14 @@ Cada PR sale de `desarrollo` y vuelve a `desarrollo`, con pruebas y capturas en 
 | P0-6 | Ficha plegable, panel superpuesto en anchos intermedios, navegación compacta, preferencias por usuario; encabezado sin cortes; móvil: ficha bajo demanda y sin barra inferior dentro del chat | E5, E6, E11 | L | P0-2 |
 | P0-7 | Avisar antes de enviar (sin identificador, ventana, cuenta desconectada) y arreglar el visitante del chat web en la demo | E7 | S | — |
 
-**Avance (2026-12-02):** **Todo P0 está fusionado** (P0-1 a P0-7: #24, #25, #26, #27, #31, #32, #37, #38). **P1-2 en revisión** (esta PR): el historial no salta.
+**Avance (2026-12-02):** **Todo P0 está fusionado** (P0-1 a P0-7: #24, #25, #26, #27, #31, #32, #37, #38) y **P1-2** (#39). **P1-1 en revisión, parte de fondos** (esta PR); la mascota en poses nuevas queda pendiente de aprobar los bocetos.
+
+Decisiones de P1-1 (fondos):
+- Ocho fondos elegibles desde el botón de paleta en la lista de la Bandeja: Puntos (el de siempre), Liso, **Beige** y **Verde suave** (al estilo de los chats de mensajería, con puntos casi invisibles), Color de la marca, Ondas, Cuadrícula y Diagonales. Todos son tenues a propósito: la lectura manda.
+- Se aplican con `data-fondo` en `<html>` y funcionan en modo oscuro (se mezclan con el color base del chat).
+- Se guardan solo en este navegador (no en el servidor; no justifica otra migración).
+
+Decisiones de P1-2:
 
 Decisiones de P1-2 (solo interfaz, sin cambios en el servidor):
 - Al abrir una conversación va al último mensaje. Si llega algo mientras se lee más arriba, la pantalla **no se mueve** y aparece «N mensajes nuevos» (o «Ir al último»); lo que escribe la propia persona sí baja al final.

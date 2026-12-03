@@ -17,6 +17,11 @@ interface VistaServidor {
  */
 export function VistaSync() {
   const accountId = useActiveAccount()?.id;
+  // El fondo del chat se aplica con un atributo en <html> (los estilos están en globals.css).
+  const fondo = useVista((s) => s.fondo);
+  useEffect(() => {
+    document.documentElement.dataset.fondo = fondo;
+  }, [fondo]);
 
   useEffect(() => {
     if (!accountId) return;
