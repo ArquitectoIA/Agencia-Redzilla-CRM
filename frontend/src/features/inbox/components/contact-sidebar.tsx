@@ -310,6 +310,11 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
           </div>
           <Switch checked={conversation.aiEnabled && conversation.aiState === "ATTENDING"} onCheckedChange={(v) => actions.setAi.mutate(v)} disabled={readOnly} label="Agente de IA en esta conversación" />
         </div>
+        {conversation.aiState === "HANDED_OFF" && !readOnly ? (
+          <Button size="sm" className="mt-2 w-full" loading={actions.setAi.isPending} onClick={() => actions.setAi.mutate(true)}>
+            Devolver a la IA
+          </Button>
+        ) : null}
       </Block>
 
       {/* Notas fijas */}

@@ -6,8 +6,8 @@ import type { InboxView } from "../src/features/inbox/types";
  * La dirección (URL) es la fuente de verdad de la lista de la Bandeja: vista, filtros, búsqueda y orden.
  * Estas pruebas no abren el navegador: comprueban solo cómo se lee y se escribe esa dirección.
  */
-const EQUIPO: InboxView[] = ["all", "unread", "unanswered", "mine", "unassigned", "overdue", "bot", "resolved"];
-const ASESOR: InboxView[] = ["unread", "unanswered", "mine", "overdue", "resolved"];
+const EQUIPO: InboxView[] = ["all", "unread", "unanswered", "mine", "unassigned", "handoff", "overdue", "bot", "resolved"];
+const ASESOR: InboxView[] = ["unread", "unanswered", "mine", "handoff", "overdue", "resolved"];
 const leer = (consulta: string, porDefecto: InboxView = "unanswered", permitidas = EQUIPO) =>
   leerFiltros(new URLSearchParams(consulta), porDefecto, permitidas);
 
@@ -25,6 +25,7 @@ test.describe("Filtros en la dirección: lectura", () => {
       unassigned: "sin-asignar",
       overdue: "vencidas",
       bot: "con-ia",
+      handoff: "requiere-asesor",
       resolved: "resueltas",
     });
     for (const [vista, slug] of Object.entries(SLUG_DE_VISTA)) expect(leer(`vista=${slug}`).view).toBe(vista);

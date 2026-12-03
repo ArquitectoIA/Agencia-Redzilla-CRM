@@ -12,7 +12,7 @@ function setup(rows: Record<string, unknown>[], hits: Record<string, unknown>[] 
     membership: { findFirst: vi.fn(async () => null) },
     $queryRaw: vi.fn(async () => []),
   };
-  const service = new InboxService(prisma as never, {} as never, {} as never, {} as never);
+  const service = new InboxService(prisma as never, {} as never, {} as never, {} as never, {} as never);
   const list = (search?: string, role: 'ADMIN' | 'ADVISOR' = 'ADMIN') =>
     TenantContext.run({ userId: 'u1', accountId: 'acc-1', role, isPlatformAdmin: false }, () => service.list({ search }));
   return { list, conversationFindMany, messageFindMany };

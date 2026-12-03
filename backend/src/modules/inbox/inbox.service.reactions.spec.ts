@@ -10,7 +10,7 @@ function setup(target: { id: string; conversationId: string } | null = { id: 'm1
     findMany: vi.fn().mockResolvedValue([{ emoji: '👍', actor: 'CONTACT' }]),
   };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
-  const service = new InboxService({ message, messageReaction } as never, realtime as never, {} as never, {} as never);
+  const service = new InboxService({ message, messageReaction } as never, realtime as never, {} as never, {} as never, {} as never);
   return { service, message, messageReaction, realtime };
 }
 const base: InboundMessage = {

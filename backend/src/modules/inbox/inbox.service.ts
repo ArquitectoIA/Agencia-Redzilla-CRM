@@ -131,6 +131,9 @@ export class InboxService {
         return { ...notResolved, slaDueAt: { lt: new Date() } };
       case 'bot':
         return { status: 'BOT' };
+      case 'handoff':
+        // La IA entregó el chat a una persona y el cliente sigue esperando respuesta.
+        return { ...notResolved, aiState: 'HANDED_OFF', awaitingSince: { not: null } };
       case 'resolved':
         return { status: 'RESOLVED' };
       default:
@@ -634,12 +637,20 @@ export class InboxService {
   /** Interruptor del agente de IA solo para esta conversación. */
   async setAi(conversationId: string, enabled: boolean) {
     const scope = TenantContext.current();
-    await this.get(conversationId);
+    const current = await this.get(conversationId);
+    // Devolver el chat a la IA es de verdad: vuelve a ser un chat de la IA (la IA solo contesta en ese estado) y ya no
+    // queda esperando a una persona. Un chat resuelto sigue resuelto.
+    const devolver = enabled && current.status !== 'RESOLVED';
     const updated = await this.prisma.conversation.update({
       where: { id: conversationId },
-      data: { aiEnabled: enabled, aiState: enabled ? 'ATTENDING' : 'PAUSED' },
+      data: {
+        aiEnabled: enabled,
+        aiState: enabled ? 'ATTENDING' : 'PAUSED',
+        ...(devolver ? { status: 'BOT' as const, awaitingSince: null, slaDueAt: null } : {}),
+      },
       include: conversationInclude,
     });
+    if (devolver) await this.addSystemNote(scope.accountId, conversationId, '🤖 Se devolvió el chat a la IA: vuelve a atender ella.');
     this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
     return updated;
   }

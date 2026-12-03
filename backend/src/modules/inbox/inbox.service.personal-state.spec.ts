@@ -46,7 +46,7 @@ function setup(f: Fake = {}) {
   };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
   const channels = { adapter: () => ({ hasServiceWindow: false, recipientIdentifier: ['PHONE'] }) };
-  const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never);
+  const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never, {} as never);
   const as = <T>(fn: () => Promise<T>, role: 'ADMIN' | 'ADVISOR' = 'ADMIN') =>
     TenantContext.run({ userId: 'u1', accountId: 'acc-1', role, isPlatformAdmin: false }, fn);
   return { service, as, conversationFindMany, upsert, groupBy, queryRaw, realtime, stateCount, count };

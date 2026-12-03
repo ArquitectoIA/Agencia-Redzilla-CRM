@@ -23,7 +23,7 @@ describe('Recibir un archivo', () => {
         update: vi.fn().mockResolvedValue({ id: 'c1' }),
       },
     };
-    const service = new InboxService(prisma as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, { publish: vi.fn() } as never, { touch: vi.fn() } as never);
+    const service = new InboxService(prisma as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, { publish: vi.fn() } as never, { touch: vi.fn() } as never, {} as never);
     return { service, create };
   }
 
@@ -55,7 +55,7 @@ describe('Entregar el archivo de un mensaje', () => {
     };
     const fetchMedia = vi.fn(opts.fetchMedia ?? (async () => ({ data: new Uint8Array([1, 2]), mimeType: 'image/jpeg' })));
     const channels = { adapter: () => ({ fetchMedia }) };
-    const service = new InboxService(prisma as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, {} as never, channels as never);
+    const service = new InboxService(prisma as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, {} as never, channels as never, {} as never);
     // Quien no puede ver la conversación no llega aquí: get() ya lo rechaza.
     const get = vi.spyOn(service, 'get').mockResolvedValue({ id: 'c1' } as never);
     return { service, fetchMedia, get, prisma };
