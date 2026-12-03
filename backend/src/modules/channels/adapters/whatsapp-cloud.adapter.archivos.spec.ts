@@ -39,6 +39,11 @@ describe('WhatsApp: archivos que llegan', () => {
     expect(m.payload).toEqual({ kind: 'sticker' });
   });
 
+  it('una nota de voz se distingue de un archivo de audio por la marca voice de Meta', () => {
+    expect(traducir({ type: 'audio', audio: { id: 'A1', mime_type: 'audio/ogg; codecs=opus', voice: true } })[0].payload).toEqual({ kind: 'audio', voice: true });
+    expect(traducir({ type: 'audio', audio: { id: 'A2', mime_type: 'audio/mpeg' } })[0].payload).toEqual({ kind: 'audio', voice: false });
+  });
+
   it('audio, video y documento también guardan su id (documento con su nombre)', () => {
     expect(traducir({ type: 'audio', audio: { id: 'A1', mime_type: 'audio/ogg; codecs=opus' } })[0].media).toMatchObject({ kind: 'AUDIO', providerMediaId: 'A1' });
     expect(traducir({ type: 'video', video: { id: 'V1', mime_type: 'video/mp4' } })[0].media).toMatchObject({ kind: 'VIDEO', providerMediaId: 'V1' });

@@ -200,7 +200,10 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
               ? { lat: location.latitude, lng: location.longitude, ...(location.name ? { name: location.name } : {}), ...(location.address ? { address: location.address } : {}) }
               : msg.type === 'sticker'
                 ? { kind: 'sticker' }
-                : reply
+                : msg.type === 'audio'
+                  ? // Meta marca con voice: true las notas de voz grabadas en WhatsApp; el resto son archivos de audio (mp3, etc.).
+                    { kind: 'audio', voice: msg.audio?.voice === true }
+                  : reply
                   ? { kind: 'reply', chosenId: reply.id }
                   : mapType(msg.type) === 'UNSUPPORTED'
                     ? // Lo que Meta no entrega (p. ej. stickers con sonido): se guarda el tipo y el aviso de Meta para saber qué fue.
@@ -294,7 +297,7 @@ export interface WhatsAppWebhook {
           interactive?: { type?: string; button_reply?: { id: string; title: string }; list_reply?: { id: string; title: string } };
           image?: { id?: string; mime_type?: string; caption?: string };
           sticker?: { id?: string; mime_type?: string };
-          audio?: { id?: string; mime_type?: string };
+          audio?: { id?: string; mime_type?: string; voice?: boolean };
           video?: { id?: string; mime_type?: string; caption?: string };
           document?: { id?: string; mime_type?: string; filename?: string; caption?: string };
           location?: { latitude: number; longitude: number; name?: string; address?: string };
