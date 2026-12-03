@@ -232,6 +232,25 @@ export function useEstadoPersonal(conversationId: string) {
       },
       onError: (e) => toast.error(e.message),
     }),
+    // Bloquear es de la persona (todos sus chats y canales). En el CRM siempre queda hecho; en el canal de origen se
+    // intenta y, si la plataforma no deja, se dice claro en vez de fingir que se logró.
+    bloquear: useMutation({
+      mutationFn: (bloqueada: boolean) => inboxService.setBlocked(conversationId, bloqueada),
+      onSuccess: (r) => {
+        refrescar();
+        const fallos = r.channels.filter((c) => !c.ok);
+        const hecho = r.blocked ? "bloqueado" : "desbloqueado";
+        if (!fallos.length) {
+          toast(`Contacto ${hecho} en el CRM y en ${r.channels.map((c) => c.channel).join(", ")}`);
+          return;
+        }
+        toast.warning(`Contacto ${hecho} en el CRM`, {
+          description: fallos.map((c) => `No se pudo en ${c.channel}: ${c.reason}`).join(" · "),
+          duration: 10_000,
+        });
+      },
+      onError: (e) => toast.error(e.message),
+    }),
   };
 }
 

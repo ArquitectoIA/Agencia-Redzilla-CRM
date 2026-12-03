@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlertCircle, Archive, ArchiveRestore, Bot, BotOff, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, Tag, UserCheck } from "lucide-react";
+import { AlertCircle, Archive, ArchiveRestore, Bot, BotOff, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, ShieldBan, ShieldCheck, Tag, UserCheck } from "lucide-react";
 import { autorDelUltimo, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
 import { Avatar } from "@/components/ui/primitives";
-import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
+import { Button } from "@/components/ui/button";
+import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { chatTime } from "@/lib/format";
 import { useVista, type DensidadLista } from "@/features/shell/store/vista.store";
 import { cn } from "@/lib/utils";
@@ -13,6 +15,7 @@ import { useEstadoPersonal } from "../hooks/use-inbox";
 import { ChannelIcon } from "./channel-icon";
 import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { TextoResaltado } from "./texto-resaltado";
+import { estaVencido } from "../lib/plazos";
 import type { ConversationListItem } from "../types";
 
 /** Cuánto hay que mantener el dedo para abrir el menú de la fila en el celular. */
@@ -26,12 +29,15 @@ const MEDIDAS: Record<DensidadLista, { avatar: number; fila: string; nombre: str
 };
 
 export function ConversationItem({ c, active, assigneeName, consulta, busqueda, archivada = false }: { c: ConversationListItem; active: boolean; assigneeName?: string; consulta?: string; busqueda?: string; archivada?: boolean }) {
-  const overdue = c.slaDueAt && new Date(c.slaDueAt) < new Date() && c.status === "OPEN";
+  const overdue = estaVencido(c);
   const conNumero = c.unreadCount > 0;
   const sinLeer = conNumero || !!c.markedUnread;
   const palomitas = palomitasDelUltimo(c.lastMessage);
   const autor = autorDelUltimo(c.lastMessage);
   const personal = useEstadoPersonal(c.id);
+  const puedeBloquear = useActiveAccount()?.role !== "VIEWER";
+  const bloqueado = !!c.person.blockedAt;
+  const [confirmandoBloqueo, setConfirmandoBloqueo] = useState(false);
   // Como en WhatsApp: si hay una respuesta escrita y sin enviar, la fila la muestra como «Borrador:». No en el chat abierto
   // (ya está en la caja) ni al buscar (ahí se muestra dónde coincide lo buscado).
   const borrador = !active && !c.matchSnippet && c.draft ? c.draft.replace(/\s+/g, " ").trim() : null;
@@ -203,9 +209,46 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
               <MailCheck /> Marcar como no leída
             </DropdownItem>
           )}
+          {puedeBloquear ? (
+            <>
+              <DropdownSeparator />
+              {bloqueado ? (
+                <DropdownItem onSelect={() => personal.bloquear.mutate(false)}>
+                  <ShieldCheck /> Desbloquear contacto
+                </DropdownItem>
+              ) : (
+                <DropdownItem onSelect={() => setConfirmandoBloqueo(true)} className="text-danger data-[highlighted]:bg-danger/10 [&_svg]:text-danger">
+                  <ShieldBan /> Bloquear contacto
+                </DropdownItem>
+              )}
+            </>
+          ) : null}
         </DropdownContent>
       </DropdownMenu>
       <EtiquetasDialogo persona={c.person} open={etiquetando} onOpenChange={setEtiquetando} />
+      <Dialog
+        open={confirmandoBloqueo}
+        onOpenChange={setConfirmandoBloqueo}
+        title={`¿Bloquear a ${c.person.name ?? "este contacto"}?`}
+        description="Dejará de verse en la bandeja normal (lo encuentras en «Bloqueados»), no se le podrá escribir ni responderá el bot. Además se intentará bloquearlo en el canal por donde escribió."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmandoBloqueo(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              // La ventana se cierra ya: al bloquear, la fila sale de la lista y se desmonta con la ventana abierta, lo que dejaría la página sin poder pulsarse.
+              onClick={() => {
+                setConfirmandoBloqueo(false);
+                personal.bloquear.mutate(true);
+              }}
+            >
+              Bloquear contacto
+            </Button>
+          </>
+        }
+      />
     </div>
   );
 }

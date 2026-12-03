@@ -16,6 +16,7 @@ function setup(f: { archivedIds?: string[]; found?: Record<string, unknown> | nu
   const upsert = vi.fn(async (_args: Record<string, unknown>) => ({}));
   const queryRaw = vi.fn(async (..._args: unknown[]) => (f.archivedIds ?? []).map((id) => ({ id })));
   const prisma = {
+    account: { findUnique: vi.fn(async () => ({ slaResolutionHours: null })) },
     conversation: { findMany: conversationFindMany, findFirst: vi.fn(async () => (f.found === undefined ? null : f.found)), count },
     conversationUserState: { findMany: vi.fn(async () => []), upsert },
     message: { groupBy: vi.fn(async () => []) },
@@ -77,7 +78,7 @@ describe('Archivar conversaciones (personal)', () => {
   it('las archivadas no cuentan en los contadores de las vistas', async () => {
     const { service, as, count } = setup({ archivedIds: ['a1'] });
     await as(() => service.counts());
-    const vistas = count.mock.calls.filter(([args]) => !JSON.stringify(args).includes('"in":["a1"]'));
+    const vistas = count.mock.calls.filter(([args]) => !JSON.stringify(args).includes('"in":["a1"]') && !JSON.stringify(args).includes('"blockedAt":{"not":null}'));
     expect(vistas.length).toBeGreaterThan(0);
     for (const [args] of vistas) expect(JSON.stringify(args)).toContain('"notIn":["a1"]');
   });
@@ -101,7 +102,8 @@ describe('Archivar conversaciones (personal)', () => {
     const { service, as, count } = setup();
     const resultado = await as(() => service.counts());
     expect(resultado.archived).toBe(0);
-    expect(count.mock.calls.some(([args]) => !JSON.stringify(args).includes('"status"'))).toBe(false);
+    // (el conteo de bloqueados es otro: no lleva estado y tiene su propia prueba)
+    expect(count.mock.calls.some(([args]) => !JSON.stringify(args).includes('"status"') && !JSON.stringify(args).includes('"blockedAt":{"not":null}'))).toBe(false);
   });
 
   it('«archivada» se decide en la base: solo cuenta si el cliente no ha escrito después de archivarla', async () => {

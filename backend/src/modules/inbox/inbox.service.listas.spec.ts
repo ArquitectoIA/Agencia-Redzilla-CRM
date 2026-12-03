@@ -6,6 +6,7 @@ function setup(f: { tags: string[]; archivedIds?: string[] }) {
   const count = vi.fn(async (args: Record<string, any>) => (JSON.stringify(args).includes('"tagId":"t1"') ? 4 : 0));
   const tagFindMany = vi.fn(async (_args: Record<string, unknown>) => f.tags.map((id) => ({ id })));
   const prisma = {
+    account: { findUnique: vi.fn(async () => ({ slaResolutionHours: null })) },
     conversation: { count },
     tag: { findMany: tagFindMany },
     membership: { findFirst: vi.fn(async () => ({ createdAt: new Date('2026-01-01T00:00:00Z') })) },

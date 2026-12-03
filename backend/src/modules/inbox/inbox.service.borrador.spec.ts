@@ -13,6 +13,7 @@ function setup(f: { states?: Record<string, unknown>[]; found?: Record<string, u
   const upsert = vi.fn(async (_args: Record<string, unknown>) => ({}));
   const stateFindMany = vi.fn(async (args: Record<string, any>) => (args.where?.pinnedAt ? [] : (f.states ?? [])));
   const prisma = {
+    account: { findUnique: vi.fn(async () => ({ slaResolutionHours: null })) },
     conversation: { findMany: vi.fn(async () => f.conversations ?? []), findFirst: vi.fn(async () => (f.found === undefined ? null : f.found)), count: vi.fn(async () => 0) },
     conversationUserState: { findMany: stateFindMany, upsert },
     message: { groupBy: vi.fn(async () => []) },
@@ -21,7 +22,7 @@ function setup(f: { states?: Record<string, unknown>[]; found?: Record<string, u
   };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
   const channels = { adapter: () => ({ hasServiceWindow: false, recipientIdentifier: ['PHONE'] }) };
-  const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never);
+  const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never, {} as never);
   const as = <T>(fn: () => Promise<T>, userId = 'u1') => TenantContext.run({ userId, accountId: 'acc-1', role: 'ADMIN', isPlatformAdmin: false }, fn);
   return { service, as, upsert, stateFindMany, realtime };
 }

@@ -8,8 +8,9 @@ import { TemplatesService, type PreparedTemplate } from './templates.service.js'
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
-import type { AccountRole, AiState, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
+import type { AccountRole, AiState, ChannelType, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
 import type { InboundMessage } from '../channels/channel-adapter.js';
+import { resolutionDueAt } from './sla-policy.js';
 import { INBOX_VIEWS, SERVICE_WINDOW_MS, type InboxView } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
@@ -62,6 +63,8 @@ export interface ListConversationsParams {
   sort?: 'recent' | 'sla';
   /** Ver solo las conversaciones que esta persona archivó (por defecto no salen en la lista). */
   archived?: boolean;
+  /** Ver solo las conversaciones de personas bloqueadas (por defecto no salen en la lista). */
+  blocked?: boolean;
   cursor?: string;
 }
 
@@ -72,6 +75,7 @@ const conversationInclude = {
       name: true,
       avatarUrl: true,
       score: true,
+      blockedAt: true,
       identifiers: { select: { type: true, value: true }, where: { retiredAt: null }, orderBy: { createdAt: 'desc' } },
       tags: { select: { source: true, tag: { select: { id: true, name: true, color: true } } } },
     },
@@ -103,6 +107,9 @@ const publicConversationSelect = {
   channel: { select: { type: true } },
 } satisfies Prisma.ConversationSelect;
 
+/** Cómo se nombra cada canal en los avisos. */
+const CANAL_NOMBRE: Partial<Record<ChannelType, string>> = { WHATSAPP: 'WhatsApp', INSTAGRAM: 'Instagram', MESSENGER: 'Messenger', TELEGRAM: 'Telegram', TIKTOK: 'TikTok', WEBCHAT: 'el chat web' };
+
 @Injectable()
 export class InboxService {
   constructor(
@@ -115,7 +122,7 @@ export class InboxService {
 
   // ───────────── Lectura (bandeja) ─────────────
 
-  private viewWhere(view: InboxView, scope: TenantScope): Prisma.ConversationWhereInput {
+  private viewWhere(view: InboxView, scope: TenantScope, resolutionHours: number | null = null): Prisma.ConversationWhereInput {
     const notResolved: Prisma.ConversationWhereInput = { status: { not: 'RESOLVED' } };
     switch (view) {
       case 'unanswered':
@@ -128,7 +135,11 @@ export class InboxService {
       case 'unassigned':
         return { status: 'OPEN', assigneeId: null };
       case 'overdue':
-        return { ...notResolved, slaDueAt: { lt: new Date() } };
+        // Vencido el plazo para responder o, si la cuenta lo configuró, el plazo para resolver.
+        return {
+          ...notResolved,
+          OR: [{ slaDueAt: { lt: new Date() } }, ...(resolutionHours ? [{ createdAt: { lt: new Date(Date.now() - resolutionHours * 3_600_000) } }] : [])],
+        };
       case 'bot':
         return { status: 'BOT' };
       case 'handoff':
@@ -142,7 +153,7 @@ export class InboxService {
   }
 
   private async resolveView(view: InboxView, scope: TenantScope): Promise<Prisma.ConversationWhereInput> {
-    const where = this.viewWhere(view, scope);
+    const where = this.viewWhere(view, scope, view === 'overdue' ? await this.resolutionHours(scope) : null);
     if (view !== 'unread') return where;
     return { ...where, id: { in: await this.unreadIds(scope) } };
   }
@@ -158,6 +169,12 @@ export class InboxService {
       WHERE c."accountId" = ${scope.accountId} AND s."archivedAt" IS NOT NULL
         AND (c."lastInboundAt" IS NULL OR c."lastInboundAt" <= s."archivedAt")`);
     return rows.map((r) => r.id);
+  }
+
+  /** Horas que la cuenta da para resolver un chat (sin valor: no tiene ese plazo). */
+  private async resolutionHours(scope: TenantScope): Promise<number | null> {
+    const account = await this.prisma.account.findUnique({ where: { id: scope.accountId }, select: { slaResolutionHours: true } });
+    return account?.slaResolutionHours ?? null;
   }
 
   /** Desde cuándo cuentan los mensajes para quien no tiene registro de lectura: desde que entró al equipo. */
@@ -188,15 +205,16 @@ export class InboxService {
    * Cambia lo compartido por lo personal: `unreadCount` pasa a ser lo que esta persona no ha leído, y se añade si la marcó
    * como no leída (`markedUnread`) y si la fijó (`pinned`). El contador compartido de la conversación no sale de aquí.
    */
-  private async withPersonalState<T extends { id: string }>(scope: TenantScope, items: T[]) {
-    if (items.length === 0) return [] as (T & { unreadCount: number; markedUnread: boolean; pinned: boolean })[];
+  private async withPersonalState<T extends { id: string; createdAt: Date; status: 'BOT' | 'OPEN' | 'RESOLVED' }>(scope: TenantScope, items: T[]) {
+    if (items.length === 0) return [] as (T & { unreadCount: number; markedUnread: boolean; pinned: boolean; draft: string | null; resolutionDueAt: Date | null })[];
     const ids = items.map((i) => i.id);
-    const [states, since] = await Promise.all([
+    const [states, since, horas] = await Promise.all([
       this.prisma.conversationUserState.findMany({
         where: { accountId: scope.accountId, userId: scope.userId, conversationId: { in: ids } },
         select: { conversationId: true, lastReadAt: true, markedUnread: true, pinnedAt: true, draft: true },
       }),
       this.memberSince(scope),
+      this.resolutionHours(scope),
     ]);
     const byConversation = new Map(states.map((s) => [s.conversationId, s]));
     const groups = await this.prisma.message.groupBy({
@@ -212,7 +230,14 @@ export class InboxService {
     const unread = new Map(groups.map((g) => [g.conversationId, g._count._all]));
     return items.map((item) => {
       const state = byConversation.get(item.id);
-      return { ...item, unreadCount: unread.get(item.id) ?? 0, markedUnread: state?.markedUnread ?? false, pinned: !!state?.pinnedAt, draft: state?.draft ?? null };
+      return {
+        ...item,
+        unreadCount: unread.get(item.id) ?? 0,
+        markedUnread: state?.markedUnread ?? false,
+        pinned: !!state?.pinnedAt,
+        draft: state?.draft ?? null,
+        resolutionDueAt: resolutionDueAt(item.createdAt, horas, item.status),
+      };
     });
   }
 
@@ -223,16 +248,22 @@ export class InboxService {
     return where;
   }
 
+  /** Lo que se ve en la bandeja normal y se cuenta: lo de personas bloqueadas va aparte, en «Bloqueados». */
+  private visibleWhere(scope: TenantScope): Prisma.ConversationWhereInput {
+    return { AND: [this.baseWhere(scope), { person: { blockedAt: null } }] };
+  }
+
   async list(params: ListConversationsParams) {
     const scope = TenantContext.current();
     const take = 40;
     const where: Prisma.ConversationWhereInput = {
-      AND: [this.baseWhere(scope), await this.resolveView(params.view ?? 'all', scope)],
+      AND: [params.blocked ? this.baseWhere(scope) : this.visibleWhere(scope), await this.resolveView(params.view ?? 'all', scope)],
     };
     const and = where.AND as Prisma.ConversationWhereInput[];
     // Las archivadas de esta persona no salen en la lista normal; solo en su vista de archivadas.
     const archivedIds = await this.archivedIds(scope);
-    if (params.archived) and.push({ id: { in: archivedIds } });
+    if (params.blocked) and.push({ person: { blockedAt: { not: null } } });
+    else if (params.archived) and.push({ id: { in: archivedIds } });
     else if (archivedIds.length) and.push({ id: { notIn: archivedIds } });
     if (params.channelId) and.push({ channelId: params.channelId });
     if (params.assigneeId) and.push({ assigneeId: params.assigneeId });
@@ -367,13 +398,14 @@ export class InboxService {
   async counts() {
     const scope = TenantContext.current();
     const archivedIds = await this.archivedIds(scope);
-    const base: Prisma.ConversationWhereInput = { AND: [this.baseWhere(scope), archivedIds.length ? { id: { notIn: archivedIds } } : {}] };
+    const base: Prisma.ConversationWhereInput = { AND: [this.visibleWhere(scope), archivedIds.length ? { id: { notIn: archivedIds } } : {}] };
     const entries = await Promise.all(
       INBOX_VIEWS.map(async (view) => [view, await this.prisma.conversation.count({ where: { AND: [base, await this.resolveView(view, scope)] } })] as const),
     );
     // Cuántos chats tiene archivados esta persona (dentro de lo que ella puede ver): va en la burbuja de «Archivadas».
-    const archived = archivedIds.length ? await this.prisma.conversation.count({ where: { AND: [this.baseWhere(scope), { id: { in: archivedIds } }] } }) : 0;
-    return { ...(Object.fromEntries(entries) as Record<InboxView, number>), archived };
+    const archived = archivedIds.length ? await this.prisma.conversation.count({ where: { AND: [this.visibleWhere(scope), { id: { in: archivedIds } }] } }) : 0;
+    const blocked = await this.prisma.conversation.count({ where: { AND: [this.baseWhere(scope), { person: { blockedAt: { not: null } } }] } });
+    return { ...(Object.fromEntries(entries) as Record<InboxView, number>), archived, blocked };
   }
 
   /**
@@ -383,7 +415,7 @@ export class InboxService {
   async countsByTag(): Promise<Record<string, number>> {
     const scope = TenantContext.current();
     const archivedIds = await this.archivedIds(scope);
-    const base: Prisma.ConversationWhereInput = { AND: [this.baseWhere(scope), archivedIds.length ? { id: { notIn: archivedIds } } : {}] };
+    const base: Prisma.ConversationWhereInput = { AND: [this.visibleWhere(scope), archivedIds.length ? { id: { notIn: archivedIds } } : {}] };
     const tags = await this.prisma.tag.findMany({ where: { accountId: scope.accountId }, select: { id: true } });
     const entries = await Promise.all(
       tags.map(async (t) => [t.id, await this.prisma.conversation.count({ where: { AND: [base, { person: { tags: { some: { tagId: t.id } } } }] } })] as const),
@@ -423,6 +455,7 @@ export class InboxService {
         accepted: adapter.recipientIdentifier,
         channelStatus: conversation.channel.status,
         windowOpen: isOpen,
+        blocked: Boolean(conversation.person.blockedAt),
       }),
       otherChannels: otherChannels.map((c) => c.channel),
     };
@@ -646,6 +679,47 @@ export class InboxService {
     await this.savePersonalState(conversationId, archived ? { archivedAt: new Date(), pinnedAt: null } : { archivedAt: null });
   }
 
+  /**
+   * Bloquea o desbloquea a la persona de esta conversación. En el CRM siempre queda hecho (no se le escribe, no suena su
+   * chat, el bot no le responde) y sale de la bandeja normal. Además se intenta bloquearla en el canal de origen; si la
+   * plataforma no lo permite, queda un aviso en cada conversación de la persona para que se bloquee allí a mano.
+   */
+  async setBlocked(conversationId: string, blocked: boolean) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede bloquear contactos');
+    const current = await this.prisma.conversation.findFirst({ where: { id: conversationId, ...this.baseWhere(scope) }, select: { personId: true } });
+    if (!current) throw new NotFoundException('Conversación no encontrada');
+    await this.prisma.person.update({
+      where: { id: current.personId },
+      data: blocked ? { blockedAt: new Date(), blockedById: scope.userId } : { blockedAt: null, blockedById: null },
+    });
+    const conversations = await this.prisma.conversation.findMany({
+      where: { accountId: scope.accountId, personId: current.personId },
+      include: { channel: true, person: { include: { identifiers: true } } },
+    });
+    const results: { conversationId: string; channel: string; ok: boolean; reason?: string }[] = [];
+    // Un solo intento por canal, aunque la persona tenga varias conversaciones en él.
+    const porCanal = new Map<string, { ok: boolean; reason?: string }>();
+    for (const c of conversations) {
+      let res = porCanal.get(c.channelId);
+      if (!res) {
+        const adapter = this.channels.adapter(c.channel.type);
+        const recipient = pickRecipient(c.person.identifiers, adapter.recipientIdentifier)?.value ?? null;
+        res = await this.channels.blockInChannel(c.channel, recipient, blocked);
+        porCanal.set(c.channelId, res);
+      }
+      const canal = CANAL_NOMBRE[c.channel.type] ?? c.channel.name;
+      const hecho = blocked ? 'bloqueado' : 'desbloqueado';
+      const texto = res.ok
+        ? `Contacto ${hecho} en el CRM y en ${canal}.`
+        : `Contacto ${hecho} en el CRM. No se pudo ${blocked ? 'bloquearlo' : 'desbloquearlo'} en ${canal}: ${res.reason}. Hazlo directamente en ${canal} si quieres que tampoco pueda escribirte allí.`;
+      await this.addSystemNote(scope.accountId, c.id, texto);
+      results.push({ conversationId: c.id, channel: canal, ok: res.ok, reason: res.reason });
+      await this.emitConversation(scope.accountId, c.id);
+    }
+    return { blocked, channels: [...new Map(results.map((r) => [r.channel, r])).values()].map(({ channel, ok, reason }) => ({ channel, ok, reason })) };
+  }
+
   async setStatus(conversationId: string, status: ConversationStatus) {
     const scope = TenantContext.current();
     await this.get(conversationId);
@@ -771,6 +845,7 @@ export class InboxService {
       if (dup) return null; // Meta reintenta webhooks: idempotencia por wamid.
     }
     const now = new Date(msg.timestamp);
+    const blocked = Boolean((await this.prisma.person.findUnique({ where: { id: personId }, select: { blockedAt: true } }))?.blockedAt);
     let conversation = await this.prisma.conversation.findFirst({
       where: { accountId: msg.accountId, personId, channelId: msg.channelId, status: { not: 'RESOLVED' } },
       orderBy: { lastMessageAt: 'desc' },
@@ -828,11 +903,12 @@ export class InboxService {
     const updated = await this.prisma.conversation.update({
       where: { id: conversation.id },
       data: {
-        unreadCount: { increment: 1 },
+        // Una persona bloqueada queda en el historial, pero no suma sin leer ni espera respuesta.
+        ...(blocked ? {} : { unreadCount: { increment: 1 } }),
         lastMessageAt: now,
         lastInboundAt: now,
         lastMessagePreview: (msg.body ?? vistaPreviaDelTipo(msg.type, msg.payload)).slice(0, 140),
-        awaitingSince: humanHandling ? (conversation.awaitingSince ?? now) : conversation.awaitingSince,
+        awaitingSince: humanHandling && !blocked ? (conversation.awaitingSince ?? now) : conversation.awaitingSince,
         referral: conversation.referral ?? (msg.referral as Prisma.InputJsonValue | undefined),
       },
       include: conversationInclude,
@@ -841,6 +917,8 @@ export class InboxService {
 
     this.realtime.toAccount(msg.accountId, 'message.created', message);
     this.realtime.toAccount(msg.accountId, 'conversation.updated', updated);
+    // Sin eventos no responde el bot, no corren automatizaciones ni suenan avisos.
+    if (blocked) return { conversation: updated, message, isNew };
 
     const isNewContact = isNew && Boolean(options.isNewContact);
     if (isNew) {
@@ -903,6 +981,7 @@ export class InboxService {
     this.realtime.toAccount(accountId, 'message.created', message);
 
     try {
+      if (conversation.person.blockedAt) throw new Error('El contacto está bloqueado: no se le envían mensajes');
       if (!identifier) throw new Error('La persona no tiene un identificador para este canal');
       const result = await this.channels.send(conversation.channel, { recipient: identifier.value }, {
         type: input.type,
@@ -1066,7 +1145,7 @@ export class InboxService {
    */
   async unreadConversationsFor(accountId: string, userId: string, role: AccountRole): Promise<number> {
     const scope: TenantScope = { accountId, userId, role, isPlatformAdmin: false };
-    return this.prisma.conversation.count({ where: { AND: [this.baseWhere(scope), await this.resolveView('unread', scope)] } });
+    return this.prisma.conversation.count({ where: { AND: [this.visibleWhere(scope), await this.resolveView('unread', scope)] } });
   }
 
   recentMessages(accountId: string, conversationId: string, take = 20) {
