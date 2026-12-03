@@ -1,0 +1,62 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
+import { TenantContext } from '../../common/context/tenant-context.js';
+import { IdentityService } from './identity.service.js';
+
+/** Quitar notas de la ficha y dejar escrito en el chat quién lo hizo. */
+function setup(role: 'ADMIN' | 'ADVISOR' | 'VIEWER', note: unknown = { id: 'n1', authorId: 'otro' }, chat: unknown = { id: 'c1' }) {
+  const prisma = {
+    person: { findFirst: vi.fn(async () => ({ id: 'p1', accountId: 'acc-1' })), count: vi.fn(async () => 1) },
+    personNote: { findFirst: vi.fn(async () => note), delete: vi.fn(async () => ({})), create: vi.fn(async (a: Record<string, any>) => a.data) },
+    conversation: { findFirst: vi.fn(async () => chat) },
+    user: { findUnique: vi.fn(async () => ({ name: 'Ana Pérez' })) },
+    message: { create: vi.fn(async (_a: Record<string, any>) => ({})) },
+  };
+  const service = new IdentityService(prisma as never, {} as never, {} as never, {} as never);
+  const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role, isPlatformAdmin: false }, fn);
+  return { service, as, prisma };
+}
+
+describe('Quitar notas de la ficha', () => {
+  it('quien gestiona el equipo quita cualquier nota y el chat dice quién', async () => {
+    const { service, as, prisma } = setup('ADMIN');
+    await as(() => service.removeNote('p1', 'n1', 'c1'));
+    expect(prisma.personNote.delete).toHaveBeenCalledWith({ where: { id: 'n1' } });
+    expect(prisma.message.create.mock.calls[0]![0].data).toMatchObject({ type: 'NOTE', body: '📝 Ana Pérez quitó una nota de la ficha.' });
+  });
+
+  it('un asesor quita la suya', async () => {
+    const { service, as, prisma } = setup('ADVISOR', { id: 'n1', authorId: 'u1' });
+    await as(() => service.removeNote('p1', 'n1'));
+    expect(prisma.personNote.delete).toHaveBeenCalled();
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('un asesor no quita la de otra persona', async () => {
+    const { service, as, prisma } = setup('ADVISOR');
+    await expect(as(() => service.removeNote('p1', 'n1'))).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.personNote.delete).not.toHaveBeenCalled();
+  });
+
+  it('el observador no quita nada', async () => {
+    const { service, as } = setup('VIEWER', { id: 'n1', authorId: 'u1' });
+    await expect(as(() => service.removeNote('p1', 'n1'))).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('una nota que no existe o es de otra ficha da error', async () => {
+    const { service, as } = setup('ADMIN', null);
+    await expect(as(() => service.removeNote('p1', 'x'))).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('un chat que no es de esa persona no recibe el aviso', async () => {
+    const { service, as, prisma } = setup('ADMIN', { id: 'n1', authorId: 'u1' }, null);
+    await as(() => service.removeNote('p1', 'n1', 'ajeno'));
+    expect(prisma.message.create).not.toHaveBeenCalled();
+  });
+
+  it('añadir una nota también queda escrito en el chat', async () => {
+    const { service, as, prisma } = setup('ADVISOR');
+    await as(() => service.addNote('p1', 'Prefiere llamadas', true, 'c1'));
+    expect(prisma.message.create.mock.calls[0]![0].data.body).toBe('📝 Ana Pérez añadió una nota en la ficha.');
+  });
+});

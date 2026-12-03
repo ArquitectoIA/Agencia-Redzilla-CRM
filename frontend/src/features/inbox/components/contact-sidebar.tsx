@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { Bot, ChevronDown, ExternalLink, Fingerprint, Megaphone, Plus, RefreshCw, Sparkles, StickyNote, Target, Trophy, X, XCircle } from "lucide-react";
+import { Bot, ChevronDown, ExternalLink, Fingerprint, Megaphone, Plus, RefreshCw, Sparkles, StickyNote, Target, Trash2, Trophy, X, XCircle } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Badge, Switch, TagChip, Textarea } from "@/components/ui/primitives";
+import { Badge, Switch, TagChip, Textarea, Tip } from "@/components/ui/primitives";
 import { Popover } from "@/components/ui/overlays";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useContactMutations, useContactProfile, useTags } from "@/features/contacts/hooks/use-contacts";
@@ -322,9 +322,22 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
       <Block icon={<StickyNote />} title="Notas">
         <div className="space-y-2">
           {person?.notes.map((n) => (
-            <div key={n.id} className="rounded-lg bg-note px-2.5 py-2 text-[13px]">
-              {n.body}
+            <div key={n.id} className="group relative rounded-lg bg-note px-2.5 py-2 text-[13px]">
+              <span className={readOnly ? "" : "block pr-6"}>{n.body}</span>
               <p className="mt-0.5 text-[11px] text-muted">{timeAgo(n.createdAt)}</p>
+              {!readOnly ? (
+                <Tip content="Quitar nota">
+                  <button
+                    type="button"
+                    className="absolute right-1.5 top-1.5 grid size-6 place-items-center rounded-md text-muted transition-colors hover:bg-black/5 hover:text-danger focus-visible:outline-2"
+                    aria-label={`Quitar la nota: ${n.body.slice(0, 40)}`}
+                    disabled={contact.removeNote.isPending}
+                    onClick={() => contact.removeNote.mutate({ noteId: n.id, conversationId: conversation.id })}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </Tip>
+              ) : null}
             </div>
           ))}
           {!readOnly ? (
@@ -334,7 +347,7 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
                 size="icon-sm"
                 variant="secondary"
                 disabled={!note.trim()}
-                onClick={() => contact.addNote.mutate({ body: note, pinned: true }, { onSuccess: () => setNote("") })}
+                onClick={() => contact.addNote.mutate({ body: note, pinned: true, conversationId: conversation.id }, { onSuccess: () => setNote("") })}
                 aria-label="Guardar nota"
               >
                 <Plus />

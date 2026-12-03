@@ -45,11 +45,19 @@ export function useContactMutations(personId?: string) {
       onError: (e) => toast.error(e.message),
     }),
     addNote: useMutation({
-      mutationFn: (v: { body: string; pinned?: boolean }) => contactsService.addNote(personId!, v.body, v.pinned),
+      mutationFn: (v: { body: string; pinned?: boolean; conversationId?: string }) => contactsService.addNote(personId!, v.body, v.pinned, v.conversationId),
       onSuccess: () => {
         refresh();
         toast.success("Nota guardada");
       },
+    }),
+    removeNote: useMutation({
+      mutationFn: (v: { noteId: string; conversationId?: string }) => contactsService.removeNote(personId!, v.noteId, v.conversationId),
+      onSuccess: () => {
+        refresh();
+        toast.success("Nota quitada");
+      },
+      onError: (e) => toast.error(e.message),
     }),
     tag: useMutation({
       mutationFn: (tagId: string) => contactsService.tag(personId!, tagId),
