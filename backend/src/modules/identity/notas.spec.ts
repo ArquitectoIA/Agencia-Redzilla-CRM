@@ -19,10 +19,10 @@ function setup(role: 'ADMIN' | 'ADVISOR' | 'VIEWER', note: unknown = { id: 'n1',
 
 describe('Quitar notas de la ficha', () => {
   it('quien gestiona el equipo quita cualquier nota y el chat dice quién', async () => {
-    const { service, as, prisma } = setup('ADMIN');
+    const { service, as, prisma } = setup('ADMIN', { id: 'n1', authorId: 'otro', body: 'Prefiere llamadas' });
     await as(() => service.removeNote('p1', 'n1', 'c1'));
     expect(prisma.personNote.delete).toHaveBeenCalledWith({ where: { id: 'n1' } });
-    expect(prisma.message.create.mock.calls[0]![0].data).toMatchObject({ type: 'NOTE', body: '📝 Ana Pérez quitó una nota de la ficha.' });
+    expect(prisma.message.create.mock.calls[0]![0].data).toMatchObject({ type: 'NOTE', body: '📝 Ana Pérez quitó una nota de la ficha:\n«Prefiere llamadas»' });
   });
 
   it('un asesor quita la suya', async () => {
@@ -57,6 +57,6 @@ describe('Quitar notas de la ficha', () => {
   it('añadir una nota también queda escrito en el chat', async () => {
     const { service, as, prisma } = setup('ADVISOR');
     await as(() => service.addNote('p1', 'Prefiere llamadas', true, 'c1'));
-    expect(prisma.message.create.mock.calls[0]![0].data.body).toBe('📝 Ana Pérez añadió una nota en la ficha.');
+    expect(prisma.message.create.mock.calls[0]![0].data.body).toBe('📝 Ana Pérez añadió una nota en la ficha:\n«Prefiere llamadas»');
   });
 });

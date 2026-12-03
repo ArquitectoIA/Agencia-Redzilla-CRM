@@ -374,7 +374,7 @@ export class IdentityService {
     const { accountId, userId } = TenantContext.current();
     await this.ensure(personId, accountId);
     const note = await this.prisma.personNote.create({ data: { accountId, personId, authorId: userId, body, pinned } });
-    await this.registrarEnChat(accountId, personId, conversationId, userId, 'añadió una nota en la ficha');
+    await this.registrarEnChat(accountId, personId, conversationId, userId, 'añadió una nota en la ficha', body);
     return note;
   }
 
@@ -388,18 +388,19 @@ export class IdentityService {
       throw new ForbiddenException('Solo puede quitar la nota quien la escribió o quien gestiona el equipo');
     }
     await this.prisma.personNote.delete({ where: { id: noteId } });
-    await this.registrarEnChat(accountId, personId, conversationId, userId, 'quitó una nota de la ficha');
+    await this.registrarEnChat(accountId, personId, conversationId, userId, 'quitó una nota de la ficha', note.body);
     return { ok: true };
   }
 
   /** Deja escrito en el chat quién hizo la acción (solo si el chat es de esa persona y de esta cuenta). */
-  private async registrarEnChat(accountId: string, personId: string, conversationId: string | undefined, userId: string, accion: string) {
+  private async registrarEnChat(accountId: string, personId: string, conversationId: string | undefined, userId: string, accion: string, texto: string) {
     if (!conversationId) return;
     const chat = await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId, personId }, select: { id: true } });
     if (!chat) return;
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
     await this.prisma.message.create({
-      data: { accountId, conversationId, direction: 'OUTBOUND', senderType: 'SYSTEM', type: 'NOTE', body: `📝 ${user?.name ?? 'Un usuario'} ${accion}.`, status: 'SENT' },
+      data: { accountId, conversationId, direction: 'OUTBOUND', senderType: 'SYSTEM', type: 'NOTE', body: `📝 ${user?.name ?? 'Un usuario'} ${accion}:
+«${texto.length > 300 ? `${texto.slice(0, 300)}…` : texto}»`, status: 'SENT' },
     });
   }
 

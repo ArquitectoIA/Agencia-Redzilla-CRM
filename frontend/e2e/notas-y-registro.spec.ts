@@ -36,8 +36,8 @@ test.describe("Notas y registro de acciones", () => {
     await expect(ficha.getByText(texto)).toBeVisible();
     await ficha.getByRole("button", { name: new RegExp(`Quitar la nota: ${texto}`) }).click();
     await expect(ficha.getByText(texto)).toHaveCount(0);
-    await expect(app.getByText(/añadió una nota en la ficha\./).last()).toBeVisible();
-    await expect(app.getByText(/quitó una nota de la ficha\./).last()).toBeVisible();
+    await expect(app.getByText(new RegExp(`añadió una nota en la ficha:\\s*«${texto}»`)).last()).toBeVisible();
+    await expect(app.getByText(new RegExp(`quitó una nota de la ficha:\\s*«${texto}»`)).last()).toBeVisible();
   });
 
   test("activar y desactivar el bot deja escrito en el chat quién lo hizo", async ({ app }) => {
