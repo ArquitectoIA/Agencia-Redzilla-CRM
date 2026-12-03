@@ -17,6 +17,7 @@ describe('Recibir un archivo', () => {
   function ingerir() {
     const create = vi.fn().mockResolvedValue({ id: 'm1', type: 'IMAGE' });
     const prisma = {
+      person: { findUnique: vi.fn().mockResolvedValue({ blockedAt: null }) },
       message: { findUnique: vi.fn().mockResolvedValue(null), create },
       conversation: {
         findFirst: vi.fn().mockResolvedValue({ id: 'c1', status: 'OPEN', assigneeId: null, awaitingSince: null, referral: null }),

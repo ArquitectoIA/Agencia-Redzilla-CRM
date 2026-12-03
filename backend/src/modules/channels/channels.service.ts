@@ -130,6 +130,24 @@ export class ChannelsService {
     return this.adapter(channel.type).send(channel, target, message);
   }
 
+  /**
+   * Intenta bloquear (o desbloquear) a la persona en el canal de origen. Nunca lanza: devuelve qué pasó para dejarlo
+   * dicho en la conversación. El bloqueo en el CRM no depende de este resultado.
+   */
+  async blockInChannel(channel: ChannelConnection, recipient: string | null, blocked: boolean): Promise<{ ok: boolean; reason?: string }> {
+    const accion = blocked ? 'bloquearlo' : 'desbloquearlo';
+    if (isSimulated(channel)) return { ok: false, reason: 'es un canal de pruebas, no hay nada que bloquear fuera del CRM' };
+    if (!recipient) return { ok: false, reason: 'no tiene un identificador en este canal' };
+    const adapter = this.adapters.get(channel.type);
+    if (!adapter?.blockContact) return { ok: false, reason: 'este canal todavía no permite bloquear desde el CRM' };
+    try {
+      await adapter.blockContact(channel, recipient, blocked);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, reason: (err as Error).message || `no se pudo ${accion}` };
+    }
+  }
+
   templateScope(channel: ChannelConnection): TemplateScope {
     if (isSimulated(channel)) return { kind: 'local' };
     const wabaId = channel.type === 'WHATSAPP' ? this.readCredentials(channel.credentials).wabaId : undefined;

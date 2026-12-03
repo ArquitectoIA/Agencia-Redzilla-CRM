@@ -77,6 +77,11 @@ export interface ChannelAdapter {
   /** Pide al canal el archivo de un mensaje recibido (por su id en el canal). Falla si ya no está disponible. */
   fetchMedia?(channel: ChannelConnection, providerMediaId: string): Promise<{ data: Uint8Array; mimeType: string }>;
   send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult>;
+  /**
+   * Bloquea (o desbloquea) a la persona en la plataforma del canal. Falla con el motivo en español cuando la plataforma
+   * no lo deja. Los canales sin esta función solo bloquean dentro del CRM.
+   */
+  blockContact?(channel: ChannelConnection, recipient: string, blocked: boolean): Promise<void>;
   /** Solo los canales con plantillas aprobadas por la plataforma. */
   listTemplates?(channel: ChannelConnection): Promise<RemoteTemplate[]>;
 }

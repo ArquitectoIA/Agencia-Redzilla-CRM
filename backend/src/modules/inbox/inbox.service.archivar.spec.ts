@@ -77,7 +77,7 @@ describe('Archivar conversaciones (personal)', () => {
   it('las archivadas no cuentan en los contadores de las vistas', async () => {
     const { service, as, count } = setup({ archivedIds: ['a1'] });
     await as(() => service.counts());
-    const vistas = count.mock.calls.filter(([args]) => !JSON.stringify(args).includes('"in":["a1"]'));
+    const vistas = count.mock.calls.filter(([args]) => !JSON.stringify(args).includes('"in":["a1"]') && !JSON.stringify(args).includes('"blockedAt":{"not":null}'));
     expect(vistas.length).toBeGreaterThan(0);
     for (const [args] of vistas) expect(JSON.stringify(args)).toContain('"notIn":["a1"]');
   });
@@ -101,7 +101,8 @@ describe('Archivar conversaciones (personal)', () => {
     const { service, as, count } = setup();
     const resultado = await as(() => service.counts());
     expect(resultado.archived).toBe(0);
-    expect(count.mock.calls.some(([args]) => !JSON.stringify(args).includes('"status"'))).toBe(false);
+    // (el conteo de bloqueados es otro: no lleva estado y tiene su propia prueba)
+    expect(count.mock.calls.some(([args]) => !JSON.stringify(args).includes('"status"') && !JSON.stringify(args).includes('"blockedAt":{"not":null}'))).toBe(false);
   });
 
   it('«archivada» se decide en la base: solo cuenta si el cliente no ha escrito después de archivarla', async () => {

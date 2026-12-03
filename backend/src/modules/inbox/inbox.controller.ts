@@ -14,6 +14,7 @@ const listQuery = z.object({
   search: z.string().max(80).optional(),
   sort: z.enum(['recent', 'sla']).optional(),
   archived: z.enum(['true', 'false']).optional(),
+  blocked: z.enum(['true', 'false']).optional(),
   cursor: z.string().optional(),
 });
 
@@ -37,7 +38,7 @@ export class InboxController {
   @AccountScoped()
   @Get()
   list(@Query({ schema: listQuery }) query: z.infer<typeof listQuery>) {
-    return this.inbox.list({ ...query, archived: query.archived === 'true' });
+    return this.inbox.list({ ...query, archived: query.archived === 'true', blocked: query.blocked === 'true' });
   }
 
   @AccountScoped()
@@ -143,6 +144,13 @@ export class InboxController {
   @HttpCode(204)
   unarchive(@Param('id') id: string) {
     return this.inbox.setArchived(id, false);
+  }
+
+  /** Bloquea (true) o desbloquea (false) a la persona de la conversación. Devuelve qué pasó en cada canal. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Put(':id/block')
+  block(@Param('id') id: string, @Body({ schema: z.object({ blocked: z.boolean() }) }) body: { blocked: boolean }) {
+    return this.inbox.setBlocked(id, body.blocked);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')

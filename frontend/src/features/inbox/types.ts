@@ -44,6 +44,8 @@ export interface ConversationListItem {
     name: string | null;
     avatarUrl: string | null;
     score: number | null;
+    /** Cuándo se bloqueó a la persona en el CRM (null = no está bloqueada). */
+    blockedAt: string | null;
     identifiers: { type: string; value: string }[];
     tags: PersonTagRef[];
   };
@@ -53,7 +55,7 @@ export interface ConversationListItem {
 export interface ConversationDetail extends ConversationListItem {
   window: { applies: boolean; expiresAt: string | null; isOpen: boolean };
   /** Si se puede responder ahora y, si no, por qué (el aviso sale antes de escribir). */
-  send: { canSend: boolean; reason: "NO_RECIPIENT" | "CHANNEL_DISCONNECTED" | "WINDOW_CLOSED" | null };
+  send: { canSend: boolean; reason: "NO_RECIPIENT" | "CHANNEL_DISCONNECTED" | "BLOCKED" | "WINDOW_CLOSED" | null };
   otherChannels: { id: string; name: string; type: ChannelType; displayIdentifier: string | null }[];
 }
 
@@ -123,8 +125,14 @@ export interface TemplateSyncResult {
   accounts: { wabaId: string | null; channels: string[]; ok: boolean; count?: number; error?: string }[];
 }
 
-/** Contador por vista, más cuántos chats tiene archivados esta persona. */
-export type InboxCounts = Record<InboxView, number> & { archived: number };
+/** Contador por vista, más cuántos chats tiene archivados esta persona y cuántos son de contactos bloqueados. */
+export type InboxCounts = Record<InboxView, number> & { archived: number; blocked: number };
+
+/** Qué pasó al bloquear o desbloquear: en cada canal se intentó y pudo o no. */
+export interface ResultadoBloqueo {
+  blocked: boolean;
+  channels: { channel: string; ok: boolean; reason?: string }[];
+}
 
 export interface InboxFilters {
   view: InboxView;
@@ -135,6 +143,8 @@ export interface InboxFilters {
   sort?: "recent" | "sla";
   /** Ver solo los chats que esta persona archivó. */
   archived?: boolean;
+  /** Ver solo los chats de contactos bloqueados. */
+  blocked?: boolean;
 }
 
 export const VIEW_LABEL: Record<InboxView, string> = {

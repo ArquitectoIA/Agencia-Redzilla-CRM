@@ -75,6 +75,31 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     return { externalId: data.messages[0].id };
   }
 
+  /**
+   * Bloquea o desbloquea a un número en WhatsApp (API «Block Users»). Meta solo deja bloquear a quien escribió al negocio
+   * en las últimas 24 h; en otro caso responde con error y se explica con palabras claras.
+   */
+  async blockContact(channel: ChannelConnection, recipient: string, blocked: boolean): Promise<void> {
+    if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
+    const creds = JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
+    const res = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${channel.externalId}/block_users`, {
+      method: blocked ? 'POST' : 'DELETE',
+      headers: { authorization: `Bearer ${creds.accessToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', block_users: [{ user: recipient }] }),
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => {
+      throw new Error('No se pudo contactar a WhatsApp.');
+    });
+    const data = (await res.json().catch(() => ({}))) as { block_users?: { added_users?: unknown[]; removed_users?: unknown[]; failed_users?: { errors?: { message?: string }[] }[] }; error?: MetaError };
+    const failed = data.block_users?.failed_users?.[0];
+    if (res.ok && !failed) return;
+    const code = data.error?.code;
+    const detail = (failed?.errors?.[0]?.message ?? data.error?.error_user_msg ?? data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(creds.accessToken, '***').replace(/s+/g, ' ').slice(0, 200);
+    this.logger.warn(`WhatsApp no bloqueó al contacto (HTTP ${res.status}, código ${code ?? '-'}): ${detail}`);
+    if (code === 190) throw new Error('WhatsApp rechazó el token de acceso del canal.');
+    throw new Error(blocked ? `WhatsApp no dejó bloquearlo (suele pasar si no escribió en las últimas 24 h): ${detail}` : `WhatsApp no lo desbloqueó: ${detail}`);
+  }
+
   /** Todas las plantillas de la cuenta de WhatsApp (WABA) del canal. Los errores salen en español y sin el token. */
   async listTemplates(channel: ChannelConnection): Promise<RemoteTemplate[]> {
     const creds = JSON.parse(this.crypto.decrypt(channel.credentials!)) as WhatsAppCredentials;
