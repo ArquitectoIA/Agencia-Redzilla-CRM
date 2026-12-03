@@ -31,6 +31,9 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
   const palomitas = palomitasDelUltimo(c.lastMessage);
   const autor = autorDelUltimo(c.lastMessage);
   const personal = useEstadoPersonal(c.id);
+  // Como en WhatsApp: si hay una respuesta escrita y sin enviar, la fila la muestra como «Borrador:». No en el chat abierto
+  // (ya está en la caja) ni al buscar (ahí se muestra dónde coincide lo buscado).
+  const borrador = !active && !c.matchSnippet && c.draft ? c.draft.replace(/\s+/g, " ").trim() : null;
   const medidas = MEDIDAS[useVista((s) => s.densidad)];
 
   // Menú de la fila: botón ⋯ (al pasar el ratón o con el teclado), clic derecho y pulsación larga en pantallas táctiles.
@@ -107,13 +110,18 @@ export function ConversationItem({ c, active, assigneeName, consulta, busqueda, 
             </span>
           </div>
           <div className={cn("flex items-center gap-2", medidas.arribaTexto)}>
-            {palomitas ? (
+            {palomitas && !borrador ? (
               <span role="img" aria-label={ETIQUETA_DE_PALOMITAS[palomitas]} className={cn("shrink-0", palomitas === "leido" ? "text-info" : palomitas === "fallido" ? "text-danger" : "text-muted")}>
                 {palomitas === "fallido" ? <AlertCircle className="size-3.5" /> : palomitas === "pendiente" ? <Clock className="size-3.5" /> : palomitas === "enviado" ? <Check className="size-3.5" /> : <CheckCheck className="size-3.5" />}
               </span>
             ) : null}
             <p className={cn("line-clamp-1 flex-1", medidas.texto, sinLeer ? "font-medium text-foreground" : "text-muted")}>
-              {c.matchSnippet ? (
+              {borrador ? (
+                <>
+                  <span className="font-semibold text-success">Borrador: </span>
+                  {borrador}
+                </>
+              ) : c.matchSnippet ? (
                 // Al buscar: el trozo del mensaje donde apareció lo buscado (no el último).
                 <TextoResaltado texto={c.matchSnippet} termino={busqueda} />
               ) : (
