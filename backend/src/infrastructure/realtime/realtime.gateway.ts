@@ -10,16 +10,22 @@ import {
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
 import { env } from '../../config/env.js';
+import { Public } from '../../common/decorators/auth.decorators.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RealtimeService } from './realtime.service.js';
+import { ConversationPresence } from './conversation-presence.js';
 
 /**
  * Socket.IO autenticado con el access token. Cada socket entra a la sala de su
  * usuario y a la de la cuenta activa (verificando la membresía).
  */
+// @Public(): el guardia global de HTTP no aplica a los mensajes del socket; aquí el socket se autentica al conectar
+// (token + membresía) y cada manejador exige que `client.data` ya tenga usuario y cuenta.
+@Public()
 @WebSocketGateway({ path: '/socket.io', cors: { origin: true, credentials: true } })
 export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   private readonly logger = new Logger(RealtimeGateway.name);
+  private readonly presence = new ConversationPresence();
 
   constructor(
     private readonly jwt: JwtService,
@@ -31,7 +37,13 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     this.realtime.attach(server);
   }
 
-  async handleConnection(client: Socket) {
+  /** El navegador puede avisar algo apenas conecta: la autenticación queda guardada para que los avisos la esperen. */
+  handleConnection(client: Socket) {
+    client.data.ready = this.authenticate(client);
+    return client.data.ready as Promise<void>;
+  }
+
+  private async authenticate(client: Socket) {
     try {
       const token = client.handshake.auth?.token as string | undefined;
       const accountId = client.handshake.auth?.accountId as string | undefined;
@@ -69,11 +81,34 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     if (!userId || !accountId) return;
     const sockets = await client.nsp.in(`user:${userId}`).fetchSockets();
     if (sockets.length > 0) return;
+    this.publishPresence(accountId, this.presence.leave(accountId, userId));
     // Desconectarse no libera conversaciones (regla del PDF): solo cambia la presencia.
     await this.prisma.membership
       .update({ where: { accountId_userId: { accountId, userId } }, data: { presence: 'OFFLINE', lastSeenAt: new Date() } })
       .catch(() => undefined);
     this.realtime.toAccount(accountId, 'presence.updated', { userId, presence: 'OFFLINE' });
+  }
+
+  /**
+   * La pantalla avisa qué conversación está viendo (`conversationId: null` si ya no) y si la persona está escribiendo. Se
+   * renueva cada pocos segundos; a todo el equipo de la cuenta le llega la lista de quién la está viendo.
+   */
+  @SubscribeMessage('conversation.focus')
+  async focusConversation(@ConnectedSocket() client: Socket, @MessageBody() body: { conversationId: string | null; typing?: boolean }) {
+    await client.data?.ready;
+    const { userId, accountId } = client.data ?? {};
+    if (!userId || !accountId) return;
+    const afectadas =
+      body && typeof body.conversationId === 'string' && body.conversationId.length <= 64
+        ? this.presence.focus(accountId, body.conversationId, userId, body.typing === true)
+        : this.presence.leave(accountId, userId);
+    this.publishPresence(accountId, afectadas);
+  }
+
+  private publishPresence(accountId: string, conversationIds: string[]) {
+    for (const conversationId of conversationIds) {
+      this.realtime.toAccount(accountId, 'conversation.presence', { conversationId, viewers: this.presence.viewers(accountId, conversationId) });
+    }
   }
 
   @SubscribeMessage('conversation.join')
