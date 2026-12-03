@@ -18,6 +18,7 @@ import { useConversations, useInboxCounts } from "../hooks/use-inbox";
 import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
 import { VACIO_DE_VISTA, VISTAS_PRINCIPALES_ASESOR, VISTAS_PRINCIPALES_EQUIPO } from "../lib/filters";
 import { VIEW_LABEL, type InboxView } from "../types";
+import { BarraDeListas } from "./barra-de-listas";
 import { ConversationItem } from "./conversation-item";
 import { SimulatorDialog } from "./simulator-dialog";
 
@@ -318,6 +319,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             </DropdownMenu>
           ) : null}
         </div>
+        {filtros.archived ? null : <BarraDeListas etiquetas={tags} activa={filtros.tagId} onElegir={(id) => cambiar({ tagId: id })} />}
         {filtros.archived ? null : (
           <button
             type="button"

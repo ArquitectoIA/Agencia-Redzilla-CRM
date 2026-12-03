@@ -36,6 +36,12 @@ export function useInboxCounts() {
   return useQuery({ queryKey: inboxKeys.counts(acc), queryFn: inboxService.counts, enabled: !!acc, refetchInterval: 60_000 });
 }
 
+/** Chats por etiqueta (las listas de la barra). Se renueva con las demás consultas de la Bandeja al etiquetar. */
+export function useConteoPorEtiqueta() {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "tag-counts"], queryFn: inboxService.countsByTag, enabled: !!acc, refetchInterval: 60_000 });
+}
+
 export function useConversation(id: string | undefined) {
   const acc = useAcc();
   return useQuery({ queryKey: inboxKeys.detail(acc, id ?? ""), queryFn: () => inboxService.get(id!), enabled: !!acc && !!id });
