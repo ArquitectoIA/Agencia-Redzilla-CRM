@@ -1,11 +1,12 @@
 import { api } from "@/lib/api/client";
 import type { ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, TemplateSyncResult } from "../types";
 
+/** `clientId` identifica ESTE envío: si se repite (reintento tras un corte), el servidor no manda otro mensaje. */
 export type SendInput =
-  | { type: "TEXT"; body: string }
-  | { type: "NOTE"; body: string }
+  | { type: "TEXT"; body: string; clientId?: string; replyToMessageId?: string }
+  | { type: "NOTE"; body: string; clientId?: string }
   /** `name` y `body` solo sirven para pintar el mensaje al instante: no se envían al servidor. */
-  | { type: "TEMPLATE"; templateId: string; values: Record<string, string>; name: string; body: string };
+  | { type: "TEMPLATE"; templateId: string; values: Record<string, string>; name: string; body: string; clientId?: string };
 
 export const inboxService = {
   list: (filters: InboxFilters & { cursor?: string }) =>
@@ -14,7 +15,9 @@ export const inboxService = {
   get: (id: string) => api.get<ConversationDetail>(`/conversations/${id}`),
   messages: (id: string, before?: string) => api.get<Message[]>(`/conversations/${id}/messages`, { query: { before } }),
   send: (id: string, input: SendInput) =>
-    api.post<Message>(`/conversations/${id}/messages`, input.type === "TEMPLATE" ? { type: input.type, templateId: input.templateId, values: input.values } : input),
+    api.post<Message>(`/conversations/${id}/messages`, input.type === "TEMPLATE" ? { type: input.type, templateId: input.templateId, values: input.values, clientId: input.clientId } : input),
+  /** Reacciona con un emoji al mensaje; `null` quita la reacción. Devuelve las reacciones que quedan. */
+  react: (id: string, messageId: string, emoji: string | null) => api.put<NonNullable<Message["reactions"]>>(`/conversations/${id}/messages/${messageId}/reaction`, { emoji }),
   markRead: (id: string) => api.post<void>(`/conversations/${id}/read`),
   markUnread: (id: string) => api.post<void>(`/conversations/${id}/unread`),
   setPinned: (id: string, pinned: boolean) => (pinned ? api.put<void>(`/conversations/${id}/pin`) : api.delete<void>(`/conversations/${id}/pin`)),

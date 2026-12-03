@@ -34,8 +34,12 @@ export interface OutboundTarget {
 }
 
 export interface OutboundMessage {
-  type: 'TEXT' | 'TEMPLATE';
+  type: 'TEXT' | 'TEMPLATE' | 'REACTION';
   body?: string;
+  /** Id del canal (wamid) del mensaje que se cita al responder */
+  replyToExternalId?: string;
+  /** Reacción del negocio a un mensaje; emoji nulo = quitarla */
+  reaction?: { targetExternalId: string; emoji: string | null };
   templateName?: string;
   templateLanguage?: string;
   /** `components` del envío, ya armados con los valores de cada hueco. */
@@ -66,6 +70,8 @@ export interface ChannelAdapter {
   readonly hasServiceWindow: boolean;
   /** Tipo de identificador con el que se responde en este canal. */
   readonly recipientIdentifier: IdentifierType[];
+  /** ¿Permite reaccionar con emoji a un mensaje? */
+  readonly canReact?: boolean;
   send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult>;
   /** Solo los canales con plantillas aprobadas por la plataforma. */
   listTemplates?(channel: ChannelConnection): Promise<RemoteTemplate[]>;

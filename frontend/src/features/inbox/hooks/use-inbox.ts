@@ -46,13 +46,50 @@ export function useMessages(id: string | undefined) {
   return useQuery({ queryKey: inboxKeys.messages(acc, id ?? ""), queryFn: () => inboxService.messages(id!), enabled: !!acc && !!id });
 }
 
+/** Fallo de conexión (sin respuesta) o del proxy: el servidor pudo no haber recibido nada, o haber guardado ya el mensaje. */
+function esCorteDeRed(error: unknown) {
+  return !(error instanceof ApiError) || [502, 503, 504].includes(error.status);
+}
+
+/** Lo que se ve del mensaje citado dentro de la respuesta. */
+export interface CitaVista {
+  id: string;
+  preview: string;
+  fromContact: boolean;
+}
+
+/** Reaccionar a un mensaje (o quitar la reacción): se refleja al volver el servidor; si falla, se avisa. */
+export function useReaccionar(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ messageId, emoji }: { messageId: string; emoji: string | null }) => inboxService.react(conversationId, messageId, emoji),
+    onSuccess: (reactions, { messageId }) => {
+      qc.setQueryData<Message[]>(inboxKeys.messages(acc, conversationId), (old) => old?.map((m) => (m.id === messageId ? { ...m, reactions } : m)));
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === "WINDOW_CLOSED") {
+        toast.error("La ventana de 24 h cerró", { description: "Ya no se puede reaccionar a este mensaje." });
+      } else toast.error(error.message);
+    },
+  });
+}
+
 /** Envío optimista: el mensaje aparece al instante y se confirma después (umbral de Doherty). */
 export function useSendMessage(conversationId: string) {
   const acc = useAcc();
   const qc = useQueryClient();
   const key = inboxKeys.messages(acc, conversationId);
   return useMutation({
-    mutationFn: (input: SendInput) => inboxService.send(conversationId, input),
+    // `cita` solo sirve para dibujar el mensaje optimista con su cita; al servidor va `replyToMessageId`.
+    mutationFn: (vars: SendInput & { cita?: CitaVista }) => {
+      const input: SendInput & { cita?: CitaVista } = { ...vars };
+      delete input.cita;
+      return inboxService.send(conversationId, input);
+    },
+    // Si se cortó la conexión (o el proxy respondió 502/503/504) se reintenta con el MISMO clientId: no se duplica.
+    retry: (intento, error) => intento < 2 && esCorteDeRed(error),
+    retryDelay: (intento) => 800 * (intento + 1),
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: key });
       const previous = qc.getQueryData<Message[]>(key);
@@ -65,6 +102,7 @@ export function useSendMessage(conversationId: string) {
         type: input.type,
         body: input.body,
         mediaUrl: null,
+        payload: input.cita ? { replyTo: input.cita } : null,
         templateName: input.type === "TEMPLATE" ? input.name : null,
         status: "PENDING",
         error: null,

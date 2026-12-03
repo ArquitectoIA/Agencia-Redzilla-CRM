@@ -12,7 +12,7 @@ async function abrirChat(page: Page, nombre: RegExp, vista = "todas") {
  * que otras pruebas usan. El envío de verdad contra la base está en backend/test/templates.e2e-spec.ts.
  */
 async function interceptarEnvio(page: Page) {
-  const enviados: { type: string; templateId: string; values: Record<string, string> }[] = [];
+  const enviados: { type: string; templateId: string; values: Record<string, string>; clientId: string }[] = [];
   await page.route("**/api/conversations/*/messages", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     enviados.push(route.request().postDataJSON());
@@ -107,7 +107,7 @@ test.describe("Plantillas en la conversación", () => {
     await expect(selector(app).getByRole("textbox")).toHaveCount(0);
     await enviar(app).click();
     await expect(selector(app)).toBeHidden();
-    expect(enviados).toEqual([{ type: "TEMPLATE", templateId: expect.any(String), values: {} }]);
+    expect(enviados).toEqual([{ type: "TEMPLATE", templateId: expect.any(String), values: {}, clientId: expect.any(String) }]);
   });
 
   test("A13 y A16: con la ventana cerrada se elige, se llena y se envía, sin desplazamiento horizontal", async ({ app }) => {
@@ -123,7 +123,7 @@ test.describe("Plantillas en la conversación", () => {
     expect(await sobraEnVentana(app)).toBeLessThanOrEqual(0);
     await enviar(app).click();
     await expect(selector(app)).toBeHidden();
-    expect(enviados).toEqual([{ type: "TEMPLATE", templateId: expect.any(String), values: { "body.1": "Jorgito" } }]);
+    expect(enviados).toEqual([{ type: "TEMPLATE", templateId: expect.any(String), values: { "body.1": "Jorgito" }, clientId: expect.any(String) }]);
     await expect(app.getByRole("main").getByText("Plantilla recibida por el servidor")).toBeVisible();
   });
 });

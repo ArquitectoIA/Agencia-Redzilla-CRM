@@ -161,6 +161,8 @@ model Message {
   templateName   String?
   /// wamid u otro ID del canal
   externalId     String?
+  /// Identificador de envío que genera la pantalla: repetir el mismo envío no crea ni manda otro mensaje
+  clientId       String?
   status         MessageStatus    @default(PENDING)
   error          String?
   /// Modelo de IA que escribió la respuesta
@@ -172,6 +174,7 @@ model Message {
   reactions    MessageReaction[]
 
   @@unique([accountId, externalId])
+  @@unique([accountId, conversationId, clientId])
   @@index([conversationId, createdAt])
   /// Búsqueda de la bandeja por texto dentro de los mensajes (necesita la extensión pg_trgm)
   @@index([body(ops: raw("gin_trgm_ops"))], type: Gin, map: "Message_body_trgm_idx")
@@ -217,6 +220,8 @@ model MessageAttachment {
 
 enum ReactionActor {
   CONTACT
+  /// El equipo del negocio reaccionó desde la bandeja
+  USER
 }
 
 /// Reacción con emoji de quien escribe sobre un mensaje. Una por mensaje y actor.

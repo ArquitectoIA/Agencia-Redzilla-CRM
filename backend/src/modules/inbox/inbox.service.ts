@@ -19,6 +19,14 @@ import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } f
 /** Cuántas conversaciones puede fijar cada persona (como en WhatsApp, pocas: las fijadas siempre van arriba). */
 export const MAX_PINNED = 5;
 
+/** Mensaje al que se responde citándolo: id propio, id del canal (para que WhatsApp lo muestre citado) y un resumen. */
+interface ReplyTo {
+  id: string;
+  externalId: string | null;
+  preview: string;
+  fromContact: boolean;
+}
+
 export interface ListConversationsParams {
   view?: InboxView;
   channelId?: string;
@@ -370,10 +378,15 @@ export class InboxService {
 
   async sendFromUser(
     conversationId: string,
-    input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE'; body?: string; templateId?: string; values?: Record<string, string> },
+    input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE'; body?: string; templateId?: string; values?: Record<string, string>; clientId?: string; replyToMessageId?: string },
   ) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede escribir');
+    // Mismo envío repetido (conexión cortada, doble clic, reintento): se devuelve el mensaje que ya existe.
+    if (input.clientId) {
+      const ya = await this.prisma.message.findFirst({ where: { accountId: scope.accountId, conversationId, clientId: input.clientId } });
+      if (ya) return ya;
+    }
     const conversation = await this.get(conversationId);
 
     if (input.type === 'NOTE') {
@@ -387,6 +400,7 @@ export class InboxService {
           senderUserId: scope.userId,
           type: 'NOTE',
           body: input.body.trim(),
+          clientId: input.clientId,
           status: 'SENT',
         },
       });
@@ -416,15 +430,40 @@ export class InboxService {
     }
     if (!body) throw new BadRequestException('El mensaje está vacío');
 
-    const message = await this.deliver(scope.accountId, conversationId, {
-      senderType: 'USER',
-      senderUserId: scope.userId,
-      type: input.type,
-      body,
-      templateName: template?.name,
-      templateLanguage: template?.language,
-      templateComponents: template?.components,
-    });
+    // Responder citando: el mensaje citado tiene que ser de esta conversación.
+    let replyTo: ReplyTo | undefined;
+    if (input.replyToMessageId && input.type === 'TEXT') {
+      const quoted = await this.prisma.message.findFirst({ where: { id: input.replyToMessageId, accountId: scope.accountId, conversationId } });
+      if (!quoted) throw new NotFoundException('El mensaje que quieres citar no está en esta conversación');
+      replyTo = {
+        id: quoted.id,
+        externalId: quoted.externalId,
+        preview: (quoted.body ?? vistaPreviaDelTipo(quoted.type, (quoted.payload ?? undefined) as Record<string, unknown> | undefined)).slice(0, 120),
+        fromContact: quoted.direction === 'INBOUND',
+      };
+    }
+
+    let message: Message;
+    try {
+      message = await this.deliver(scope.accountId, conversationId, {
+        senderType: 'USER',
+        senderUserId: scope.userId,
+        type: input.type,
+        body,
+        replyTo,
+        templateName: template?.name,
+        templateLanguage: template?.language,
+        templateComponents: template?.components,
+        clientId: input.clientId,
+      });
+    } catch (e) {
+      // Dos peticiones iguales a la vez: la segunda choca con el índice único y devuelve la que ganó.
+      if (input.clientId && (e as { code?: string }).code === 'P2002') {
+        const ya = await this.prisma.message.findFirst({ where: { accountId: scope.accountId, conversationId, clientId: input.clientId } });
+        if (ya) return ya;
+      }
+      throw e;
+    }
 
     // Respuesta humana: corta el SLA, pausa a la IA y toma la conversación si nadie la tenía.
     const now = new Date();
@@ -698,7 +737,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE'; body: string; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; aiModel?: string },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE'; body: string; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; aiModel?: string; clientId?: string; replyTo?: ReplyTo },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -719,6 +758,8 @@ export class InboxService {
         body: input.body,
         templateName: input.templateName,
         aiModel: input.aiModel,
+        clientId: input.clientId,
+        payload: input.replyTo ? { replyTo: { id: input.replyTo.id, preview: input.replyTo.preview, fromContact: input.replyTo.fromContact } } : undefined,
         status: 'PENDING',
       },
     });
@@ -732,6 +773,7 @@ export class InboxService {
         templateName: input.templateName,
         templateLanguage: input.templateLanguage,
         templateComponents: input.templateComponents,
+        replyToExternalId: input.replyTo?.externalId ?? undefined,
       });
       message = await this.prisma.message.update({ where: { id: message.id }, data: { status: 'SENT', externalId: result.externalId } });
     } catch (err) {
@@ -773,6 +815,55 @@ export class InboxService {
       templateComponents: prepared.components,
     });
     return message.status === 'FAILED' ? { sent: false, reason: `No se pudo entregar: ${message.error}` } : { sent: true };
+  }
+
+  /**
+   * El equipo reacciona con un emoji a un mensaje (o quita su reacción con `null`). Se manda a WhatsApp y se guarda como
+   * reacción del equipo; solo hay una por mensaje. Las reacciones, como el texto, solo van dentro de la ventana de 24 h.
+   */
+  async reactToMessage(conversationId: string, messageId: string, emoji: string | null) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede reaccionar');
+    const conversation = await this.get(conversationId);
+    if (!conversation.send.canSend) {
+      const reason = conversation.send.reason as SendBlock;
+      throw new UnprocessableEntityException({ message: SEND_BLOCK_MESSAGES[reason], code: reason });
+    }
+    if (!conversation.window.isOpen) {
+      throw new UnprocessableEntityException({ message: 'No se pudo reaccionar porque la ventana de 24 h cerró.', code: 'WINDOW_CLOSED' });
+    }
+    const target = await this.prisma.message.findFirst({ where: { id: messageId, accountId: scope.accountId, conversationId } });
+    if (!target) throw new NotFoundException('Mensaje no encontrado');
+    if (target.type === 'NOTE' || !target.externalId) {
+      throw new UnprocessableEntityException('A este mensaje no se le puede reaccionar');
+    }
+
+    const full = await this.prisma.conversation.findFirstOrThrow({
+      where: { id: conversationId, accountId: scope.accountId },
+      include: { channel: true, person: { include: { identifiers: true } } },
+    });
+    const adapter = this.channels.adapter(full.channel.type);
+    if (!adapter.canReact) throw new UnprocessableEntityException('Este canal todavía no permite reaccionar a los mensajes');
+    const identifier = pickRecipient(full.person.identifiers, adapter.recipientIdentifier);
+    if (!identifier) throw new UnprocessableEntityException({ message: SEND_BLOCK_MESSAGES.NO_RECIPIENT, code: 'NO_RECIPIENT' });
+
+    try {
+      await this.channels.send(full.channel, { recipient: identifier.value }, { type: 'REACTION', reaction: { targetExternalId: target.externalId, emoji } });
+    } catch (err) {
+      throw new UnprocessableEntityException(`No se pudo enviar la reacción: ${(err as Error).message}`);
+    }
+    if (emoji) {
+      await this.prisma.messageReaction.upsert({
+        where: { messageId_actor: { messageId, actor: 'USER' } },
+        create: { accountId: scope.accountId, messageId, actor: 'USER', emoji },
+        update: { emoji },
+      });
+    } else {
+      await this.prisma.messageReaction.deleteMany({ where: { messageId, actor: 'USER' } });
+    }
+    const reactions = await this.prisma.messageReaction.findMany({ where: { messageId }, select: { emoji: true, actor: true } });
+    this.realtime.toAccount(scope.accountId, 'message.reaction', { conversationId, messageId, reactions });
+    return reactions;
   }
 
   async sendAsAi(accountId: string, conversationId: string, body: string, aiModel: string) {

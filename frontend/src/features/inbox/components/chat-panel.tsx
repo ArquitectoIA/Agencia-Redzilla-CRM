@@ -12,12 +12,13 @@ import { PRESENCE_COLOR, useMemberMap, useMembers } from "@/features/team";
 import { useVista } from "@/features/shell/store/vista.store";
 import { dayLabel, formatPhone } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
-import { useCargarAnteriores, useConversation, useConversationActions, useMessages } from "../hooks/use-inbox";
+import { useCargarAnteriores, useConversation, useConversationActions, useMessages, useReaccionar } from "../hooks/use-inbox";
+import type { Message } from "../types";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
 import { ChannelIcon, CHANNEL_META } from "./channel-icon";
 import { Composer } from "./composer";
 import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
-import { MessageBubble } from "./message-bubble";
+import { MessageBubble, type AccionesDeMensaje } from "./message-bubble";
 import { NextActionBar } from "./next-action-bar";
 import { WindowCountdown } from "./window-countdown";
 
@@ -31,6 +32,10 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
   const { data: team } = useMembers();
   const scrollRef = useRef<HTMLDivElement>(null);
   const markRead = actions.markRead.mutate;
+  // Mensaje que se está citando para la próxima respuesta (solo vale en la conversación donde se eligió).
+  const [citaElegida, setCitaElegida] = useState<{ conversationId: string; m: Message } | null>(null);
+  const citado = citaElegida?.conversationId === conversationId ? citaElegida.m : null;
+  const reaccionar = useReaccionar(conversationId);
 
   // La ficha: columna fija en pantallas anchas (abierta por defecto solo si son amplias y la persona puede recordarlo),
   // panel sobre el chat en las medianas y pantalla completa en el celular. Cambiar de chat la cierra en esos dos últimos.
@@ -146,6 +151,15 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
   const assignee = conversation.assigneeId ? members.get(conversation.assigneeId) : undefined;
   const phone = conversation.person.identifiers.find((i) => i.type === "PHONE")?.value;
   const readOnly = account?.role === "VIEWER";
+  // Citar y reaccionar solo si se puede responder ahora (no es solo lectura, hay a quién escribirle y la ventana sigue abierta).
+  const puedeResponder = !readOnly && conversation.send.canSend && !(conversation.window.applies && !conversation.window.isOpen);
+  const acciones: AccionesDeMensaje | undefined = puedeResponder
+    ? {
+        puedeReaccionar: conversation.channel.type === "WHATSAPP",
+        onCitar: (m) => setCitaElegida({ conversationId, m }),
+        onReaccionar: (m, emoji) => reaccionar.mutate({ messageId: m.id, emoji }),
+      }
+    : undefined;
   const canAssignOthers = account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
   const overdue = conversation.slaDueAt && new Date(conversation.slaDueAt) < new Date();
   // «WhatsApp · WhatsApp Ventas» repite la plataforma: si el nombre de la cuenta ya la dice, no se repite.
@@ -288,7 +302,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
                     <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted capitalize shadow-card backdrop-blur">{dayLabel(m.createdAt)}</span>
                   </div>
                 ) : null}
-                <MessageBubble m={m} authorName={m.senderUserId ? members.get(m.senderUserId)?.name : undefined} />
+                <MessageBubble m={m} authorName={m.senderUserId ? members.get(m.senderUserId)?.name : undefined} acciones={m.type === "NOTE" ? undefined : acciones} />
               </Fragment>
             );
           })}
@@ -300,7 +314,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
         ) : null}
         </div>
 
-        <Composer key={conversation.id} conversation={conversation} readOnly={readOnly} />
+        <Composer key={conversation.id} conversation={conversation} readOnly={readOnly} cita={citado} onQuitarCita={() => setCitaElegida(null)} />
       </div>
       {fichaAbierta ? (
         <>
