@@ -20,8 +20,15 @@ export const MAX_PINNED = 5;
 
 /** Del archivo de un mensaje, al cliente solo le llega esto (nunca el id interno de Meta). */
 const ADJUNTO_VISIBLE = { select: { id: true, kind: true, mimeType: true, fileName: true } } as const;
-/** Tipos de imagen que se sirven tal cual. SVG queda fuera a propósito: puede llevar código. */
-const IMAGENES_SEGURAS = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+/**
+ * Tipos de archivo que se sirven tal cual, por clase. SVG queda fuera a propósito (puede llevar código) y los documentos
+ * todavía no se sirven. Lo que llega tiene que corresponder a la clase anunciada: un «audio» que llega como imagen no pasa.
+ */
+const TIPOS_SEGUROS: Partial<Record<'IMAGE' | 'AUDIO' | 'VIDEO' | 'DOCUMENT', string[]>> = {
+  IMAGE: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+  AUDIO: ['audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/amr', 'audio/webm', 'audio/wav'],
+  VIDEO: ['video/mp4', 'video/3gpp', 'video/webm', 'video/quicktime'],
+};
 
 /** Mensaje al que se responde citándolo: id propio, id del canal (para que WhatsApp lo muestre citado) y un resumen. */
 interface ReplyTo {
@@ -378,8 +385,8 @@ export class InboxService {
   }
 
   /**
-   * El archivo de un mensaje recibido, pedido al canal en el momento. Solo imágenes y stickers, y solo con un tipo de imagen
-   * seguro (nunca algo que el navegador pueda ejecutar). Quien no tiene acceso a la conversación no llega aquí (`get`).
+   * El archivo de un mensaje recibido, pedido al canal en el momento. Imágenes, stickers, audios y videos, solo con un tipo
+   * seguro de su clase (nunca algo que el navegador pueda ejecutar). Quien no tiene acceso a la conversación no llega aquí (`get`).
    */
   async getMedia(conversationId: string, messageId: string): Promise<{ data: Uint8Array; mimeType: string }> {
     const scope = TenantContext.current();
@@ -390,7 +397,8 @@ export class InboxService {
     });
     const attachment = message?.attachment;
     if (!attachment?.providerMediaId) throw new NotFoundException('Este mensaje no tiene un archivo disponible');
-    if (attachment.kind !== 'IMAGE') throw new UnprocessableEntityException('Por ahora solo se muestran imágenes y stickers');
+    const permitidos = TIPOS_SEGUROS[attachment.kind];
+    if (!permitidos) throw new UnprocessableEntityException('Por ahora solo se muestran imágenes, stickers, audios y videos');
 
     const conversation = await this.prisma.conversation.findFirstOrThrow({ where: { id: conversationId, accountId: scope.accountId }, include: { channel: true } });
     const adapter = this.channels.adapter(conversation.channel.type);
@@ -402,7 +410,7 @@ export class InboxService {
       throw new NotFoundException((err as Error).message);
     }
     const tipo = file.mimeType.split(';')[0].trim().toLowerCase();
-    if (!IMAGENES_SEGURAS.includes(tipo)) throw new UnprocessableEntityException('El archivo no es una imagen que se pueda mostrar');
+    if (!permitidos.includes(tipo)) throw new UnprocessableEntityException('El archivo no es de un tipo que se pueda mostrar');
     return { data: file.data, mimeType: tipo };
   }
 
