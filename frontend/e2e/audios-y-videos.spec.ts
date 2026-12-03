@@ -116,9 +116,12 @@ test.describe("Audios y videos recibidos", () => {
     await abrirConMedios(app, pedidos);
     await app.getByRole("button", { name: "Reproducir audio" }).click();
     const audio = app.locator("audio");
-    await expect(audio).toBeVisible();
     await expect(audio).toHaveAttribute("src", /^blob:/);
     await expect.poll(() => audio.evaluate((el: HTMLAudioElement) => el.readyState >= 1 && el.duration > 0)).toBe(true);
+    // La burbuja muestra los controles propios (play/pausa y tiempo), no los del navegador.
+    await expect(app.getByRole("button", { name: /^(Pausar|Reproducir) audio$/ })).toBeVisible();
+    await expect(app.getByText("0:00", { exact: true }).or(app.getByText("0:01", { exact: true }))).toBeVisible();
+    await expect(audio).not.toHaveAttribute("controls");
     expect(pedidos).toEqual(["v2"]);
   });
 
