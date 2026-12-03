@@ -4,6 +4,9 @@ import { CryptoService } from '../../../infrastructure/crypto/crypto.service.js'
 import { env } from '../../../config/env.js';
 import type { ChannelAdapter, InboundMessage, MessageStatusUpdate, OutboundMessage, OutboundTarget, SendResult } from '../channel-adapter.js';
 
+/** WhatsApp admite hasta 16 MB en video y audio; con margen, nada pasa de 25 MB por nuestro servidor. */
+export const MAX_ARCHIVO_BYTES = 25 * 1024 * 1024;
+
 interface WhatsAppCredentials {
   accessToken: string;
   wabaId?: string;
@@ -59,7 +62,12 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
 
     const res = await fetch(meta.url, { headers, signal: AbortSignal.timeout(30_000) });
     if (!res.ok) throw noDisponible();
-    return { data: new Uint8Array(await res.arrayBuffer()), mimeType: meta.mime_type ?? res.headers.get('content-type') ?? 'application/octet-stream' };
+    const demasiadoGrande = () => new Error('El archivo es demasiado grande para mostrarlo aquí');
+    // Se avisa por el tamaño declarado antes de leerlo entero, y se comprueba otra vez con lo leído.
+    if (Number(res.headers.get('content-length') ?? 0) > MAX_ARCHIVO_BYTES) throw demasiadoGrande();
+    const data = new Uint8Array(await res.arrayBuffer());
+    if (data.byteLength > MAX_ARCHIVO_BYTES) throw demasiadoGrande();
+    return { data, mimeType: meta.mime_type ?? res.headers.get('content-type') ?? 'application/octet-stream' };
   }
 
   /** Arma lo que se le manda a Meta: plantilla, reacción o texto (con cita si responde a un mensaje). */

@@ -80,12 +80,36 @@ describe('Entregar el archivo de un mensaje', () => {
     await expect(como(() => c.service.getMedia('c1', 'm1'))).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('por ahora solo se sirven imágenes (y stickers) con un tipo de imagen seguro', async () => {
-    const audio = setup({ mensaje: { id: 'm1', attachment: { ...ADJUNTO, kind: 'AUDIO', mimeType: 'audio/ogg' } } });
-    await expect(como(() => audio.service.getMedia('c1', 'm1'))).rejects.toBeInstanceOf(UnprocessableEntityException);
-    expect(audio.fetchMedia).not.toHaveBeenCalled();
-    const raro = setup({ fetchMedia: async () => ({ data: new Uint8Array([1]), mimeType: 'text/html' }) });
-    await expect(como(() => raro.service.getMedia('c1', 'm1'))).rejects.toBeInstanceOf(UnprocessableEntityException);
+  it('se sirven imágenes, audios y videos, cada uno solo con un tipo seguro de su clase', async () => {
+    const audio = setup({
+      mensaje: { id: 'm1', attachment: { ...ADJUNTO, kind: 'AUDIO', mimeType: 'audio/ogg; codecs=opus' } },
+      fetchMedia: async () => ({ data: new Uint8Array([1]), mimeType: 'audio/ogg; codecs=opus' }),
+    });
+    expect((await como(() => audio.service.getMedia('c1', 'm1'))).mimeType).toBe('audio/ogg');
+    const video = setup({
+      mensaje: { id: 'm1', attachment: { ...ADJUNTO, kind: 'VIDEO', mimeType: 'video/mp4' } },
+      fetchMedia: async () => ({ data: new Uint8Array([1]), mimeType: 'video/mp4' }),
+    });
+    expect((await como(() => video.service.getMedia('c1', 'm1'))).mimeType).toBe('video/mp4');
+  });
+
+  it('un tipo que no corresponde a su clase o que el navegador podría ejecutar se rechaza', async () => {
+    const html = setup({ fetchMedia: async () => ({ data: new Uint8Array([1]), mimeType: 'text/html' }) });
+    await expect(como(() => html.service.getMedia('c1', 'm1'))).rejects.toBeInstanceOf(UnprocessableEntityException);
+    const svg = setup({ fetchMedia: async () => ({ data: new Uint8Array([1]), mimeType: 'image/svg+xml' }) });
+    await expect(como(() => svg.service.getMedia('c1', 'm1'))).rejects.toBeInstanceOf(UnprocessableEntityException);
+    // Un audio que llega como imagen (o al revés) no es lo que se anunció.
+    const cruzado = setup({
+      mensaje: { id: 'm1', attachment: { ...ADJUNTO, kind: 'AUDIO', mimeType: 'audio/ogg' } },
+      fetchMedia: async () => ({ data: new Uint8Array([1]), mimeType: 'image/png' }),
+    });
+    await expect(como(() => cruzado.service.getMedia('c1', 'm1'))).rejects.toBeInstanceOf(UnprocessableEntityException);
+  });
+
+  it('los documentos todavía no se sirven y ni siquiera se piden al canal', async () => {
+    const doc = setup({ mensaje: { id: 'm1', attachment: { ...ADJUNTO, kind: 'DOCUMENT', mimeType: 'application/pdf' } } });
+    await expect(como(() => doc.service.getMedia('c1', 'm1'))).rejects.toBeInstanceOf(UnprocessableEntityException);
+    expect(doc.fetchMedia).not.toHaveBeenCalled();
   });
 
   it('si el canal ya no tiene el archivo, se dice con claridad', async () => {

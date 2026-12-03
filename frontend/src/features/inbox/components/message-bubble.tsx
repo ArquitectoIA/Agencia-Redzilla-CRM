@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Reply, StickyNote, X } from "lucide-react";
+import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Loader2, Play, Reply, StickyNote, X } from "lucide-react";
 import { format } from "date-fns";
 import { Popover } from "@/components/ui/overlays";
+import { inboxService } from "../api/inbox.service";
 import { useImagenDelMensaje } from "../hooks/use-inbox";
 import { cn } from "@/lib/utils";
 import type { Message } from "../types";
@@ -72,6 +73,85 @@ function ImagenDelMensaje({ m, esSticker }: { m: Message; esSticker: boolean }) 
   );
 }
 
+type EstadoDelReproductor = { fase: "reposo" | "cargando" } | { fase: "listo"; url: string } | { fase: "error"; mensaje: string };
+
+/**
+ * Audio o video recibido. No se pide nada hasta que alguien toca reproducir (un video puede pesar varios MB y abrir un chat
+ * no debe pedirle todos sus archivos a WhatsApp); entonces se descarga con la sesión y suena o se ve ahí mismo.
+ */
+function ReproductorDelMensaje({ m }: { m: Message }) {
+  const esVideo = m.type === "VIDEO";
+  const nombre = esVideo ? "video" : "audio";
+  const [estado, setEstado] = useState<EstadoDelReproductor>({ fase: "reposo" });
+  const urlActual = useRef<string | null>(null);
+  useEffect(
+    () => () => {
+      if (urlActual.current) URL.revokeObjectURL(urlActual.current);
+    },
+    [],
+  );
+
+  async function cargar() {
+    setEstado({ fase: "cargando" });
+    try {
+      const url = URL.createObjectURL(await inboxService.media(m.conversationId, m.id));
+      urlActual.current = url;
+      setEstado({ fase: "listo", url });
+    } catch (e) {
+      setEstado({ fase: "error", mensaje: e instanceof Error ? e.message : "no se pudo cargar" });
+    }
+  }
+  // Algunos navegadores (Safari en iPhone) no reproducen el formato de las notas de voz de WhatsApp.
+  const noReproduce = () => setEstado({ fase: "error", mensaje: `este navegador no puede reproducir este ${nombre}` });
+
+  const pie = esVideo && m.body ? <p className="mt-1 whitespace-pre-wrap break-words">{m.body}</p> : null;
+  if (estado.fase === "listo") {
+    return (
+      <>
+        {esVideo ? (
+          <video src={estado.url} controls autoPlay playsInline onError={noReproduce} className="max-h-72 w-60 max-w-full rounded-lg bg-black" />
+        ) : (
+          <audio src={estado.url} controls autoPlay onError={noReproduce} className="h-10 w-60 max-w-full" />
+        )}
+        {pie}
+      </>
+    );
+  }
+  if (estado.fase === "error") {
+    return (
+      <>
+        <p className="text-muted italic">
+          {esVideo ? "🎬 Video" : "🎤 Audio"} · {estado.mensaje}. Se {esVideo ? "ve" : "escucha"} en WhatsApp.{" "}
+          <button type="button" onClick={cargar} className="font-medium text-brand not-italic hover:underline">
+            Reintentar
+          </button>
+        </p>
+        {pie}
+      </>
+    );
+  }
+  const cargando = estado.fase === "cargando";
+  return (
+    <>
+      <button
+        type="button"
+        onClick={cargar}
+        disabled={cargando}
+        aria-label={cargando ? `Cargando ${nombre}` : `Reproducir ${nombre}`}
+        className={cn(
+          "flex items-center justify-center gap-2 rounded-lg bg-foreground/10 text-[13px] font-medium transition hover:bg-foreground/15 disabled:cursor-wait",
+          esVideo ? "h-40 w-60 max-w-full flex-col" : "h-10 w-60 max-w-full",
+        )}
+      >
+        {cargando ? <Loader2 className="size-5 animate-spin" /> : <Play className={esVideo ? "size-9" : "size-4"} />}
+        {esVideo ? "Video" : "Nota de voz"}
+        {cargando ? " · cargando…" : ""}
+      </button>
+      {pie}
+    </>
+  );
+}
+
 /**
  * Lo que dice la burbuja según el tipo. Los archivos (imágenes, audio, video, documentos) y los stickers todavía no se
  * muestran aquí: se avisa qué llegó en vez de dejar la burbuja vacía. Stickers y reacciones se ven, no se envían.
@@ -89,6 +169,7 @@ function Contenido({ m }: { m: Message }) {
   }
   // Con el archivo guardado (imagen o sticker recibidos desde que se guarda su id) se muestra de verdad.
   if (m.type === "IMAGE" && m.attachment?.kind === "IMAGE") return <ImagenDelMensaje m={m} esSticker={datos.kind === "sticker"} />;
+  if ((m.type === "AUDIO" || m.type === "VIDEO") && m.attachment?.kind === m.type) return <ReproductorDelMensaje m={m} />;
   if (m.type === "IMAGE" && datos.kind === "sticker") {
     return <p className="text-muted italic">🖼️ Sticker · todavía no se muestra aquí, se ve en WhatsApp</p>;
   }
