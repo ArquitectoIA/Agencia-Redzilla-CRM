@@ -125,10 +125,10 @@ export function useSendMessage(conversationId: string) {
         senderType: "USER",
         senderUserId: useSession.getState().user?.id ?? null,
         type: input.type,
-        body: "body" in input ? input.body : `Plantilla: ${input.templateName}`,
+        body: input.body,
         mediaUrl: null,
         payload: input.cita ? { replyTo: input.cita } : null,
-        templateName: input.type === "TEMPLATE" ? input.templateName : null,
+        templateName: input.type === "TEMPLATE" ? input.name : null,
         status: "PENDING",
         error: null,
         aiModel: null,
@@ -231,6 +231,23 @@ export function useGestionarRespuestasRapidas() {
 export function useTemplates() {
   const acc = useAcc();
   return useQuery({ queryKey: ["templates", acc], queryFn: inboxService.templates, enabled: !!acc, staleTime: 5 * 60_000 });
+}
+
+/** Las plantillas que se pueden enviar en esta conversación (de la cuenta de WhatsApp de su número). */
+export function useConversationTemplates(conversationId: string, enabled: boolean) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["templates", acc, "conversacion", conversationId], queryFn: () => inboxService.conversationTemplates(conversationId), enabled: !!acc && enabled });
+}
+
+/** Trae de Meta las plantillas de cada cuenta de WhatsApp y refresca las listas. */
+export function useSyncTemplates() {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: inboxService.syncTemplates,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["templates", acc] }),
+    onError: (e) => toast.error(e.message),
+  });
 }
 
 /** Trae los mensajes anteriores a los que ya se ven y los pone al principio, sin tocar lo demás. */

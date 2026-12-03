@@ -44,7 +44,18 @@ export interface OutboundMessage {
   reaction?: { targetExternalId: string; emoji: string | null };
   templateName?: string;
   templateLanguage?: string;
-  templateParams?: string[];
+  /** `components` del envío, ya armados con los valores de cada hueco. */
+  templateComponents?: unknown[];
+}
+
+/** Plantilla tal como la entrega la plataforma del canal. */
+export interface RemoteTemplate {
+  name: string;
+  language: string;
+  status: string;
+  category: string;
+  components: unknown[];
+  parameterFormat: string;
 }
 
 export interface SendResult {
@@ -66,6 +77,8 @@ export interface ChannelAdapter {
   /** Pide al canal el archivo de un mensaje recibido (por su id en el canal). Falla si ya no está disponible. */
   fetchMedia?(channel: ChannelConnection, providerMediaId: string): Promise<{ data: Uint8Array; mimeType: string }>;
   send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult>;
+  /** Solo los canales con plantillas aprobadas por la plataforma. */
+  listTemplates?(channel: ChannelConnection): Promise<RemoteTemplate[]>;
 }
 
 export const CHANNEL_ADAPTERS = Symbol('CHANNEL_ADAPTERS');

@@ -1,11 +1,12 @@
 import { api } from "@/lib/api/client";
-import type { ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply } from "../types";
+import type { ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, TemplateSyncResult } from "../types";
 
 /** `clientId` identifica ESTE envío: si se repite (reintento tras un corte), el servidor no manda otro mensaje. */
 export type SendInput =
   | { type: "TEXT"; body: string; clientId?: string; replyToMessageId?: string }
   | { type: "NOTE"; body: string; clientId?: string }
-  | { type: "TEMPLATE"; templateName: string; templateParams?: string[]; clientId?: string };
+  /** `name` y `body` solo sirven para pintar el mensaje al instante: no se envían al servidor. */
+  | { type: "TEMPLATE"; templateId: string; values: Record<string, string>; name: string; body: string; clientId?: string };
 
 export const inboxService = {
   list: (filters: InboxFilters & { cursor?: string }) =>
@@ -13,7 +14,8 @@ export const inboxService = {
   counts: () => api.get<InboxCounts>("/conversations/counts"),
   get: (id: string) => api.get<ConversationDetail>(`/conversations/${id}`),
   messages: (id: string, before?: string) => api.get<Message[]>(`/conversations/${id}/messages`, { query: { before } }),
-  send: (id: string, input: SendInput) => api.post<Message>(`/conversations/${id}/messages`, input),
+  send: (id: string, input: SendInput) =>
+    api.post<Message>(`/conversations/${id}/messages`, input.type === "TEMPLATE" ? { type: input.type, templateId: input.templateId, values: input.values, clientId: input.clientId } : input),
   /** Imagen o sticker de un mensaje recibido (el servidor la pide a WhatsApp en el momento). */
   media: (id: string, messageId: string) => api.blob(`/conversations/${id}/messages/${messageId}/media`),
   /** Reacciona con un emoji al mensaje; `null` quita la reacción. Devuelve las reacciones que quedan. */
@@ -30,6 +32,8 @@ export const inboxService = {
   deleteQuickReply: (id: string) => api.delete<void>(`/quick-replies/${id}`),
   useQuickReply: (id: string) => api.post<void>(`/quick-replies/${id}/use`),
   templates: () => api.get<MessageTemplate[]>("/templates"),
+  syncTemplates: () => api.post<TemplateSyncResult>("/templates/sync"),
+  conversationTemplates: (id: string) => api.get<MessageTemplate[]>(`/conversations/${id}/templates`),
   suggest: (id: string) => api.post<{ text: string; model: string | null }>(`/ai/conversations/${id}/suggest`),
   summarize: (id: string) => api.post<{ summary: string }>(`/ai/conversations/${id}/summarize`),
   simulateInbound: (input: { channelId: string; phone?: string; name?: string; text: string; fromAd?: { headline: string } }) =>

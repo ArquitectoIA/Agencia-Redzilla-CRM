@@ -4,3 +4,4 @@
 - Project kind: software.
 - SDD: selected.
 - 2026-12-02 · Meta: las pruebas usan una app propia («Redzy CRM»), el número de prueba de Meta y un usuario del sistema separado (`redzy-crm-pruebas`). No se toca el usuario «Redzy» ni los activos de clientes. Detalle: `../ftd/conexion-meta.md`.
+- 2026-12-03 · Plantillas de Meta en dos partes: primero traer y enviar; crear, editar y borrar después. Solo propietario o administrador actualiza la lista. Detalle: `../sdd/specs/plantillas-meta.md`.

@@ -24,6 +24,7 @@ const actionData = z.object({
   action: z.enum(['send_message', 'send_template', 'add_tag', 'assign_round_robin', 'move_stage', 'webhook', 'disable_ai', 'handoff', 'internal_note']),
   text: z.string().optional(),
   templateName: z.string().optional(),
+  templateLanguage: z.string().optional(),
   tagName: z.string().optional(),
   stageName: z.string().optional(),
   url: z.string().url().optional(),

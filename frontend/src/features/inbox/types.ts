@@ -86,13 +86,39 @@ export interface QuickReply {
   usageCount: number;
 }
 
+export interface TemplateSlot {
+  /** `header.<nombre>` o `body.<nombre>`: con este nombre se envían los valores. */
+  key: string;
+  component: "header" | "body";
+  name: string;
+}
+
+export interface TemplateStructure {
+  header?: string;
+  body: string;
+  footer?: string;
+  buttons: string[];
+  slots: TemplateSlot[];
+  /** Motivo por el que aún no se puede enviar. */
+  unsupported?: string;
+}
+
 export interface MessageTemplate {
   id: string;
   name: string;
   language: string;
   category: "MARKETING" | "UTILITY" | "AUTHENTICATION";
   body: string;
-  status: "APPROVED" | "PENDING" | "REJECTED";
+  status: "APPROVED" | "PENDING" | "REJECTED" | "PAUSED" | "DISABLED" | "OTHER";
+  /** Cuenta de WhatsApp en Meta; vacío en las de ejemplo (números simulados). */
+  wabaId: string;
+  structure: TemplateStructure;
+  /** Nombres de los números que la usan. Solo en la lista de Ajustes. */
+  channels?: string[];
+}
+
+export interface TemplateSyncResult {
+  accounts: { wabaId: string | null; channels: string[]; ok: boolean; count?: number; error?: string }[];
 }
 
 export type InboxCounts = Record<InboxView, number>;

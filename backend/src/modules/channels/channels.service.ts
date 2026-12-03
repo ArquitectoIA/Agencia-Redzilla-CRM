@@ -5,7 +5,10 @@ import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import type { ChannelConnection, ChannelType, Prisma } from '../../generated/prisma/client.js';
-import { CHANNEL_ADAPTERS, type ChannelAdapter, type OutboundMessage, type OutboundTarget, type SendResult } from './channel-adapter.js';
+import { CHANNEL_ADAPTERS, type ChannelAdapter, type OutboundMessage, type OutboundTarget, type RemoteTemplate, type SendResult } from './channel-adapter.js';
+
+/** Qué plantillas puede usar un canal: las locales (simulado), las de su cuenta de WhatsApp o ninguna. */
+export type TemplateScope = { kind: 'local' } | { kind: 'waba'; wabaId: string } | { kind: 'none' };
 
 export interface CreateChannelInput {
   type: ChannelType;
@@ -17,6 +20,8 @@ export interface CreateChannelInput {
   /** Canal de prueba: no llama a Meta, sirve para el simulador. */
   simulated?: boolean;
 }
+
+const isSimulated = (channel: ChannelConnection) => Boolean((channel.settings as { simulated?: boolean } | null)?.simulated);
 
 @Injectable()
 export class ChannelsService {
@@ -121,9 +126,32 @@ export class ChannelsService {
   }
 
   async send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult> {
-    const settings = (channel.settings ?? {}) as { simulated?: boolean };
-    if (settings.simulated) return { externalId: `sim_${randomUUID()}` };
+    if (isSimulated(channel)) return { externalId: `sim_${randomUUID()}` };
     return this.adapter(channel.type).send(channel, target, message);
+  }
+
+  templateScope(channel: ChannelConnection): TemplateScope {
+    if (isSimulated(channel)) return { kind: 'local' };
+    const wabaId = channel.type === 'WHATSAPP' ? this.readCredentials(channel.credentials).wabaId : undefined;
+    return wabaId ? { kind: 'waba', wabaId } : { kind: 'none' };
+  }
+
+  /** Números reales de WhatsApp de la empresa, agrupados por cuenta (WABA). `null`: no la tienen guardada. */
+  async whatsappAccounts(accountId: string) {
+    const channels = await this.prisma.channelConnection.findMany({ where: { accountId, type: 'WHATSAPP' }, orderBy: { createdAt: 'asc' } });
+    const accounts = new Map<string | null, ChannelConnection[]>();
+    for (const channel of channels.filter((c) => !isSimulated(c))) {
+      const scope = this.templateScope(channel);
+      const wabaId = scope.kind === 'waba' ? scope.wabaId : null;
+      accounts.set(wabaId, [...(accounts.get(wabaId) ?? []), channel]);
+    }
+    return [...accounts].map(([wabaId, list]) => ({ wabaId, channels: list }));
+  }
+
+  fetchTemplates(channel: ChannelConnection): Promise<RemoteTemplate[]> {
+    const adapter = this.adapter(channel.type);
+    if (!adapter.listTemplates) throw new BadRequestException('Este canal no tiene plantillas');
+    return adapter.listTemplates(channel);
   }
 
   touch(channelId: string) {

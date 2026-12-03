@@ -250,19 +250,27 @@ enum TemplateStatus {
   APPROVED
   PENDING
   REJECTED
+  PAUSED
+  DISABLED
+  OTHER
 }
 
 model MessageTemplate {
   id        String           @id @default(cuid())
   accountId String
+  /// Cuenta de WhatsApp (WABA) de la que se trajo. Vacío: plantilla local, solo para canales simulados.
+  wabaId    String           @default("")
   name      String
   language  String           @default("es")
   category  TemplateCategory @default(UTILITY)
   body      String
   status    TemplateStatus   @default(APPROVED)
+  /// `components` tal como los entrega Meta; nulo en las locales.
+  components      Json?
+  parameterFormat String   @default("POSITIONAL")
   createdAt DateTime         @default(now())
 
-  @@unique([accountId, name, language])
+  @@unique([accountId, wabaId, name, language])
 }
 
 model QuickReply {

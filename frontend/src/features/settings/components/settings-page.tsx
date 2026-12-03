@@ -17,6 +17,7 @@ import { PRESENCE_COLOR, PRESENCE_LABEL, useMembers, useTeamMutations } from "@/
 import { timeAgo } from "@/lib/format";
 import { useAccountSettings, useChannels, useSettingsMutations } from "../hooks/use-settings";
 import type { AccountSettings } from "../api/settings.service";
+import { PlantillasCard } from "./plantillas-card";
 import type { Pipeline } from "@/features/pipeline/types";
 
 type Tab = "cuenta" | "equipo" | "canales" | "etiquetas" | "embudo";
@@ -287,6 +288,7 @@ function ChannelsTab() {
           </Button>
         </div>
       </Card>
+      <PlantillasCard />
     </div>
   );
 }
