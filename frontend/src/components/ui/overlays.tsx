@@ -86,12 +86,29 @@ export function DropdownSeparator() {
   return <Menu.Separator className="my-1 h-px bg-border" />;
 }
 
-export function Popover({ trigger, children, align = "start", className }: { trigger: ReactNode; children: ReactNode; align?: "start" | "center" | "end"; className?: string }) {
+export function Popover({
+  trigger,
+  children,
+  align = "start",
+  className,
+  open,
+  onOpenChange,
+  side,
+}: {
+  trigger: ReactNode;
+  children: ReactNode;
+  align?: "start" | "center" | "end";
+  className?: string;
+  /** Opcionales: para abrirlo o cerrarlo desde fuera (por ejemplo, al elegir algo). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  side?: "top" | "bottom" | "left" | "right";
+}) {
   return (
-    <PopoverPrimitive.Root>
+    <PopoverPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <PopoverPrimitive.Trigger asChild>{trigger}</PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Content align={align} sideOffset={6} className={cn("z-50 w-72 animate-fade-in rounded-xl border border-border bg-surface p-3 shadow-pop", className)}>
+        <PopoverPrimitive.Content align={align} side={side} sideOffset={6} className={cn("z-50 w-72 animate-fade-in rounded-xl border border-border bg-surface p-3 shadow-pop", className)}>
           {children}
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>

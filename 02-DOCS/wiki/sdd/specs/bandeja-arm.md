@@ -117,8 +117,16 @@ Cada PR sale de `desarrollo` y vuelve a `desarrollo`, con pruebas y capturas en 
 | P0-6 | Ficha plegable, panel superpuesto en anchos intermedios, navegación compacta, preferencias por usuario; encabezado sin cortes; móvil: ficha bajo demanda y sin barra inferior dentro del chat | E5, E6, E11 | L | P0-2 |
 | P0-7 | Avisar antes de enviar (sin identificador, ventana, cuenta desconectada) y arreglar el visitante del chat web en la demo | E7 | S | — |
 
-**Avance (2026-12-02):** **Todo P0 está fusionado** (P0-1 a P0-7: #24, #25, #26, #27, #31, #32, #37, #38) y **P1-2** (#39). **P1-1 en revisión, parte de fondos** (esta PR); la mascota en poses nuevas queda pendiente de aprobar los bocetos.
+**Avance (2026-12-02):** **Todo P0 está fusionado** (P0-1 a P0-7: #24, #25, #26, #27, #31, #32, #37, #38), **P1-2** (#39) y los fondos de **P1-1** (#40). **P1-3 en revisión, primera parte** (esta PR): emojis, respuestas rápidas y borradores. La mascota en poses nuevas sigue pendiente de aprobar los bocetos.
 
+Decisiones de P1-3 (primera parte):
+- **D5 resuelta sin dependencia nueva**: selector de emojis propio y liviano (`lib/emojis.ts`, unas 130 con palabras para buscarlos). Si luego hace falta el catálogo completo, se cambia ese archivo.
+- Botón de emojis y botón de respuestas rápidas dentro de la caja de escribir; insertan donde está el cursor.
+- Respuestas rápidas: quien tiene rol de dueño, administrador o gerente crea, edita y borra desde el mismo botón (`PATCH` y `DELETE /quick-replies/:id`); el asesor solo las usa. Un atajo repetido se avisa con 409.
+- Borradores: uno por conversación, **por modo** (respuesta y nota no se mezclan) y **por persona** en el mismo equipo. El borrador antiguo (uno solo por conversación) se migra solo.
+- **Pendiente de P1-3**: envío sin duplicados con reintento (necesita un identificador de envío del cliente y cambios en el servidor).
+
+Decisiones de P1-1 (fondos):
 Decisiones de P1-1 (fondos):
 - Ocho fondos elegibles desde el botón de paleta en la lista de la Bandeja: Puntos (el de siempre), Liso, **Beige** y **Verde suave** (al estilo de los chats de mensajería, con puntos casi invisibles), Color de la marca, Ondas, Cuadrícula y Diagonales. Todos son tenues a propósito: la lectura manda.
 - Se aplican con `data-fondo` en `<html>` y funcionan en modo oscuro (se mezclan con el color base del chat).
