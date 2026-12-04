@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { FileText, Plus, Trash2, Upload, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Field, Input, Select, Textarea } from "@/components/ui/primitives";
-import { useTemplateMedia, useTemplateMutations } from "@/features/inbox/hooks/use-inbox";
+import { useImagenLocal, useTemplateMedia, useTemplateMutations } from "@/features/inbox/hooks/use-inbox";
 import {
   ARCHIVOS,
   IDIOMAS,
@@ -96,8 +96,8 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
   const aprobada = template?.status === "APPROVED";
 
   // Vista previa de la imagen: la recién elegida o la guardada.
-  const urlLocal = useMemo(() => (archivo && b.headerType === "IMAGE" ? URL.createObjectURL(archivo) : null), [archivo, b.headerType]);
-  useEffect(() => (urlLocal ? () => URL.revokeObjectURL(urlLocal) : undefined), [urlLocal]);
+  const teniaFijo = Boolean(template?.media) && !template?.structure.needsMedia;
+  const urlLocal = useImagenLocal(b.headerType === "IMAGE" ? archivo : null);
   const { data: urlGuardada } = useTemplateMedia(template?.id ?? "", template?.media?.sizeBytes, Boolean(template && guardado && b.headerType === "IMAGE" && !archivo));
   const imagen = urlLocal ?? (guardado ? urlGuardada : undefined);
 
@@ -226,6 +226,11 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
               </span>
             </label>
           </fieldset>
+          {teniaFijo && !b.fijo ? (
+            <p role="status" className="mt-2 rounded-xl bg-warning/10 px-3 py-2 text-[12px] text-warning">
+              Al guardar se quita el archivo fijo. Las automatizaciones y los recordatorios que usen esta plantilla dejarán de enviarla.
+            </p>
+          ) : null}
           {errorDeArchivo ? <p role="alert" className="mt-1 text-[12px] text-danger">{errorDeArchivo}</p> : null}
         </div>
       ) : null}

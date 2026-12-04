@@ -178,6 +178,16 @@ describe('enviar una plantilla con archivo', () => {
     expect(channels.uploadMedia).not.toHaveBeenCalled();
   });
 
+  it('si WhatsApp no recibe el archivo elegido para este envío, se explica y no se envía', async () => {
+    const { service, channels, prisma } = setup({ template: imageTemplate({ media: null }) });
+    channels.uploadMedia.mockRejectedValue(new Error('WhatsApp no recibió el archivo: formato no admitido'));
+    expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }), { data: png, fileName: 'oferta.png' })).toEqual({
+      ok: false,
+      reason: 'No se pudo preparar el archivo de la plantilla: WhatsApp no recibió el archivo: formato no admitido',
+    });
+    expect(prisma.templateMedia.update).not.toHaveBeenCalled();
+  });
+
   it('si WhatsApp no recibe el archivo, se explica y no se envía', async () => {
     const { service, channels } = setup();
     channels.uploadMedia.mockRejectedValue(new Error('WhatsApp no recibió el archivo: muy grande'));

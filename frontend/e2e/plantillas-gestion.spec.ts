@@ -273,9 +273,9 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     expect(enviados).toEqual([{ metodo: "DELETE", ruta: "/t_pedido", archivo: null, datos: null }]);
   });
 
-  test("B29 y B30: a una plantilla con imagen se le pone un archivo fijo, y se le puede quitar", async ({ app }) => {
+  test("B29 y B30: a una plantilla con imagen se le pone un archivo fijo, y quitarlo pide confirmar y avisa de los envíos que la usan", async ({ app }) => {
     const sinArchivo = deMeta({ id: "t_img", name: "oferta_con_imagen", body: "Mira", components: [{ type: "HEADER", format: "IMAGE" }, { type: "BODY", text: "Mira" }], structure: { body: "Mira", buttons: [], slots: [], headerMedia: "IMAGE", needsMedia: true } });
-    const enviados = await metaFalsa(app, [sinArchivo]);
+    const enviados = await metaFalsa(app, [sinArchivo], { uso: { automations: 1, reminders: 2 } });
     await abrirPlantillas(app);
     const oferta = fila(app, "oferta_con_imagen");
     await expect(oferta).toContainText("Archivo al enviar");
@@ -284,6 +284,16 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     await expect(oferta).toContainText("Archivo fijo: oferta.png");
     await expect(oferta).not.toContainText("Archivo al enviar");
     await oferta.getByRole("button", { name: "Quitar archivo fijo de oferta_con_imagen" }).click();
+    const aviso = app.getByRole("dialog", { name: "Quitar archivo fijo" });
+    await expect(aviso.getByRole("alert")).toContainText("1 automatización y 2 recordatorios pendientes: sin archivo fijo, esos envíos dejarán de salir");
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+    // Cancelar lo deja como estaba.
+    await aviso.getByRole("button", { name: "Cancelar" }).click();
+    await expect(aviso).toBeHidden();
+    await expect(oferta).toContainText("Archivo fijo: oferta.png");
+    expect(enviados).toHaveLength(1);
+    await oferta.getByRole("button", { name: "Quitar archivo fijo de oferta_con_imagen" }).click();
+    await app.getByRole("dialog", { name: "Quitar archivo fijo" }).getByRole("button", { name: "Quitar archivo", exact: true }).click();
     await expect(oferta).toContainText("Archivo al enviar");
     await expect(oferta).not.toContainText("Archivo fijo: oferta.png");
     expect(enviados).toEqual([
@@ -418,6 +428,16 @@ test.describe("Plantilla con archivo en la conversación", () => {
     expect(conArchivo).toEqual([]);
     await expect(app.getByRole("main").getByRole("img", { name: "Hola Carlos, mira la oferta." })).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBe(0);
+  });
+
+  test("B33: un recordatorio solo ofrece las plantillas que pueden salir solas (con archivo fijo), no las que piden elegirlo", async ({ app }) => {
+    const sinFijo = deMeta({ id: "t_libre", name: "catalogo_del_dia", body: cuerpo.body, structure: { ...cuerpo, needsMedia: true } });
+    await app.route("**/api/conversations/*/templates", (route) => route.fulfill({ json: [fija, sinFijo] }));
+    await abrir(app, "/bandeja?vista=todas");
+    await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click({ button: "right" });
+    await app.getByRole("menuitem", { name: /Programar recordatorio/ }).click();
+    const opciones = app.getByRole("dialog", { name: /Programar recordatorio/ }).getByRole("combobox", { name: "Plantilla" }).getByRole("option");
+    await expect(opciones).toHaveText(["Elige una plantilla…", "oferta_con_imagen (es)"]);
   });
 
   test("B27: sin archivo fijo pide el archivo, no deja enviar sin él y lo manda con la plantilla", async ({ app }) => {

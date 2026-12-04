@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
 import { FileText, Video } from "lucide-react";
-import { useTemplateMedia } from "../hooks/use-inbox";
+import { useImagenLocal, useTemplateMedia } from "../hooks/use-inbox";
 import { fillText, type TemplateValues } from "../lib/plantillas";
 import type { MessageTemplate } from "../types";
 
@@ -12,8 +11,7 @@ const NOMBRE = { IMAGE: "imagen", VIDEO: "video", DOCUMENT: "documento" } as con
 function Archivo({ template, archivo }: { template: MessageTemplate; archivo?: File | null }) {
   const tipo = template.structure.headerMedia!;
   const fijo = template.structure.needsMedia ? null : (template.media ?? null);
-  const local = useMemo(() => (archivo && tipo === "IMAGE" ? URL.createObjectURL(archivo) : null), [archivo, tipo]);
-  useEffect(() => (local ? () => URL.revokeObjectURL(local) : undefined), [local]);
+  const local = useImagenLocal(tipo === "IMAGE" ? archivo : null);
   const guardada = useTemplateMedia(template.id, fijo?.sizeBytes, tipo === "IMAGE" && Boolean(fijo) && !archivo);
 
   if (!archivo && !fijo) {
@@ -21,7 +19,7 @@ function Archivo({ template, archivo }: { template: MessageTemplate; archivo?: F
   }
   if (tipo === "IMAGE") {
     const src = local ?? guardada.data;
-    if (!src && guardada.isPending) return <div role="status" aria-label="Cargando imagen" className="h-40 w-full animate-pulse rounded-lg bg-foreground/10" />;
+    if (!src && (archivo || guardada.isPending)) return <div role="status" aria-label="Cargando imagen" className="h-40 w-full animate-pulse rounded-lg bg-foreground/10" />;
     if (!src) return <p className="text-[12px] text-muted italic">📷 Imagen · no se pudo mostrar aquí, pero se envía con la plantilla.</p>;
     // Es una dirección del propio navegador: next/image no aplica.
     // eslint-disable-next-line @next/next/no-img-element

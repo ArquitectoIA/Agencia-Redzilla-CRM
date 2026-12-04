@@ -37,7 +37,7 @@ const isMedia = (h: DraftHeader | undefined): h is { type: MediaKind } => !!h &&
 export function normalizeTemplateName(raw: string) {
   return raw
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[^a-z0-9_]+/g, '_')
     .replace(/_+/g, '_')
@@ -188,10 +188,10 @@ export interface UploadedMedia {
   fileName: string;
 }
 
-/** Nombre de archivo presentable: sin rutas ni caracteres de control, y acotado. */
+/** Nombre de archivo presentable: sin rutas, sin caracteres de control ni invisibles (los que cambian el sentido del texto), y acotado. */
 export function cleanFileName(raw: string, fallback: string) {
   // eslint-disable-next-line no-control-regex
-  const name = (raw.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f\u007f"<>|:*?]/g, '').trim().slice(-120);
+  const name = (raw.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff"<>|:*?]/g, '').trim().slice(-120);
   return name || fallback;
 }
 

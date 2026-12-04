@@ -94,11 +94,54 @@ function BorrarPlantilla({ template, onClose }: { template: MessageTemplate; onC
   );
 }
 
+/** Confirmar que se quita el archivo fijo: sin él, la plantilla ya no sale sola en automatizaciones ni recordatorios. */
+function QuitarArchivoFijo({ template, onClose }: { template: MessageTemplate; onClose: () => void }) {
+  const { quitarArchivo } = useTemplateMutations();
+  // Si no se puede consultar el uso, se deja quitar igual: el aviso es una ayuda, no un candado.
+  const consulta = useQuery({ queryKey: ["inbox", "templates", "usage", template.id], queryFn: () => inboxService.templateUsage(template.id), retry: false, gcTime: 0 });
+  const uso = consulta.data ?? (consulta.isError ? { automations: 0, reminders: 0 } : null);
+  const enUso = uso && uso.automations + uso.reminders > 0;
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => (v ? undefined : onClose())}
+      title="Quitar archivo fijo"
+      description={<span className="break-all">{template.name} · {template.language}</span>}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button
+            variant="danger"
+            loading={quitarArchivo.isPending}
+            disabled={!uso}
+            onClick={() => quitarArchivo.mutate(template.id, { onSuccess: () => (toast.success("Archivo fijo quitado: se elegirá en cada envío"), onClose()) })}
+          >
+            <X /> Quitar archivo
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-2 text-sm">
+        <p>Quien envíe esta plantilla tendrá que elegir el archivo cada vez.</p>
+        <p className="text-muted">La plantilla sigue aprobada: no hay que esperar a Meta.</p>
+        {enUso ? (
+          <p role="alert" className="rounded-xl bg-warning/10 px-3 py-2 text-warning">
+            La usan {uso.automations} {uso.automations === 1 ? "automatización" : "automatizaciones"} y {uso.reminders} {uso.reminders === 1 ? "recordatorio pendiente" : "recordatorios pendientes"}: sin archivo fijo, esos envíos dejarán de salir.
+          </p>
+        ) : null}
+      </div>
+    </Dialog>
+  );
+}
+
 /** Poner, cambiar o quitar el archivo fijo de una plantilla que lleva archivo en el encabezado. */
 function ArchivoFijo({ template }: { template: MessageTemplate }) {
   const { subirArchivo, quitarArchivo } = useTemplateMutations();
   const tipo = template.structure.headerMedia!;
   const fijo = Boolean(template.media) && !template.structure.needsMedia;
+  const [quitando, setQuitando] = useState(false);
   return (
     <>
       <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[13px] font-medium hover:bg-surface-2">
@@ -121,10 +164,11 @@ function ArchivoFijo({ template }: { template: MessageTemplate }) {
         />
       </label>
       {fijo ? (
-        <Button size="sm" variant="ghost" loading={quitarArchivo.isPending} aria-label={`Quitar archivo fijo de ${template.name}`} onClick={() => quitarArchivo.mutate(template.id, { onSuccess: () => toast.success("Archivo fijo quitado: se elegirá en cada envío") })}>
+        <Button size="sm" variant="ghost" loading={quitarArchivo.isPending} aria-label={`Quitar archivo fijo de ${template.name}`} onClick={() => setQuitando(true)}>
           <X /> Quitar archivo fijo
         </Button>
       ) : null}
+      {quitando ? <QuitarArchivoFijo template={template} onClose={() => setQuitando(false)} /> : null}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { checkMediaFile, draftComponents, headerMediaKind, normalizeTemplateName, validateDraft, validateTemplateName, type TemplateDraft } from './template-draft.js';
+import { checkMediaFile, cleanFileName, draftComponents, headerMediaKind, normalizeTemplateName, validateDraft, validateTemplateName, type TemplateDraft } from './template-draft.js';
 
 const draft = (over: Partial<TemplateDraft> = {}): TemplateDraft => ({ category: 'UTILITY', body: 'Hola {{1}}, tu pedido {{2}} va en camino.', examples: ['Ana', 'A-123'], buttons: [], ...over });
 
@@ -112,6 +112,14 @@ describe('archivo del encabezado', () => {
     const grande = new Uint8Array(5 * 1024 * 1024 + 1);
     grande.set(jpg);
     expect(checkMediaFile('IMAGE', grande)).toMatchObject({ ok: false, reason: expect.stringContaining('5 MB') });
+  });
+
+  it('limpia el nombre: sin rutas, sin caracteres invisibles o que voltean el texto, y con repuesto', () => {
+    expect(cleanFileName('C:\\fotos\\../promo.jpg', 'imagen')).toBe('promo.jpg');
+    expect(cleanFileName('factura\u202Egpj.exe', 'imagen')).toBe('facturagpj.exe');
+    expect(cleanFileName('a\u200Bb\u2066c\u2069\uFEFF.pdf', 'documento.pdf')).toBe('abc.pdf');
+    expect(cleanFileName('\u202E\u200F', 'imagen')).toBe('imagen');
+    expect(cleanFileName('x'.repeat(200) + '.png', 'imagen')).toHaveLength(120);
   });
 
   it('lee qué archivo pide una plantilla', () => {

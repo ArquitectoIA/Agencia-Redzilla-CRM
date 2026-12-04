@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
@@ -66,6 +66,23 @@ function comoDireccionDeDatos(blob: Blob): Promise<string> {
     lector.onerror = () => reject(lector.error);
     lector.readAsDataURL(blob);
   });
+}
+
+/** La imagen recién elegida, lista para mostrarse (`null` mientras se lee o si no hay). */
+export function useImagenLocal(archivo: File | null | undefined) {
+  const [vista, setVista] = useState<{ archivo: File; url: string } | null>(null);
+  useEffect(() => {
+    if (!archivo) return;
+    let vigente = true;
+    comoDireccionDeDatos(archivo).then(
+      (url) => (vigente ? setVista({ archivo, url }) : undefined),
+      () => undefined,
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [archivo]);
+  return archivo && vista?.archivo === archivo ? vista.url : null;
 }
 
 /**

@@ -216,16 +216,18 @@ describe('editar', () => {
   });
 
   it('al pasar a «elegir en cada envío», usa la copia como muestra y la quita', async () => {
-    const { service, channels, prisma } = setup({ storedMedia: { kind: 'IMAGE', data: jpg.data, mimeType: 'image/jpeg', fileName: 'vieja.jpg' } });
+    const { service, channels, prisma, audit } = setup({ storedMedia: { kind: 'IMAGE', data: jpg.data, mimeType: 'image/jpeg', fileName: 'vieja.jpg' } });
     await run(() => service.update('t1', draft({ header: { type: 'IMAGE' } }), undefined, false));
+    expect(audit.log).toHaveBeenCalledWith('template.updated', 'MessageTemplate', 't1', expect.objectContaining({ media: 'sin cambios', fixedFile: false }));
     expect(channels.uploadTemplateSample).toHaveBeenCalledWith(channel, { data: jpg.data, mimeType: 'image/jpeg', fileName: 'vieja.jpg' });
     expect(prisma.templateMedia.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc', templateId: 't1' } });
     expect(prisma.templateMedia.create).not.toHaveBeenCalled();
   });
 
   it('con archivo nuevo y «elegir en cada envío», no lo guarda', async () => {
-    const { service, prisma } = setup();
+    const { service, prisma, audit } = setup();
     await run(() => service.update('t1', draft({ header: { type: 'IMAGE' } }), jpg, false));
+    expect(audit.log).toHaveBeenCalledWith('template.updated', 'MessageTemplate', 't1', expect.objectContaining({ media: 'IMAGE', fixedFile: false }));
     expect(prisma.templateMedia.create).not.toHaveBeenCalled();
     expect(prisma.templateMedia.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc', templateId: 't1' } });
   });
