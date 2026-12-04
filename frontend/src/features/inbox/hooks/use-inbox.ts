@@ -327,6 +327,21 @@ export function useGestionarRespuestasRapidas() {
   };
 }
 
+/** Vistas guardadas de esta persona: ver, guardar la actual y borrar. */
+export function useVistasGuardadas() {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const clave = ["saved-views", acc] as const;
+  const lista = useQuery({ queryKey: clave, queryFn: inboxService.vistasGuardadas, enabled: !!acc, staleTime: 5 * 60_000 });
+  const refrescar = () => qc.invalidateQueries({ queryKey: clave });
+  const alFallar = (e: Error) => toast.error(e.message);
+  return {
+    lista,
+    guardar: useMutation({ mutationFn: inboxService.guardarVista, onSuccess: refrescar, onError: alFallar }),
+    borrar: useMutation({ mutationFn: inboxService.borrarVista, onSuccess: refrescar, onError: alFallar }),
+  };
+}
+
 export function useTemplates() {
   const acc = useAcc();
   return useQuery({ queryKey: ["templates", acc], queryFn: inboxService.templates, enabled: !!acc, staleTime: 5 * 60_000 });

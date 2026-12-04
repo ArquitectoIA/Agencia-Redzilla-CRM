@@ -58,6 +58,7 @@ model Account {
   apiKeys                 ApiKey[]
   conversationStates      ConversationUserState[]
   viewPreferences         UserViewPreference[]
+  savedViews              SavedView[]
 
   @@index([agencyId])
 }

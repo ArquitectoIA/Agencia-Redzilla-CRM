@@ -87,6 +87,13 @@ export interface Message {
   optimistic?: boolean;
 }
 
+/** Vista guardada: los filtros de la bandeja (como van en la dirección) con un nombre, personal de cada persona. */
+export interface VistaGuardada {
+  id: string;
+  name: string;
+  query: string;
+}
+
 export interface QuickReply {
   id: string;
   shortcut: string;
