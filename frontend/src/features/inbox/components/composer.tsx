@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileText, Film, Lock, Mic, Music, Paperclip, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
+import { FileText, Film, FolderOpen, Lock, Mic, Music, Paperclip, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/primitives";
@@ -11,6 +11,7 @@ import { ApiError } from "@/lib/api/client";
 import { useEnviarArchivo, useGuardarBorrador, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
 import { useGrabadora } from "../hooks/use-grabadora";
 import { PanelDeVoz } from "./panel-de-voz";
+import { BibliotecaDeArchivos } from "./biblioteca-de-archivos";
 import { ACEPTA_ARCHIVOS, normalizarArchivo, revisarArchivo, tamanoLegible, type ClaseDeArchivo } from "../lib/archivos";
 import { useSession } from "@/features/auth/store/session.store";
 import type { ConversationDetail, Message } from "../types";
@@ -81,6 +82,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
   useEffect(() => (vistaDelAdjunto ? () => URL.revokeObjectURL(vistaDelAdjunto) : undefined), [vistaDelAdjunto]);
   const { data: quickReplies } = useQuickReplies();
   const [plantillas, setPlantillas] = useState(false);
+  const [biblioteca, setBiblioteca] = useState(false);
   const windowClosed = conversation.window.applies && !conversation.window.isOpen;
   const firstName = conversation.person.name?.split(" ")[0] ?? "";
 
@@ -376,6 +378,11 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
                     <Paperclip />
                   </Button>
                 </Tip>
+                <Tip content="Biblioteca de archivos">
+                  <Button size="icon-sm" variant="ghost" onClick={() => setBiblioteca(true)} disabled={Boolean(adjunto)} aria-label="Biblioteca de archivos">
+                    <FolderOpen />
+                  </Button>
+                </Tip>
                 <Tip content="Grabar una nota de voz">
                   <Button size="icon-sm" variant="ghost" onClick={() => void grabadora.empezar()} disabled={Boolean(adjunto) || grabadora.estado !== "inactiva"} aria-label="Grabar una nota de voz">
                     <Mic />
@@ -426,6 +433,17 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
           <p className="mt-1.5 px-1 text-[11px] text-muted">Enter para enviar · Shift + Enter para nueva línea</p>
         </div>
       )}
+      <BibliotecaDeArchivos
+        conversationId={conversation.id}
+        open={biblioteca}
+        onOpenChange={setBiblioteca}
+        texto={textos.reply}
+        puedeEnviar={conversation.send.canSend && !windowClosed}
+        onEnviado={(conPie) => {
+          if (conPie) setTextos((t) => ({ ...t, reply: "" }));
+          onQuitarCita?.();
+        }}
+      />
       <SelectorPlantillas conversationId={conversation.id} firstName={firstName} open={plantillas} onOpenChange={setPlantillas} />
     </div>
   );

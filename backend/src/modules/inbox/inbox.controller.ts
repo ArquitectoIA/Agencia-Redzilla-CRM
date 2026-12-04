@@ -41,7 +41,10 @@ const sendSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('TEMPLATE'), templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId }),
 ]);
 
-const templateSendSchema = z.object({ templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId });
+/** Enviar un archivo de la biblioteca: se elige por su identificador; el texto de pie es opcional (los audios no lo llevan). */
+const libraryMessageSchema = z.object({ fileId: z.string().min(1).max(64), caption: z.string().max(MAX_PIE).optional(), clientId });
+
+const templateSendSchema =z.object({ templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId });
 
 /** Mismo tope que un mensaje de texto: un borrador no puede ser más largo de lo que se podría enviar. */
 const draftSchema = z.object({ text: z.string().max(4096) });
@@ -114,6 +117,13 @@ export class InboxController {
   @Post(':id/messages')
   send(@Param('id') id: string, @Body({ schema: sendSchema }) body: z.infer<typeof sendSchema>) {
     return this.inbox.sendFromUser(id, body);
+  }
+
+  /** Enviar a esta conversación un archivo de la biblioteca de la cuenta, sin volver a subirlo. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/library-messages')
+  sendFromLibrary(@Param('id') id: string, @Body({ schema: libraryMessageSchema }) body: z.infer<typeof libraryMessageSchema>) {
+    return this.inbox.sendFromLibrary(id, body.fileId, { caption: body.caption, clientId: body.clientId });
   }
 
   /**

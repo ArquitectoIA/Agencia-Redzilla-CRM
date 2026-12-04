@@ -194,6 +194,45 @@ export function useEnviarArchivo(conversationId: string) {
   });
 }
 
+/** Los archivos guardados de la cuenta. Solo se piden cuando se abre la biblioteca. */
+export function useBiblioteca(activa: boolean) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "library"], queryFn: inboxService.library, enabled: !!acc && activa });
+}
+
+/** Guardar un archivo en la biblioteca sin enviarlo. */
+export function useSubirABiblioteca() {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => inboxService.uploadToLibrary(file),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["inbox", acc, "library"] }),
+  });
+}
+
+export function useBorrarDeBiblioteca() {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => inboxService.deleteFromLibrary(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["inbox", acc, "library"] }),
+  });
+}
+
+/** Enviar a la conversación un archivo ya guardado: no se vuelve a subir. */
+export function useEnviarDeBiblioteca(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const key = inboxKeys.messages(acc, conversationId);
+  return useMutation({
+    mutationFn: (vars: { fileId: string; caption?: string; clientId: string }) => inboxService.sendFromLibrary(conversationId, vars),
+    onSuccess: (message) => {
+      qc.setQueryData<Message[]>(key, (old) => [...(old ?? []).filter((m) => m.id !== message.id), message]);
+      qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, conversationId) });
+    },
+  });
+}
+
 export function useConversationActions(conversationId: string) {
   const acc = useAcc();
   const qc = useQueryClient();

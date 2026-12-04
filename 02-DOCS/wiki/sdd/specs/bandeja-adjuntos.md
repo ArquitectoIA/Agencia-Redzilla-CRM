@@ -137,6 +137,33 @@ Asesores y gerentes que atienden por WhatsApp desde computador y celular. El obs
 - El servidor de la API en un contenedor completo (se probó el convertidor dentro de la imagen, no la API entera).
 - Las pruebas de pantalla se escribieron junto con el código y pasaron a la primera: no se vio ninguna fallar antes de la implementación.
 
+### Plan de la etapa 3 (biblioteca de archivos) — 2026-12-04
+- La biblioteca es de la cuenta: todo el equipo ve los mismos archivos (los más nuevos primero, hasta 200). Se abre con el botón de la carpeta junto al clip, solo al responder (no en notas internas ni para quien solo mira).
+- **Enviar desde la biblioteca no vuelve a subir el archivo**: el servidor lo lee de su disco y lo manda. El texto de la caja viaja como pie (salvo en audios, que no llevan texto; ahí el texto se queda en la caja).
+- **Guardar sin enviar**: botón «Guardar un archivo nuevo» dentro de la biblioteca, con las mismas reglas de tipo, contenido real y tamaño que al adjuntar.
+- **Lo que se envía en un chat se guarda solo** en la biblioteca (suposición del documento). Las notas de voz no: son de un solo uso.
+- **Sin cambios de base de datos**: un archivo de la biblioteca es un adjunto sin mensaje. El archivo en disco se comparte entre la biblioteca y los mensajes que lo usaron; se borra del disco solo cuando ya no lo usa nadie.
+- **El espacio de la cuenta** (1 GB) cuenta cada archivo en disco una sola vez, aunque esté en la biblioteca y en varios mensajes.
+- **Borrar** de la biblioteca: solo dueño, administración y gerencia. Se desvía del criterio original («quien lo subió o gerencia») porque no se guarda quién subió cada archivo; hacerlo exigiría una migración. Los mensajes ya enviados conservan su archivo.
+- Si un archivo se borra mientras alguien lo iba a enviar, el envío avisa «Ese archivo ya no está en la biblioteca». Un reintento usa el mismo identificador de envío, así que no se manda dos veces.
+
+### Tareas de la etapa 3 (todas con prueba)
+- [x] Servicio de la biblioteca (listar, subir, borrar con permisos y sin tocar archivos compartidos). Pruebas: `library.service.spec.ts`.
+- [x] Puntos de entrada `GET/POST/DELETE /library` (cabeceras, límites, roles). Pruebas: `library.controller.spec.ts`.
+- [x] Enviar desde la biblioteca, guardado automático de lo enviado y espacio contado una vez por archivo. Pruebas: `inbox.service.biblioteca.spec.ts` y las de envío de archivos, nota de voz y espacio, ajustadas.
+- [x] Pantalla: lista, vacía, enviar con pie, audio sin pie, fallo con reintento del mismo identificador, guardar sin enviar, borrar, sin botón en notas internas ni para observador. Pruebas: `biblioteca.spec.ts`.
+
+### Verificado en la etapa 3
+- Backend: suite completa 1127/1127, `tsc` y oxlint sin errores. Frontend: `tsc` y eslint sin errores.
+- Pantalla en los 5 tamaños: 45/45 (9 pruebas × 5).
+- **Servidor real** (base de pruebas aparte, sin mocks): subir un PDF → 201, aparece en la lista, un archivo con contenido falso → 400, borrar → 200, borrar otra vez → 404, quien solo mira no puede subir → 403.
+
+### No verificado en la etapa 3
+- Un envío real desde la biblioteca a un teléfono con el número de pruebas de Meta.
+- El borrado del archivo en disco cuando ya no lo usa nadie, contra un disco real (solo con pruebas que simulan el almacenamiento).
+- Las pruebas de pantalla simulan las respuestas de la biblioteca; se probó aparte el servidor real, pero no los dos juntos.
+- Las pruebas de pantalla pasaron a la primera: no se vio ninguna fallar antes de la implementación.
+
 ## Points to clarify
 - **suposición tomada** — los archivos van al disco del servidor, en un volumen respaldado. *Base:* decisión D3 de la persona responsable, 2026-12-04. *Riesgo:* si el servidor se pierde sin respaldo, se pierden los archivos; el almacenamiento se puede migrar después.
 - **suposición tomada** — se instala ffmpeg en el contenedor del servidor (D7). *Base:* decisión de la persona responsable. *Riesgo:* aumenta el tamaño de la imagen y es una pieza más que actualizar.
