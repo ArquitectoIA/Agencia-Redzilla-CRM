@@ -19,9 +19,13 @@ function setup(f: { existing?: Record<string, unknown>[]; count?: number; create
       deleteMany: vi.fn(async (_a: Record<string, unknown>) => ({ count: 1 })),
     },
   };
+  // La transaccion de prueba usa el mismo falso de base de datos y anota que se tomo el candado de la persona.
+  const lock = vi.fn(async (..._a: unknown[]) => 1);
+  const tx = { ...prisma, $executeRaw: lock };
+  (prisma as Record<string, unknown>).$transaction = vi.fn(async (fn: (t: unknown) => unknown) => fn(tx));
   const service = new SavedViewsService(prisma as never);
   const as = <T>(fn: () => Promise<T>, userId = 'u1') => TenantContext.run({ userId, accountId: 'acc-1', role: 'ADVISOR', isPlatformAdmin: false }, fn);
-  return { service, prisma, as, create };
+  return { service, prisma, as, create, lock };
 }
 
 describe('Limpiar la consulta de una vista', () => {
@@ -30,6 +34,13 @@ describe('Limpiar la consulta de una vista', () => {
       'vista=vencidas&canal=c1&responsable=u2&etiqueta=t1&q=hola&orden=sla&archivadas=1',
     );
     expect(cleanViewQuery('vista=todas&sesion=abc&x=1')).toBe('vista=todas');
+  });
+  it('conserva también bloqueados y descarta los valores vacíos', () => {
+    expect(cleanViewQuery('bloqueados=1&etiqueta=&q=')).toBe('bloqueados=1');
+  });
+  it('acepta un valor de justo 80 letras y rechaza uno de 81', () => {
+    expect(cleanViewQuery(`q=${'a'.repeat(80)}`)).toBe(`q=${'a'.repeat(80)}`);
+    expect(() => cleanViewQuery(`q=${'a'.repeat(81)}`)).toThrow(BadRequestException);
   });
   it('acepta un signo «?» inicial y una consulta vacía (la vista por defecto)', () => {
     expect(cleanViewQuery('?etiqueta=t1')).toBe('etiqueta=t1');
@@ -52,6 +63,32 @@ describe('Vistas guardadas (personales)', () => {
     const { service, as, create } = setup();
     await as(() => service.create('  Mis VIP  ', 'etiqueta=t1&sesion=abc'));
     expect(create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', userId: 'u1', name: 'Mis VIP', query: 'etiqueta=t1' } });
+  });
+
+  it('el tope se cuenta por persona y dentro de un candado por persona, para que dos peticiones a la vez no lo pasen', async () => {
+    const { service, prisma, as, lock } = setup({ count: 3 });
+    await as(() => service.create('Otra', 'vista=todas'), 'u9');
+    expect(prisma.savedView.count).toHaveBeenCalledWith({ where: { accountId: 'acc-1', userId: 'u9' } });
+    expect(lock).toHaveBeenCalledTimes(1);
+    expect(String(lock.mock.calls[0]?.[1])).toContain('saved-views:acc-1:u9');
+  });
+
+  it('con una vista menos que el tope todavía guarda', async () => {
+    const { service, as, create } = setup({ count: MAX_SAVED_VIEWS - 1 });
+    await as(() => service.create('Última', 'vista=todas'));
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('un nombre de más de 40 letras no se guarda', async () => {
+    const { service, as, create } = setup();
+    await expect(as(() => service.create('a'.repeat(41), 'vista=todas'))).rejects.toBeInstanceOf(BadRequestException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('un error distinto de nombre repetido se deja pasar tal cual', async () => {
+    const boom = new Error('base caída');
+    const { service, as } = setup({ createError: boom });
+    await expect(as(() => service.create('Mis VIP', 'vista=todas'))).rejects.toBe(boom);
   });
 
   it('no deja pasar de un tope de vistas por persona', async () => {

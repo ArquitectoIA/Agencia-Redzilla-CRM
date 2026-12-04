@@ -42,11 +42,15 @@ export class SavedViewsService {
     if (!name) throw new BadRequestException('Ponle un nombre a la vista');
     if (name.length > MAX_NAME) throw new BadRequestException(`El nombre no puede pasar de ${MAX_NAME} letras`);
     const query = cleanViewQuery(rawQuery);
-    if ((await this.prisma.savedView.count({ where: { accountId, userId } })) >= MAX_SAVED_VIEWS) {
-      throw new BadRequestException(`Ya tienes ${MAX_SAVED_VIEWS} vistas guardadas: borra alguna para guardar otra`);
-    }
     try {
-      return await this.prisma.savedView.create({ data: { accountId, userId, name, query } });
+      // Contar y crear van juntos bajo un candado por persona: dos peticiones a la vez no pasan del tope.
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`saved-views:${accountId}:${userId}`}))`;
+        if ((await tx.savedView.count({ where: { accountId, userId } })) >= MAX_SAVED_VIEWS) {
+          throw new BadRequestException(`Ya tienes ${MAX_SAVED_VIEWS} vistas guardadas: borra alguna para guardar otra`);
+        }
+        return tx.savedView.create({ data: { accountId, userId, name, query } });
+      });
     } catch (e) {
       if ((e as { code?: string }).code === 'P2002') throw new ConflictException('Ya tienes una vista con ese nombre');
       throw e;

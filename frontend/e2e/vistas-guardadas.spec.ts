@@ -50,12 +50,19 @@ test.describe("Vistas guardadas", () => {
     expect(creadas).toEqual([{ name: "Urgentes", query: "vista=vencidas&orden=sla" }]);
   });
 
-  test("tocar una vista guardada pone sus filtros en la dirección", async ({ app }) => {
-    await simularVistas(app, [{ id: "v1", name: "Sin asignar", query: "vista=sin-asignar", createdAt: new Date().toISOString() }]);
-    await abrir(app, "/bandeja?vista=todas");
+  test("tocar una vista guardada reemplaza todos los filtros por los suyos", async ({ app }) => {
+    await simularVistas(app, [
+      { id: "v1", name: "Sin asignar", query: "vista=sin-asignar", createdAt: new Date().toISOString() },
+      { id: "v2", name: "Vencidas", query: "vista=vencidas", createdAt: new Date().toISOString() },
+    ]);
+    await abrir(app, "/bandeja?vista=todas&etiqueta=t1&orden=sla");
     await boton(app).click();
     await panel(app).getByRole("button", { name: "Sin asignar", exact: true }).click();
-    await expect.poll(() => new URL(app.url()).searchParams.get("vista")).toBe("sin-asignar");
+    await expect.poll(() => new URL(app.url()).search).toBe("?vista=sin-asignar");
+    // Solo la vista que coincide con lo que se mira queda marcada; las demás no.
+    await boton(app).click();
+    await expect(panel(app).getByRole("button", { name: "Sin asignar", exact: true })).toHaveAttribute("aria-current", "true");
+    await expect(panel(app).getByRole("button", { name: "Vencidas", exact: true })).toHaveAttribute("aria-current", "false");
   });
 
   test("se puede borrar una vista", async ({ app }) => {
