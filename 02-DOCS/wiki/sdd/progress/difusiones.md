@@ -1,0 +1,25 @@
+---
+type: progress
+title: Avance — difusiones
+description: Estado de las tareas, evidencia y cola de decisiones de las difusiones por WhatsApp.
+tags: [sdd, progress, whatsapp, difusiones]
+timestamp: 2026-12-04T23:30:00Z
+topic: sdd
+slug: difusiones
+---
+
+# Avance — difusiones
+
+## Ledger
+- 2026-12-04 — Spec escrita y aprobada por la persona responsable punto por punto (cuatro preguntas de alcance y cuatro valores). PR 96, base `desarrollo`.
+- 2026-12-04 — Lectura independiente de la spec (10 observaciones) y panel de tres lentes en tres rondas, sin bloqueos. Las mejoras de la ronda 1 se incorporaron con visto bueno de la persona.
+- 2026-12-04 — Plan y tareas T001–T031 escritos. Los 56 criterios tienen tarea. Pendiente: aprobación del plan por la persona responsable.
+
+## Decision queue
+- [review-after] Q1 — Precisiones P1 a P7 del plan sobre la spec (medida de fallos, cupo con reserva gastada, estado «sin confirmar», responsable de contactos existentes, rechazos sin fuga, topes del archivo, baja por empresa). No cambian decisiones; conviene pasarlas a la spec, `02-DOCS/wiki/sdd/plans/difusiones.md` §1.
+- [review-after] Q2 — P8: el aviso «dentro de Redzy» se entrega como aviso push y motivo visible en la lista, porque Redzy no tiene buzón de notificaciones. Confirmar al ver las capturas, T024 y T028.
+- [review-after] Q3 — P9: quien nunca escribió recibe la difusión en un chat cerrado y silencioso que se reabre si responde en 7 días. Confirmar al ver las capturas, T011.
+- [review-after] Q4 — Capturas de las pantallas: no hay boceto aprobado; las confirma la persona responsable al terminar, T028 a T030.
+- [review-after] Q5 — La decisión «reciben todos salvo bajas y bloqueados» y las de este plan no están en `02-DOCS/wiki/sdd/decisions.md`, porque ese archivo choca con `rsc/knowledge`. Anotarlas cuando se resuelva el choque.
+- [blocking para uso real, no para construir] Q6 — Trámites de Meta de la persona responsable: verificar el negocio, pasar la aplicación a modo real y conectar un número propio. Sin ellos la prueba real se limita a cinco números.
+- [review-after] Q7 — Confirmar con un abogado la decisión de enviar a todos salvo bajas (Ley 1581) y el tope de contactos de la Ley 2300, antes de usar difusiones con clientes reales.
