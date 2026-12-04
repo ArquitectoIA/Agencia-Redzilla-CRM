@@ -36,7 +36,7 @@ export interface OutboundTarget {
 }
 
 export interface OutboundMessage {
-  type: 'TEXT' | 'TEMPLATE' | 'REACTION' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT';
+  type: 'TEXT' | 'TEMPLATE' | 'REACTION' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT' | 'STICKER';
   body?: string;
   /** Id del canal (wamid) del mensaje que se cita al responder */
   replyToExternalId?: string;

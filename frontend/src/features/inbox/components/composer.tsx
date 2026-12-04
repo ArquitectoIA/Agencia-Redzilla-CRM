@@ -389,7 +389,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
           <div className={cn("flex items-end gap-2 rounded-xl border px-3 py-2 transition focus-within:ring-4", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>
             {mode === "reply" ? (
               <div className="flex shrink-0 items-center">
-                <EmojiPicker alElegir={insertar} />
+                <EmojiPicker alElegir={insertar} stickers={{ conversationId: conversation.id, puedeEnviar: conversation.send.canSend && !windowClosed }} />
                 <DropdownMenu>
                   <Tip content="Adjuntar">
                     <DropdownTrigger asChild>
