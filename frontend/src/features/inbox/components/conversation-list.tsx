@@ -24,6 +24,7 @@ import { VACIO_DE_VISTA, VISTAS_PRINCIPALES_ASESOR, VISTAS_PRINCIPALES_EQUIPO } 
 import { VIEW_LABEL, type InboxView } from "../types";
 import { BarraDeListas } from "./barra-de-listas";
 import { BarraDeLote } from "./barra-de-lote";
+import { InterruptorSilencio } from "./interruptor-silencio";
 import { ConversationItem } from "./conversation-item";
 import { VistasGuardadas } from "./vistas-guardadas";
 import { SimulatorDialog } from "./simulator-dialog";
@@ -128,7 +129,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   const principales = esAsesor ? VISTAS_PRINCIPALES_ASESOR : VISTAS_PRINCIPALES_EQUIPO;
   const secundarias = permitidas.filter((v) => !principales.includes(v));
   const secundariaActiva = secundarias.includes(filtros.view);
-  const filtrosAvanzados = [filtros.channelId, filtros.assigneeId, filtros.tagId].filter(Boolean).length;
+  const filtrosAvanzados = [filtros.channelId, filtros.assigneeId, filtros.tagId, filtros.favorite].filter(Boolean).length;
   const hayFiltros = filtrosAvanzados > 0 || !!filtros.search;
   const canSimulate = account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
 
@@ -172,7 +173,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     }
   }, [claveDeVista, activeId]);
 
-  const quitarFiltros = { channelId: undefined, assigneeId: undefined, tagId: undefined, search: undefined };
+  const quitarFiltros = { channelId: undefined, assigneeId: undefined, tagId: undefined, favorite: undefined, search: undefined };
   const contador = (v: InboxView) => (counts && counts[v] > 0 && v !== "all" ? counts[v] : 0);
   const conContador = (v: InboxView, activo: boolean) =>
     contador(v) ? <span className={cn("tabular text-[11px]", activo ? "text-background/70" : v === "overdue" ? "text-danger" : "text-foreground/60")}>{contador(v)}</span> : null;
@@ -193,6 +194,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         <div className="flex items-center justify-between">
           <h1 className="font-display text-xl font-bold">Bandeja</h1>
           <div className="flex items-center gap-1">
+            <InterruptorSilencio />
             {account && account.role !== "VIEWER" ? (
               <Tip content="Añadir contacto">
                 <Button variant="ghost" size="icon-sm" onClick={() => setNuevoContacto(true)} aria-label="Añadir contacto" className="text-success hover:text-success">
@@ -400,7 +402,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             </DropdownMenu>
           ) : null}
         </div>
-        {filtros.archived || filtros.blocked ? null : <BarraDeListas etiquetas={tags} activa={filtros.tagId} onElegir={(id) => cambiar({ tagId: id })} />}
+        {filtros.archived || filtros.blocked ? null : <BarraDeListas etiquetas={tags} activa={filtros.tagId} favoritos={!!filtros.favorite} onElegir={(id) => cambiar({ tagId: id, favorite: undefined })} onFavoritos={() => cambiar({ favorite: true, tagId: undefined })} />}
         {filtros.archived || filtros.blocked ? null : (
           <button
             type="button"
