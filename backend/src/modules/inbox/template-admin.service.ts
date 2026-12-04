@@ -4,6 +4,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import type { ChannelConnection, MessageTemplate, Prisma, TemplateCategory } from '../../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { RemoteFile } from '../channels/channel-adapter.js';
+import { MetaApiError } from '../channels/adapters/whatsapp-template-api.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { checkMediaFile, draftComponents, headerMediaKind, validateDraft, validateTemplateName, type MediaKind, type TemplateDraft } from '../channels/template-draft.js';
 import { parseTemplate } from '../channels/template-structure.js';
@@ -75,7 +76,7 @@ export class TemplateAdminService {
       });
     } catch (e) {
       // Meta ya la tiene: no se pierde, «Actualizar plantillas» la trae (sin la copia del archivo).
-      this.logger.error(`La plantilla se creó en Meta pero no se pudo guardar aquí: ${(e as Error).message.slice(0, 200)}`);
+      this.logger.error(`La plantilla se creó en Meta pero no se pudo guardar aquí (${(e as Error).name})`);
       throw new ConflictException('Meta recibió la plantilla, pero no se pudo guardar en Redzy. Pulsa «Actualizar plantillas» para traerla.');
     }
     await this.audit.log('template.created', 'MessageTemplate', saved.id, { name, language, category: saved.category, wabaId, media: file?.kind ?? null });
@@ -111,9 +112,10 @@ export class TemplateAdminService {
     const category = template.status === 'APPROVED' ? undefined : draft.category;
     await this.meta(() => this.channels.editTemplate(channel, template.metaId!, { components, category }));
 
-    await this.prisma.$transaction([
+    await this.prisma
+      .$transaction([
       this.prisma.messageTemplate.update({
-        where: { id },
+        where: { id, accountId },
         data: { components: components as Prisma.InputJsonValue, body: draft.body.trim(), ...(category ? { category } : {}), status: 'PENDING', rejectedReason: null },
       }),
       ...(file
@@ -121,7 +123,12 @@ export class TemplateAdminService {
         : kind
           ? []
           : [this.prisma.templateMedia.deleteMany({ where: { accountId, templateId: id } })]),
-    ]);
+      ])
+      .catch((e: unknown) => {
+        // Meta ya tiene el cambio: al actualizar, la lista lo trae.
+        this.logger.error(`La plantilla se editó en Meta pero no se pudo guardar aquí (${(e as Error).name})`);
+        throw new ConflictException('Meta recibió los cambios, pero no se pudieron guardar en Redzy. Pulsa «Actualizar plantillas» para traerlos.');
+      });
     await this.audit.log('template.updated', 'MessageTemplate', id, { name: template.name, language: template.language, media: file?.kind ?? (kind ? 'sin cambios' : null) });
     return this.view(accountId, id);
   }
@@ -232,7 +239,10 @@ export class TemplateAdminService {
       return await call();
     } catch (e) {
       if (e instanceof BadRequestException) throw e;
-      throw new UnprocessableEntityException((e as Error).message);
+      if (e instanceof MetaApiError) throw new UnprocessableEntityException(e.message);
+      // Un fallo interno (credenciales ilegibles, por ejemplo) no se le muestra a la persona.
+      this.logger.error(`Fallo al hablar con Meta: ${(e as Error).name}`);
+      throw new UnprocessableEntityException('No se pudo completar la operación con Meta. Revisa la conexión del número en Canales e inténtalo de nuevo.');
     }
   }
 

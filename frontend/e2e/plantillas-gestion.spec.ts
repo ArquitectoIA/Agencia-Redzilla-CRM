@@ -46,7 +46,7 @@ function leerFormulario(peticion: Request): Pick<Enviado, "datos" | "archivo"> {
 }
 
 /** Contesta las rutas de plantillas con una lista en memoria. Devuelve lo que la pantalla mandó. */
-async function metaFalsa(page: Page, iniciales: Plantilla[], opciones: { uso?: { automations: number; reminders: number }; fallaAlCrear?: string } = {}) {
+async function metaFalsa(page: Page, iniciales: Plantilla[], opciones: { uso?: { automations: number; reminders: number }; fallaAlCrear?: string; sinCuentas?: boolean } = {}) {
   let lista = [...iniciales];
   const enviados: Enviado[] = [];
   const estructura = (d: Record<string, unknown>, conArchivo: boolean) => {
@@ -73,7 +73,7 @@ async function metaFalsa(page: Page, iniciales: Plantilla[], opciones: { uso?: {
       enviados.push(enviado);
       return enviado;
     };
-    if (ruta === "/management") return route.fulfill({ json: { canManage: true, accounts: [{ wabaId: "waba1", channels: ["WhatsApp Meta Pruebas"] }] } });
+    if (ruta === "/management") return route.fulfill({ json: { canManage: true, accounts: opciones.sinCuentas ? [] : [{ wabaId: "waba1", channels: ["WhatsApp Meta Pruebas"] }] } });
     if (ruta === "" && metodo === "GET") return route.fulfill({ json: lista });
     if (ruta === "" && metodo === "POST") {
       const { datos, archivo } = registrar();
@@ -116,7 +116,7 @@ const fila = (page: Page, nombre: string) => page.getByRole("listitem", { name: 
 const sobra = (page: Page, titulo?: string) => formulario(page, titulo).evaluate((el) => el.scrollWidth - el.clientWidth);
 
 test.describe("Gestión de plantillas (con permiso)", () => {
-  test("B6 y B7: se crea con un dato y botones; la vista previa lo muestra y queda en revisión", async ({ app }) => {
+  test("B5 a B7 y B24: se crea con un dato y botones; la vista previa lo muestra y queda en revisión", async ({ app }) => {
     const enviados = await metaFalsa(app, []);
     await abrirPlantillas(app);
     await app.getByRole("button", { name: "Nueva plantilla" }).click();
@@ -175,7 +175,7 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     await expect(fila(app, "promocion_de_navidad").getByRole("button", { name: /^Editar/ })).toHaveCount(0);
   });
 
-  test("B12 y B13: con imagen exige el archivo, lo muestra en la vista previa y lo manda", async ({ app }) => {
+  test("B8 y B9: con imagen exige el archivo, lo muestra en la vista previa y lo manda", async ({ app }) => {
     const enviados = await metaFalsa(app, []);
     await abrirPlantillas(app);
     await app.getByRole("button", { name: "Nueva plantilla" }).click();
@@ -214,7 +214,7 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     await expect(f.getByRole("textbox", { name: "Mensaje" })).toHaveValue("Hoy cerramos temprano.");
   });
 
-  test("B14 a B16: editar conserva nombre, idioma y categoría de una aprobada, y la deja en revisión", async ({ app }) => {
+  test("B14 y B15: editar conserva nombre, idioma y categoría de una aprobada, y la deja en revisión", async ({ app }) => {
     const enviados = await metaFalsa(app, [deMeta()]);
     await abrirPlantillas(app);
     await fila(app, "pedido_enviado").getByRole("button", { name: "Editar pedido_enviado" }).click();
@@ -234,7 +234,7 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     await expect(pedido.getByRole("button", { name: /^Editar/ })).toHaveCount(0);
   });
 
-  test("B17 y B18: borrar pide confirmación, avisa de los envíos que la usan y la quita de la lista", async ({ app }) => {
+  test("B17, B18 y B24: borrar pide confirmación, avisa de los envíos que la usan y la quita de la lista", async ({ app }) => {
     const enviados = await metaFalsa(app, [deMeta()], { uso: { automations: 2, reminders: 1 } });
     await abrirPlantillas(app);
     await fila(app, "pedido_enviado").getByRole("button", { name: "Borrar pedido_enviado" }).click();
@@ -253,7 +253,7 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     expect(enviados).toEqual([{ metodo: "DELETE", ruta: "/t_pedido", archivo: null, datos: null }]);
   });
 
-  test("B19 y B20: a una plantilla traída de Meta con imagen se le sube el archivo que falta", async ({ app }) => {
+  test("B13: a una plantilla traída de Meta con imagen se le sube el archivo que falta", async ({ app }) => {
     const sinArchivo = deMeta({ id: "t_img", name: "oferta_con_imagen", body: "Mira", components: [{ type: "HEADER", format: "IMAGE" }, { type: "BODY", text: "Mira" }], structure: { body: "Mira", buttons: [], slots: [], headerMedia: "IMAGE", needsMedia: true, unsupported: "Falta subir el archivo del encabezado" } });
     const enviados = await metaFalsa(app, [sinArchivo]);
     await abrirPlantillas(app);
@@ -265,7 +265,7 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     expect(enviados).toEqual([{ metodo: "PUT", ruta: "/t_img/media", archivo: "oferta.png", datos: null }]);
   });
 
-  test("B21: lo que Redzy no maneja no se edita aquí, y las de ejemplo no tienen acciones", async ({ app }) => {
+  test("lo que Redzy no maneja no se edita aquí, y las de ejemplo no tienen acciones", async ({ app }) => {
     const carrusel = deMeta({ id: "t_car", name: "carrusel_ofertas", structure: { body: "Mira", buttons: [], slots: [], unsupported: "Tiene un formato especial (carrusel, oferta u otro)" } });
     const conNombres = deMeta({ id: "t_nom", name: "con_nombres", parameterFormat: "NAMED" });
     const ejemplo = deMeta({ id: "t_ej", name: "seguimiento_general", wabaId: "", metaId: null, channels: [] });
@@ -281,10 +281,32 @@ test.describe("Gestión de plantillas (con permiso)", () => {
   });
 });
 
+test.describe("Gestión de plantillas: avisos", () => {
+  test("B20: una rechazada muestra el motivo en español", async ({ app }) => {
+    await metaFalsa(app, [deMeta({ status: "REJECTED", rejectedReason: "INVALID_FORMAT" }), deMeta({ id: "t_otro", name: "otro_motivo", status: "REJECTED", rejectedReason: "ALGO_NUEVO" })]);
+    await abrirPlantillas(app);
+    await expect(fila(app, "pedido_enviado")).toContainText("Rechazada");
+    await expect(fila(app, "pedido_enviado")).toContainText("Motivo: El formato no cumple las reglas de Meta");
+    // Un motivo que Redzy no conoce se muestra tal cual, antes que callarlo.
+    await expect(fila(app, "otro_motivo")).toContainText("Motivo: ALGO_NUEVO");
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+  });
+
+  test("B22: solo con números simulados, «Nueva plantilla» explica que hace falta uno real", async ({ app }) => {
+    const enviados = await metaFalsa(app, [], { sinCuentas: true });
+    await abrirPlantillas(app);
+    await app.getByRole("button", { name: "Nueva plantilla" }).click();
+    const f = formulario(app);
+    await expect(f).toContainText("hace falta un número real de WhatsApp conectado");
+    await expect(f.getByRole("button", { name: "Enviar a revisión" })).toHaveCount(0);
+    expect(enviados).toEqual([]);
+  });
+});
+
 test.describe("Permiso de plantillas en Equipo", () => {
   test.use({ rol: "propietario" });
 
-  test("B1 y B2: el propietario lo da y lo quita persona por persona; queda guardado", async ({ app }) => {
+  test("B2: el propietario lo da y lo quita persona por persona; queda guardado", async ({ app }) => {
     await abrir(app, "/ajustes");
     await app.getByRole("main").getByRole("button", { name: "Equipo", exact: true }).click();
     const persona = (correo: string) => app.getByRole("listitem").filter({ hasText: correo });
@@ -307,7 +329,7 @@ test.describe("Permiso de plantillas en Equipo", () => {
 });
 
 test.describe("Plantilla con imagen en la conversación", () => {
-  test("B23 y B24: se ve la imagen antes de enviar y queda en el chat con su texto", async ({ app }) => {
+  test("B11: se ve la imagen antes de enviar y queda en el chat con su texto", async ({ app }) => {
     const conImagen = deMeta({ id: "t_img", name: "oferta_con_imagen", body: "Hola {{1}}, mira la oferta.", media: { kind: "IMAGE", mimeType: "image/png", fileName: "oferta.png", sizeBytes: PNG.length }, structure: { body: "Hola {{1}}, mira la oferta.", buttons: [], slots: [{ key: "body.1", component: "body", name: "1" }], headerMedia: "IMAGE" } });
     await metaFalsa(app, [conImagen]);
     await app.route("**/api/conversations/*/templates", (route) => route.fulfill({ json: [conImagen] }));
@@ -333,4 +355,18 @@ test.describe("Plantilla con imagen en la conversación", () => {
     await expect(app.getByRole("main").getByRole("img", { name: "Hola Carlos, mira la oferta." })).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
+});
+
+test("B12: una plantilla enviada con documento muestra en el chat el nombre del archivo y su texto una sola vez", async ({ app }) => {
+  const enviado = { id: "e2e_con_pdf", conversationId: "x", direction: "OUTBOUND", senderType: "USER", senderUserId: null, type: "TEMPLATE", body: "Hola Ana, aquí va tu factura de diciembre.", mediaUrl: null, templateName: "factura", status: "DELIVERED", error: null, aiModel: null, createdAt: new Date(Date.UTC(2026, 11, 3, 15)).toISOString(), reactions: [], attachment: { id: "a2", kind: "DOCUMENT", mimeType: "application/pdf", fileName: "factura-diciembre.pdf" } };
+  await abrir(app, "/bandeja?vista=todas");
+  await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await route.fulfill({ json: [enviado] });
+  });
+  await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
+  const chat = app.getByRole("main");
+  await expect(chat.getByText("factura-diciembre.pdf")).toBeVisible();
+  await expect(chat.getByText("Hola Ana, aquí va tu factura de diciembre.")).toHaveCount(1);
+  expect(await desplazamientoHorizontal(app)).toBe(0);
 });

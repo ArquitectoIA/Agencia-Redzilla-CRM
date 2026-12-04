@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import type { TemplateDraft } from '../channels/template-draft.js';
+import { MetaApiError } from '../channels/adapters/whatsapp-template-api.js';
 import { TemplateAdminService } from './template-admin.service.js';
 
 const jpg = { data: Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1]), fileName: 'C:\\fotos\\promo navidad.jpg' };
@@ -136,7 +137,7 @@ describe('crear', () => {
 
   it('si Meta la rechaza no queda nada guardado y se ve el motivo', async () => {
     const { service, channels, prisma, audit } = setup();
-    channels.createTemplate.mockRejectedValue(new Error('Meta no creó la plantilla: nombre repetido (código 100/2388024)'));
+    channels.createTemplate.mockRejectedValue(new MetaApiError('Meta no creó la plantilla: nombre repetido (código 100/2388024)'));
     await expect(create(service, draft())).rejects.toThrow('Meta no creó la plantilla: nombre repetido (código 100/2388024)');
     expect(prisma.messageTemplate.create).not.toHaveBeenCalled();
     expect(audit.log).not.toHaveBeenCalled();
@@ -155,7 +156,7 @@ describe('editar', () => {
     await run(() => service.update('t1', draft({ category: 'UTILITY', body: 'Texto nuevo', examples: [] })));
     expect(prisma.messageTemplate.findFirst).toHaveBeenCalledWith({ where: { id: 't1', accountId: 'acc' } });
     expect(channels.editTemplate).toHaveBeenCalledWith(channel, '987', { components: [{ type: 'BODY', text: 'Texto nuevo' }], category: undefined });
-    expect(prisma.messageTemplate.update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { components: [{ type: 'BODY', text: 'Texto nuevo' }], body: 'Texto nuevo', status: 'PENDING', rejectedReason: null } });
+    expect(prisma.messageTemplate.update).toHaveBeenCalledWith({ where: { id: 't1', accountId: 'acc' }, data: { components: [{ type: 'BODY', text: 'Texto nuevo' }], body: 'Texto nuevo', status: 'PENDING', rejectedReason: null } });
     // Ya no lleva archivo: si había copia, se quita.
     expect(prisma.templateMedia.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc', templateId: 't1' } });
     expect(audit.log).toHaveBeenCalledWith('template.updated', 'MessageTemplate', 't1', expect.objectContaining({ name: 'promo' }));
@@ -190,7 +191,7 @@ describe('editar', () => {
 
   it('si Meta rechaza la edición, la plantilla conserva su contenido', async () => {
     const { service, channels, prisma } = setup();
-    channels.editTemplate.mockRejectedValue(new Error('Meta no aceptó los cambios: límite de ediciones'));
+    channels.editTemplate.mockRejectedValue(new MetaApiError('Meta no aceptó los cambios: límite de ediciones'));
     await expect(run(() => service.update('t1', draft()))).rejects.toThrow('límite de ediciones');
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
@@ -233,6 +234,23 @@ describe('editar', () => {
   });
 });
 
+describe('fallos que no son de Meta', () => {
+  it('un fallo interno no se le muestra a la persona', async () => {
+    const { service, channels } = setup();
+    channels.editTemplate.mockRejectedValue(new Error('Unexpected token: {"accessToken":"SECRETO"'));
+    const error = await run(() => service.update('t1', draft({ body: 'Texto nuevo', examples: [] }))).catch((e: Error) => e);
+    expect((error as Error).message).toContain('No se pudo completar la operación con Meta');
+    expect((error as Error).message).not.toContain('SECRETO');
+  });
+
+  it('si Meta acepta la edición y aquí no se guarda, dice cómo recuperarla', async () => {
+    const { service, prisma, audit } = setup();
+    prisma.$transaction.mockRejectedValue(new Error('db'));
+    await expect(run(() => service.update('t1', draft({ body: 'Texto nuevo', examples: [] })))).rejects.toThrow('Pulsa «Actualizar plantillas»');
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+});
+
 describe('borrar', () => {
   it('la borra en Meta (solo ese idioma) y luego aquí, con auditoría', async () => {
     const { service, channels, prisma, audit } = setup();
@@ -244,7 +262,7 @@ describe('borrar', () => {
 
   it('si Meta falla, sigue en la lista', async () => {
     const { service, channels, prisma } = setup();
-    channels.deleteTemplate.mockRejectedValue(new Error('Meta no borró la plantilla: x'));
+    channels.deleteTemplate.mockRejectedValue(new MetaApiError('Meta no borró la plantilla: x'));
     await expect(run(() => service.remove('t1'))).rejects.toThrow('Meta no borró la plantilla: x');
     expect(prisma.messageTemplate.deleteMany).not.toHaveBeenCalled();
   });

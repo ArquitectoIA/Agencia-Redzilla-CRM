@@ -4,6 +4,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import type { AttachmentKind, ChannelConnection, MessageTemplate, Prisma, TemplateCategory, TemplateStatus } from '../../generated/prisma/client.js';
 import type { RemoteTemplate } from '../channels/channel-adapter.js';
 import { ChannelsService } from '../channels/channels.service.js';
+import { headerMediaKind } from '../channels/template-draft.js';
 import { missingSlots, parseTemplate, renderTemplate, sendComponents, type TemplateStructure } from '../channels/template-structure.js';
 
 /** Archivo del encabezado que acompaña a un envío: ya está en WhatsApp con ese id. */
@@ -39,7 +40,7 @@ export interface MediaInfo {
 }
 export type TemplateRow = MessageTemplate & { media?: MediaInfo | null };
 export type TemplateView = TemplateRow & { structure: TemplateStructure };
-export const withStructure = (t: TemplateRow): TemplateView => ({ ...t, structure: parseTemplate({ ...t, hasMedia: Boolean(t.media) }) });
+export const withStructure = (t: TemplateRow): TemplateView => ({ ...t, structure: parseTemplate({ ...t, hasMedia: Boolean(t.media) && t.media?.kind === headerMediaKind(t.components) }) });
 
 export const KNOWN_CATEGORIES = new Set<string>(['MARKETING', 'UTILITY', 'AUTHENTICATION']);
 export const templateStatus = (status: string) => (KNOWN_STATUS.has(status) ? status : 'OTHER') as TemplateStatus;
@@ -127,7 +128,8 @@ export class TemplatesService {
         status: templateStatus(t.status),
         // Sin identificador (respuesta antigua de Meta) se conserva el que ya hubiera.
         metaId: t.id,
-        rejectedReason: rejected && t.id && lookups++ < MAX_REJECTION_LOOKUPS ? ((await this.channels.templateRejection(channel, t.id)) ?? null) : null,
+        // Sin poder consultarlo (tope o fallo) se conserva el motivo que ya se conocía.
+        rejectedReason: !rejected ? null : t.id && lookups++ < MAX_REJECTION_LOOKUPS ? ((await this.channels.templateRejection(channel, t.id)) ?? undefined) : undefined,
         body: (t.components as { type?: string; text?: string }[]).find((c) => c.type?.toUpperCase() === 'BODY')?.text ?? '',
         components: t.components as Prisma.InputJsonValue,
         parameterFormat: t.parameterFormat,

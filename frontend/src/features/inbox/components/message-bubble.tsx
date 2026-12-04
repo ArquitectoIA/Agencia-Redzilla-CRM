@@ -382,14 +382,7 @@ function Contenido({ m }: { m: Message }) {
     const comoAdjunto = { ...m, type: m.attachment.kind } as Message;
     if (m.attachment.kind === "IMAGE") return <ImagenDelMensaje m={comoAdjunto} esSticker={false} />;
     if (m.attachment.kind === "VIDEO") return <ReproductorDelMensaje m={comoAdjunto} />;
-    if (m.attachment.kind === "DOCUMENT") {
-      return (
-        <>
-          <DocumentoDelMensaje m={comoAdjunto} />
-          {m.body ? <p className="mt-1 whitespace-pre-wrap break-words">{m.body}</p> : null}
-        </>
-      );
-    }
+    if (m.attachment.kind === "DOCUMENT") return <DocumentoDelMensaje m={comoAdjunto} />;
   }
   if (m.type === "INTERACTIVE") return <p className="break-words">Eligió: <span className="font-medium">«{m.body ?? "una opción"}»</span></p>;
   if (m.type === "UNSUPPORTED") return <p className="text-muted italic">WhatsApp no entrega este tipo de mensaje a las aplicaciones conectadas (por ejemplo, los stickers con sonido). Ábrelo en tu celular para verlo.</p>;

@@ -106,6 +106,9 @@ describe('archivo del encabezado', () => {
     expect(checkMediaFile('IMAGE', pdf)).toMatchObject({ ok: false, reason: expect.stringContaining('JPG o PNG') });
     expect(checkMediaFile('DOCUMENT', new TextEncoder().encode('<html>'))).toMatchObject({ ok: false });
     expect(checkMediaFile('IMAGE', new Uint8Array())).toMatchObject({ ok: false, reason: expect.stringContaining('vacío') });
+    const justa = new Uint8Array(5 * 1024 * 1024);
+    justa.set(jpg);
+    expect(checkMediaFile('IMAGE', justa)).toEqual({ ok: true, mimeType: 'image/jpeg' });
     const grande = new Uint8Array(5 * 1024 * 1024 + 1);
     grande.set(jpg);
     expect(checkMediaFile('IMAGE', grande)).toMatchObject({ ok: false, reason: expect.stringContaining('5 MB') });

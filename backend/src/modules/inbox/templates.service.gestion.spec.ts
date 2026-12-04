@@ -1,5 +1,5 @@
 import { TenantContext } from '../../common/context/tenant-context.js';
-import { TemplatesService } from './templates.service.js';
+import { TemplatesService, withStructure } from './templates.service.js';
 
 const channel = { id: 'ch1', name: 'Ventas' };
 const imageTemplate = (over: Record<string, unknown> = {}) => ({
@@ -67,7 +67,24 @@ describe('permiso para gestionar plantillas', () => {
   });
 });
 
+describe('copia del archivo de otro tipo', () => {
+  const row = (format: string) => ({ category: 'UTILITY', body: 'Mira', parameterFormat: 'POSITIONAL', components: [{ type: 'HEADER', format }, { type: 'BODY', text: 'Mira' }], media: { kind: 'IMAGE', mimeType: 'image/jpeg', fileName: 'a.jpg', sizeBytes: 3 } });
+
+  it('si en Meta el encabezado pasó de imagen a video, la copia guardada no sirve: falta el archivo', () => {
+    expect(withStructure(row('IMAGE') as never).structure.needsMedia).toBeUndefined();
+    expect(withStructure(row('VIDEO') as never).structure).toMatchObject({ headerMedia: 'VIDEO', needsMedia: true, unsupported: 'Falta subir el archivo del encabezado' });
+  });
+});
+
 describe('actualizar: identificador y motivo de rechazo', () => {
+  it('si no puede consultar el motivo, conserva el que ya se conocía', async () => {
+    const { service, prisma, channels } = setup({ remote: [{ name: 'b', language: 'es', status: 'REJECTED', category: 'UTILITY', parameterFormat: 'POSITIONAL', components: [{ type: 'BODY', text: 'x' }], id: 'meta-b' }] });
+    channels.templateRejection.mockResolvedValue(null);
+    await as('OWNER', () => service.sync());
+    const update = prisma.messageTemplate.upsert.mock.calls[0]![0].update;
+    expect('rejectedReason' in update && update.rejectedReason !== undefined).toBe(false);
+  });
+
   const remote = (name: string, over: object = {}) => ({ name, language: 'es', status: 'APPROVED', category: 'UTILITY', parameterFormat: 'POSITIONAL', components: [{ type: 'BODY', text: 'x' }], id: `meta-${name}`, ...over });
 
   it('guarda el identificador de Meta y pide el motivo solo de las rechazadas', async () => {

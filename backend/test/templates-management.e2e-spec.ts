@@ -1,7 +1,7 @@
 /**
  * Gestión de plantillas contra la base de demo (pnpm db:seed) y un Meta fingido: permiso por persona, aislamiento entre
  * empresas en cada ruta nueva (constitución 7) y el recorrido crear → aprobar → enviar con imagen → editar → borrar
- * (spec plantillas-gestion: B1–B5, B8–B11, B13–B17, B19, B23).
+ * (spec plantillas-gestion: B1–B5, B8–B11, B13–B17, B19, B21, B23, B25).
  */
 import { Test } from '@nestjs/testing';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
@@ -9,6 +9,7 @@ import cookieParser from 'cookie-parser';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
+import { InboxService } from '../src/modules/inbox/inbox.service.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 
 const PASSWORD = 'Redzy2026!';
@@ -18,6 +19,7 @@ type User = { token: string; accountId: string; userId: string };
 const stamp = Date.now();
 const WABA = `7770${stamp}`.slice(0, 16);
 const OTHER_WABA = `8880${stamp}`.slice(0, 16);
+const SECOND_WABA = `9990${stamp}`.slice(0, 16);
 const PHONE_ID = `PN${stamp}`;
 const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
 const PDF = Buffer.from('%PDF-1.7 e2e');
@@ -52,6 +54,8 @@ function fakeMeta() {
       remote.set(id, { id, name: t.name, language: t.language, status: 'PENDING', category: t.category, components: t.components });
       return Promise.resolve(reply(200, { id, status: 'PENDING', category: t.category }));
     }
+    // La segunda cuenta de la misma empresa: acepta la creación y no se mezcla con la lista de la primera.
+    if (path === `${SECOND_WABA}/message_templates` && method === 'POST') return Promise.resolve(reply(200, { id: String(++next), status: 'PENDING', category: (body as { category: string }).category }));
     if (path === `${WABA}/message_templates` && method === 'GET') return Promise.resolve(reply(200, { data: [...remote.values()] }));
     if (path === `${WABA}/message_templates` && method === 'DELETE') {
       remote.delete(url.searchParams.get('hsm_id') ?? '');
@@ -272,6 +276,41 @@ describe('Gestión de plantillas: permiso, aislamiento y recorrido (e2e)', () =>
     expect(messages.body.filter((m: { attachment?: { kind: string } }) => m.attachment?.kind === 'IMAGE')).toHaveLength(2);
   });
 
+  it('B25: una automatización o un recordatorio la envían con su archivo, poniendo el nombre del contacto', async () => {
+    const before = meta.calls.filter((c) => c.path === `${PHONE_ID}/messages`).length;
+    const result = await app.get(InboxService).sendTemplateForSystem(owner.accountId, conversationId, `imagen_${stamp}`, 'es');
+    expect(result).toEqual({ sent: true });
+    const sent = meta.calls.filter((c) => c.path === `${PHONE_ID}/messages`);
+    expect(sent).toHaveLength(before + 1);
+    const { template } = sent.at(-1)!.body as { template: { components: { type: string; parameters: { type: string; text?: string; image?: { id: string } }[] }[] } };
+    expect(template.components[0]).toEqual({ type: 'header', parameters: [{ type: 'image', image: { id: expect.stringMatching(/^MEDIA-/) } }] });
+    expect(template.components[1]).toEqual({ type: 'body', parameters: [{ type: 'text', text: 'Ana' }] });
+    const last = await prisma.message.findFirst({ where: { conversationId }, orderBy: { createdAt: 'desc' }, include: { attachment: true } });
+    expect(last).toMatchObject({ senderType: 'SYSTEM', type: 'TEMPLATE', attachment: { kind: 'IMAGE' } });
+  });
+
+  it('B21: con dos cuentas de WhatsApp se elige una, y la plantilla solo se ofrece en los números de esa cuenta', async () => {
+    const second = await request(server()).post('/api/channels').set(as(owner)).send({ type: 'WHATSAPP', name: `Segunda e2e ${stamp}`, externalId: `PS${stamp}`, accessToken: TOKEN, wabaId: SECOND_WABA }).expect(201);
+    const conversation = await prisma.conversation.create({ data: { accountId: owner.accountId, personId, channelId: second.body.id, assigneeId: advisor.userId, status: 'OPEN' } });
+    try {
+      const management = await request(server()).get('/api/templates/management').set(as(advisor)).expect(200);
+      expect(management.body.accounts.map((a: { wabaId: string }) => a.wabaId).sort()).toEqual([WABA, SECOND_WABA].sort());
+      const created = await create(advisor, `segunda_${stamp}`, { wabaId: SECOND_WABA, body: 'Solo en la segunda', examples: [], buttons: [] }).expect(201);
+      expect(created.body.wabaId).toBe(SECOND_WABA);
+      await prisma.messageTemplate.update({ where: { id: created.body.id }, data: { status: 'APPROVED' } });
+      const offered = async (id: string) => (await request(server()).get(`/api/conversations/${id}/templates`).set(as(advisor)).expect(200)).body.map((t: { id: string }) => t.id);
+      expect(await offered(conversation.id)).toEqual([created.body.id]);
+      expect(await offered(conversationId)).not.toContain(created.body.id);
+      // Y no se puede enviar por un número de la otra cuenta.
+      await request(server()).post(`/api/conversations/${conversationId}/messages`).set(as(advisor)).send({ type: 'TEMPLATE', templateId: created.body.id, values: {} }).expect((r) => expect(r.status).toBeGreaterThanOrEqual(400));
+    } finally {
+      await prisma.message.deleteMany({ where: { conversationId: conversation.id } });
+      await prisma.conversation.deleteMany({ where: { id: conversation.id } });
+      await prisma.messageTemplate.deleteMany({ where: { wabaId: SECOND_WABA } });
+      await prisma.channelConnection.deleteMany({ where: { id: second.body.id } });
+    }
+  });
+
   it('B13: una plantilla con archivo creada fuera de Redzy pide el archivo, y con él se puede enviar', async () => {
     meta.remote.set('9001', { id: '9001', name: `externa_${stamp}`, language: 'es', status: 'APPROVED', category: 'UTILITY', components: [{ type: 'HEADER', format: 'DOCUMENT', example: { header_handle: ['https://scontent.whatsapp.net/x'] } }, { type: 'BODY', text: 'Tu factura' }] });
     await request(server()).post('/api/templates/sync').set(as(advisor)).expect(200);
@@ -318,9 +357,9 @@ describe('Gestión de plantillas: permiso, aislamiento y recorrido (e2e)', () =>
     expect(Object.fromEntries(call.search)).toEqual({ hsm_id: metaId, name: `imagen_${stamp}` });
     expect(await prisma.messageTemplate.count({ where: { id: imageId } })).toBe(0);
     expect(await prisma.templateMedia.count({ where: { templateId: imageId } })).toBe(0);
-    // Los mensajes enviados conservan su texto.
+    // Los mensajes enviados (dos del asesor y uno automático) conservan su texto.
     const messages = await request(server()).get(`/api/conversations/${conversationId}/messages`).set(as(advisor)).expect(200);
-    expect(messages.body.filter((m: { body: string }) => m.body === 'Hola Ana, mira esto.')).toHaveLength(2);
+    expect(messages.body.filter((m: { body: string }) => m.body === 'Hola Ana, mira esto.')).toHaveLength(3);
   });
 
   it('B23: cada acción queda en auditoría, sin token ni contenido de archivos', async () => {

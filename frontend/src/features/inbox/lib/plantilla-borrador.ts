@@ -82,7 +82,8 @@ export const siguienteDato = (cuerpo: string) => `{{${datosDelCuerpo(cuerpo).cua
 
 export function revisarArchivo(tipo: TemplateMediaKind, archivo: File): string | null {
   const regla = ARCHIVOS[tipo];
-  if (!regla.tipos.includes(archivo.type)) return `${regla.nombre}: debe ser ${regla.ayuda.split(",")[0]}`;
+  // Sin tipo declarado (pasa en algunos teléfonos) decide el servidor, que mira el contenido real.
+  if (archivo.type && !regla.tipos.includes(archivo.type)) return `${regla.nombre}: debe ser ${regla.ayuda.split(",")[0]}`;
   if (archivo.size > regla.maxBytes) return `El archivo pesa más de ${regla.maxBytes / MB} MB`;
   if (!archivo.size) return "El archivo está vacío";
   return null;
