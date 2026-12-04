@@ -7,7 +7,7 @@ import { useSession } from "@/features/auth/store/session.store";
 import { ApiError } from "@/lib/api/client";
 import { inboxService, type SendInput } from "../api/inbox.service";
 import { aplicarEnLote, resumenDelLote } from "../lib/lote";
-import type { InboxFilters, Message } from "../types";
+import type { DuracionSilencio, InboxFilters, Message } from "../types";
 
 /** Llaves de caché de la bandeja: un solo lugar para invalidar desde el tiempo real. */
 export const inboxKeys = {
@@ -42,6 +42,12 @@ export function useInboxCounts() {
 export function useConteoPorEtiqueta() {
   const acc = useAcc();
   return useQuery({ queryKey: ["inbox", acc, "tag-counts"], queryFn: inboxService.countsByTag, enabled: !!acc, refetchInterval: 60_000 });
+}
+
+/** Cuántos favoritos tiene esta persona (el número de «Favoritos» en Listas). */
+export function useConteoFavoritos() {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "favorites-count"], queryFn: inboxService.countFavorites, enabled: !!acc, refetchInterval: 60_000 });
 }
 
 export function useConversation(id: string | undefined) {
@@ -223,6 +229,16 @@ export function useEstadoPersonal(conversationId: string) {
   return {
     marcarLeida: useMutation({ mutationFn: () => inboxService.markRead(conversationId), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
     marcarNoLeida: useMutation({ mutationFn: () => inboxService.markUnread(conversationId), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
+    // Favorito y silencio son de esta persona. Si falla, la fila no cambia (solo se actualiza al guardar) y se avisa.
+    favorito: useMutation({ mutationFn: (favorito: boolean) => inboxService.setFavorite(conversationId, favorito), onSuccess: () => { refrescar(); qc.invalidateQueries({ queryKey: ["inbox", acc, "favorites-count"] }); }, onError: (e) => toast.error(e.message) }),
+    silenciar: useMutation({
+      mutationFn: (duracion: DuracionSilencio | null) => inboxService.setMuted(conversationId, duracion),
+      onSuccess: (_, duracion) => {
+        refrescar();
+        toast(duracion ? "Chat silenciado" : "Chat con sonido otra vez");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     fijar: useMutation({ mutationFn: (fijada: boolean) => inboxService.setPinned(conversationId, fijada), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
     // Archivar y desarchivar son de esta persona. Al archivar se ofrece «Deshacer» para devolver el chat al instante.
     archivar: useMutation({

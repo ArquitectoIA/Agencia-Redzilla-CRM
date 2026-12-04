@@ -1,5 +1,5 @@
 import { api } from "@/lib/api/client";
-import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult, VistaGuardada } from "../types";
+import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, DuracionSilencio, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult, VistaGuardada } from "../types";
 
 /** Los datos de la plantilla viajan como texto junto al archivo (si lo hay). */
 function formulario(datos: unknown, archivo?: File | null) {
@@ -37,6 +37,10 @@ export const inboxService = {
   markRead: (id: string) => api.post<void>(`/conversations/${id}/read`),
   markUnread: (id: string) => api.post<void>(`/conversations/${id}/unread`),
   setPinned: (id: string, pinned: boolean) => (pinned ? api.put<void>(`/conversations/${id}/pin`) : api.delete<void>(`/conversations/${id}/pin`)),
+  /** Silencia el chat para esta persona (8 horas, 1 semana o siempre); `null` le devuelve el sonido. */
+  setMuted: (id: string, duration: DuracionSilencio | null) => (duration ? api.put<void>(`/conversations/${id}/mute`, { duration }) : api.delete<void>(`/conversations/${id}/mute`)),
+  setFavorite: (id: string, favorite: boolean) => (favorite ? api.put<void>(`/conversations/${id}/favorite`) : api.delete<void>(`/conversations/${id}/favorite`)),
+  countFavorites: () => api.get<{ count: number }>("/conversations/counts/favorites"),
   /** Guarda el borrador de respuesta de esta persona; un texto vacío lo borra. */
   setDraft: (id: string, text: string) => api.put<void>(`/conversations/${id}/draft`, { text }),
   /** Bloquea o desbloquea a la persona de la conversación (en el CRM y, si se puede, en el canal). */

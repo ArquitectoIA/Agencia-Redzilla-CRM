@@ -44,6 +44,7 @@ export function leerFiltros(params: Parametros, vistaPorDefecto: InboxView, perm
   if (responsable) filtros.assigneeId = responsable;
   if (etiqueta) filtros.tagId = etiqueta;
   if (texto) filtros.search = texto;
+  if (params.get("favoritos") === "1") filtros.favorite = true;
   if (params.get("archivadas") === "1") filtros.archived = true;
   else if (params.get("bloqueados") === "1") filtros.blocked = true;
   return filtros;
@@ -62,6 +63,7 @@ export function escribirFiltros(filtros: InboxFilters, vistaPorDefecto: InboxVie
   const texto = filtros.search?.trim();
   if (texto) params.set("q", texto);
   if (filtros.sort === "sla") params.set("orden", "sla");
+  if (filtros.favorite) params.set("favoritos", "1");
   if (filtros.archived) params.set("archivadas", "1");
   else if (filtros.blocked) params.set("bloqueados", "1");
   return params.toString();

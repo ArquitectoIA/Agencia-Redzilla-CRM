@@ -7,7 +7,14 @@ import { toast } from "sonner";
 import { connectRealtime } from "@/lib/realtime/socket";
 import { useSession } from "@/features/auth/store/session.store";
 import { inboxKeys } from "@/features/inbox/hooks/use-inbox";
+import { inboxService } from "@/features/inbox/api/inbox.service";
+import { debeSonar, prepararSonido, sonarMensaje } from "@/features/inbox/lib/sonido";
+import { pushService } from "@/features/push/api/push.service";
 import type { ConversationListItem, Message } from "@/features/inbox/types";
+
+/** Cuándo sonó por última vez el tono, en general y por chat (para no sonar en ráfaga). */
+let ultimoTonoGeneral: number | null = null;
+const ultimoTonoPorChat = new Map<string, number>();
 
 /**
  * Puente entre Socket.IO y la caché de TanStack Query: los eventos del servidor
@@ -22,6 +29,9 @@ export function RealtimeBridge() {
   useEffect(() => {
     if (!token || !acc) return;
     const socket = connectRealtime(token, acc);
+    // El navegador solo deja sonar tras un gesto de la persona: el primer toque prepara el audio.
+    window.addEventListener("pointerdown", prepararSonido, { once: true });
+    window.addEventListener("keydown", prepararSonido, { once: true });
 
     const onMessage = (m: Message) => {
       qc.setQueryData<Message[]>(inboxKeys.messages(acc, m.conversationId), (old) => {
@@ -31,6 +41,39 @@ export function RealtimeBridge() {
         const withoutTemp = old.filter((x) => !(x.optimistic && x.body === m.body && m.senderType === "USER"));
         return [...withoutTemp, m];
       });
+    };
+    // Suena el tono si llegó un mensaje de un contacto y nada lo calla. Si no se puede saber si el chat está silenciado
+    // o si hay silencio general, no suena: mejor callar que sonar sobre algo que la persona silenció.
+    const sonarSiCorresponde = async (m: Message) => {
+      if (m.direction !== "INBOUND" || m.senderType !== "CONTACT") return;
+      try {
+        const abiertaYVisible = window.location.pathname.includes(`/bandeja/${m.conversationId}`) && document.visibilityState === "visible";
+        if (abiertaYVisible) return;
+        const prefs = await qc.fetchQuery({ queryKey: ["push-preferences", acc], queryFn: pushService.preferences, staleTime: 30_000 });
+        const silencioTotal = prefs.items.find((i) => i.key === "silencio")?.value === "ON";
+        if (silencioTotal) return;
+        const chat = await qc.fetchQuery({ queryKey: inboxKeys.detail(acc, m.conversationId), queryFn: () => inboxService.get(m.conversationId), staleTime: 15_000 });
+        const ahora = Date.now();
+        const suena = debeSonar({
+          mensaje: m,
+          abiertaYVisible,
+          chatSilenciado: !!chat.muted,
+          silencioTotal,
+          ahora,
+          ultimoGeneral: ultimoTonoGeneral,
+          ultimoDelChat: ultimoTonoPorChat.get(m.conversationId) ?? null,
+        });
+        if (!suena) return;
+        ultimoTonoGeneral = ahora;
+        ultimoTonoPorChat.set(m.conversationId, ahora);
+        sonarMensaje();
+      } catch {
+        /* Sin datos suficientes para decidir: no suena. */
+      }
+    };
+    const onMessageCreated = (m: Message) => {
+      onMessage(m);
+      void sonarSiCorresponde(m);
     };
     // La persona reaccionó a un mensaje (o quitó su reacción): se actualiza solo ese mensaje.
     const onReaction = (r: { conversationId: string; messageId: string; reactions: NonNullable<Message["reactions"]> }) => {
@@ -61,7 +104,7 @@ export function RealtimeBridge() {
 
     // Al (re)conectar, la presencia cambia en el servidor: refrescamos el equipo.
     socket.on("connect", onPresence);
-    socket.on("message.created", onMessage);
+    socket.on("message.created", onMessageCreated);
     socket.on("message.updated", onMessage);
     socket.on("message.reaction", onReaction);
     socket.on("conversation.updated", onConversation);
@@ -71,8 +114,10 @@ export function RealtimeBridge() {
     socket.on("presence.updated", onPresence);
     socket.on("notification", onNotification);
     return () => {
+      window.removeEventListener("pointerdown", prepararSonido);
+      window.removeEventListener("keydown", prepararSonido);
       socket.off("connect", onPresence);
-      socket.off("message.created", onMessage);
+      socket.off("message.created", onMessageCreated);
       socket.off("message.updated", onMessage);
       socket.off("message.reaction", onReaction);
       socket.off("conversation.updated", onConversation);

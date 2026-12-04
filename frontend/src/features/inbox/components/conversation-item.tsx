@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlarmClock, AlertCircle, AlertTriangle, Archive, ArchiveRestore, Bot, BotOff, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, ShieldBan, ShieldCheck, Tag, Trash2, UserCheck } from "lucide-react";
+import { AlarmClock, AlertCircle, AlertTriangle, Archive, ArchiveRestore, Bell, BellOff, Bot, BotOff, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, ShieldBan, ShieldCheck, Star, Tag, Trash2, UserCheck } from "lucide-react";
 import { autorDelUltimo, botAtiende, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
 import { Avatar } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
@@ -147,6 +147,16 @@ export function ConversationItem({
                 <Pin className="size-3 rotate-45" />
               </span>
             ) : null}
+            {c.favorite ? (
+              <span role="img" aria-label="Favorita" className="shrink-0 self-center text-[#b45309] dark:text-warning">
+                <Star className="size-3 fill-current" />
+              </span>
+            ) : null}
+            {c.muted ? (
+              <span role="img" aria-label="Silenciada" title="Silenciada: sin sonido ni avisos" className="shrink-0 self-center text-muted">
+                <BellOff className="size-3" />
+              </span>
+            ) : null}
             <span className="ml-auto flex shrink-0 items-center gap-2">
               {/* Recordatorios programados: rojo si alguno falló (hay que revisar el chat), si no, el día y la hora del próximo. */}
               {recordatorios.failed > 0 || recordatorios.pending > 0 ? (
@@ -257,6 +267,30 @@ export function ConversationItem({
               {c.pinned ? "Quitar de fijadas" : "Fijar conversación"}
             </DropdownItem>
           )}
+          {puedeBloquear ? (
+            <>
+              <DropdownItem onSelect={() => personal.favorito.mutate(!c.favorite)}>
+                <Star /> {c.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
+              </DropdownItem>
+              {c.muted ? (
+                <DropdownItem onSelect={() => personal.silenciar.mutate(null)}>
+                  <Bell /> Activar sonido
+                </DropdownItem>
+              ) : (
+                <>
+                  <DropdownItem onSelect={() => personal.silenciar.mutate("8h")}>
+                    <BellOff /> Silenciar 8 horas
+                  </DropdownItem>
+                  <DropdownItem onSelect={() => personal.silenciar.mutate("1w")}>
+                    <BellOff /> Silenciar 1 semana
+                  </DropdownItem>
+                  <DropdownItem onSelect={() => personal.silenciar.mutate("always")}>
+                    <BellOff /> Silenciar siempre
+                  </DropdownItem>
+                </>
+              )}
+            </>
+          ) : null}
           <DropdownItem onSelect={() => personal.archivar.mutate(!archivada)}>
             {archivada ? <ArchiveRestore /> : <Archive />}
             {archivada ? "Desarchivar chat" : "Archivar chat"}
