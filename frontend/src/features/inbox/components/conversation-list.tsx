@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { useAccionesEnLote, useConversations, useInboxCounts } from "../hooks/use-inbox";
 import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
 import { ATAJOS, atajoDeTecla, chatVecino } from "../lib/atajos";
-import { VACIO_DE_VISTA, VISTAS_PRINCIPALES_ASESOR, VISTAS_PRINCIPALES_EQUIPO } from "../lib/filters";
+import { alternarEtiqueta, etiquetasDelFiltro, VACIO_DE_VISTA, VISTAS_PRINCIPALES_ASESOR, VISTAS_PRINCIPALES_EQUIPO } from "../lib/filters";
 import { VIEW_LABEL, type InboxView } from "../types";
 import { BarraDeListas } from "./barra-de-listas";
 import { BarraDeLote } from "./barra-de-lote";
@@ -337,8 +337,9 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                     ))}
                   </Select>
                 ) : null}
-                <Select value={filtros.tagId ?? ""} onChange={(e) => cambiar({ tagId: e.target.value || undefined })}>
+                <Select value={filtros.tagId ?? ""} onChange={(e) => cambiar({ tagId: e.target.value || undefined, favorite: undefined })}>
                   <option value="">Cualquier etiqueta</option>
+                  {etiquetasDelFiltro(filtros.tagId).length > 1 ? <option value={filtros.tagId}>Varias etiquetas</option> : null}
                   {tags?.map((t) => (
                     <option key={t.id} value={t.id}>
                       {t.name}
@@ -402,7 +403,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             </DropdownMenu>
           ) : null}
         </div>
-        {filtros.archived || filtros.blocked ? null : <BarraDeListas etiquetas={tags} activa={filtros.tagId} favoritos={!!filtros.favorite} onElegir={(id) => cambiar({ tagId: id, favorite: undefined })} onFavoritos={() => cambiar({ favorite: true, tagId: undefined })} />}
+        {filtros.archived || filtros.blocked ? null : <BarraDeListas etiquetas={tags} activas={etiquetasDelFiltro(filtros.tagId)} favoritos={!!filtros.favorite} onAlternar={(id) => cambiar({ tagId: alternarEtiqueta(filtros.favorite ? undefined : (new URLSearchParams(window.location.search).get("etiqueta") ?? undefined), id), favorite: undefined })} onTodas={() => cambiar({ tagId: undefined, favorite: undefined })} onFavoritos={() => cambiar({ favorite: true, tagId: undefined })} />}
         {filtros.archived || filtros.blocked ? null : (
           <button
             type="button"

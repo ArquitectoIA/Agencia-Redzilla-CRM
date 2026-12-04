@@ -29,6 +29,18 @@ export const MAX_ALMACENADO_POR_CUENTA = 1024 * 1024 * 1024;
 export const MAX_PINNED = 5;
 
 /** Cuánto dura cada silencio. «always» no tiene fin. */
+/** Tope de etiquetas a la vez en el filtro de la Bandeja (la pantalla nunca manda tantas). */
+const MAX_ETIQUETAS_FILTRO = 20;
+
+/** «a,b,c» → ['a','b','c'], sin espacios ni vacíos y con tope. */
+function etiquetasDelFiltro(valor: string | undefined): string[] {
+  return (valor ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+    .slice(0, MAX_ETIQUETAS_FILTRO);
+}
+
 export const MUTE_DURATIONS = ['8h', '1w', 'always'] as const;
 export type MuteDuration = (typeof MUTE_DURATIONS)[number];
 const MUTE_MS: Record<'8h' | '1w', number> = { '8h': 8 * 3_600_000, '1w': 7 * 24 * 3_600_000 };
@@ -84,6 +96,7 @@ export interface ListConversationsParams {
   view?: InboxView;
   channelId?: string;
   assigneeId?: string;
+  /** Una o varias etiquetas separadas por coma: pasa quien tenga cualquiera de ellas. */
   tagId?: string;
   search?: string;
   personId?: string;
@@ -325,7 +338,8 @@ export class InboxService {
     if (params.channelId) and.push({ channelId: params.channelId });
     if (params.assigneeId) and.push({ assigneeId: params.assigneeId });
     if (params.personId) and.push({ personId: params.personId });
-    if (params.tagId) and.push({ person: { tags: { some: { tagId: params.tagId } } } });
+    const etiquetas = etiquetasDelFiltro(params.tagId);
+    if (etiquetas.length) and.push({ person: { tags: { some: { tagId: { in: etiquetas } } } } });
     const term = params.search?.trim();
     if (term) and.push(condicionesDeBusqueda(term, scope.accountId));
     const orderBy: Prisma.ConversationOrderByWithRelationInput[] =
