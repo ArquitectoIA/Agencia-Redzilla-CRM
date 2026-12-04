@@ -22,7 +22,7 @@ function setup(f: { role?: 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER'; found?: u
     $transaction: vi.fn(async (ops: unknown[]) => Promise.all(ops)),
   };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
-  const service = new InboxService(prisma as never, realtime as never, {} as never, {} as never, {} as never);
+  const service = new InboxService(prisma as never, realtime as never, {} as never, {} as never, {} as never, {} as never);
   const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: f.role ?? 'ADMIN', isPlatformAdmin: false }, fn);
   return { service, as, prisma, realtime };
 }

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
@@ -17,6 +17,12 @@ import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
+import { validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
+import { MediaStorageService } from './media-storage.service.js';
+import { UploadGate } from './upload-gate.js';
+
+/** Espacio máximo de archivos guardados por cuenta (1 GB). Al llegar, hay que borrar para seguir enviando archivos. */
+export const MAX_ALMACENADO_POR_CUENTA = 1024 * 1024 * 1024;
 
 /** Cuántas conversaciones puede fijar cada persona (como en WhatsApp, pocas: las fijadas siempre van arriba). */
 export const MAX_PINNED = 5;
@@ -55,6 +61,15 @@ const TIPOS_SEGUROS: Partial<Record<'IMAGE' | 'AUDIO' | 'VIDEO' | 'DOCUMENT', st
     'application/zip',
   ],
 };
+
+/** Archivo ya guardado en la cuenta que se envía con un mensaje. */
+interface MediaParaEnviar {
+  storageRef: string;
+  mimeType: string;
+  fileName: string;
+  sizeBytes: number;
+  data: Uint8Array;
+}
 
 /** Mensaje al que se responde citándolo: id propio, id del canal (para que WhatsApp lo muestre citado) y un resumen. */
 interface ReplyTo {
@@ -138,6 +153,7 @@ export class InboxService {
     private readonly events: EventsService,
     private readonly channels: ChannelsService,
     private readonly templates: TemplatesService,
+    private readonly storage: MediaStorageService,
   ) {}
 
   // ───────────── Lectura (bandeja) ─────────────
@@ -545,9 +561,17 @@ export class InboxService {
       include: { attachment: true },
     });
     const attachment = message?.attachment;
-    if (!attachment?.providerMediaId) throw new NotFoundException('Este mensaje no tiene un archivo disponible');
+    if (!attachment?.providerMediaId && !attachment?.storageRef) throw new NotFoundException('Este mensaje no tiene un archivo disponible');
     const permitidos = TIPOS_SEGUROS[attachment.kind];
     if (!permitidos) throw new UnprocessableEntityException('Este tipo de archivo no se puede abrir desde aquí');
+
+    // Lo que envió el equipo está en el disco de la cuenta: no hace falta pedírselo a WhatsApp.
+    if (attachment.storageRef) {
+      const tipoGuardado = attachment.mimeType.split(';')[0].trim().toLowerCase();
+      if (!permitidos.includes(tipoGuardado)) throw new UnprocessableEntityException('El archivo no es de un tipo que se pueda mostrar');
+      return { data: await this.storage.read(scope.accountId, attachment.storageRef), mimeType: tipoGuardado };
+    }
+    if (!attachment.providerMediaId) throw new NotFoundException('Este mensaje no tiene un archivo disponible');
 
     const conversation = await this.prisma.conversation.findFirstOrThrow({ where: { id: conversationId, accountId: scope.accountId }, include: { channel: true } });
     const adapter = this.channels.adapter(conversation.channel.type);
@@ -658,7 +682,89 @@ export class InboxService {
       throw e;
     }
 
-    // Respuesta humana: corta el SLA, pausa a la IA y toma la conversación si nadie la tenía.
+    return this.registrarRespuestaHumana(conversationId, conversation, message, scope);
+  }
+
+  /**
+   * Envía un archivo (imagen, video, audio o documento) a la persona. Se comprueba y se guarda en la carpeta privada de
+   * la cuenta, y de ahí se sube a WhatsApp. Las mismas reglas del texto: observador, canal y ventana de 24 h.
+   */
+  async sendAttachment(conversationId: string, input: { data: Uint8Array; mimeType: string; fileName?: string; caption?: string; clientId?: string }) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede escribir');
+    // Se devuelve con su archivo: la pantalla reemplaza el mensaje que tenía por este.
+    const yaEnviado = () => this.prisma.message.findFirst({ where: { accountId: scope.accountId, conversationId, clientId: input.clientId }, include: { attachment: ADJUNTO_VISIBLE } });
+    if (input.clientId) {
+      const ya = await yaEnviado();
+      if (ya) return ya;
+    }
+    const conversation = await this.get(conversationId);
+    if (!conversation.send.canSend) {
+      const reason = conversation.send.reason as SendBlock;
+      throw new UnprocessableEntityException({ message: SEND_BLOCK_MESSAGES[reason], code: reason });
+    }
+    if (!conversation.window.isOpen) {
+      throw new UnprocessableEntityException({ message: 'No se envió porque la ventana de 24 h cerró. Envía una plantilla.', code: 'WINDOW_CLOSED' });
+    }
+    const archivo = validarSubida({ mimeType: input.mimeType, fileName: input.fileName, data: input.data });
+    const storageRef = await this.reservarEspacioYGuardar(scope.accountId, input.data);
+    let message: Message;
+    try {
+      message = await this.deliver(scope.accountId, conversationId, {
+        senderType: 'USER',
+        senderUserId: scope.userId,
+        type: archivo.kind,
+        body: input.caption?.trim() || undefined,
+        clientId: input.clientId,
+        media: { storageRef, mimeType: archivo.mimeType, fileName: archivo.fileName, sizeBytes: input.data.byteLength, data: input.data },
+      });
+    } catch (e) {
+      // Si el mensaje llegó a crearse, su archivo se queda (el mensaje lo muestra); si no, quedaría huérfano en el disco.
+      const creado = await this.prisma.messageAttachment.findFirst({ where: { accountId: scope.accountId, storageRef }, select: { id: true } }).catch(() => null);
+      if (!creado) await this.storage.remove(scope.accountId, storageRef);
+      if (input.clientId && (e as { code?: string }).code === 'P2002') {
+        const ya = await yaEnviado();
+        if (ya) return ya;
+      }
+      throw e;
+    } finally {
+      this.espacioReservado.set(scope.accountId, Math.max(0, (this.espacioReservado.get(scope.accountId) ?? 0) - input.data.byteLength));
+    }
+    return this.registrarRespuestaHumana(conversationId, conversation, message, scope);
+  }
+
+  /** Subidas en curso del servidor: tope de archivos a la vez y espacio reservado por cuenta mientras se envían. */
+  readonly subidas = new UploadGate();
+  private readonly espacioReservado = new Map<string, number>();
+
+  /**
+   * Comprueba que la cuenta tenga espacio, lo reserva y guarda el archivo, todo en un solo paso por cuenta: dos subidas a
+   * la vez no pueden pasarse del tope juntas. La reserva se libera cuando el envío termina (entonces ya cuenta en la base).
+   */
+  private reservarEspacioYGuardar(accountId: string, data: Uint8Array): Promise<string> {
+    return this.subidas.exclusive(`cuota:${accountId}`, async () => {
+      const usado = (await this.prisma.messageAttachment.aggregate({ where: { accountId }, _sum: { sizeBytes: true } }))._sum.sizeBytes ?? 0;
+      const reservado = this.espacioReservado.get(accountId) ?? 0;
+      if (usado + reservado + data.byteLength > MAX_ALMACENADO_POR_CUENTA) {
+        throw new PayloadTooLargeException('La cuenta llegó al límite de espacio para archivos. Borra archivos de la biblioteca para seguir enviando.');
+      }
+      this.espacioReservado.set(accountId, reservado + data.byteLength);
+      try {
+        return await this.storage.save(accountId, data);
+      } catch (e) {
+        this.espacioReservado.set(accountId, reservado);
+        throw e;
+      }
+    });
+  }
+
+  /** Lo que pasa cuando una persona del equipo responde: corta el SLA, pausa a la IA y toma la conversación si nadie la tenía. */
+  private async registrarRespuestaHumana(
+    conversationId: string,
+    conversation: Awaited<ReturnType<InboxService['get']>>,
+    message: Message,
+    scope: TenantScope,
+  ): Promise<Message> {
     const now = new Date();
     const wasAwaiting = conversation.awaitingSince;
     const updated = await this.prisma.conversation.update({
@@ -1078,7 +1184,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE'; body: string; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | ClaseDeArchivo; body?: string; media?: MediaParaEnviar; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -1088,8 +1194,8 @@ export class InboxService {
     // Nunca se le escribe a un identificador retirado (la persona cambió de número o de usuario).
     const identifier = pickRecipient(conversation.person.identifiers, adapter.recipientIdentifier);
 
-    // Solo los envíos con archivo piden el adjunto de vuelta: así la pantalla lo recibe con el mensaje.
-    const withAttachment: { include?: { attachment: typeof ADJUNTO_VISIBLE } } = input.templateMedia ? { include: { attachment: ADJUNTO_VISIBLE } } : {};
+    // Los envíos con archivo (el del asesor o el del encabezado de una plantilla) piden el adjunto de vuelta: así la pantalla lo recibe con el mensaje.
+    const withAttachment: { include?: { attachment: typeof ADJUNTO_VISIBLE } } = input.media || input.templateMedia ? { include: { attachment: ADJUNTO_VISIBLE } } : {};
     let message: Message = await this.prisma.message.create({
       data: {
         accountId,
@@ -1108,9 +1214,11 @@ export class InboxService {
             ? { buttons: input.templateButtons }
             : undefined,
         status: 'PENDING',
-        // El archivo del encabezado ya está en WhatsApp: con su id la Bandeja lo muestra como cualquier adjunto.
-        ...(input.templateMedia
-          ? { attachment: { create: { accountId, kind: input.templateMedia.kind, mimeType: input.templateMedia.mimeType, fileName: input.templateMedia.fileName, providerMediaId: input.templateMedia.providerMediaId, status: 'READY' as const } } }
+        ...(input.media
+          ? { attachment: { create: { accountId, kind: input.type as ClaseDeArchivo, mimeType: input.media.mimeType, fileName: input.media.fileName, sizeBytes: input.media.sizeBytes, storageRef: input.media.storageRef, status: 'READY' as const } } }
+          : input.templateMedia
+            ? // El archivo del encabezado ya está en WhatsApp: con su id la Bandeja lo muestra como cualquier adjunto.
+              { attachment: { create: { accountId, kind: input.templateMedia.kind, mimeType: input.templateMedia.mimeType, fileName: input.templateMedia.fileName, providerMediaId: input.templateMedia.providerMediaId, status: 'READY' as const } } }
           : {}),
       },
       ...withAttachment,
@@ -1120,9 +1228,16 @@ export class InboxService {
     try {
       if (conversation.person.blockedAt) throw new Error('El contacto está bloqueado: no se le envían mensajes');
       if (!identifier) throw new Error('La persona no tiene un identificador para este canal');
+      let media: { providerMediaId: string; fileName?: string } | undefined;
+      if (input.media) {
+        const providerMediaId = await this.channels.uploadMedia(conversation.channel, { data: input.media.data, mimeType: input.media.mimeType, fileName: input.media.fileName });
+        await this.prisma.messageAttachment.update({ where: { messageId: message.id }, data: { providerMediaId } });
+        media = { providerMediaId, fileName: input.media.fileName };
+      }
       const result = await this.channels.send(conversation.channel, { recipient: identifier.value }, {
         type: input.type,
         body: input.body,
+        media,
         templateName: input.templateName,
         templateLanguage: input.templateLanguage,
         templateComponents: input.templateComponents,
@@ -1138,7 +1253,7 @@ export class InboxService {
     }
     await this.prisma.conversation.update({
       where: { id: conversationId },
-      data: { lastMessageAt: new Date(), lastMessagePreview: input.body.slice(0, 140) },
+      data: { lastMessageAt: new Date(), lastMessagePreview: (input.body ?? vistaPreviaDelTipo(input.type)).slice(0, 140) },
     });
     this.realtime.toAccount(accountId, 'message.updated', message);
     return message;

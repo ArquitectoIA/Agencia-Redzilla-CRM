@@ -28,7 +28,7 @@ function setup(opts: { objetivo?: Record<string, unknown> | null; canReact?: boo
     adapter: () => ({ recipientIdentifier: ['PHONE'], canReact: opts.canReact ?? true }),
     send: vi.fn().mockResolvedValue({ externalId: 'wamid.R' }),
   };
-  const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never, {} as never);
+  const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never, {} as never, {} as never);
   vi.spyOn(service, 'get').mockResolvedValue({
     send: { canSend: opts.canSend ?? true, reason: opts.canSend === false ? 'CHANNEL_DISCONNECTED' : null },
     window: { isOpen: opts.windowOpen ?? true },

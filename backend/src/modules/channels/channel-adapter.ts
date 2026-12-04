@@ -36,12 +36,14 @@ export interface OutboundTarget {
 }
 
 export interface OutboundMessage {
-  type: 'TEXT' | 'TEMPLATE' | 'REACTION';
+  type: 'TEXT' | 'TEMPLATE' | 'REACTION' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT';
   body?: string;
   /** Id del canal (wamid) del mensaje que se cita al responder */
   replyToExternalId?: string;
   /** Reacción del negocio a un mensaje; emoji nulo = quitarla */
   reaction?: { targetExternalId: string; emoji: string | null };
+  /** Archivo ya subido al canal (imagen, video, audio o documento); el texto va en `body` como pie. */
+  media?: { providerMediaId: string; fileName?: string };
   templateName?: string;
   templateLanguage?: string;
   /** `components` del envío, ya armados con los valores de cada hueco. */

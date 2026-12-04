@@ -8,7 +8,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
  */
 function setup(existing: unknown = null) {
   const message = { findFirst: vi.fn().mockResolvedValue(existing) };
-  const service = new InboxService({ message } as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, {} as never, {} as never, {} as never);
+  const service = new InboxService({ message } as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, {} as never, {} as never, {} as never, {} as never);
   const get = vi.spyOn(service, 'get').mockRejectedValue(new Error('no debería seguir enviando'));
   return { service, message, get };
 }

@@ -179,6 +179,21 @@ export function useSendMessage(conversationId: string) {
   });
 }
 
+/** Envío de un archivo: el avance lo da la propia subida. Al terminar, el mensaje entra en la conversación. */
+export function useEnviarArchivo(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const key = inboxKeys.messages(acc, conversationId);
+  return useMutation({
+    mutationFn: (vars: { file: File; caption?: string; clientId: string; onProgress?: (fraccion: number) => void; signal?: AbortSignal }) =>
+      inboxService.sendFile(conversationId, vars.file, vars),
+    onSuccess: (message) => {
+      qc.setQueryData<Message[]>(key, (old) => [...(old ?? []).filter((m) => m.id !== message.id), message]);
+      qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, conversationId) });
+    },
+  });
+}
+
 export function useConversationActions(conversationId: string) {
   const acc = useAcc();
   const qc = useQueryClient();

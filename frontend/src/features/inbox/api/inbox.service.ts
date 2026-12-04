@@ -30,6 +30,13 @@ export const inboxService = {
     // Con archivo elegido para este envío, los datos viajan junto a él.
     return input.archivo ? api.post<Message>(`/conversations/${id}/template-messages`, formulario(datos, input.archivo)) : api.post<Message>(`/conversations/${id}/messages`, { type: input.type, ...datos });
   },
+  /** Envía un archivo a la persona: el archivo va tal cual en el cuerpo; el nombre y el pie viajan codificados en cabeceras. */
+  sendFile: (id: string, file: File, opts: { caption?: string; clientId: string; onProgress?: (fraccion: number) => void; signal?: AbortSignal }) =>
+    api.upload<Message>(`/conversations/${id}/attachments`, file, {
+      headers: { "x-file-name": encodeURIComponent(file.name), "x-client-id": opts.clientId, ...(opts.caption ? { "x-caption": encodeURIComponent(opts.caption) } : {}) },
+      onProgress: opts.onProgress,
+      signal: opts.signal,
+    }),
   /** Imagen o sticker de un mensaje recibido (el servidor la pide a WhatsApp en el momento). */
   media: (id: string, messageId: string) => api.blob(`/conversations/${id}/messages/${messageId}/media`),
   /** Reacciona con un emoji al mensaje; `null` quita la reacción. Devuelve las reacciones que quedan. */
