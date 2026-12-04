@@ -20,7 +20,8 @@ branch: feat/plantillas-meta
 | Revisión de 3 lentes | hecha; correcciones en `01d0cd6` |
 | Unión con `desarrollo` (PR 47–53) | hecha (`bf31686`, `c7090d7`) |
 | Aprobación humana de la migración | aprobada (2026-12-03) |
-| Prueba real con el número de Meta | pendiente (requiere desplegar) |
+| Prueba real con el número de Meta | hecha (2026-12-03 y 2026-12-04), informada por la persona responsable: «Actualizar plantillas» funciona con el ID de la cuenta de mensajes; se envió y recibió una plantilla con dato y botón; el toque del botón apareció en la Bandeja. Correcciones previas: PR 60, 63 y 73 |
+| Parte 2 (crear, editar y borrar) | [spec plantillas-gestion](../specs/plantillas-gestion.md) |
 
 ## Cola de decisiones
 - Fallos que no vienen de esta rama (fondos e historial en navegador, e2e en paralelo, avisos de dependencias): arreglar aparte.

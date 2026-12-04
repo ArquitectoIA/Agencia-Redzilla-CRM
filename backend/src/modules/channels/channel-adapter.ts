@@ -56,6 +56,21 @@ export interface RemoteTemplate {
   category: string;
   components: unknown[];
   parameterFormat: string;
+  /** Identificador de la plantilla en la plataforma: con él se edita y se borra. */
+  id?: string;
+}
+
+/** Lo que se le entrega a la plataforma al crear o editar una plantilla. */
+export interface TemplateDefinition {
+  category: string;
+  components: unknown[];
+}
+
+/** Un archivo listo para subir. */
+export interface RemoteFile {
+  data: Uint8Array;
+  mimeType: string;
+  fileName: string;
 }
 
 export interface SendResult {
@@ -84,6 +99,16 @@ export interface ChannelAdapter {
   blockContact?(channel: ChannelConnection, recipient: string, blocked: boolean): Promise<void>;
   /** Solo los canales con plantillas aprobadas por la plataforma. */
   listTemplates?(channel: ChannelConnection): Promise<RemoteTemplate[]>;
+  /** Gestión de plantillas en la plataforma. Fallan con el motivo en español y sin secretos. */
+  createTemplate?(channel: ChannelConnection, definition: TemplateDefinition & { name: string; language: string }): Promise<{ id: string; status: string; category: string }>;
+  editTemplate?(channel: ChannelConnection, templateId: string, definition: { components: unknown[]; category?: string }): Promise<void>;
+  deleteTemplate?(channel: ChannelConnection, templateId: string, name: string): Promise<void>;
+  /** Motivo del rechazo de una plantilla, si la plataforma lo da. Nunca falla. */
+  templateRejection?(channel: ChannelConnection, templateId: string): Promise<string | undefined>;
+  /** Sube el archivo de muestra del encabezado y devuelve la referencia que pide la plataforma al crear o editar. */
+  uploadTemplateSample?(channel: ChannelConnection, file: RemoteFile): Promise<string>;
+  /** Entrega un archivo al canal y devuelve su id, que se usa al enviar. */
+  uploadMedia?(channel: ChannelConnection, file: RemoteFile): Promise<string>;
 }
 
 export const CHANNEL_ADAPTERS = Symbol('CHANNEL_ADAPTERS');

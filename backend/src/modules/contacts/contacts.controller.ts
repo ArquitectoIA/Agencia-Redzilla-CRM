@@ -79,9 +79,8 @@ export class ContactsController {
       this.pipeline.openForPerson(accountId, id),
       this.tasks.forPerson(accountId, id),
     ]);
-    const resolved = await this.inbox.list({ personId: id, view: 'resolved' }).then((r) => r.items);
     const timeline = [
-      ...[...conversations, ...resolved].map((c) => ({ type: 'conversation', at: c.createdAt, title: `Conversación por ${c.channel.name}`, refId: c.id })),
+      ...conversations.map((c) => ({ type: 'conversation', at: c.createdAt, title: `Conversación por ${c.channel.name}`, refId: c.id })),
       ...opportunities.map((o) => ({ type: 'opportunity', at: o.updatedAt, title: `${o.title} · ${o.stage.name}`, refId: o.id })),
       ...tasks.map((t) => ({ type: 'task', at: t.dueAt, title: `${t.status === 'DONE' ? '✓ ' : ''}${t.title}`, refId: t.id })),
       ...person.notes.map((n) => ({ type: 'note', at: n.createdAt, title: n.body.slice(0, 120), refId: n.id })),
@@ -92,7 +91,7 @@ export class ContactsController {
     const totalWon = won.reduce((s, o) => s + Number(o.value), 0);
     return {
       person,
-      conversations: [...conversations, ...resolved],
+      conversations,
       opportunities: opportunities.map((o) => ({ ...o, value: Number(o.value) })),
       tasks,
       timeline,

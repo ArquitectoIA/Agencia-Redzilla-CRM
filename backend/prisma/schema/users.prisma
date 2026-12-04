@@ -58,6 +58,8 @@ model Membership {
   /// Puntaje de atención 0-100 (ordena el reparto)
   attentionScore Int         @default(100)
   isActive       Boolean     @default(true)
+  /// Puede crear, editar y borrar plantillas de WhatsApp. Propietario y administrador siempre pueden.
+  canManageTemplates Boolean @default(false)
   lastSeenAt     DateTime?
   createdAt      DateTime    @default(now())
 

@@ -64,6 +64,7 @@ export class UsersService {
         presence: m.presence,
         attentionScore: m.attentionScore,
         isActive: m.isActive,
+        canManageTemplates: m.canManageTemplates,
         lastSeenAt: m.lastSeenAt,
       })),
       invitations,
@@ -89,11 +90,16 @@ export class UsersService {
     return { inviteUrl: `${env().APP_URL}/invitacion/${token}` };
   }
 
-  async updateMember(membershipId: string, data: { role?: AccountRole; isActive?: boolean }) {
+  async updateMember(membershipId: string, input: { role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean }) {
     const { accountId } = TenantContext.current();
     const member = await this.prisma.membership.findFirst({ where: { id: membershipId, accountId } });
     if (!member) throw new NotFoundException('Miembro no encontrado');
     if (member.role === 'OWNER') throw new BadRequestException('No se puede cambiar al propietario');
+    const data = { ...input };
+    const role = data.role ?? member.role;
+    // El permiso de plantillas es para quien atiende: el observador no escribe y el administrador ya lo tiene por su rol.
+    if (data.canManageTemplates && role === 'VIEWER') throw new BadRequestException('El observador no puede gestionar plantillas');
+    if (role === 'VIEWER' && member.canManageTemplates) data.canManageTemplates = false;
     const updated = await this.prisma.membership.update({ where: { id: membershipId }, data });
     await this.audit.log('member.updated', 'Membership', membershipId, data);
     return updated;

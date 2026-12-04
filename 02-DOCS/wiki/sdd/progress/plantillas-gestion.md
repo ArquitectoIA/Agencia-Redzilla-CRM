@@ -20,7 +20,7 @@ branch: feat/plantillas-gestion
 | Unión con `desarrollo` (PR 82) | hecha (`1411b05`) |
 | Revisión de 3 lentes | hecha, sin bloqueos; correcciones en `d30e878` |
 | Ajuste B27–B33: archivo por envío, archivo fijo opcional, vista previa en Ajustes | hecho (`012a93e`) |
-| Segunda revisión de 3 lentes | hecha, sin bloqueos; mejoras en `8238055` |
+| Segunda y tercera revisión de 3 lentes | hechas, sin bloqueos; mejoras en `8238055` y `c4498f3` |
 | Verificación de cierre | [2026-12-04 r2](../verifications/plantillas-gestion-2026-12-04-r2.md): pasa (la [primera](../verifications/plantillas-gestion-2026-12-04.md) es anterior al ajuste) |
 | Aprobación humana de la migración | pendiente |
 | `META_APP_ID` en Dokploy (opcional, no es secreto) | pendiente; sin ella Redzy se lo pregunta a Meta |
@@ -30,3 +30,4 @@ branch: feat/plantillas-gestion
 - El adjunto de una plantilla enviada se ve en el chat mientras WhatsApp lo conserva (unos 30 días). Se podría servir desde la copia de Redzy.
 - Estado de la plantilla en tiempo real (aviso de Meta) sigue fuera: se ve con «Actualizar plantillas».
 - Sincronización de conocimiento: varias páginas de `02-DOCS` chocan con `rsc/knowledge` y hay que juntarlas a mano.
+- Una automatización guardada con una plantilla que después pasa a «elegir el archivo en cada envío» muestra el selector vacío en el constructor; el envío no sale y el servidor dice por qué. Falta un aviso en pantalla.

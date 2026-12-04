@@ -66,6 +66,7 @@ export class RemindersService {
     } else {
       const template = (await this.inbox.sendableTemplates(conversationId)).find((t) => t.id === input.templateId);
       if (!template) throw new UnprocessableEntityException('Esa plantilla no se puede enviar por el canal de esta conversación');
+      if (template.structure.needsMedia) throw new UnprocessableEntityException('Esa plantilla pide elegir un archivo al enviarla y no se puede programar: ponle un archivo fijo en Ajustes o elige otra');
       if (template.structure.slots.length > 1) throw new UnprocessableEntityException('Esa plantilla tiene varios datos por completar y no se puede programar: elige otra');
       datos = { kind: 'TEMPLATE', automationId: null, templateName: template.name, templateLanguage: template.language, label: template.name };
     }

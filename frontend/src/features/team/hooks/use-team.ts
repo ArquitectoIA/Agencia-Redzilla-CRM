@@ -26,9 +26,11 @@ export function useTeamMutations() {
   return {
     invite: useMutation({ mutationFn: (v: { email: string; role: AccountRole }) => teamService.invite(v.email, v.role), onSuccess: refresh, onError: (e) => toast.error(e.message) }),
     update: useMutation({
-      mutationFn: (v: { id: string; role?: AccountRole; isActive?: boolean }) => teamService.update(v.id, v),
+      mutationFn: (v: { id: string; role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean }) => teamService.update(v.id, v),
       onSuccess: () => {
         refresh();
+        // El permiso de plantillas cambia lo que esa persona ve en Ajustes.
+        qc.invalidateQueries({ queryKey: ["templates", acc] });
         toast.success("Equipo actualizado");
       },
       onError: (e) => toast.error(e.message),

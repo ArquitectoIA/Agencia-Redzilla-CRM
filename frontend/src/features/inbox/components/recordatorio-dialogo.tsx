@@ -70,8 +70,8 @@ function Contenido({ conversationId, channelType, onListo }: Omit<Props, "open" 
 
   const fechaHora = fecha && hora ? new Date(`${fecha}T${hora}`) : null;
   const futura = !!fechaHora && !Number.isNaN(fechaHora.getTime()) && fechaHora > new Date();
-  // Las plantillas con varios datos por completar no se pueden enviar solas.
-  const opcionesPlantilla = (plantillas.data ?? []).filter((t) => t.structure.slots.length <= 1);
+  // No se pueden enviar solas las plantillas con varios datos por completar ni las que piden elegir un archivo.
+  const opcionesPlantilla = (plantillas.data ?? []).filter((t) => t.structure.slots.length <= 1 && !t.structure.needsMedia);
   const puede = futura && !!elegido;
 
   const enviar = () => {

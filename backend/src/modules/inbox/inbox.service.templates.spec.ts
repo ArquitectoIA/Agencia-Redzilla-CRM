@@ -4,7 +4,7 @@ import { InboxService } from './inbox.service.js';
 
 const prepared = { ok: true as const, name: 'aviso', language: 'en_US', body: 'Hola Ana', components: [{ type: 'body' }] };
 
-function setup(options: { prepare?: unknown; open?: boolean; send?: ReturnType<typeof vi.fn>; person?: string | null; slots?: number } = {}) {
+function setup(options: { prepare?: unknown; open?: boolean; send?: ReturnType<typeof vi.fn>; person?: string | null; slots?: number; needsMedia?: boolean } = {}) {
   const send = options.send ?? vi.fn().mockResolvedValue({ externalId: 'wamid.1' });
   const conversation = {
     id: 'c1', accountId: 'acc', channelId: 'ch1', channel: { id: 'ch1', type: 'WHATSAPP' }, window: { isOpen: options.open ?? false }, send: { canSend: true, reason: null },
@@ -23,7 +23,8 @@ function setup(options: { prepare?: unknown; open?: boolean; send?: ReturnType<t
     sendable: vi.fn().mockResolvedValue(['lista']),
     prepare: vi.fn().mockImplementation((_a, _c, _r, valuesFor) => {
       const slots = Array.from({ length: options.slots ?? 1 }, (_, i) => ({ key: `body.${i + 1}`, component: 'body', name: String(i + 1) }));
-      const values = valuesFor({ slots }) as Record<string, string>;
+      const values = valuesFor({ slots, needsMedia: options.needsMedia }) as Record<string, string>;
+      if (options.needsMedia) return Promise.resolve({ ok: false, reason: 'Esta plantilla pide un archivo: elígelo para enviarla' });
       if (options.prepare) return Promise.resolve(options.prepare);
       return Promise.resolve(slots.every((s) => values[s.key]) ? { ...prepared, body: `Hola ${values['body.1'] ?? ''}`.trim() } : { ok: false, reason: 'Faltan datos' });
     }),
@@ -40,7 +41,7 @@ describe('InboxService: enviar plantillas', () => {
   it.each([true, false])('envía con idioma y componentes y deja en el chat el texto final (ventana abierta: %s)', async (open) => {
     const { service, send, prisma, templates } = setup({ open });
     await as('ADVISOR', () => service.sendFromUser('c1', fromUser));
-    expect(templates.prepare).toHaveBeenCalledWith('acc', 'ch1', { id: 't1' }, expect.any(Function));
+    expect(templates.prepare).toHaveBeenCalledWith('acc', 'ch1', { id: 't1' }, expect.any(Function), undefined);
     expect(send).toHaveBeenCalledWith(expect.anything(), expect.anything(), { type: 'TEMPLATE', body: 'Hola Ana', templateName: 'aviso', templateLanguage: 'en_US', templateComponents: [{ type: 'body' }] });
     expect(prisma.message.create.mock.calls[0]![0].data).toMatchObject({ type: 'TEMPLATE', body: 'Hola Ana', templateName: 'aviso' });
   });
@@ -56,6 +57,30 @@ describe('InboxService: enviar plantillas', () => {
     const { service, prisma } = setup({ prepare: { ...prepared, buttons: ['Recibido'] } });
     await service.sendTemplateForSystem('acc', 'c1', 'aviso');
     expect(prisma.message.create.mock.calls[0]![0].data.payload).toEqual({ buttons: ['Recibido'] });
+  });
+
+  const media = { kind: 'IMAGE', mimeType: 'image/jpeg', fileName: 'promo.jpg', providerMediaId: 'MEDIA-1' };
+
+  it('con archivo en el encabezado, el mensaje guarda el adjunto para que el chat lo muestre', async () => {
+    const { service, prisma } = setup({ prepare: { ...prepared, components: [{ type: 'header' }], media } });
+    await as('ADVISOR', () => service.sendFromUser('c1', fromUser));
+    const created = prisma.message.create.mock.calls[0]![0];
+    expect(created.data.attachment).toEqual({ create: { accountId: 'acc', ...media, status: 'READY' } });
+    expect(created.include).toEqual({ attachment: { select: { id: true, kind: true, mimeType: true, fileName: true } } });
+    expect(prisma.message.update.mock.calls[0]![0].include).toEqual(created.include);
+  });
+
+  it('también cuando la envía una automatización', async () => {
+    const { service, prisma } = setup({ prepare: { ...prepared, media } });
+    await service.sendTemplateForSystem('acc', 'c1', 'aviso');
+    expect(prisma.message.create.mock.calls[0]![0].data.attachment.create).toMatchObject({ providerMediaId: 'MEDIA-1', accountId: 'acc' });
+  });
+
+  it('sin archivo no crea adjunto ni lo pide de vuelta', async () => {
+    const { service, prisma } = setup();
+    await as('ADVISOR', () => service.sendFromUser('c1', fromUser));
+    expect(prisma.message.create.mock.calls[0]![0].data).not.toHaveProperty('attachment');
+    expect(prisma.message.create.mock.calls[0]![0]).not.toHaveProperty('include');
   });
 
   it('sin botones no guarda nada adicional', async () => {
@@ -96,6 +121,15 @@ describe('InboxService: enviar plantillas', () => {
   });
 });
 
+describe('InboxService: plantilla con archivo elegido para el envío', () => {
+  it('le pasa el archivo a la preparación y deja el adjunto en el chat', async () => {
+    const file = { data: Uint8Array.from([1, 2]), fileName: 'oferta.png' };
+    const { service, templates } = setup({ open: false });
+    await as('ADVISOR', () => service.sendFromUser('c1', fromUser, file));
+    expect(templates.prepare).toHaveBeenCalledWith('acc', 'ch1', { id: 't1' }, expect.any(Function), file);
+  });
+});
+
 describe('InboxService.sendTemplateForSystem (automatizaciones)', () => {
   it('llena el único hueco con el primer nombre', async () => {
     const { service, send } = setup();
@@ -122,6 +156,7 @@ describe('InboxService.sendTemplateForSystem (automatizaciones)', () => {
 
   it.each([
     ['con varios huecos', { slots: 2 }, /varios datos/],
+    ['que pide elegir el archivo al enviarla', { needsMedia: true, slots: 0 }, /pide elegir un archivo.*archivo fijo en Ajustes/],
     ['con un hueco y contacto sin nombre', { person: null }, /nombre/],
     ['que no se puede preparar', { prepare: { ok: false, reason: 'La plantilla no existe en la cuenta de WhatsApp de este número' } }, /no existe/],
   ])('no envía una plantilla %s y dice por qué', async (_n, options, reason) => {
