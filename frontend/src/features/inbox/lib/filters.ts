@@ -16,7 +16,6 @@ export const SLUG_DE_VISTA: Record<InboxView, string> = {
   overdue: "vencidas",
   bot: "con-ia",
   handoff: "requiere-asesor",
-  resolved: "resueltas",
 };
 
 const VISTA_DE_SLUG = Object.fromEntries(Object.entries(SLUG_DE_VISTA).map(([vista, slug]) => [slug, vista])) as Record<string, InboxView>;
@@ -69,8 +68,8 @@ export function escribirFiltros(filtros: InboxFilters, vistaPorDefecto: InboxVie
 }
 
 /** Vistas que ve cada rol, en el orden en que se muestran. */
-export const VISTAS_EQUIPO: InboxView[] = ["all", "unread", "unanswered", "mine", "unassigned", "handoff", "overdue", "bot", "resolved"];
-export const VISTAS_ASESOR: InboxView[] = ["unread", "unanswered", "mine", "handoff", "overdue", "resolved"];
+export const VISTAS_EQUIPO: InboxView[] = ["all", "unread", "unanswered", "mine", "unassigned", "handoff", "overdue", "bot"];
+export const VISTAS_ASESOR: InboxView[] = ["unread", "unanswered", "mine", "handoff", "overdue"];
 
 /** Las que van siempre a la vista; el resto va en «Más». */
 export const VISTAS_PRINCIPALES_EQUIPO: InboxView[] = ["all", "unread", "unanswered", "mine"];
@@ -86,5 +85,4 @@ export const VACIO_DE_VISTA: Record<InboxView, { titulo: string; descripcion?: s
   handoff: { titulo: "Ningún chat espera a un asesor", descripcion: "Cuando la IA le pase un chat a una persona, aparecerá aquí." },
   bot: { titulo: "La IA no está atendiendo ningún chat" },
   all: { titulo: "Todavía no hay conversaciones", descripcion: "Cuando un cliente escriba, aparecerá aquí." },
-  resolved: { titulo: "No hay chats resueltos" },
 };

@@ -13,7 +13,6 @@ export type DomainEventType =
   | 'conversation.created'
   | 'conversation.assigned'
   | 'conversation.handoff'
-  | 'conversation.resolved'
   | 'lead.tagged'
   | 'lead.scored'
   | 'opportunity.created'

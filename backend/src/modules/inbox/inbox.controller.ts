@@ -165,10 +165,11 @@ export class InboxController {
     return this.inbox.setBlocked(id, body.blocked);
   }
 
-  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
-  @Patch(':id/status')
-  status(@Param('id') id: string, @Body({ schema: z.object({ status: z.enum(['OPEN', 'RESOLVED']) }) }) body: { status: 'OPEN' | 'RESOLVED' }) {
-    return this.inbox.setStatus(id, body.status);
+  /** Elimina el chat para todo el equipo (definitivo). La persona se queda en Contactos. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Delete(':id')
+  remove(@Param('id') id: string) {
+    return this.inbox.deleteConversation(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')

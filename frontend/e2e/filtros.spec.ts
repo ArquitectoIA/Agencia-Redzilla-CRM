@@ -89,7 +89,7 @@ test.describe("Vistas de la bandeja", () => {
     expect(visibles.map((t) => t.replace(/\s*\d+\s*$/, "").trim())).toEqual(["Todas", "No leídas", "Sin responder", "Asignadas a mí", "Más"]);
     await chip(app, /^Más/).click();
     const resto = await app.getByRole("menuitem").allInnerTexts();
-    expect(resto.map((t) => t.replace(/\s*\d+\s*$/, "").trim())).toEqual(["Sin asignar", "Requiere asesor", "Vencidas", "Con la IA", "Resueltas"]);
+    expect(resto.map((t) => t.replace(/\s*\d+\s*$/, "").trim())).toEqual(["Sin asignar", "Requiere asesor", "Vencidas", "Con la IA"]);
   });
 
   test("elegir una vista de «Más» la deja marcada y en la dirección", async ({ app }) => {
@@ -118,7 +118,7 @@ test.describe("Vistas vacías", () => {
   });
 
   test("una vista vacía nombra la vista y ofrece «Ver todas»", async ({ app }) => {
-    await abrir(app, "/bandeja?vista=resueltas&q=zzzz-sin-resultados&canal=inventado");
+    await abrir(app, "/bandeja?vista=vencidas&q=zzzz-sin-resultados&canal=inventado");
     await app.getByRole("button", { name: "Ver todas" }).click();
     await expect(app).toHaveURL(/vista=todas/);
     await expect(chip(app, /^Todas/)).toHaveAttribute("aria-pressed", "true");

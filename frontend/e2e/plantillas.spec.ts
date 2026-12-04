@@ -113,7 +113,7 @@ test.describe("Plantillas en la conversación", () => {
   test("A13 y A16: con la ventana cerrada se elige, se llena y se envía, sin desplazamiento horizontal", async ({ app }) => {
     const enviados = await interceptarEnvio(app);
     // La conversación de Jorge tiene su último mensaje de hace tres días.
-    await abrirChat(app, /Jorge Ramírez/, "resueltas");
+    await abrirChat(app, /Jorge Ramírez/);
     await expect(app.getByRole("button", { name: "Elegir plantilla" })).toBeVisible();
     await expect(app.getByPlaceholder(/Escribe un mensaje/)).toHaveCount(0);
     await app.getByRole("button", { name: "Elegir plantilla" }).click();

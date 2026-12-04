@@ -153,8 +153,6 @@ export class InboxService {
       case 'handoff':
         // La IA entregó el chat a una persona y el cliente sigue esperando respuesta.
         return { ...notResolved, aiState: 'HANDED_OFF', awaitingSince: { not: null } };
-      case 'resolved':
-        return { status: 'RESOLVED' };
       default:
         return notResolved;
     }
@@ -762,17 +760,23 @@ export class InboxService {
     return { blocked, channels: [...new Map(results.map((r) => [r.channel, r])).values()].map(({ channel, ok, reason }) => ({ channel, ok, reason })) };
   }
 
-  async setStatus(conversationId: string, status: ConversationStatus) {
+  /**
+   * Elimina el chat para todo el equipo: sus mensajes, notas internas, recordatorios y marcas personales. Es definitivo.
+   * La persona sigue en Contactos (con su ficha, notas y etiquetas); si vuelve a escribir, empieza un chat nuevo.
+   * Las oportunidades y tareas que apuntaban al chat quedan sin chat, pero no se borran.
+   */
+  async deleteConversation(conversationId: string) {
     const scope = TenantContext.current();
-    await this.get(conversationId);
-    const updated = await this.prisma.conversation.update({
-      where: { id: conversationId },
-      data: { status, ...(status === 'RESOLVED' ? { awaitingSince: null, slaDueAt: null, unreadCount: 0 } : {}) },
-      include: conversationInclude,
-    });
-    this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
-    if (status === 'RESOLVED') await this.events.publish(scope.accountId, 'conversation.resolved', { conversationId });
-    return updated;
+    if (!['OWNER', 'ADMIN', 'MANAGER'].includes(scope.role)) throw new ForbiddenException('Solo quien gestiona el equipo puede eliminar chats');
+    const current = await this.prisma.conversation.findFirst({ where: { id: conversationId, ...this.baseWhere(scope) }, select: { id: true, personId: true } });
+    if (!current) throw new NotFoundException('Conversación no encontrada');
+    await this.prisma.$transaction([
+      this.prisma.opportunity.updateMany({ where: { accountId: scope.accountId, conversationId }, data: { conversationId: null } }),
+      this.prisma.task.updateMany({ where: { accountId: scope.accountId, conversationId }, data: { conversationId: null } }),
+      this.prisma.conversation.delete({ where: { id: conversationId } }),
+    ]);
+    this.realtime.toAccount(scope.accountId, 'conversation.deleted', { id: conversationId });
+    return { ok: true };
   }
 
   /** Interruptor del agente de IA solo para esta conversación. */

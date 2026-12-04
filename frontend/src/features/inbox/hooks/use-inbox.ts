@@ -186,14 +186,6 @@ export function useConversationActions(conversationId: string) {
     qc.invalidateQueries({ queryKey: inboxKeys.all(acc) });
   };
   return {
-    setStatus: useMutation({
-      mutationFn: (status: "OPEN" | "RESOLVED") => inboxService.setStatus(conversationId, status),
-      onSuccess: (_d, status) => {
-        refresh();
-        toast.success(status === "RESOLVED" ? "Conversación resuelta" : "Conversación reabierta");
-      },
-      onError: (e) => toast.error(e.message),
-    }),
     setAi: useMutation({
       mutationFn: (enabled: boolean) => inboxService.setAi(conversationId, enabled),
       onSuccess: (_d, enabled) => {
@@ -252,6 +244,15 @@ export function useEstadoPersonal(conversationId: string) {
     }),
     // Bloquear es de la persona (todos sus chats y canales). En el CRM siempre queda hecho; en el canal de origen se
     // intenta y, si la plataforma no deja, se dice claro en vez de fingir que se logró.
+    // Eliminar el chat es definitivo y para todo el equipo; la persona sigue en Contactos.
+    eliminar: useMutation({
+      mutationFn: () => inboxService.deleteConversation(conversationId),
+      onSuccess: () => {
+        refrescar();
+        toast("Chat eliminado");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     bloquear: useMutation({
       mutationFn: (bloqueada: boolean) => inboxService.setBlocked(conversationId, bloqueada),
       onSuccess: (r) => {
@@ -436,13 +437,12 @@ export function useCargarAnteriores(conversationId: string) {
 }
 
 /** Lo que se puede hacer a varios chats a la vez desde la lista. */
-export type AccionDeLote = "leer" | "archivar" | "desarchivar" | "resolver" | "asignarme";
+export type AccionDeLote = "leer" | "archivar" | "desarchivar" | "asignarme";
 
 const VERBO_DE_LOTE: Record<AccionDeLote, string> = {
   leer: "marcaste como leídos",
   archivar: "archivaste",
   desarchivar: "devolviste a la bandeja",
-  resolver: "resolviste",
   asignarme: "te asignaste",
 };
 
@@ -457,7 +457,6 @@ export function useAccionesEnLote() {
         leer: (id) => inboxService.markRead(id),
         archivar: (id) => inboxService.setArchived(id, true),
         desarchivar: (id) => inboxService.setArchived(id, false),
-        resolver: (id) => inboxService.setStatus(id, "RESOLVED"),
         asignarme: (id) => inboxService.assign(id, miId),
       };
       return aplicarEnLote(ids, hacer[accion]);

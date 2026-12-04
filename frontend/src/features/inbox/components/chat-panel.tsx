@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, Bot, CheckCircle2, Clock, Loader2, PanelRightClose, PanelRightOpen, RotateCcw, Tag, UserPlus } from "lucide-react";
+import { ArrowDown, ArrowLeft, Archive, Bot, Clock, Loader2, PanelRightClose, PanelRightOpen, Tag, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { plazosDelChat } from "../lib/plazos";
@@ -13,7 +14,7 @@ import { PRESENCE_COLOR, useMemberMap, useMembers } from "@/features/team";
 import { useVista } from "@/features/shell/store/vista.store";
 import { dayLabel, formatPhone } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
-import { useCargarAnteriores, useConversation, useConversationActions, useMessages, useReaccionar } from "../hooks/use-inbox";
+import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useMessages, useReaccionar } from "../hooks/use-inbox";
 import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-presencia";
 import type { Message } from "../types";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
@@ -42,6 +43,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
   const { data: conversation, isPending } = useConversation(conversationId);
   const { data: messages } = useMessages(conversationId);
   const actions = useConversationActions(conversationId);
+  const personal = useEstadoPersonal(conversationId);
+  const router = useRouter();
   const [etiquetando, setEtiquetando] = useState(false);
   const account = useActiveAccount();
   const me = useSession((s) => s.user);
@@ -254,15 +257,16 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
             </DropdownMenu>
           ) : null}
           {!readOnly ? (
-            conversation.status === "RESOLVED" ? (
-              <Button size="sm" variant="ghost" onClick={() => actions.setStatus.mutate("OPEN")}>
-                <RotateCcw /> <span className="hidden sm:inline">Reabrir</span>
-              </Button>
-            ) : (
-              <Button size="sm" variant="primary" onClick={() => actions.setStatus.mutate("RESOLVED")}>
-                <CheckCircle2 /> <span className="hidden sm:inline">Resolver</span>
-              </Button>
-            )
+            <Button
+              size="sm"
+              variant="primary"
+              aria-label="Archivar"
+              title="Archivar"
+              loading={personal.archivar.isPending}
+              onClick={() => personal.archivar.mutate(true, { onSuccess: () => router.push(volverHref) })}
+            >
+              <Archive /> <span className="hidden sm:inline">Archivar</span>
+            </Button>
           ) : null}
         </header>
         <EtiquetasDialogo persona={conversation.person} open={etiquetando} onOpenChange={setEtiquetando} />
@@ -277,7 +281,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
           ) : null}
           <WindowCountdown window={conversation.window} />
         </div>
-        {!readOnly && conversation.status !== "RESOLVED" ? <NextActionBar conversationId={conversation.id} personId={conversation.personId} /> : null}
+        {!readOnly ? <NextActionBar conversationId={conversation.id} personId={conversation.personId} /> : null}
 
         <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={scrollRef} onScroll={alDesplazar} className="chat-pattern scroll-thin flex-1 space-y-1.5 overflow-y-auto px-4 py-4 md:px-8">
