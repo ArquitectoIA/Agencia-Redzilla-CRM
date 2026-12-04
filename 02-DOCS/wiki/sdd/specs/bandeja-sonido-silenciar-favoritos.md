@@ -105,6 +105,8 @@ Una prueba automática por criterio, con evidencia que queda en el registro de v
 - **suposición tomada** — Cada persona tiene sus silencios y favoritos (no del equipo). *Base:* el estado personal por chat ya es por persona (D6). *Riesgo:* si quieren silencios de equipo cambia el modelo y la visibilidad.
 - **suposición tomada** — «Silenciar todo» conserva los silencios por chat y al activar todo vuelven a como estaban. *Base:* es lo menos sorprendente. *Riesgo:* si esperan que «activar todo» borre todos los silencios, C5 cambia.
 - **suposición tomada** — Los push de asignación, respuesta vencida y contacto nuevo sobre un chat silenciado se silencian también (el silencio es del chat, no del tipo de aviso). *Base:* la decisión de que un chat silenciado no avise por ningún lado. *Riesgo:* una asignación importante puede pasar inadvertida; el interruptor general tiene el mismo efecto.
+- **suposición tomada** — Si el chat está abierto pero la pestaña está en segundo plano (la persona no lo está mirando), sí suena el tono; solo se calla cuando el chat está abierto y la pestaña visible. *Base:* quien no mira necesita el aviso. *Riesgo:* bajo; cambia C2.
+- **suposición tomada** — El tono es independiente del aviso emergente que ya existe en pantalla: pueden coincidir. *Base:* son canales distintos y el aviso no suena hoy. *Riesgo:* bajo.
 - **decisión diferida** — Silenciar por etiqueta o lista, y horario de silencio automático. Fuera de este ciclo.
 - **área no formulable** — Qué pasa con el tono cuando varias pestañas de la misma persona están abiertas a la vez (¿suena en todas?). Sospecho que hay una pregunta y todavía no sé enunciarla bien.
 
