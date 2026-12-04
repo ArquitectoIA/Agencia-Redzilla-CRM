@@ -144,6 +144,20 @@
 - Al salir de la sesión el número se quita.
 - Se descartan por ahora: horario de silencio, aviso de prueba, icono pequeño para Android, sonidos por tipo y aviso por mención.
 
+## 2026-12-04 — Sonido, silenciar y favoritos en la Bandeja (spec bandeja-sonido-silenciar-favoritos)
+- Decisión de la persona responsable: suena un tono al llegar un mensaje, y se puede silenciar todo, activar todo o silenciar un chat a la vez.
+- Un chat silenciado no suena ni envía push, pero sigue en la lista con su número de no leídos. Opciones consideradas: solo apagar el tono (descartada: el push seguiría llegando y confunde).
+- El interruptor general apaga tono y push de todos los chats de esa persona, y al activar todo los silencios por chat se conservan. Opción considerada: solo el tono dentro de la app (descartada).
+- Favoritos: estrella por chat y «Favoritos» como opción del botón Listas, con contador; son de cada persona, distintos de Fijar.
+- Propuestas por quien redactó la spec, pendientes de ratificar: duraciones 8 horas / 1 semana / siempre, tope de un tono por chat cada 5 s y uno general cada 2 s, tono único sin elegir.
+
+## 2026-12-04 — Plan de sonido, silenciar y favoritos (plan bandeja-sonido-silenciar-favoritos)
+- El silencio por chat y los favoritos viven en `ConversationUserState` (tres columnas nuevas: `favoritedAt`, `mutedUntil`, `mutedForever`), no en una tabla nueva. Se descartó guardar el silencio en el navegador: no acompaña a otro equipo ni puede frenar el push.
+- El interruptor general es una clave más del catálogo de avisos (`silencio`, por defecto No), no una tabla ni una columna de vista. Así el servidor la lee con el mismo servicio de preferencias y la interfaz la muestra con las demás.
+- El tono se genera en el navegador (sin archivo de sonido); la decisión de si suena es una función pura con tiempo inyectable para probarla.
+- Si el detalle del chat no se puede pedir al decidir el tono, no suena (mejor callar que sonar sobre un chat que podría estar silenciado).
+- La migración es aditiva (nivel 2 de `rsc risk`): requiere aprobación humana del merge.
+
 ## 2026-12-04 — Plantillas de Meta, parte 2 (spec plantillas-gestion)
 - Permiso para gestionar plantillas: persona por persona, lo da el propietario o administrador en Equipo.
 - Alcance: texto, pie, botones y encabezado con imagen, video o documento.

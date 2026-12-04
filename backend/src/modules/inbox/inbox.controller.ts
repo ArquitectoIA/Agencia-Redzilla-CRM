@@ -5,6 +5,7 @@ import { InboxService } from './inbox.service.js';
 import { SavedViewsService } from './saved-views.service.js';
 import { parseForm, toMedia, uploadedFile, type IncomingFile } from './upload-form.js';
 import { INBOX_VIEWS, type InboxView } from './inbox.types.js';
+import { MUTE_DURATIONS } from './inbox.service.js';
 
 const listQuery = z.object({
   view: z.enum(INBOX_VIEWS as [InboxView, ...InboxView[]]).optional(),
@@ -16,6 +17,7 @@ const listQuery = z.object({
   sort: z.enum(['recent', 'sla']).optional(),
   archived: z.enum(['true', 'false']).optional(),
   blocked: z.enum(['true', 'false']).optional(),
+  favorite: z.enum(['true', 'false']).optional(),
   cursor: z.string().optional(),
 });
 
@@ -32,6 +34,9 @@ const templateSendSchema = z.object({ templateId: z.string().min(1), values: z.r
 /** Mismo tope que un mensaje de texto: un borrador no puede ser más largo de lo que se podría enviar. */
 const draftSchema = z.object({ text: z.string().max(4096) });
 
+/** Cuánto dura el silencio de un chat. */
+const muteSchema = z.object({ duration: z.enum(MUTE_DURATIONS) });
+
 const reactionSchema = z.object({ emoji: z.string().min(1).max(16).nullable() });
 
 @Controller('conversations')
@@ -41,7 +46,7 @@ export class InboxController {
   @AccountScoped()
   @Get()
   list(@Query({ schema: listQuery }) query: z.infer<typeof listQuery>) {
-    return this.inbox.list({ ...query, archived: query.archived === 'true', blocked: query.blocked === 'true' });
+    return this.inbox.list({ ...query, archived: query.archived === 'true', blocked: query.blocked === 'true', favorite: query.favorite === 'true' });
   }
 
   @AccountScoped()
@@ -55,6 +60,13 @@ export class InboxController {
   @Get('counts/tags')
   countsByTag() {
     return this.inbox.countsByTag();
+  }
+
+  /** Chats favoritos de esta persona. Va antes de `:id`. */
+  @AccountScoped()
+  @Get('counts/favorites')
+  countFavorites() {
+    return this.inbox.countFavorites();
   }
 
   @AccountScoped()
@@ -134,6 +146,35 @@ export class InboxController {
   @HttpCode(204)
   unpin(@Param('id') id: string) {
     return this.inbox.setPinned(id, false);
+  }
+
+  /** Silencia el chat para esta persona (8 horas, 1 semana o siempre). */
+  @AccountScoped()
+  @Put(':id/mute')
+  @HttpCode(204)
+  mute(@Param('id') id: string, @Body({ schema: muteSchema }) body: z.infer<typeof muteSchema>) {
+    return this.inbox.setMuted(id, body.duration);
+  }
+
+  @AccountScoped()
+  @Delete(':id/mute')
+  @HttpCode(204)
+  unmute(@Param('id') id: string) {
+    return this.inbox.setMuted(id, null);
+  }
+
+  @AccountScoped()
+  @Put(':id/favorite')
+  @HttpCode(204)
+  favorite(@Param('id') id: string) {
+    return this.inbox.setFavorite(id, true);
+  }
+
+  @AccountScoped()
+  @Delete(':id/favorite')
+  @HttpCode(204)
+  unfavorite(@Param('id') id: string) {
+    return this.inbox.setFavorite(id, false);
   }
 
   /** Guarda (o borra, si va vacío) el borrador de respuesta de esta persona en esta conversación. */

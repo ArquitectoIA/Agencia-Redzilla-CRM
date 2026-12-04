@@ -8,7 +8,7 @@ describe('catálogo de avisos', () => {
 
   it('valores por defecto: asignada, vencida e IA encendidas; mensajes solo los míos; contacto nuevo apagado (A2)', () => {
     const defaults = Object.fromEntries(PREFERENCE_CATALOG.map((def) => [def.key, def.default]));
-    expect(defaults).toEqual({ assigned: 'ON', sla: 'ON', message: 'MINE', contact: 'OFF', handoff: 'ON' });
+    expect(defaults).toEqual({ assigned: 'ON', sla: 'ON', message: 'MINE', contact: 'OFF', handoff: 'ON', silencio: 'OFF' });
   });
 
   it('cada valor por defecto es una opción que el catálogo ofrece', () => {
@@ -19,13 +19,13 @@ describe('catálogo de avisos', () => {
 describe('catalogForRole (A1)', () => {
   it('el asesor no ve «contacto nuevo» ni la opción «todos los chats»', () => {
     const items = catalogForRole('ADVISOR');
-    expect(items.map((i) => i.key)).toEqual(['assigned', 'sla', 'message', 'handoff']);
+    expect(items.map((i) => i.key)).toEqual(['assigned', 'sla', 'message', 'handoff', 'silencio']);
     expect(items.find((i) => i.key === 'message')!.options.map((o) => o.value)).toEqual(['OFF', 'MINE']);
   });
 
   it.each(['OWNER', 'ADMIN', 'MANAGER'] as const)('%s ve los cinco avisos y puede elegir «todos los chats»', (role) => {
     const items = catalogForRole(role);
-    expect(items).toHaveLength(5);
+    expect(items).toHaveLength(6);
     expect(items.find((i) => i.key === 'message')!.options.map((o) => o.value)).toEqual(['OFF', 'MINE', 'ALL']);
   });
 
