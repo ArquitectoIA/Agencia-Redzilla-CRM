@@ -167,3 +167,9 @@
 ## 2026-12-04 — Plantillas: el archivo del encabezado se elige en cada envío
 
 La persona responsable pidió que la imagen, el video o el documento de una plantilla no quede atado a ella. Meta lo permite: la muestra solo sirve para la revisión. Decisión: archivo fijo opcional por plantilla (se pone y se quita en Ajustes); sin él, se pide en cada envío; con él, se puede cambiar solo para un envío. Las automatizaciones y los recordatorios exigen archivo fijo. El archivo de un envío no se guarda en Redzy: se sube a WhatsApp y queda como adjunto del mensaje. Detalle en la [spec](specs/plantillas-gestion.md), criterios B27–B33.
+
+## 2026-12-04 — Plantillas y canales más fáciles de usar (spec plantillas-canales-ux)
+- Alcance elegido por la persona responsable: rediseño ordenado (mismo estilo visual, mejor organización), en tres entregas con base `desarrollo`.
+- Plantillas se queda dentro de la pestaña Canales de Ajustes; no tiene pestaña propia.
+- Las plantillas se muestran con su nombre en palabras normales («Seguimiento general») y el nombre de Meta en pequeño. Los datos se llaman «Dato 1», sin llaves.
+- Las pruebas de navegador del selector simulan abierta la ventana de 24 h: los datos de demostración envejecen y, sin eso, fallan solas con el paso de los días.
