@@ -72,7 +72,7 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const fichaPreferida = useVista((s) => s.ficha);
   const hayColumna = useMediaQuery(ANCHO.columna);
   const esAmplio = useMediaQuery(ANCHO.amplio);
-  const fichaAbierta = estaEnUnChat(pathname) && hayColumna && (fichaPreferida ?? esAmplio);
+  const fichaAbierta = estaEnUnChat(pathname) && hayColumna && (fichaPreferida ?? false);
   const compacto = preferido ?? (pathname.startsWith("/bandeja") && (!hayColumna || (fichaAbierta && !esAmplio)));
 
   const badges = { inbox: counts ? (role === "ADVISOR" ? counts.mine : counts.unanswered) : 0, tasks: taskCounts?.overdue ?? 0 };

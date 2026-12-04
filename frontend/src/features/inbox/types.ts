@@ -21,6 +21,12 @@ export interface ConversationListItem {
   markedUnread?: boolean;
   /** La fijó en su lista. Personal. */
   pinned?: boolean;
+  /** La marcó con la estrella de favorito. Personal. */
+  favorite?: boolean;
+  /** La silenció (sin tono ni push) y el silencio sigue vigente. Personal. */
+  muted?: boolean;
+  /** Cuándo vuelve a sonar; null si no está silenciada o es «siempre». Personal. */
+  mutedUntil?: string | null;
   /** Recordatorios programados de este chat (del equipo): cuántos esperan, cuántos fallaron y cuándo es el próximo. */
   reminders?: { pending: number; failed: number; nextAt: string | null };
   /** Su borrador de respuesta sin enviar en este chat (guardado en el servidor, lo ve en cualquier dispositivo). Personal. */
@@ -195,7 +201,12 @@ export interface InboxFilters {
   archived?: boolean;
   /** Ver solo los chats de contactos bloqueados. */
   blocked?: boolean;
+  /** Ver solo los favoritos de esta persona. */
+  favorite?: boolean;
 }
+
+/** Cuánto dura un silencio. */
+export type DuracionSilencio = "8h" | "1w" | "always";
 
 export const VIEW_LABEL: Record<InboxView, string> = {
   unanswered: "Sin responder",

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { escribirFiltros, leerFiltros, SLUG_DE_VISTA } from "../src/features/inbox/lib/filters";
+import { alternarEtiqueta, escribirFiltros, etiquetasDelFiltro, leerFiltros, SLUG_DE_VISTA } from "../src/features/inbox/lib/filters";
 import type { InboxView } from "../src/features/inbox/types";
 
 /**
@@ -86,6 +86,27 @@ test.describe("Filtros en la dirección: escritura", () => {
 
   test("leer lo escrito devuelve los mismos filtros (ida y vuelta)", () => {
     const filtros = { view: "bot" as const, channelId: "c9", search: "hola mundo", sort: "sla" as const };
+    expect(leer(escribirFiltros(filtros, "unanswered"))).toEqual(filtros);
+  });
+});
+
+test.describe("Varias etiquetas en el filtro", () => {
+  test("una o varias ids separadas por coma se leen como lista, sin vacíos ni espacios", () => {
+    expect(etiquetasDelFiltro(undefined)).toEqual([]);
+    expect(etiquetasDelFiltro("")).toEqual([]);
+    expect(etiquetasDelFiltro("a")).toEqual(["a"]);
+    expect(etiquetasDelFiltro(" a ,, b,")).toEqual(["a", "b"]);
+  });
+
+  test("marcar agrega, desmarcar quita, y sin ninguna no queda filtro", () => {
+    expect(alternarEtiqueta(undefined, "a")).toBe("a");
+    expect(alternarEtiqueta("a", "b")).toBe("a,b");
+    expect(alternarEtiqueta("a,b", "a")).toBe("b");
+    expect(alternarEtiqueta("b", "b")).toBeUndefined();
+  });
+
+  test("varias etiquetas hacen el viaje de ida y vuelta por la dirección", () => {
+    const filtros = { view: "all" as const, tagId: "a,b", sort: "recent" as const };
     expect(leer(escribirFiltros(filtros, "unanswered"))).toEqual(filtros);
   });
 });

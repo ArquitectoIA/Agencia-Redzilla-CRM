@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileText, Film, FolderOpen, Lock, Mic, Music, Paperclip, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
+import { FileText, Film, FolderOpen, Image as ImageIcon, Lock, Mic, Music, Paperclip, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/primitives";
@@ -12,7 +12,8 @@ import { useEnviarArchivo, useGuardarBorrador, useQuickReplies, useSendMessage }
 import { useGrabadora } from "../hooks/use-grabadora";
 import { PanelDeVoz } from "./panel-de-voz";
 import { BibliotecaDeArchivos } from "./biblioteca-de-archivos";
-import { ACEPTA_ARCHIVOS, normalizarArchivo, revisarArchivo, tamanoLegible, type ClaseDeArchivo } from "../lib/archivos";
+import { ACEPTA_ARCHIVOS, GRUPOS_DE_ADJUNTO, normalizarArchivo, revisarArchivo, revisarGrupo, tamanoLegible, type ClaseDeArchivo, type GrupoDeAdjunto } from "../lib/archivos";
+import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useSession } from "@/features/auth/store/session.store";
 import type { ConversationDetail, Message } from "../types";
 import { anunciarEscribiendo } from "../hooks/use-presencia";
@@ -21,6 +22,8 @@ import { RespuestasRapidas } from "./respuestas-rapidas";
 import { SelectorPlantillas } from "./selector-plantillas";
 
 type Mode = "reply" | "note";
+
+const ICONO_DE_GRUPO: Record<GrupoDeAdjunto, typeof FileText> = { MULTIMEDIA: ImageIcon, AUDIO: Music, DOCUMENTO: FileText };
 
 /** Archivo elegido que todavía no se envió, o que se está enviando. */
 interface Adjunto {
@@ -76,6 +79,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
   }, [avisoDeGrabacion]);
   const [adjunto, setAdjunto] = useState<Adjunto | null>(null);
   const selector = useRef<HTMLInputElement>(null);
+  const grupo = useRef<GrupoDeAdjunto | null>(null);
   const cancelar = useRef<AbortController | null>(null);
   const vistaDelAdjunto = adjunto?.vista;
   // La vista previa de una imagen es un enlace temporal del navegador: se libera al quitarla o al salir.
@@ -165,11 +169,23 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
     ref.current?.focus();
   }
 
+  /** Abre el selector del sistema ya filtrado a lo que se pidió (foto o video, audio, documento). */
+  function elegirDe(g: GrupoDeAdjunto) {
+    grupo.current = g;
+    if (selector.current) selector.current.accept = GRUPOS_DE_ADJUNTO[g].accept;
+    // El menú se cierra con su animación; el selector se abre después para que el foco no se pierda.
+    setTimeout(() => selector.current?.click(), 0);
+  }
+
   function elegirArchivo(elegido: File | undefined) {
     if (!elegido) return;
     const file = normalizarArchivo(elegido);
     const revision = revisarArchivo(file);
     if (!revision.ok) return void toast.error(revision.motivo);
+    // Sin haber pasado por el menú (por ejemplo, soltando un archivo) no se exige un grupo.
+    const pedido = grupo.current ? revisarGrupo(revision.clase, grupo.current) : null;
+    grupo.current = null;
+    if (pedido && !pedido.ok) return void toast.error(pedido.motivo);
     setAdjunto({ file, clase: revision.clase, clientId: crypto.randomUUID(), vista: revision.clase === "IMAGE" ? URL.createObjectURL(file) : undefined, progreso: 0, enviando: false });
     ref.current?.focus();
   }
@@ -358,6 +374,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
             type="file"
             accept={ACEPTA_ARCHIVOS}
             className="hidden"
+            data-testid="selector-de-adjunto"
             aria-label="Elegir un archivo"
             tabIndex={-1}
             onChange={(e) => {
@@ -373,11 +390,29 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
             {mode === "reply" ? (
               <div className="flex shrink-0 items-center">
                 <EmojiPicker alElegir={insertar} />
-                <Tip content="Adjuntar un archivo">
-                  <Button size="icon-sm" variant="ghost" onClick={() => selector.current?.click()} disabled={Boolean(adjunto?.enviando)} aria-label="Adjuntar un archivo">
-                    <Paperclip />
-                  </Button>
-                </Tip>
+                <DropdownMenu>
+                  <Tip content="Adjuntar">
+                    <DropdownTrigger asChild>
+                      <Button size="icon-sm" variant="ghost" disabled={Boolean(adjunto?.enviando)} aria-label="Adjuntar un archivo">
+                        <Paperclip />
+                      </Button>
+                    </DropdownTrigger>
+                  </Tip>
+                  <DropdownContent align="start" side="top" className="min-w-56">
+                    {(Object.keys(GRUPOS_DE_ADJUNTO) as GrupoDeAdjunto[]).map((g) => {
+                      const Icono = ICONO_DE_GRUPO[g];
+                      return (
+                        <DropdownItem key={g} onSelect={() => elegirDe(g)}>
+                          <Icono />
+                          <span className="flex flex-col">
+                            <span className="font-medium">{GRUPOS_DE_ADJUNTO[g].etiqueta}</span>
+                            <span className="text-[11.5px] text-muted">{GRUPOS_DE_ADJUNTO[g].ayuda}</span>
+                          </span>
+                        </DropdownItem>
+                      );
+                    })}
+                  </DropdownContent>
+                </DropdownMenu>
                 <Tip content="Biblioteca de archivos">
                   <Button size="icon-sm" variant="ghost" onClick={() => setBiblioteca(true)} disabled={Boolean(adjunto)} aria-label="Biblioteca de archivos">
                     <FolderOpen />

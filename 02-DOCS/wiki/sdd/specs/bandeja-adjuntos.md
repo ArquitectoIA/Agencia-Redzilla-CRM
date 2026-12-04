@@ -164,6 +164,24 @@ Asesores y gerentes que atienden por WhatsApp desde computador y celular. El obs
 - Las pruebas de pantalla simulan las respuestas de la biblioteca; se probó aparte el servidor real, pero no los dos juntos.
 - Las pruebas de pantalla pasaron a la primera: no se vio ninguna fallar antes de la implementación.
 
+### Mejoras tras probar las 3 etapas — 2026-12-04
+Pedidas por la persona responsable al probar la bandeja.
+- **El clip se separa en tres**: «Foto o video» (JPG, PNG, MP4), «Audio» y «Documento». Cada opción abre el selector del sistema ya filtrado. Si se elige un archivo que no es de lo pedido (un PDF en «Audio»), se explica y se manda a la opción correcta.
+- **Audio adjuntado = audio; audio grabado = nota de voz.** Un MP3 elegido en «Audio» llega a WhatsApp como archivo de audio. Lo grabado con el micrófono se convierte a OGG/Opus y llega como nota de voz (sin cambios: era la etapa 2).
+- **Grabar con pausa**: durante la grabación hay pausar/seguir (el contador no cuenta la pausa), terminar para escucharla y «Enviar ahora», que termina y manda de un toque, también estando en pausa. Ya grabada, el reproductor trae pausa y el envío queda a un toque.
+- **La biblioteca es solo de documentos** (PDF, Word, Excel, texto). Subir una foto, video o audio se rechaza con una explicación; al enviar desde el chat solo los documentos se guardan solos. Las filas que ya hubiera de otro tipo dejan de listarse (siguen en sus mensajes).
+
+### Verificado en las mejoras
+- Backend: 1130/1130, `tsc` y oxlint sin errores. Frontend: `tsc` y eslint sin errores.
+- Pantalla: 255 pruebas de adjuntos, biblioteca, nota de voz y grabación en los 5 tamaños (254 a la primera; una fallo una vez bajo carga y pasó 5/5 al repetirla, causa sin identificar).
+- Servidor real con base de pruebas: foto a la biblioteca → 400 con su explicación; PDF → 201; la lista trae solo documentos; borrar → 200.
+- Con mensajes salientes con archivo (foto, audio, documento), la burbuja los muestra y no el aviso «se ve en WhatsApp» (respuestas simuladas).
+
+### No verificado en las mejoras
+- **Que los mensajes de la captura que motivó esto vengan del CRM**: en las bases locales no estaban esos mensajes (son de otro servidor). Si salen de un servidor sin el código nuevo, hay que desplegar; los mensajes enviados desde el celular no se guardan en el CRM.
+- La nota de voz grabada en un teléfono real de WhatsApp (con su onda), y la pausa en Safari/iOS y Firefox.
+- Las pruebas de pantalla pasaron a la primera: no se vio ninguna fallar antes de implementar.
+
 ## Points to clarify
 - **suposición tomada** — los archivos van al disco del servidor, en un volumen respaldado. *Base:* decisión D3 de la persona responsable, 2026-12-04. *Riesgo:* si el servidor se pierde sin respaldo, se pierden los archivos; el almacenamiento se puede migrar después.
 - **suposición tomada** — se instala ffmpeg en el contenedor del servidor (D7). *Base:* decisión de la persona responsable. *Riesgo:* aumenta el tamaño de la imagen y es una pieza más que actualizar.

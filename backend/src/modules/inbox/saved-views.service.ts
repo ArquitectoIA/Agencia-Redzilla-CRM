@@ -6,6 +6,8 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 export const MAX_SAVED_VIEWS = 20;
 const MAX_NAME = 40;
 const MAX_VALUE = 80;
+/** «etiqueta» puede llevar varias ids de 25 letras separadas por coma (hasta 20, como el filtro de la bandeja). */
+const MAX_VALUE_ETIQUETA = 20 * 25 + 19;
 
 /** Filtros de la bandeja que una vista puede recordar, en el orden en que se escriben en la dirección. */
 const FILTER_KEYS = ['vista', 'canal', 'responsable', 'etiqueta', 'q', 'orden', 'archivadas', 'bloqueados'] as const;
@@ -20,7 +22,7 @@ export function cleanViewQuery(raw: string): string {
   for (const key of FILTER_KEYS) {
     const value = params.get(key);
     if (!value) continue;
-    if (value.length > MAX_VALUE) throw new BadRequestException(`El filtro «${key}» es demasiado largo`);
+    if (value.length > (key === 'etiqueta' ? MAX_VALUE_ETIQUETA : MAX_VALUE)) throw new BadRequestException(`El filtro «${key}» es demasiado largo`);
     clean.set(key, value);
   }
   return clean.toString();
