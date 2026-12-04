@@ -189,6 +189,10 @@ function TeamTab() {
                   ))}
                 </Select>
               )}
+              {/* Propietario y administrador ya gestionan plantillas por su rol; el observador no escribe. */}
+              {m.role === "MANAGER" || m.role === "ADVISOR" ? (
+                <Switch checked={m.canManageTemplates} onCheckedChange={(v) => update.mutate({ id: m.id, canManageTemplates: v })} label="Puede gestionar plantillas" />
+              ) : null}
               {m.role !== "OWNER" ? <Switch checked={m.isActive} onCheckedChange={(v) => update.mutate({ id: m.id, isActive: v })} label="Activo" /> : null}
             </li>
           ))}

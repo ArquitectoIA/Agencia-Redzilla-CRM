@@ -110,6 +110,10 @@ export interface TemplateSlot {
 
 export interface TemplateStructure {
   header?: string;
+  /** El encabezado es un archivo de este tipo. */
+  headerMedia?: TemplateMediaKind;
+  /** Lleva archivo y falta subir la copia para poder enviarla. */
+  needsMedia?: boolean;
   body: string;
   footer?: string;
   buttons: string[];
@@ -117,6 +121,8 @@ export interface TemplateStructure {
   /** Motivo por el que aún no se puede enviar. */
   unsupported?: string;
 }
+
+export type TemplateMediaKind = "IMAGE" | "VIDEO" | "DOCUMENT";
 
 export interface MessageTemplate {
   id: string;
@@ -128,8 +134,23 @@ export interface MessageTemplate {
   /** Cuenta de WhatsApp en Meta; vacío en las de ejemplo (números simulados). */
   wabaId: string;
   structure: TemplateStructure;
+  /** Partes de la plantilla tal como las guarda Meta: de aquí sale el formulario al editar. */
+  components?: unknown[] | null;
+  /** Vacío en las que aún no se han traído de Meta con su identificador: no se pueden editar ni borrar. */
+  metaId?: string | null;
+  rejectedReason?: string | null;
+  /** «NAMED»: datos con nombre, que Redzy no edita. */
+  parameterFormat?: string;
+  /** Ficha del archivo guardado del encabezado (el contenido se pide aparte). */
+  media?: { kind: TemplateMediaKind; mimeType: string; fileName: string; sizeBytes: number } | null;
   /** Nombres de los números que la usan. Solo en la lista de Ajustes. */
   channels?: string[];
+}
+
+/** Lo que esta persona puede hacer con las plantillas y en qué cuentas de WhatsApp. */
+export interface TemplateManagement {
+  canManage: boolean;
+  accounts: { wabaId: string; channels: string[] }[];
 }
 
 export interface TemplateSyncResult {

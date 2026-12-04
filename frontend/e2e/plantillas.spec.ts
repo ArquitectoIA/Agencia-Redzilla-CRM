@@ -151,6 +151,7 @@ test.describe("Plantillas en Ajustes", () => {
     await app.getByRole("main").getByRole("button", { name: "Canales", exact: true }).click();
     await expect(app.getByRole("heading", { name: "Plantillas de WhatsApp" })).toBeVisible();
     await expect(app.getByRole("button", { name: "Actualizar plantillas" })).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Nueva plantilla" })).toHaveCount(0);
   });
 });
 

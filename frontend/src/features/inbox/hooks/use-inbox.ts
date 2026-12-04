@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
@@ -66,6 +66,23 @@ function comoDireccionDeDatos(blob: Blob): Promise<string> {
     lector.onerror = () => reject(lector.error);
     lector.readAsDataURL(blob);
   });
+}
+
+/** La imagen recién elegida, lista para mostrarse: `null` mientras se lee o si no hay, `""` si no se pudo leer. */
+export function useImagenLocal(archivo: File | null | undefined) {
+  const [vista, setVista] = useState<{ archivo: File; url: string } | null>(null);
+  useEffect(() => {
+    if (!archivo) return;
+    let vigente = true;
+    comoDireccionDeDatos(archivo).then(
+      (url) => (vigente ? setVista({ archivo, url }) : undefined),
+      () => (vigente ? setVista({ archivo, url: "" }) : undefined),
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [archivo]);
+  return archivo && vista?.archivo === archivo ? vista.url : null;
 }
 
 /**
@@ -351,6 +368,39 @@ export function useTemplates() {
 export function useConversationTemplates(conversationId: string, enabled: boolean) {
   const acc = useAcc();
   return useQuery({ queryKey: ["templates", acc, "conversacion", conversationId], queryFn: () => inboxService.conversationTemplates(conversationId), enabled: !!acc && enabled });
+}
+
+/** Si esta persona puede gestionar plantillas y en qué cuentas de WhatsApp. */
+export function useTemplateManagement() {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["templates", acc, "gestion"], queryFn: inboxService.templateManagement, enabled: !!acc, staleTime: 60_000 });
+}
+
+/** El archivo guardado del encabezado de una plantilla, como dirección de datos (para la vista previa). */
+export function useTemplateMedia(templateId: string, version: string | number | undefined, activa: boolean) {
+  const acc = useAcc();
+  return useQuery({
+    queryKey: ["templates", acc, "archivo", templateId, version],
+    queryFn: async () => comoDireccionDeDatos(await inboxService.templateMedia(templateId)),
+    enabled: !!acc && activa,
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
+    retry: false,
+  });
+}
+
+/** Crear, editar, borrar y subir el archivo de una plantilla. Cada cambio refresca las listas. */
+export function useTemplateMutations() {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const refrescar = () => qc.invalidateQueries({ queryKey: ["templates", acc] });
+  return {
+    crear: useMutation({ mutationFn: (v: { datos: unknown; archivo?: File | null }) => inboxService.createTemplate(v.datos, v.archivo), onSuccess: refrescar }),
+    editar: useMutation({ mutationFn: (v: { id: string; datos: unknown; archivo?: File | null }) => inboxService.updateTemplate(v.id, v.datos, v.archivo), onSuccess: refrescar }),
+    borrar: useMutation({ mutationFn: inboxService.deleteTemplate, onSuccess: refrescar }),
+    quitarArchivo: useMutation({ mutationFn: inboxService.removeTemplateMedia, onSuccess: refrescar, onError: (e: Error) => toast.error(e.message) }),
+    subirArchivo: useMutation({ mutationFn: (v: { id: string; archivo: File }) => inboxService.setTemplateMedia(v.id, v.archivo), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
+  };
 }
 
 /** Trae de Meta las plantillas de cada cuenta de WhatsApp y refresca las listas. */

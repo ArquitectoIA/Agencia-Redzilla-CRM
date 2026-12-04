@@ -7,12 +7,14 @@ import { InboxService } from './inbox.service.js';
 import { InboundProcessor } from './inbound.processor.js';
 import { SavedViewsService } from './saved-views.service.js';
 import { TemplatesService } from './templates.service.js';
+import { TemplateAdminService } from './template-admin.service.js';
+import { TemplatesController } from './templates.controller.js';
 import { INBOUND_QUEUE } from './inbox.types.js';
 
 @Module({
   imports: [IdentityModule, ChannelsModule, BullModule.registerQueue({ name: INBOUND_QUEUE })],
-  controllers: [InboxController, InboxResourcesController],
-  providers: [InboxService, TemplatesService, SavedViewsService, InboundProcessor],
+  controllers: [InboxController, InboxResourcesController, TemplatesController],
+  providers: [InboxService, TemplatesService, TemplateAdminService, SavedViewsService, InboundProcessor],
   exports: [InboxService],
 })
 export class InboxModule {}
