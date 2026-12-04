@@ -74,6 +74,10 @@ services:
       SEED_PASSWORD: ${SEED_PASSWORD:-}
       ALLOW_UNSIGNED_WEBHOOKS: "false"
       ENABLE_DEV_TOOLS: "false"
+      # Archivos que el equipo envía por las conversaciones: carpeta privada en un volumen que sobrevive a las actualizaciones.
+      MEDIA_DIR: /app/data/media
+    volumes:
+      - mediadata:/app/data/media
     networks:
       - internal
       - dokploy-network
@@ -130,3 +134,4 @@ networks:
 volumes:
   pgdata:
   redisdata:
+  mediadata:

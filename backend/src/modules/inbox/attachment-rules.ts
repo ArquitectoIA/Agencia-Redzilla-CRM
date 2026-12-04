@@ -1,0 +1,136 @@
+import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
+
+export type ClaseDeArchivo = 'IMAGE' | 'AUDIO' | 'VIDEO' | 'DOCUMENT';
+
+const MB = 1024 * 1024;
+
+/** Límites de Meta por clase de archivo. */
+const LIMITES: Record<ClaseDeArchivo, number> = { IMAGE: 5 * MB, AUDIO: 16 * MB, VIDEO: 16 * MB, DOCUMENT: 100 * MB };
+
+/**
+ * Tipos que se pueden enviar por WhatsApp, por clase. Todo lo demás se rechaza: nada que un navegador pueda interpretar
+ * como página (SVG, HTML, JavaScript) ni ejecutables. WhatsApp solo acepta imágenes JPEG y PNG como imagen.
+ */
+const TIPOS: Record<ClaseDeArchivo, string[]> = {
+  IMAGE: ['image/jpeg', 'image/png'],
+  AUDIO: ['audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/amr'],
+  VIDEO: ['video/mp4', 'video/3gpp'],
+  DOCUMENT: [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-powerpoint',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    'text/plain',
+    'text/csv',
+  ],
+};
+
+const EXTENSION: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'video/mp4': 'mp4',
+  'video/3gpp': '3gp',
+  'audio/ogg': 'ogg',
+  'audio/mpeg': 'mp3',
+  'audio/mp4': 'm4a',
+  'audio/aac': 'aac',
+  'audio/amr': 'amr',
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'text/plain': 'txt',
+  'text/csv': 'csv',
+};
+
+const soloTipo = (mimeType: string) => mimeType.split(';')[0].trim().toLowerCase();
+
+export function claseDeArchivo(mimeType: string): ClaseDeArchivo | null {
+  const tipo = soloTipo(mimeType);
+  for (const clase of Object.keys(TIPOS) as ClaseDeArchivo[]) if (TIPOS[clase].includes(tipo)) return clase;
+  return null;
+}
+
+/** Cuántos bytes admite este tipo, o nulo si no se admite. Sirve para cortar la subida antes de leerla entera. */
+export function limiteDeSubida(mimeType: string): number | null {
+  const clase = claseDeArchivo(mimeType);
+  return clase ? LIMITES[clase] : null;
+}
+
+const empieza = (data: Uint8Array, firma: number[], desde = 0) => firma.every((b, i) => data[desde + i] === b);
+const ascii = (s: string) => Array.from(Buffer.from(s, 'ascii'));
+
+/** ¿El contenido real corresponde al tipo que dice tener? No basta con fiarse del nombre ni del tipo que declara quien sube. */
+function contenidoCorresponde(tipo: string, data: Uint8Array): boolean {
+  switch (tipo) {
+    case 'image/jpeg':
+      return empieza(data, [0xff, 0xd8, 0xff]);
+    case 'image/png':
+      return empieza(data, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    case 'video/mp4':
+    case 'video/3gpp':
+    case 'audio/mp4':
+      return empieza(data, ascii('ftyp'), 4);
+    case 'audio/ogg':
+      return empieza(data, ascii('OggS'));
+    case 'audio/mpeg':
+      return empieza(data, ascii('ID3')) || (data[0] === 0xff && (data[1] & 0xe0) === 0xe0);
+    case 'audio/aac':
+      return data[0] === 0xff && (data[1] & 0xf6) === 0xf0;
+    case 'audio/amr':
+      return empieza(data, ascii('#!AMR'));
+    case 'application/pdf':
+      return empieza(data, ascii('%PDF'));
+    case 'application/msword':
+    case 'application/vnd.ms-excel':
+    case 'application/vnd.ms-powerpoint':
+      return empieza(data, [0xd0, 0xcf, 0x11, 0xe0]);
+    case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+    case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
+    case 'application/vnd.openxmlformats-officedocument.presentationml.presentation':
+      return empieza(data, [0x50, 0x4b]);
+    case 'text/plain':
+    case 'text/csv':
+      // Texto de verdad: sin bytes nulos al principio.
+      return !data.subarray(0, 1024).includes(0);
+    default:
+      return false;
+  }
+}
+
+/** Nombre limpio: sin rutas, sin caracteres que estorban y de largo razonable. */
+export function nombreSeguro(fileName: string | undefined, mimeType: string): string {
+  const base = (fileName ?? '').split(/[\\/]/).pop() ?? '';
+  // eslint-disable-next-line no-control-regex
+  const limpio = base.replace(/[<>:"|?*\u0000-\u001f]/g, '').trim();
+  if (!limpio || /^\.+$/.test(limpio)) return `archivo.${EXTENSION[soloTipo(mimeType)] ?? 'bin'}`;
+  if (limpio.length <= 120) return limpio;
+  const punto = limpio.lastIndexOf('.');
+  const extension = punto > 0 && limpio.length - punto <= 10 ? limpio.slice(punto) : '';
+  return limpio.slice(0, 120 - extension.length) + extension;
+}
+
+export interface SubidaValida {
+  kind: ClaseDeArchivo;
+  mimeType: string;
+  fileName: string;
+}
+
+/** Comprueba un archivo subido: tipo permitido, contenido real, no vacío y dentro del límite de su clase. */
+export function validarSubida(input: { mimeType: string; fileName?: string; data: Uint8Array }): SubidaValida {
+  const tipo = soloTipo(input.mimeType);
+  const kind = claseDeArchivo(tipo);
+  if (!kind) throw new BadRequestException('Ese tipo de archivo no se puede enviar por WhatsApp. Usa imágenes JPG o PNG, video MP4, audio o documentos de oficina o PDF.');
+  if (input.data.byteLength === 0) throw new BadRequestException('El archivo está vacío');
+  if (input.data.byteLength > LIMITES[kind]) {
+    throw new PayloadTooLargeException(`El archivo pesa demasiado: el máximo para este tipo es ${LIMITES[kind] / MB} MB`);
+  }
+  if (!contenidoCorresponde(tipo, input.data)) throw new BadRequestException('El contenido del archivo no corresponde a su tipo');
+  return { kind, mimeType: tipo, fileName: nombreSeguro(input.fileName, tipo) };
+}

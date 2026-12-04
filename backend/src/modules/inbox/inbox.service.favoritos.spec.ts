@@ -17,7 +17,7 @@ function setup(f: { favoritos?: string[]; archivadas?: string[] } = {}) {
     membership: { findFirst: vi.fn(async () => ({ createdAt: SINCE })) },
     $queryRaw: vi.fn(async () => (f.archivadas ?? []).map((id) => ({ id }))),
   };
-  const service = new InboxService(prisma as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, {} as never, { adapter: () => ({ hasServiceWindow: false, recipientIdentifier: ['PHONE'] }) } as never, {} as never);
+  const service = new InboxService(prisma as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, {} as never, { adapter: () => ({ hasServiceWindow: false, recipientIdentifier: ['PHONE'] }) } as never, {} as never, {} as never);
   const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'ADMIN', isPlatformAdmin: false }, fn);
   return { service, as, conversationFindMany, count, stateFindMany };
 }

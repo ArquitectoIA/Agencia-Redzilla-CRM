@@ -125,6 +125,14 @@ export class ChannelsService {
     return new Map(channels.map((c) => [c.externalId, { accountId: c.accountId, channelId: c.id }]));
   }
 
+  /** Sube un archivo al canal para poder enviarlo. Los canales de prueba no suben nada. */
+  async uploadMedia(channel: ChannelConnection, file: RemoteFile): Promise<string> {
+    if (isSimulated(channel)) return `sim_media_${randomUUID()}`;
+    const adapter = this.adapter(channel.type);
+    if (!adapter.uploadMedia) throw new Error('Este canal todavía no admite el envío de archivos');
+    return adapter.uploadMedia(channel, file);
+  }
+
   async send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult> {
     if (isSimulated(channel)) return { externalId: `sim_${randomUUID()}` };
     return this.adapter(channel.type).send(channel, target, message);
@@ -173,7 +181,7 @@ export class ChannelsService {
   }
 
   /** El adaptador del canal, con la función de gestión de plantillas pedida (no todos los canales la tienen). */
-  private templateAdmin<K extends 'createTemplate' | 'editTemplate' | 'deleteTemplate' | 'uploadTemplateSample' | 'uploadMedia'>(channel: ChannelConnection, method: K) {
+  private templateAdmin<K extends 'createTemplate' | 'editTemplate' | 'deleteTemplate' | 'uploadTemplateSample'>(channel: ChannelConnection, method: K) {
     if (isSimulated(channel)) throw new BadRequestException('Los números simulados no tienen plantillas en Meta');
     const adapter = this.adapter(channel.type);
     if (!adapter[method]) throw new BadRequestException('Este canal no permite gestionar plantillas');
@@ -194,10 +202,6 @@ export class ChannelsService {
 
   uploadTemplateSample(channel: ChannelConnection, file: RemoteFile) {
     return this.templateAdmin(channel, 'uploadTemplateSample').uploadTemplateSample(channel, file);
-  }
-
-  uploadMedia(channel: ChannelConnection, file: RemoteFile) {
-    return this.templateAdmin(channel, 'uploadMedia').uploadMedia(channel, file);
   }
 
   /** Motivo del rechazo de una plantilla, si el canal lo da. Nunca falla. */

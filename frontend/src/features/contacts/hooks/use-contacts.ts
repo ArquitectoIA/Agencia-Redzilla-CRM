@@ -44,6 +44,14 @@ export function useContactMutations(personId?: string) {
       },
       onError: (e) => toast.error(e.message),
     }),
+    removeMany: useMutation({
+      mutationFn: (ids: string[]) => contactsService.removeMany(ids),
+      onSuccess: (r) => {
+        refresh();
+        toast.success(r.deleted === 1 ? "Contacto eliminado" : `${r.deleted} contactos eliminados`);
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     addNote: useMutation({
       mutationFn: (v: { body: string; pinned?: boolean; conversationId?: string }) => contactsService.addNote(personId!, v.body, v.pinned, v.conversationId),
       onSuccess: () => {

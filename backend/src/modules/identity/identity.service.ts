@@ -404,6 +404,24 @@ export class IdentityService {
     });
   }
 
+  /**
+   * Elimina contactos de verdad, con todo lo suyo (chats, mensajes, oportunidades, tareas, etiquetas, notas y
+   * sugerencias de unión). Definitivo. Solo cuentan los de esta cuenta; devuelve cuántos se eliminaron.
+   */
+  async removeMany(ids: string[]) {
+    const { accountId, role, userId } = TenantContext.current();
+    if (!['OWNER', 'ADMIN', 'MANAGER'].includes(role)) throw new ForbiddenException('Solo quien gestiona el equipo puede eliminar contactos');
+    const mine = await this.prisma.person.findMany({ where: { accountId, id: { in: ids } }, select: { id: true } });
+    const found = mine.map((p) => p.id);
+    if (found.length === 0) return { deleted: 0 };
+    await this.prisma.$transaction([
+      this.prisma.identitySuggestion.deleteMany({ where: { accountId, OR: [{ personId: { in: found } }, { candidateId: { in: found } }] } }),
+      this.prisma.person.deleteMany({ where: { accountId, id: { in: found } } }),
+    ]);
+    await this.audit.log('person.deleted', 'Person', found.join(','), { count: found.length, by: userId });
+    return { deleted: found.length };
+  }
+
   async optOut(personId: string) {
     const { accountId } = TenantContext.current();
     await this.ensure(personId, accountId);

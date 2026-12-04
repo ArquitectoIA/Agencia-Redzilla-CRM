@@ -103,10 +103,58 @@ async function requestBlob(path: string, opts: RequestOptions = {}, retried = fa
   return res.blob();
 }
 
+interface UploadOptions {
+  /** Cabeceras propias de la subida (nombre del archivo, texto de pie…); los valores ya vienen codificados. */
+  headers?: Record<string, string>;
+  /** Avance de la subida, de 0 a 1. */
+  onProgress?: (fraccion: number) => void;
+  signal?: AbortSignal;
+}
+
+/** Sube un archivo tal cual como cuerpo de la petición, con avance. Usa XMLHttpRequest porque fetch no informa el avance. */
+async function uploadFile<T>(path: string, file: Blob, opts: UploadOptions = {}, retried = false): Promise<T> {
+  const { accessToken, activeAccountId } = useSession.getState();
+  const resultado = await new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", buildUrl(path));
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("content-type", file.type);
+    if (accessToken) xhr.setRequestHeader("authorization", `Bearer ${accessToken}`);
+    if (activeAccountId) xhr.setRequestHeader("x-account-id", activeAccountId);
+    for (const [k, v] of Object.entries(opts.headers ?? {})) xhr.setRequestHeader(k, v);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) opts.onProgress?.(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      let body: unknown = null;
+      try {
+        body = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        body = null;
+      }
+      resolve({ status: xhr.status, body });
+    };
+    xhr.onerror = () => reject(new ApiError("No se pudo subir el archivo. Revisa tu conexión e inténtalo de nuevo.", 0));
+    xhr.onabort = () => reject(new DOMException("Subida cancelada", "AbortError"));
+    opts.signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+    if (opts.signal?.aborted) return reject(new DOMException("Subida cancelada", "AbortError"));
+    xhr.send(file);
+  });
+  if (resultado.status === 401 && !retried && (await refreshSession())) return uploadFile<T>(path, file, opts, true);
+  if (resultado.status < 200 || resultado.status >= 300) {
+    const data = resultado.body as { message?: string | string[]; code?: string } | null;
+    const raw = data?.message;
+    throw new ApiError(Array.isArray(raw) ? raw.join(" · ") : (raw ?? "Algo salió mal. Intenta de nuevo."), resultado.status, data?.code);
+  }
+  opts.onProgress?.(1);
+  return resultado.body as T;
+}
+
 /** Cliente HTTP único de la app. Los services de cada feature lo usan; los componentes no. */
 export const api = {
   get: <T>(path: string, opts?: RequestOptions) => request<T>("GET", path, opts),
   blob: (path: string, opts?: RequestOptions) => requestBlob(path, opts),
+  upload: <T>(path: string, file: Blob, opts?: UploadOptions) => uploadFile<T>(path, file, opts),
   post: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>("POST", path, { ...opts, body: body ?? {} }),
   put: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>("PUT", path, { ...opts, body }),
   patch: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>("PATCH", path, { ...opts, body }),

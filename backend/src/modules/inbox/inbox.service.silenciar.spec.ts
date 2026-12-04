@@ -38,7 +38,7 @@ function setup(f: { found?: Record<string, unknown> | null; states?: Estado[]; r
   };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
   const channels = { adapter: () => ({ hasServiceWindow: false, recipientIdentifier: ['PHONE'] }) };
-  const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never, {} as never);
+  const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never, {} as never, {} as never);
   const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: f.role ?? 'ADMIN', isPlatformAdmin: false }, fn);
   return { service, as, upsert, stateFindMany, realtime };
 }

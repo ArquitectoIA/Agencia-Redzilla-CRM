@@ -95,7 +95,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     const failed = data.block_users?.failed_users?.[0];
     if (res.ok && !failed) return;
     const code = data.error?.code;
-    const detail = (failed?.errors?.[0]?.message ?? data.error?.error_user_msg ?? data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(creds.accessToken, '***').replace(/s+/g, ' ').slice(0, 200);
+    const detail = (failed?.errors?.[0]?.message ?? data.error?.error_user_msg ?? data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(creds.accessToken, '***').replace(/\s+/g, ' ').slice(0, 200);
     this.logger.warn(`WhatsApp no bloqueó al contacto (HTTP ${res.status}, código ${code ?? '-'}): ${detail}`);
     if (code === 190) throw new Error('WhatsApp rechazó el token de acceso del canal.');
     throw new Error(blocked ? `WhatsApp no dejó bloquearlo (suele pasar si no escribió en las últimas 24 h): ${detail}` : `WhatsApp no lo desbloqueó: ${detail}`);
@@ -193,8 +193,8 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     return { data, mimeType: meta.mime_type ?? res.headers.get('content-type') ?? 'application/octet-stream' };
   }
 
-  /** Arma lo que se le manda a Meta: plantilla, reacción o texto (con cita si responde a un mensaje). */
-  static buildPayload(recipient: string, message: OutboundMessage) {
+  /** Arma lo que se le manda a Meta: plantilla, reacción, archivo o texto (con cita si responde a un mensaje). */
+  static buildPayload(recipient: string, message: OutboundMessage): Record<string, unknown> {
     const base = { messaging_product: 'whatsapp', to: recipient };
     if (message.type === 'TEMPLATE') {
       return {
@@ -209,6 +209,21 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     }
     if (message.type === 'REACTION' && message.reaction) {
       return { ...base, type: 'reaction', reaction: { message_id: message.reaction.targetExternalId, emoji: message.reaction.emoji ?? '' } };
+    }
+    if (message.media && (message.type === 'IMAGE' || message.type === 'VIDEO' || message.type === 'AUDIO' || message.type === 'DOCUMENT')) {
+      const clave = message.type.toLowerCase();
+      const pie = message.body?.trim();
+      return {
+        ...base,
+        type: clave,
+        [clave]: {
+          id: message.media.providerMediaId,
+          // WhatsApp no admite texto de pie en los audios.
+          ...(message.type === 'DOCUMENT' && message.media.fileName ? { filename: message.media.fileName } : {}),
+          ...(pie && message.type !== 'AUDIO' ? { caption: pie } : {}),
+        },
+        ...(message.replyToExternalId ? { context: { message_id: message.replyToExternalId } } : {}),
+      };
     }
     return {
       ...base,

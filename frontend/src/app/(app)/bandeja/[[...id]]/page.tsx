@@ -32,6 +32,6 @@ export default function InboxPage() {
 
 /** El botón «Volver» (en móvil) regresa a la lista con la misma vista y los mismos filtros. */
 function ChatConLista({ conversationId }: { conversationId: string }) {
-  const { consulta } = useFiltrosBandeja();
-  return <ChatPanel key={conversationId} conversationId={conversationId} volverHref={consulta ? `/bandeja?${consulta}` : "/bandeja"} />;
+  const { consulta, filtros } = useFiltrosBandeja();
+  return <ChatPanel key={conversationId} conversationId={conversationId} volverHref={consulta ? `/bandeja?${consulta}` : "/bandeja"} archivada={!!filtros.archived} />;
 }

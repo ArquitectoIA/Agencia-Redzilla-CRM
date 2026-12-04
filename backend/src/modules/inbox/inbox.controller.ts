@@ -1,11 +1,23 @@
-import { BadRequestException, Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Put, Query, StreamableFile, UploadedFile } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Header, Headers, HttpCode, Param, Patch, PayloadTooLargeException, Post, Put, Query, Req, StreamableFile, UploadedFile } from '@nestjs/common';
+import type { Request } from 'express';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { InboxService } from './inbox.service.js';
 import { SavedViewsService } from './saved-views.service.js';
 import { parseForm, toMedia, uploadedFile, type IncomingFile } from './upload-form.js';
 import { INBOX_VIEWS, type InboxView } from './inbox.types.js';
+import { limiteDeSubida } from './attachment-rules.js';
+import { readLimitedBody } from './read-limited-body.js';
 import { MUTE_DURATIONS } from './inbox.service.js';
+
+const MAX_PIE = 1024;
+const decodificar = (valor: string | undefined, que: string) => {
+  try {
+    return valor ? decodeURIComponent(valor) : undefined;
+  } catch {
+    throw new BadRequestException(`${que} no es válido`);
+  }
+};
 
 const listQuery = z.object({
   view: z.enum(INBOX_VIEWS as [InboxView, ...InboxView[]]).optional(),
@@ -102,6 +114,34 @@ export class InboxController {
   @Post(':id/messages')
   send(@Param('id') id: string, @Body({ schema: sendSchema }) body: z.infer<typeof sendSchema>) {
     return this.inbox.sendFromUser(id, body);
+  }
+
+  /**
+   * Enviar un archivo: el cuerpo es el archivo tal cual (sin formularios), con su tipo en `Content-Type` y, codificados,
+   * el nombre en `X-File-Name`, el texto de pie en `X-Caption` y el identificador de envío en `X-Client-Id`.
+   */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/attachments')
+  async attach(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Headers('content-type') mimeType: string | undefined,
+    @Headers('x-file-name') fileName: string | undefined,
+    @Headers('x-caption') caption: string | undefined,
+    @Headers('x-client-id') clientId: string | undefined,
+  ) {
+    const limite = limiteDeSubida(mimeType ?? '');
+    if (!limite) throw new BadRequestException('Ese tipo de archivo no se puede enviar por WhatsApp');
+    if (Number(req.headers['content-length'] ?? 0) > limite) throw new PayloadTooLargeException(`El archivo pesa demasiado: el máximo para este tipo es ${limite / (1024 * 1024)} MB`);
+    const pie = decodificar(caption, 'El texto del archivo');
+    if (pie && pie.length > MAX_PIE) throw new BadRequestException(`El texto del archivo pasa de ${MAX_PIE} letras`);
+    if (clientId && (clientId.length < 8 || clientId.length > 64)) throw new BadRequestException('El identificador de envío no es válido');
+    const nombre = decodificar(fileName, 'El nombre del archivo');
+    // Cada subida guarda el archivo entero en memoria: el servidor atiende pocas a la vez.
+    return this.inbox.subidas.limit(async () => {
+      const data = await readLimitedBody(req, limite);
+      return this.inbox.sendAttachment(id, { data, mimeType: mimeType!, fileName: nombre, caption: pie, clientId });
+    });
   }
 
   /** Plantilla con el archivo de su encabezado elegido para este envío: los datos viajan como texto junto al archivo. */
@@ -206,11 +246,11 @@ export class InboxController {
     return this.inbox.setBlocked(id, body.blocked);
   }
 
-  /** Elimina el chat para todo el equipo (definitivo). La persona se queda en Contactos. */
+  /** «Vaciar chat»: saca a la persona de la bandeja y limpia sus chats, etiquetas y notas (definitivo). El contacto se queda. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.inbox.deleteConversation(id);
+  @Post(':id/clear')
+  clear(@Param('id') id: string) {
+    return this.inbox.clearChat(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')

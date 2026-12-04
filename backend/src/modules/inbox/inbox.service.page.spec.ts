@@ -13,7 +13,7 @@ function setup(rows: { id: string }[] = [], messageRows: { id: string }[] = []) 
     membership: { findFirst: vi.fn(async () => null) },
     $queryRaw: vi.fn(async () => []),
   };
-  const service = new InboxService(prisma as never, {} as never, {} as never, {} as never, {} as never);
+  const service = new InboxService(prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never);
   const as = <T>(accountId: string, fn: () => Promise<T>, role: 'VIEWER' | 'ADVISOR' = 'VIEWER') =>
     TenantContext.run({ userId: 'user-1', accountId, role, isPlatformAdmin: false }, fn);
   return { service, findMany, findFirst, messageFindMany, as };
@@ -187,12 +187,13 @@ describe('InboxService.messages (E13: no cambia)', () => {
 });
 
 describe('InboxService.list (E13: no cambia)', () => {
-  it('el listado de la bandeja sigue ordenado por prioridad y con sus datos completos', async () => {
+  it('el listado de la bandeja se ordena por el último mensaje (sin prioridades que dejen chats pegados arriba) y trae sus datos completos', async () => {
     const { service, findMany, as } = setup();
     await as('acc-1', () => service.list({ view: 'all' }));
     const args = argsOf(findMany);
     expect(args.take).toBe(41);
-    expect(args.orderBy).toEqual([{ priority: 'desc' }, { lastMessageAt: 'desc' }, { id: 'desc' }]);
+    expect(args.orderBy).toEqual([{ lastMessageAt: 'desc' }, { id: 'desc' }]);
+    expect(JSON.stringify(args.orderBy)).not.toContain('priority');
     expect(args.include).toBeDefined();
   });
 });

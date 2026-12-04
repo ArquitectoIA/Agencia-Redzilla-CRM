@@ -1,0 +1,120 @@
+---
+type: spec
+title: Spec — Adjuntos, notas de voz y biblioteca de archivos en la Bandeja
+description: QUÉ y POR QUÉ de enviar archivos, imágenes y audios grabados (como nota de voz de WhatsApp) desde la Bandeja, y de una biblioteca de archivos para reusar. P1-6 del plan bandeja-arm, en 3 etapas.
+tags: [sdd, spec, bandeja, adjuntos, audio, biblioteca]
+timestamp: 2026-12-04T15:00:00Z
+topic: sdd
+slug: bandeja-adjuntos
+status: clarified (piloto automático, 2026-12-04)
+branch: feat/bandeja-adjuntos
+---
+
+# Spec — Adjuntos, notas de voz y biblioteca de archivos en la Bandeja
+
+> Slug: `bandeja-adjuntos` · Status: draft, pendiente de lectura y aprobación de la persona responsable · Created: 2026-12-04
+> Inherits: [constitution](../constitution.md) · Parte de [bandeja-arm](./bandeja-arm.md) (P1-6). Decisiones tomadas el 2026-12-04: D3 = archivos en el disco del servidor; D7 = se instala ffmpeg en el contenedor.
+
+## Problem & why
+Hoy la Bandeja recibe fotos, audios y documentos, pero **no puede enviarlos**: solo se escribe texto o plantillas. Quien atiende tiene que pasar al celular para mandar un catálogo, una foto o un audio, y vuelve a buscar el mismo archivo cada vez. El plan aprobado (P1-6) pide adjuntar, grabar audio y una biblioteca para reusar.
+
+## Cost of not building it
+Cada envío de un archivo (catálogo, cotización, foto de producto, audio explicativo) se hace fuera del CRM: no queda en la conversación ni en el historial, y se repite a mano. Es un costo diario de tiempo y de trazabilidad, no un bloqueo total: el texto sigue funcionando.
+
+## The cheapest alternative
+Solo adjuntar archivos, subiéndolos directo a WhatsApp, sin guardarlos nosotros ni biblioteca ni audio. Sirve para la etapa 1 y por eso va primero, pero no cubre grabar notas de voz que suenen como las de WhatsApp (hay que convertirlas) ni reusar un archivo sin volver a buscarlo en el computador. Por eso se hace en 3 etapas y no se recorta la meta.
+
+## Goals
+- Enviar imágenes, videos y documentos desde la Bandeja, con vista previa y progreso, y que queden en la conversación.
+- Grabar un audio en la Bandeja y que la persona lo reciba como **nota de voz de WhatsApp** (con su reproductor y onda).
+- Una **biblioteca de archivos** de la cuenta para reusar, además (no en lugar) de adjuntar un archivo nuevo desde el equipo.
+
+## Non-goals / out of scope
+- Enviar a canales distintos de WhatsApp (los demás canales no están conectados).
+- Editar imágenes, recortar audio o videos, ni comprimir videos.
+- Carpetas, etiquetas o búsqueda avanzada en la biblioteca (en la primera versión: lista con nombre, tipo y tamaño, y borrar).
+- Enviar varios archivos como un solo mensaje con álbum.
+- Plantillas con cabecera de imagen o documento.
+- Mover los archivos a un servicio externo (queda como decisión diferida).
+
+## Users & context
+Asesores y gerentes que atienden por WhatsApp desde computador y celular. El observador no envía nada. En el celular, adjuntar abre la cámara o la galería; grabar usa el micrófono del dispositivo.
+
+## What the user can do
+- Quien puede responder en una conversación (asesor, gerente, administrador; no el observador) puede adjuntar un archivo desde su equipo, grabar un audio, o elegir uno de la biblioteca.
+- Cualquiera de esas personas puede guardar un archivo en la biblioteca de la cuenta; borrar archivos de la biblioteca lo puede hacer quien los subió y el gerente o administrador.
+- Los envíos siguen las mismas reglas del texto: dentro de la ventana de 24 h de WhatsApp; fuera de ella solo plantillas.
+
+## What result they get
+- En la caja de escribir aparece un clip para adjuntar y un micrófono para grabar; el archivo elegido se ve como una vista previa con barra de progreso antes y durante el envío, y se puede cancelar antes de enviar.
+- Un audio grabado se puede escuchar antes de enviar y se envía como nota de voz.
+- En la conversación el mensaje enviado se ve igual que los recibidos (imagen, video, documento, audio) y con las mismas marcas de enviado, entregado y leído.
+- Un botón de biblioteca junto al clip abre la lista de la cuenta; elegir un archivo lo envía sin volver a subirlo.
+- Referencia que aprueba la persona responsable: la pantalla en cada PR, revisada con la caja de escribir en los 5 tamaños de pantalla.
+
+## What it must respect
+- Reglas de WhatsApp: tipos y tamaños permitidos por Meta (imágenes hasta 5 MB, audios y videos hasta 16 MB, documentos hasta 100 MB; nota de voz solo en formato OGG/Opus). Lo que no cumple se rechaza con un aviso claro antes de enviar.
+- Los archivos son **privados de la cuenta**: solo los ve quien tiene sesión en esa cuenta; nadie accede a ellos por un enlace público ni de otra cuenta.
+- Los archivos viven en el disco del servidor (D3); hay que poder respaldarlos y la carpeta debe sobrevivir a una actualización del contenedor.
+- Cambio de base de datos: tablas nuevas y su migración, sin tocar datos existentes; requiere revisión humana (REVIEW.md).
+- Lo recibido de WhatsApp (descarga bajo demanda por id de Meta) sigue funcionando igual.
+- Observador y ventana de 24 h: mismas reglas del texto.
+- Seguridad de subida: el tipo real del archivo se comprueba en el servidor, no solo su extensión; el nombre se limpia; ningún archivo se ejecuta ni se sirve con un tipo que el navegador pueda interpretar como página.
+
+## How it proves it
+- Pruebas del servidor por etapa: tipos y tamaños aceptados y rechazados, aislamiento por cuenta, permisos por rol, ventana de 24 h, conversión de audio (con un archivo real de prueba, no solo simulado).
+- Pruebas de pantalla con el servidor simulado en los 5 tamaños: adjuntar, progreso, cancelar, grabar, elegir de la biblioteca.
+- Prueba con el servidor real y Postgres, y con el **número de pruebas de WhatsApp**: enviar una imagen, un documento y una nota de voz y confirmar en el teléfono que llegan; el resultado se anota en la PR (si no se puede hacer, se dice «no verificado»).
+- Revisión de 3 revisores independientes por PR, y `prisma migrate diff` vacío tras aplicar la migración.
+
+## Behaviour
+- **Etapa 1 · Adjuntar:** elegir imagen, video o documento; vista previa; enviar; aparece como mensaje saliente. El archivo queda guardado en la cuenta.
+- **Etapa 2 · Grabar:** mantener o tocar el micrófono, grabar, escuchar, enviar o descartar; el servidor lo convierte y lo envía como nota de voz.
+- **Etapa 3 · Biblioteca:** lista de archivos de la cuenta (los enviados quedan ahí; también se pueden subir sin enviar); elegir para enviar de nuevo; borrar.
+- Bordes: archivo vacío, demasiado grande, tipo no permitido, nombre con caracteres raros, grabación muy corta (menos de 1 s se descarta), micrófono sin permiso, dos envíos a la vez.
+- Errores: si WhatsApp rechaza el archivo, el mensaje queda como «no enviado» con el motivo en español y se puede reintentar; nunca se muestra el token ni rutas del servidor.
+
+## Acceptance criteria
+- Given una conversación dentro de las 24 h y una persona con rol de responder, When adjunta una imagen válida, Then se ve la vista previa, se envía y aparece como mensaje saliente con sus marcas de estado.
+- Given un archivo de un tipo no permitido o por encima del límite, When lo elige, Then se rechaza antes de enviar con un aviso que dice por qué.
+- Given una grabación de más de 1 s, When la envía, Then el servidor la entrega a WhatsApp como OGG/Opus de nota de voz y en la conversación se ve como audio.
+- Given el observador, When abre una conversación, Then no ve clip, micrófono ni biblioteca para enviar.
+- Given una conversación fuera de la ventana de 24 h, When intenta adjuntar, Then recibe el mismo aviso que con texto y no se envía.
+- Given dos cuentas distintas, When una sube un archivo, Then la otra no lo ve, no lo lista y no lo puede descargar ni enviar.
+- Given un archivo de la biblioteca, When se elige para enviar, Then se envía sin volver a subirlo desde el equipo.
+- Given un archivo en la biblioteca, When lo borra quien lo subió o un gerente, Then desaparece de la lista; cuando lo intenta otro asesor, Then se rechaza.
+- Given WhatsApp rechaza un envío, When ocurre, Then el mensaje queda «no enviado» con el motivo y la opción de reintentar.
+
+## Avance (piloto automático, 2026-12-04)
+
+### Plan de la etapa 1 (adjuntar y enviar archivos)
+- El archivo viaja como cuerpo de la petición (sin formularios); el nombre, el pie y el identificador de envío van en cabeceras. Así no hace falta una librería nueva de subidas.
+- El servidor comprueba tipo, contenido real, tamaño por clase, espacio de la cuenta y reglas de envío (observador, canal, ventana de 24 h) antes de guardar.
+- El archivo se guarda en `MEDIA_DIR` (carpeta por cuenta, nombres generados por el servidor), se sube a WhatsApp y se envía con su id. Lo enviado se sirve desde el disco.
+- Protección del servidor: como máximo 6 subidas a la vez (las demás reciben «inténtalo en unos segundos») y el espacio de la cuenta se reserva en un solo paso para que dos subidas simultáneas no pasen del tope.
+- Sin cambios de base de datos: se usa la tabla de archivos de mensajes que ya existía.
+
+### Tareas de la etapa 1 (todas con prueba)
+- [x] Reglas de archivos (tipos, límites, contenido, nombre). Pruebas: `attachment-rules*.spec.ts`.
+- [x] Almacenamiento privado por cuenta. Pruebas: `media-storage.service.spec.ts`.
+- [x] Lectura limitada del cuerpo y tope de subidas a la vez. Pruebas: `read-limited-body.spec.ts`, `upload-gate.spec.ts`.
+- [x] Subida a WhatsApp y envío del archivo. Pruebas: `whatsapp-cloud.adapter.envio-*.spec.ts`, `deliver-archivo.spec.ts`.
+- [x] Envío desde la bandeja con cuota, reintento sin duplicar y limpieza. Pruebas: `inbox.service.envio-archivos*.spec.ts`, `inbox.controller.adjuntar.spec.ts`.
+- [x] Servidor real (canal simulado): imagen, repetición con el mismo identificador, lectura del archivo, rechazos (HTML, PNG falso, vacío, más de 5 MB), nombre con ruta peligrosa, observador (403), 20 subidas de 8 MB a la vez (6 pasan, 14 reciben 429, la API sigue viva).
+- [x] Pantalla: clip, vista previa, progreso, cancelar, reintentar con el mismo identificador, nota interna y observador sin clip. Pruebas: `adjuntar-archivo.spec.ts`, `archivos.spec.ts`.
+- [x] Despliegue: volumen `mediadata` y `MEDIA_DIR` en `docker-compose.prod.yml`.
+
+### No verificado en la etapa 1
+- Envío real a un teléfono con el número de pruebas de WhatsApp (se usó un canal simulado): la subida a Meta está probada con respuestas simuladas.
+- El avance de la barra con una subida real lenta; solo se comprobó que aparece y que se puede cancelar.
+- Con varios servidores a la vez el tope de espacio por cuenta no es exacto (hoy hay uno).
+
+## Points to clarify
+- **suposición tomada** — los archivos van al disco del servidor, en un volumen respaldado. *Base:* decisión D3 de la persona responsable, 2026-12-04. *Riesgo:* si el servidor se pierde sin respaldo, se pierden los archivos; el almacenamiento se puede migrar después.
+- **suposición tomada** — se instala ffmpeg en el contenedor del servidor (D7). *Base:* decisión de la persona responsable. *Riesgo:* aumenta el tamaño de la imagen y es una pieza más que actualizar.
+- **suposición tomada** — límites de tamaño: los de Meta (imágenes 5 MB, audio/video 16 MB, documentos 100 MB). *Base:* documentación de Meta. *Riesgo:* si Meta los cambia, es una constante.
+- **suposición tomada** — los archivos enviados quedan en la biblioteca automáticamente. *Base:* «reusar» es el objetivo. *Riesgo:* la biblioteca se llena de archivos de un solo uso; se puede cambiar a «guardar solo si se marca».
+- **suposición tomada** — tope de 1 GB de archivos por cuenta, sin caducidad; al llegar al tope se avisa y hay que borrar. *Base:* piloto automático, valor prudente para un disco de servidor. *Riesgo:* si hace falta más, es una constante.
+- **suposición tomada** — borrar un archivo de la biblioteca no borra los mensajes ya enviados: el mensaje se queda con su archivo. *Base:* la conversación es un registro. *Riesgo:* el espacio no se libera hasta borrar también el mensaje, que hoy no se puede.
+- **decisión diferida** — migrar el almacenamiento a un servicio externo (Cloudinary u otro), carpetas y búsqueda en la biblioteca.
+- **área no formulable** — Safari/iOS al reproducir en el navegador de la Bandeja los audios OGG/Opus recibidos; el envío no depende de ello.

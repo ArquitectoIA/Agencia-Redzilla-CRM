@@ -20,7 +20,7 @@ function setup(slaResolutionHours: number | null, conversaciones: Record<string,
     membership: { findFirst: vi.fn(async () => ({ createdAt: new Date(0) })) },
     $queryRaw: vi.fn(async () => []),
   };
-  const service = new InboxService(prisma as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, {} as never, {} as never, {} as never);
+  const service = new InboxService(prisma as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, {} as never, {} as never, {} as never, {} as never);
   return { service, count, prisma };
 }
 

@@ -33,7 +33,7 @@ function setup(f: { role?: 'ADMIN' | 'VIEWER'; found?: unknown; conversations?: 
   };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
   const channels = { adapter: () => ({ hasServiceWindow: false, recipientIdentifier: ['PHONE'] }), blockInChannel };
-  const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never, {} as never);
+  const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never, {} as never, {} as never);
   vi.spyOn(service, 'emitConversation').mockResolvedValue(undefined as never);
   const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: f.role ?? 'ADMIN', isPlatformAdmin: false }, fn);
   return { service, as, personUpdate, noteCreate, blockInChannel, prisma };
@@ -163,7 +163,7 @@ describe('Mensajes que llegan de un bloqueado', () => {
     };
     const publish = vi.fn();
     const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
-    const service = new InboxService(prisma as never, realtime as never, { publish } as never, { touch: vi.fn() } as never, {} as never);
+    const service = new InboxService(prisma as never, realtime as never, { publish } as never, { touch: vi.fn() } as never, {} as never, {} as never);
     return { service, update, publish };
   }
   const msg = { accountId: 'acc-1', channelId: 'ch1', type: 'TEXT' as const, body: 'Hola', timestamp: '2026-12-03T10:00:00Z', from: { identifiers: [] } };
