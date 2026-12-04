@@ -20,7 +20,7 @@ Alcance: tareas T006–T011 del plan. La parte del servidor (PR A) ya está en `
 | Tipos | ✅ | `tsc --noEmit` sin errores |
 | Lint | ✅ | `eslint` sin errores en `src/features/inbox`, `src/features/shell` y la prueba nueva (1 aviso viejo de `<img>`) |
 | Build | ✅ | `next build` termina bien |
-| Pruebas nuevas | ✅ | `e2e/silenciar-favoritos.spec.ts`: 15 pruebas, pasan en 1440; 1366, 1024, 390 y 360 pasaron (tras ajustar la prueba del chat en celular) |
+| Pruebas nuevas | ✅ | `e2e/silenciar-favoritos.spec.ts`: 15 pruebas en cada ancho (1440, 1366, 1024, 390 y 360): todas pasan (tras ajustar la prueba del chat en celular y reunir favorito y sonido en un botón del encabezado) |
 | Pruebas ya existentes relacionadas | ⚠️ | 75 de 77 pasan en 1440. Falla «tampoco con la ficha abierta en pantallas anchas» (`ficha-y-menu`): **ya fallaba antes de este cambio** (con el código de `desarrollo` sobra 70 px, ahora 40 px) |
 | Seguridad | No ejecutado como auditoría aparte | El observador no ve las opciones (prueba «Observador»); el servidor ya rechaza con 403 (PR A) |
 
@@ -33,6 +33,10 @@ Alcance: tareas T006–T011 del plan. La parte del servidor (PR A) ya está en `
 - Observador: sin opciones: «Observador».
 - Tono: audio del navegador falso que cuenta las notas y un mensaje entregado por el canal en vivo. Suena una vez; la ráfaga no repite; el silencio general, el chat silenciado y el chat abierto no suenan; al activar vuelve a sonar.
 - Decisión del tono sin navegador (`debeSonar`): 4 pruebas.
+
+## Revisión
+
+Un revisor independiente (riesgo bajo, una ronda): sin errores de lógica. Hallazgo aceptado y corregido: el color ámbar de la estrella, la campana y el interruptor no daba contraste suficiente en modo claro; ahora usa un ámbar más oscuro (`#b45309`) en claro. Observaciones aceptadas sin cambio: un «Silenciar todo» hecho en otro aparato tarda hasta 30 s en notarse aquí (y 15 s el silencio de un chat); un tono perdido por falta de primer toque igual cuenta para el tope de 2 s / 5 s.
 
 ## No cubierto
 
