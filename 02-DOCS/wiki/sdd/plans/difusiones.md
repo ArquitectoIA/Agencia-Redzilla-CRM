@@ -6,12 +6,12 @@ tags: [sdd, plan, whatsapp, difusiones]
 timestamp: 2026-12-04T23:30:00Z
 topic: sdd
 slug: difusiones
-status: draft
+status: approved
 ---
 
 # Plan — Difusiones por WhatsApp (primera versión)
 
-> Spec: [../specs/difusiones.md](../specs/difusiones.md) · Constitution: [../constitution.md](../constitution.md) · Status: draft (pendiente de aprobación de la persona responsable)
+> Spec: [../specs/difusiones.md](../specs/difusiones.md) · Constitution: [../constitution.md](../constitution.md) · Status: approved (aprobado por la persona responsable el 2026-12-04, con los avisos por push)
 > Last updated: 2026-12-04
 
 ## 0. Global Constraints
@@ -63,7 +63,7 @@ Vienen de la segunda ronda de revisión de la spec. No cambian decisiones de la 
 - **P5 — Sin fuga por diferencia.** En la carga, una fila de un contacto que el asesor no puede ver se informa igual que una fila con teléfono inválido («no se pudo cargar»). En la prueba, un número de un contacto de baja, bloqueado o no visible se rechaza con el mismo mensaje general.
 - **P6 — Archivo.** Además de 5 MB: solo la primera hoja, hasta 10 columnas y 20 MB descomprimido. Se leen valores, nunca fórmulas.
 - **P7 — Baja por empresa.** La baja vive en el contacto de la empresa que recibió el mensaje. La misma persona en otra empresa no cambia.
-- **P8 — Aviso (decisión pendiente de la persona responsable, bloquea T025).** La spec pide «notificación dentro de Redzy», pero Redzy no tiene hoy un buzón de notificaciones. Propuesta: aviso push nuevo (clave `difusion`) más el motivo siempre visible en la lista y en el detalle de la difusión. Límite: quien no tiene los avisos push activados solo lo ve al abrir Difusiones. La alternativa, construir un buzón de notificaciones, es un trabajo aparte.
+- **P8 — Aviso (decidido por la persona responsable el 2026-12-04: aviso push).** La spec pide «notificación dentro de Redzy», pero Redzy no tiene hoy un buzón de notificaciones. Propuesta: aviso push nuevo (clave `difusion`) más el motivo siempre visible en la lista y en el detalle de la difusión. Límite: quien no tiene los avisos push activados solo lo ve al abrir Difusiones. La alternativa, construir un buzón de notificaciones, es un trabajo aparte.
 - **P9 — Chat de quien nunca escribió.** El mensaje de difusión necesita un chat donde vivir. Se crea uno «silencioso»: cerrado, sin responsable nuevo y sin no leídos. Si la persona responde dentro de 7 días, ese mismo chat se reabre. El chat silencioso de una persona y un canal se reutiliza: nunca se crea un segundo.
 - **P10 — «Atendida».** Una conversación cuenta como atendida por un asesor si está en estado abierto con persona y tiene responsable, la misma regla que ya usa la bandeja. Un chat en manos del agente de IA con responsable heredado no cuenta.
 - **P11 — Baja que abre chat.** Si el mensaje de baja es el primero de esa persona, el chat nace cerrado y no se publica ningún evento: ni automatizaciones, ni reparto, ni avisos, ni el agente responden.
@@ -317,7 +317,7 @@ Estados de la difusión: `DRAFT → SCHEDULED → SENDING ⇄ PAUSED → FINISHE
 **Decisiones abiertas**
 
 - Librería para leer `.xlsx` y `.csv`: se elige en T017 con la documentación al día; requisito: leer valores sin evaluar fórmulas y permitir tope de tamaño.
-- P8 la decide la persona responsable antes de T025. P9 la confirma al ver las capturas (revisión posterior).
+- P8 quedó decidida (aviso push). P9 la confirma la persona responsable al ver las capturas (revisión posterior).
 - Pendiente fuera del plan: anotar las decisiones en `02-DOCS/wiki/sdd/decisions.md` cuando se resuelva el choque con `rsc/knowledge`.
 
 ## 8. Rollback
@@ -355,7 +355,7 @@ Comandos: en `backend/`, `pnpm vitest run <ruta>` (unidad e integración) y `pnp
 | T022 |  | Añadir el resumen previo (destinatarios, excluidos, costo, categoría, días) | e2e verde: 100 con 12 excluidos da 88, los 12 por motivo, el costo de 88, la categoría actual y los días; país sin tarifa dice «sin tarifa»; público vacío impide enviar | T020 T021 T002 T006 T007 T011 | D19 D20 D23 | 1 |
 | T023 |  | Añadir el envío de prueba (`inbox.sendTemplateTest`, `identity.findByPhone`) con topes y registro | e2e verde: sale fuera de horario; 6 números, prueba 21 del día y número de contacto de baja, bloqueado o no visible se rechazan con el mismo mensaje; queda registro de quién y a qué número; no crea contacto ni chat; no cuenta en el informe | T021 | D21 D56 | 1 |
 | T024 |  | Añadir empezar, programar, pausar, reanudar y cancelar, fijando el público al empezar | e2e y `pnpm vitest run src/modules/broadcasts/lifecycle.spec.ts` verdes: programar en hora cerrada se rechaza y propone la siguiente, también con plantilla de utilidad; al empezar se crean las filas; quien entra después no la recibe; pausar detiene, reanudar sigue, cancelar marca pendientes como cancelados; cada acción auditada | T022 T005 | D22 D31 D44 D52 D54 D36 | 1 |
-| T025 |  | Publicar `broadcast.state_changed` y añadir el aviso `difusion` (bloqueada hasta decidir P8) | `pnpm vitest run src/modules/notifications src/modules/broadcasts` verde: pausa por cualquier motivo y «terminada» avisan a quien la creó; respeta sus preferencias de aviso | T024 | D27 D29 D46 D53 D54 | 1 |
+| T025 |  | Publicar `broadcast.state_changed` y añadir el aviso `difusion` (P8 decidida: aviso push) | `pnpm vitest run src/modules/notifications src/modules/broadcasts` verde: pausa por cualquier motivo y «terminada» avisan a quien la creó; respeta sus preferencias de aviso | T024 | D27 D29 D46 D53 D54 | 1 |
 | T026 |  | Implementar el reloj: arrancar programadas y reclamar filas por tanda dentro de horario y cupo | `pnpm vitest run src/modules/broadcasts/dispatcher.spec.ts` verde con reloj controlado: una programada empieza sola a su hora con el público de ese momento; cupo 250 y 600 pendientes → 225, 225, 150; dos difusiones con la cola detenida no superan el cupo; al cerrar el horario se detiene y sigue a la apertura; reclamo doble no duplica; con la reserva usada por la difusión, el envío desde el chat sale | T024 T006 T011 | D24 D25 D26 D43 D45 D30 | 1 ⚑ |
 | T027 |  | Implementar el envío de un destinatario con revisión de último momento | `pnpm vitest run src/modules/broadcasts/sender.spec.ts` verde: baja o bloqueo a mitad de difusión → saltado; variables con reserva; mismo archivo a todos; fallo guarda motivo y código; el mismo destinatario ejecutado dos veces envía un solo mensaje y usa el mismo chat; persona repetida recibe uno | T026 T010 | D13 D15 D16 D30 D32 | 1 |
 | T028 |  | Medir tandas y pausar por fallos, plantilla o canal | `pnpm vitest run src/modules/broadcasts/dispatcher.spec.ts` verde: 6/50 pausa y 5/50 sigue; 21/200 pausa; plantilla pausada o canal desconectado pausan sin marcar fallidos; programada con plantilla no aprobada pasa a pausa sin enviar nada; al reanudar la medida empieza con la tanda siguiente; cada pausa publica su evento | T027 T012 T025 | D27 D29 D46 D51 D53 | 1 |
