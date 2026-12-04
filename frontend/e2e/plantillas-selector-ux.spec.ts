@@ -67,8 +67,16 @@ test.describe("Elegir una plantilla", () => {
     await buscador(app).fill("DESCUENTO");
     await expect(selector(app).getByRole("button", { name: /oferta_navidad/ })).toBeVisible();
     await expect(selector(app).getByRole("button", { name: /pedido_listo/ })).toHaveCount(0);
-    await buscador(app).fill("pedido lis");
-    await expect(selector(app).getByRole("button", { name: /pedido_listo/ })).toBeVisible();
+    // Sin tildes ni eñes: «ano» encuentra «año».
+    await buscador(app).fill("fin de ano");
+    await expect(selector(app).getByRole("button", { name: /oferta_navidad/ })).toBeVisible();
+    await expect(selector(app).getByRole("button", { name: /pedido_listo/ })).toHaveCount(0);
+    // Por el nombre de Meta, por el nombre normal y por el pie.
+    for (const texto of ["pedido_l", "pedido lis", "equipo redz"]) {
+      await buscador(app).fill(texto);
+      await expect(selector(app).getByRole("button", { name: /pedido_listo/ })).toBeVisible();
+      await expect(selector(app).getByRole("button", { name: /oferta_navidad/ })).toHaveCount(0);
+    }
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
 
@@ -155,6 +163,15 @@ test.describe("Llenar y enviar una plantilla", () => {
     await expect(enviar(app)).toBeEnabled();
     await selector(app).getByRole("button", { name: "Otra plantilla" }).click();
     await expect(buscador(app)).toBeFocused();
+  });
+
+  test("C7: si el primer dato ya viene lleno, el foco va al siguiente vacío", async ({ app }) => {
+    const soloCuerpo = { ...pedido, structure: { ...pedido.structure, header: undefined, slots: pedido.structure.slots.filter((d) => d.component === "body") } };
+    await conPlantillas(app, [soloCuerpo]);
+    await abrirSelector(app);
+    await selector(app).getByRole("button", { name: /pedido_listo/ }).click();
+    await expect(selector(app).getByRole("textbox", { name: "Dato 1", exact: true })).toHaveValue("Carlos");
+    await expect(selector(app).getByRole("textbox", { name: "Dato 2" })).toBeFocused();
   });
 
   test("C8: al enviar bien se avisa", async ({ app }) => {

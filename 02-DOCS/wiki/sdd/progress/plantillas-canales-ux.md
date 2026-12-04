@@ -27,6 +27,8 @@ branch: feat/ux-plantillas-bandeja
 - `e2e/plantillas-selector-ux.spec.ts`: contra el código anterior fallaban los 13 casos; con el cambio pasan los 13 en 1440, 1024, 390 y 360 px (1366 no se corrió limpio: dos corridas chocaron en el mismo servidor).
 - Corrida final de `plantillas`, `plantillas-gestion`, `plantillas-selector-ux`, `canales` y `recordatorio` en 1440 y 360: 111 de 114; tras corregir un desborde a 360 px con un dato muy largo, solo falla A7 (ver Q1). `pnpm lint` sin errores y `pnpm build` bien.
 - No se corrió la batería completa de Playwright: depende de datos de demostración recientes (Q1).
+- Panel de cierre de tres lentes (el control de subida compara contra `main` y lo clasifica nivel 2 por las migraciones que `desarrollo` ya trae; contra `desarrollo` este cambio es nivel 1). Corrección: sin hallazgos. Seguridad: sin hallazgos. Pruebas: sin bloqueos; se reforzaron C1 (búsqueda sin tildes, por nombre de Meta y por pie) y C7 (foco en el primer dato vacío cuando el primero ya viene lleno). 28 de 28 en 1440 y 360 px tras el refuerzo.
+- Anotado sin cambiar: con solo plantillas de promoción y de autenticación, el filtro «Utilidad» queda vacío; el cierre de la ventana se calcula con el reloj del navegador.
 - El pie fijo del botón va dentro del selector; `Dialog` no se tocó (el plan lo preveía en `Dialog`).
 
 ## Cola de decisiones
