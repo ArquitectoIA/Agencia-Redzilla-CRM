@@ -1,7 +1,9 @@
 ---
 author: RedzyMaster
 branch: fix/pruebas-compositor
-status: in-progress
+status: done
+merged: 2026-12-04
+pr: #81
 ---
 # Pruebas del compositor al día
 
@@ -24,4 +26,4 @@ Tres pruebas de `frontend/e2e/compositor.spec.ts` fallan en `desarrollo` (commit
 - No ejecutado: build de producción, `test:e2e` del backend, resto de la batería en los otros anchos.
 
 ## Next
-Fusionar el PR (base `desarrollo`) y borrar esta rama.
+Fusionado en desarrollo el 2026-12-04 (dbfea01).
