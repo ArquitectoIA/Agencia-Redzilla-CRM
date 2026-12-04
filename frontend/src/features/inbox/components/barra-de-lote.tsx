@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArchiveRestore, CheckCircle2, MailOpen, UserCheck, X } from "lucide-react";
+import { Archive, ArchiveRestore, MailOpen, UserCheck, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AccionDeLote } from "../hooks/use-inbox";
 
@@ -50,11 +50,6 @@ export function BarraDeLote({
         <Button size="sm" variant="secondary" disabled={sinElegir} onClick={() => onAccion(archivadas ? "desarchivar" : "archivar")}>
           {archivadas ? <ArchiveRestore /> : <Archive />} {archivadas ? "Desarchivar" : "Archivar"}
         </Button>
-        {archivadas ? null : (
-          <Button size="sm" variant="secondary" disabled={sinElegir} onClick={() => onAccion("resolver")}>
-            <CheckCircle2 /> Resolver
-          </Button>
-        )}
         {puedeAsignarse && !archivadas ? (
           <Button size="sm" variant="secondary" disabled={sinElegir} onClick={() => onAccion("asignarme")}>
             <UserCheck /> Asignarme

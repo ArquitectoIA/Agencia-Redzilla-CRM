@@ -45,6 +45,10 @@ export function RealtimeBridge() {
       qc.setQueryData(inboxKeys.detail(acc, c.id), (old: object | undefined) => (old ? { ...old, ...compartido } : old));
       qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, c.id) });
     };
+    const onConversationDeleted = () => {
+      qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
+      qc.invalidateQueries({ queryKey: inboxKeys.counts(acc) });
+    };
     const onOpportunity = () => qc.invalidateQueries({ queryKey: ["pipeline", acc] });
     const onTask = () => qc.invalidateQueries({ queryKey: ["tasks", acc] });
     const onPresence = () => qc.invalidateQueries({ queryKey: ["members", acc] });
@@ -61,6 +65,7 @@ export function RealtimeBridge() {
     socket.on("message.updated", onMessage);
     socket.on("message.reaction", onReaction);
     socket.on("conversation.updated", onConversation);
+    socket.on("conversation.deleted", onConversationDeleted);
     socket.on("opportunity.updated", onOpportunity);
     socket.on("task.updated", onTask);
     socket.on("presence.updated", onPresence);
@@ -71,6 +76,7 @@ export function RealtimeBridge() {
       socket.off("message.updated", onMessage);
       socket.off("message.reaction", onReaction);
       socket.off("conversation.updated", onConversation);
+      socket.off("conversation.deleted", onConversationDeleted);
       socket.off("opportunity.updated", onOpportunity);
       socket.off("task.updated", onTask);
       socket.off("presence.updated", onPresence);

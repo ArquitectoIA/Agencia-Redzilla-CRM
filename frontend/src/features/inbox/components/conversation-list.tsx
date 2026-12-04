@@ -173,7 +173,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   }, [claveDeVista, activeId]);
 
   const quitarFiltros = { channelId: undefined, assigneeId: undefined, tagId: undefined, search: undefined };
-  const contador = (v: InboxView) => (counts && counts[v] > 0 && v !== "all" && v !== "resolved" ? counts[v] : 0);
+  const contador = (v: InboxView) => (counts && counts[v] > 0 && v !== "all" ? counts[v] : 0);
   const conContador = (v: InboxView, activo: boolean) =>
     contador(v) ? <span className={cn("tabular text-[11px]", activo ? "text-background/70" : v === "overdue" ? "text-danger" : "text-foreground/60")}>{contador(v)}</span> : null;
 

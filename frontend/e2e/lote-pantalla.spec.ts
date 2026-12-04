@@ -82,7 +82,7 @@ test.describe("Elegir varios chats", () => {
   test("si un chat falla, los demás se hacen y se dice cuántos salieron", async ({ app }) => {
     // El primero que se pide falla: no importa cuál, el resultado cuenta 1 de 2.
     let primero = true;
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/status$/, async (route) => {
+    await app.route(/\/api\/conversations\/[a-z0-9]+\/archive$/, async (route) => {
       if (primero) {
         primero = false;
         return route.fulfill({ status: 403, json: { message: "No tienes permiso" } });
@@ -93,8 +93,8 @@ test.describe("Elegir varios chats", () => {
     await boton(app).click();
     await fila(app, /Carlos Andrés Pérez/).click();
     await fila(app, /Laura Gómez/).click();
-    await barra(app).getByRole("button", { name: /Resolver/ }).click();
-    await expect(app.getByText("Resolviste 1 de 2 chats")).toBeVisible();
+    await barra(app).getByRole("button", { name: /^Archivar/ }).click();
+    await expect(app.getByText("Archivaste 1 de 2 chats")).toBeVisible();
     await expect(app.getByText(/1 no se pudo: No tienes permiso/)).toBeVisible();
   });
 

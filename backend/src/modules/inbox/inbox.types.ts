@@ -1,7 +1,7 @@
 export const INBOUND_QUEUE = 'inbound-messages';
 
-export type InboxView = 'all' | 'unanswered' | 'unread' | 'mine' | 'unassigned' | 'overdue' | 'bot' | 'handoff' | 'resolved';
-export const INBOX_VIEWS: InboxView[] = ['unanswered', 'unread', 'mine', 'unassigned', 'overdue', 'bot', 'handoff', 'all', 'resolved'];
+export type InboxView = 'all' | 'unanswered' | 'unread' | 'mine' | 'unassigned' | 'overdue' | 'bot' | 'handoff';
+export const INBOX_VIEWS: InboxView[] = ['unanswered', 'unread', 'mine', 'unassigned', 'overdue', 'bot', 'handoff', 'all'];
 
 export const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
 

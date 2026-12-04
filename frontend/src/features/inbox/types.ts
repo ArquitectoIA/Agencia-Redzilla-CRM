@@ -1,7 +1,7 @@
 export type ChannelType = "WHATSAPP" | "WEBCHAT" | "INSTAGRAM" | "MESSENGER" | "TELEGRAM" | "TIKTOK";
 export type ConversationStatus = "BOT" | "OPEN" | "RESOLVED";
 export type AiState = "ATTENDING" | "PAUSED" | "HANDED_OFF";
-export type InboxView = "unanswered" | "unread" | "mine" | "unassigned" | "overdue" | "bot" | "handoff" | "all" | "resolved";
+export type InboxView = "unanswered" | "unread" | "mine" | "unassigned" | "overdue" | "bot" | "handoff" | "all";
 
 export interface PersonTagRef {
   source: "MANUAL" | "AI";
@@ -185,5 +185,4 @@ export const VIEW_LABEL: Record<InboxView, string> = {
   bot: "Con la IA",
   handoff: "Requiere asesor",
   all: "Todas",
-  resolved: "Resueltas",
 };
