@@ -204,11 +204,27 @@ test.describe("Grabar una nota de voz", () => {
     await expect(microfono(app)).toHaveCount(0);
   });
 
-  test("con un archivo ya elegido no se puede grabar a la vez", async ({ app }) => {
+  test("con un archivo ya elegido no se puede grabar a la vez: el botón es «Enviar»", async ({ app }) => {
     await abrirChat(app);
     await app.getByLabel("Elegir un archivo").setInputFiles({ name: "a.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n") });
     await expect(app.getByTestId("adjunto-pendiente")).toBeVisible();
-    await expect(microfono(app)).toBeDisabled();
+    await expect(microfono(app)).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Enviar", exact: true })).toBeEnabled();
+  });
+
+  test("el micrófono está a la derecha y al escribir se cambia por «Enviar» (y vuelve al borrar)", async ({ app }) => {
+    await abrirChat(app);
+    await caja(app).fill("");
+    await expect(microfono(app)).toBeVisible();
+    await expect(app.getByRole("button", { name: "Enviar", exact: true })).toHaveCount(0);
+    // A la derecha de la caja de texto, no entre los botones de la izquierda.
+    const [m, c] = [await microfono(app).boundingBox(), await caja(app).boundingBox()];
+    expect(m!.x).toBeGreaterThan(c!.x + c!.width - 4);
+    await caja(app).fill("Hola");
+    await expect(microfono(app)).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Enviar", exact: true })).toBeVisible();
+    await caja(app).fill("");
+    await expect(microfono(app)).toBeVisible();
   });
 });
 

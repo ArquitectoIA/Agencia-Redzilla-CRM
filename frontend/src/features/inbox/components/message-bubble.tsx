@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Loader2, Mic, Music, Pause, Play, Reply, StickyNote, Video, X } from "lucide-react";
+import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Loader2, Mic, Music, Pause, Play, Reply, StickyNote, User, Video, X } from "lucide-react";
 import { format } from "date-fns";
 import { Popover } from "@/components/ui/overlays";
 import { inboxService } from "../api/inbox.service";
@@ -511,6 +511,12 @@ export function MessageBubble({ m, authorName, acciones }: { m: Message; authorN
         {!inbound && m.senderType !== "USER" ? (
           <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-brand">
             <Bot className="size-3" /> {m.senderType === "AI" ? "Agente de IA" : "Automatización"}
+          </p>
+        ) : null}
+        {/* Quién del equipo escribió: solo se ve aquí dentro, nunca va al cliente (igual que el rótulo del agente de IA). */}
+        {!inbound && m.senderType === "USER" && authorName ? (
+          <p className="mb-0.5 flex min-w-0 items-center gap-1 text-[11px] font-semibold text-foreground/70">
+            <User className="size-3 shrink-0" /> <span className="min-w-0 break-words">{authorName}</span>
           </p>
         ) : null}
         {m.type === "TEMPLATE" ? <p className="mb-0.5 text-[11px] font-semibold text-muted">Plantilla · {nombreLegible(m.templateName ?? "")}</p> : null}

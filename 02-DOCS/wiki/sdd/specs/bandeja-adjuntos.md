@@ -182,6 +182,11 @@ Pedidas por la persona responsable al probar la bandeja.
 - La nota de voz grabada en un teléfono real de WhatsApp (con su onda), y la pausa en Safari/iOS y Firefox.
 - Las pruebas de pantalla pasaron a la primera: no se vio ninguna fallar antes de implementar.
 
+### La caja de respuesta como WhatsApp — 2026-12-04
+- **Orden de los botones**: a la izquierda emoji, clip (con su menú de Foto o video, Audio y Documento), biblioteca y respuestas rápidas; a la derecha, **el micrófono, que se cambia por «Enviar» en cuanto hay texto o un archivo elegido**, y vuelve al borrar. En una nota interna siempre es «Enviar».
+- **Emojis, GIF y stickers**: se queda el selector de emojis de hoy. Los stickers siguen solo de lectura (decisión D2 del 2026-12-02, de la persona responsable) y los GIF no se envían: quedan como tarea aparte, que exige decidir antes si se cambia D2 y qué servicio de GIF se usa.
+- Verificado: pantalla: 216 de 230 pruebas pasaron en la primera corrida de 20 min; las 14 que fallaron eran todas del último tamaño (móvil 360) y de la cola de la corrida, cuando la sesión de prueba (15 min) ya había caducado; esas pruebas pasaron 26/26 al repetirlas en móvil 360 y 390. tsc y eslint sin errores. El backend no cambió.
+
 ## Points to clarify
 - **suposición tomada** — los archivos van al disco del servidor, en un volumen respaldado. *Base:* decisión D3 de la persona responsable, 2026-12-04. *Riesgo:* si el servidor se pierde sin respaldo, se pierden los archivos; el almacenamiento se puede migrar después.
 - **suposición tomada** — se instala ffmpeg en el contenedor del servidor (D7). *Base:* decisión de la persona responsable. *Riesgo:* aumenta el tamaño de la imagen y es una pieza más que actualizar.
