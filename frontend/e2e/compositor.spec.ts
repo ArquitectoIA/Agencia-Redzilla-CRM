@@ -38,7 +38,7 @@ test.describe("Compositor", () => {
   test("sin resultados lo dice, y por categoría se ven emojis", async ({ app }) => {
     await abrirChat(app);
     await app.getByRole("button", { name: "Emojis" }).click();
-    await expect(app.getByRole("option").first()).toBeVisible();
+    await expect(app.getByRole("option", { name: /\p{Extended_Pictographic}/u }).first()).toBeVisible();
     await app.getByRole("textbox", { name: "Buscar emoji" }).fill("zzzzqq");
     await expect(app.getByText("No hay emojis para esa búsqueda")).toBeVisible();
   });
@@ -61,12 +61,12 @@ test.describe("Compositor", () => {
     await app.getByRole("button", { name: "Nueva" }).click();
     await app.getByLabel(/^Atajo/).fill(atajo);
     await app.getByLabel(/^Texto/).fill("Texto de prueba para {{nombre}}");
-    await app.getByRole("button", { name: "Guardar" }).click();
+    await app.getByRole("button", { name: "Guardar", exact: true }).click();
     await expect(app.getByText(`/${atajo}`)).toBeVisible();
 
     await app.getByRole("button", { name: `Editar /${atajo}` }).click();
     await app.getByLabel(/^Texto/).fill("Texto editado");
-    await app.getByRole("button", { name: "Guardar" }).click();
+    await app.getByRole("button", { name: "Guardar", exact: true }).click();
     await expect(app.getByText("Texto editado")).toBeVisible();
 
     await app.getByRole("button", { name: `Borrar /${atajo}` }).click();
@@ -80,7 +80,7 @@ test.describe("Compositor", () => {
     await app.getByRole("button", { name: "Nueva" }).click();
     await app.getByLabel(/^Atajo/).fill(existente);
     await app.getByLabel(/^Texto/).fill("otro texto");
-    await app.getByRole("button", { name: "Guardar" }).click();
+    await app.getByRole("button", { name: "Guardar", exact: true }).click();
     await expect(app.getByText("Ya existe una respuesta rápida con ese atajo")).toBeVisible();
   });
 
