@@ -50,3 +50,103 @@
 ## 2026-12-01 — applyChange: contrato final (T006, ronda 3)
 - occurredAt es obligatorio y se recorta al presente; si no se encuentra a la persona el resultado es Unmatched (el llamador reintenta); si solo uno de los dos identificadores nuevos lo toma otro proceso, se deshace el alta del otro.
 - Con la misma hora (Meta da segundos) gana el primer aviso en llegar: decisión consciente (nit del revisor).
+
+## 2026-12-02 — API pública: primer corte (spec api-publica-llaves)
+- La API pública se parte en 4 PR: llaves y lectura de personas; idempotencia, límites y registro de llamadas; más recursos; OpenAPI y OAuth.
+- Las llaves se guardan como prefijo público más SHA-256 del secreto (secreto aleatorio de alta entropía, sin hash lento); el secreto se muestra una sola vez.
+- Las rutas /v1 se saltan el guard JWT global con @Public() y llevan su propio guard de llave, que llena TenantContext con el rol VIEWER para reutilizar los servicios sin cambios.
+- Pendiente de la persona responsable: formato de llave (Q1), vencimiento por defecto (Q2) y límite interino (Q3).
+
+## 2026-12-02 — API pública: segundo corte (spec api-publica-limites)
+- La idempotencia de escrituras se mueve al PR que añada la primera ruta de escritura: hoy /v1 es solo lectura y no hay nada que repetir. El PR 2 queda en límites por llave y registro de llamadas.
+- Límite por llave en ventana fija de 60 s con contador en Redis (INCR y TTL en una ida y vuelta). Falla abierta si Redis cae, con aviso en el registro del servidor. Se acepta la ráfaga de hasta el doble en el cambio de ventana.
+- Solo consume cupo lo que se habría atendido (llave válida, cuenta activa y con permiso); lo rechazado antes no cuenta.
+- Registro de llamadas al terminar la respuesta, con la ruta como patrón y sin llave, cabeceras, cuerpo, consulta ni IP; se conserva 30 días.
+- Pendiente de la persona responsable: tope por defecto de 120 por minuto (Q1), falla abierta (Q2) y ventana fija frente a deslizante (Q3).
+
+## 2026-12-02 — API pública PR 2: decisiones de la persona responsable (Q1–Q3) y cambio de algoritmo
+- Q1: tope inicial de 120 por minuto por llave, ajustable con API_RATE_LIMIT_PER_MINUTE. Q2: si Redis cae, se deja pasar con aviso en el registro del servidor.
+- Q3: ventana DESLIZANTE, no fija. Sustituye lo anotado arriba sobre la ventana fija y su ráfaga doble. Motivo: que una llave no pase del tope en ningún intervalo de 60 s.
+- Implementación: conjunto ordenado en Redis con script Lua atómico y reloj de Redis; las rechazadas no se anotan, así la memoria por llave queda acotada por el tope. Costo asumido: con topes muy altos cada llave activa guarda tantas entradas como su tope.
+- Se corrigió además que dos peticiones simultáneas al arrancar intentaran conectar a Redis a la vez, y API_RATE_LIMIT_PER_MINUTE ahora llega al contenedor desde el compose de producción. La migración no requiere acción manual: el contenedor ejecuta prisma migrate deploy al arrancar.
+
+## 2026-12-02 — API pública PR 3: primera escritura, idempotencia y etiquetas (spec api-publica-escritura)
+- POST /v1/people crea la persona sin dueño: la creación manual de la plataforma asigna la persona al usuario que la crea y una llave de API no es un usuario, así que se añadió IdentityService.createUnowned (createManual ahora la usa y sigue asignando dueño). Un teléfono que no se puede normalizar se rechaza con 400 en vez de descartarse en silencio.
+- Idempotencia obligatoria en toda escritura, por llave de API (no por cuenta), con vigencia de 24 h y huella SHA-256 de método, ruta y cuerpo con las claves ordenadas. Solo se guardan respuestas exitosas: un fallo libera la llave. Una petición en curso de más de 2 minutos se considera abandonada.
+- Se guarda el cuerpo de la respuesta durante 24 h para poder repetirla (son los mismos datos que la API ya devuelve a esa llave, con borrado automático).
+- Permisos nuevos people:write y tags:read; escribir no implica leer.
+- Pendiente de la persona responsable: idempotencia obligatoria (Q1), vigencia de 24 h (Q2), guardar el cuerpo de la respuesta (Q3) y repetir con el estado original (Q4).
+
+## 2026-12-02 — API pública PR 3: decisiones de la persona responsable (Q1–Q4)
+- Q1: la Idempotency-Key es obligatoria en toda escritura (400 si falta). Q2: vigencia de 24 horas. Q3: se guarda el cuerpo de la respuesta 24 h, con borrado automático, para poder repetirla. Q4: una repetición devuelve el estado original (201), distinguible por Idempotent-Replayed.
+- Las cuatro se aprobaron tal como estaban implementadas; no hubo cambios de código.
+
+## 2026-12-02 — API pública PR 4: lectura de oportunidades y conversaciones (spec api-publica-lectura)
+- Se añadieron métodos de lectura propios a PipelineService e InboxService (listPage, findOne) en vez de reutilizar los listados de las pantallas: el de oportunidades no pagina ni busca por id y el de conversaciones ordena por una prioridad interna que cambia y rompería el cursor. Los listados existentes no cambian.
+- Contratos acotados armados campo por campo: no se exponen ids de usuarios, puntaje, resumen de IA, vista previa ni contenido de los mensajes, referral, nota de pérdida ni atribución.
+- Sin migración ni esquema nuevos. Permisos nuevos: opportunities:read y conversations:read, separados de people:read.
+- Pendiente de la persona responsable: contenido de los mensajes fuera de este corte (Q1), ids internos de usuarios omitidos (Q2) y atribución fuera de este corte (Q3).
+
+## 2026-12-02 — API pública PR 4: decisiones de la persona responsable (Q1–Q3), contra la recomendación en las tres
+- Q1: el contenido de los mensajes se incluye ya (GET /v1/conversations/:id/messages), con el permiso conversations:read, sin permiso propio ni política de retención. Riesgo asumido: datos personales sensibles del cliente final salen por una llave de lectura de conversaciones, y separar luego un messages:read quitaría acceso a las llaves ya emitidas.
+- Q2: se incluyen los ids de usuario (ownerId, assigneeId y, por coherencia, senderUserId de cada mensaje).
+- Q3: la atribución se incluye en la oportunidad.
+- Salvaguardas añadidas sin que fueran parte de la pregunta: las notas internas y del sistema (mensajes de tipo NOTE) nunca salen, y la atribución, que es un JSON libre, sale con una lista cerrada de claves (ctwa_clid, ad_id, headline, gclid, visit_id) y solo con valores de texto o número. Quedan registradas en la spec para que la persona responsable las revise.
+
+## 2026-12-02 — Avisos push de la PWA, MB-4 (spec avisos-push)
+- Se avisa solo cuando se asigna una conversación y cuando se vence una respuesta; no por cada mensaje, para no saturar. Los demás eventos (seguimientos vencidos, aviso antes del vencimiento, escalamiento REP-6) quedan para después.
+- El texto del aviso es genérico, sin nombre ni mensaje del contacto, porque aparece en la pantalla bloqueada.
+- Las claves VAPID son por entorno y van las tres o ninguna; sin ellas los avisos quedan apagados y el backend arranca igual. Las de producción son distintas de las de desarrollo. `VAPID_SUBJECT` usa la dirección del sitio y no un correo personal, porque viaja a Google y Apple en cada aviso.
+- Las claves de cada dispositivo se guardan cifradas; la dirección del dispositivo va en claro porque hace falta para consultar y borrar. La dirección es única en todo el sistema: si otra persona activa los avisos en el mismo navegador, el dispositivo pasa a ser suyo.
+- Al cerrar sesión el servidor deja de avisar a ese dispositivo, pero la suscripción del navegador se conserva y se vuelve a vincular al entrar.
+- Los avisos se activan desde el menú de usuario y no desde Ajustes, que solo ven dueño y administrador. El celular recibe un sexto botón «Perfil» porque no tenía menú de usuario (tampoco permitía cerrar sesión).
+- La invitación a activar los avisos se ofrece una sola vez a cualquier navegador compatible; en iPhone, fuera de la app instalada, no se ofrece porque iOS no lo permite.
+- El service worker solo recibe avisos, sin caché; la cola sin conexión es MB-5.
+- `web-push` 4 es solo ESM y se importa con `import * as webpush`. Se añadió una prueba con Node real porque Vitest no detecta ese fallo.
+- La migración se renombró a `20261202160000_push_subscriptions` antes de unirla, para ordenarse después de `api_keys`; su contenido no cambió.
+- Pendiente de la persona responsable: ratificar estas decisiones, que tomó quien implementó durante el trabajo (la spec se escribió después de implementar).
+- Hallazgo fuera de este trabajo: `api-keys.controller.ts` declara `expiresAt` con `z.coerce.date()` y Swagger no puede describirlo; el backend no arranca fuera de producción. Dueño: la API pública.
+
+## 2026-12-02 — API pública PR 5: documentación OpenAPI de /v1 (spec api-publica-openapi)
+- Decisión de la persona responsable, como se recomendó: la documentación de la API pública (solo las rutas /v1) se publica también en producción, con página interactiva (Swagger UI en /api/v1/docs) y archivo JSON (/api/v1/openapi.json). Es una excepción deliberada a la regla de no publicar documentación en producción, que sigue valiendo para la API interna (/api/docs). Se apaga con PUBLIC_API_DOCS=false.
+- El documento se construye desde el código en vez de escribirse aparte: parámetros y cuerpo salen de los esquemas de zod, y los enums, el formato de Idempotency-Key y las claves de atribución de sus fuentes. Pruebas de la propia documentación comprueban que coincide con las rutas, los permisos y los contratos reales, y la e2e la contrasta con la API viva.
+- Sin validador OpenAPI externo para no añadir una dependencia (regla 1): la estructura se valida con una prueba propia.
+- Swagger UI incrusta el documento completo en su script de arranque; la página no depende de la URL del JSON.
+- Pendiente: entorno de pruebas (sandbox) con datos de ejemplo, y OAuth.
+
+## 2026-12-02 — Plantillas de Meta: alcance en dos partes (spec plantillas-meta)
+- Decisión de la persona responsable: las plantillas también se crearán desde Redzy, con botones, y se podrán editar y borrar. Se entrega en dos partes; la 1 trae las aprobadas y las envía con vista previa; la 2 crea, edita y borra.
+- Enviar plantillas aprobadas: todos los asesores. Crearlas: propietario y administrador, que pueden habilitar a asesores (parte 2).
+- Primera versión solo de texto; actualización con botón; las bajas («baja»/«stop») quedan para después.
+
+## 2026-12-02 — Avisos configurables y más eventos de aviso (spec avisos-configurables)
+- Decisión de la persona responsable: la primera entrega añade tres avisos (mensaje nuevo, contacto nuevo y paso de la IA a una persona) a los dos que ya había. Quedan fuera por ahora: conversación sin asignar, seguimiento vencido, canal desconectado y tope de IA.
+- Las preferencias de avisos se eligen por persona, no por dispositivo.
+- Mensaje nuevo: cada usuario elige entre apagado, solo los chats asignados a él, o todos los chats (esto último solo dueño, administrador y gerente), en lugar de fijarlo una sola vez para todos.
+- «Usuario nuevo» para gerencia es un contacto que escribe por primera vez, no cada conversación nueva.
+- Propuestas por quien redactó la spec, pendientes de ratificar: «Solo mis chats» por defecto en el mensaje nuevo, tope de un aviso por conversación cada 2 minutos y «Contacto nuevo» encendido por defecto para quien ve todo.
+
+## 2026-12-02 — Avisos configurables: ratificación y datos del contacto en el aviso (spec avisos-configurables)
+- Ratificadas por la persona responsable las tres propuestas de la spec: «Solo mis chats» por defecto para el mensaje nuevo; un aviso de mensaje por conversación y persona cada 2 minutos como máximo; y «Contacto nuevo» **apagado** por defecto (se había propuesto encendido para quien ve todo).
+- Un mismo hecho no genera dos avisos: si llega un contacto nuevo y escribe, solo se avisa «Contacto nuevo», no también «Mensaje nuevo».
+- **Cambia una decisión anterior** (`avisos-push`, «texto genérico, sin nombre ni mensaje del contacto»): ahora los avisos incluyen el nombre y teléfono del contacto y, en mensaje nuevo y contacto nuevo, el texto del mensaje, recortado a 100 caracteres. Motivo dado por la persona responsable: poder identificar el contacto sin abrir Redzy. Riesgo asumido: el contenido aparece en la pantalla bloqueada; viaja cifrado hasta el dispositivo y no se escribe en los registros.
+
+## 2026-12-02 — Avisos configurables: acumulación estilo WhatsApp, emojis y sin botón de respuesta (spec avisos-configurables)
+- Decisión de la persona responsable: los mensajes sin atender de una conversación se acumulan en un solo aviso que se actualiza («María López · 3 mensajes» con las últimas líneas), como WhatsApp. Reemplaza el tope de «un aviso por conversación cada 2 minutos» ratificado antes: el primer mensaje suena y los siguientes actualizan el aviso sin sonar.
+- Las fotos, videos, audios, documentos y ubicaciones se muestran con un emoji y un texto corto. Los audios van sin duración (WhatsApp no la envía con el mensaje y medirla exigiría descargar cada audio). Los stickers dependen de que el canal de WhatsApp los reconozca como tipo propio: hoy llegan como texto vacío.
+- Sin botón «Responder» en el aviso: el iPhone no admite botones en avisos web y escribir la respuesta dentro del aviso no funciona de forma fiable en ninguna plataforma. Tocar el aviso ya abre la conversación. Queda como idea para más adelante.
+- El aviso se cierra al abrir la conversación en ese dispositivo. No se sabe aún cómo se comporta iOS al reemplazar un aviso con la misma etiqueta: se comprueba a mano al implementar.
+
+## 2026-12-03 — Avisos: número de «sin leer» sobre el icono de la app (spec avisos-configurables)
+- Decisión de la persona responsable: la app instalada muestra sobre su icono cuántas conversaciones tiene la persona sin leer, como WhatsApp. Es el mismo número de la vista «No leídas» de la bandeja (personal y con el alcance de su rol).
+- Se mantiene al día dentro de la app y, con la app cerrada, cada aviso de mensaje nuevo lleva el número actual y el service worker lo pone. Los avisos de asignación, respuesta vencida y contacto nuevo no lo actualizan: el número se corrige al abrir la app o con el siguiente mensaje.
+- Funciona donde el navegador admite el número sobre el icono (Chrome y Edge de escritorio, Android y iPhone con la app instalada). Donde no, no pasa nada. No se cambia el título de la pestaña del navegador.
+- Al salir de la sesión el número se quita.
+- Se descartan por ahora: horario de silencio, aviso de prueba, icono pequeño para Android, sonidos por tipo y aviso por mención.
+
+## 2026-12-04 — Sonido, silenciar y favoritos en la Bandeja (spec bandeja-sonido-silenciar-favoritos)
+- Decisión de la persona responsable: suena un tono al llegar un mensaje, y se puede silenciar todo, activar todo o silenciar un chat a la vez.
+- Un chat silenciado no suena ni envía push, pero sigue en la lista con su número de no leídos. Opciones consideradas: solo apagar el tono (descartada: el push seguiría llegando y confunde).
+- El interruptor general apaga tono y push de todos los chats de esa persona, y al activar todo los silencios por chat se conservan. Opción considerada: solo el tono dentro de la app (descartada).
+- Favoritos: estrella por chat y «Favoritos» como opción del botón Listas, con contador; son de cada persona, distintos de Fijar.
+- Propuestas por quien redactó la spec, pendientes de ratificar: duraciones 8 horas / 1 semana / siempre, tope de un tono por chat cada 5 s y uno general cada 2 s, tono único sin elegir.
