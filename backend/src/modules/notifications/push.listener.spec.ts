@@ -268,5 +268,7 @@ describe('silencio: un chat silenciado y el silencio general no avisan', () => {
     const { listener, push } = build({ fallback: { message: 'ALL' }, members: [{ userId: 'm1', role: 'MANAGER' }], badges: { m1: 4 }, unread: { m1: { count: 2, latest: [{ type: 'TEXT', body: 'Hola' }] } } });
     await listener.onMessageReceived(envelope('message.received', { conversationId: 'c1', isNewConversation: false, humanHandling: false }));
     expect(push.sendToUser).toHaveBeenCalledTimes(1);
+    // El aviso conserva el número de no leídos de la conversación y el de la insignia de la app.
+    expect(push.sendToUser).toHaveBeenCalledWith('a1', 'm1', expect.objectContaining({ badge: 4, body: expect.stringContaining('Hola') }));
   });
 });

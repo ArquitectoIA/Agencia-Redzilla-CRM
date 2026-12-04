@@ -53,6 +53,14 @@ describe('Favoritos: filtro y contador', () => {
     expect(stateFindMany.mock.calls[0]![0].where).toMatchObject({ accountId: 'acc-1', userId: 'u1' });
   });
 
+  it('el contador no cuenta lo que esta persona ya no puede ver (bloqueados o reasignados)', async () => {
+    const { service, as, count } = setup({ favoritos: ['f1'] });
+    await as(() => service.countFavorites());
+    const donde = count.mock.calls[0]![0].where.AND as Record<string, any>[];
+    // La misma visibilidad que usa la lista: la cuenta, sin bloqueados.
+    expect(donde).toContainEqual({ AND: [{ accountId: 'acc-1' }, { person: { blockedAt: null } }] });
+  });
+
   it('sin favoritos el contador es 0 sin consultar conversaciones', async () => {
     const { service, as, count } = setup({ favoritos: [] });
     expect(await as(() => service.countFavorites())).toEqual({ count: 0 });

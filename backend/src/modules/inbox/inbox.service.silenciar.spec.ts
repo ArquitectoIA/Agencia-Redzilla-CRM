@@ -25,7 +25,7 @@ const conv = (id: string) => ({
 
 type Estado = { conversationId: string; lastReadAt?: Date; markedUnread?: boolean; pinnedAt?: Date | null; draft?: string | null; favoritedAt?: Date | null; mutedUntil?: Date | null; mutedForever?: boolean; userId?: string };
 
-function setup(f: { found?: Record<string, unknown> | null; states?: Estado[]; role?: 'ADMIN' | 'VIEWER' } = {}) {
+function setup(f: { found?: Record<string, unknown> | null; states?: Estado[]; role?: 'ADMIN' | 'VIEWER'; unread?: number } = {}) {
   const upsert = vi.fn(async (_args: Record<string, unknown>) => ({}));
   const stateFindMany = vi.fn(async (_args: Record<string, any>) => f.states ?? []);
   const prisma = {
@@ -33,7 +33,7 @@ function setup(f: { found?: Record<string, unknown> | null; states?: Estado[]; r
     conversation: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => (f.found === undefined ? null : f.found)), count: vi.fn(async () => 0) },
     scheduledReminder: { findMany: vi.fn(async () => []) },
     conversationUserState: { findMany: stateFindMany, upsert },
-    message: { groupBy: vi.fn(async () => []) },
+    message: { groupBy: vi.fn(async () => (f.unread ? [{ conversationId: 'c1', _count: { _all: f.unread } }] : [])) },
     membership: { findFirst: vi.fn(async () => ({ createdAt: SINCE })) },
   };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
@@ -144,6 +144,12 @@ describe('Lo que ve la lista y el detalle', () => {
     const { service, as } = setup({ found: conv('c1'), states: [{ conversationId: 'c1', mutedUntil: null, mutedForever: true }] });
     const chat = await as(() => service.get('c1'));
     expect(chat).toMatchObject({ muted: true, mutedUntil: null });
+  });
+
+  it('un chat silenciado conserva su número de no leídos', async () => {
+    const { service, as } = setup({ found: conv('c1'), unread: 3, states: [{ conversationId: 'c1', mutedUntil: null, mutedForever: true }] });
+    const chat = await as(() => service.get('c1'));
+    expect(chat).toMatchObject({ muted: true, unreadCount: 3 });
   });
 
   it('sin registro: ni favorito ni silenciado', async () => {
