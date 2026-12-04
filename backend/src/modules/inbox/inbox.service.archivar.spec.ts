@@ -26,7 +26,7 @@ function setup(f: { archivedIds?: string[]; found?: Record<string, unknown> | nu
   };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
   const channels = { adapter: () => ({ hasServiceWindow: false, recipientIdentifier: ['PHONE'] }) };
-  const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never, {} as never);
+  const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never, {} as never, {} as never);
   const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'ADMIN', isPlatformAdmin: false }, fn);
   return { service, as, conversationFindMany, count, upsert, queryRaw, realtime };
 }

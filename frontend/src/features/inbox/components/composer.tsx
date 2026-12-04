@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileText, Lock, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
+import { FileText, Film, Lock, Music, Paperclip, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { inboxService } from "../api/inbox.service";
-import { useGuardarBorrador, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
+import { ApiError } from "@/lib/api/client";
+import { useEnviarArchivo, useGuardarBorrador, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
+import { ACEPTA_ARCHIVOS, normalizarArchivo, revisarArchivo, tamanoLegible, type ClaseDeArchivo } from "../lib/archivos";
 import { useSession } from "@/features/auth/store/session.store";
 import type { ConversationDetail, Message } from "../types";
 import { anunciarEscribiendo } from "../hooks/use-presencia";
@@ -16,6 +18,20 @@ import { RespuestasRapidas } from "./respuestas-rapidas";
 import { SelectorPlantillas } from "./selector-plantillas";
 
 type Mode = "reply" | "note";
+
+/** Archivo elegido que todavía no se envió, o que se está enviando. */
+interface Adjunto {
+  file: File;
+  clase: ClaseDeArchivo;
+  /** Identificador de este envío: un reintento lo repite y el servidor no manda el archivo dos veces. */
+  clientId: string;
+  /** Vista previa de las imágenes; se libera al quitar el archivo. */
+  vista?: string;
+  progreso: number;
+  enviando: boolean;
+}
+/** Largo máximo del texto que acompaña a un archivo en WhatsApp. */
+const MAX_PIE = 1024;
 
 const ETIQUETAS_DE_TIPO: Partial<Record<Message["type"], string>> = { IMAGE: "📷 Imagen", AUDIO: "🎤 Audio", VIDEO: "🎬 Video", DOCUMENT: "📄 Documento", LOCATION: "📍 Ubicación" };
 /** Resumen de un mensaje sin texto (imagen, audio, ubicación…) para mostrarlo citado. */
@@ -49,6 +65,13 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
   const [quickIndex, setQuickIndex] = useState(0);
   const ref = useRef<HTMLTextAreaElement>(null);
   const send = useSendMessage(conversation.id);
+  const enviarArchivo = useEnviarArchivo(conversation.id);
+  const [adjunto, setAdjunto] = useState<Adjunto | null>(null);
+  const selector = useRef<HTMLInputElement>(null);
+  const cancelar = useRef<AbortController | null>(null);
+  const vistaDelAdjunto = adjunto?.vista;
+  // La vista previa de una imagen es un enlace temporal del navegador: se libera al quitarla o al salir.
+  useEffect(() => (vistaDelAdjunto ? () => URL.revokeObjectURL(vistaDelAdjunto) : undefined), [vistaDelAdjunto]);
   const { data: quickReplies } = useQuickReplies();
   const [plantillas, setPlantillas] = useState(false);
   const windowClosed = conversation.window.applies && !conversation.window.isOpen;
@@ -133,7 +156,51 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
     ref.current?.focus();
   }
 
+  function elegirArchivo(elegido: File | undefined) {
+    if (!elegido) return;
+    const file = normalizarArchivo(elegido);
+    const revision = revisarArchivo(file);
+    if (!revision.ok) return void toast.error(revision.motivo);
+    setAdjunto({ file, clase: revision.clase, clientId: crypto.randomUUID(), vista: revision.clase === "IMAGE" ? URL.createObjectURL(file) : undefined, progreso: 0, enviando: false });
+    ref.current?.focus();
+  }
+
+  function quitarAdjunto() {
+    // Si se está subiendo, se corta la subida: el mensaje no llega a crearse.
+    cancelar.current?.abort();
+    setAdjunto(null);
+  }
+
+  async function enviarAdjunto(actual: Adjunto) {
+    // WhatsApp no admite texto de pie en un audio: el texto se queda en la caja.
+    const pie = actual.clase === "AUDIO" ? "" : text.trim();
+    if (pie.length > MAX_PIE) return void toast.error(`El texto que acompaña al archivo pasa de ${MAX_PIE} letras`);
+    const control = new AbortController();
+    cancelar.current = control;
+    setAdjunto({ ...actual, enviando: true, progreso: 0 });
+    try {
+      await enviarArchivo.mutateAsync({
+        file: actual.file,
+        caption: pie || undefined,
+        clientId: actual.clientId,
+        signal: control.signal,
+        onProgress: (fraccion) => setAdjunto((a) => (a ? { ...a, progreso: fraccion } : a)),
+      });
+      setAdjunto(null);
+      if (pie) setText("");
+      onQuitarCita?.();
+    } catch (e) {
+      setAdjunto((a) => (a ? { ...a, enviando: false, progreso: 0 } : a));
+      if ((e as Error).name === "AbortError") return;
+      if (e instanceof ApiError && e.code === "WINDOW_CLOSED") toast.error("La ventana de 24 h cerró", { description: "Envía una plantilla aprobada para retomar la conversación." });
+      else toast.error((e as Error).message);
+    } finally {
+      cancelar.current = null;
+    }
+  }
+
   function submit() {
+    if (adjunto && mode === "reply") return void (adjunto.enviando || enviarAdjunto(adjunto));
     const body = text.trim();
     if (!body || send.isPending) return;
     const clientId = crypto.randomUUID();
@@ -239,6 +306,33 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
               ))}
             </div>
           ) : null}
+          {mode === "reply" && adjunto ? (
+            <div className="mb-2 flex items-center gap-3 rounded-lg border border-border bg-surface-2 px-3 py-2" data-testid="adjunto-pendiente">
+              {adjunto.vista ? (
+                // eslint-disable-next-line @next/next/no-img-element -- vista previa local (enlace temporal del navegador), no una imagen del sitio
+                <img src={adjunto.vista} alt="" className="size-12 shrink-0 rounded-md object-cover" />
+              ) : (
+                <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-md bg-surface text-muted">
+                  {adjunto.clase === "VIDEO" ? <Film className="size-5" /> : adjunto.clase === "AUDIO" ? <Music className="size-5" /> : <FileText className="size-5" />}
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13px] font-medium">{adjunto.file.name}</p>
+                <p className="text-[11.5px] text-muted">
+                  {tamanoLegible(adjunto.file.size)}
+                  {adjunto.enviando ? ` · Enviando ${Math.round(adjunto.progreso * 100)}%` : ""}
+                </p>
+                {adjunto.enviando ? (
+                  <div role="progressbar" aria-label="Avance del envío" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(adjunto.progreso * 100)} className="mt-1 h-1.5 overflow-hidden rounded-full bg-border">
+                    <div className="h-full bg-brand transition-[width]" style={{ width: `${Math.round(adjunto.progreso * 100)}%` }} />
+                  </div>
+                ) : null}
+              </div>
+              <button type="button" aria-label={adjunto.enviando ? "Cancelar el envío" : "Quitar el archivo"} disabled={adjunto.enviando && adjunto.progreso >= 1} onClick={quitarAdjunto} className="inline-flex size-7 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-foreground">
+                <X className="size-4" />
+              </button>
+            </div>
+          ) : null}
           {mode === "reply" && cita ? (
             <div className="mb-2 flex items-start gap-2 rounded-lg border-l-4 border-brand/60 bg-surface-2 px-3 py-1.5 text-[12.5px]">
               <div className="min-w-0 flex-1">
@@ -250,10 +344,28 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
               </button>
             </div>
           ) : null}
+          <input
+            ref={selector}
+            type="file"
+            accept={ACEPTA_ARCHIVOS}
+            className="hidden"
+            aria-label="Elegir un archivo"
+            tabIndex={-1}
+            onChange={(e) => {
+              elegirArchivo(e.target.files?.[0]);
+              // Así se puede elegir el mismo archivo otra vez después de quitarlo.
+              e.target.value = "";
+            }}
+          />
           <div className={cn("flex items-end gap-2 rounded-xl border px-3 py-2 transition focus-within:ring-4", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>
             {mode === "reply" ? (
               <div className="flex shrink-0 items-center">
                 <EmojiPicker alElegir={insertar} />
+                <Tip content="Adjuntar un archivo">
+                  <Button size="icon-sm" variant="ghost" onClick={() => selector.current?.click()} disabled={Boolean(adjunto?.enviando)} aria-label="Adjuntar un archivo">
+                    <Paperclip />
+                  </Button>
+                </Tip>
                 <RespuestasRapidas
                   nombre={firstName}
                   alElegir={(q) => {
@@ -291,7 +403,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
               placeholder={mode === "note" ? "Nota visible solo para el equipo…" : "Escribe un mensaje · «/» para respuestas rápidas"}
               className="max-h-44 min-h-6 flex-1 resize-none bg-transparent text-[14px] leading-6 outline-none placeholder:text-muted"
             />
-            <Button size="icon-sm" variant={mode === "note" ? "secondary" : "primary"} onClick={submit} disabled={!text.trim()} aria-label="Enviar">
+            <Button size="icon-sm" variant={mode === "note" ? "secondary" : "primary"} onClick={submit} disabled={Boolean(adjunto?.enviando) || (!text.trim() && !(adjunto && mode === "reply"))} aria-label="Enviar">
               <SendHorizontal />
             </Button>
           </div>

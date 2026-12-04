@@ -125,6 +125,14 @@ export class ChannelsService {
     return new Map(channels.map((c) => [c.externalId, { accountId: c.accountId, channelId: c.id }]));
   }
 
+  /** Sube un archivo al canal para poder enviarlo. Los canales de prueba no suben nada. */
+  async uploadMedia(channel: ChannelConnection, file: { data: Uint8Array; mimeType: string; fileName: string }): Promise<string> {
+    if (isSimulated(channel)) return `sim_media_${randomUUID()}`;
+    const adapter = this.adapter(channel.type);
+    if (!adapter.uploadMedia) throw new Error('Este canal todavía no admite el envío de archivos');
+    return adapter.uploadMedia(channel, file);
+  }
+
   async send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult> {
     if (isSimulated(channel)) return { externalId: `sim_${randomUUID()}` };
     return this.adapter(channel.type).send(channel, target, message);

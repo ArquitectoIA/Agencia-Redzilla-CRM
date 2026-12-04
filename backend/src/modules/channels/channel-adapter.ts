@@ -36,12 +36,14 @@ export interface OutboundTarget {
 }
 
 export interface OutboundMessage {
-  type: 'TEXT' | 'TEMPLATE' | 'REACTION';
+  type: 'TEXT' | 'TEMPLATE' | 'REACTION' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT';
   body?: string;
   /** Id del canal (wamid) del mensaje que se cita al responder */
   replyToExternalId?: string;
   /** Reacción del negocio a un mensaje; emoji nulo = quitarla */
   reaction?: { targetExternalId: string; emoji: string | null };
+  /** Archivo ya subido al canal (imagen, video, audio o documento); el texto va en `body` como pie. */
+  media?: { providerMediaId: string; fileName?: string };
   templateName?: string;
   templateLanguage?: string;
   /** `components` del envío, ya armados con los valores de cada hueco. */
@@ -76,6 +78,8 @@ export interface ChannelAdapter {
   readonly canReact?: boolean;
   /** Pide al canal el archivo de un mensaje recibido (por su id en el canal). Falla si ya no está disponible. */
   fetchMedia?(channel: ChannelConnection, providerMediaId: string): Promise<{ data: Uint8Array; mimeType: string }>;
+  /** Sube un archivo al canal y devuelve su id, para enviarlo después. Falla con el motivo en español. */
+  uploadMedia?(channel: ChannelConnection, file: { data: Uint8Array; mimeType: string; fileName: string }): Promise<string>;
   send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult>;
   /**
    * Bloquea (o desbloquea) a la persona en la plataforma del canal. Falla con el motivo en español cuando la plataforma

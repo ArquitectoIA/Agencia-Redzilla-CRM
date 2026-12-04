@@ -94,7 +94,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     const failed = data.block_users?.failed_users?.[0];
     if (res.ok && !failed) return;
     const code = data.error?.code;
-    const detail = (failed?.errors?.[0]?.message ?? data.error?.error_user_msg ?? data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(creds.accessToken, '***').replace(/s+/g, ' ').slice(0, 200);
+    const detail = (failed?.errors?.[0]?.message ?? data.error?.error_user_msg ?? data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(creds.accessToken, '***').replace(/\s+/g, ' ').slice(0, 200);
     this.logger.warn(`WhatsApp no bloqueó al contacto (HTTP ${res.status}, código ${code ?? '-'}): ${detail}`);
     if (code === 190) throw new Error('WhatsApp rechazó el token de acceso del canal.');
     throw new Error(blocked ? `WhatsApp no dejó bloquearlo (suele pasar si no escribió en las últimas 24 h): ${detail}` : `WhatsApp no lo desbloqueó: ${detail}`);
@@ -159,8 +159,34 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     return { data, mimeType: meta.mime_type ?? res.headers.get('content-type') ?? 'application/octet-stream' };
   }
 
-  /** Arma lo que se le manda a Meta: plantilla, reacción o texto (con cita si responde a un mensaje). */
-  static buildPayload(recipient: string, message: OutboundMessage) {
+  /** Sube un archivo al número del canal (Meta lo guarda unos 30 días) y devuelve su id. */
+  async uploadMedia(channel: ChannelConnection, file: { data: Uint8Array; mimeType: string; fileName: string }): Promise<string> {
+    if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
+    const creds = JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
+    const form = new FormData();
+    form.set('messaging_product', 'whatsapp');
+    form.set('type', file.mimeType);
+    form.set('file', new Blob([file.data as BlobPart], { type: file.mimeType }), file.fileName);
+    const res = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${channel.externalId}/media`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${creds.accessToken}` },
+      body: form,
+      signal: AbortSignal.timeout(60_000),
+    }).catch(() => {
+      // El error original puede repetir la cabecera con el token: no se guarda ni se muestra.
+      throw new Error('No se pudo contactar a WhatsApp. Inténtalo de nuevo en unos minutos.');
+    });
+    const data = (await res.json().catch(() => ({}))) as { id?: string; error?: { message?: string; code?: number } };
+    if (!res.ok || !data.id) {
+      const reason = (data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(creds.accessToken, '***').replace(/\s+/g, ' ').slice(0, 300);
+      this.logger.warn(`WhatsApp rechazó el archivo: ${data.error?.code} ${reason}`);
+      throw new Error(reason);
+    }
+    return data.id;
+  }
+
+  /** Arma lo que se le manda a Meta: plantilla, reacción, archivo o texto (con cita si responde a un mensaje). */
+  static buildPayload(recipient: string, message: OutboundMessage): Record<string, unknown> {
     const base = { messaging_product: 'whatsapp', to: recipient };
     if (message.type === 'TEMPLATE') {
       return {
@@ -175,6 +201,21 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     }
     if (message.type === 'REACTION' && message.reaction) {
       return { ...base, type: 'reaction', reaction: { message_id: message.reaction.targetExternalId, emoji: message.reaction.emoji ?? '' } };
+    }
+    if (message.media && (message.type === 'IMAGE' || message.type === 'VIDEO' || message.type === 'AUDIO' || message.type === 'DOCUMENT')) {
+      const clave = message.type.toLowerCase();
+      const pie = message.body?.trim();
+      return {
+        ...base,
+        type: clave,
+        [clave]: {
+          id: message.media.providerMediaId,
+          // WhatsApp no admite texto de pie en los audios.
+          ...(message.type === 'DOCUMENT' && message.media.fileName ? { filename: message.media.fileName } : {}),
+          ...(pie && message.type !== 'AUDIO' ? { caption: pie } : {}),
+        },
+        ...(message.replyToExternalId ? { context: { message_id: message.replyToExternalId } } : {}),
+      };
     }
     return {
       ...base,

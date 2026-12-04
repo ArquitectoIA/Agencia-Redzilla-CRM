@@ -20,6 +20,8 @@ const envSchema = z.object({
     .default('')
     .transform((v) => v.trim()),
   META_GRAPH_VERSION: z.string().default('v23.0'),
+  /** Carpeta privada del servidor donde se guardan los archivos que se envían por las conversaciones. */
+  MEDIA_DIR: z.string().default('./data/media'),
   /** Publica la documentación OpenAPI de /v1 (página y JSON), también en producción. Solo el texto `false` la apaga. */
   PUBLIC_API_DOCS: z
     .string()

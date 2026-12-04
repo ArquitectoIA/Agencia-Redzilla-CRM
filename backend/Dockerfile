@@ -9,6 +9,8 @@ RUN apt-get update \
 RUN mkdir /app && chown node:node /app
 USER node
 WORKDIR /app
+# Carpeta privada de los archivos que se envían por las conversaciones (en producción es un volumen).
+RUN mkdir -p /app/data/media
 
 COPY --chown=node:node package.json pnpm-lock.yaml pnpm-workspace.yaml prisma.config.ts ./
 COPY --chown=node:node prisma ./prisma

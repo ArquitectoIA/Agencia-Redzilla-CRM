@@ -10,6 +10,7 @@ dist/
 coverage/
 backend/src/generated/
 backend/uploads/
+backend/data/
 .DS_Store
 .next-build/
 

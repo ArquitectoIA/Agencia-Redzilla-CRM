@@ -14,7 +14,7 @@ function setup(conversation: Record<string, unknown> = { id: 'c1', status: 'OPEN
   const update = vi.fn(async (args: Record<string, any>) => ({ id: 'c1', ...conversation, ...args.data }));
   const prisma = { account: { findUnique: vi.fn(async () => ({ slaResolutionHours: null })) }, conversation: { count, update, findMany: vi.fn(async () => []) }, message: { create: vi.fn(async (a: Record<string, any>) => a.data) }, user: { findUnique: vi.fn(async () => ({ name: 'Ana Pérez' })) }, membership: { findFirst: vi.fn(async () => ({ createdAt: new Date(0) })) }, $queryRaw: vi.fn(async () => []) };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
-  const service = new InboxService(prisma as never, realtime as never, {} as never, {} as never, {} as never);
+  const service = new InboxService(prisma as never, realtime as never, {} as never, {} as never, {} as never, {} as never);
   vi.spyOn(service, 'get').mockResolvedValue(conversation as never);
   return { service, count, update, realtime, prisma };
 }
