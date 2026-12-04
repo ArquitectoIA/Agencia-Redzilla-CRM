@@ -28,6 +28,25 @@ const TIPOS: Record<ClaseDeArchivo, { tipos: string[]; limite: number; nombre: s
 export const ACEPTA_ARCHIVOS = (Object.values(TIPOS).flatMap((c) => c.tipos)).join(",");
 
 /**
+ * Lo que se elige desde el clip. Cada opción envía una cosa distinta en WhatsApp: una foto o un video se ven en el chat,
+ * un audio llega como archivo de audio (no como nota de voz; esa se graba con el micrófono) y un documento se descarga.
+ */
+export type GrupoDeAdjunto = "MULTIMEDIA" | "AUDIO" | "DOCUMENTO";
+
+export const GRUPOS_DE_ADJUNTO: Record<GrupoDeAdjunto, { clases: ClaseDeArchivo[]; accept: string; etiqueta: string; ayuda: string }> = {
+  MULTIMEDIA: { clases: ["IMAGE", "VIDEO"], accept: [...TIPOS.IMAGE.tipos, ...TIPOS.VIDEO.tipos].join(","), etiqueta: "Foto o video", ayuda: "JPG, PNG o MP4" },
+  AUDIO: { clases: ["AUDIO"], accept: TIPOS.AUDIO.tipos.join(","), etiqueta: "Audio", ayuda: "Llega como archivo de audio" },
+  DOCUMENTO: { clases: ["DOCUMENT"], accept: TIPOS.DOCUMENT.tipos.join(","), etiqueta: "Documento", ayuda: "PDF, Word, Excel, texto" },
+};
+
+/** ¿El archivo elegido es de lo que se pidió? Si no, el motivo en lenguaje claro (el selector del sistema deja elegir «todos los archivos»). */
+export function revisarGrupo(clase: ClaseDeArchivo, grupo: GrupoDeAdjunto): { ok: true } | { ok: false; motivo: string } {
+  if (GRUPOS_DE_ADJUNTO[grupo].clases.includes(clase)) return { ok: true };
+  const real = (Object.keys(GRUPOS_DE_ADJUNTO) as GrupoDeAdjunto[]).find((g) => GRUPOS_DE_ADJUNTO[g].clases.includes(clase));
+  return { ok: false, motivo: `Elegiste ${GRUPOS_DE_ADJUNTO[grupo].etiqueta.toLowerCase()}, pero ese archivo es ${TIPOS[clase].nombre}. Usa «${real ? GRUPOS_DE_ADJUNTO[real].etiqueta : "otra opción"}» del clip.` };
+}
+
+/**
  * Algunos navegadores en Windows dan a los .csv el tipo de Excel (o ninguno). Se corrige antes de revisarlo y de subirlo,
  * para que el servidor reciba un CSV de verdad y no lo rechace por no parecerse a un archivo de Excel.
  */
