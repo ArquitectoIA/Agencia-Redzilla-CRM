@@ -1,0 +1,19 @@
+/**
+ * Cupo diario de la cuenta de WhatsApp (spec difusiones D25, D26, D45).
+ * Las difusiones usan como mucho el 90 % del cupo: el 10 % restante queda para el chat de los asesores.
+ */
+
+/** Lo máximo que las difusiones pueden gastar en 24 horas con este cupo. */
+export function broadcastDailyAllowance(limit: number): number {
+  return Math.max(0, Math.floor((limit * 9) / 10));
+}
+
+/**
+ * Destinatarios que una difusión puede tomar ahora.
+ * Respeta dos topes: su 90 % y el cupo total, contando todo lo enviado con plantilla (chat incluido).
+ */
+export function available(input: { limit: number; broadcastRecipients24h: number; allTemplateRecipients24h: number }): number {
+  const fromAllowance = broadcastDailyAllowance(input.limit) - input.broadcastRecipients24h;
+  const fromLimit = input.limit - input.allTemplateRecipients24h;
+  return Math.max(0, Math.min(fromAllowance, fromLimit));
+}
