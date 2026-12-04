@@ -99,7 +99,7 @@ model Invitation {
   @@index([accountId])
 }
 
-/// Cómo prefiere ver la Bandeja cada persona en cada cuenta. null = sin elegir: decide el ancho de la pantalla.
+/// Cómo prefiere ver la Bandeja cada persona en cada cuenta. null = sin elegir: la ficha arranca cerrada y el menú según el ancho de la pantalla.
 model UserViewPreference {
   id           String   @id @default(cuid())
   userId       String

@@ -4,8 +4,8 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 /**
- * Cómo prefiere ver la persona la Bandeja. `null` significa «sin elegir»: la pantalla decide según su ancho
- * (ficha abierta y menú completo solo en pantallas amplias). Se guarda en este navegador (para que no parpadee al
+ * Cómo prefiere ver la persona la Bandeja. `null` significa «sin elegir»: la ficha arranca cerrada y el menú
+ * lo decide la pantalla según su ancho (completo solo en pantallas amplias). Se guarda en este navegador (para que no parpadee al
  * cargar) y `VistaSync` lo lleva al servidor, por persona y cuenta, para que la acompañe a otro equipo.
  */
 export const FONDOS = [

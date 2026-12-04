@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bot, Clock, Loader2, PanelRightClose, PanelRightOpen, Tag, UserPlus } from "lucide-react";
+import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bot, Clock, Loader2, ChevronLeft, ChevronRight, Tag, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { plazosDelChat } from "../lib/plazos";
@@ -14,6 +14,7 @@ import { PRESENCE_COLOR, useMemberMap, useMembers } from "@/features/team";
 import { useVista } from "@/features/shell/store/vista.store";
 import { dayLabel, formatPhone } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
+import { cn } from "@/lib/utils";
 import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useMessages, useReaccionar } from "../hooks/use-inbox";
 import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-presencia";
 import type { Message } from "../types";
@@ -58,15 +59,14 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const reaccionar = useReaccionar(conversationId);
   const otrosEnElChat = usePresenciaDeConversacion(conversationId);
 
-  // La ficha: columna fija en pantallas anchas (abierta por defecto solo si son amplias y la persona puede recordarlo),
+  // La ficha: columna fija en pantallas anchas (cerrada por defecto; la persona la abre con la flecha y se recuerda),
   // panel sobre el chat en las medianas y pantalla completa en el celular. Cambiar de chat la cierra en esos dos últimos.
   const hayColumna = useMediaQuery(ANCHO.columna);
-  const esAmplio = useMediaQuery(ANCHO.amplio);
   const hayEscritorio = useMediaQuery(ANCHO.escritorio);
   const fichaPreferida = useVista((s) => s.ficha);
   const setFichaPreferida = useVista((s) => s.setFicha);
   const [fichaTemporal, setFichaTemporal] = useState(false);
-  const fichaEnColumna = fichaPreferida ?? esAmplio;
+  const fichaEnColumna = fichaPreferida ?? false;
   const fichaAbierta = hayColumna ? fichaEnColumna : fichaTemporal;
   const modoFicha: ModoFicha = hayColumna ? "columna" : hayEscritorio ? "superpuesta" : "pantalla";
   const alternarFicha = () => (hayColumna ? setFichaPreferida(!fichaEnColumna) : setFichaTemporal((v) => !v));
@@ -189,7 +189,21 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
 
   return (
     <div className="relative flex min-w-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        {/* La flecha que pliega y despliega la ficha: pegada al borde derecho del chat, sin nombre y bien visible. */}
+        <button
+          type="button"
+          onClick={alternarFicha}
+          aria-pressed={fichaAbierta}
+          aria-label={fichaAbierta ? "Ocultar ficha" : "Ver ficha"}
+          title={fichaAbierta ? "Ocultar la información del contacto" : "Ver la información del contacto"}
+          className={cn(
+            "absolute top-1/2 right-0 z-10 grid h-20 w-7 -translate-y-1/2 place-items-center rounded-l-xl border border-r-0 shadow-pop transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+            fichaAbierta ? "border-border bg-surface text-brand hover:bg-brand hover:text-brand-foreground" : "border-brand bg-brand text-brand-foreground hover:brightness-110",
+          )}
+        >
+          {fichaAbierta ? <ChevronRight className="size-5" strokeWidth={3} /> : <ChevronLeft className="size-5" strokeWidth={3} />}
+        </button>
         <header className="flex h-16 shrink-0 items-center gap-1.5 border-b border-border bg-surface px-2 sm:gap-3 sm:px-3 md:px-4">
           <Link href={volverHref} className="rounded-md p-1.5 text-muted hover:bg-surface-2 md:hidden" aria-label="Volver">
             <ArrowLeft className="size-5" />
@@ -213,17 +227,6 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             ) : null}
             <WindowCountdown window={conversation.window} />
           </div>
-          <Button
-            size="sm"
-            variant={fichaAbierta ? "subtle" : "ghost"}
-            onClick={alternarFicha}
-            aria-pressed={fichaAbierta}
-            aria-label={fichaAbierta ? "Ocultar ficha" : "Ver ficha"}
-            title={fichaAbierta ? "Ocultar ficha" : "Ver ficha del contacto"}
-          >
-            {fichaAbierta && hayColumna ? <PanelRightClose /> : <PanelRightOpen />}
-            <span className="hidden min-[1536px]:inline">Ficha</span>
-          </Button>
           {!readOnly ? (
             <Button size="sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" title="Etiquetas de esta conversación">
               <Tag />
