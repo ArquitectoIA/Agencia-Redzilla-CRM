@@ -86,7 +86,7 @@ test.describe("Ficha del contacto", () => {
     await expect(ficha(app)).toHaveCount(0);
   });
 
-  test("la ficha arranca cerrada cada vez que se abre un chat: al recargar y al cambiar de chat", async ({ app }) => {
+  test("la ficha arranca cerrada al abrir la página (también tras recargar)", async ({ app }) => {
     await abrirChat(app);
     await botonFicha(app).click();
     await expect(ficha(app)).toBeVisible();
@@ -94,6 +94,24 @@ test.describe("Ficha del contacto", () => {
     await expect(botonFicha(app)).toBeVisible();
     await expect(ficha(app)).toHaveCount(0);
     await expect(app.getByRole("button", { name: "Ver ficha" })).toBeVisible();
+  });
+
+  test("en pantallas anchas se queda como la dejó la persona al cambiar de contacto", async ({ app }) => {
+    test.skip(!hayColumna(app), "La columna fija solo existe desde 1280 px");
+    await abrirChat(app);
+    // Abierta: cambiar de contacto no la oculta.
+    await botonFicha(app).click();
+    await expect(ficha(app)).toBeVisible();
+    await fila(app, /Laura Gómez/).click();
+    await expect(app).toHaveURL(/[/]bandeja[/][a-z0-9]+/);
+    await expect(ficha(app)).toBeVisible();
+    await expect(ficha(app)).toContainText("Laura");
+    // Cerrada con la flecha: sigue cerrada al cambiar de contacto.
+    await botonFicha(app).click();
+    await expect(ficha(app)).toHaveCount(0);
+    await fila(app, /Carlos Andrés Pérez/).click();
+    await expect(app.getByRole("button", { name: "Ver ficha" })).toBeVisible();
+    await expect(ficha(app)).toHaveCount(0);
   });
 
   test("en pantallas medianas se abre sobre el chat y Escape la cierra", async ({ app }) => {

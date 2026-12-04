@@ -5,7 +5,10 @@ test.describe("Avisar antes de enviar", () => {
   test("el visitante del chat web de la demo se puede responder", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Visitante web/ }).click();
-    await expect(app.getByRole("button", { name: "Enviar" })).toBeVisible();
+    // Sin nada escrito, el botón de la derecha es el micrófono; al escribir se cambia por «Enviar».
+    await expect(app.getByRole("button", { name: "Grabar una nota de voz" })).toBeVisible();
+    await app.getByPlaceholder(/Escribe un mensaje/).fill("Hola");
+    await expect(app.getByRole("button", { name: "Enviar", exact: true })).toBeVisible();
     await expect(app.getByRole("alert").filter({ hasText: /No se puede responder/ })).toHaveCount(0);
   });
 
