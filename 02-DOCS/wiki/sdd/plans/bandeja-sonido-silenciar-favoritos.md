@@ -51,7 +51,7 @@ branch: feat/bandeja-sonido-silenciar-favoritos
 - **Estado personal del chat** (`ConversationUserState`): ahí viven `favoritedAt` y el silencio. Se ofrecen en la lista como `favorite` y `muted` (ya resuelto por el servidor: silenciado ahora o no).
 - **Interruptor general:** es una preferencia de avisos más del catálogo (clave `silencio`, Sí/No, por defecto No), no una tabla nueva. Así el servidor la lee con `valuesFor` y la interfaz la lee del mismo sitio que las demás preferencias.
 - **Decisión principal:** el silencio por chat se calcula en el servidor para el push y en el cliente para el tono, con los mismos datos. Alternativa descartada: guardar el silencio en el navegador (no acompaña a otro equipo y no puede frenar el push). Alternativa descartada: tabla propia de silencios (más migración, mismo resultado que dos columnas en la tabla de estado personal).
-- **Tono:** un módulo del frontend que decide (puro, con tiempo inyectable para probarlo) y otro que lo hace sonar. La decisión se prueba en unidad; el sonido real se comprueba a mano.
+- **Tono:** independiente del aviso emergente (toast) que ya existe: pueden coincidir y no se anulan entre sí. Un módulo del frontend que decide (puro, con tiempo inyectable para probarlo) y otro que lo hace sonar. La decisión se prueba en unidad; el sonido real se comprueba a mano.
 
 ## 3. Interfaces & contracts
 **Servidor (nuevos, todos acotados a la persona y la cuenta activas; solo roles de escritura)**
@@ -134,22 +134,34 @@ Comandos: `B` = `cd backend && node_modules/.bin/vitest run <archivo>`; `F` = `c
 | --- | --- | --- | --- | --- | --- | --- |
 | T001 |  | Añadir `favoritedAt`, `mutedUntil`, `mutedForever` e índice a `ConversationUserState` con su migración aditiva | `prisma migrate deploy` aplica en la base de pruebas; `prisma generate` y `tsc --noEmit` limpios | — | C14 | 2 |
 | T002 |  | Escribir pruebas rojas del servidor: silenciar (8h, 1w, always), activar sonido, favorito, aislamiento por persona y cuenta, solo lectura, vencimiento, `silencedUsers` | `B inbox.service.silenciar.spec.ts` falla porque no existen los métodos | T001 | C3, C4, C6, C7, C8 | 1 |
-| T003 |  | Implementar `setMuted`, `setFavorite`, `silencedUsers` y los endpoints `PUT/DELETE :id/mute` y `:id/favorite`; `favorite` y `muted`/`mutedUntil` en lista y detalle | `B inbox.service.silenciar.spec.ts` en verde y `B inbox.service` completo sin regresiones | T002 | C3, C4, C6, C7, C8, C14 | 1 |
-| T004 | [P] | Contador y filtro de favoritos (`counts/favorites`, `?favorite=true`) con pruebas | `B inbox.service.favoritos.spec.ts` en verde | T003 | C9, C10 | 1 |
-| T005 | [P] | Clave `silencio` en el catálogo de avisos y filtro de silenciados en `push.listener` (mensaje, asignación, respuesta vencida, contacto, traspaso) con pruebas | `B push.listener.spec.ts notification-catalog.spec.ts preferences.service.spec.ts` en verde, incluyendo «chat silenciado no envía» y «silencio general no envía» | T003 | C3, C5 | 1 |
-| T006 | [P] | Cliente: tipos y mutaciones de silenciar y favorito con actualización inmediata y vuelta atrás; ícono de silencio, estrella y opciones en el menú de la fila y en el chat | `F e2e/silenciar-favoritos.spec.ts -g "menú"` en verde y `tsc --noEmit` limpio | T003 | C8, C9, C13, C14 | 1 |
+| T003 |  | Implementar `setMuted`, `setFavorite`, `silencedUsers` y los endpoints `PUT/DELETE :id/mute` y `:id/favorite`; `favorite` y `muted`/`mutedUntil` en lista y detalle | `B inbox.service.silenciar.spec.ts` en verde (incluye: un chat archivado o fijado conserva su silencio y su favorito) y `B inbox.service` completo sin regresiones | T002 | C3, C4, C6, C7, C8, C14 | 1 |
+| T004 | [P] | Contador y filtro de favoritos (`counts/favorites`, `?favorite=true`) con pruebas | `B inbox.service.favoritos.spec.ts` en verde, incluida la prueba de que otra cuenta no ve ni cuenta los favoritos de esta | T003 | C9, C10 | 1 |
+| T005 | [P] | Clave `silencio` en el catálogo de avisos y filtro de silenciados en `push.listener` (mensaje, asignación, respuesta vencida, contacto, traspaso) con pruebas | `B push.listener.spec.ts notification-catalog.spec.ts preferences.service.spec.ts` en verde, incluyendo «chat silenciado no envía», «silencio general no envía» y «silenciar no cambia el número de no leídos ni el del ícono de la app» | T003 | C3, C5 | 1 |
+| T006 | [P] | Cliente: tipos y mutaciones de silenciar y favorito con actualización inmediata y vuelta atrás; ícono de silencio, estrella y opciones en el menú de la fila y en el chat | `F e2e/silenciar-favoritos.spec.ts -g "menú"` en verde, `tsc --noEmit` limpio y capturas de la fila y el menú para que la persona las apruebe (referencia visual) | T003 | C8, C9, C13, C14 | 1 |
 | T007 |  | «Favoritos» en el botón Listas con contador | `F e2e/silenciar-favoritos.spec.ts -g "Favoritos"` en verde | T004, T006 | C9, C10 | 1 |
-| T008 |  | Interruptor general (silenciar todo / activar todo) en el encabezado de la Bandeja, leyendo y guardando la preferencia `silencio` | `F e2e/silenciar-favoritos.spec.ts -g "general"` en verde | T005, T006 | C5 | 1 |
-| T009 |  | Función pura `debeSonar` y reproductor `sonarMensaje`, con pruebas de unidad | prueba de unidad de `debeSonar` en verde (suena, chat abierto, silenciado, silencio general, tope 5 s y 2 s, sin permiso no lanza) | T006 | C1, C2, C11, C12 | 1 |
+| T008 |  | Interruptor general (silenciar todo / activar todo) en el encabezado de la Bandeja, leyendo y guardando la preferencia `silencio` | `F e2e/silenciar-favoritos.spec.ts -g "general"` en verde y captura del interruptor para que la persona apruebe su lugar | T005, T006 | C5 | 1 |
+| T009 |  | Función pura `debeSonar` y reproductor `sonarMensaje`, con pruebas de unidad | prueba de `debeSonar` en verde, escrita como prueba de Playwright sin navegador (la constitución fija Playwright en `frontend/`) (suena, chat abierto, silenciado, silencio general, tope 5 s y 2 s, sin permiso no lanza) | T006 | C1, C2, C11, C12 | 1 |
 | T010 |  | Conectar el tono con el puente de tiempo real (decidir con `muted` del chat; pedir el detalle si falta; callar si falla) | `F e2e/silenciar-favoritos.spec.ts -g "tono"`: llega un mensaje por socket y el reproductor se invoca una vez; en silencio, ninguna | T008, T009 | C1, C2, C3, C5, C11, C12 | 1 |
 | T011 |  | Actualizar las pruebas existentes que cuentan opciones del menú o de Listas (fondos, listas-etiquetas, menú de la fila) | `F` de esos archivos en verde en los 5 anchos | T006, T007, T008 | C9, C10 | 1 |
-| T012 |  | Cierre: todos los done-checks pasan y la verificación de cierre pasa | `verify` en modo cierre: vitest completo, tsc, lint y e2e completo en 1440 y los archivos nuevos en los 5 anchos; build de producción | T001–T011 | C1–C14 | — |
+| T012 |  | Cierre: todos los done-checks pasan y la verificación de cierre pasa | `verify` en modo cierre: vitest completo, tsc, lint y e2e completo en 1440 y los archivos nuevos en los 5 anchos; build de producción; revisión de contraste y áreas táctiles de las pantallas nuevas anotada en el registro | T001–T011 | C1–C14 | — |
 
 **T001 — Interfaces**
 - Produces: columnas `favoritedAt DateTime?`, `mutedUntil DateTime?`, `mutedForever Boolean @default(false)` en `ConversationUserState`; índice `[accountId, userId, favoritedAt]`.
 
 **T003 — Interfaces**
 - Produces: `PUT /conversations/:id/mute {duration: '8h'|'1w'|'always'}` → 204; `DELETE /conversations/:id/mute` → 204; `PUT|DELETE /conversations/:id/favorite` → 204; ajeno → 404, duración inválida → 400; lista y detalle con `favorite: boolean`, `muted: boolean`, `mutedUntil: string | null`; `InboxService.silencedUsers(accountId: string, conversationId: string, userIds: string[]): Promise<Set<string>>`.
+
+**T006 — Interfaces**
+- Consumes: por conversación `favorite: boolean`, `muted: boolean`, `mutedUntil: string | null` (T003); `PUT|DELETE /conversations/:id/mute`, `PUT|DELETE /conversations/:id/favorite` → 204 (T003).
+- Produces: ganchos de mutación con actualización inmediata y vuelta atrás; menú con «Silenciar» (8 horas, 1 semana, siempre), «Activar sonido» y la estrella.
+
+**T008 — Interfaces**
+- Consumes: `GET /push/preferences` → `{ items: [{ key, value }] }` y `PUT /push/preferences { key: 'silencio', value: 'ON' | 'OFF' }` (T005).
+- Produces: interruptor visible en el encabezado de la Bandeja con estado «Silenciado» o «Activo».
+
+**T010 — Interfaces**
+- Consumes: `debeSonar(...)` y `sonarMensaje()` (T009); evento `message.created` con `{ conversationId, direction: 'INBOUND', senderType: 'CONTACT' }`; detalle de conversación con `muted`; preferencia `silencio` (T008).
+- Produces: un tono por mensaje que cumple las reglas de `debeSonar`; ninguno si el detalle no se puede pedir.
 
 **T005 — Interfaces**
 - Consumes: `InboxService.silencedUsers(...)` (T003).
