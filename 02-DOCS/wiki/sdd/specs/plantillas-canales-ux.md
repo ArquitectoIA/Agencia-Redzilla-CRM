@@ -7,7 +7,7 @@ timestamp: 2026-12-04T21:00:00Z
 topic: sdd
 slug: plantillas-canales-ux
 status: clarified
-branch: feat/ux-plantillas-bandeja
+branch: feat/ux-canales
 ---
 
 # Spec — Plantillas y canales más fáciles de usar
@@ -69,7 +69,12 @@ Asesores, que envían plantillas desde un chat, muchas veces en el celular. Prop
 - **Envío.** Mientras se envía no se puede cambiar de plantilla. Si falla, el motivo queda en la ventana (además del aviso emergente que ya existía) y nada de lo escrito se pierde.
 - **Ventana de 24 h.** El aviso aparece cuando el servidor dice que está cerrada o cuando la hora de cierre se cumple con el chat abierto. La nota interna sigue disponible.
 - **Enlace a Ajustes.** `/ajustes?tab=canales` abre la pestaña Canales; un valor desconocido abre la primera.
-- **Canales y Plantillas en Ajustes.** Se detallan al empezar las entregas 2 y 3, con los criterios C20–C35.
+- **Pestaña de Ajustes.** Al cambiar de pestaña la dirección se actualiza sin recargar la página.
+- **Conectar un canal.** Los avisos de cada campo salen después del primer intento. Un número de prueba solo pide el nombre; el chat web, tipo y nombre. Lo que se escribió en campos que ya no aplican no se envía. Al cerrar la ventana no se conserva nada, tampoco el token.
+- **Estado del canal.** «Conectado», «Desconectado» o «Con error»; los números del simulador llevan además «De prueba».
+- **Activar y desactivar.** Desactivar pide confirmación; activar va directo. Si falla, se dice y la ventana de confirmación sigue abierta. Quien no es propietario ni administrador ve el interruptor apagado y no ve los botones de conectar ni de editar.
+- **Cambiar el nombre.** En cualquier canal. La cuenta de mensajes y el token solo se editan en números reales de WhatsApp.
+- **Plantillas en Ajustes.** Se detalla al empezar la entrega 3, con los criterios C30–C35.
 
 ## Acceptance criteria
 
@@ -111,3 +116,4 @@ Ninguno abierto. Decidido el 2026-12-04: rediseño ordenado, Plantillas dentro d
 
 ## Revisions
 - 2026-12-04 — creada y aprobada con el plan.
+- 2026-12-04 — entrega 2: se detalla el comportamiento de Canales; C25 vale para cualquier canal (antes los números de prueba y el chat web no se podían editar).

@@ -31,6 +31,7 @@ export function useSettingsMutations() {
     }),
     createChannel: useMutation({
       mutationFn: settingsService.createChannel,
+      gcTime: 0, // lleva el token: no se queda en memoria después de usarlo
       onSuccess: () => {
         qc.invalidateQueries({ queryKey: ["channels", acc] });
         toast.success("Canal conectado");
@@ -39,6 +40,7 @@ export function useSettingsMutations() {
     }),
     updateChannel: useMutation({
       mutationFn: (v: { id: string; name?: string; status?: "CONNECTED" | "DISCONNECTED"; accessToken?: string; wabaId?: string }) => settingsService.updateChannel(v.id, v),
+      gcTime: 0, // puede llevar el token
       onSuccess: () => {
         qc.invalidateQueries({ queryKey: ["channels", acc] });
         // Con otra cuenta cambian las plantillas que le corresponden a cada número.

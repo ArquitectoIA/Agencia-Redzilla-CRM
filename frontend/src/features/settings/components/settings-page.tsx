@@ -20,7 +20,7 @@ import { useAccountSettings, useChannels, useSettingsMutations } from "../hooks/
 import type { AccountSettings, Channel } from "../api/settings.service";
 import { PlantillasCard } from "./plantillas-card";
 import { ConectarCanal } from "./conectar-canal";
-import { EditarCanal } from "./editar-canal";
+import { EditarCanal, esNumeroReal } from "./editar-canal";
 import type { Pipeline } from "@/features/pipeline/types";
 
 const TABS = ["cuenta", "equipo", "canales", "etiquetas", "embudo"] as const;
@@ -283,8 +283,8 @@ function ChannelsTab() {
                 <div className="flex items-center gap-2">
                   {c.settings?.simulated ? <Badge tone="info">De prueba</Badge> : null}
                   <Badge tone={ESTADO_CANAL[c.status].tono}>{ESTADO_CANAL[c.status].nombre}</Badge>
-                  {puedeEditar && c.type === "WHATSAPP" && !c.settings?.simulated ? (
-                    <Tip content="Editar nombre, cuenta o token">
+                  {puedeEditar ? (
+                    <Tip content={esNumeroReal(c) ? "Editar nombre, cuenta o token" : "Cambiar el nombre"}>
                       <Button size="sm" variant="ghost" aria-label={`Editar ${c.name}`} onClick={() => setEditando(c)}>
                         <Pencil />
                       </Button>

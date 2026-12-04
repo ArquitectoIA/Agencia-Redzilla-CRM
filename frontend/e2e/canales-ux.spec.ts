@@ -89,6 +89,57 @@ test.describe("Canales (propietario)", () => {
     expect(creados.at(-1)).toEqual({ type: "WHATSAPP", name: "Pruebas", simulated: true });
   });
 
+  test("C21: viaja limpio y sin lo que no corresponde al tipo de canal", async ({ app }) => {
+    const { creados } = await conCanales(app);
+    await abrirCanales(app);
+    const abrirVentana = () => app.getByRole("button", { name: "Conectar canal" }).click();
+    const enviar = async () => {
+      await conectar(app).getByRole("button", { name: "Conectar canal" }).click();
+      await expect(conectar(app)).toHaveCount(0);
+    };
+    // Número real: sin espacios sobrantes, con el número visible y sin cuenta de mensajes si no se escribió.
+    await abrirVentana();
+    await conectar(app).getByLabel("Nombre del canal").fill("Ventas");
+    await conectar(app).getByLabel("Número visible").fill(" +57 300 111 2233 ");
+    await conectar(app).getByLabel("ID del número de teléfono").fill(" 1405754995962741 ");
+    await conectar(app).getByLabel("Token de acceso").fill(" token-de-prueba ");
+    await enviar();
+    expect(creados.at(-1)).toEqual({ type: "WHATSAPP", name: "Ventas", simulated: false, displayIdentifier: "+57 300 111 2233", externalId: "1405754995962741", accessToken: "token-de-prueba" });
+    // De prueba: lo escrito antes en los campos de Meta no viaja.
+    await abrirVentana();
+    await conectar(app).getByLabel("Nombre del canal").fill("Pruebas");
+    await conectar(app).getByLabel("ID del número de teléfono").fill("123");
+    await conectar(app).getByLabel("Token de acceso").fill("token-de-prueba");
+    await conectar(app).getByRole("switch", { name: "Número de prueba" }).click();
+    await enviar();
+    expect(creados.at(-1)).toEqual({ type: "WHATSAPP", name: "Pruebas", simulated: true });
+    // Chat web: solo tipo y nombre.
+    await abrirVentana();
+    await conectar(app).getByLabel("Número visible").fill("+57 300");
+    await conectar(app).getByRole("switch", { name: "Número de prueba" }).click();
+    await conectar(app).getByLabel("Tipo de canal").selectOption("WEBCHAT");
+    for (const campo of ["Número visible", "ID del número de teléfono", "Token de acceso"]) await expect(conectar(app).getByLabel(campo)).toHaveCount(0);
+    await expect(conectar(app).getByRole("switch", { name: "Número de prueba" })).toHaveCount(0);
+    await conectar(app).getByLabel("Nombre del canal").fill("Chat de la web");
+    await enviar();
+    expect(creados.at(-1)).toEqual({ type: "WEBCHAT", name: "Chat de la web", simulated: false });
+  });
+
+  test("C22: mientras carga se avisa, sin decir que no hay canales", async ({ app }) => {
+    let soltar = () => {};
+    const espera = new Promise<void>((listo) => (soltar = listo));
+    await app.route("**/api/channels", async (route) => {
+      await espera;
+      await route.fulfill({ json: [real] });
+    });
+    await abrirCanales(app);
+    await expect(app.getByRole("status", { name: "Cargando canales" })).toBeVisible();
+    await expect(app.getByText("Aún no hay canales conectados")).toHaveCount(0);
+    soltar();
+    await expect(app.getByText("WhatsApp Meta", { exact: true })).toBeVisible();
+    await expect(app.getByRole("status", { name: "Cargando canales" })).toHaveCount(0);
+  });
+
   test("C22: sin canales se dice y se ofrece conectar el primero", async ({ app }) => {
     await conCanales(app, []);
     await abrirCanales(app);
@@ -102,7 +153,8 @@ test.describe("Canales (propietario)", () => {
     await app.route("**/api/channels", (route) => (falla ? route.fulfill({ status: 500, json: { message: "No se pudo leer" } }) : route.fulfill({ json: [real] })));
     await abrirCanales(app);
     const reintentar = app.getByRole("button", { name: "Reintentar" });
-    await expect(reintentar).toBeVisible();
+    // La pantalla reintenta sola un par de veces antes de mostrar el aviso.
+    await expect(reintentar).toBeVisible({ timeout: 15_000 });
     falla = false;
     await reintentar.click();
     await expect(app.getByText("WhatsApp Meta", { exact: true })).toBeVisible();
@@ -134,6 +186,30 @@ test.describe("Canales (propietario)", () => {
     await expect(app.getByText("Canal desactivado")).toBeVisible();
   });
 
+  test("C24: si desactivar falla, se dice y la ventana sigue abierta; mientras tanto el interruptor espera", async ({ app }) => {
+    await conCanales(app);
+    let soltar = () => {};
+    const espera = new Promise<void>((listo) => (soltar = listo));
+    await app.route("**/api/channels/*", async (route) => {
+      await espera;
+      await route.fulfill({ status: 500, json: { message: "Meta no respondió" } });
+    });
+    await abrirCanales(app);
+    const interruptor = app.getByRole("switch", { name: "Canal WhatsApp Meta activo" });
+    const confirmar = app.getByRole("dialog", { name: "Desactivar canal" });
+    await interruptor.click();
+    await confirmar.getByRole("button", { name: "Desactivar" }).click();
+    // Con la ventana abierta el fondo queda oculto para los lectores de pantalla: se busca incluyéndolo.
+    await expect(app.getByRole("switch", { name: "Canal WhatsApp Meta activo", includeHidden: true })).toBeDisabled();
+    soltar();
+    await expect(app.getByText("Meta no respondió")).toBeVisible();
+    await expect(confirmar).toBeVisible();
+    await expect(app.getByText("Canal desactivado")).toHaveCount(0);
+    await confirmar.getByRole("button", { name: "Cancelar" }).click();
+    await expect(interruptor).toBeEnabled();
+    await expect(interruptor).toBeChecked();
+  });
+
   test("C24: un canal apagado se activa de una vez", async ({ app }) => {
     const { cambios } = await conCanales(app, [{ ...real, status: "DISCONNECTED" }]);
     await abrirCanales(app);
@@ -158,6 +234,25 @@ test.describe("Canales (propietario)", () => {
     expect(cambios).toEqual([{ id: "e2e_real", name: "Ventas Bogotá" }]);
   });
 
+  test("C25: al chat web y a los números de prueba también se les cambia el nombre, y nada más", async ({ app }) => {
+    const web = { ...real, id: "e2e_web", type: "WEBCHAT", name: "Chat web", wabaId: null };
+    const { cambios } = await conCanales(app, [web, { ...real, id: "e2e_prueba", name: "Pruebas", settings: { simulated: true }, wabaId: null }]);
+    await abrirCanales(app);
+    await expect(app.getByRole("listitem").filter({ hasText: "Pruebas" })).toContainText("De prueba");
+    await app.getByRole("button", { name: "Editar Pruebas" }).click();
+    const ventana = app.getByRole("dialog", { name: "Editar canal" });
+    await expect(ventana.getByLabel("Token de acceso nuevo")).toHaveCount(0);
+    await app.keyboard.press("Escape");
+    await app.getByRole("button", { name: "Editar Chat web" }).click();
+    await expect(ventana.getByLabel("Token de acceso nuevo")).toHaveCount(0);
+    await expect(ventana.getByLabel("ID de la cuenta de mensajes")).toHaveCount(0);
+    await expect(ventana.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
+    await ventana.getByLabel("Nombre del canal").fill("Chat de la página");
+    await ventana.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(ventana).toHaveCount(0);
+    expect(cambios).toEqual([{ id: "e2e_web", name: "Chat de la página" }]);
+  });
+
   test("C26: sin inglés ni rutas técnicas a la vista", async ({ app }) => {
     await conCanales(app);
     await abrirCanales(app);
@@ -178,6 +273,14 @@ test.describe("Canales (gerente)", () => {
     await abrirCanales(app);
     await expect(app.getByRole("button", { name: "Conectar canal" })).toHaveCount(0);
     await expect(app.getByRole("switch", { name: "Canal WhatsApp Meta activo" })).toBeDisabled();
+    await expect(app.getByRole("button", { name: /^Editar / })).toHaveCount(0);
+  });
+
+  test("sin canales, quien no administra no ve el botón de conectar", async ({ app }) => {
+    await conCanales(app, []);
+    await abrirCanales(app);
+    await expect(app.getByText("Aún no hay canales conectados")).toBeVisible();
+    await expect(app.getByRole("button", { name: /Conectar/ })).toHaveCount(0);
   });
 
   test("C27: Automatizaciones enlaza a Ajustes → Canales", async ({ app }) => {
