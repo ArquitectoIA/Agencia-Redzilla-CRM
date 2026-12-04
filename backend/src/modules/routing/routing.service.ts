@@ -82,7 +82,7 @@ export class RoutingService {
     return conversation;
   }
 
-  /** Elige asesor conectado por turno, carga y puntaje. Sin nadie conectado: queda «Sin asignar» con prioridad. */
+  /** Elige asesor conectado por turno, carga y puntaje. Sin nadie conectado: queda «Sin asignar», sin subir en la lista. */
   async autoAssign(accountId: string, conversationId: string, reason: AssignmentReason, exclude: string[] = [], fromUserId?: string | null, overdueSeconds?: number) {
     const [candidates, load, state] = await Promise.all([
       this.users.advisorsForRouting(accountId),
@@ -90,10 +90,7 @@ export class RoutingService {
       this.prisma.routingState.findUnique({ where: { accountId } }),
     ]);
     const userId = pickAdvisor(candidates, { load, lastAssignedUserId: state?.lastAssignedUserId, exclude });
-    if (!userId) {
-      await this.inbox.updateForSystem(accountId, conversationId, { priority: 1 });
-      return null;
-    }
+    if (!userId) return null;
     await this.assign(accountId, conversationId, userId, reason, { fromUserId, overdueSeconds });
     return userId;
   }

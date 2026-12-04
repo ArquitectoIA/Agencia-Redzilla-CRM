@@ -187,12 +187,13 @@ describe('InboxService.messages (E13: no cambia)', () => {
 });
 
 describe('InboxService.list (E13: no cambia)', () => {
-  it('el listado de la bandeja sigue ordenado por prioridad y con sus datos completos', async () => {
+  it('el listado de la bandeja se ordena por el último mensaje (sin prioridades que dejen chats pegados arriba) y trae sus datos completos', async () => {
     const { service, findMany, as } = setup();
     await as('acc-1', () => service.list({ view: 'all' }));
     const args = argsOf(findMany);
     expect(args.take).toBe(41);
-    expect(args.orderBy).toEqual([{ priority: 'desc' }, { lastMessageAt: 'desc' }, { id: 'desc' }]);
+    expect(args.orderBy).toEqual([{ lastMessageAt: 'desc' }, { id: 'desc' }]);
+    expect(JSON.stringify(args.orderBy)).not.toContain('priority');
     expect(args.include).toBeDefined();
   });
 });

@@ -330,7 +330,7 @@ export class InboxService {
     const orderBy: Prisma.ConversationOrderByWithRelationInput[] =
       params.sort === 'sla'
         ? [{ slaDueAt: { sort: 'asc', nulls: 'last' } }, { lastMessageAt: 'desc' }]
-        : [{ priority: 'desc' }, { lastMessageAt: 'desc' }, { id: 'desc' }];
+        : [{ lastMessageAt: 'desc' }, { id: 'desc' }];
 
     const include = {
       ...conversationInclude,
