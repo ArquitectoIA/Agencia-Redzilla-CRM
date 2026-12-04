@@ -42,7 +42,7 @@ interface VistaState {
   /** Cuánto se oscurece (+) o aclara (−) la imagen propia, de -70 a 70. */
   fondoBrillo: number;
   setFondoBrillo: (valor: number) => void;
-  /** Ficha del contacto como columna fija (solo pantallas anchas). */
+  /** ¿Está abierta ahora la ficha del contacto? Solo lo usa el menú lateral para dejar sitio; no se guarda: al abrir un chat siempre arranca cerrada. */
   ficha: boolean | null;
   /** Menú lateral de solo íconos. */
   menuCompacto: boolean | null;
@@ -66,6 +66,6 @@ export const useVista = create<VistaState>()(
       setFicha: (ficha) => set({ ficha }),
       setMenuCompacto: (menuCompacto) => set({ menuCompacto }),
     }),
-    { name: "redzy.vista", partialize: (s) => ({ densidad: s.densidad, ficha: s.ficha, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoBrillo: s.fondoBrillo }) },
+    { name: "redzy.vista", partialize: (s) => ({ densidad: s.densidad, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoBrillo: s.fondoBrillo }) },
   ),
 );

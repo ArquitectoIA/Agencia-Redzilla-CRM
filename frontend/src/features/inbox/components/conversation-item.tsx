@@ -1,16 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { AlarmClock, AlertCircle, AlertTriangle, Archive, ArchiveRestore, Bell, BellOff, Bot, BotOff, Check, CheckCheck, Clock, Eraser, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, ShieldBan, ShieldCheck, Star, Tag, UserCheck } from "lucide-react";
+import { AlarmClock, AlertCircle, AlertTriangle, Archive, ArchiveRestore, Bell, BellOff, Bot, BotOff, Check, CheckCheck, Clock, Eraser, MailCheck, Trash2, MailOpen, MoreHorizontal, Pin, PinOff, ShieldBan, ShieldCheck, Star, Tag, UserCheck } from "lucide-react";
 import { autorDelUltimo, botAtiende, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
 import { Avatar } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
-import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
+import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownSub, DropdownSubContent, DropdownSubTrigger, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { chatTime } from "@/lib/format";
 import { useVista, type DensidadLista } from "@/features/shell/store/vista.store";
 import { cn } from "@/lib/utils";
+import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { useEstadoPersonal } from "../hooks/use-inbox";
 import { ChannelIcon } from "./channel-icon";
 import { EtiquetasDialogo } from "./etiquetas-dialogo";
@@ -64,6 +66,15 @@ export function ConversationItem({
   const puedeVaciar = ["OWNER", "ADMIN", "MANAGER"].includes(useActiveAccount()?.role ?? "");
   const [confirmandoBloqueo, setConfirmandoBloqueo] = useState(false);
   const [confirmandoVaciar, setConfirmandoVaciar] = useState(false);
+  const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
+  const [silencioAMedida, setSilencioAMedida] = useState(false);
+  // En el celular el submenú lateral no cabe: «Silenciar notificaciones» abre una ventanita con las mismas opciones.
+  const hayEscritorio = useMediaQuery(ANCHO.escritorio);
+  const [eligiendoSilencio, setEligiendoSilencio] = useState(false);
+  const [horasSilencio, setHorasSilencio] = useState("");
+  const router = useRouter();
+  const horas = Number(horasSilencio);
+  const horasValidas = Number.isInteger(horas) && horas >= 1 && horas <= 24 * 365;
   const [programando, setProgramando] = useState(false);
   const recordatorios = c.reminders ?? { pending: 0, failed: 0, nextAt: null };
   const cuandoSale = recordatorios.nextAt ? new Intl.DateTimeFormat("es", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(recordatorios.nextAt)) : null;
@@ -119,11 +130,13 @@ export function ConversationItem({
         className={cn(
           "relative flex border-b border-border/60 transition select-none hover:bg-surface-2/70 md:select-auto [-webkit-touch-callout:none]",
           medidas.fila,
-          sinLeer && !active && "bg-brand-soft hover:bg-brand-soft",
+          // Prioridad de colores: elegida (verde) > fijada (ámbar) > sin leer (rojizo). Al soltar la elegida, vuelve a su color.
+          sinLeer && !active && !c.pinned && "bg-brand-soft hover:bg-brand-soft",
+          c.pinned && !active && "bg-warning/15 hover:bg-warning/20",
           active && "bg-success/10 hover:bg-success/10",
         )}
       >
-        {active || sinLeer ? <span className={cn("absolute inset-y-0 left-0 w-[3px]", active ? "bg-success" : "bg-brand")} /> : null}
+        {active || sinLeer || c.pinned ? <span className={cn("absolute inset-y-0 left-0 w-[3px]", active ? "bg-success" : c.pinned ? "bg-warning" : "bg-brand")} /> : null}
         {seleccion ? (
           <span
             role="checkbox"
@@ -143,8 +156,8 @@ export function ConversationItem({
               <TextoResaltado texto={c.person.name ?? "Sin nombre"} termino={busqueda} />
             </span>
             {c.pinned ? (
-              <span role="img" aria-label="Fijada" className="shrink-0 self-center text-muted">
-                <Pin className="size-3 rotate-45" />
+              <span role="img" aria-label="Fijada" title="Fijada" className="shrink-0 self-center text-danger">
+                <Pin className="size-4 rotate-45 fill-current" strokeWidth={2.5} />
               </span>
             ) : null}
             {c.favorite ? (
@@ -223,13 +236,13 @@ export function ConversationItem({
                 <Clock className="size-3" /> Vencida
               </span>
             ) : null}
-            {c.status === "BOT" ? (
+            {botActivo ? (
               <span className="inline-flex items-center gap-1 rounded bg-info/10 px-1.5 py-0.5 font-medium text-info">
                 <Bot className="size-3" /> IA atendiendo
               </span>
             ) : null}
             {c.person.tags.map((t) => (
-              <span key={t.tag.id} className="truncate rounded px-1.5 py-0.5" style={{ background: `${t.tag.color}18`, color: t.tag.color }}>
+              <span key={t.tag.id} className="truncate rounded px-1.5 py-0.5 font-bold" style={{ background: `${t.tag.color}18`, color: t.tag.color }}>
                 {t.tag.name}
               </span>
             ))}
@@ -258,43 +271,39 @@ export function ConversationItem({
           </button>
         </DropdownTrigger>
         <DropdownContent align="end">
-          <DropdownItem onSelect={() => setEtiquetando(true)}>
-            <Tag /> Etiquetas…
-          </DropdownItem>
-          {archivada ? null : (
-            <DropdownItem onSelect={() => personal.fijar.mutate(!c.pinned)}>
-              {c.pinned ? <PinOff /> : <Pin />}
-              {c.pinned ? "Quitar de fijadas" : "Fijar conversación"}
-            </DropdownItem>
-          )}
-          {puedeBloquear ? (
-            <>
-              <DropdownItem onSelect={() => personal.favorito.mutate(!c.favorite)}>
-                <Star /> {c.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
-              </DropdownItem>
-              {c.muted ? (
-                <DropdownItem onSelect={() => personal.silenciar.mutate(null)}>
-                  <Bell /> Activar sonido
-                </DropdownItem>
-              ) : (
-                <>
-                  <DropdownItem onSelect={() => personal.silenciar.mutate("8h")}>
-                    <BellOff /> Silenciar 8 horas
-                  </DropdownItem>
-                  <DropdownItem onSelect={() => personal.silenciar.mutate("1w")}>
-                    <BellOff /> Silenciar 1 semana
-                  </DropdownItem>
-                  <DropdownItem onSelect={() => personal.silenciar.mutate("always")}>
-                    <BellOff /> Silenciar siempre
-                  </DropdownItem>
-                </>
-              )}
-            </>
-          ) : null}
           <DropdownItem onSelect={() => personal.archivar.mutate(!archivada)}>
             {archivada ? <ArchiveRestore /> : <Archive />}
             {archivada ? "Desarchivar chat" : "Archivar chat"}
           </DropdownItem>
+          {puedeBloquear ? (
+            c.muted ? (
+              <DropdownItem onSelect={() => personal.silenciar.mutate(null)}>
+                <Bell /> Activar sonido
+              </DropdownItem>
+            ) : !hayEscritorio ? (
+              <DropdownItem onSelect={() => setEligiendoSilencio(true)}>
+                <BellOff /> Silenciar notificaciones
+              </DropdownItem>
+            ) : (
+              <DropdownSub>
+                <DropdownSubTrigger>
+                  <BellOff /> Silenciar notificaciones
+                </DropdownSubTrigger>
+                <DropdownSubContent>
+                  <DropdownItem onSelect={() => personal.silenciar.mutate("8h")}>8 horas</DropdownItem>
+                  <DropdownItem onSelect={() => personal.silenciar.mutate("1w")}>1 semana</DropdownItem>
+                  <DropdownItem onSelect={() => personal.silenciar.mutate("always")}>Siempre</DropdownItem>
+                  <DropdownItem onSelect={() => setSilencioAMedida(true)}>Personalizado…</DropdownItem>
+                </DropdownSubContent>
+              </DropdownSub>
+            )
+          ) : null}
+          {archivada ? null : (
+            <DropdownItem onSelect={() => personal.fijar.mutate(!c.pinned)}>
+              {c.pinned ? <PinOff /> : <Pin />}
+              {c.pinned ? "Quitar de fijadas" : "Fijar chat"}
+            </DropdownItem>
+          )}
           {sinLeer ? (
             <DropdownItem onSelect={() => personal.marcarLeida.mutate()}>
               <MailOpen /> Marcar como leída
@@ -304,6 +313,14 @@ export function ConversationItem({
               <MailCheck /> Marcar como no leída
             </DropdownItem>
           )}
+          {puedeBloquear ? (
+            <DropdownItem onSelect={() => personal.favorito.mutate(!c.favorite)}>
+              <Star /> {c.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
+            </DropdownItem>
+          ) : null}
+          <DropdownItem onSelect={() => setEtiquetando(true)}>
+            <Tag /> Etiquetas…
+          </DropdownItem>
           {puedeBloquear ? (
             <DropdownItem onSelect={() => setProgramando(true)}>
               <AlarmClock /> Programar recordatorio…
@@ -322,9 +339,14 @@ export function ConversationItem({
                 </DropdownItem>
               )}
               {puedeVaciar ? (
-                <DropdownItem onSelect={() => setConfirmandoVaciar(true)} className="text-danger data-[highlighted]:bg-danger/10 [&_svg]:text-danger">
-                  <Eraser /> Vaciar chat
-                </DropdownItem>
+                <>
+                  <DropdownItem onSelect={() => setConfirmandoVaciar(true)} className="text-danger data-[highlighted]:bg-danger/10 [&_svg]:text-danger">
+                    <Eraser /> Vaciar chat
+                  </DropdownItem>
+                  <DropdownItem onSelect={() => setConfirmandoEliminar(true)} className="text-danger data-[highlighted]:bg-danger/10 [&_svg]:text-danger">
+                    <Trash2 /> Eliminar chat
+                  </DropdownItem>
+                </>
               ) : null}
             </>
           ) : null}
@@ -359,7 +381,7 @@ export function ConversationItem({
         open={confirmandoVaciar}
         onOpenChange={setConfirmandoVaciar}
         title={`¿Vaciar el chat con ${c.person.name ?? "este contacto"}?`}
-        description="Sale de la bandeja y se borran sus chats, etiquetas y notas de la ficha para todo el equipo, y no se puede deshacer. El contacto NO se elimina: sigue en Contactos. Si vuelve a escribir, empieza un chat nuevo."
+        description="Se borran la conversación, las notas y las etiquetas de la ficha para todo el equipo, y no se puede deshacer. El chat sigue en la bandeja, vacío. El contacto NO se elimina."
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirmandoVaciar(false)}>
@@ -378,6 +400,111 @@ export function ConversationItem({
           </>
         }
       />
+      <Dialog
+        open={confirmandoEliminar}
+        onOpenChange={setConfirmandoEliminar}
+        title={`¿Eliminar el chat con ${c.person.name ?? "este contacto"}?`}
+        description="Se vacía todo (conversación, notas y etiquetas) y el chat sale de la bandeja, para todo el equipo. No se puede deshacer. El contacto NO se elimina: sigue en Contactos y el chat solo vuelve a verse si lo buscas por su nombre o número, o si te escribe de nuevo."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmandoEliminar(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setConfirmandoEliminar(false);
+                personal.eliminar.mutate(undefined, { onSuccess: () => active && router.push("/bandeja") });
+              }}
+            >
+              Eliminar chat
+            </Button>
+          </>
+        }
+      />
+      <Dialog
+        open={eligiendoSilencio}
+        onOpenChange={setEligiendoSilencio}
+        title="Silenciar notificaciones"
+        description="¿Por cuánto tiempo?"
+      >
+        <div className="grid gap-2">
+          {(
+            [
+              ["8 horas", "8h"],
+              ["1 semana", "1w"],
+              ["Siempre", "always"],
+            ] as const
+          ).map(([nombre, valor]) => (
+            <Button
+              key={valor}
+              variant="ghost"
+              className="justify-start border border-border"
+              onClick={() => {
+                setEligiendoSilencio(false);
+                personal.silenciar.mutate(valor);
+              }}
+            >
+              {nombre}
+            </Button>
+          ))}
+          <Button
+            variant="ghost"
+            className="justify-start border border-border"
+            onClick={() => {
+              setEligiendoSilencio(false);
+              setSilencioAMedida(true);
+            }}
+          >
+            Personalizado…
+          </Button>
+        </div>
+      </Dialog>
+      <Dialog
+        open={silencioAMedida}
+        onOpenChange={setSilencioAMedida}
+        title="Silenciar notificaciones"
+        description="¿Por cuántas horas quieres silenciar este chat? (de 1 a 8760)"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setSilencioAMedida(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!horasValidas}
+              onClick={() => {
+                setSilencioAMedida(false);
+                personal.silenciar.mutate({ hours: horas });
+                setHorasSilencio("");
+              }}
+            >
+              Silenciar
+            </Button>
+          </>
+        }
+      >
+        <label className="grid gap-1 text-sm font-medium">
+          Cantidad de horas
+          <input
+            type="number"
+            min={1}
+            max={24 * 365}
+            step={1}
+            inputMode="numeric"
+            value={horasSilencio}
+            onChange={(e) => setHorasSilencio(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && horasValidas) {
+                setSilencioAMedida(false);
+                personal.silenciar.mutate({ hours: horas });
+                setHorasSilencio("");
+              }
+            }}
+            className="h-10 rounded-lg border border-border bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          />
+        </label>
+      </Dialog>
     </div>
   );
 }

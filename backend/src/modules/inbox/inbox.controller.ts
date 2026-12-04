@@ -8,7 +8,7 @@ import { parseForm, toMedia, uploadedFile, type IncomingFile } from './upload-fo
 import { INBOX_VIEWS, type InboxView } from './inbox.types.js';
 import { limiteDeGrabacion, limiteDeSubida } from './attachment-rules.js';
 import { readLimitedBody } from './read-limited-body.js';
-import { MUTE_DURATIONS } from './inbox.service.js';
+import { MUTE_DURATIONS, MUTE_MAX_HORAS } from './inbox.service.js';
 
 const MAX_PIE = 1024;
 const decodificar = (valor: string | undefined, que: string) => {
@@ -50,7 +50,7 @@ const templateSendSchema =z.object({ templateId: z.string().min(1), values: z.re
 const draftSchema = z.object({ text: z.string().max(4096) });
 
 /** Cuánto dura el silencio de un chat. */
-const muteSchema = z.object({ duration: z.enum(MUTE_DURATIONS) });
+const muteSchema = z.union([z.object({ duration: z.enum(MUTE_DURATIONS) }), z.object({ hours: z.number().int().min(1).max(MUTE_MAX_HORAS) })]);
 
 const reactionSchema = z.object({ emoji: z.string().min(1).max(16).nullable() });
 
@@ -201,12 +201,12 @@ export class InboxController {
     return this.inbox.setPinned(id, false);
   }
 
-  /** Silencia el chat para esta persona (8 horas, 1 semana o siempre). */
+  /** Silencia el chat para esta persona (8 horas, 1 semana, siempre o las horas que elija). */
   @AccountScoped()
   @Put(':id/mute')
   @HttpCode(204)
   mute(@Param('id') id: string, @Body({ schema: muteSchema }) body: z.infer<typeof muteSchema>) {
-    return this.inbox.setMuted(id, body.duration);
+    return this.inbox.setMuted(id, 'hours' in body ? { hours: body.hours } : body.duration);
   }
 
   @AccountScoped()
@@ -259,11 +259,18 @@ export class InboxController {
     return this.inbox.setBlocked(id, body.blocked);
   }
 
-  /** «Vaciar chat»: saca a la persona de la bandeja y limpia sus chats, etiquetas y notas (definitivo). El contacto se queda. */
+  /** «Vaciar chat»: limpia la conversación, sus notas y etiquetas (definitivo); el chat y el contacto se quedan. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @Post(':id/clear')
   clear(@Param('id') id: string) {
     return this.inbox.clearChat(id);
+  }
+
+  /** «Eliminar chat»: lo vacía y lo saca de la bandeja (solo se encuentra buscándolo); el contacto se queda. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Delete(':id')
+  remove(@Param('id') id: string) {
+    return this.inbox.deleteChat(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')

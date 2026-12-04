@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Plus } from "lucide-react";
+import { Check, Palette, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Input } from "@/components/ui/primitives";
@@ -19,6 +19,10 @@ export interface PersonaEtiquetable {
 
 const COLORES = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#8b5cf6", "#ec4899"];
 
+const HEX = /^#[0-9a-f]{6}$/i;
+const aHex = (r: number, g: number, b: number) => "#" + [r, g, b].map((n) => Math.max(0, Math.min(255, Math.round(n) || 0)).toString(16).padStart(2, "0")).join("");
+const aRgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+
 /**
  * Pone o quita etiquetas (las «listas» de la Bandeja) a una conversación, con casillas, como en WhatsApp. Marcar una la
  * pone al instante; desmarcarla la quita (con «Deshacer»). Quien puede administrar el catálogo (dueño, administrador y
@@ -31,7 +35,21 @@ export function EtiquetasDialogo({ persona, open, onOpenChange }: { persona: Per
   const rol = useActiveAccount()?.role;
   const puedeCrear = !!rol && ["OWNER", "ADMIN", "MANAGER"].includes(rol);
   const [nombre, setNombre] = useState("");
-  const [color, setColor] = useState(COLORES[5]);
+  const [color, setColor] = useState(COLORES[5]!);
+  // Color personalizado: paleta de la plataforma, código hexadecimal (#RRGGBB) o rojo/verde/azul (0 a 255).
+  const [personalizando, setPersonalizando] = useState(false);
+  const [codigo, setCodigo] = useState(COLORES[5]!);
+  const elegir = (hex: string) => {
+    setColor(hex.toLowerCase());
+    setCodigo(hex.toLowerCase());
+  };
+  const escribirCodigo = (texto: string) => {
+    setCodigo(texto);
+    const con = texto.trim().startsWith("#") ? texto.trim() : "#" + texto.trim();
+    if (HEX.test(con)) setColor(con.toLowerCase());
+  };
+  const esPersonalizado = !COLORES.includes(color);
+  const [rojo, verde, azul] = aRgb(color);
   const puestas = new Set(persona.tags.map((t) => t.tag.id));
 
   function alternar(id: string) {
@@ -96,12 +114,57 @@ export function EtiquetasDialogo({ persona, open, onOpenChange }: { persona: Per
                 role="radio"
                 aria-checked={color === c}
                 aria-label={`Color ${c}`}
-                onClick={() => setColor(c)}
+                onClick={() => elegir(c)}
                 className={cn("size-6 rounded-full ring-offset-2 ring-offset-surface", color === c && "ring-2 ring-foreground/60")}
                 style={{ background: c }}
               />
             ))}
+            <button
+              type="button"
+              aria-label="Color personalizado"
+              aria-expanded={personalizando}
+              title="Color personalizado"
+              onClick={() => setPersonalizando((v) => !v)}
+              className={cn("grid size-6 place-items-center rounded-full text-white ring-offset-2 ring-offset-surface", (esPersonalizado || personalizando) && "ring-2 ring-foreground/60")}
+              style={{ background: esPersonalizado ? color : "conic-gradient(#ef4444, #eab308, #22c55e, #3b82f6, #8b5cf6, #ef4444)" }}
+            >
+              <Palette className="size-3.5 drop-shadow" />
+            </button>
           </div>
+          {personalizando ? (
+            <div className="space-y-2 rounded-xl border border-border bg-surface-2/60 p-3">
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  aria-label="Paleta de colores"
+                  value={color}
+                  onChange={(e) => elegir(e.target.value)}
+                  className="h-10 w-14 shrink-0 cursor-pointer rounded-lg border border-border bg-surface p-1"
+                />
+                <label className="flex-1 text-xs font-medium text-muted">
+                  Código
+                  <Input aria-label="Código del color" value={codigo} onChange={(e) => escribirCodigo(e.target.value)} placeholder="#3b82f6" maxLength={7} spellCheck={false} className="mt-1 font-mono" />
+                </label>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ["Rojo", rojo, (n: number) => aHex(n, verde, azul)],
+                    ["Verde", verde, (n: number) => aHex(rojo, n, azul)],
+                    ["Azul", azul, (n: number) => aHex(rojo, verde, n)],
+                  ] as const
+                ).map(([nombreCanal, valor, hacer]) => (
+                  <label key={nombreCanal} className="text-xs font-medium text-muted">
+                    {nombreCanal}
+                    <Input aria-label={nombreCanal} type="number" min={0} max={255} inputMode="numeric" value={valor} onChange={(e) => elegir(hacer(Number(e.target.value)))} className="mt-1" />
+                  </label>
+                ))}
+              </div>
+              <p className="flex items-center gap-2 text-xs text-muted">
+                <span aria-hidden className="size-4 rounded-full" style={{ background: color }} /> Así se verá la etiqueta: <span className="font-mono">{color}</span>
+              </p>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </Dialog>

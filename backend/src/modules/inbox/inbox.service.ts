@@ -42,7 +42,9 @@ function etiquetasDelFiltro(valor: string | undefined): string[] {
 }
 
 export const MUTE_DURATIONS = ['8h', '1w', 'always'] as const;
-export type MuteDuration = (typeof MUTE_DURATIONS)[number];
+export type MuteDuration = (typeof MUTE_DURATIONS)[number] | { hours: number };
+/** Lo más que se puede silenciar por horas (un año). Para más, «siempre». */
+export const MUTE_MAX_HORAS = 24 * 365;
 const MUTE_MS: Record<'8h' | '1w', number> = { '8h': 8 * 3_600_000, '1w': 7 * 24 * 3_600_000 };
 
 /** ¿Está silenciada ahora? Siempre, o por tiempo si la hora de fin aún no llegó. */
@@ -318,20 +320,21 @@ export class InboxService {
   }
 
   /** Lo que se ve en la bandeja normal y se cuenta: lo de personas bloqueadas va aparte, en «Bloqueados». */
-  private visibleWhere(scope: TenantScope): Prisma.ConversationWhereInput {
-    return { AND: [this.baseWhere(scope), { person: { blockedAt: null } }] };
+  private visibleWhere(scope: TenantScope, incluirEliminados = false): Prisma.ConversationWhereInput {
+    return { AND: [this.baseWhere(scope), { person: { blockedAt: null } }, incluirEliminados ? {} : { hiddenAt: null }] };
   }
 
   async list(params: ListConversationsParams) {
     const scope = TenantContext.current();
     const take = 40;
     const where: Prisma.ConversationWhereInput = {
-      AND: [params.blocked ? this.baseWhere(scope) : this.visibleWhere(scope), await this.resolveView(params.view ?? 'all', scope)],
+      // Los chats eliminados no salen en la bandeja, salvo que se busque a la persona por su nombre o su número.
+      AND: [params.blocked ? this.baseWhere(scope) : this.visibleWhere(scope, !!params.search?.trim()), await this.resolveView(params.view ?? 'all', scope)],
     };
     const and = where.AND as Prisma.ConversationWhereInput[];
     // Las archivadas de esta persona no salen en la lista normal; solo en su vista de archivadas.
     const archivedIds = await this.archivedIds(scope);
-    if (params.blocked) and.push({ person: { blockedAt: { not: null } } });
+    if (params.blocked) and.push({ person: { blockedAt: { not: null } } }, ...(params.search?.trim() ? [] : [{ hiddenAt: null }]));
     else if (params.archived) and.push({ id: { in: archivedIds } });
     else if (archivedIds.length) and.push({ id: { notIn: archivedIds } });
     if (params.favorite) and.push({ id: { in: await this.favoriteIds(scope) } });
@@ -856,6 +859,7 @@ export class InboxService {
         unreadCount: 0,
         status: 'OPEN',
         firstResponseAt: conversation.firstResponseAt ?? now,
+        hiddenAt: null,
         aiState: conversation.aiState === 'ATTENDING' ? 'PAUSED' : conversation.aiState,
         assigneeId: conversation.assigneeId ?? scope.userId,
       },
@@ -940,6 +944,7 @@ export class InboxService {
     await this.get(conversationId);
     if (duration === null) await this.savePersonalState(conversationId, { mutedUntil: null, mutedForever: false });
     else if (duration === 'always') await this.savePersonalState(conversationId, { mutedUntil: null, mutedForever: true });
+    else if (typeof duration === 'object') await this.savePersonalState(conversationId, { mutedUntil: new Date(Date.now() + duration.hours * 3_600_000), mutedForever: false });
     else await this.savePersonalState(conversationId, { mutedUntil: new Date(Date.now() + MUTE_MS[duration]), mutedForever: false });
   }
 
@@ -1022,28 +1027,46 @@ export class InboxService {
   }
 
   /**
-   * «Vaciar chat»: saca a la persona de la bandeja y limpia lo que se hablaba con ella, para todo el equipo y sin vuelta
-   * atrás: sus conversaciones (mensajes, notas internas, recordatorios, marcas personales), sus etiquetas y las notas de
-   * su ficha. El contacto NO se elimina: sigue en Contactos con su nombre, datos y oportunidades. Las oportunidades y
-   * tareas que apuntaban a esos chats quedan sin chat, pero no se borran. Si vuelve a escribir, empieza un chat nuevo.
+   * Limpia una conversación para todo el equipo y sin vuelta atrás: sus mensajes, recordatorios, resumen y marcas de
+   * pendiente, y además las etiquetas y las notas de la ficha de la persona. El chat sigue en la bandeja, vacío, y el
+   * contacto no se toca. Las oportunidades y tareas que apuntaban al chat se quedan, sin borrarse.
    */
-  async clearChat(conversationId: string) {
-    const scope = TenantContext.current();
-    if (!['OWNER', 'ADMIN', 'MANAGER'].includes(scope.role)) throw new ForbiddenException('Solo quien gestiona el equipo puede vaciar chats');
+  private async limpiarChat(scope: TenantScope, conversationId: string, extra: Prisma.ConversationUpdateInput = {}) {
+    if (!['OWNER', 'ADMIN', 'MANAGER'].includes(scope.role)) throw new ForbiddenException('Solo quien gestiona el equipo puede vaciar o eliminar chats');
     const current = await this.prisma.conversation.findFirst({ where: { id: conversationId, ...this.baseWhere(scope) }, select: { id: true, personId: true } });
     if (!current) throw new NotFoundException('Conversación no encontrada');
     const { accountId } = scope;
-    const chats = await this.prisma.conversation.findMany({ where: { accountId, personId: current.personId }, select: { id: true } });
-    const ids = chats.map((c) => c.id);
     await this.prisma.$transaction([
-      this.prisma.opportunity.updateMany({ where: { accountId, conversationId: { in: ids } }, data: { conversationId: null } }),
-      this.prisma.task.updateMany({ where: { accountId, conversationId: { in: ids } }, data: { conversationId: null } }),
-      this.prisma.conversation.deleteMany({ where: { accountId, id: { in: ids } } }),
+      this.prisma.message.deleteMany({ where: { accountId, conversationId } }),
+      this.prisma.scheduledReminder.deleteMany({ where: { accountId, conversationId } }),
+      this.prisma.conversationUserState.updateMany({ where: { accountId, conversationId }, data: { draft: null, markedUnread: false } }),
       this.prisma.personTag.deleteMany({ where: { personId: current.personId, person: { accountId } } }),
       this.prisma.personNote.deleteMany({ where: { accountId, personId: current.personId } }),
+      this.prisma.conversation.update({
+        where: { id: conversationId },
+        data: { lastMessagePreview: null, unreadCount: 0, awaitingSince: null, slaDueAt: null, summary: null, ...extra },
+      }),
     ]);
-    for (const id of ids) this.realtime.toAccount(accountId, 'conversation.deleted', { id });
-    return { ok: true, chats: ids.length };
+    return current;
+  }
+
+  /** «Vaciar chat»: deja la conversación limpia pero en la bandeja; el contacto sigue ahí. */
+  async clearChat(conversationId: string) {
+    const scope = TenantContext.current();
+    await this.limpiarChat(scope, conversationId);
+    await this.emitConversation(scope.accountId, conversationId);
+    return { ok: true };
+  }
+
+  /**
+   * «Eliminar chat»: lo vacía todo y lo saca de la bandeja, como en WhatsApp. No aparece de nuevo salvo que se busque a la
+   * persona por su nombre o su número, o que ella escriba (o alguien le responda). El contacto sigue en Contactos.
+   */
+  async deleteChat(conversationId: string) {
+    const scope = TenantContext.current();
+    await this.limpiarChat(scope, conversationId, { hiddenAt: new Date() });
+    this.realtime.toAccount(scope.accountId, 'conversation.deleted', { id: conversationId });
+    return { ok: true };
   }
 
   /** Interruptor del agente de IA solo para esta conversación. */
@@ -1224,6 +1247,8 @@ export class InboxService {
         ...(blocked ? {} : { unreadCount: { increment: 1 } }),
         lastMessageAt: now,
         lastInboundAt: now,
+        // Si la persona escribe, un chat eliminado vuelve a la bandeja (como en WhatsApp).
+        hiddenAt: null,
         lastMessagePreview: (msg.body ?? vistaPreviaDelTipo(msg.type, msg.payload)).slice(0, 140),
         awaitingSince: humanHandling && !blocked ? (conversation.awaitingSince ?? now) : conversation.awaitingSince,
         referral: conversation.referral ?? (msg.referral as Prisma.InputJsonValue | undefined),

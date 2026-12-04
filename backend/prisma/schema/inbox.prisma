@@ -73,6 +73,9 @@ model Conversation {
   /// Resumen de la conversación escrito por la IA
   summary            String?
   priority           Int                @default(0)
+  /// «Eliminar chat»: sale de la bandeja (como en WhatsApp) y solo aparece al buscar a la persona; si escribe o se le
+  /// responde, vuelve sola. El chat queda vacío y el contacto sigue en Contactos.
+  hiddenAt           DateTime?
   /// referral del anuncio (ctwa_clid, ad id, título, miniatura)
   referral           Json?
   createdAt          DateTime           @default(now())
