@@ -3,7 +3,7 @@ type: progress
 title: Avance — plantillas-gestion
 description: Estado de las tareas y evidencia de plantillas de Meta, parte 2 (crear, editar, borrar, archivo y permiso).
 tags: [sdd, progress, whatsapp, plantillas]
-timestamp: 2026-12-04T16:15:00Z
+timestamp: 2026-12-04T19:00:00Z
 topic: sdd
 slug: plantillas-gestion
 branch: feat/plantillas-gestion
@@ -22,9 +22,9 @@ branch: feat/plantillas-gestion
 | Ajuste B27–B33: archivo por envío, archivo fijo opcional, vista previa en Ajustes | hecho (`012a93e`) |
 | Segunda y tercera revisión de 3 lentes | hechas, sin bloqueos; mejoras en `8238055` y `c4498f3` |
 | Verificación de cierre | [2026-12-04 r2](../verifications/plantillas-gestion-2026-12-04-r2.md): pasa (la [primera](../verifications/plantillas-gestion-2026-12-04.md) es anterior al ajuste) |
-| Aprobación humana de la migración | pendiente |
+| Aprobación humana de la migración | dada al fusionar la PR 83 (`2d5a2d2`); aplicada en el servidor de desarrollo |
 | `META_APP_ID` en Dokploy (opcional, no es secreto) | pendiente; sin ella Redzy se lo pregunta a Meta |
-| Prueba real con el número de Meta | pendiente, tras desplegar |
+| Prueba real con el número de Meta | [hecha](../verifications/plantillas-gestion-2026-12-04-r3.md): crear, aprobar, enviar con archivo fijo y eligiéndolo, editar, borrar, y video. Sin probar: PDF y envíos automáticos |
 
 ## Cola de decisiones
 - El adjunto de una plantilla enviada se ve en el chat mientras WhatsApp lo conserva (unos 30 días). Se podría servir desde la copia de Redzy.
