@@ -109,6 +109,61 @@ Asesores y gerentes que atienden por WhatsApp desde computador y celular. El obs
 - El avance de la barra con una subida real lenta; solo se comprobó que aparece y que se puede cancelar.
 - Con varios servidores a la vez el tope de espacio por cuenta no es exacto (hoy hay uno).
 
+### Plan de la etapa 2 (grabar una nota de voz) — 2026-12-04
+- El micrófono de la caja de escribir graba en el navegador (WebM en Chrome, Edge y Opera; OGG en Firefox; MP4 en Safari). Se puede escuchar antes de enviar y descartar. Menos de 1 s se descarta; a los 5 minutos se detiene sola.
+- La grabación viaja por el mismo envío de archivos, marcada con la cabecera `X-Voice-Note: 1`. Sin la marca, WebM sigue sin aceptarse: esa marca es la única puerta.
+- El servidor la comprueba (tipo de audio, contenido real, no vacía, hasta 16 MB), la **convierte con ffmpeg a OGG/Opus mono de 48 kHz** y envía eso como audio. La nota de voz no lleva texto de pie.
+- ffmpeg corre sin shell, con la entrada y la salida por tubería, **solo con el protocolo `pipe`** (lo que traiga el archivo no puede mandar a ffmpeg a leer otros archivos ni abrir redes), con tope de 30 s de proceso, 16 MB de salida y 10 minutos de audio. Como máximo 6 subidas a la vez (la misma compuerta de la etapa 1), así que nunca hay más de 6 ffmpeg.
+- Si el servidor no tiene ffmpeg avisa «todavía no puede convertir grabaciones» (503) sin mostrar rutas; si ffmpeg no entiende el archivo, «no se pudo procesar la grabación» (400) sin su texto técnico.
+- El ffmpeg se instala en la imagen del servidor (`backend/Dockerfile`, paquete de Debian). La ruta se puede cambiar con `FFMPEG_PATH`. Sin cambios de base de datos.
+- Decisión tomada en piloto automático: tope de grabación de **5 minutos** y mínimo de **1 segundo**.
+
+### Tareas de la etapa 2 (todas con prueba)
+- [x] Reglas de la grabación (tipos de navegador, contenido real, límite). Pruebas: `attachment-rules.grabacion.spec.ts`.
+- [x] Convertidor con ffmpeg: argumentos, errores en lenguaje claro, tope de tiempo y de salida, EPIPE. Pruebas: `audio-converter.spec.ts`.
+- [x] Envío como nota de voz (conversión tras las comprobaciones, espacio de la cuenta con el tamaño ya convertido, sin pie). Pruebas: `inbox.service.nota-de-voz.spec.ts`.
+- [x] Punto de entrada con la cabecera `X-Voice-Note`. Pruebas: `inbox.controller.nota-de-voz.spec.ts`.
+- [x] ffmpeg en la imagen del servidor: `backend/Dockerfile`.
+- [x] Pantalla: micrófono, contador, terminar, escuchar, enviar, descartar, cancelar el envío, reintento con el mismo identificador, sin permiso, grabación muy corta, micrófono liberado, sin micrófono para observador ni en notas internas. Pruebas: `nota-de-voz.spec.ts`, `grabacion.spec.ts`.
+
+### Verificado en la etapa 2
+- Backend: suite completa 1095/1095, `tsc` sin errores, oxlint sin errores nuevos.
+- **ffmpeg real** (Debian, ffmpeg 5.1, imagen construida desde la misma capa del `Dockerfile`): el código real del convertidor, empaquetado y ejecutado dentro de esa imagen, convierte WebM de Chrome, OGG de Firefox, MP4 fragmentado de Safari y MP4 clásico a OGG/Opus mono de 48 kHz; un texto cualquiera, un manifiesto `concat` que intenta leer `/etc/passwd`, una lista HLS que intenta abrir una red y una entrada vacía fallan sin salida; una entrada de 20 minutos sale de 10; sin ffmpeg da el aviso 503 sin mostrar la ruta.
+- Pantalla con el micrófono falso de Chromium en los 5 tamaños: 165/165 (incluye las de adjuntar archivos de la etapa 1).
+
+### No verificado en la etapa 2
+- **Que WhatsApp la muestre como nota de voz en un teléfono** (con su onda y su reproductor). Se envía OGG/Opus mono, que es el formato que WhatsApp documenta para notas de voz, pero no se probó con el número de pruebas de Meta. No se añadió ningún indicador `voice` al mensaje porque no se verificó en la documentación vigente.
+- La grabación en **Safari/iOS y Firefox** (solo se probó Chromium/Edge) y la detención automática a los 5 minutos (la constante está, pero no se esperó ese tiempo).
+- El servidor de la API en un contenedor completo (se probó el convertidor dentro de la imagen, no la API entera).
+- Las pruebas de pantalla se escribieron junto con el código y pasaron a la primera: no se vio ninguna fallar antes de la implementación.
+
+### Plan de la etapa 3 (biblioteca de archivos) — 2026-12-04
+- La biblioteca es de la cuenta: todo el equipo ve los mismos archivos (los más nuevos primero, hasta 200). Se abre con el botón de la carpeta junto al clip, solo al responder (no en notas internas ni para quien solo mira).
+- **Enviar desde la biblioteca no vuelve a subir el archivo**: el servidor lo lee de su disco y lo manda. El texto de la caja viaja como pie (salvo en audios, que no llevan texto; ahí el texto se queda en la caja).
+- **Guardar sin enviar**: botón «Guardar un archivo nuevo» dentro de la biblioteca, con las mismas reglas de tipo, contenido real y tamaño que al adjuntar.
+- **Lo que se envía en un chat se guarda solo** en la biblioteca (suposición del documento). Las notas de voz no: son de un solo uso.
+- **Sin cambios de base de datos**: un archivo de la biblioteca es un adjunto sin mensaje. El archivo en disco se comparte entre la biblioteca y los mensajes que lo usaron; se borra del disco solo cuando ya no lo usa nadie.
+- **El espacio de la cuenta** (1 GB) cuenta cada archivo en disco una sola vez, aunque esté en la biblioteca y en varios mensajes.
+- **Borrar** de la biblioteca: solo dueño, administración y gerencia. Se desvía del criterio original («quien lo subió o gerencia») porque no se guarda quién subió cada archivo; hacerlo exigiría una migración. Los mensajes ya enviados conservan su archivo.
+- Si un archivo se borra mientras alguien lo iba a enviar, el envío avisa «Ese archivo ya no está en la biblioteca». Un reintento usa el mismo identificador de envío, así que no se manda dos veces.
+
+### Tareas de la etapa 3 (todas con prueba)
+- [x] Servicio de la biblioteca (listar, subir, borrar con permisos y sin tocar archivos compartidos). Pruebas: `library.service.spec.ts`.
+- [x] Puntos de entrada `GET/POST/DELETE /library` (cabeceras, límites, roles). Pruebas: `library.controller.spec.ts`.
+- [x] Enviar desde la biblioteca, guardado automático de lo enviado y espacio contado una vez por archivo. Pruebas: `inbox.service.biblioteca.spec.ts` y las de envío de archivos, nota de voz y espacio, ajustadas.
+- [x] Pantalla: lista, vacía, enviar con pie, audio sin pie, fallo con reintento del mismo identificador, guardar sin enviar, borrar, sin botón en notas internas ni para observador. Pruebas: `biblioteca.spec.ts`.
+
+### Verificado en la etapa 3
+- Backend: suite completa 1127/1127, `tsc` y oxlint sin errores. Frontend: `tsc` y eslint sin errores.
+- Pantalla en los 5 tamaños: 45/45 (9 pruebas × 5).
+- **Servidor real** (base de pruebas aparte, sin mocks): subir un PDF → 201, aparece en la lista, un archivo con contenido falso → 400, borrar → 200, borrar otra vez → 404, quien solo mira no puede subir → 403.
+
+### No verificado en la etapa 3
+- Un envío real desde la biblioteca a un teléfono con el número de pruebas de Meta.
+- El borrado del archivo en disco cuando ya no lo usa nadie, contra un disco real (solo con pruebas que simulan el almacenamiento).
+- Las pruebas de pantalla simulan las respuestas de la biblioteca; se probó aparte el servidor real, pero no los dos juntos.
+- Las pruebas de pantalla pasaron a la primera: no se vio ninguna fallar antes de la implementación.
+
 ## Points to clarify
 - **suposición tomada** — los archivos van al disco del servidor, en un volumen respaldado. *Base:* decisión D3 de la persona responsable, 2026-12-04. *Riesgo:* si el servidor se pierde sin respaldo, se pierden los archivos; el almacenamiento se puede migrar después.
 - **suposición tomada** — se instala ffmpeg en el contenedor del servidor (D7). *Base:* decisión de la persona responsable. *Riesgo:* aumenta el tamaño de la imagen y es una pieza más que actualizar.
