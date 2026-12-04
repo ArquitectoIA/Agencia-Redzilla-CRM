@@ -50,7 +50,8 @@ test.describe("Programar recordatorio", () => {
     await abrirVentana(app);
     const manana = new Date();
     manana.setDate(manana.getDate() + 1);
-    const esperado = `${manana.getFullYear()}-${String(manana.getMonth() + 1).padStart(2, "0")}-${String(manana.getDate()).padStart(2, "0")}`;
+    // Año/mes/día, como se pidió: 2026/12/05.
+    const esperado = `${manana.getFullYear()}/${String(manana.getMonth() + 1).padStart(2, "0")}/${String(manana.getDate()).padStart(2, "0")}`;
     await expect(ventana(app).getByLabel("Día")).toHaveValue(esperado);
   });
 
@@ -60,7 +61,7 @@ test.describe("Programar recordatorio", () => {
     const v = ventana(app);
     await v.getByRole("combobox", { name: "Plantilla" }).selectOption({ label: "seguimiento_general (es)" });
     await expect(programar(app)).toBeEnabled();
-    await v.getByLabel("Día").fill("2020-01-01");
+    await v.getByLabel("Día").fill("2020/01/01");
     await expect(v.getByRole("alert")).toContainText("todavía no hayan pasado");
     await expect(programar(app)).toBeDisabled();
   });
@@ -100,7 +101,7 @@ test.describe("Programar recordatorio", () => {
     const v = ventana(app);
     await v.getByRole("radio", { name: "Enviar flujo" }).click();
     await expect(v.getByRole("option", { name: "Reactivación" })).toBeAttached();
-    await v.getByLabel("Día").fill("2030-05-06");
+    await v.getByLabel("Día").fill("2030/05/06");
     await v.getByLabel("Hora").fill("14:30");
     await v.getByRole("combobox", { name: "Flujo" }).selectOption({ label: "Reactivación" });
     await programar(app).click();
@@ -159,7 +160,7 @@ test.describe("Programar recordatorio", () => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirVentana(app);
     const v = ventana(app);
-    await v.getByLabel("Día").fill("2031-03-04");
+    await v.getByLabel("Día").fill("2031/03/04");
     await v.getByLabel("Hora").fill("08:15");
     await v.getByRole("combobox", { name: "Plantilla" }).selectOption({ label: "reactivacion (es)" });
     await programar(app).click();

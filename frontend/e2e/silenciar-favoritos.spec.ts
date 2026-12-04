@@ -13,6 +13,9 @@ import { abrir, expect, test } from "./fixtures";
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
 const maria = /María Fernanda López/;
 const botonListas = (page: Page) => page.getByRole("button", { name: /^(Filtrar por etiqueta|Etiquetas?: )/ });
+// En pantallas anchas las opciones salen como submenú; en el celular, en una ventanita con botones.
+const opcionDeSilencio = (page: Page, nombre: string) =>
+  (page.viewportSize()?.width ?? 1280) < 768 ? page.getByRole("dialog").getByRole("button", { name: nombre }) : page.getByRole("menuitem", { name: nombre });
 const menuDeFila = async (page: Page, nombre: RegExp) => {
   await fila(page, nombre).first().click({ button: "right" });
   return page.getByRole("menu");
@@ -54,8 +57,11 @@ test.describe("Silenciar un chat", () => {
     await abrir(app, "/bandeja?vista=todas");
     try {
       let menu = await menuDeFila(app, maria);
-      for (const nombre of ["Silenciar 8 horas", "Silenciar 1 semana", "Silenciar siempre"]) await expect(menu.getByRole("menuitem", { name: nombre })).toBeVisible();
-      await menu.getByRole("menuitem", { name: "Silenciar 8 horas" }).click();
+      // Un solo botón «Silenciar notificaciones» que despliega las opciones (como en WhatsApp).
+      await expect(menu.getByRole("menuitem", { name: /^(8 horas|1 semana|Siempre)/ })).toHaveCount(0);
+      await menu.getByRole("menuitem", { name: "Silenciar notificaciones" }).click();
+      for (const nombre of ["8 horas", "1 semana", "Siempre", "Personalizado…"]) await expect(opcionDeSilencio(app, nombre)).toBeVisible();
+      await opcionDeSilencio(app, "8 horas").click();
       await expect(fila(app, maria).getByRole("img", { name: "Silenciada" })).toBeVisible();
       await expect(fila(app, maria)).toBeVisible();
 
@@ -75,7 +81,8 @@ test.describe("Silenciar un chat", () => {
     await abrir(app, "/bandeja?vista=todas");
     try {
       const menu = await menuDeFila(app, maria);
-      await menu.getByRole("menuitem", { name: "Silenciar siempre" }).click();
+      await menu.getByRole("menuitem", { name: "Silenciar notificaciones" }).click();
+      await opcionDeSilencio(app, "Siempre").click();
       await expect(fila(app, maria).getByRole("img", { name: "Silenciada" })).toBeVisible();
       await app.reload();
       await expect(fila(app, maria).getByRole("img", { name: "Silenciada" })).toBeVisible();
@@ -269,7 +276,8 @@ test.describe("El tono al llegar un mensaje", () => {
     await app.locator("main").first().click({ position: { x: 5, y: 5 } });
     try {
       const menu = await menuDeFila(app, maria);
-      await menu.getByRole("menuitem", { name: "Silenciar siempre" }).click();
+      await menu.getByRole("menuitem", { name: "Silenciar notificaciones" }).click();
+      await opcionDeSilencio(app, "Siempre").click();
       await expect(fila(app, maria).getByRole("img", { name: "Silenciada" })).toBeVisible();
       await entregar(id, "Mensaje con el chat silenciado");
       await app.waitForTimeout(2_000);

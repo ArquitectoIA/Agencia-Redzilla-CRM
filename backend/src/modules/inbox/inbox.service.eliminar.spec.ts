@@ -4,18 +4,19 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { InboxService } from './inbox.service.js';
 
 /**
- * «Vaciar chat»: saca a la persona de la bandeja y limpia sus chats, etiquetas y notas, para todo el equipo. El contacto,
- * sus oportunidades y sus tareas se quedan.
+ * «Vaciar chat» limpia la conversación (mensajes, notas, etiquetas…) pero el chat sigue en la bandeja. «Eliminar chat» hace
+ * lo mismo y además lo saca de la bandeja (como en WhatsApp: solo se encuentra buscándolo). En ambos el contacto se queda.
  */
 function setup(f: { role?: 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER'; found?: unknown } = {}) {
   const prisma = {
     conversation: {
       findFirst: vi.fn(async (_a?: unknown) => (f.found === undefined ? { id: 'c1', personId: 'p1' } : f.found)),
-      findMany: vi.fn(async () => [{ id: 'c1' }, { id: 'c2' }]),
-      deleteMany: vi.fn(async (a: unknown) => a),
+      update: vi.fn(async (a: unknown) => a),
+      deleteMany: vi.fn(),
     },
-    opportunity: { updateMany: vi.fn(async (a: unknown) => a) },
-    task: { updateMany: vi.fn(async (a: unknown) => a) },
+    message: { deleteMany: vi.fn(async (a: unknown) => a) },
+    scheduledReminder: { deleteMany: vi.fn(async (a: unknown) => a) },
+    conversationUserState: { updateMany: vi.fn(async (a: unknown) => a) },
     personTag: { deleteMany: vi.fn(async (a: unknown) => a) },
     personNote: { deleteMany: vi.fn(async (a: unknown) => a) },
     person: { delete: vi.fn(), deleteMany: vi.fn() },
@@ -23,45 +24,99 @@ function setup(f: { role?: 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER'; found?: u
   };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
   const service = new InboxService(prisma as never, realtime as never, {} as never, {} as never, {} as never, {} as never);
+  vi.spyOn(service, 'emitConversation').mockResolvedValue(undefined as never);
   const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: f.role ?? 'ADMIN', isPlatformAdmin: false }, fn);
   return { service, as, prisma, realtime };
 }
 
 describe('Vaciar chat', () => {
-  it('borra todos los chats de la persona, sus etiquetas y las notas de su ficha, y avisa al equipo', async () => {
-    const { service, as, prisma, realtime } = setup();
-    const r = await as(() => service.clearChat('c1'));
-    expect(r).toEqual({ ok: true, chats: 2 });
-    expect(prisma.conversation.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', id: { in: ['c1', 'c2'] } } });
-    expect(prisma.personTag.deleteMany).toHaveBeenCalledWith({ where: { personId: 'p1', person: { accountId: 'acc-1' } } });
-    expect(prisma.personNote.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', personId: 'p1' } });
-    expect(realtime.toAccount).toHaveBeenCalledWith('acc-1', 'conversation.deleted', { id: 'c1' });
-    expect(realtime.toAccount).toHaveBeenCalledWith('acc-1', 'conversation.deleted', { id: 'c2' });
-  });
-
-  it('el contacto NO se elimina; sus oportunidades y tareas se sueltan del chat sin borrarse', async () => {
+  it('borra mensajes, recordatorios, etiquetas y notas de la ficha, pero deja el chat (no lo oculta ni lo borra)', async () => {
     const { service, as, prisma } = setup();
     await as(() => service.clearChat('c1'));
+    expect(prisma.message.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', conversationId: 'c1' } });
+    expect(prisma.scheduledReminder.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', conversationId: 'c1' } });
+    expect(prisma.personTag.deleteMany).toHaveBeenCalledWith({ where: { personId: 'p1', person: { accountId: 'acc-1' } } });
+    expect(prisma.personNote.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', personId: 'p1' } });
+    const data = (prisma.conversation.update.mock.calls[0]![0] as { data: Record<string, unknown> }).data;
+    expect(data).toMatchObject({ lastMessagePreview: null, unreadCount: 0, awaitingSince: null, slaDueAt: null, summary: null });
+    expect(data.hiddenAt).toBeUndefined();
+    expect(prisma.conversation.deleteMany).not.toHaveBeenCalled();
     expect(prisma.person.delete).not.toHaveBeenCalled();
-    expect(prisma.person.deleteMany).not.toHaveBeenCalled();
-    expect(prisma.opportunity.updateMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', conversationId: { in: ['c1', 'c2'] } }, data: { conversationId: null } });
-    expect(prisma.task.updateMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', conversationId: { in: ['c1', 'c2'] } }, data: { conversationId: null } });
   });
+});
 
+describe('Eliminar chat', () => {
+  it('lo vacía igual y además lo oculta de la bandeja; el chat y el contacto no se borran', async () => {
+    const { service, as, prisma, realtime } = setup();
+    await as(() => service.deleteChat('c1'));
+    expect(prisma.message.deleteMany).toHaveBeenCalled();
+    expect(prisma.personTag.deleteMany).toHaveBeenCalled();
+    const data = (prisma.conversation.update.mock.calls[0]![0] as { data: Record<string, unknown> }).data;
+    expect(data.hiddenAt).toBeInstanceOf(Date);
+    expect(prisma.conversation.deleteMany).not.toHaveBeenCalled();
+    expect(prisma.person.delete).not.toHaveBeenCalled();
+    expect(realtime.toAccount).toHaveBeenCalledWith('acc-1', 'conversation.deleted', { id: 'c1' });
+  });
+});
+
+describe('Vaciar y eliminar: permisos', () => {
   it('quien gestiona el equipo puede; un asesor y el observador no', async () => {
     const gestor = setup({ role: 'MANAGER' });
-    await gestor.as(() => gestor.service.clearChat('c1'));
-    expect(gestor.prisma.conversation.deleteMany).toHaveBeenCalled();
+    await gestor.as(() => gestor.service.deleteChat('c1'));
+    expect(gestor.prisma.message.deleteMany).toHaveBeenCalled();
     for (const role of ['ADVISOR', 'VIEWER'] as const) {
-      const s = setup({ role });
-      await expect(s.as(() => s.service.clearChat('c1'))).rejects.toBeInstanceOf(ForbiddenException);
-      expect(s.prisma.conversation.deleteMany).not.toHaveBeenCalled();
+      for (const accion of ['clearChat', 'deleteChat'] as const) {
+        const s = setup({ role });
+        await expect(s.as(() => s.service[accion]('c1'))).rejects.toBeInstanceOf(ForbiddenException);
+        expect(s.prisma.message.deleteMany).not.toHaveBeenCalled();
+      }
     }
   });
 
-  it('un chat de otra cuenta no se vacía', async () => {
+  it('un chat de otra cuenta no se toca', async () => {
     const { service, as, prisma } = setup({ found: null });
     await expect(as(() => service.clearChat('ajeno'))).rejects.toBeInstanceOf(NotFoundException);
-    expect(prisma.conversation.deleteMany).not.toHaveBeenCalled();
+    await expect(as(() => service.deleteChat('ajeno'))).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.message.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('Los chats eliminados no salen en la bandeja, salvo al buscar', () => {
+  function conLista() {
+    const { service, as, prisma } = setup();
+    const findMany = vi.fn(async (_a: Record<string, any>) => []);
+    (prisma.conversation as Record<string, unknown>).findMany = findMany;
+    (prisma as Record<string, unknown>).conversationUserState = { findMany: vi.fn(async () => []) };
+    (prisma as Record<string, unknown>).membership = { findFirst: vi.fn(async () => ({ createdAt: new Date() })) };
+    (prisma as Record<string, unknown>).$queryRaw = vi.fn(async () => []);
+    return { service, as, findMany };
+  }
+
+  it('la lista normal los deja fuera', async () => {
+    const { service, as, findMany } = conLista();
+    await as(() => service.list({ view: 'all' }));
+    expect(JSON.stringify(findMany.mock.calls[0]![0].where)).toContain('"hiddenAt":null');
+  });
+
+  it('con una búsqueda sí pueden salir (por nombre o por número)', async () => {
+    const { service, as, findMany } = conLista();
+    await as(() => service.list({ view: 'all', search: 'Laura' }));
+    expect(JSON.stringify(findMany.mock.calls[0]![0].where)).not.toContain('"hiddenAt":null');
+  });
+});
+
+describe('Silenciar por horas', () => {
+  it('«personalizado» silencia las horas que se elijan', async () => {
+    const { service, as, prisma } = setup();
+    vi.spyOn(service, 'get').mockResolvedValue({ id: 'c1' } as never);
+    const upsert = vi.fn(async (a: unknown) => a);
+    (prisma as Record<string, unknown>).conversationUserState = { upsert, findMany: vi.fn(async () => []) };
+    (prisma as Record<string, unknown>).membership = { findFirst: vi.fn(async () => ({ createdAt: new Date() })) };
+    const antes = Date.now();
+    await as(() => service.setMuted('c1', { hours: 5 }));
+    const data = (upsert.mock.calls[0]![0] as { update: { mutedUntil: Date; mutedForever: boolean } }).update;
+    expect(data.mutedForever).toBe(false);
+    expect(data.mutedUntil.getTime() - antes).toBeGreaterThanOrEqual(5 * 3_600_000 - 1000);
+    expect(data.mutedUntil.getTime() - antes).toBeLessThan(5 * 3_600_000 + 5000);
   });
 });

@@ -80,7 +80,7 @@ test.describe("Vaciar chat", () => {
     await app.route(/\/api\/conversations\/[a-z0-9]+\/clear$/, async (route) => {
       if (route.request().method() !== "POST") return route.fallback();
       borrados++;
-      await route.fulfill({ json: { ok: true, chats: 1 } });
+      await route.fulfill({ json: { ok: true } });
     });
     await abrir(app, "/bandeja?vista=todas");
     await fila(app, carlos).click({ button: "right" });
@@ -91,11 +91,16 @@ test.describe("Vaciar chat", () => {
     const [yB, yE] = [(await bloquear.boundingBox())!.y, (await eliminar.boundingBox())!.y];
     expect(yE).toBeGreaterThan(yB);
     expect(await eliminar.evaluate((el) => getComputedStyle(el).color)).toBe(await bloquear.evaluate((el) => getComputedStyle(el).color));
+    // «Eliminar chat» va justo debajo de «Vaciar chat» y también en rojo.
+    const quitar = items.filter({ hasText: "Eliminar chat" });
+    expect((await quitar.boundingBox())!.y).toBeGreaterThan(yE);
+    expect(await quitar.evaluate((el) => getComputedStyle(el).color)).toBe(await bloquear.evaluate((el) => getComputedStyle(el).color));
 
     // Cancelar no borra nada.
     await eliminar.click();
     const ventana = app.getByRole("dialog", { name: /¿Vaciar el chat con/ });
     await expect(ventana).toContainText("El contacto NO se elimina");
+    await expect(ventana).toContainText("sigue en la bandeja");
     await ventana.getByRole("button", { name: "Cancelar" }).click();
     await expect(ventana).toHaveCount(0);
     expect(borrados).toBe(0);
@@ -109,6 +114,31 @@ test.describe("Vaciar chat", () => {
   });
 });
 
+test.describe("Eliminar chat", () => {
+  test("pide confirmar, manda el borrado de ese chat y deja claro que el contacto se queda", async ({ app }) => {
+    const metodos: string[] = [];
+    await app.route((url) => /[/]api[/]conversations[/][a-z0-9]+$/.test(url.pathname), async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      metodos.push("DELETE");
+      await route.fulfill({ json: { ok: true } });
+    });
+    await abrir(app, "/bandeja?vista=todas");
+    await fila(app, carlos).click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Eliminar chat" }).click();
+    const ventana = app.getByRole("dialog", { name: /¿Eliminar el chat con/ });
+    await expect(ventana).toContainText("El contacto NO se elimina");
+    await expect(ventana).toContainText("nombre o número");
+    await ventana.getByRole("button", { name: "Cancelar" }).click();
+    expect(metodos).toHaveLength(0);
+
+    await fila(app, carlos).click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Eliminar chat" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Eliminar chat" }).click();
+    await expect(app.getByText("Chat eliminado de la bandeja")).toBeVisible();
+    expect(metodos).toHaveLength(1);
+  });
+});
+
 test.describe("Vaciar chat: quien solo puede mirar", () => {
   test.use({ rol: "observador" });
 
@@ -118,6 +148,7 @@ test.describe("Vaciar chat: quien solo puede mirar", () => {
     await fila(app, carlos).click({ button: "right" });
     await expect(app.getByRole("menu")).toBeVisible();
     await expect(app.getByRole("menuitem", { name: "Vaciar chat" })).toHaveCount(0);
+    await expect(app.getByRole("menuitem", { name: "Eliminar chat" })).toHaveCount(0);
   });
 });
 

@@ -86,17 +86,14 @@ test.describe("Ficha del contacto", () => {
     await expect(ficha(app)).toHaveCount(0);
   });
 
-  test("en pantallas anchas lo que elige la persona se recuerda al recargar", async ({ app }) => {
-    test.skip(!hayColumna(app), "Solo la columna fija se recuerda");
+  test("la ficha arranca cerrada cada vez que se abre un chat: al recargar y al cambiar de chat", async ({ app }) => {
     await abrirChat(app);
     await botonFicha(app).click();
     await expect(ficha(app)).toBeVisible();
     await app.reload();
-    await expect(ficha(app)).toBeVisible();
-    await botonFicha(app).click();
-    await app.reload();
     await expect(botonFicha(app)).toBeVisible();
     await expect(ficha(app)).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Ver ficha" })).toBeVisible();
   });
 
   test("en pantallas medianas se abre sobre el chat y Escape la cierra", async ({ app }) => {
@@ -153,8 +150,8 @@ test.describe("Encabezado del chat", () => {
     const nombre = app.locator('header a[href^="/contactos/"]');
     const cuenta = app.locator("header p[title] span");
     for (const el of [nombre, cuenta]) {
-      const exceso = await el.evaluate((e) => e.scrollWidth - e.clientWidth);
-      expect(exceso).toBeLessThanOrEqual(0);
+      // El menú lateral se contrae con una transición corta: se espera a que termine para medir.
+      await expect.poll(() => el.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
     }
   });
 

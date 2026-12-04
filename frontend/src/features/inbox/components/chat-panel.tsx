@@ -6,13 +6,14 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Loader2, Star, Tag, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
+import { botAtiende } from "../lib/resumen";
 import { plazosDelChat } from "../lib/plazos";
+import { useVista } from "@/features/shell/store/vista.store";
 import { cn } from "@/lib/utils";
 import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useCloseConversationNotices } from "@/features/push";
 import { PRESENCE_COLOR, useMemberMap, useMembers } from "@/features/team";
-import { useVista } from "@/features/shell/store/vista.store";
 import { dayLabel, formatPhone } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useMessages, useReaccionar } from "../hooks/use-inbox";
@@ -59,21 +60,25 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const reaccionar = useReaccionar(conversationId);
   const otrosEnElChat = usePresenciaDeConversacion(conversationId);
 
-  // La ficha: columna fija en pantallas anchas (cerrada por defecto; la persona la abre con la flecha y se recuerda),
-  // panel sobre el chat en las medianas y pantalla completa en el celular. Cambiar de chat la cierra en esos dos últimos.
+  // La ficha: columna fija en pantallas anchas, panel sobre el chat en las medianas y pantalla completa en el celular.
+  // Siempre arranca cerrada al abrir un chat; la persona la abre con la flecha del borde y, al cambiar de chat, vuelve a cerrarse.
   const hayColumna = useMediaQuery(ANCHO.columna);
   const hayEscritorio = useMediaQuery(ANCHO.escritorio);
-  const fichaPreferida = useVista((s) => s.ficha);
-  const setFichaPreferida = useVista((s) => s.setFicha);
-  const [fichaTemporal, setFichaTemporal] = useState(false);
-  const fichaEnColumna = fichaPreferida ?? false;
-  const fichaAbierta = hayColumna ? fichaEnColumna : fichaTemporal;
+  const [fichaAbiertaDe, setFichaAbiertaDe] = useState<string | null>(null);
+  const fichaAbierta = fichaAbiertaDe === conversationId;
+  const setFichaTemporal = (abrir: boolean | ((v: boolean) => boolean)) => setFichaAbiertaDe((actual) => ((typeof abrir === "function" ? abrir(actual === conversationId) : abrir) ? conversationId : null));
   const modoFicha: ModoFicha = hayColumna ? "columna" : hayEscritorio ? "superpuesta" : "pantalla";
-  const alternarFicha = () => (hayColumna ? setFichaPreferida(!fichaEnColumna) : setFichaTemporal((v) => !v));
-  const cerrarFicha = () => (hayColumna ? setFichaPreferida(false) : setFichaTemporal(false));
+  const alternarFicha = () => setFichaTemporal((v) => !v);
+  const cerrarFicha = () => setFichaTemporal(false);
+  // El menú lateral se hace pequeño cuando la ficha está abierta en pantallas medianas; no se guarda, solo avisa.
+  const avisarFicha = useVista((s) => s.setFicha);
+  useEffect(() => {
+    avisarFicha(fichaAbierta);
+    return () => avisarFicha(false);
+  }, [fichaAbierta, avisarFicha]);
   useEffect(() => {
     if (!fichaAbierta || hayColumna) return;
-    const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && setFichaTemporal(false);
+    const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && setFichaAbiertaDe(null);
     window.addEventListener("keydown", alTeclear);
     return () => window.removeEventListener("keydown", alTeclear);
   }, [fichaAbierta, hayColumna]);
@@ -198,11 +203,11 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           aria-label={fichaAbierta ? "Ocultar ficha" : "Ver ficha"}
           title={fichaAbierta ? "Ocultar la información del contacto" : "Ver la información del contacto"}
           className={cn(
-            "absolute top-1/2 right-0 z-10 grid h-20 w-7 -translate-y-1/2 place-items-center rounded-l-xl border border-r-0 shadow-pop transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+            "absolute top-24 right-0 z-10 grid h-28 w-8 place-items-center rounded-l-xl border-2 border-r-0 shadow-pop ring-4 ring-brand/20 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
             fichaAbierta ? "border-border bg-surface text-brand hover:bg-brand hover:text-brand-foreground" : "border-brand bg-brand text-brand-foreground hover:brightness-110",
           )}
         >
-          {fichaAbierta ? <ChevronRight className="size-5" strokeWidth={3} /> : <ChevronLeft className="size-5" strokeWidth={3} />}
+          {fichaAbierta ? <ChevronRight className="size-6" strokeWidth={3} /> : <ChevronLeft className="size-6" strokeWidth={3} />}
         </button>
         {/* Con la ficha abierta en pantallas de 1366 px el encabezado va justo: menos aire entre botones hasta 1536 px para no cortar el nombre ni la cuenta. */}
         <header className="flex h-16 shrink-0 items-center gap-1.5 border-b border-border bg-surface px-2 sm:gap-2 sm:px-3 min-[1536px]:gap-3 md:px-4">
@@ -221,7 +226,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           </div>
           <div className="hidden items-center gap-2 min-[1700px]:flex">
             <InsigniasDePlazo conversation={conversation} />
-            {conversation.status === "BOT" ? (
+            {botAtiende(conversation) ? (
               <Badge tone="info">
                 <Bot /> IA atendiendo
               </Badge>
@@ -316,7 +321,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         {/* En pantallas medianas el estado (SLA, IA, ventana) baja a su propia franja */}
         <div className="flex items-center gap-2 border-b border-border bg-surface px-4 py-1.5 min-[1700px]:hidden empty:hidden">
           <InsigniasDePlazo conversation={conversation} />
-          {conversation.status === "BOT" ? (
+          {botAtiende(conversation) ? (
             <Badge tone="info">
               <Bot /> IA atendiendo
             </Badge>

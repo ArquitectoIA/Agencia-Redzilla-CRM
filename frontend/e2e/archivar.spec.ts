@@ -29,7 +29,7 @@ test.describe("Archivar chats", () => {
       await expect(fila(app, laura)).toBeVisible();
       // En la vista de archivadas ya no se ofrece fijar, y el menú invita a desarchivar.
       await abrirMenu(app, laura);
-      await expect(app.getByRole("menuitem", { name: "Fijar conversación" })).toHaveCount(0);
+      await expect(app.getByRole("menuitem", { name: "Fijar chat" })).toHaveCount(0);
       await app.getByRole("menuitem", { name: "Desarchivar chat" }).click();
       await expect(fila(app, laura)).toHaveCount(0);
     } finally {

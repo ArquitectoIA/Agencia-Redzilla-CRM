@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlarmClock, AlertTriangle, Workflow, X } from "lucide-react";
+import { AlarmClock, AlertTriangle, ChevronDown, Workflow, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Input, Label, Select, Skeleton } from "@/components/ui/primitives";
@@ -13,7 +13,32 @@ import { ChannelIcon } from "./channel-icon";
 type Tipo = "FLOW" | "TEMPLATE";
 
 const dosDigitos = (n: number) => String(n).padStart(2, "0");
-const aTexto = (d: Date) => `${d.getFullYear()}-${dosDigitos(d.getMonth() + 1)}-${dosDigitos(d.getDate())}`;
+/** La fecha se muestra y se escribe como año/mes/día (2026/12/05). */
+const aTexto = (d: Date) => `${d.getFullYear()}/${dosDigitos(d.getMonth() + 1)}/${dosDigitos(d.getDate())}`;
+
+/** Entiende «2026/12/05» (o con guiones) y devuelve la fecha; si no es un día real, null. */
+function leerFecha(texto: string, hora: string): Date | null {
+  const m = /^([0-9]{4})[/-]([0-9]{1,2})[/-]([0-9]{1,2})$/.exec(texto.trim());
+  const h = /^([0-9]{1,2}):([0-9]{2})$/.exec(hora);
+  if (!m || !h) return null;
+  const [anio, mes, dia] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const d = new Date(anio, mes - 1, dia, Number(h[1]), Number(h[2]));
+  return d.getFullYear() === anio && d.getMonth() === mes - 1 && d.getDate() === dia ? d : null;
+}
+
+/** Un selector que se nota que es un selector: borde de color y una flecha hacia abajo a la derecha. */
+function SelectorVisible({ className, children, ...props }: React.ComponentProps<typeof Select>) {
+  return (
+    <div className="relative">
+      <Select className={cn("border-brand/50 bg-none! pr-11 font-medium hover:border-brand", className)} {...props}>
+        {children}
+      </Select>
+      <span aria-hidden className="pointer-events-none absolute inset-y-1 right-1 grid w-8 place-items-center rounded-md bg-brand-soft text-brand">
+        <ChevronDown className="size-5" strokeWidth={3} />
+      </span>
+    </div>
+  );
+}
 
 /** Mañana a las 9:00 en la hora de quien programa. */
 function porDefecto() {
@@ -68,8 +93,8 @@ function Contenido({ conversationId, channelType, onListo }: Omit<Props, "open" 
   const programados = useRecordatorios(conversationId, true);
   const { programar, cancelar } = useAccionesRecordatorio(conversationId);
 
-  const fechaHora = fecha && hora ? new Date(`${fecha}T${hora}`) : null;
-  const futura = !!fechaHora && !Number.isNaN(fechaHora.getTime()) && fechaHora > new Date();
+  const fechaHora = leerFecha(fecha, hora);
+  const futura = !!fechaHora && fechaHora > new Date();
   // No se pueden enviar solas las plantillas con varios datos por completar ni las que piden elegir un archivo.
   const opcionesPlantilla = (plantillas.data ?? []).filter((t) => t.structure.slots.length <= 1 && !t.structure.needsMedia);
   const puede = futura && !!elegido;
@@ -91,15 +116,15 @@ function Contenido({ conversationId, channelType, onListo }: Omit<Props, "open" 
         <p className="text-xs font-semibold tracking-wide text-muted uppercase">¿Cuándo?</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <Label htmlFor="rc-fecha">Día</Label>
-            <Input id="rc-fecha" type="date" value={fecha} min={aTexto(new Date())} onChange={(e) => setFecha(e.target.value)} />
+            <Label htmlFor="rc-fecha">Día (año/mes/día)</Label>
+            <Input id="rc-fecha" type="text" inputMode="numeric" autoComplete="off" placeholder="AAAA/MM/DD" maxLength={10} value={fecha} onChange={(e) => setFecha(e.target.value)} />
           </div>
           <div>
             <Label htmlFor="rc-hora">Hora</Label>
             <Input id="rc-hora" type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
           </div>
         </div>
-        {futura ? null : <p role="alert" className="text-xs text-danger">Elige un día y una hora que todavía no hayan pasado.</p>}
+        {futura ? null : <p role="alert" className="text-xs text-danger">Escribe un día real (año/mes/día) y una hora que todavía no hayan pasado.</p>}
       </div>
 
       <div className="space-y-3">
@@ -136,14 +161,14 @@ function Contenido({ conversationId, channelType, onListo }: Omit<Props, "open" 
           ) : flujos.data.length === 0 ? (
             <p className="text-sm text-muted">No hay flujos activos. Un gerente puede crearlos y activarlos en Automatizaciones.</p>
           ) : (
-            <Select aria-label="Flujo" value={elegido} onChange={(e) => setElegido(e.target.value)}>
+            <SelectorVisible aria-label="Flujo" value={elegido} onChange={(e) => setElegido(e.target.value)}>
               <option value="">Elige un flujo…</option>
               {flujos.data.map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}
                 </option>
               ))}
-            </Select>
+            </SelectorVisible>
           )
         ) : plantillas.isPending ? (
           <Skeleton className="h-10 w-full" />
@@ -156,14 +181,14 @@ function Contenido({ conversationId, channelType, onListo }: Omit<Props, "open" 
               : "No hay plantillas aprobadas que se puedan enviar solas en este número. Un propietario o administrador puede traerlas en Ajustes → Canales."}
           </p>
         ) : (
-          <Select aria-label="Plantilla" value={elegido} onChange={(e) => setElegido(e.target.value)}>
+          <SelectorVisible aria-label="Plantilla" value={elegido} onChange={(e) => setElegido(e.target.value)}>
             <option value="">Elige una plantilla…</option>
             {opcionesPlantilla.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name} ({t.language})
               </option>
             ))}
-          </Select>
+          </SelectorVisible>
         )}
       </div>
 

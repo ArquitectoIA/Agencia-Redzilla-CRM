@@ -60,7 +60,7 @@ export const inboxService = {
   markUnread: (id: string) => api.post<void>(`/conversations/${id}/unread`),
   setPinned: (id: string, pinned: boolean) => (pinned ? api.put<void>(`/conversations/${id}/pin`) : api.delete<void>(`/conversations/${id}/pin`)),
   /** Silencia el chat para esta persona (8 horas, 1 semana o siempre); `null` le devuelve el sonido. */
-  setMuted: (id: string, duration: DuracionSilencio | null) => (duration ? api.put<void>(`/conversations/${id}/mute`, { duration }) : api.delete<void>(`/conversations/${id}/mute`)),
+  setMuted: (id: string, duration: DuracionSilencio | null) => (duration ? api.put<void>(`/conversations/${id}/mute`, typeof duration === "object" ? duration : { duration }) : api.delete<void>(`/conversations/${id}/mute`)),
   setFavorite: (id: string, favorite: boolean) => (favorite ? api.put<void>(`/conversations/${id}/favorite`) : api.delete<void>(`/conversations/${id}/favorite`)),
   countFavorites: () => api.get<{ count: number }>("/conversations/counts/favorites"),
   /** Guarda el borrador de respuesta de esta persona; un texto vacío lo borra. */
@@ -73,7 +73,9 @@ export const inboxService = {
   createReminder: (id: string, input: { runAt: string } & ({ kind: "FLOW"; automationId: string } | { kind: "TEMPLATE"; templateId: string })) => api.post<Recordatorio>(`/conversations/${id}/reminders`, input),
   cancelReminder: (id: string, reminderId: string) => api.delete<void>(`/conversations/${id}/reminders/${reminderId}`),
   setArchived: (id: string, archived: boolean) => (archived ? api.put<void>(`/conversations/${id}/archive`) : api.delete<void>(`/conversations/${id}/archive`)),
-  clearChat: (id: string) => api.post<{ ok: boolean; chats: number }>(`/conversations/${id}/clear`),
+  clearChat: (id: string) => api.post<{ ok: boolean }>(`/conversations/${id}/clear`),
+  /** «Eliminar chat»: lo vacía y lo saca de la bandeja (el contacto sigue en Contactos). */
+  deleteChat: (id: string) => api.delete<{ ok: boolean }>(`/conversations/${id}`),
   setAi: (id: string, enabled: boolean) => api.patch<ConversationListItem>(`/conversations/${id}/ai`, { enabled }),
   assign: (id: string, userId: string | null) => api.patch<ConversationListItem>(`/conversations/${id}/assignee`, { userId }),
   vistasGuardadas: () => api.get<VistaGuardada[]>("/saved-views"),

@@ -46,6 +46,25 @@ test.describe("Icono del bot en la fila", () => {
     await expect(icono(3)).toHaveAttribute("aria-label", "Bot desactivado");
   });
 
+  test("la etiqueta «IA atendiendo» solo sale si el bot atiende de verdad (no si está en pausa)", async ({ app }) => {
+    const casos = [
+      { status: "BOT", aiEnabled: true, aiState: "ATTENDING" },
+      { status: "BOT", aiEnabled: true, aiState: "PAUSED" },
+      { status: "BOT", aiEnabled: false, aiState: "ATTENDING" },
+    ];
+    await app.route((url) => url.pathname.endsWith("/api/conversations") && url.search.length > 0, async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      json.items = json.items.map((c: Record<string, unknown>, i: number) => (casos[i] ? { ...c, ...casos[i] } : { ...c, status: "OPEN", aiState: "PAUSED" }));
+      await route.fulfill({ response: res, json });
+    });
+    await abrir(app, "/bandeja?vista=todas");
+    await expect(filas(app).first()).toBeVisible();
+    await expect(filas(app).nth(0).getByText("IA atendiendo")).toBeVisible();
+    await expect(filas(app).nth(1).getByText("IA atendiendo")).toHaveCount(0);
+    await expect(filas(app).nth(2).getByText("IA atendiendo")).toHaveCount(0);
+  });
+
   test("el icono de la fila y el panel de la derecha dicen lo mismo", async ({ app }) => {
     await app.route(/\/api\/conversations\?.*$/, async (route) => {
       const res = await route.fetch();

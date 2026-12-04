@@ -58,7 +58,7 @@ describe('Favoritos: filtro y contador', () => {
     await as(() => service.countFavorites());
     const donde = count.mock.calls[0]![0].where.AND as Record<string, any>[];
     // La misma visibilidad que usa la lista: la cuenta, sin bloqueados.
-    expect(donde).toContainEqual({ AND: [{ accountId: 'acc-1' }, { person: { blockedAt: null } }] });
+    expect(donde).toContainEqual({ AND: [{ accountId: 'acc-1' }, { person: { blockedAt: null } }, { hiddenAt: null }] });
   });
 
   it('sin favoritos el contador es 0 sin consultar conversaciones', async () => {
