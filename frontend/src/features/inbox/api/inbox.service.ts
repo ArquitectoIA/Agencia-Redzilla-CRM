@@ -1,5 +1,6 @@
 import { api } from "@/lib/api/client";
-import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult, VistaGuardada } from "../types";
+import type { ArchivoDeBiblioteca } from "../lib/biblioteca";
+import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, DuracionSilencio, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult, VistaGuardada } from "../types";
 
 /** Los datos de la plantilla viajan como texto junto al archivo (si lo hay). */
 function formulario(datos: unknown, archivo?: File | null) {
@@ -31,12 +32,26 @@ export const inboxService = {
     return input.archivo ? api.post<Message>(`/conversations/${id}/template-messages`, formulario(datos, input.archivo)) : api.post<Message>(`/conversations/${id}/messages`, { type: input.type, ...datos });
   },
   /** Envía un archivo a la persona: el archivo va tal cual en el cuerpo; el nombre y el pie viajan codificados en cabeceras. */
-  sendFile: (id: string, file: File, opts: { caption?: string; clientId: string; onProgress?: (fraccion: number) => void; signal?: AbortSignal }) =>
+  sendFile: (id: string, file: File, opts: { caption?: string; clientId: string; notaDeVoz?: boolean; onProgress?: (fraccion: number) => void; signal?: AbortSignal }) =>
     api.upload<Message>(`/conversations/${id}/attachments`, file, {
-      headers: { "x-file-name": encodeURIComponent(file.name), "x-client-id": opts.clientId, ...(opts.caption ? { "x-caption": encodeURIComponent(opts.caption) } : {}) },
+      headers: {
+        "x-file-name": encodeURIComponent(file.name),
+        "x-client-id": opts.clientId,
+        ...(opts.caption ? { "x-caption": encodeURIComponent(opts.caption) } : {}),
+        // Una grabación del micrófono: el servidor la convierte en nota de voz de WhatsApp.
+        ...(opts.notaDeVoz ? { "x-voice-note": "1" } : {}),
+      },
       onProgress: opts.onProgress,
       signal: opts.signal,
     }),
+  /** Los archivos de la biblioteca de la cuenta, los más nuevos primero. */
+  library: () => api.get<ArchivoDeBiblioteca[]>("/library"),
+  /** Guarda un archivo en la biblioteca sin enviarlo a nadie (el archivo va tal cual en el cuerpo; el nombre, en una cabecera). */
+  uploadToLibrary: (file: File, opts: { onProgress?: (fraccion: number) => void; signal?: AbortSignal } = {}) =>
+    api.upload<ArchivoDeBiblioteca>("/library", file, { headers: { "x-file-name": encodeURIComponent(file.name) }, onProgress: opts.onProgress, signal: opts.signal }),
+  deleteFromLibrary: (id: string) => api.delete<{ ok: true }>(`/library/${id}`),
+  /** Envía a la conversación un archivo de la biblioteca, sin volver a subirlo. */
+  sendFromLibrary: (conversationId: string, input: { fileId: string; caption?: string; clientId: string }) => api.post<Message>(`/conversations/${conversationId}/library-messages`, input),
   /** Imagen o sticker de un mensaje recibido (el servidor la pide a WhatsApp en el momento). */
   media: (id: string, messageId: string) => api.blob(`/conversations/${id}/messages/${messageId}/media`),
   /** Reacciona con un emoji al mensaje; `null` quita la reacción. Devuelve las reacciones que quedan. */
@@ -44,6 +59,10 @@ export const inboxService = {
   markRead: (id: string) => api.post<void>(`/conversations/${id}/read`),
   markUnread: (id: string) => api.post<void>(`/conversations/${id}/unread`),
   setPinned: (id: string, pinned: boolean) => (pinned ? api.put<void>(`/conversations/${id}/pin`) : api.delete<void>(`/conversations/${id}/pin`)),
+  /** Silencia el chat para esta persona (8 horas, 1 semana o siempre); `null` le devuelve el sonido. */
+  setMuted: (id: string, duration: DuracionSilencio | null) => (duration ? api.put<void>(`/conversations/${id}/mute`, { duration }) : api.delete<void>(`/conversations/${id}/mute`)),
+  setFavorite: (id: string, favorite: boolean) => (favorite ? api.put<void>(`/conversations/${id}/favorite`) : api.delete<void>(`/conversations/${id}/favorite`)),
+  countFavorites: () => api.get<{ count: number }>("/conversations/counts/favorites"),
   /** Guarda el borrador de respuesta de esta persona; un texto vacío lo borra. */
   setDraft: (id: string, text: string) => api.put<void>(`/conversations/${id}/draft`, { text }),
   /** Bloquea o desbloquea a la persona de la conversación (en el CRM y, si se puede, en el canal). */

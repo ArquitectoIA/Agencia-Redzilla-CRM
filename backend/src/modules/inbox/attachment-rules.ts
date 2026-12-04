@@ -122,6 +122,27 @@ export interface SubidaValida {
   fileName: string;
 }
 
+/**
+ * Lo que graba un navegador con el micrófono: WebM (Chrome, Edge, Opera), OGG (Firefox) o MP4 (Safari). No se envía tal
+ * cual: se convierte a la nota de voz de WhatsApp (OGG/Opus).
+ */
+const TIPOS_GRABACION = ['audio/webm', 'audio/ogg', 'audio/mp4'];
+
+/** Cuántos bytes admite una grabación de este tipo, o nulo si no es una grabación de audio de un navegador. */
+export function limiteDeGrabacion(mimeType: string): number | null {
+  return TIPOS_GRABACION.includes(soloTipo(mimeType)) ? LIMITES.AUDIO : null;
+}
+
+/** Comprueba una grabación del navegador antes de convertirla: tipo de audio, contenido real, no vacía y dentro del límite. */
+export function validarGrabacion(input: { mimeType: string; data: Uint8Array }): void {
+  const tipo = soloTipo(input.mimeType);
+  if (!TIPOS_GRABACION.includes(tipo)) throw new BadRequestException('La grabación no tiene un formato de audio válido');
+  if (input.data.byteLength === 0) throw new BadRequestException('La grabación está vacía');
+  if (input.data.byteLength > LIMITES.AUDIO) throw new PayloadTooLargeException(`La grabación pesa demasiado: el máximo es ${LIMITES.AUDIO / MB} MB`);
+  const corresponde = tipo === 'audio/webm' ? empieza(input.data, [0x1a, 0x45, 0xdf, 0xa3]) : contenidoCorresponde(tipo, input.data);
+  if (!corresponde) throw new BadRequestException('El contenido de la grabación no corresponde a su formato');
+}
+
 /** Comprueba un archivo subido: tipo permitido, contenido real, no vacío y dentro del límite de su clase. */
 export function validarSubida(input: { mimeType: string; fileName?: string; data: Uint8Array }): SubidaValida {
   const tipo = soloTipo(input.mimeType);

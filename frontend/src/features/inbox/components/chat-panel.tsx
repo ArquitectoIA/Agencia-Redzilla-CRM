@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bot, Clock, Loader2, ChevronLeft, ChevronRight, Tag, UserPlus } from "lucide-react";
+import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Loader2, Star, Tag, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { plazosDelChat } from "../lib/plazos";
+import { cn } from "@/lib/utils";
 import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useCloseConversationNotices } from "@/features/push";
@@ -14,7 +15,6 @@ import { PRESENCE_COLOR, useMemberMap, useMembers } from "@/features/team";
 import { useVista } from "@/features/shell/store/vista.store";
 import { dayLabel, formatPhone } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
-import { cn } from "@/lib/utils";
 import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useMessages, useReaccionar } from "../hooks/use-inbox";
 import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-presencia";
 import type { Message } from "../types";
@@ -228,6 +228,44 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             <WindowCountdown window={conversation.window} />
           </div>
           {!readOnly ? (
+            // Un solo botón para favorito y sonido: el encabezado no tiene sitio para dos más.
+            <DropdownMenu>
+              <DropdownTrigger asChild>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Favorito y sonido"
+                  title={conversation.muted ? "Chat silenciado" : conversation.favorite ? "Favorita" : "Favorito y sonido"}
+                  className={cn((conversation.muted || conversation.favorite) && "text-[#b45309] dark:text-warning")}
+                >
+                  {conversation.muted ? <BellOff /> : conversation.favorite ? <Star className="fill-current" /> : <Bell />}
+                </Button>
+              </DropdownTrigger>
+              <DropdownContent align="end">
+                <DropdownItem onSelect={() => personal.favorito.mutate(!conversation.favorite)}>
+                  <Star /> {conversation.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
+                </DropdownItem>
+                {conversation.muted ? (
+                  <DropdownItem onSelect={() => personal.silenciar.mutate(null)}>
+                    <Bell /> Activar sonido
+                  </DropdownItem>
+                ) : (
+                  <>
+                    <DropdownItem onSelect={() => personal.silenciar.mutate("8h")}>
+                      <BellOff /> Silenciar 8 horas
+                    </DropdownItem>
+                    <DropdownItem onSelect={() => personal.silenciar.mutate("1w")}>
+                      <BellOff /> Silenciar 1 semana
+                    </DropdownItem>
+                    <DropdownItem onSelect={() => personal.silenciar.mutate("always")}>
+                      <BellOff /> Silenciar siempre
+                    </DropdownItem>
+                  </>
+                )}
+              </DropdownContent>
+            </DropdownMenu>
+          ) : null}
+          {!readOnly ? (
             <Button size="sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" title="Etiquetas de esta conversación">
               <Tag />
               <span className="hidden min-[1536px]:inline">Etiquetas</span>
@@ -268,7 +306,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               loading={personal.archivar.isPending}
               onClick={() => personal.archivar.mutate(!archivada, { onSuccess: () => router.push(volverHref) })}
             >
-              {archivada ? <ArchiveRestore /> : <Archive />} <span className="hidden sm:inline">{archivada ? "Desarchivar" : "Archivar"}</span>
+              {archivada ? <ArchiveRestore /> : <Archive />} <span className="hidden min-[1536px]:inline">{archivada ? "Desarchivar" : "Archivar"}</span>
             </Button>
           ) : null}
         </header>

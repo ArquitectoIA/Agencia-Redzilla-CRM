@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
@@ -17,7 +17,8 @@ import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
-import { validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
+import { validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
+import { aNotaDeVoz } from './audio-converter.js';
 import { MediaStorageService } from './media-storage.service.js';
 import { UploadGate } from './upload-gate.js';
 
@@ -689,7 +690,7 @@ export class InboxService {
    * Envía un archivo (imagen, video, audio o documento) a la persona. Se comprueba y se guarda en la carpeta privada de
    * la cuenta, y de ahí se sube a WhatsApp. Las mismas reglas del texto: observador, canal y ventana de 24 h.
    */
-  async sendAttachment(conversationId: string, input: { data: Uint8Array; mimeType: string; fileName?: string; caption?: string; clientId?: string }) {
+  async sendAttachment(conversationId: string, input: { data: Uint8Array; mimeType: string; fileName?: string; caption?: string; clientId?: string; notaDeVoz?: boolean }) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede escribir');
     // Se devuelve con su archivo: la pantalla reemplaza el mensaje que tenía por este.
@@ -706,17 +707,26 @@ export class InboxService {
     if (!conversation.window.isOpen) {
       throw new UnprocessableEntityException({ message: 'No se envió porque la ventana de 24 h cerró. Envía una plantilla.', code: 'WINDOW_CLOSED' });
     }
-    const archivo = validarSubida({ mimeType: input.mimeType, fileName: input.fileName, data: input.data });
-    const storageRef = await this.reservarEspacioYGuardar(scope.accountId, input.data);
+    // Una grabación del navegador se convierte a la nota de voz de WhatsApp (OGG/Opus) antes de guardarse; el resto va tal cual.
+    let data = input.data;
+    if (input.notaDeVoz) {
+      validarGrabacion({ mimeType: input.mimeType, data });
+      data = await aNotaDeVoz(data);
+    }
+    const archivo = input.notaDeVoz
+      ? validarSubida({ mimeType: 'audio/ogg', fileName: 'nota-de-voz.ogg', data })
+      : validarSubida({ mimeType: input.mimeType, fileName: input.fileName, data });
+    const storageRef = await this.reservarEspacioYGuardar(scope.accountId, data);
     let message: Message;
     try {
       message = await this.deliver(scope.accountId, conversationId, {
         senderType: 'USER',
         senderUserId: scope.userId,
         type: archivo.kind,
-        body: input.caption?.trim() || undefined,
+        // Los audios no llevan texto de pie: WhatsApp no lo admite.
+        body: input.notaDeVoz ? undefined : input.caption?.trim() || undefined,
         clientId: input.clientId,
-        media: { storageRef, mimeType: archivo.mimeType, fileName: archivo.fileName, sizeBytes: input.data.byteLength, data: input.data },
+        media: { storageRef, mimeType: archivo.mimeType, fileName: archivo.fileName, sizeBytes: data.byteLength, data },
       });
     } catch (e) {
       // Si el mensaje llegó a crearse, su archivo se queda (el mensaje lo muestra); si no, quedaría huérfano en el disco.
@@ -728,22 +738,79 @@ export class InboxService {
       }
       throw e;
     } finally {
-      this.espacioReservado.set(scope.accountId, Math.max(0, (this.espacioReservado.get(scope.accountId) ?? 0) - input.data.byteLength));
+      this.liberarEspacio(scope.accountId, data.byteLength);
+    }
+    // Lo que se sube desde el equipo queda en la biblioteca para reusarlo (comparte el mismo archivo del disco). Las notas de
+    // voz son de un solo uso y un envío fallido todavía no cuenta: el reintento no deja repetidos.
+    if (!input.notaDeVoz && message.status !== 'FAILED') {
+      await this.agregarABiblioteca(scope.accountId, { kind: archivo.kind, mimeType: archivo.mimeType, fileName: archivo.fileName, sizeBytes: data.byteLength, storageRef });
     }
     return this.registrarRespuestaHumana(conversationId, conversation, message, scope);
   }
+
+  /**
+   * Envía a la persona un archivo que ya está en la biblioteca de la cuenta, sin volver a subirlo. Mismas reglas que un
+   * archivo nuevo (observador, canal, ventana de 24 h, repetición del mismo envío), pero no ocupa espacio nuevo.
+   */
+  async sendFromLibrary(conversationId: string, fileId: string, input: { caption?: string; clientId?: string }) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede escribir');
+    if (input.clientId) {
+      const ya = await this.prisma.message.findFirst({ where: { accountId: scope.accountId, conversationId, clientId: input.clientId }, include: { attachment: ADJUNTO_VISIBLE } });
+      if (ya) return ya;
+    }
+    const conversation = await this.get(conversationId);
+    if (!conversation.send.canSend) {
+      const reason = conversation.send.reason as SendBlock;
+      throw new UnprocessableEntityException({ message: SEND_BLOCK_MESSAGES[reason], code: reason });
+    }
+    if (!conversation.window.isOpen) {
+      throw new UnprocessableEntityException({ message: 'No se envió porque la ventana de 24 h cerró. Envía una plantilla.', code: 'WINDOW_CLOSED' });
+    }
+    const archivo = await this.prisma.messageAttachment.findFirst({ where: { id: fileId, accountId: scope.accountId, messageId: null, storageRef: { not: null }, status: 'READY' } });
+    if (!archivo?.storageRef) throw new NotFoundException('Ese archivo ya no está en la biblioteca');
+    const data = await this.storage.read(scope.accountId, archivo.storageRef);
+    const message = await this.deliver(scope.accountId, conversationId, {
+      senderType: 'USER',
+      senderUserId: scope.userId,
+      type: archivo.kind,
+      // Los audios no llevan texto de pie: WhatsApp no lo admite.
+      body: archivo.kind === 'AUDIO' ? undefined : input.caption?.trim() || undefined,
+      clientId: input.clientId,
+      media: { storageRef: archivo.storageRef, mimeType: archivo.mimeType, fileName: archivo.fileName ?? 'archivo', sizeBytes: archivo.sizeBytes ?? data.byteLength, data },
+    });
+    return this.registrarRespuestaHumana(conversationId, conversation, message, scope);
+  }
+
+  /** Agrega un archivo a la biblioteca de la cuenta. Si no se puede, no pasa nada: lo importante (el envío) ya salió. */
+  private async agregarABiblioteca(accountId: string, f: { kind: ClaseDeArchivo; mimeType: string; fileName: string; sizeBytes: number; storageRef: string }) {
+    try {
+      await this.prisma.messageAttachment.create({ data: { accountId, kind: f.kind, mimeType: f.mimeType, fileName: f.fileName, sizeBytes: f.sizeBytes, storageRef: f.storageRef, status: 'READY' } });
+    } catch (e) {
+      this.logger.warn(`No se pudo agregar un archivo enviado a la biblioteca (cuenta ${accountId}): ${(e as Error).message}`);
+    }
+  }
+
+  private readonly logger = new Logger(InboxService.name);
 
   /** Subidas en curso del servidor: tope de archivos a la vez y espacio reservado por cuenta mientras se envían. */
   readonly subidas = new UploadGate();
   private readonly espacioReservado = new Map<string, number>();
 
+  /** Suelta el espacio que se había reservado para una subida (cuando ya cuenta en la base, o cuando se descartó). */
+  liberarEspacio(accountId: string, bytes: number): void {
+    this.espacioReservado.set(accountId, Math.max(0, (this.espacioReservado.get(accountId) ?? 0) - bytes));
+  }
+
   /**
    * Comprueba que la cuenta tenga espacio, lo reserva y guarda el archivo, todo en un solo paso por cuenta: dos subidas a
    * la vez no pueden pasarse del tope juntas. La reserva se libera cuando el envío termina (entonces ya cuenta en la base).
    */
-  private reservarEspacioYGuardar(accountId: string, data: Uint8Array): Promise<string> {
+  reservarEspacioYGuardar(accountId: string, data: Uint8Array): Promise<string> {
     return this.subidas.exclusive(`cuota:${accountId}`, async () => {
-      const usado = (await this.prisma.messageAttachment.aggregate({ where: { accountId }, _sum: { sizeBytes: true } }))._sum.sizeBytes ?? 0;
+      // Se cuenta cada archivo guardado una sola vez: un mensaje y su copia en la biblioteca comparten el mismo archivo.
+      const guardados = await this.prisma.messageAttachment.groupBy({ by: ['storageRef'], where: { accountId, storageRef: { not: null } }, _max: { sizeBytes: true } });
+      const usado = guardados.reduce((suma, g) => suma + (g._max.sizeBytes ?? 0), 0);
       const reservado = this.espacioReservado.get(accountId) ?? 0;
       if (usado + reservado + data.byteLength > MAX_ALMACENADO_POR_CUENTA) {
         throw new PayloadTooLargeException('La cuenta llegó al límite de espacio para archivos. Borra archivos de la biblioteca para seguir enviando.');

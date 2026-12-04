@@ -6,7 +6,7 @@ import { InboxService } from './inbox.service.js';
 import { SavedViewsService } from './saved-views.service.js';
 import { parseForm, toMedia, uploadedFile, type IncomingFile } from './upload-form.js';
 import { INBOX_VIEWS, type InboxView } from './inbox.types.js';
-import { limiteDeSubida } from './attachment-rules.js';
+import { limiteDeGrabacion, limiteDeSubida } from './attachment-rules.js';
 import { readLimitedBody } from './read-limited-body.js';
 import { MUTE_DURATIONS } from './inbox.service.js';
 
@@ -41,7 +41,10 @@ const sendSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('TEMPLATE'), templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId }),
 ]);
 
-const templateSendSchema = z.object({ templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId });
+/** Enviar un archivo de la biblioteca: se elige por su identificador; el texto de pie es opcional (los audios no lo llevan). */
+const libraryMessageSchema = z.object({ fileId: z.string().min(1).max(64), caption: z.string().max(MAX_PIE).optional(), clientId });
+
+const templateSendSchema =z.object({ templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId });
 
 /** Mismo tope que un mensaje de texto: un borrador no puede ser más largo de lo que se podría enviar. */
 const draftSchema = z.object({ text: z.string().max(4096) });
@@ -116,6 +119,13 @@ export class InboxController {
     return this.inbox.sendFromUser(id, body);
   }
 
+  /** Enviar a esta conversación un archivo de la biblioteca de la cuenta, sin volver a subirlo. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/library-messages')
+  sendFromLibrary(@Param('id') id: string, @Body({ schema: libraryMessageSchema }) body: z.infer<typeof libraryMessageSchema>) {
+    return this.inbox.sendFromLibrary(id, body.fileId, { caption: body.caption, clientId: body.clientId });
+  }
+
   /**
    * Enviar un archivo: el cuerpo es el archivo tal cual (sin formularios), con su tipo en `Content-Type` y, codificados,
    * el nombre en `X-File-Name`, el texto de pie en `X-Caption` y el identificador de envío en `X-Client-Id`.
@@ -129,9 +139,12 @@ export class InboxController {
     @Headers('x-file-name') fileName: string | undefined,
     @Headers('x-caption') caption: string | undefined,
     @Headers('x-client-id') clientId: string | undefined,
+    @Headers('x-voice-note') marcaNotaDeVoz?: string,
   ) {
-    const limite = limiteDeSubida(mimeType ?? '');
-    if (!limite) throw new BadRequestException('Ese tipo de archivo no se puede enviar por WhatsApp');
+    // Una grabación del navegador (WebM, OGG o MP4) se convierte en nota de voz: solo vale con la marca «1».
+    const notaDeVoz = marcaNotaDeVoz === '1';
+    const limite = notaDeVoz ? limiteDeGrabacion(mimeType ?? '') : limiteDeSubida(mimeType ?? '');
+    if (!limite) throw new BadRequestException(notaDeVoz ? 'La grabación no tiene un formato de audio válido' : 'Ese tipo de archivo no se puede enviar por WhatsApp');
     if (Number(req.headers['content-length'] ?? 0) > limite) throw new PayloadTooLargeException(`El archivo pesa demasiado: el máximo para este tipo es ${limite / (1024 * 1024)} MB`);
     const pie = decodificar(caption, 'El texto del archivo');
     if (pie && pie.length > MAX_PIE) throw new BadRequestException(`El texto del archivo pasa de ${MAX_PIE} letras`);
@@ -140,7 +153,7 @@ export class InboxController {
     // Cada subida guarda el archivo entero en memoria: el servidor atiende pocas a la vez.
     return this.inbox.subidas.limit(async () => {
       const data = await readLimitedBody(req, limite);
-      return this.inbox.sendAttachment(id, { data, mimeType: mimeType!, fileName: nombre, caption: pie, clientId });
+      return this.inbox.sendAttachment(id, { data, mimeType: mimeType!, fileName: nombre, caption: notaDeVoz ? undefined : pie, clientId, ...(notaDeVoz ? { notaDeVoz } : {}) });
     });
   }
 

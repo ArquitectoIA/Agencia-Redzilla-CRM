@@ -3,6 +3,8 @@ import { BullModule } from '@nestjs/bullmq';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ChannelsModule } from '../channels/channels.module.js';
 import { InboxController, InboxResourcesController } from './inbox.controller.js';
+import { LibraryController } from './library.controller.js';
+import { LibraryService } from './library.service.js';
 import { MediaStorageService } from './media-storage.service.js';
 import { InboxService } from './inbox.service.js';
 import { InboundProcessor } from './inbound.processor.js';
@@ -14,8 +16,8 @@ import { INBOUND_QUEUE } from './inbox.types.js';
 
 @Module({
   imports: [IdentityModule, ChannelsModule, BullModule.registerQueue({ name: INBOUND_QUEUE })],
-  controllers: [InboxController, InboxResourcesController, TemplatesController],
-  providers: [InboxService, TemplatesService, TemplateAdminService, SavedViewsService, MediaStorageService, InboundProcessor],
+  controllers: [InboxController, InboxResourcesController, TemplatesController, LibraryController],
+  providers: [InboxService, TemplatesService, TemplateAdminService, SavedViewsService, MediaStorageService, LibraryService, InboundProcessor],
   exports: [InboxService],
 })
 export class InboxModule {}
