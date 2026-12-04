@@ -38,6 +38,7 @@ branch: feat/ux-canales
 - Cambió una prueba ya aprobada de `canales.spec.ts`: «los números simulados no se editan» pasa a «a un número de prueba solo se le cambia el nombre: no tiene cuenta ni token».
 - `Dialog` ya no deja un hueco vacío cuando no tiene contenido (ventana de confirmación).
 - Anotado sin cambiar: si conectar falla, el motivo sale en la ventana y en el aviso emergente; al pulsar «Ajustes» en el menú estando en `/ajustes?tab=canales`, la dirección pierde la pestaña aunque la pantalla siga en ella; el servidor no limita el largo del ID ni del token al crear un canal (fuera de esta entrega).
+- Segunda ronda del panel, solo sobre lo nuevo (correcciones y unión con `desarrollo`): tres lentes sin bloqueos. Se añadió el caso de chat web conectado directamente y una espera en C25. Tras unir `desarrollo` (chocaba el globo de mensaje: se conservan el nombre del asesor y el nombre legible de la plantilla): `canales-ux`, `canales` y `plantillas-selector-ux` 72 de 72 en 1440 y 360 px; lint y build bien.
 - No se corrió la batería completa de Playwright (Q1).
 
 ## Cola de decisiones

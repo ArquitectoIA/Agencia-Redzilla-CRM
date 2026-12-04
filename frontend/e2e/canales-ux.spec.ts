@@ -123,6 +123,12 @@ test.describe("Canales (propietario)", () => {
     await conectar(app).getByLabel("Nombre del canal").fill("Chat de la web");
     await enviar();
     expect(creados.at(-1)).toEqual({ type: "WEBCHAT", name: "Chat de la web", simulated: false });
+    // Chat web directo, sin tocar nada más: no pide los datos de Meta.
+    await abrirVentana();
+    await conectar(app).getByLabel("Tipo de canal").selectOption("WEBCHAT");
+    await conectar(app).getByLabel("Nombre del canal").fill("Otro chat");
+    await enviar();
+    expect(creados.at(-1)).toEqual({ type: "WEBCHAT", name: "Otro chat", simulated: false });
   });
 
   test("C22: mientras carga se avisa, sin decir que no hay canales", async ({ app }) => {
@@ -241,9 +247,11 @@ test.describe("Canales (propietario)", () => {
     await expect(app.getByRole("listitem").filter({ hasText: "Pruebas" })).toContainText("De prueba");
     await app.getByRole("button", { name: "Editar Pruebas" }).click();
     const ventana = app.getByRole("dialog", { name: "Editar canal" });
+    await expect(ventana.getByLabel("Nombre del canal")).toHaveValue("Pruebas");
     await expect(ventana.getByLabel("Token de acceso nuevo")).toHaveCount(0);
     await app.keyboard.press("Escape");
     await app.getByRole("button", { name: "Editar Chat web" }).click();
+    await expect(ventana.getByLabel("Nombre del canal")).toHaveValue("Chat web");
     await expect(ventana.getByLabel("Token de acceso nuevo")).toHaveCount(0);
     await expect(ventana.getByLabel("ID de la cuenta de mensajes")).toHaveCount(0);
     await expect(ventana.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
