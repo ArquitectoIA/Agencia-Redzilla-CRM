@@ -11,3 +11,5 @@
 **Resultado.** 912 unitarias, 160 de extremo a extremo y navegador en verde; revisión de 3 lentes sin bloqueos. Commits `8ef37bb`, `1411b05`, `d30e878`.
 
 **Siguiente.** Aprobar la migración, PR a `desarrollo`, desplegar y prueba real: crear una plantilla con dato, imagen y botón; esperar aprobación; enviarla; editarla; borrarla.
+
+**Ajuste del mismo día (pedido por la persona responsable).** El archivo del encabezado ya no es único: se elige en cada envío, salvo que en Ajustes se ponga un archivo fijo (opcional; se pone, cambia y quita sin pasar por Meta). Con archivo fijo se puede usar otro solo para un envío. Automatizaciones y recordatorios solo usan plantillas con archivo fijo, y ya no ofrecen las demás. En Ajustes, tocar una plantilla abre su vista previa. Quitar un archivo fijo pide confirmar y avisa de los envíos automáticos que la usan. Resultado: 926 unitarias, 161 de extremo a extremo, navegador 76 de 76; segunda revisión sin bloqueos. Commits `012a93e`, `8238055`. Verificación: `wiki/sdd/verifications/plantillas-gestion-2026-12-04-r2.md`.

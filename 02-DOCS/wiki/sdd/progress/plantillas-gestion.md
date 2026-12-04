@@ -3,7 +3,7 @@ type: progress
 title: Avance — plantillas-gestion
 description: Estado de las tareas y evidencia de plantillas de Meta, parte 2 (crear, editar, borrar, archivo y permiso).
 tags: [sdd, progress, whatsapp, plantillas]
-timestamp: 2026-12-04T15:15:00Z
+timestamp: 2026-12-04T16:15:00Z
 topic: sdd
 slug: plantillas-gestion
 branch: feat/plantillas-gestion
@@ -19,7 +19,9 @@ branch: feat/plantillas-gestion
 | Candado: no editar lo que Redzy no maneja | hecho (servidor y pantalla) |
 | Unión con `desarrollo` (PR 82) | hecha (`1411b05`) |
 | Revisión de 3 lentes | hecha, sin bloqueos; correcciones en `d30e878` |
-| Verificación de cierre | [2026-12-04](../verifications/plantillas-gestion-2026-12-04.md): pasa |
+| Ajuste B27–B33: archivo por envío, archivo fijo opcional, vista previa en Ajustes | hecho (`012a93e`) |
+| Segunda revisión de 3 lentes | hecha, sin bloqueos; mejoras en `8238055` |
+| Verificación de cierre | [2026-12-04 r2](../verifications/plantillas-gestion-2026-12-04-r2.md): pasa (la [primera](../verifications/plantillas-gestion-2026-12-04.md) es anterior al ajuste) |
 | Aprobación humana de la migración | pendiente |
 | `META_APP_ID` en Dokploy (opcional, no es secreto) | pendiente; sin ella Redzy se lo pregunta a Meta |
 | Prueba real con el número de Meta | pendiente, tras desplegar |
