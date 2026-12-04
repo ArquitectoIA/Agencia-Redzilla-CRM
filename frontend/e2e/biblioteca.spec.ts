@@ -7,8 +7,8 @@ const caja = (page: Page) => page.getByPlaceholder(/Escribe un mensaje|Nota visi
 const botonBiblioteca = (page: Page) => page.getByRole("button", { name: "Biblioteca de archivos", exact: true });
 
 const ARCHIVOS = [
-  { id: "f-img", kind: "IMAGE", mimeType: "image/png", fileName: "catalogo.png", sizeBytes: 204800, createdAt: "2026-12-01T10:00:00.000Z" },
-  { id: "f-aud", kind: "AUDIO", mimeType: "audio/ogg", fileName: "saludo.ogg", sizeBytes: 20480, createdAt: "2026-12-02T10:00:00.000Z" },
+  { id: "f-cat", kind: "DOCUMENT", mimeType: "application/pdf", fileName: "catalogo.pdf", sizeBytes: 204800, createdAt: "2026-12-01T10:00:00.000Z" },
+  { id: "f-hoja", kind: "DOCUMENT", mimeType: "application/vnd.ms-excel", fileName: "lista.xls", sizeBytes: 20480, createdAt: "2026-12-02T10:00:00.000Z" },
   { id: "f-doc", kind: "DOCUMENT", mimeType: "application/pdf", fileName: "precios.pdf", sizeBytes: 1048576, createdAt: "2026-12-03T10:00:00.000Z" },
 ];
 
@@ -58,17 +58,17 @@ function mensaje(tipo: string, nombre: string) {
 }
 
 test.describe("Biblioteca de archivos", () => {
-  test("lista los archivos guardados con nombre, tipo y tamaño", async ({ app }) => {
+  test("lista los documentos guardados con nombre, tipo y tamaño", async ({ app }) => {
     await abrirChat(app);
     await botonBiblioteca(app).click();
     const lista = app.getByTestId("biblioteca-lista");
-    await expect(lista.getByText("catalogo.png")).toBeVisible();
-    await expect(lista.getByText("saludo.ogg")).toBeVisible();
+    await expect(lista.getByText("catalogo.pdf")).toBeVisible();
+    await expect(lista.getByText("lista.xls")).toBeVisible();
     await expect(lista.getByText("precios.pdf")).toBeVisible();
     await expect(lista.getByText(/Documento · 1(\.0)? MB/)).toBeVisible();
   });
 
-  test("sin archivos guardados lo dice con claridad", async ({ app }) => {
+  test("sin documentos guardados lo dice con claridad", async ({ app }) => {
     await abrirChat(app, []);
     await botonBiblioteca(app).click();
     await expect(app.getByTestId("biblioteca-vacia")).toBeVisible();
@@ -94,19 +94,18 @@ test.describe("Biblioteca de archivos", () => {
     await expect(caja(app)).toHaveValue("");
   });
 
-  test("un audio se envía sin texto y el texto de la caja se queda", async ({ app }) => {
-    let pedido: Request | undefined;
-    await app.route(/\/api\/conversations\/[a-z0-9]+\/library-messages$/, (route) => {
-      pedido = route.request();
-      return route.fulfill({ status: 201, json: mensaje("AUDIO", "saludo.ogg") });
+  test("la biblioteca es solo de documentos: una foto no se guarda y se explica por qué", async ({ app }) => {
+    let subidas = 0;
+    await app.route(/\/api\/library$/, (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      subidas += 1;
+      return route.fulfill({ status: 201, json: ARCHIVOS[0] });
     });
     await abrirChat(app);
-    await caja(app).fill("Texto que no va con el audio");
     await botonBiblioteca(app).click();
-    await app.getByRole("button", { name: "Enviar saludo.ogg" }).click();
-    await expect(app.getByTestId("biblioteca-lista")).toHaveCount(0);
-    expect(pedido!.postDataJSON().caption).toBeUndefined();
-    await expect(caja(app)).toHaveValue("Texto que no va con el audio");
+    await app.getByLabel("Elegir un archivo para guardar").setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]) });
+    await expect(app.getByText(/La biblioteca es solo para documentos/)).toBeVisible();
+    expect(subidas).toBe(0);
   });
 
   test("si falla el envío avisa, y el reintento usa el mismo identificador", async ({ app }) => {
@@ -114,14 +113,14 @@ test.describe("Biblioteca de archivos", () => {
     await app.route(/\/api\/conversations\/[a-z0-9]+\/library-messages$/, (route) => {
       ids.push(route.request().postDataJSON().clientId);
       if (ids.length === 1) return route.fulfill({ status: 404, json: { message: "Ese archivo ya no está en la biblioteca" } });
-      return route.fulfill({ status: 201, json: mensaje("IMAGE", "catalogo.png") });
+      return route.fulfill({ status: 201, json: mensaje("DOCUMENT", "catalogo.pdf") });
     });
     await abrirChat(app);
     await botonBiblioteca(app).click();
-    await app.getByRole("button", { name: "Enviar catalogo.png" }).click();
+    await app.getByRole("button", { name: "Enviar catalogo.pdf" }).click();
     await expect(app.getByText("Ese archivo ya no está en la biblioteca")).toBeVisible();
     await expect(app.getByTestId("biblioteca-lista")).toBeVisible();
-    await app.getByRole("button", { name: "Enviar catalogo.png" }).click();
+    await app.getByRole("button", { name: "Enviar catalogo.pdf" }).click();
     await expect(app.getByTestId("biblioteca-lista")).toHaveCount(0);
     expect(ids).toHaveLength(2);
     expect(ids[1]).toBe(ids[0]);

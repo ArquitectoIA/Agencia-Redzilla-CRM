@@ -8,6 +8,7 @@ vi.mock('./audio-converter.js', () => ({ aNotaDeVoz: convertir }));
 
 /** P1-6 etapa 3: enviar un archivo de la biblioteca sin volver a subirlo, y que lo que se envía quede en la biblioteca. */
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+const PDF = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d, 1, 2, 3, 4]);
 const FILA = { id: 'f1', accountId: 'acc-1', messageId: null, kind: 'IMAGE', mimeType: 'image/png', fileName: 'catálogo.png', sizeBytes: PNG.byteLength, storageRef: 'acc-1/abc', status: 'READY' };
 
 function setup(opts: { windowOpen?: boolean; canSend?: boolean; yaEnviado?: unknown; fila?: unknown } = {}) {
@@ -106,12 +107,24 @@ describe('Enviar un archivo de la biblioteca', () => {
 });
 
 describe('Lo que se envía queda en la biblioteca', () => {
-  it('un archivo subido desde el equipo se agrega a la biblioteca compartiendo el mismo archivo del disco', async () => {
+  it('un documento subido desde el equipo se agrega a la biblioteca compartiendo el mismo archivo del disco', async () => {
+    const { service, prisma, run } = setup();
+    await run(() => service.sendAttachment('c1', { data: PDF, mimeType: 'application/pdf', fileName: 'precios.pdf' }));
+    expect(prisma.messageAttachment.create).toHaveBeenCalledWith({
+      data: { accountId: 'acc-1', kind: 'DOCUMENT', mimeType: 'application/pdf', fileName: 'precios.pdf', sizeBytes: PDF.byteLength, storageRef: 'acc-1/nuevo', status: 'READY' },
+    });
+  });
+
+  it('una foto no se agrega: la biblioteca es solo de documentos', async () => {
     const { service, prisma, run } = setup();
     await run(() => service.sendAttachment('c1', { data: PNG, mimeType: 'image/png', fileName: 'foto.png' }));
-    expect(prisma.messageAttachment.create).toHaveBeenCalledWith({
-      data: { accountId: 'acc-1', kind: 'IMAGE', mimeType: 'image/png', fileName: 'foto.png', sizeBytes: PNG.byteLength, storageRef: 'acc-1/nuevo', status: 'READY' },
-    });
+    expect(prisma.messageAttachment.create).not.toHaveBeenCalled();
+  });
+
+  it('un audio adjuntado tampoco se agrega', async () => {
+    const { service, prisma, run } = setup();
+    await run(() => service.sendAttachment('c1', { data: Uint8Array.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0]), mimeType: 'audio/mpeg', fileName: 'a.mp3' }));
+    expect(prisma.messageAttachment.create).not.toHaveBeenCalled();
   });
 
   it('una nota de voz no se agrega: es de un solo uso', async () => {
@@ -124,19 +137,19 @@ describe('Lo que se envía queda en la biblioteca', () => {
   it('si el envío falló, no se agrega todavía (el reintento no deja repetidos)', async () => {
     const { service, prisma, deliver, run } = setup();
     deliver.mockResolvedValue({ id: 'new1', status: 'FAILED' } as never);
-    await run(() => service.sendAttachment('c1', { data: PNG, mimeType: 'image/png' }));
+    await run(() => service.sendAttachment('c1', { data: PDF, mimeType: 'application/pdf' }));
     expect(prisma.messageAttachment.create).not.toHaveBeenCalled();
   });
 
   it('si no se puede agregar a la biblioteca, el envío igual sale bien', async () => {
     const { service, prisma, run } = setup();
     prisma.messageAttachment.create.mockRejectedValue(new Error('base caída'));
-    await expect(run(() => service.sendAttachment('c1', { data: PNG, mimeType: 'image/png' }))).resolves.toMatchObject({ id: 'new1' });
+    await expect(run(() => service.sendAttachment('c1', { data: PDF, mimeType: 'application/pdf' }))).resolves.toMatchObject({ id: 'new1' });
   });
 
   it('repetir el mismo identificador de envío no agrega otra copia a la biblioteca', async () => {
     const { service, prisma, run } = setup({ yaEnviado: { id: 'viejo', status: 'SENT' } });
-    await run(() => service.sendAttachment('c1', { data: PNG, mimeType: 'image/png', clientId: 'cli-12345' }));
+    await run(() => service.sendAttachment('c1', { data: PDF, mimeType: 'application/pdf', clientId: 'cli-12345' }));
     expect(prisma.messageAttachment.create).not.toHaveBeenCalled();
   });
 });

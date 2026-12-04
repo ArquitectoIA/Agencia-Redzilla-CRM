@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ApiError } from "@/lib/api/client";
 import { useBiblioteca, useBorrarDeBiblioteca, useEnviarDeBiblioteca, useSubirABiblioteca } from "../hooks/use-inbox";
-import { ACEPTA_ARCHIVOS, normalizarArchivo, revisarArchivo, tamanoLegible, type ClaseDeArchivo } from "../lib/archivos";
+import { GRUPOS_DE_ADJUNTO, normalizarArchivo, revisarArchivo, tamanoLegible, type ClaseDeArchivo } from "../lib/archivos";
 import { admiteTextoDePie, nombreDeClase, nombreParaMostrar, puedeBorrarDeBiblioteca } from "../lib/biblioteca";
 
 const ICONO: Record<ClaseDeArchivo, typeof FileText> = { IMAGE: ImageIcon, AUDIO: Music, VIDEO: Film, DOCUMENT: FileText };
@@ -67,6 +67,7 @@ export function BibliotecaDeArchivos({
     const file = normalizarArchivo(elegido);
     const revision = revisarArchivo(file);
     if (!revision.ok) return void toast.error(revision.motivo);
+    if (revision.clase !== "DOCUMENT") return void toast.error("La biblioteca es solo para documentos (PDF, Word, Excel, texto). Las fotos, videos y audios se envían desde el clip del chat.");
     try {
       await subir.mutateAsync(file);
       toast.success("Archivo guardado en la biblioteca");
@@ -78,12 +79,12 @@ export function BibliotecaDeArchivos({
   const puedeBorrar = puedeBorrarDeBiblioteca(rol);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Biblioteca de archivos" description="Archivos guardados para reusar. Los que envías en un chat se guardan aquí solos.">
+    <Dialog open={open} onOpenChange={onOpenChange} title="Biblioteca de archivos" description="Documentos guardados para reusar (PDF, listas de precios, catálogos). Los que envías en un chat se guardan aquí solos.">
       <div className="space-y-3">
         <input
           ref={selector}
           type="file"
-          accept={ACEPTA_ARCHIVOS}
+          accept={GRUPOS_DE_ADJUNTO.DOCUMENTO.accept}
           className="hidden"
           aria-label="Elegir un archivo para guardar"
           tabIndex={-1}
@@ -93,14 +94,14 @@ export function BibliotecaDeArchivos({
           }}
         />
         <Button size="sm" variant="secondary" onClick={() => selector.current?.click()} loading={subir.isPending}>
-          {!subir.isPending ? <Upload /> : null} Guardar un archivo nuevo
+          {!subir.isPending ? <Upload /> : null} Guardar un documento nuevo
         </Button>
         {isPending ? (
           <Skeleton className="h-24 w-full" />
         ) : isError ? (
           <p role="alert" className="text-[13px] text-muted">No se pudo cargar la biblioteca. Intenta de nuevo.</p>
         ) : !data.length ? (
-          <p className="rounded-lg bg-surface-2 px-3 py-4 text-center text-[13px] text-muted" data-testid="biblioteca-vacia">Aún no hay archivos guardados.</p>
+          <p className="rounded-lg bg-surface-2 px-3 py-4 text-center text-[13px] text-muted" data-testid="biblioteca-vacia">Aún no hay documentos guardados.</p>
         ) : (
           <ul className="space-y-1.5" data-testid="biblioteca-lista">
             {data.map((a) => {

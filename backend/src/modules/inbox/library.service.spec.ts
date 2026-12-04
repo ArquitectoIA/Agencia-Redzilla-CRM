@@ -5,6 +5,7 @@ import { LibraryService } from './library.service.js';
 
 /** P1-6 etapa 3: biblioteca de archivos de la cuenta, para reusarlos sin volver a subirlos. */
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+const PDF = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d, 1, 2, 3, 4]);
 const FECHA = new Date('2026-12-04T10:00:00Z');
 
 type Rol = 'OWNER' | 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER';
@@ -29,11 +30,11 @@ function setup(opts: { fila?: unknown; otrasConElMismoArchivo?: number } = {}) {
 describe('Listar la biblioteca', () => {
   it('trae solo los archivos de la cuenta que no están pegados a un mensaje, los más nuevos primero, y solo lo que la pantalla necesita', async () => {
     const { service, prisma, run } = setup();
-    prisma.messageAttachment.findMany.mockResolvedValue([{ id: 'f1', kind: 'IMAGE', mimeType: 'image/png', fileName: 'foto.png', sizeBytes: 12, createdAt: FECHA }]);
+    prisma.messageAttachment.findMany.mockResolvedValue([{ id: 'f1', kind: 'DOCUMENT', mimeType: 'application/pdf', fileName: 'precios.pdf', sizeBytes: 12, createdAt: FECHA }]);
     const r = await run(() => service.list());
-    expect(r).toEqual([{ id: 'f1', kind: 'IMAGE', mimeType: 'image/png', fileName: 'foto.png', sizeBytes: 12, createdAt: FECHA }]);
+    expect(r).toEqual([{ id: 'f1', kind: 'DOCUMENT', mimeType: 'application/pdf', fileName: 'precios.pdf', sizeBytes: 12, createdAt: FECHA }]);
     expect(prisma.messageAttachment.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { accountId: 'acc-1', messageId: null, storageRef: { not: null }, status: 'READY' }, orderBy: { createdAt: 'desc' }, take: 200 }),
+      expect.objectContaining({ where: { accountId: 'acc-1', messageId: null, storageRef: { not: null }, status: 'READY', kind: 'DOCUMENT' }, orderBy: { createdAt: 'desc' }, take: 200 }),
     );
     const select = prisma.messageAttachment.findMany.mock.calls[0][0].select;
     expect(select).toEqual({ id: true, kind: true, mimeType: true, fileName: true, sizeBytes: true, createdAt: true });
@@ -43,19 +44,25 @@ describe('Listar la biblioteca', () => {
 describe('Subir un archivo a la biblioteca', () => {
   it('lo comprueba, lo guarda con el control de espacio y queda en la lista, sin enviarse a nadie', async () => {
     const { service, prisma, inbox, run } = setup();
-    const r = await run(() => service.upload({ data: PNG, mimeType: 'image/png', fileName: 'catálogo.png' }));
-    expect(inbox.reservarEspacioYGuardar).toHaveBeenCalledWith('acc-1', PNG);
+    const r = await run(() => service.upload({ data: PDF, mimeType: 'application/pdf', fileName: 'catálogo.pdf' }));
+    expect(inbox.reservarEspacioYGuardar).toHaveBeenCalledWith('acc-1', PDF);
     expect(prisma.messageAttachment.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: { accountId: 'acc-1', kind: 'IMAGE', mimeType: 'image/png', fileName: 'catálogo.png', sizeBytes: PNG.byteLength, storageRef: 'acc-1/abc', status: 'READY' } }),
+      expect.objectContaining({ data: { accountId: 'acc-1', kind: 'DOCUMENT', mimeType: 'application/pdf', fileName: 'catálogo.pdf', sizeBytes: PDF.byteLength, storageRef: 'acc-1/abc', status: 'READY' } }),
     );
-    expect(r).toMatchObject({ id: 'nuevo', kind: 'IMAGE', fileName: 'catálogo.png', sizeBytes: PNG.byteLength });
+    expect(r).toMatchObject({ id: 'nuevo', kind: 'DOCUMENT', fileName: 'catálogo.pdf', sizeBytes: PDF.byteLength });
     // El espacio reservado se suelta: ya cuenta en la base.
-    expect(inbox.liberarEspacio).toHaveBeenCalledWith('acc-1', PNG.byteLength);
+    expect(inbox.liberarEspacio).toHaveBeenCalledWith('acc-1', PDF.byteLength);
+  });
+
+  it('una foto, un video o un audio no entran: la biblioteca es solo de documentos', async () => {
+    const { service, inbox, run } = setup();
+    await expect(run(() => service.upload({ data: PNG, mimeType: 'image/png', fileName: 'foto.png' }))).rejects.toThrow(/solo para documentos/);
+    expect(inbox.reservarEspacioYGuardar).not.toHaveBeenCalled();
   });
 
   it('el observador no sube nada y no se guarda nada', async () => {
     const { service, inbox, run } = setup();
-    await expect(run(() => service.upload({ data: PNG, mimeType: 'image/png' }), 'VIEWER')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(run(() => service.upload({ data: PDF, mimeType: 'application/pdf' }), 'VIEWER')).rejects.toBeInstanceOf(ForbiddenException);
     expect(inbox.reservarEspacioYGuardar).not.toHaveBeenCalled();
   });
 
@@ -69,16 +76,16 @@ describe('Subir un archivo a la biblioteca', () => {
   it('si no cabe en el espacio de la cuenta, el aviso del control de espacio sale tal cual y no queda nada', async () => {
     const { service, prisma, inbox, run } = setup();
     inbox.reservarEspacioYGuardar.mockRejectedValue(new BadRequestException('La cuenta llegó al límite'));
-    await expect(run(() => service.upload({ data: PNG, mimeType: 'image/png' }))).rejects.toThrow('La cuenta llegó al límite');
+    await expect(run(() => service.upload({ data: PDF, mimeType: 'application/pdf' }))).rejects.toThrow('La cuenta llegó al límite');
     expect(prisma.messageAttachment.create).not.toHaveBeenCalled();
   });
 
   it('si falla al registrarlo en la base, el archivo guardado no se queda huérfano y se suelta el espacio', async () => {
     const { service, prisma, storage, inbox, run } = setup();
     prisma.messageAttachment.create.mockRejectedValue(new Error('base caída'));
-    await expect(run(() => service.upload({ data: PNG, mimeType: 'image/png' }))).rejects.toThrow('base caída');
+    await expect(run(() => service.upload({ data: PDF, mimeType: 'application/pdf' }))).rejects.toThrow('base caída');
     expect(storage.remove).toHaveBeenCalledWith('acc-1', 'acc-1/abc');
-    expect(inbox.liberarEspacio).toHaveBeenCalledWith('acc-1', PNG.byteLength);
+    expect(inbox.liberarEspacio).toHaveBeenCalledWith('acc-1', PDF.byteLength);
   });
 });
 

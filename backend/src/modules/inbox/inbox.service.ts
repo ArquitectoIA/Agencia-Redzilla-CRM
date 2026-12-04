@@ -740,9 +740,9 @@ export class InboxService {
     } finally {
       this.liberarEspacio(scope.accountId, data.byteLength);
     }
-    // Lo que se sube desde el equipo queda en la biblioteca para reusarlo (comparte el mismo archivo del disco). Las notas de
+    // Los documentos que se suben desde el equipo quedan en la biblioteca para reusarlos (comparten el archivo del disco). Fotos, videos, audios y notas de
     // voz son de un solo uso y un envío fallido todavía no cuenta: el reintento no deja repetidos.
-    if (!input.notaDeVoz && message.status !== 'FAILED') {
+    if (!input.notaDeVoz && archivo.kind === 'DOCUMENT' && message.status !== 'FAILED') {
       await this.agregarABiblioteca(scope.accountId, { kind: archivo.kind, mimeType: archivo.mimeType, fileName: archivo.fileName, sizeBytes: data.byteLength, storageRef });
     }
     return this.registrarRespuestaHumana(conversationId, conversation, message, scope);
