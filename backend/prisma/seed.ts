@@ -11,6 +11,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { bootstrapAccountDefaults } from '../src/modules/tenancy/account-bootstrap.service.js';
 import { resolveSeedPassword } from '../src/common/seed-password.js';
+import { seedBroadcastReference } from './seed-broadcasts.js';
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
 // En producción la contraseña es obligatoria y privada (SEED_PASSWORD): la de desarrollo está publicada en el repositorio.
@@ -24,6 +25,9 @@ async function user(email: string, name: string, isPlatformAdmin = false) {
 }
 
 async function main() {
+  // Tarifas de Meta y festivos: datos de plataforma, se siembran siempre (también si la demo ya existe).
+  await seedBroadcastReference(prisma);
+
   const existing = await prisma.account.findUnique({ where: { slug: 'redzilla-demo' } });
   if (existing) {
     console.log('La base ya tiene datos de demo. Para reiniciar: pnpm db:reset');

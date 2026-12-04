@@ -60,6 +60,8 @@ model Membership {
   isActive       Boolean     @default(true)
   /// Puede crear, editar y borrar plantillas de WhatsApp. Propietario y administrador siempre pueden.
   canManageTemplates Boolean @default(false)
+  /// Puede crear y enviar difusiones. Propietario y administrador siempre pueden; el observador, nunca.
+  canSendBroadcasts  Boolean @default(false)
   lastSeenAt     DateTime?
   createdAt      DateTime    @default(now())
 

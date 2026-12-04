@@ -65,6 +65,7 @@ export class UsersService {
         attentionScore: m.attentionScore,
         isActive: m.isActive,
         canManageTemplates: m.canManageTemplates,
+        canSendBroadcasts: m.canSendBroadcasts,
         lastSeenAt: m.lastSeenAt,
       })),
       invitations,
@@ -90,7 +91,7 @@ export class UsersService {
     return { inviteUrl: `${env().APP_URL}/invitacion/${token}` };
   }
 
-  async updateMember(membershipId: string, input: { role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean }) {
+  async updateMember(membershipId: string, input: { role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean; canSendBroadcasts?: boolean }) {
     const { accountId } = TenantContext.current();
     const member = await this.prisma.membership.findFirst({ where: { id: membershipId, accountId } });
     if (!member) throw new NotFoundException('Miembro no encontrado');
@@ -100,9 +101,18 @@ export class UsersService {
     // El permiso de plantillas es para quien atiende: el observador no escribe y el administrador ya lo tiene por su rol.
     if (data.canManageTemplates && role === 'VIEWER') throw new BadRequestException('El observador no puede gestionar plantillas');
     if (role === 'VIEWER' && member.canManageTemplates) data.canManageTemplates = false;
+    // Igual con difusiones: el observador nunca envía, y al pasar a observador pierde el permiso.
+    if (data.canSendBroadcasts && role === 'VIEWER') throw new BadRequestException('El observador no puede usar difusiones');
+    if (role === 'VIEWER' && member.canSendBroadcasts) data.canSendBroadcasts = false;
     const updated = await this.prisma.membership.update({ where: { id: membershipId }, data });
     await this.audit.log('member.updated', 'Membership', membershipId, data);
     return updated;
+  }
+
+  /** ¿Este miembro activo tiene el permiso de difusiones? Lo consulta el módulo de difusiones en cada acción. */
+  async canSendBroadcasts(accountId: string, userId: string): Promise<boolean> {
+    const member = await this.prisma.membership.findFirst({ where: { accountId, userId, isActive: true }, select: { canSendBroadcasts: true } });
+    return Boolean(member?.canSendBroadcasts);
   }
 
   async setPresence(presence: Presence) {
