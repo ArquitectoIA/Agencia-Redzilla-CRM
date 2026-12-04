@@ -6,6 +6,7 @@ import { AuditService } from '../audit/audit.service.js';
 import type { RemoteFile } from '../channels/channel-adapter.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { checkMediaFile, draftComponents, headerMediaKind, validateDraft, validateTemplateName, type MediaKind, type TemplateDraft } from '../channels/template-draft.js';
+import { parseTemplate } from '../channels/template-structure.js';
 import { KNOWN_CATEGORIES, MEDIA_INFO, TemplatesService, templateStatus, withStructure, type TemplateView } from './templates.service.js';
 
 /** Archivo tal como llega de la pantalla. */
@@ -87,6 +88,10 @@ export class TemplateAdminService {
     const template = await this.remoteTemplate(accountId, id);
     if (!EDITABLE.has(template.status)) {
       throw new UnprocessableEntityException(template.status === 'PENDING' ? 'Meta todavía la está revisando: se puede editar cuando responda.' : 'En este estado Meta no deja editar la plantilla.');
+    }
+    // Editar reemplaza la plantilla entera: si tiene partes que el formulario no conoce, se perderían.
+    if (template.parameterFormat !== 'POSITIONAL' || parseTemplate({ ...template, hasMedia: true }).unsupported) {
+      throw new UnprocessableEntityException('Esta plantilla tiene partes que Redzy aún no maneja: edítala en Meta para no perderlas.');
     }
     this.assertValid(validateDraft(draft));
     const channel = await this.channelOf(accountId, template.wabaId);

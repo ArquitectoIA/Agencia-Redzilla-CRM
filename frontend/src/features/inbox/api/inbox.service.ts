@@ -1,5 +1,13 @@
 import { api } from "@/lib/api/client";
-import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateSyncResult } from "../types";
+import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult } from "../types";
+
+/** Los datos de la plantilla viajan como texto junto al archivo (si lo hay). */
+function formulario(datos: unknown, archivo?: File | null) {
+  const form = new FormData();
+  if (datos !== undefined) form.set("data", JSON.stringify(datos));
+  if (archivo) form.set("file", archivo, archivo.name);
+  return form;
+}
 
 /** `clientId` identifica ESTE envío: si se repite (reintento tras un corte), el servidor no manda otro mensaje. */
 export type SendInput =
@@ -45,6 +53,13 @@ export const inboxService = {
   useQuickReply: (id: string) => api.post<void>(`/quick-replies/${id}/use`),
   templates: () => api.get<MessageTemplate[]>("/templates"),
   syncTemplates: () => api.post<TemplateSyncResult>("/templates/sync"),
+  templateManagement: () => api.get<TemplateManagement>("/templates/management"),
+  createTemplate: (datos: unknown, archivo?: File | null) => api.post<MessageTemplate>("/templates", formulario(datos, archivo)),
+  updateTemplate: (id: string, datos: unknown, archivo?: File | null) => api.patch<MessageTemplate>(`/templates/${id}`, formulario(datos, archivo)),
+  deleteTemplate: (id: string) => api.delete<void>(`/templates/${id}`),
+  templateUsage: (id: string) => api.get<{ automations: number; reminders: number }>(`/templates/${id}/usage`),
+  setTemplateMedia: (id: string, archivo: File) => api.put<MessageTemplate>(`/templates/${id}/media`, formulario(undefined, archivo)),
+  templateMedia: (id: string) => api.blob(`/templates/${id}/media`),
   conversationTemplates: (id: string) => api.get<MessageTemplate[]>(`/conversations/${id}/templates`),
   suggest: (id: string) => api.post<{ text: string; model: string | null }>(`/ai/conversations/${id}/suggest`),
   summarize: (id: string) => api.post<{ summary: string }>(`/ai/conversations/${id}/summarize`),

@@ -338,6 +338,38 @@ export function useConversationTemplates(conversationId: string, enabled: boolea
   return useQuery({ queryKey: ["templates", acc, "conversacion", conversationId], queryFn: () => inboxService.conversationTemplates(conversationId), enabled: !!acc && enabled });
 }
 
+/** Si esta persona puede gestionar plantillas y en qué cuentas de WhatsApp. */
+export function useTemplateManagement() {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["templates", acc, "gestion"], queryFn: inboxService.templateManagement, enabled: !!acc, staleTime: 60_000 });
+}
+
+/** El archivo guardado del encabezado de una plantilla, como dirección de datos (para la vista previa). */
+export function useTemplateMedia(templateId: string, version: string | number | undefined, activa: boolean) {
+  const acc = useAcc();
+  return useQuery({
+    queryKey: ["templates", acc, "archivo", templateId, version],
+    queryFn: async () => comoDireccionDeDatos(await inboxService.templateMedia(templateId)),
+    enabled: !!acc && activa,
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
+    retry: false,
+  });
+}
+
+/** Crear, editar, borrar y subir el archivo de una plantilla. Cada cambio refresca las listas. */
+export function useTemplateMutations() {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const refrescar = () => qc.invalidateQueries({ queryKey: ["templates", acc] });
+  return {
+    crear: useMutation({ mutationFn: (v: { datos: unknown; archivo?: File | null }) => inboxService.createTemplate(v.datos, v.archivo), onSuccess: refrescar }),
+    editar: useMutation({ mutationFn: (v: { id: string; datos: unknown; archivo?: File | null }) => inboxService.updateTemplate(v.id, v.datos, v.archivo), onSuccess: refrescar }),
+    borrar: useMutation({ mutationFn: inboxService.deleteTemplate, onSuccess: refrescar }),
+    subirArchivo: useMutation({ mutationFn: (v: { id: string; archivo: File }) => inboxService.setTemplateMedia(v.id, v.archivo), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
+  };
+}
+
 /** Trae de Meta las plantillas de cada cuenta de WhatsApp y refresca las listas. */
 export function useSyncTemplates() {
   const acc = useAcc();

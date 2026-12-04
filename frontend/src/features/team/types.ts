@@ -13,6 +13,8 @@ export interface Member {
   presence: Presence;
   attentionScore: number;
   isActive: boolean;
+  /** Puede crear, editar y borrar plantillas de WhatsApp (propietario y administrador siempre pueden). */
+  canManageTemplates: boolean;
   lastSeenAt: string | null;
 }
 

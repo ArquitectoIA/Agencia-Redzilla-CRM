@@ -59,14 +59,16 @@ function buildUrl(path: string, query?: Query) {
 async function request<T>(method: string, path: string, opts: RequestOptions = {}, retried = false): Promise<T> {
   const { accessToken, activeAccountId } = useSession.getState();
   const headers: Record<string, string> = {};
-  if (opts.body !== undefined) headers["content-type"] = "application/json";
+  // Un formulario con archivo lleva su propio tipo de contenido (lo pone el navegador, con su separador).
+  const esFormulario = typeof FormData !== "undefined" && opts.body instanceof FormData;
+  if (opts.body !== undefined && !esFormulario) headers["content-type"] = "application/json";
   if (accessToken) headers.authorization = `Bearer ${accessToken}`;
   if (!opts.noAccount && activeAccountId) headers["x-account-id"] = activeAccountId;
 
   const res = await fetch(buildUrl(path, opts.query), {
     method,
     headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    body: opts.body === undefined ? undefined : esFormulario ? (opts.body as FormData) : JSON.stringify(opts.body),
     credentials: "include",
     signal: opts.signal,
   });

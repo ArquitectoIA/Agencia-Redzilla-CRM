@@ -161,6 +161,17 @@ describe('editar', () => {
     expect(audit.log).toHaveBeenCalledWith('template.updated', 'MessageTemplate', 't1', expect.objectContaining({ name: 'promo' }));
   });
 
+  it.each([
+    ['datos con nombre', { parameterFormat: 'NAMED' }],
+    ['un botón con enlace variable', { components: [{ type: 'BODY', text: 'Hola' }, { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Ver', url: 'https://a.co/{{1}}' }] }] }],
+    ['un formato especial', { components: [{ type: 'BODY', text: 'Hola' }, { type: 'CAROUSEL' }] }],
+  ])('no edita una plantilla con %s: se perdería esa parte', async (_caso, over) => {
+    const { service, channels, prisma } = setup({ template: stored(over) });
+    await expect(run(() => service.update('t1', draft({ body: 'Texto nuevo', examples: [] })))).rejects.toThrow('edítala en Meta');
+    expect(channels.editTemplate).not.toHaveBeenCalled();
+    expect(prisma.messageTemplate.update).not.toHaveBeenCalled();
+  });
+
   it('una rechazada sí puede cambiar de categoría', async () => {
     const { service, channels, prisma } = setup({ template: stored({ status: 'REJECTED' }) });
     await run(() => service.update('t1', draft({ category: 'UTILITY', body: 'Texto', examples: [] })));
