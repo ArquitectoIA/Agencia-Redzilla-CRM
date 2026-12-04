@@ -6,15 +6,15 @@ tags: [sdd, spec, bandeja, sonido, silenciar, favoritos]
 timestamp: 2026-12-04T00:30:00Z
 topic: sdd
 slug: bandeja-sonido-silenciar-favoritos
-status: draft
+status: clarified
 branch: feat/bandeja-sonido-silenciar-favoritos
 ---
 
 # Spec — Sonido de mensaje nuevo, silenciar y favoritos en la Bandeja
 
-> Slug: `bandeja-sonido-silenciar-favoritos` · Status: borrador · Created: 2026-12-04
+> Slug: `bandeja-sonido-silenciar-favoritos` · Status: aprobada · Created: 2026-12-04
 > Inherits: [constitution v1.1.0](../constitution.md) · Respeta: [avisos-configurables](avisos-configurables.md), [bandeja-arm](bandeja-arm.md)
-> Aprobada por: pendiente.
+> Aprobada por la persona responsable el 2026-12-04 («Aprobada, al plan»), con las propuestas de las preguntas abiertas incluidas.
 
 ## Problem & why
 Quien atiende en la Bandeja con la pestaña abierta solo se entera de un mensaje nuevo si mira la pantalla: hoy no suena nada dentro de la aplicación. En WhatsApp el tono avisa sin mirar, y cuando el volumen de chats sube, la persona necesita poder callar uno que no le interesa (o todos un rato) sin perder el número de pendientes, y marcar los chats que le importan para volver a ellos rápido.
@@ -98,9 +98,9 @@ Una prueba automática por criterio, con evidencia que queda en el registro de v
 - **C14.** Given un silencio o favorito guardado, When la persona recarga o entra desde otro equipo, Then lo mismo sigue ahí.
 
 ## Points to clarify
-- **pregunta abierta** — ¿Cuánto es «pocos segundos» entre tonos del mismo chat (se propone 5 s) y entre tonos de cualquier chat (se propone 2 s)? Cambia C11.
-- **pregunta abierta** — ¿El tono suena también si la pestaña está abierta pero la persona está en otra pantalla de Redzy (contactos, ajustes)? Se propone que sí, en cualquier pantalla de la app.
-- **pregunta abierta** — ¿Dónde vive el interruptor general: en el encabezado de la Bandeja o en el menú de usuario? Y la referencia visual que debe aprobar la persona responsable.
+- **suposición tomada** — (era pregunta; aprobada la propuesta) Tope de un tono cada 5 s por chat y cada 2 s en general. *Base:* aprobación de la spec. *Riesgo:* ajustar si se siente lento o pesado. Antes: ¿Cuánto es «pocos segundos» entre tonos del mismo chat (se propone 5 s) y entre tonos de cualquier chat (se propone 2 s)? Cambia C11.
+- **suposición tomada** — (era pregunta; aprobada la propuesta) El tono suena en cualquier pantalla de la app. *Base:* aprobación de la spec. *Riesgo:* bajo. Antes: ¿El tono suena también si la pestaña está abierta pero la persona está en otra pantalla de Redzy (contactos, ajustes)? Se propone que sí, en cualquier pantalla de la app.
+- **suposición tomada** — (era pregunta; propuesta del plan) El interruptor general va en el encabezado de la Bandeja, y se aprueba el boceto en la revisión con la persona antes de fusionar. *Base:* es donde se ven los chats. *Riesgo:* cambiar de sitio es barato. Antes: ¿Dónde vive el interruptor general: en el encabezado de la Bandeja o en el menú de usuario? Y la referencia visual que debe aprobar la persona responsable.
 - **suposición tomada** — El tono es uno solo, corto y propio de la app, sin elegir otro. *Base:* se descartaron «sonidos por tipo» en `avisos-configurables`. *Riesgo:* si piden elegir tono, es otra spec.
 - **suposición tomada** — Cada persona tiene sus silencios y favoritos (no del equipo). *Base:* el estado personal por chat ya es por persona (D6). *Riesgo:* si quieren silencios de equipo cambia el modelo y la visibilidad.
 - **suposición tomada** — «Silenciar todo» conserva los silencios por chat y al activar todo vuelven a como estaban. *Base:* es lo menos sorprendente. *Riesgo:* si esperan que «activar todo» borre todos los silencios, C5 cambia.
@@ -109,4 +109,5 @@ Una prueba automática por criterio, con evidencia que queda en el registro de v
 - **área no formulable** — Qué pasa con el tono cuando varias pestañas de la misma persona están abiertas a la vez (¿suena en todas?). Sospecho que hay una pregunta y todavía no sé enunciarla bien.
 
 ## Revisions
+- 2026-12-04 — Aprobada («Aprobada, al plan»). Las tres preguntas abiertas pasan a suposiciones con las propuestas de la spec.
 - 2026-12-04 — Primera versión. Tres decisiones tomadas con la persona responsable: chat silenciado sin tono ni push; interruptor general sobre tono y push de todos los chats; favoritos con estrella y filtro en Listas.
