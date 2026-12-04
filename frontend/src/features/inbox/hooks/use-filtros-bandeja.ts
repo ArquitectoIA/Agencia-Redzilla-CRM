@@ -31,5 +31,13 @@ export function useFiltrosBandeja() {
     [filtros, porDefecto, pathname],
   );
 
-  return { filtros, consulta, cambiar, porDefecto, permitidas, esAsesor };
+  /** Reemplaza todos los filtros por los de una cadena de consulta guardada (sin «?»). */
+  const aplicar = useCallback(
+    (guardada: string) => {
+      window.history.replaceState(null, "", guardada ? `${pathname}?${guardada}` : pathname);
+    },
+    [pathname],
+  );
+
+  return { filtros, consulta, cambiar, aplicar, porDefecto, permitidas, esAsesor };
 }

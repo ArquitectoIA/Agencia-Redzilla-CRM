@@ -25,6 +25,7 @@ import { VIEW_LABEL, type InboxView } from "../types";
 import { BarraDeListas } from "./barra-de-listas";
 import { BarraDeLote } from "./barra-de-lote";
 import { ConversationItem } from "./conversation-item";
+import { VistasGuardadas } from "./vistas-guardadas";
 import { SimulatorDialog } from "./simulator-dialog";
 
 /** Botón de vista. Marcado con `aria-pressed` para que se distinga también sin mirar el color. */
@@ -47,7 +48,7 @@ function Chip({ activo, onClick, children, ...rest }: { activo: boolean; onClick
 
 export function ConversationList({ activeId }: { activeId?: string }) {
   const account = useActiveAccount();
-  const { filtros, consulta, cambiar, esAsesor, permitidas } = useFiltrosBandeja();
+  const { filtros, consulta, cambiar, aplicar, esAsesor, permitidas } = useFiltrosBandeja();
   const densidad = useVista((s) => s.densidad);
   const setDensidad = useVista((s) => s.setDensidad);
   const fondo = useVista((s) => s.fondo);
@@ -304,6 +305,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                 <ArrowDownWideNarrow />
               </Button>
             </Tip>
+            <VistasGuardadas consulta={consulta} onAplicar={aplicar} />
             <Popover
               align="end"
               trigger={
