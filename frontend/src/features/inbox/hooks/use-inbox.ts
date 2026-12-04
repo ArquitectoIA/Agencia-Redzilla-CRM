@@ -314,13 +314,23 @@ export function useEstadoPersonal(conversationId: string) {
     }),
     // Bloquear es de la persona (todos sus chats y canales). En el CRM siempre queda hecho; en el canal de origen se
     // intenta y, si la plataforma no deja, se dice claro en vez de fingir que se logró.
-    // Vaciar el chat es definitivo y para todo el equipo: limpia chats, etiquetas y notas, pero el contacto sigue en Contactos.
+    // Vaciar el chat es definitivo y para todo el equipo: limpia mensajes, notas y etiquetas, pero el chat sigue en la bandeja.
     vaciar: useMutation({
       mutationFn: () => inboxService.clearChat(conversationId),
       onSuccess: () => {
-        refrescar();
+        qc.invalidateQueries({ queryKey: ["inbox", acc] });
         qc.invalidateQueries({ queryKey: ["contacts", acc] });
         toast("Chat vaciado");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    // Eliminar el chat: lo vacía igual y además lo saca de la bandeja (como en WhatsApp: solo vuelve al buscarlo o si escribe de nuevo).
+    eliminar: useMutation({
+      mutationFn: () => inboxService.deleteChat(conversationId),
+      onSuccess: () => {
+        qc.invalidateQueries({ queryKey: ["inbox", acc] });
+        qc.invalidateQueries({ queryKey: ["contacts", acc] });
+        toast("Chat eliminado de la bandeja");
       },
       onError: (e) => toast.error(e.message),
     }),

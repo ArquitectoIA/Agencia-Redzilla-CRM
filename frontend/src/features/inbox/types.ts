@@ -206,7 +206,7 @@ export interface InboxFilters {
 }
 
 /** Cuánto dura un silencio. */
-export type DuracionSilencio = "8h" | "1w" | "always";
+export type DuracionSilencio = "8h" | "1w" | "always" | { hours: number };
 
 export const VIEW_LABEL: Record<InboxView, string> = {
   unanswered: "Sin responder",

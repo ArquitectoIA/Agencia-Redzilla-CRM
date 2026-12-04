@@ -20,7 +20,7 @@ test.describe("Menú de la fila", () => {
   test("fijar sube la conversación al principio y se puede soltar", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirMenu(app, laura);
-    await app.getByRole("menuitem", { name: "Fijar conversación" }).click();
+    await app.getByRole("menuitem", { name: "Fijar chat" }).click();
     try {
       const primera = app.locator('a[href^="/bandeja/"]').first();
       await expect(primera).toContainText("Laura Gómez");
@@ -32,10 +32,48 @@ test.describe("Menú de la fila", () => {
     await expect(fila(app, laura).getByRole("img", { name: "Fijada" })).toHaveCount(0);
   });
 
+  test("el menú sigue el orden pedido y la fijada se ve en rojo con fondo propio, que cede al elegirla", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await abrirMenu(app, laura);
+    const nombres = (await app.getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
+    const orden = ["Archivar chat", "Silenciar notificaciones", "Fijar chat", "Marcar como", "favoritos", "Etiquetas", "Programar recordatorio", "Bloquear contacto", "Vaciar chat", "Eliminar chat"];
+    const posiciones = orden.map((o) => nombres.findIndex((n) => n.includes(o)));
+    expect(posiciones.every((p) => p >= 0)).toBe(true);
+    expect([...posiciones].sort((a, b) => a - b)).toEqual(posiciones);
+    await app.getByRole("menuitem", { name: "Fijar chat" }).click();
+    try {
+      const f = fila(app, laura);
+      const icono = f.getByRole("img", { name: "Fijada" });
+      await expect(icono).toBeVisible();
+      // El icono es rojo y de buen tamaño.
+      const [r, g, b] = (await icono.evaluate((el) => getComputedStyle(el).color)).match(/[0-9.]+/g)!.map(Number);
+      expect(r! > 150 && g! < 110 && b! < 110).toBe(true);
+      // La fila cambia de color con una transición corta: se espera a que termine para medirlo.
+      await app.mouse.move(2, 2);
+      await app.waitForTimeout(500);
+      const fondoFijada = await f.evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(fondoFijada).not.toBe("rgba(0, 0, 0, 0)");
+      const otra = fila(app, carlos);
+      expect(await otra.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(fondoFijada);
+      // Al abrirla se pone del color de «elegida» (verde) y al abrir otra vuelve a su color de fijada (en el celular el chat tapa la lista).
+      if (esMovil(app)) return;
+      await f.click();
+      await expect(f).toHaveAttribute("aria-current", "true");
+      expect(await f.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(fondoFijada);
+      await otra.click();
+      await expect(otra).toHaveAttribute("aria-current", "true");
+      await app.mouse.move(2, 2);
+      await expect.poll(() => f.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(fondoFijada);
+    } finally {
+      await abrirMenu(app, laura);
+      await app.getByRole("menuitem", { name: "Quitar de fijadas" }).click();
+    }
+  });
+
   test("lo fijado sigue ahí al recargar", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirMenu(app, laura);
-    await app.getByRole("menuitem", { name: "Fijar conversación" }).click();
+    await app.getByRole("menuitem", { name: "Fijar chat" }).click();
     try {
       await expect(fila(app, laura).getByRole("img", { name: "Fijada" })).toBeVisible();
       await app.reload();
@@ -76,7 +114,7 @@ test.describe("Menú de la fila", () => {
     await abrir(app, "/bandeja?vista=todas");
     await fila(app, carlos).hover();
     await app.getByRole("button", { name: /Más opciones de Carlos/ }).click();
-    await expect(app.getByRole("menuitem", { name: "Fijar conversación" })).toBeVisible();
+    await expect(app.getByRole("menuitem", { name: "Fijar chat" })).toBeVisible();
     await app.keyboard.press("Escape");
     await expect(app.getByRole("menu")).toHaveCount(0);
   });

@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as DialogPrimitive, DropdownMenu as Menu, Popover as PopoverPrimitive } from "radix-ui";
-import { X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -116,5 +116,33 @@ export function Popover({
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>
+  );
+}
+
+/** Submenú dentro de un menú (p. ej. «Silenciar notificaciones» → 8 horas, 1 semana…). */
+export const DropdownSub = Menu.Sub;
+
+export function DropdownSubTrigger({ className, children, ...props }: ComponentProps<typeof Menu.SubTrigger>) {
+  return (
+    <Menu.SubTrigger
+      className={cn(
+        "flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm outline-none select-none data-[highlighted]:bg-surface-2 data-[state=open]:bg-surface-2 [&_svg]:size-4 [&_svg]:text-muted",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <ChevronRight className="ml-auto" />
+    </Menu.SubTrigger>
+  );
+}
+
+export function DropdownSubContent({ className, children, ...props }: ComponentProps<typeof Menu.SubContent>) {
+  return (
+    <Menu.Portal>
+      <Menu.SubContent sideOffset={6} collisionPadding={8} className={cn("z-50 min-w-44 animate-fade-in rounded-xl border border-border bg-surface p-1 shadow-pop", className)} {...props}>
+        {children}
+      </Menu.SubContent>
+    </Menu.Portal>
   );
 }
