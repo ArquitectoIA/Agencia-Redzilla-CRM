@@ -24,9 +24,9 @@ describe('Semilla de difusiones: tarifas y festivos (T002)', () => {
 
   it('sembrar dos veces seguidas no duplica ni cambia nada', async () => {
     await seedBroadcastReference(prisma);
-    const first = { rates: await prisma.whatsappRate.count(), holidays: await prisma.holiday.count() };
+    const first = { rates: await prisma.whatsappRate.count({ where: { countryCode: 'CO' } }), holidays: await prisma.holiday.count({ where: { countryCode: 'CO' } }) };
     await seedBroadcastReference(prisma);
-    expect({ rates: await prisma.whatsappRate.count(), holidays: await prisma.holiday.count() }).toEqual(first);
+    expect({ rates: await prisma.whatsappRate.count({ where: { countryCode: 'CO' } }), holidays: await prisma.holiday.count({ where: { countryCode: 'CO' } }) }).toEqual(first);
     expect(first.rates).toBe(WHATSAPP_RATES.length);
     expect(first.holidays).toBe(HOLIDAYS_CO.length);
   });
@@ -66,7 +66,9 @@ describe('Semilla de difusiones: tarifas y festivos (T002)', () => {
   it('la lista cubre 2026 y 2027 completos, sin fechas repetidas y con los trasladados en lunes', () => {
     const dates = HOLIDAYS_CO.map((h) => h.date);
     expect(new Set(dates).size).toBe(dates.length);
-    for (const year of ['2026', '2027']) expect(dates.filter((d) => d.startsWith(year)).length).toBeGreaterThanOrEqual(18);
+    // 18 de siempre más el de Chiquinquirá (Ley 2578 de 2026): 19 por año.
+    for (const year of ['2026', '2027']) expect(dates.filter((d) => d.startsWith(year))).toHaveLength(19);
+    expect(HOLIDAYS_CO.filter((h) => h.movedToMonday).length).toBe(22);
     for (const h of HOLIDAYS_CO.filter((x) => x.movedToMonday)) expect(day(h.date).getUTCDay(), `${h.date} ${h.name}`).toBe(1);
   });
 });

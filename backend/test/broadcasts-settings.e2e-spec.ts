@@ -19,6 +19,8 @@ describe('Difusiones: ajustes por cuenta (e2e)', () => {
   let advisor: User;
   let observer: User;
   let other: User;
+  let admin: User;
+  const ADMIN_EMAIL = 'admin-ajustes-e2e@redzilla.co';
 
   const as = (u: User, accountId = u.accountId) => ({ authorization: `Bearer ${u.token}`, 'x-account-id': accountId });
   const server = () => app.getHttpServer();
@@ -29,6 +31,14 @@ describe('Difusiones: ajustes por cuenta (e2e)', () => {
   const read = (u: User, accountId = u.accountId) => request(server()).get('/api/broadcasts/settings').set(as(u, accountId));
   const write = (u: User, body: object, accountId = u.accountId) => request(server()).put('/api/broadcasts/settings').set(as(u, accountId)).send(body);
   const setAdvisorPermission = (value: boolean) => prisma.membership.updateMany({ where: { accountId: owner.accountId, userId: advisor.userId }, data: { canSendBroadcasts: value } });
+  /** Administrador temporal de la cuenta de demo: la semilla no trae ninguno. Usa la contraseña de la demo. */
+  async function createAdmin(email: string): Promise<User> {
+    const template = await prisma.user.findUniqueOrThrow({ where: { email: 'daniel@redzilla.co' } });
+    await prisma.user.deleteMany({ where: { email } });
+    const user = await prisma.user.create({ data: { email, name: 'Admin e2e difusiones', passwordHash: template.passwordHash } });
+    await prisma.membership.create({ data: { accountId: owner.accountId, userId: user.id, role: 'ADMIN' } });
+    return login(email);
+  }
   const reset = async () => {
     await prisma.broadcastSettings.deleteMany({ where: { accountId: { in: [owner.accountId, other.accountId] } } });
     await setAdvisorPermission(false);
@@ -43,9 +53,11 @@ describe('Difusiones: ajustes por cuenta (e2e)', () => {
     await app.init();
     prisma = app.get(PrismaService);
     owner = await login('daniel@redzilla.co');
-    advisor = await login('asesor1@redzilla.co');
+    // Otro asesor que el de la prueba de permiso: los dos archivos corren a la vez.
+    advisor = await login('asesor2@redzilla.co');
     observer = await login('observador@redzilla.co');
     other = await login('dueno@sonrisa.co');
+    admin = await createAdmin(ADMIN_EMAIL);
     await reset();
   });
 
@@ -53,6 +65,7 @@ describe('Difusiones: ajustes por cuenta (e2e)', () => {
 
   afterAll(async () => {
     await reset();
+    await prisma.user.deleteMany({ where: { email: ADMIN_EMAIL } });
     await app.close();
   });
 
@@ -64,6 +77,13 @@ describe('Difusiones: ajustes por cuenta (e2e)', () => {
   it('D42: el propietario cambia los días y apaga la exclusión; la lectura siguiente trae lo nuevo', async () => {
     expect((await write(owner, { restDays: 3, excludeAttended: false }).expect(200)).body).toEqual({ restDays: 3, excludeAttended: false });
     expect((await read(owner).expect(200)).body).toEqual({ restDays: 3, excludeAttended: false });
+  });
+
+  it('D42: el administrador también los cambia, y queda a su nombre', async () => {
+    const since = new Date();
+    expect((await write(admin, { restDays: 12 }).expect(200)).body).toEqual({ restDays: 12, excludeAttended: true });
+    const log = await prisma.auditLog.findFirst({ where: { accountId: owner.accountId, action: 'broadcast_settings.updated', createdAt: { gte: since } }, orderBy: { createdAt: 'desc' } });
+    expect(log).toMatchObject({ actorId: admin.userId, diff: { restDays: 12 } });
   });
 
   it('cambiar un solo ajuste conserva el otro', async () => {

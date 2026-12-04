@@ -107,12 +107,18 @@ describe('Esquema de difusiones (T001)', () => {
   });
 
   it('los ajustes son uno por cuenta, con 7 días de descanso y atendidos excluidos por defecto', async () => {
-    await prisma.broadcastSettings.deleteMany({ where: { accountId: accountB } });
-    const settings = await prisma.broadcastSettings.create({ data: { accountId: accountB } });
-    expect(settings.restDays).toBe(7);
-    expect(settings.excludeAttended).toBe(true);
-    await expect(prisma.broadcastSettings.create({ data: { accountId: accountB } })).rejects.toMatchObject({ code: 'P2002' });
-    await prisma.broadcastSettings.deleteMany({ where: { accountId: accountB } });
+    // Cuenta propia de esta prueba: otras pruebas e2e escriben los ajustes de las cuentas de demo a la vez.
+    const agencyId = (await prisma.account.findUniqueOrThrow({ where: { id: accountA } })).agencyId;
+    const temp = await prisma.account.create({ data: { agencyId, name: 'Esquema difusiones', slug: `esquema-difusiones-${Date.now()}` } });
+    try {
+      const settings = await prisma.broadcastSettings.create({ data: { accountId: temp.id } });
+      expect(settings.restDays).toBe(7);
+      expect(settings.excludeAttended).toBe(true);
+      await expect(prisma.broadcastSettings.create({ data: { accountId: temp.id } })).rejects.toMatchObject({ code: 'P2002' });
+    } finally {
+      await prisma.account.delete({ where: { id: temp.id } });
+    }
+    expect(await prisma.broadcastSettings.count({ where: { accountId: temp.id } })).toBe(0);
   });
 
   it('las dos columnas nuevas: permiso apagado por defecto y código de error opcional', async () => {

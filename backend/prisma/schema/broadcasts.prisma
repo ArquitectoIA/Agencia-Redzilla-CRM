@@ -104,6 +104,7 @@ model BroadcastRecipient {
   @@index([accountId, claimedAt])
   @@index([accountId, personId, sentAt])
   @@index([messageId])
+  @@index([batchId])
 }
 
 model BroadcastBatch {

@@ -172,6 +172,9 @@ CREATE INDEX "BroadcastRecipient_accountId_personId_sentAt_idx" ON "BroadcastRec
 CREATE INDEX "BroadcastRecipient_messageId_idx" ON "BroadcastRecipient"("messageId");
 
 -- CreateIndex
+CREATE INDEX "BroadcastRecipient_batchId_idx" ON "BroadcastRecipient"("batchId");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "BroadcastRecipient_broadcastId_personId_key" ON "BroadcastRecipient"("broadcastId", "personId");
 
 -- CreateIndex

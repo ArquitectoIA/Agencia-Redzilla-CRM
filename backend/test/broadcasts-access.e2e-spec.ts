@@ -21,7 +21,9 @@ describe('Difusiones: permiso por persona (e2e)', () => {
   let advisor: User;
   let observer: User;
   let other: User;
+  let admin: User;
   let members: Member[];
+  const ADMIN_EMAIL = 'admin-acceso-e2e@redzilla.co';
   const memberOf = (u: User) => members.find((m) => m.userId === u.userId)!;
 
   const as = (u: User, accountId = u.accountId) => ({ authorization: `Bearer ${u.token}`, 'x-account-id': accountId });
@@ -33,7 +35,17 @@ describe('Difusiones: permiso por persona (e2e)', () => {
   const access = (u: User) => request(server()).get('/api/broadcasts/access').set(as(u));
   const list = (u: User, accountId = u.accountId) => request(server()).get('/api/broadcasts').set(as(u, accountId));
   const grant = (by: User, memberId: string, canSendBroadcasts: boolean) => request(server()).patch(`/api/members/${memberId}`).set(as(by)).send({ canSendBroadcasts });
-  const reset = () => prisma.membership.updateMany({ where: { accountId: owner.accountId }, data: { canSendBroadcasts: false } });
+  // Solo los miembros que usa este archivo: otras pruebas e2e corren a la vez sobre la misma cuenta.
+  const reset = () => prisma.membership.updateMany({ where: { accountId: owner.accountId, userId: { in: [manager.userId, advisor.userId, observer.userId] } }, data: { canSendBroadcasts: false } });
+
+  /** Administrador temporal de la cuenta de demo: la semilla no trae ninguno. Usa la contraseña de la demo. */
+  async function createAdmin(email: string): Promise<User> {
+    const template = await prisma.user.findUniqueOrThrow({ where: { email: 'daniel@redzilla.co' } });
+    await prisma.user.deleteMany({ where: { email } });
+    const user = await prisma.user.create({ data: { email, name: 'Admin e2e difusiones', passwordHash: template.passwordHash } });
+    await prisma.membership.create({ data: { accountId: owner.accountId, userId: user.id, role: 'ADMIN' } });
+    return login(email);
+  }
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -48,14 +60,18 @@ describe('Difusiones: permiso por persona (e2e)', () => {
     advisor = await login('asesor1@redzilla.co');
     observer = await login('observador@redzilla.co');
     other = await login('dueno@sonrisa.co');
+    admin = await createAdmin(ADMIN_EMAIL);
     members = (await request(server()).get('/api/members').set(as(owner)).expect(200)).body.members;
     await reset();
   });
 
   afterAll(async () => {
     await reset();
+    await prisma.user.deleteMany({ where: { email: ADMIN_EMAIL } });
     await app.close();
   });
+
+  beforeEach(() => reset());
 
   it('D1: un asesor y un gerente sin permiso no pueden usar difusiones', async () => {
     expect((await access(advisor).expect(200)).body).toEqual({ canSend: false, canConfigure: false });
@@ -66,7 +82,20 @@ describe('Difusiones: permiso por persona (e2e)', () => {
 
   it('el propietario siempre puede enviar y configurar', async () => {
     expect((await access(owner).expect(200)).body).toEqual({ canSend: true, canConfigure: true });
-    expect((await list(owner).expect(200)).body).toEqual({ broadcasts: [] });
+    expect(Array.isArray((await list(owner).expect(200)).body.broadcasts)).toBe(true);
+  });
+
+  it('el administrador también: envía, configura y da el permiso', async () => {
+    expect((await access(admin).expect(200)).body).toEqual({ canSend: true, canConfigure: true });
+    await list(admin).expect(200);
+    await grant(admin, memberOf(advisor).id, true).expect(200);
+    await list(advisor).expect(200);
+  });
+
+  it('D2: un gerente con permiso puede usar difusiones y no configura', async () => {
+    await grant(owner, memberOf(manager).id, true).expect(200);
+    expect((await access(manager).expect(200)).body).toEqual({ canSend: true, canConfigure: false });
+    await list(manager).expect(200);
   });
 
   it('D2: el propietario da el permiso en Equipo, la persona puede usar difusiones y queda auditado', async () => {
