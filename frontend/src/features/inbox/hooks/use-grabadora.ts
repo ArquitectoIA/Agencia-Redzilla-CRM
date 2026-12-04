@@ -16,8 +16,12 @@ export interface Grabadora {
   /** Último aviso (sin permiso, grabación muy corta…); se limpia al volver a empezar. */
   aviso: string | null;
   empezar: () => Promise<void>;
-  /** Termina la grabación y la deja lista. */
-  detener: () => void;
+  /** Hay una grabación en curso detenida un momento (el micrófono sigue abierto, pero no se graba). */
+  pausada: boolean;
+  pausar: () => void;
+  reanudar: () => void;
+  /** Termina la grabación y la deja lista. Devuelve el archivo (o `null` si era muy corta o se descartó). */
+  detener: () => Promise<File | null>;
   /** Tira la grabación (o la cancela si todavía graba). */
   descartar: () => void;
 }
@@ -32,7 +36,16 @@ export function useGrabadora(): Grabadora {
   const grabador = useRef<MediaRecorder | null>(null);
   const flujo = useRef<MediaStream | null>(null);
   const partes = useRef<Blob[]>([]);
-  const inicio = useRef(0);
+  // El tiempo grabado no cuenta las pausas: `acumulado` son los tramos ya cerrados y `tramo`, cuándo empezó el actual.
+  const acumulado = useRef(0);
+  const tramo = useRef(0);
+  const transcurrido = useCallback(() => acumulado.current + (tramo.current ? Date.now() - tramo.current : 0), []);
+  const [pausada, setPausada] = useState(false);
+  const esperando = useRef<((f: File | null) => void) | null>(null);
+  const entregar = useCallback((f: File | null) => {
+    esperando.current?.(f);
+    esperando.current = null;
+  }, []);
   const reloj = useRef<ReturnType<typeof setInterval> | null>(null);
   // Si se descarta mientras graba, lo que el navegador entregue al parar se tira.
   const tirar = useRef(false);
@@ -89,47 +102,76 @@ export function useGrabadora(): Grabadora {
       if (e.data.size > 0) partes.current.push(e.data);
     };
     rec.onstop = () => {
-      const duracion = Date.now() - inicio.current;
+      const duracion = transcurrido();
+      tramo.current = 0;
+      setPausada(false);
       liberar();
       grabador.current = null;
-      if (tirar.current) return;
+      if (tirar.current) return entregar(null);
       if (duracion < MIN_GRABACION_MS || partes.current.length === 0) {
         setEstado("inactiva");
         setMs(0);
         setAviso("La grabación fue muy corta. Mantén el micrófono un poco más.");
-        return;
+        return entregar(null);
       }
       const f = archivoDeGrabacion(partes.current, rec.mimeType || formato || "");
       setArchivo(f);
       setVista(URL.createObjectURL(f));
       setMs(duracion);
       setEstado("lista");
+      entregar(f);
     };
     rec.onerror = () => {
       tirar.current = true;
       liberar();
       setEstado("inactiva");
       setAviso("Se interrumpió la grabación. Inténtalo de nuevo.");
+      entregar(null);
     };
-    inicio.current = Date.now();
+    acumulado.current = 0;
+    tramo.current = Date.now();
+    setPausada(false);
     setMs(0);
     rec.start(250);
     setEstado("grabando");
     reloj.current = setInterval(() => {
-      const transcurrido = Date.now() - inicio.current;
-      setMs(Math.min(transcurrido, MAX_GRABACION_MS));
-      if (transcurrido >= MAX_GRABACION_MS && rec.state !== "inactive") rec.stop();
+      const t = transcurrido();
+      setMs(Math.min(t, MAX_GRABACION_MS));
+      if (t >= MAX_GRABACION_MS && rec.state !== "inactive") rec.stop();
     }, 200);
-  }, [estado, liberar]);
+  }, [estado, liberar, transcurrido, entregar]);
 
   const detener = useCallback(() => {
-    if (grabador.current && grabador.current.state !== "inactive") grabador.current.stop();
+    const rec = grabador.current;
+    if (!rec || rec.state === "inactive") return Promise.resolve(null);
+    return new Promise<File | null>((resolver) => {
+      esperando.current = resolver;
+      rec.stop();
+    });
+  }, []);
+
+  const pausar = useCallback(() => {
+    const rec = grabador.current;
+    if (!rec || rec.state !== "recording") return;
+    rec.pause();
+    acumulado.current += Date.now() - tramo.current;
+    tramo.current = 0;
+    setPausada(true);
+  }, []);
+
+  const reanudar = useCallback(() => {
+    const rec = grabador.current;
+    if (!rec || rec.state !== "paused") return;
+    rec.resume();
+    tramo.current = Date.now();
+    setPausada(false);
   }, []);
 
   const descartar = useCallback(() => {
     tirar.current = true;
     if (grabador.current && grabador.current.state !== "inactive") grabador.current.stop();
     liberar();
+    setPausada(false);
     // El enlace temporal se libera solo al quedar en nulo (ver el efecto de arriba).
     setVista(null);
     setArchivo(null);
@@ -138,5 +180,5 @@ export function useGrabadora(): Grabadora {
     setEstado("inactiva");
   }, [liberar]);
 
-  return { estado, ms, archivo, vista, aviso, empezar, detener, descartar };
+  return { estado, ms, archivo, vista, aviso, pausada, pausar, reanudar, empezar, detener, descartar };
 }

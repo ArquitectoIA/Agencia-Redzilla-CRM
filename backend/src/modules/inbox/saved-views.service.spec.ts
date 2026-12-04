@@ -51,6 +51,11 @@ describe('Limpiar la consulta de una vista', () => {
     expect(cleanViewQuery('?etiqueta=t1')).toBe('etiqueta=t1');
     expect(cleanViewQuery('')).toBe('');
   });
+  it('«etiqueta» admite hasta 20 ids (ids de 25 letras separadas por coma) y rechaza más', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => String(i).padStart(25, 'x')).join(',');
+    expect(cleanViewQuery(`etiqueta=${ids(20)}`)).toBe(`etiqueta=${encodeURIComponent(ids(20))}`);
+    expect(() => cleanViewQuery(`etiqueta=${ids(21)}`)).toThrow(BadRequestException);
+  });
   it('rechaza valores demasiado largos', () => {
     expect(() => cleanViewQuery(`q=${'a'.repeat(200)}`)).toThrow(BadRequestException);
   });

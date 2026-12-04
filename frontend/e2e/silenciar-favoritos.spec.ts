@@ -12,7 +12,7 @@ import { abrir, expect, test } from "./fixtures";
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
 const maria = /María Fernanda López/;
-const botonListas = (page: Page) => page.getByRole("button", { name: /^(Filtrar por lista o etiqueta|Lista: )/ });
+const botonListas = (page: Page) => page.getByRole("button", { name: /^(Filtrar por etiqueta|Etiquetas?: )/ });
 // En pantallas anchas las opciones salen como submenú; en el celular, en una ventanita con botones.
 const opcionDeSilencio = (page: Page, nombre: string) =>
   (page.viewportSize()?.width ?? 1280) < 768 ? page.getByRole("dialog").getByRole("button", { name: nombre }) : page.getByRole("menuitem", { name: nombre });
@@ -119,7 +119,7 @@ test.describe("Interruptor general", () => {
 });
 
 test.describe("Favoritos", () => {
-  test("la estrella marca el chat y «Favoritos» en Listas muestra solo los favoritos, con su cuenta", async ({ app }) => {
+  test("la estrella marca el chat y «Favoritos» en Etiquetas muestra solo los favoritos, con su cuenta", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     try {
       const menu = await menuDeFila(app, maria);

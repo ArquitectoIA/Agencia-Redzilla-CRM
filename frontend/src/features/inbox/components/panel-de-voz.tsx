@@ -1,10 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Loader2, Mic, SendHorizontal, Square, Trash2 } from "lucide-react";
+import { Loader2, Mic, Pause, Play, SendHorizontal, Square, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
 import { useEnviarArchivo } from "../hooks/use-inbox";
 import type { Grabadora } from "../hooks/use-grabadora";
 import { MAX_GRABACION_MS, tiempoLegible } from "../lib/grabacion";
@@ -14,7 +15,7 @@ import { MAX_GRABACION_MS, tiempoLegible } from "../lib/grabacion";
  * un reproductor para escucharla y los botones de enviar o descartar. El servidor la convierte a nota de voz de WhatsApp.
  */
 export function PanelDeVoz({ conversationId, grabadora, onEnviada }: { conversationId: string; grabadora: Grabadora; onEnviada: () => void }) {
-  const { estado, ms, archivo, vista, detener, descartar } = grabadora;
+  const { estado, ms, archivo, vista, pausada, pausar, reanudar, detener, descartar } = grabadora;
   const enviar = useEnviarArchivo(conversationId);
   const [progreso, setProgreso] = useState(0);
   const [enviando, setEnviando] = useState(false);
@@ -22,15 +23,15 @@ export function PanelDeVoz({ conversationId, grabadora, onEnviada }: { conversat
   // El mismo identificador en cada reintento de esta grabación: el servidor no la manda dos veces.
   const idDeEnvio = useRef<string | null>(null);
 
-  async function enviarNota() {
-    if (!archivo || enviando) return;
+  async function enviarNota(listo: File | null = archivo) {
+    if (!listo || enviando) return;
     idDeEnvio.current ??= crypto.randomUUID();
     const abortar = new AbortController();
     control.current = abortar;
     setEnviando(true);
     setProgreso(0);
     try {
-      await enviar.mutateAsync({ file: archivo, clientId: idDeEnvio.current, notaDeVoz: true, signal: abortar.signal, onProgress: setProgreso });
+      await enviar.mutateAsync({ file: listo, clientId: idDeEnvio.current, notaDeVoz: true, signal: abortar.signal, onProgress: setProgreso });
       idDeEnvio.current = null;
       descartar();
       onEnviada();
@@ -42,6 +43,12 @@ export function PanelDeVoz({ conversationId, grabadora, onEnviada }: { conversat
       control.current = null;
       setEnviando(false);
     }
+  }
+
+  /** Termina de grabar y la manda de una vez, sin pasar por escucharla. */
+  async function terminarYEnviar() {
+    const f = await detener();
+    if (f) await enviarNota(f);
   }
 
   function quitar() {
@@ -65,12 +72,18 @@ export function PanelDeVoz({ conversationId, grabadora, onEnviada }: { conversat
         <Button size="icon-sm" variant="ghost" onClick={quitar} aria-label="Descartar la grabación">
           <Trash2 />
         </Button>
-        <span aria-hidden className="size-2.5 shrink-0 animate-pulse rounded-full bg-danger" />
+        <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", pausada ? "bg-muted" : "animate-pulse bg-danger")} />
         <p className="flex-1 text-[13.5px] font-medium tabular-nums" role="timer" aria-label="Tiempo grabado">
-          {tiempoLegible(ms)} <span className="text-[11.5px] font-normal text-muted">de {tiempoLegible(MAX_GRABACION_MS)}</span>
+          {tiempoLegible(ms)} <span className="text-[11.5px] font-normal text-muted">{pausada ? "en pausa" : `de ${tiempoLegible(MAX_GRABACION_MS)}`}</span>
         </p>
-        <Button size="icon-sm" variant="primary" onClick={detener} aria-label="Terminar la grabación">
+        <Button size="icon-sm" variant="ghost" onClick={pausada ? reanudar : pausar} aria-label={pausada ? "Seguir grabando" : "Pausar la grabación"}>
+          {pausada ? <Play /> : <Pause />}
+        </Button>
+        <Button size="icon-sm" variant="ghost" onClick={() => void detener()} aria-label="Terminar la grabación">
           <Square />
+        </Button>
+        <Button size="icon-sm" variant="primary" onClick={() => void terminarYEnviar()} disabled={enviando} aria-label="Enviar ahora">
+          {enviando ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
         </Button>
       </div>
     );
@@ -92,7 +105,7 @@ export function PanelDeVoz({ conversationId, grabadora, onEnviada }: { conversat
           <p className="text-[11.5px] text-muted">Dura {tiempoLegible(ms)} · se envía como nota de voz</p>
         )}
       </div>
-      <Button size="icon-sm" variant="primary" onClick={enviarNota} disabled={enviando} aria-label="Enviar la nota de voz">
+      <Button size="icon-sm" variant="primary" onClick={() => void enviarNota()} disabled={enviando} aria-label="Enviar la nota de voz">
         <SendHorizontal />
       </Button>
     </div>

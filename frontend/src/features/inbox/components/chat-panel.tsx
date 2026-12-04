@@ -209,7 +209,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         >
           {fichaAbierta ? <ChevronRight className="size-6" strokeWidth={3} /> : <ChevronLeft className="size-6" strokeWidth={3} />}
         </button>
-        <header className="flex h-16 shrink-0 items-center gap-1.5 border-b border-border bg-surface px-2 sm:gap-2 sm:px-3 md:px-4 min-[1500px]:gap-3">
+        {/* Con la ficha abierta en pantallas de 1366 px el encabezado va justo: menos aire entre botones hasta 1536 px para no cortar el nombre ni la cuenta. */}
+        <header className="flex h-16 shrink-0 items-center gap-1.5 border-b border-border bg-surface px-2 sm:gap-2 sm:px-3 min-[1536px]:gap-3 md:px-4">
           <Link href={volverHref} className="rounded-md p-1.5 text-muted hover:bg-surface-2 md:hidden" aria-label="Volver">
             <ArrowLeft className="size-5" />
           </Link>
