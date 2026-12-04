@@ -143,3 +143,10 @@
 - Funciona donde el navegador admite el número sobre el icono (Chrome y Edge de escritorio, Android y iPhone con la app instalada). Donde no, no pasa nada. No se cambia el título de la pestaña del navegador.
 - Al salir de la sesión el número se quita.
 - Se descartan por ahora: horario de silencio, aviso de prueba, icono pequeño para Android, sonidos por tipo y aviso por mención.
+
+## 2026-12-04 — Sonido, silenciar y favoritos en la Bandeja (spec bandeja-sonido-silenciar-favoritos)
+- Decisión de la persona responsable: suena un tono al llegar un mensaje, y se puede silenciar todo, activar todo o silenciar un chat a la vez.
+- Un chat silenciado no suena ni envía push, pero sigue en la lista con su número de no leídos. Opciones consideradas: solo apagar el tono (descartada: el push seguiría llegando y confunde).
+- El interruptor general apaga tono y push de todos los chats de esa persona, y al activar todo los silencios por chat se conservan. Opción considerada: solo el tono dentro de la app (descartada).
+- Favoritos: estrella por chat y «Favoritos» como opción del botón Listas, con contador; son de cada persona, distintos de Fijar.
+- Propuestas por quien redactó la spec, pendientes de ratificar: duraciones 8 horas / 1 semana / siempre, tope de un tono por chat cada 5 s y uno general cada 2 s, tono único sin elegir.
