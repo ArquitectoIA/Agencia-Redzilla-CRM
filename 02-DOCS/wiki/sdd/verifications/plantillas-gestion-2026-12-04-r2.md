@@ -6,19 +6,19 @@ tags: [sdd, verification, whatsapp, plantillas]
 timestamp: 2026-12-04T16:15:00Z
 topic: sdd
 slug: plantillas-gestion
-source_state: 8238055 (clean)
+source_state: c4498f3 (clean)
 ---
 
 # Verificación — plantillas-gestion — 2026-12-04 (r2)
 
-Rama `feat/plantillas-gestion`, al día con `origin/desarrollo` (`bc7a946`). Sustituye a la [primera verificación](plantillas-gestion-2026-12-04.md), hecha antes del ajuste B27–B33. Todas las cifras son de corridas hechas después del último cambio de código (`8238055`).
+Rama `feat/plantillas-gestion`, al día con `origin/desarrollo` (`bc7a946`). Sustituye a la [primera verificación](plantillas-gestion-2026-12-04.md), hecha antes del ajuste B27–B33. Todas las cifras son de corridas hechas después del último cambio de código (`c4498f3`).
 
 ## Controles
 - Servidor, pruebas unitarias (`pnpm test`): 83 archivos, 926 pruebas, todas pasan.
 - Servidor, extremo a extremo con base real y Meta fingido (`pnpm test:e2e`): 13 archivos, 161 pruebas, todas pasan. Incluye aplicar todas las migraciones sobre una base nueva.
 - Servidor: `tsc --noEmit` limpio, `pnpm lint` sin errores (avisos que ya estaban), `pnpm build` correcto.
 - Pantallas: `tsc --noEmit` limpio, `eslint` sin errores (2 avisos que ya estaban), `pnpm build` correcto.
-- Navegador (Playwright, 1366 y 360 px): `plantillas-gestion`, `plantillas` y `recordatorio`: 76 de 76.
+- Navegador (Playwright, 1366 y 360 px): `plantillas-gestion`, `plantillas` y `recordatorio`: 78 de 78.
 - Migración `20261204160000_plantillas_gestion`: sin cambios desde la primera verificación. **Pendiente de aprobación humana** (constitución, regla 5).
 
 ## Criterios de aceptación
@@ -36,7 +36,12 @@ B1–B26: como en la primera verificación, salvo B13 (ahora la plantilla sin ar
 ## Revisión de 3 lentes (segunda ronda, sobre `012a93e`)
 Sin bloqueos. Aplicado en `8238055`: Automatizaciones y Recordatorios ya no ofrecen plantillas que piden archivo; quitar un archivo fijo pide confirmar y avisa cuántos envíos automáticos la usan (también el formulario al pasar a «elegir en cada envío»); los nombres de archivo pierden los caracteres invisibles o que voltean el texto; la vista previa de una imagen recién elegida ya no depende de una dirección que React podía invalidar; pruebas añadidas (fallo de WhatsApp con archivo por envío, auditoría de la edición).
 
+## Tercera ronda (solo las correcciones, sobre `8238055`)
+Sin bloqueos en ninguna lente. Aplicado en `c4498f3`: la vista previa de una imagen recién elegida ya no se queda «cargando» si el archivo no se puede leer; los nombres de archivo conservan los caracteres que unen letras o emojis y pierden además el guion invisible, la marca árabe y los saltos de línea raros; prueba de quitar un archivo fijo que nadie usa.
+
 ## Hallazgos descartados
+- «El aviso del formulario al pasar a "elegir en cada envío" sale aunque nadie use la plantilla»: es un aviso general a propósito; el aviso con cifras exactas está en «Quitar archivo fijo». Sin prueba de navegador propia.
+- «Una automatización guardada con una plantilla que luego pide archivo muestra el selector vacío»: el servidor no la envía y dice por qué (e2e B33); queda en la cola de decisiones.
 - «Editar con archivo nuevo y sin fijarlo necesita prueba de extremo a extremo»: lo cubre la unitaria `template-admin` «con archivo nuevo y «elegir en cada envío», no lo guarda»; el camino HTTP es el mismo que el de B31.
 
 ## Capas no ejecutadas
