@@ -31,9 +31,15 @@ export const inboxService = {
     return input.archivo ? api.post<Message>(`/conversations/${id}/template-messages`, formulario(datos, input.archivo)) : api.post<Message>(`/conversations/${id}/messages`, { type: input.type, ...datos });
   },
   /** Envía un archivo a la persona: el archivo va tal cual en el cuerpo; el nombre y el pie viajan codificados en cabeceras. */
-  sendFile: (id: string, file: File, opts: { caption?: string; clientId: string; onProgress?: (fraccion: number) => void; signal?: AbortSignal }) =>
+  sendFile: (id: string, file: File, opts: { caption?: string; clientId: string; notaDeVoz?: boolean; onProgress?: (fraccion: number) => void; signal?: AbortSignal }) =>
     api.upload<Message>(`/conversations/${id}/attachments`, file, {
-      headers: { "x-file-name": encodeURIComponent(file.name), "x-client-id": opts.clientId, ...(opts.caption ? { "x-caption": encodeURIComponent(opts.caption) } : {}) },
+      headers: {
+        "x-file-name": encodeURIComponent(file.name),
+        "x-client-id": opts.clientId,
+        ...(opts.caption ? { "x-caption": encodeURIComponent(opts.caption) } : {}),
+        // Una grabación del micrófono: el servidor la convierte en nota de voz de WhatsApp.
+        ...(opts.notaDeVoz ? { "x-voice-note": "1" } : {}),
+      },
       onProgress: opts.onProgress,
       signal: opts.signal,
     }),

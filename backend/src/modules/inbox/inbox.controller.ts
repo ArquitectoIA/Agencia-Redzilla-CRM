@@ -6,7 +6,7 @@ import { InboxService } from './inbox.service.js';
 import { SavedViewsService } from './saved-views.service.js';
 import { parseForm, toMedia, uploadedFile, type IncomingFile } from './upload-form.js';
 import { INBOX_VIEWS, type InboxView } from './inbox.types.js';
-import { limiteDeSubida } from './attachment-rules.js';
+import { limiteDeGrabacion, limiteDeSubida } from './attachment-rules.js';
 import { readLimitedBody } from './read-limited-body.js';
 import { MUTE_DURATIONS } from './inbox.service.js';
 
@@ -129,9 +129,12 @@ export class InboxController {
     @Headers('x-file-name') fileName: string | undefined,
     @Headers('x-caption') caption: string | undefined,
     @Headers('x-client-id') clientId: string | undefined,
+    @Headers('x-voice-note') marcaNotaDeVoz?: string,
   ) {
-    const limite = limiteDeSubida(mimeType ?? '');
-    if (!limite) throw new BadRequestException('Ese tipo de archivo no se puede enviar por WhatsApp');
+    // Una grabación del navegador (WebM, OGG o MP4) se convierte en nota de voz: solo vale con la marca «1».
+    const notaDeVoz = marcaNotaDeVoz === '1';
+    const limite = notaDeVoz ? limiteDeGrabacion(mimeType ?? '') : limiteDeSubida(mimeType ?? '');
+    if (!limite) throw new BadRequestException(notaDeVoz ? 'La grabación no tiene un formato de audio válido' : 'Ese tipo de archivo no se puede enviar por WhatsApp');
     if (Number(req.headers['content-length'] ?? 0) > limite) throw new PayloadTooLargeException(`El archivo pesa demasiado: el máximo para este tipo es ${limite / (1024 * 1024)} MB`);
     const pie = decodificar(caption, 'El texto del archivo');
     if (pie && pie.length > MAX_PIE) throw new BadRequestException(`El texto del archivo pasa de ${MAX_PIE} letras`);
@@ -140,7 +143,7 @@ export class InboxController {
     // Cada subida guarda el archivo entero en memoria: el servidor atiende pocas a la vez.
     return this.inbox.subidas.limit(async () => {
       const data = await readLimitedBody(req, limite);
-      return this.inbox.sendAttachment(id, { data, mimeType: mimeType!, fileName: nombre, caption: pie, clientId });
+      return this.inbox.sendAttachment(id, { data, mimeType: mimeType!, fileName: nombre, caption: notaDeVoz ? undefined : pie, clientId, ...(notaDeVoz ? { notaDeVoz } : {}) });
     });
   }
 

@@ -109,6 +109,34 @@ Asesores y gerentes que atienden por WhatsApp desde computador y celular. El obs
 - El avance de la barra con una subida real lenta; solo se comprobó que aparece y que se puede cancelar.
 - Con varios servidores a la vez el tope de espacio por cuenta no es exacto (hoy hay uno).
 
+### Plan de la etapa 2 (grabar una nota de voz) — 2026-12-04
+- El micrófono de la caja de escribir graba en el navegador (WebM en Chrome, Edge y Opera; OGG en Firefox; MP4 en Safari). Se puede escuchar antes de enviar y descartar. Menos de 1 s se descarta; a los 5 minutos se detiene sola.
+- La grabación viaja por el mismo envío de archivos, marcada con la cabecera `X-Voice-Note: 1`. Sin la marca, WebM sigue sin aceptarse: esa marca es la única puerta.
+- El servidor la comprueba (tipo de audio, contenido real, no vacía, hasta 16 MB), la **convierte con ffmpeg a OGG/Opus mono de 48 kHz** y envía eso como audio. La nota de voz no lleva texto de pie.
+- ffmpeg corre sin shell, con la entrada y la salida por tubería, **solo con el protocolo `pipe`** (lo que traiga el archivo no puede mandar a ffmpeg a leer otros archivos ni abrir redes), con tope de 30 s de proceso, 16 MB de salida y 10 minutos de audio. Como máximo 6 subidas a la vez (la misma compuerta de la etapa 1), así que nunca hay más de 6 ffmpeg.
+- Si el servidor no tiene ffmpeg avisa «todavía no puede convertir grabaciones» (503) sin mostrar rutas; si ffmpeg no entiende el archivo, «no se pudo procesar la grabación» (400) sin su texto técnico.
+- El ffmpeg se instala en la imagen del servidor (`backend/Dockerfile`, paquete de Debian). La ruta se puede cambiar con `FFMPEG_PATH`. Sin cambios de base de datos.
+- Decisión tomada en piloto automático: tope de grabación de **5 minutos** y mínimo de **1 segundo**.
+
+### Tareas de la etapa 2 (todas con prueba)
+- [x] Reglas de la grabación (tipos de navegador, contenido real, límite). Pruebas: `attachment-rules.grabacion.spec.ts`.
+- [x] Convertidor con ffmpeg: argumentos, errores en lenguaje claro, tope de tiempo y de salida, EPIPE. Pruebas: `audio-converter.spec.ts`.
+- [x] Envío como nota de voz (conversión tras las comprobaciones, espacio de la cuenta con el tamaño ya convertido, sin pie). Pruebas: `inbox.service.nota-de-voz.spec.ts`.
+- [x] Punto de entrada con la cabecera `X-Voice-Note`. Pruebas: `inbox.controller.nota-de-voz.spec.ts`.
+- [x] ffmpeg en la imagen del servidor: `backend/Dockerfile`.
+- [x] Pantalla: micrófono, contador, terminar, escuchar, enviar, descartar, cancelar el envío, reintento con el mismo identificador, sin permiso, grabación muy corta, micrófono liberado, sin micrófono para observador ni en notas internas. Pruebas: `nota-de-voz.spec.ts`, `grabacion.spec.ts`.
+
+### Verificado en la etapa 2
+- Backend: suite completa 1095/1095, `tsc` sin errores, oxlint sin errores nuevos.
+- **ffmpeg real** (Debian, ffmpeg 5.1, imagen construida desde la misma capa del `Dockerfile`): el código real del convertidor, empaquetado y ejecutado dentro de esa imagen, convierte WebM de Chrome, OGG de Firefox, MP4 fragmentado de Safari y MP4 clásico a OGG/Opus mono de 48 kHz; un texto cualquiera, un manifiesto `concat` que intenta leer `/etc/passwd`, una lista HLS que intenta abrir una red y una entrada vacía fallan sin salida; una entrada de 20 minutos sale de 10; sin ffmpeg da el aviso 503 sin mostrar la ruta.
+- Pantalla con el micrófono falso de Chromium en los 5 tamaños: 165/165 (incluye las de adjuntar archivos de la etapa 1).
+
+### No verificado en la etapa 2
+- **Que WhatsApp la muestre como nota de voz en un teléfono** (con su onda y su reproductor). Se envía OGG/Opus mono, que es el formato que WhatsApp documenta para notas de voz, pero no se probó con el número de pruebas de Meta. No se añadió ningún indicador `voice` al mensaje porque no se verificó en la documentación vigente.
+- La grabación en **Safari/iOS y Firefox** (solo se probó Chromium/Edge) y la detención automática a los 5 minutos (la constante está, pero no se esperó ese tiempo).
+- El servidor de la API en un contenedor completo (se probó el convertidor dentro de la imagen, no la API entera).
+- Las pruebas de pantalla se escribieron junto con el código y pasaron a la primera: no se vio ninguna fallar antes de la implementación.
+
 ## Points to clarify
 - **suposición tomada** — los archivos van al disco del servidor, en un volumen respaldado. *Base:* decisión D3 de la persona responsable, 2026-12-04. *Riesgo:* si el servidor se pierde sin respaldo, se pierden los archivos; el almacenamiento se puede migrar después.
 - **suposición tomada** — se instala ffmpeg en el contenedor del servidor (D7). *Base:* decisión de la persona responsable. *Riesgo:* aumenta el tamaño de la imagen y es una pieza más que actualizar.
