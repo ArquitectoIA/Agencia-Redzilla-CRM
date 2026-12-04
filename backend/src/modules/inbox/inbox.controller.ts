@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Pu
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { InboxService } from './inbox.service.js';
+import { SavedViewsService } from './saved-views.service.js';
 import { TemplatesService } from './templates.service.js';
 import { INBOX_VIEWS, type InboxView } from './inbox.types.js';
 
@@ -171,7 +172,27 @@ export class InboxResourcesController {
   constructor(
     private readonly inbox: InboxService,
     private readonly templateStore: TemplatesService,
+    private readonly savedViews: SavedViewsService,
   ) {}
+
+  @AccountScoped()
+  @Get('saved-views')
+  listSavedViews() {
+    return this.savedViews.list();
+  }
+
+  @AccountScoped()
+  @Post('saved-views')
+  createSavedView(@Body({ schema: z.object({ name: z.string().max(80), query: z.string().max(600) }) }) body: { name: string; query: string }) {
+    return this.savedViews.create(body.name, body.query);
+  }
+
+  @AccountScoped()
+  @Delete('saved-views/:id')
+  @HttpCode(204)
+  removeSavedView(@Param('id') id: string) {
+    return this.savedViews.remove(id);
+  }
 
   @AccountScoped()
   @Get('quick-replies')

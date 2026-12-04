@@ -1,5 +1,5 @@
 import { api } from "@/lib/api/client";
-import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateSyncResult } from "../types";
+import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateSyncResult, VistaGuardada } from "../types";
 
 /** `clientId` identifica ESTE envío: si se repite (reintento tras un corte), el servidor no manda otro mensaje. */
 export type SendInput =
@@ -38,6 +38,9 @@ export const inboxService = {
   setStatus: (id: string, status: "OPEN" | "RESOLVED") => api.patch<ConversationListItem>(`/conversations/${id}/status`, { status }),
   setAi: (id: string, enabled: boolean) => api.patch<ConversationListItem>(`/conversations/${id}/ai`, { enabled }),
   assign: (id: string, userId: string | null) => api.patch<ConversationListItem>(`/conversations/${id}/assignee`, { userId }),
+  vistasGuardadas: () => api.get<VistaGuardada[]>("/saved-views"),
+  guardarVista: (input: { name: string; query: string }) => api.post<VistaGuardada>("/saved-views", input),
+  borrarVista: (id: string) => api.delete<void>(`/saved-views/${id}`),
   quickReplies: () => api.get<QuickReply[]>("/quick-replies"),
   createQuickReply: (input: { shortcut: string; content: string }) => api.post<QuickReply>("/quick-replies", input),
   updateQuickReply: (id: string, input: { shortcut?: string; content?: string }) => api.patch<QuickReply>(`/quick-replies/${id}`, input),

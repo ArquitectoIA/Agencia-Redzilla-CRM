@@ -94,6 +94,7 @@ export function Popover({
   open,
   onOpenChange,
   side,
+  label,
 }: {
   trigger: ReactNode;
   children: ReactNode;
@@ -103,12 +104,14 @@ export function Popover({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   side?: "top" | "bottom" | "left" | "right";
+  /** Nombre del panel para quien usa lector de pantalla. */
+  label?: string;
 }) {
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <PopoverPrimitive.Trigger asChild>{trigger}</PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal>
-        <PopoverPrimitive.Content align={align} side={side} sideOffset={6} className={cn("z-50 w-72 animate-fade-in rounded-xl border border-border bg-surface p-3 shadow-pop", className)}>
+        <PopoverPrimitive.Content align={align} side={side} sideOffset={6} aria-label={label} className={cn("z-50 w-72 animate-fade-in rounded-xl border border-border bg-surface p-3 shadow-pop", className)}>
           {children}
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>

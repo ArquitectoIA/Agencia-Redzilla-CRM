@@ -332,3 +332,20 @@ model ScheduledReminder {
   @@index([status, runAt])
   @@index([conversationId, status])
 }
+
+/// Vista guardada de la bandeja: una combinación de filtros con nombre, personal de cada persona
+model SavedView {
+  id        String   @id @default(cuid())
+  accountId String
+  userId    String
+  name      String
+  /// Los filtros tal como van en la dirección de la bandeja (vista, canal, responsable, etiqueta, búsqueda…), ya limpios
+  query     String
+  createdAt DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, userId, name])
+  @@index([accountId, userId])
+}
