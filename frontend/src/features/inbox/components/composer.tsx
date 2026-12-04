@@ -20,6 +20,7 @@ import { anunciarEscribiendo } from "../hooks/use-presencia";
 import { EmojiPicker } from "./emoji-picker";
 import { RespuestasRapidas } from "./respuestas-rapidas";
 import { SelectorPlantillas } from "./selector-plantillas";
+import { useVentanaCerrada } from "./window-countdown";
 
 type Mode = "reply" | "note";
 
@@ -87,7 +88,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
   const { data: quickReplies } = useQuickReplies();
   const [plantillas, setPlantillas] = useState(false);
   const [biblioteca, setBiblioteca] = useState(false);
-  const windowClosed = conversation.window.applies && !conversation.window.isOpen;
+  const windowClosed = useVentanaCerrada(conversation.window);
   const firstName = conversation.person.name?.split(" ")[0] ?? "";
 
   // La nota interna se guarda sola en este navegador (diseño tolerante a errores). La respuesta ya no: va al servidor.
@@ -304,9 +305,12 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
         </div>
       ) : mode === "reply" && windowClosed ? (
         <div className="p-3">
-          <div className="mb-2 flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">
-            <Lock className="size-4" />
-            La ventana de 24 h cerró: solo puedes enviar una plantilla aprobada por Meta.
+          <div role="status" className="mb-2 flex items-start gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">
+            <Lock className="mt-0.5 size-4 shrink-0" />
+            <p className="min-w-0">
+              <strong className="block font-semibold text-foreground">Ventana de 24 h cerrada</strong>
+              WhatsApp solo deja escribir libremente durante las 24 horas siguientes al último mensaje del cliente. Envíale una plantilla aprobada por Meta; cuando responda, podrás escribirle normal otra vez.
+            </p>
           </div>
           <Button size="sm" variant="primary" onClick={() => setPlantillas(true)}>
             <FileText /> Elegir plantilla

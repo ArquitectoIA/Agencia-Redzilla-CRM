@@ -419,6 +419,16 @@ test.describe("Plantilla con archivo en la conversación", () => {
       conArchivo.push(enviado);
       await route.fulfill({ status: 201, json: mensaje(new URL(route.request().url()).pathname.split("/").at(-2), enviado.archivo ?? "") });
     });
+    // Los datos de demostración envejecen y la ventana de 24 h se cierra: aquí se simula abierta.
+    await app.route(/\/api\/conversations\/(?!counts)[^/?]+$/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      try {
+        const respuesta = await route.fetch();
+        await route.fulfill({ response: respuesta, json: { ...(await respuesta.json()), send: { canSend: true, reason: null }, window: { applies: true, expiresAt: null, isOpen: true } } });
+      } catch {
+        // La página se cerró con una petición en vuelo (fin de la prueba).
+      }
+    });
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
     await app.getByRole("button", { name: "Plantillas" }).click();

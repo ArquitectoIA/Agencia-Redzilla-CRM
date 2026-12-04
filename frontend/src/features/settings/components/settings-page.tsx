@@ -21,7 +21,8 @@ import { PlantillasCard } from "./plantillas-card";
 import { AYUDA_CUENTA_MENSAJES, EditarCanal } from "./editar-canal";
 import type { Pipeline } from "@/features/pipeline/types";
 
-type Tab = "cuenta" | "equipo" | "canales" | "etiquetas" | "embudo";
+const TABS = ["cuenta", "equipo", "canales", "etiquetas", "embudo"] as const;
+type Tab = (typeof TABS)[number];
 
 function AccountTab() {
   const { data } = useAccountSettings();
@@ -404,9 +405,9 @@ function StagesEditor({ pipeline }: { pipeline: Pipeline }) {
   );
 }
 
-export function SettingsPage() {
+export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
   const account = useActiveAccount();
-  const [tab, setTab] = useState<Tab>("cuenta");
+  const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t === tabInicial) ?? "cuenta");
   return (
     <PageContainer className="space-y-6">
       <PageHeader title="Ajustes" description={account?.name} />
