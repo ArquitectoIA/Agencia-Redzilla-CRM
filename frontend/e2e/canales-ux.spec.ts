@@ -1,0 +1,202 @@
+import type { Page } from "@playwright/test";
+import { abrir, desplazamientoHorizontal, expect, test } from "./fixtures";
+
+/** Canales más claros en Ajustes (spec plantillas-canales-ux, entrega 2: C20–C27). Los canales se inventan en el navegador. */
+const real = { id: "e2e_real", type: "WHATSAPP", name: "WhatsApp Meta", externalId: "1405754995962741", displayIdentifier: "+1 555 152 4842", status: "CONNECTED", settings: { simulated: false }, lastMessageAt: null, hasCredentials: true, hasServiceWindow: true, wabaId: "1145969935083691" };
+
+/** Contesta la lista con `canales` y guarda lo que la pantalla manda al crear o cambiar uno. */
+async function conCanales(page: Page, canales: unknown[] = [real], alCrear?: () => { status: number; json: unknown }) {
+  const creados: Record<string, unknown>[] = [];
+  const cambios: Record<string, unknown>[] = [];
+  await page.route("**/api/channels", async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: canales });
+    creados.push(route.request().postDataJSON());
+    await route.fulfill(alCrear?.() ?? { status: 201, json: real });
+  });
+  await page.route("**/api/channels/*", async (route) => {
+    cambios.push(route.request().postDataJSON());
+    await route.fulfill({ json: real });
+  });
+  return { creados, cambios };
+}
+
+async function abrirCanales(page: Page) {
+  await abrir(page, "/ajustes?tab=canales");
+  await expect(page.getByRole("heading", { name: "Canales conectados", exact: true })).toBeVisible();
+}
+
+const conectar = (page: Page) => page.getByRole("dialog", { name: "Conectar un canal" });
+
+test.describe("Canales (propietario)", () => {
+  test.use({ rol: "propietario" });
+
+  test("C20: la pestaña queda en la dirección y sobrevive a recargar", async ({ app }) => {
+    await conCanales(app);
+    await abrir(app, "/ajustes");
+    const pestana = (nombre: string) => app.getByRole("main").getByRole("button", { name: nombre, exact: true });
+    await expect(pestana("Cuenta y marca")).toHaveAttribute("aria-pressed", "true");
+    await pestana("Canales").click();
+    await expect(app).toHaveURL(/\/ajustes\?tab=canales$/);
+    await app.reload();
+    await expect(pestana("Canales")).toHaveAttribute("aria-pressed", "true");
+    await expect(app.getByRole("heading", { name: "Canales conectados", exact: true })).toBeVisible();
+    await pestana("Equipo").click();
+    await expect(app).toHaveURL(/\/ajustes\?tab=equipo$/);
+    // Un valor que no existe abre la primera pestaña.
+    await abrir(app, "/ajustes?tab=noexiste");
+    await expect(pestana("Cuenta y marca")).toHaveAttribute("aria-pressed", "true");
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+  });
+
+  test("C21: conectar se hace en una ventana que explica lo que falta y no manda nada incompleto", async ({ app }) => {
+    const { creados } = await conCanales(app);
+    await abrirCanales(app);
+    await app.getByRole("button", { name: "Conectar canal" }).click();
+    await conectar(app).getByRole("button", { name: "Conectar canal" }).click();
+    for (const aviso of ["al menos 2 letras", "Falta el ID del número de teléfono", "Falta el token de acceso"]) await expect(conectar(app).getByRole("alert").filter({ hasText: aviso })).toBeVisible();
+    await conectar(app).getByLabel("Nombre del canal").fill("V");
+    await expect(conectar(app).getByRole("alert").filter({ hasText: "al menos 2 letras" })).toBeVisible();
+    await conectar(app).getByLabel("ID de la cuenta de mensajes").fill("EAAGtoken");
+    await expect(conectar(app).getByRole("alert").filter({ hasText: "solo números" })).toBeVisible();
+    expect(creados).toEqual([]);
+    expect(await conectar(app).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+
+    await conectar(app).getByLabel("Nombre del canal").fill(" Ventas ");
+    await conectar(app).getByLabel("ID del número de teléfono").fill("1405754995962741");
+    await conectar(app).getByLabel("ID de la cuenta de mensajes").fill("1145969935083691");
+    await expect(conectar(app).getByLabel("Token de acceso")).toHaveAttribute("type", "password");
+    await conectar(app).getByLabel("Token de acceso").fill("token-de-prueba");
+    await conectar(app).getByRole("button", { name: "Conectar canal" }).click();
+    await expect(conectar(app)).toHaveCount(0);
+    expect(creados).toEqual([{ type: "WHATSAPP", name: "Ventas", simulated: false, externalId: "1405754995962741", accessToken: "token-de-prueba", wabaId: "1145969935083691" }]);
+    await expect(app.getByText("Canal conectado")).toBeVisible();
+  });
+
+  test("C21: un número de prueba solo pide el nombre; si el servidor lo rechaza, el motivo queda en la ventana", async ({ app }) => {
+    let falla = true;
+    const { creados } = await conCanales(app, [real], () => (falla ? { status: 400, json: { message: "Ya existe un canal con ese número" } } : { status: 201, json: real }));
+    await abrirCanales(app);
+    await app.getByRole("button", { name: "Conectar canal" }).click();
+    await conectar(app).getByLabel("Nombre del canal").fill("Pruebas");
+    await conectar(app).getByRole("switch", { name: "Número de prueba" }).click();
+    await expect(conectar(app).getByLabel("Token de acceso")).toHaveCount(0);
+    await conectar(app).getByRole("button", { name: "Conectar canal" }).click();
+    await expect(conectar(app).getByRole("alert")).toContainText("Ya existe un canal con ese número");
+    await expect(conectar(app).getByLabel("Nombre del canal")).toHaveValue("Pruebas");
+    falla = false;
+    await conectar(app).getByRole("button", { name: "Conectar canal" }).click();
+    await expect(conectar(app)).toHaveCount(0);
+    expect(creados.at(-1)).toEqual({ type: "WHATSAPP", name: "Pruebas", simulated: true });
+  });
+
+  test("C22: sin canales se dice y se ofrece conectar el primero", async ({ app }) => {
+    await conCanales(app, []);
+    await abrirCanales(app);
+    await expect(app.getByText("Aún no hay canales conectados")).toBeVisible();
+    await app.getByRole("button", { name: "Conectar el primer canal" }).click();
+    await expect(conectar(app)).toBeVisible();
+  });
+
+  test("C22: si la lista no carga se puede reintentar", async ({ app }) => {
+    let falla = true;
+    await app.route("**/api/channels", (route) => (falla ? route.fulfill({ status: 500, json: { message: "No se pudo leer" } }) : route.fulfill({ json: [real] })));
+    await abrirCanales(app);
+    const reintentar = app.getByRole("button", { name: "Reintentar" });
+    await expect(reintentar).toBeVisible();
+    falla = false;
+    await reintentar.click();
+    await expect(app.getByText("WhatsApp Meta", { exact: true })).toBeVisible();
+  });
+
+  test("C23: un canal con error se muestra «Con error»", async ({ app }) => {
+    await conCanales(app, [{ ...real, status: "ERROR" }, { ...real, id: "otro", name: "Soporte", status: "DISCONNECTED" }]);
+    await abrirCanales(app);
+    const fila = (nombre: string) => app.getByRole("listitem").filter({ hasText: nombre });
+    await expect(fila("WhatsApp Meta")).toContainText("Con error");
+    await expect(fila("WhatsApp Meta")).not.toContainText("Desconectado");
+    await expect(fila("Soporte")).toContainText("Desconectado");
+  });
+
+  test("C24: desactivar un canal pide confirmación; activarlo, no", async ({ app }) => {
+    const { cambios } = await conCanales(app);
+    await abrirCanales(app);
+    const interruptor = app.getByRole("switch", { name: "Canal WhatsApp Meta activo" });
+    const confirmar = app.getByRole("dialog", { name: "Desactivar canal" });
+    await interruptor.click();
+    await expect(confirmar).toContainText("WhatsApp Meta");
+    await confirmar.getByRole("button", { name: "Cancelar" }).click();
+    await expect(confirmar).toHaveCount(0);
+    expect(cambios).toEqual([]);
+    await interruptor.click();
+    await confirmar.getByRole("button", { name: "Desactivar" }).click();
+    await expect(confirmar).toHaveCount(0);
+    expect(cambios).toEqual([{ id: "e2e_real", status: "DISCONNECTED" }]);
+    await expect(app.getByText("Canal desactivado")).toBeVisible();
+  });
+
+  test("C24: un canal apagado se activa de una vez", async ({ app }) => {
+    const { cambios } = await conCanales(app, [{ ...real, status: "DISCONNECTED" }]);
+    await abrirCanales(app);
+    await app.getByRole("switch", { name: "Canal WhatsApp Meta activo" }).click();
+    await expect(app.getByText("Canal activado")).toBeVisible();
+    expect(cambios).toEqual([{ id: "e2e_real", status: "CONNECTED" }]);
+  });
+
+  test("C25: se puede cambiar el nombre de un canal, y solo viaja el nombre", async ({ app }) => {
+    const { cambios } = await conCanales(app);
+    await abrirCanales(app);
+    await app.getByRole("button", { name: "Editar WhatsApp Meta" }).click();
+    const ventana = app.getByRole("dialog", { name: "Editar canal" });
+    const nombre = ventana.getByLabel("Nombre del canal");
+    await expect(nombre).toHaveValue("WhatsApp Meta");
+    await nombre.fill("V");
+    await expect(ventana.getByRole("alert")).toContainText("al menos 2 letras");
+    await expect(ventana.getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
+    await nombre.fill(" Ventas Bogotá ");
+    await ventana.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(ventana).toHaveCount(0);
+    expect(cambios).toEqual([{ id: "e2e_real", name: "Ventas Bogotá" }]);
+  });
+
+  test("C26: sin inglés ni rutas técnicas a la vista", async ({ app }) => {
+    await conCanales(app);
+    await abrirCanales(app);
+    await expect(app.getByRole("main")).not.toContainText("Phone number ID");
+    await expect(app.getByRole("main")).not.toContainText("sin coexistencia");
+    await expect(app.getByText("/api/webhooks/whatsapp")).toBeHidden();
+    await app.getByText("Datos técnicos").click();
+    await expect(app.getByText("/api/webhooks/whatsapp")).toBeVisible();
+    await app.getByRole("button", { name: "Conectar canal" }).click();
+    await expect(conectar(app)).not.toContainText("Phone number ID");
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+  });
+});
+
+test.describe("Canales (gerente)", () => {
+  test("quien no administra no puede conectar ni apagar canales", async ({ app }) => {
+    await conCanales(app);
+    await abrirCanales(app);
+    await expect(app.getByRole("button", { name: "Conectar canal" })).toHaveCount(0);
+    await expect(app.getByRole("switch", { name: "Canal WhatsApp Meta activo" })).toBeDisabled();
+  });
+
+  test("C27: Automatizaciones enlaza a Ajustes → Canales", async ({ app }) => {
+    const automatizacion = {
+      id: "e2e-auto", name: "Prueba enlace", isActive: false, trigger: { type: "MESSAGE_RECEIVED", keywords: [] },
+      graph: {
+        nodes: [
+          { id: "t", position: { x: 0, y: 0 }, data: { kind: "trigger" } },
+          { id: "a", position: { x: 0, y: 150 }, data: { kind: "action", action: "send_template", templateName: "pausada", templateLanguage: "es" } },
+        ],
+        edges: [{ id: "e", source: "t", target: "a" }],
+      },
+      runs: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    await app.route("**/api/automations/e2e-auto", (route) => route.fulfill({ json: automatizacion }));
+    await app.route("**/api/templates", (route) => route.fulfill({ json: [] }));
+    await abrir(app, "/automatizaciones/e2e-auto");
+    await app.getByText("Enviar plantilla: pausada").click();
+    await expect(app.getByRole("link", { name: "Ajustes → Canales" })).toHaveAttribute("href", "/ajustes?tab=canales");
+    await expect(app.getByRole("main")).not.toContainText("Ajustes → Plantillas");
+  });
+});
