@@ -22,6 +22,12 @@ const envSchema = z.object({
   META_GRAPH_VERSION: z.string().default('v23.0'),
   /** Carpeta privada del servidor donde se guardan los archivos que se envían por las conversaciones. */
   MEDIA_DIR: z.string().default('./data/media'),
+  /** Opcional: el App ID de Meta, para subir archivos de muestra de plantillas. Sin él, se le pregunta a Meta con el token. No es secreto. */
+  META_APP_ID: z
+    .string()
+    .trim()
+    .regex(/^\d{0,32}$/)
+    .optional(),
   /** Publica la documentación OpenAPI de /v1 (página y JSON), también en producción. Solo el texto `false` la apaga. */
   PUBLIC_API_DOCS: z
     .string()

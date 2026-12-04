@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlarmClock, AlertCircle, AlertTriangle, Archive, ArchiveRestore, Bot, BotOff, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, ShieldBan, ShieldCheck, Tag, UserCheck } from "lucide-react";
+import { AlarmClock, AlertCircle, AlertTriangle, Archive, ArchiveRestore, Bot, BotOff, Check, CheckCheck, Clock, MailCheck, MailOpen, MoreHorizontal, Pin, PinOff, ShieldBan, ShieldCheck, Tag, Trash2, UserCheck } from "lucide-react";
 import { autorDelUltimo, botAtiende, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
 import { Avatar } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
@@ -61,7 +61,9 @@ export function ConversationItem({
   const botActivo = botAtiende(c);
   const puedeBloquear = useActiveAccount()?.role !== "VIEWER";
   const bloqueado = !!c.person.blockedAt;
+  const puedeEliminar = ["OWNER", "ADMIN", "MANAGER"].includes(useActiveAccount()?.role ?? "");
   const [confirmandoBloqueo, setConfirmandoBloqueo] = useState(false);
+  const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
   const [programando, setProgramando] = useState(false);
   const recordatorios = c.reminders ?? { pending: 0, failed: 0, nextAt: null };
   const cuandoSale = recordatorios.nextAt ? new Intl.DateTimeFormat("es", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(recordatorios.nextAt)) : null;
@@ -285,6 +287,11 @@ export function ConversationItem({
                   <ShieldBan /> Bloquear contacto
                 </DropdownItem>
               )}
+              {puedeEliminar ? (
+                <DropdownItem onSelect={() => setConfirmandoEliminar(true)} className="text-danger data-[highlighted]:bg-danger/10 [&_svg]:text-danger">
+                  <Trash2 /> Eliminar contacto
+                </DropdownItem>
+              ) : null}
             </>
           ) : null}
         </DropdownContent>
@@ -310,6 +317,29 @@ export function ConversationItem({
               }}
             >
               Bloquear contacto
+            </Button>
+          </>
+        }
+      />
+      <Dialog
+        open={confirmandoEliminar}
+        onOpenChange={setConfirmandoEliminar}
+        title={`¿Eliminar el chat con ${c.person.name ?? "este contacto"}?`}
+        description="Se borran todos sus mensajes y notas internas para todo el equipo, y no se puede deshacer. El contacto sigue en Contactos con su ficha; si vuelve a escribir, empieza un chat nuevo."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmandoEliminar(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              // Igual que al bloquear: la ventana se cierra antes, porque la fila sale de la lista y se desmonta.
+              onClick={() => {
+                setConfirmandoEliminar(false);
+                personal.eliminar.mutate();
+              }}
+            >
+              Eliminar contacto
             </Button>
           </>
         }

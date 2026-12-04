@@ -377,6 +377,13 @@ function Contenido({ m }: { m: Message }) {
       </>
     );
   }
+  // Plantilla con archivo en el encabezado: se muestra como cualquier adjunto, con su texto debajo.
+  if (m.type === "TEMPLATE" && m.attachment && !m.optimistic) {
+    const comoAdjunto = { ...m, type: m.attachment.kind } as Message;
+    if (m.attachment.kind === "IMAGE") return <ImagenDelMensaje m={comoAdjunto} esSticker={false} />;
+    if (m.attachment.kind === "VIDEO") return <ReproductorDelMensaje m={comoAdjunto} />;
+    if (m.attachment.kind === "DOCUMENT") return <DocumentoDelMensaje m={comoAdjunto} />;
+  }
   if (m.type === "INTERACTIVE") return <p className="break-words">Eligió: <span className="font-medium">«{m.body ?? "una opción"}»</span></p>;
   if (m.type === "UNSUPPORTED") return <p className="text-muted italic">WhatsApp no entrega este tipo de mensaje a las aplicaciones conectadas (por ejemplo, los stickers con sonido). Ábrelo en tu celular para verlo.</p>;
   return <p className="whitespace-pre-wrap break-words">{m.body}</p>;

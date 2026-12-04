@@ -8,6 +8,7 @@ export type RealtimeEvent =
   | 'message.reaction'
   | 'conversation.presence'
   | 'conversation.updated'
+  | 'conversation.deleted'
   | 'conversation.assigned'
   | 'opportunity.updated'
   | 'task.updated'

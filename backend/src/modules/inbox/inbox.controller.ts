@@ -1,10 +1,10 @@
-import { BadRequestException, Body, Controller, Delete, Get, Header, Headers, HttpCode, Param, Patch, PayloadTooLargeException, Post, Put, Query, Req, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Header, Headers, HttpCode, Param, Patch, PayloadTooLargeException, Post, Put, Query, Req, StreamableFile, UploadedFile } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { InboxService } from './inbox.service.js';
 import { SavedViewsService } from './saved-views.service.js';
-import { TemplatesService } from './templates.service.js';
+import { parseForm, toMedia, uploadedFile, type IncomingFile } from './upload-form.js';
 import { INBOX_VIEWS, type InboxView } from './inbox.types.js';
 import { limiteDeSubida } from './attachment-rules.js';
 import { readLimitedBody } from './read-limited-body.js';
@@ -38,6 +38,8 @@ const sendSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('NOTE'), body: z.string().min(1).max(4096), clientId }),
   z.object({ type: z.literal('TEMPLATE'), templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId }),
 ]);
+
+const templateSendSchema = z.object({ templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId });
 
 /** Mismo tope que un mensaje de texto: un borrador no puede ser más largo de lo que se podría enviar. */
 const draftSchema = z.object({ text: z.string().max(4096) });
@@ -130,6 +132,15 @@ export class InboxController {
     });
   }
 
+  /** Plantilla con el archivo de su encabezado elegido para este envío: los datos viajan como texto junto al archivo. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/template-messages')
+  @uploadedFile()
+  sendTemplateWithFile(@Param('id') id: string, @Body({ schema: z.object({ data: z.string().min(2).max(40_000) }) }) body: { data: string }, @UploadedFile() file?: IncomingFile) {
+    if (!file) throw new BadRequestException('Elige el archivo que va con la plantilla');
+    return this.inbox.sendFromUser(id, { type: 'TEMPLATE', ...parseForm(templateSendSchema, body.data) }, toMedia(file));
+  }
+
   /** Reaccionar a un mensaje con un emoji; `emoji: null` quita la reacción. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Put(':id/messages/:messageId/reaction')
@@ -194,10 +205,11 @@ export class InboxController {
     return this.inbox.setBlocked(id, body.blocked);
   }
 
-  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
-  @Patch(':id/status')
-  status(@Param('id') id: string, @Body({ schema: z.object({ status: z.enum(['OPEN', 'RESOLVED']) }) }) body: { status: 'OPEN' | 'RESOLVED' }) {
-    return this.inbox.setStatus(id, body.status);
+  /** Elimina el chat para todo el equipo (definitivo). La persona se queda en Contactos. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Delete(':id')
+  remove(@Param('id') id: string) {
+    return this.inbox.deleteConversation(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
@@ -211,7 +223,6 @@ export class InboxController {
 export class InboxResourcesController {
   constructor(
     private readonly inbox: InboxService,
-    private readonly templateStore: TemplatesService,
     private readonly savedViews: SavedViewsService,
   ) {}
 
@@ -267,19 +278,5 @@ export class InboxResourcesController {
   @HttpCode(204)
   useQuickReply(@Param('id') id: string) {
     return this.inbox.useQuickReply(id);
-  }
-
-  @AccountScoped()
-  @Get('templates')
-  templates() {
-    return this.templateStore.list();
-  }
-
-  /** Traer las plantillas desde Meta: como la conexión de canales, solo propietario y administrador. */
-  @AccountScoped('OWNER', 'ADMIN')
-  @Post('templates/sync')
-  @HttpCode(200)
-  syncTemplates() {
-    return this.templateStore.sync();
   }
 }

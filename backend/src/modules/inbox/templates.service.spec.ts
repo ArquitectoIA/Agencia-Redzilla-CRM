@@ -20,6 +20,8 @@ function setup(options: { rows?: Row[]; accounts?: { wabaId: string | null; chan
   const channels = {
     whatsappAccounts: vi.fn().mockResolvedValue(options.accounts ?? [{ wabaId: 'waba-1', channels: [{ id: 'ch1', name: 'Ventas' }] }]),
     fetchTemplates: options.fetch ?? vi.fn().mockResolvedValue([]),
+    templateRejection: vi.fn().mockResolvedValue('INVALID_FORMAT'),
+    uploadMedia: vi.fn().mockResolvedValue('MEDIA-1'),
     findById: vi.fn().mockResolvedValue(options.channel === undefined ? { id: 'ch1' } : options.channel),
     templateScope: vi.fn().mockReturnValue(options.scope ?? { kind: 'waba', wabaId: 'waba-1' }),
   };
@@ -58,7 +60,7 @@ describe('TemplatesService.sync', () => {
     const [a, b, ...rest] = messageTemplate.upsert.mock.calls.map((c) => c[0]);
     const data = { category: 'MARKETING', status: 'APPROVED', body: 'Hola {{nombre}}', components, parameterFormat: 'NAMED' };
     expect(a.create).toMatchObject(data);
-    expect(a.update).toEqual(data);
+    expect(a.update).toEqual({ ...data, metaId: undefined, rejectedReason: null });
     expect(b.create.category).toBe('AUTHENTICATION');
     expect(rest.map((c) => c.update.status)).toEqual(statuses);
   });
@@ -99,9 +101,11 @@ describe('TemplatesService: lista y envío', () => {
     expect(list[0]).toMatchObject({ channels: ['Ventas'], structure: { slots: [{ key: 'body.1' }] } });
   });
 
-  it('a una conversación solo le ofrece las aprobadas y admitidas de su cuenta', async () => {
-    const { service } = setup({ rows: [row(), row({ id: 't2', status: 'PENDING' }), row({ id: 't3', wabaId: 'waba-2' }), row({ id: 't4', components: [{ type: 'HEADER', format: 'IMAGE' }, { type: 'BODY', text: 'x' }] })] });
-    expect((await service.sendable('acc', 'ch1')).map((t) => t.id)).toEqual(['t1']);
+  it('a una conversación solo le ofrece las aprobadas y admitidas de su cuenta; la que lleva archivo sin fijar también, para elegirlo al enviar', async () => {
+    const { service } = setup({ rows: [row(), row({ id: 't2', status: 'PENDING' }), row({ id: 't3', wabaId: 'waba-2' }), row({ id: 't4', components: [{ type: 'HEADER', format: 'IMAGE' }, { type: 'BODY', text: 'x' }] }), row({ id: 't5', components: [{ type: 'HEADER', format: 'LOCATION' }, { type: 'BODY', text: 'x' }] })] });
+    const offered = await service.sendable('acc', 'ch1');
+    expect(offered.map((t) => t.id)).toEqual(['t1', 't4']);
+    expect(offered[1]!.structure).toMatchObject({ headerMedia: 'IMAGE', needsMedia: true });
   });
 
   it('en un canal simulado ofrece las locales y en uno sin cuenta ninguna', async () => {

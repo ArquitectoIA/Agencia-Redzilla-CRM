@@ -35,9 +35,9 @@ import { ACTION_LABEL, CONDITION_LABEL, TRIGGER_LABEL, type Automation, type Aut
 
 type FlowNode = Node<NodeData & Record<string, unknown>>;
 
-/** Las que una automatización puede enviar sola: aprobadas, admitidas y con un dato como máximo. */
+/** Las que una automatización puede enviar sola: aprobadas, admitidas, con un dato como máximo y sin archivo por elegir. */
 function automatable(templates: MessageTemplate[] | undefined) {
-  const usable = (templates ?? []).filter((t) => t.status === "APPROVED" && !t.structure.unsupported && t.structure.slots.length <= 1);
+  const usable = (templates ?? []).filter((t) => t.status === "APPROVED" && !t.structure.unsupported && !t.structure.needsMedia && t.structure.slots.length <= 1);
   return [...new Map(usable.map((t) => [`${t.name}|${t.language}`, t])).values()];
 }
 
@@ -288,7 +288,7 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
                     </Field>
                   ) : null}
                   {selected.data.action === "send_template" ? (
-                    <Field label="Plantilla" hint="Solo se envía si es de la cuenta de WhatsApp del número y tiene como mucho un dato (se pone el nombre).">
+                    <Field label="Plantilla" hint="Solo se envía si es de la cuenta de WhatsApp del número y tiene como mucho un dato (se pone el nombre). Si lleva imagen, video o documento, necesita un archivo fijo (Ajustes → Plantillas).">
                       <Select
                         value={selected.data.templateName ? `${selected.data.templateName}|${selected.data.templateLanguage ?? ""}` : ""}
                         onChange={(e) => {

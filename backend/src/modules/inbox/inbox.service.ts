@@ -4,7 +4,8 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { EventsService } from '../events/events.service.js';
 import { ChannelsService } from '../channels/channels.service.js';
-import { TemplatesService, type PreparedTemplate } from './templates.service.js';
+import type { UploadedMedia } from '../channels/template-draft.js';
+import { TemplatesService, type PreparedTemplate, type SentMedia } from './templates.service.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
@@ -168,8 +169,6 @@ export class InboxService {
       case 'handoff':
         // La IA entregó el chat a una persona y el cliente sigue esperando respuesta.
         return { ...notResolved, aiState: 'HANDED_OFF', awaitingSince: { not: null } };
-      case 'resolved':
-        return { status: 'RESOLVED' };
       default:
         return notResolved;
     }
@@ -555,6 +554,8 @@ export class InboxService {
   async sendFromUser(
     conversationId: string,
     input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE'; body?: string; templateId?: string; values?: Record<string, string>; clientId?: string; replyToMessageId?: string },
+    /** Archivo del encabezado elegido para este envío de plantilla. */
+    templateFile?: UploadedMedia,
   ) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede escribir');
@@ -599,7 +600,7 @@ export class InboxService {
     let body = input.body?.trim();
     let template: Extract<PreparedTemplate, { ok: true }> | undefined;
     if (input.type === 'TEMPLATE') {
-      const prepared = await this.templates.prepare(scope.accountId, conversation.channelId, { id: input.templateId! }, () => input.values ?? {});
+      const prepared = await this.templates.prepare(scope.accountId, conversation.channelId, { id: input.templateId! }, () => input.values ?? {}, templateFile);
       if (!prepared.ok) throw new BadRequestException(prepared.reason);
       template = prepared;
       body = prepared.body;
@@ -631,6 +632,7 @@ export class InboxService {
         templateLanguage: template?.language,
         templateComponents: template?.components,
         templateButtons: template?.buttons,
+        templateMedia: template?.media,
         clientId: input.clientId,
       });
     } catch (e) {
@@ -864,17 +866,23 @@ export class InboxService {
     return { blocked, channels: [...new Map(results.map((r) => [r.channel, r])).values()].map(({ channel, ok, reason }) => ({ channel, ok, reason })) };
   }
 
-  async setStatus(conversationId: string, status: ConversationStatus) {
+  /**
+   * Elimina el chat para todo el equipo: sus mensajes, notas internas, recordatorios y marcas personales. Es definitivo.
+   * La persona sigue en Contactos (con su ficha, notas y etiquetas); si vuelve a escribir, empieza un chat nuevo.
+   * Las oportunidades y tareas que apuntaban al chat quedan sin chat, pero no se borran.
+   */
+  async deleteConversation(conversationId: string) {
     const scope = TenantContext.current();
-    await this.get(conversationId);
-    const updated = await this.prisma.conversation.update({
-      where: { id: conversationId },
-      data: { status, ...(status === 'RESOLVED' ? { awaitingSince: null, slaDueAt: null, unreadCount: 0 } : {}) },
-      include: conversationInclude,
-    });
-    this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
-    if (status === 'RESOLVED') await this.events.publish(scope.accountId, 'conversation.resolved', { conversationId });
-    return updated;
+    if (!['OWNER', 'ADMIN', 'MANAGER'].includes(scope.role)) throw new ForbiddenException('Solo quien gestiona el equipo puede eliminar chats');
+    const current = await this.prisma.conversation.findFirst({ where: { id: conversationId, ...this.baseWhere(scope) }, select: { id: true, personId: true } });
+    if (!current) throw new NotFoundException('Conversación no encontrada');
+    await this.prisma.$transaction([
+      this.prisma.opportunity.updateMany({ where: { accountId: scope.accountId, conversationId }, data: { conversationId: null } }),
+      this.prisma.task.updateMany({ where: { accountId: scope.accountId, conversationId }, data: { conversationId: null } }),
+      this.prisma.conversation.delete({ where: { id: conversationId } }),
+    ]);
+    this.realtime.toAccount(scope.accountId, 'conversation.deleted', { id: conversationId });
+    return { ok: true };
   }
 
   /** Interruptor del agente de IA solo para esta conversación. */
@@ -1096,7 +1104,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | ClaseDeArchivo; body?: string; media?: MediaParaEnviar; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; aiModel?: string; clientId?: string; replyTo?: ReplyTo },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | ClaseDeArchivo; body?: string; media?: MediaParaEnviar; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -1106,10 +1114,9 @@ export class InboxService {
     // Nunca se le escribe a un identificador retirado (la persona cambió de número o de usuario).
     const identifier = pickRecipient(conversation.person.identifiers, adapter.recipientIdentifier);
 
-    // Con archivo, el mensaje nace con su adjunto y el cliente lo recibe con él (sin el id interno de Meta).
-    const conAdjunto: { include?: { attachment: typeof ADJUNTO_VISIBLE } } = input.media ? { include: { attachment: ADJUNTO_VISIBLE } } : {};
+    // Los envíos con archivo (el del asesor o el del encabezado de una plantilla) piden el adjunto de vuelta: así la pantalla lo recibe con el mensaje.
+    const withAttachment: { include?: { attachment: typeof ADJUNTO_VISIBLE } } = input.media || input.templateMedia ? { include: { attachment: ADJUNTO_VISIBLE } } : {};
     let message: Message = await this.prisma.message.create({
-      ...conAdjunto,
       data: {
         accountId,
         conversationId,
@@ -1129,8 +1136,12 @@ export class InboxService {
         status: 'PENDING',
         ...(input.media
           ? { attachment: { create: { accountId, kind: input.type as ClaseDeArchivo, mimeType: input.media.mimeType, fileName: input.media.fileName, sizeBytes: input.media.sizeBytes, storageRef: input.media.storageRef, status: 'READY' as const } } }
+          : input.templateMedia
+            ? // El archivo del encabezado ya está en WhatsApp: con su id la Bandeja lo muestra como cualquier adjunto.
+              { attachment: { create: { accountId, kind: input.templateMedia.kind, mimeType: input.templateMedia.mimeType, fileName: input.templateMedia.fileName, providerMediaId: input.templateMedia.providerMediaId, status: 'READY' as const } } }
           : {}),
       },
+      ...withAttachment,
     });
     this.realtime.toAccount(accountId, 'message.created', message);
 
@@ -1152,12 +1163,12 @@ export class InboxService {
         templateComponents: input.templateComponents,
         replyToExternalId: input.replyTo?.externalId ?? undefined,
       });
-      message = await this.prisma.message.update({ where: { id: message.id }, data: { status: 'SENT', externalId: result.externalId }, ...conAdjunto });
+      message = await this.prisma.message.update({ where: { id: message.id }, data: { status: 'SENT', externalId: result.externalId }, ...withAttachment });
     } catch (err) {
       message = await this.prisma.message.update({
         where: { id: message.id },
         data: { status: 'FAILED', error: (err as Error).message.slice(0, 500) },
-        ...conAdjunto,
+        ...withAttachment,
       });
     }
     await this.prisma.conversation.update({
@@ -1179,7 +1190,8 @@ export class InboxService {
     let blocked: string | undefined;
     const prepared = await this.templates.prepare(accountId, conversation.channelId, { name, language }, (structure) => {
       const [slot, ...others] = structure.slots;
-      if (others.length) blocked = 'La plantilla tiene varios datos por completar; solo la puede enviar una persona';
+      if (structure.needsMedia) blocked = 'La plantilla pide elegir un archivo al enviarla; solo la puede enviar una persona (o ponle un archivo fijo en Ajustes)';
+      else if (others.length) blocked = 'La plantilla tiene varios datos por completar; solo la puede enviar una persona';
       else if (slot && !firstName) blocked = 'La plantilla pide el nombre y el contacto no lo tiene';
       return slot && !blocked ? { [slot.key]: firstName! } : {};
     });
@@ -1192,6 +1204,7 @@ export class InboxService {
       templateLanguage: prepared.language,
       templateComponents: prepared.components,
       templateButtons: prepared.buttons,
+      templateMedia: prepared.media,
     });
     return message.status === 'FAILED' ? { sent: false, reason: `No se pudo entregar: ${message.error}` } : { sent: true };
   }

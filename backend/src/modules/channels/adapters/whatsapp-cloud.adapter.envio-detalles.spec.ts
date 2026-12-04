@@ -33,6 +33,7 @@ describe('WhatsApp: motivo de rechazo al subir', () => {
   it('el texto de Meta llega entero: solo se limpian los espacios, no las letras', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { message: 'Unsupported   media\ntype: file size', code: 131053 } }), { status: 400 })));
     const err = await adapter.uploadMedia(canal, { data: Uint8Array.from([1]), mimeType: 'image/png', fileName: 'a.png' }).catch((e: Error) => e);
-    expect((err as Error).message).toBe('Unsupported media type: file size');
+    // El texto de Meta llega con los espacios limpios y sin perder letras (la subida compartida lo antecede y añade el código).
+    expect((err as Error).message).toBe('WhatsApp no recibió el archivo: Unsupported media type: file size (código 131053)');
   });
 });

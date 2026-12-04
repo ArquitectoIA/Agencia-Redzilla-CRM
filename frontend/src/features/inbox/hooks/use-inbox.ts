@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
@@ -66,6 +66,23 @@ function comoDireccionDeDatos(blob: Blob): Promise<string> {
     lector.onerror = () => reject(lector.error);
     lector.readAsDataURL(blob);
   });
+}
+
+/** La imagen recién elegida, lista para mostrarse: `null` mientras se lee o si no hay, `""` si no se pudo leer. */
+export function useImagenLocal(archivo: File | null | undefined) {
+  const [vista, setVista] = useState<{ archivo: File; url: string } | null>(null);
+  useEffect(() => {
+    if (!archivo) return;
+    let vigente = true;
+    comoDireccionDeDatos(archivo).then(
+      (url) => (vigente ? setVista({ archivo, url }) : undefined),
+      () => (vigente ? setVista({ archivo, url: "" }) : undefined),
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [archivo]);
+  return archivo && vista?.archivo === archivo ? vista.url : null;
 }
 
 /**
@@ -184,14 +201,6 @@ export function useConversationActions(conversationId: string) {
     qc.invalidateQueries({ queryKey: inboxKeys.all(acc) });
   };
   return {
-    setStatus: useMutation({
-      mutationFn: (status: "OPEN" | "RESOLVED") => inboxService.setStatus(conversationId, status),
-      onSuccess: (_d, status) => {
-        refresh();
-        toast.success(status === "RESOLVED" ? "Conversación resuelta" : "Conversación reabierta");
-      },
-      onError: (e) => toast.error(e.message),
-    }),
     setAi: useMutation({
       mutationFn: (enabled: boolean) => inboxService.setAi(conversationId, enabled),
       onSuccess: (_d, enabled) => {
@@ -250,6 +259,15 @@ export function useEstadoPersonal(conversationId: string) {
     }),
     // Bloquear es de la persona (todos sus chats y canales). En el CRM siempre queda hecho; en el canal de origen se
     // intenta y, si la plataforma no deja, se dice claro en vez de fingir que se logró.
+    // Eliminar el chat es definitivo y para todo el equipo; la persona sigue en Contactos.
+    eliminar: useMutation({
+      mutationFn: () => inboxService.deleteConversation(conversationId),
+      onSuccess: () => {
+        refrescar();
+        toast("Chat eliminado");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     bloquear: useMutation({
       mutationFn: (bloqueada: boolean) => inboxService.setBlocked(conversationId, bloqueada),
       onSuccess: (r) => {
@@ -368,6 +386,39 @@ export function useConversationTemplates(conversationId: string, enabled: boolea
   return useQuery({ queryKey: ["templates", acc, "conversacion", conversationId], queryFn: () => inboxService.conversationTemplates(conversationId), enabled: !!acc && enabled });
 }
 
+/** Si esta persona puede gestionar plantillas y en qué cuentas de WhatsApp. */
+export function useTemplateManagement() {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["templates", acc, "gestion"], queryFn: inboxService.templateManagement, enabled: !!acc, staleTime: 60_000 });
+}
+
+/** El archivo guardado del encabezado de una plantilla, como dirección de datos (para la vista previa). */
+export function useTemplateMedia(templateId: string, version: string | number | undefined, activa: boolean) {
+  const acc = useAcc();
+  return useQuery({
+    queryKey: ["templates", acc, "archivo", templateId, version],
+    queryFn: async () => comoDireccionDeDatos(await inboxService.templateMedia(templateId)),
+    enabled: !!acc && activa,
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
+    retry: false,
+  });
+}
+
+/** Crear, editar, borrar y subir el archivo de una plantilla. Cada cambio refresca las listas. */
+export function useTemplateMutations() {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const refrescar = () => qc.invalidateQueries({ queryKey: ["templates", acc] });
+  return {
+    crear: useMutation({ mutationFn: (v: { datos: unknown; archivo?: File | null }) => inboxService.createTemplate(v.datos, v.archivo), onSuccess: refrescar }),
+    editar: useMutation({ mutationFn: (v: { id: string; datos: unknown; archivo?: File | null }) => inboxService.updateTemplate(v.id, v.datos, v.archivo), onSuccess: refrescar }),
+    borrar: useMutation({ mutationFn: inboxService.deleteTemplate, onSuccess: refrescar }),
+    quitarArchivo: useMutation({ mutationFn: inboxService.removeTemplateMedia, onSuccess: refrescar, onError: (e: Error) => toast.error(e.message) }),
+    subirArchivo: useMutation({ mutationFn: (v: { id: string; archivo: File }) => inboxService.setTemplateMedia(v.id, v.archivo), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
+  };
+}
+
 /** Trae de Meta las plantillas de cada cuenta de WhatsApp y refresca las listas. */
 export function useSyncTemplates() {
   const acc = useAcc();
@@ -401,13 +452,12 @@ export function useCargarAnteriores(conversationId: string) {
 }
 
 /** Lo que se puede hacer a varios chats a la vez desde la lista. */
-export type AccionDeLote = "leer" | "archivar" | "desarchivar" | "resolver" | "asignarme";
+export type AccionDeLote = "leer" | "archivar" | "desarchivar" | "asignarme";
 
 const VERBO_DE_LOTE: Record<AccionDeLote, string> = {
   leer: "marcaste como leídos",
   archivar: "archivaste",
   desarchivar: "devolviste a la bandeja",
-  resolver: "resolviste",
   asignarme: "te asignaste",
 };
 
@@ -422,7 +472,6 @@ export function useAccionesEnLote() {
         leer: (id) => inboxService.markRead(id),
         archivar: (id) => inboxService.setArchived(id, true),
         desarchivar: (id) => inboxService.setArchived(id, false),
-        resolver: (id) => inboxService.setStatus(id, "RESOLVED"),
         asignarme: (id) => inboxService.assign(id, miId),
       };
       return aplicarEnLote(ids, hacer[accion]);

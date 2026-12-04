@@ -1,0 +1,105 @@
+import type { Page } from "@playwright/test";
+import { abrir, expect, test } from "./fixtures";
+
+/**
+ * Ya no existe «Resolver»: el botón de arriba del chat es «Archivar» (manda el chat a «Archivadas», que es personal) y
+ * en el menú ⋯ de la fila, debajo de «Bloquear contacto», hay un «Eliminar contacto» rojo que borra el chat (con
+ * confirmación). El borrado de verdad se prueba en el servidor; aquí la petición se intercepta para no perder chats de la
+ * demostración. Se usa el clic derecho porque funciona en los cinco anchos.
+ */
+const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
+const carlos = /Carlos Andrés/;
+const laura = /Laura Gómez/;
+
+test.describe("Sin «Resolver»", () => {
+  test("no hay vista «Resueltas» ni botón «Resolver» y el chat trae «Archivar»", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await expect(fila(app, carlos)).toBeVisible();
+    await expect(app.getByRole("button", { name: /^Resueltas/ })).toHaveCount(0);
+    await fila(app, carlos).click();
+    await expect(app.getByRole("button", { name: "Archivar" })).toBeVisible();
+    await expect(app.getByRole("button", { name: /^(Resolver|Reabrir)/ })).toHaveCount(0);
+  });
+
+  test("«Archivar» arriba del chat lo manda a «Archivadas»", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await fila(app, laura).click();
+    try {
+      await app.getByRole("button", { name: "Archivar" }).click();
+      await expect(app).toHaveURL(/\/bandeja(\?|$)/);
+      await expect(fila(app, laura)).toHaveCount(0);
+      await app.getByRole("button", { name: "Archivadas" }).click();
+      await expect(fila(app, laura)).toBeVisible();
+    } finally {
+      await abrir(app, "/bandeja?vista=todas&archivadas=1");
+      // Se espera a que la lista termine de cargar antes de mirar si Laura sigue archivada.
+      await expect(app.getByRole("button", { name: /Volver a la bandeja/ })).toBeVisible();
+      await app.waitForLoadState("networkidle");
+      if ((await fila(app, laura).count()) > 0) {
+        await fila(app, laura).click({ button: "right" });
+        await app.getByRole("menuitem", { name: "Desarchivar chat" }).click();
+        await expect(fila(app, laura)).toHaveCount(0);
+      }
+    }
+  });
+});
+
+test.describe("Eliminar contacto", () => {
+  test("va debajo de «Bloquear contacto», en rojo, y pide confirmar antes de borrar", async ({ app }) => {
+    let borrados = 0;
+    await app.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      borrados++;
+      await route.fulfill({ json: { ok: true } });
+    });
+    await abrir(app, "/bandeja?vista=todas");
+    await fila(app, carlos).click({ button: "right" });
+    const items = app.getByRole("menuitem");
+    const bloquear = items.filter({ hasText: "Bloquear contacto" });
+    const eliminar = items.filter({ hasText: "Eliminar contacto" });
+    await expect(eliminar).toBeVisible();
+    const [yB, yE] = [(await bloquear.boundingBox())!.y, (await eliminar.boundingBox())!.y];
+    expect(yE).toBeGreaterThan(yB);
+    expect(await eliminar.evaluate((el) => getComputedStyle(el).color)).toBe(await bloquear.evaluate((el) => getComputedStyle(el).color));
+
+    // Cancelar no borra nada.
+    await eliminar.click();
+    const ventana = app.getByRole("dialog", { name: /¿Eliminar el chat con/ });
+    await expect(ventana).toContainText("no se puede deshacer");
+    await ventana.getByRole("button", { name: "Cancelar" }).click();
+    await expect(ventana).toHaveCount(0);
+    expect(borrados).toBe(0);
+
+    // Confirmar manda el borrado de ese chat.
+    await fila(app, carlos).click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Eliminar contacto" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Eliminar contacto" }).click();
+    await expect(app.getByText("Chat eliminado")).toBeVisible();
+    expect(borrados).toBe(1);
+  });
+});
+
+test.describe("Eliminar contacto: quien solo puede mirar", () => {
+  test.use({ rol: "observador" });
+
+  test("no ve la opción", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await expect(fila(app, carlos)).toBeVisible();
+    await fila(app, carlos).click({ button: "right" });
+    await expect(app.getByRole("menu")).toBeVisible();
+    await expect(app.getByRole("menuitem", { name: "Eliminar contacto" })).toHaveCount(0);
+  });
+});
+
+test.describe("Eliminar contacto: un asesor", () => {
+  test.use({ rol: "asesor" });
+
+  test("tampoco: eliminar chats es de quien gestiona el equipo", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    const filas = app.locator('a[href^="/bandeja/"]');
+    await expect(filas.first()).toBeVisible();
+    await filas.first().click({ button: "right" });
+    await expect(app.getByRole("menu")).toBeVisible();
+    await expect(app.getByRole("menuitem", { name: "Eliminar contacto" })).toHaveCount(0);
+  });
+});

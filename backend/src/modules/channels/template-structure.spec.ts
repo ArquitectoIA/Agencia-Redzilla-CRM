@@ -26,7 +26,6 @@ describe('parseTemplate', () => {
   });
 
   it.each([
-    ['imagen en el encabezado', [{ type: 'HEADER', format: 'IMAGE' }, body('a')], {}],
     ['ubicación en el encabezado', [{ type: 'HEADER', format: 'LOCATION' }, body('a')], {}],
     ['enlace con dato variable', [body('a'), { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Ver', url: 'https://x.co/{{1}}' }] }], {}],
     ['botón de copiar código', [body('a'), { type: 'BUTTONS', buttons: [{ type: 'COPY_CODE', text: 'Copiar' }] }], {}],
@@ -64,5 +63,29 @@ describe('render, huecos faltantes y componentes de envío', () => {
 
   it('sin huecos no envía componentes', () => {
     expect(sendComponents(parse([body('Hola')]), {}, 'POSITIONAL')).toBeUndefined();
+  });
+});
+
+describe('encabezado con archivo', () => {
+  const components = [{ type: 'HEADER', format: 'IMAGE' }, body('Hola {{1}}, mira')];
+  it('sin archivo fijo se puede enviar, pero pide elegir el archivo en cada envío', () => {
+    const t = parseTemplate({ category: 'MARKETING', components, body: '', parameterFormat: 'POSITIONAL' });
+    expect(t).toMatchObject({ headerMedia: 'IMAGE', needsMedia: true });
+    expect(t.unsupported).toBeUndefined();
+  });
+  it('con copia guardada se puede enviar y el archivo va primero', () => {
+    const t = parseTemplate({ category: 'MARKETING', components, body: '', parameterFormat: 'POSITIONAL', hasMedia: true });
+    expect(t.unsupported).toBeUndefined();
+    expect(t.needsMedia).toBeUndefined();
+    expect(sendComponents(t, { 'body.1': 'Ana' }, 'POSITIONAL', { kind: 'IMAGE', providerMediaId: 'M1' })).toEqual([
+      { type: 'header', parameters: [{ type: 'image', image: { id: 'M1' } }] },
+      { type: 'body', parameters: [{ type: 'text', text: 'Ana' }] },
+    ]);
+  });
+  it('el documento lleva su nombre', () => {
+    const t = parseTemplate({ category: 'UTILITY', components: [{ type: 'HEADER', format: 'DOCUMENT' }, body('Tu factura')], body: '', parameterFormat: 'POSITIONAL', hasMedia: true });
+    expect(sendComponents(t, {}, 'POSITIONAL', { kind: 'DOCUMENT', providerMediaId: 'M2', fileName: 'factura.pdf' })).toEqual([
+      { type: 'header', parameters: [{ type: 'document', document: { id: 'M2', filename: 'factura.pdf' } }] },
+    ]);
   });
 });

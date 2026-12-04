@@ -2,7 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { ChannelConnection, IdentifierType } from '../../../generated/prisma/client.js';
 import { CryptoService } from '../../../infrastructure/crypto/crypto.service.js';
 import { env } from '../../../config/env.js';
-import type { ChannelAdapter, InboundMessage, MessageStatusUpdate, OutboundMessage, OutboundTarget, RemoteTemplate, SendResult } from '../channel-adapter.js';
+import type { ChannelAdapter, InboundMessage, MessageStatusUpdate, OutboundMessage, OutboundTarget, RemoteFile, RemoteTemplate, SendResult, TemplateDefinition } from '../channel-adapter.js';
+import * as templateApi from './whatsapp-template-api.js';
 
 /** WhatsApp admite hasta 16 MB en video y audio; con margen, nada pasa de 25 MB por nuestro servidor. */
 export const MAX_ARCHIVO_BYTES = 25 * 1024 * 1024;
@@ -15,7 +16,7 @@ interface WhatsAppCredentials {
 const MAX_TEMPLATE_PAGES = 50;
 
 interface TemplatesPage {
-  data?: { name: string; language: string; status: string; category: string; components?: unknown[]; parameter_format?: string }[];
+  data?: { id?: string; name: string; language: string; status: string; category: string; components?: unknown[]; parameter_format?: string }[];
   paging?: { cursors?: { after?: string }; next?: string };
   error?: MetaError;
 }
@@ -123,7 +124,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
         throw new Error(message);
       }
       for (const t of data.data) {
-        templates.push({ name: t.name, language: t.language, status: t.status, category: t.category, components: t.components ?? [], parameterFormat: t.parameter_format?.toUpperCase() === 'NAMED' ? 'NAMED' : 'POSITIONAL' });
+        templates.push({ name: t.name, language: t.language, status: t.status, category: t.category, components: t.components ?? [], parameterFormat: t.parameter_format?.toUpperCase() === 'NAMED' ? 'NAMED' : 'POSITIONAL', ...(t.id ? { id: String(t.id) } : {}) });
       }
       if (!data.paging?.next) return templates;
       after = data.paging.cursors?.after;
@@ -132,6 +133,39 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     }
     // Una lista a medias borraría plantillas que sí existen.
     throw new Error('Meta devolvió demasiadas páginas de plantillas; no se actualizó la lista.');
+  }
+
+  private credentials(channel: ChannelConnection): WhatsAppCredentials {
+    if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
+    return JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
+  }
+
+  createTemplate(channel: ChannelConnection, definition: TemplateDefinition & { name: string; language: string }) {
+    return templateApi.createTemplate(this.credentials(channel), definition);
+  }
+
+  editTemplate(channel: ChannelConnection, templateId: string, definition: { components: unknown[]; category?: string }) {
+    return templateApi.editTemplate(this.credentials(channel), templateId, definition);
+  }
+
+  deleteTemplate(channel: ChannelConnection, templateId: string, name: string) {
+    return templateApi.deleteTemplate(this.credentials(channel), templateId, name);
+  }
+
+  async templateRejection(channel: ChannelConnection, templateId: string) {
+    try {
+      return await templateApi.templateRejection(this.credentials(channel), templateId);
+    } catch {
+      return undefined;
+    }
+  }
+
+  uploadTemplateSample(channel: ChannelConnection, file: RemoteFile) {
+    return templateApi.uploadTemplateSample(this.credentials(channel), file);
+  }
+
+  uploadMedia(channel: ChannelConnection, file: RemoteFile) {
+    return templateApi.uploadMedia(this.credentials(channel), channel.externalId, file);
   }
 
   /**
@@ -157,32 +191,6 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     const data = new Uint8Array(await res.arrayBuffer());
     if (data.byteLength > MAX_ARCHIVO_BYTES) throw demasiadoGrande();
     return { data, mimeType: meta.mime_type ?? res.headers.get('content-type') ?? 'application/octet-stream' };
-  }
-
-  /** Sube un archivo al número del canal (Meta lo guarda unos 30 días) y devuelve su id. */
-  async uploadMedia(channel: ChannelConnection, file: { data: Uint8Array; mimeType: string; fileName: string }): Promise<string> {
-    if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
-    const creds = JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
-    const form = new FormData();
-    form.set('messaging_product', 'whatsapp');
-    form.set('type', file.mimeType);
-    form.set('file', new Blob([file.data as BlobPart], { type: file.mimeType }), file.fileName);
-    const res = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${channel.externalId}/media`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${creds.accessToken}` },
-      body: form,
-      signal: AbortSignal.timeout(60_000),
-    }).catch(() => {
-      // El error original puede repetir la cabecera con el token: no se guarda ni se muestra.
-      throw new Error('No se pudo contactar a WhatsApp. Inténtalo de nuevo en unos minutos.');
-    });
-    const data = (await res.json().catch(() => ({}))) as { id?: string; error?: { message?: string; code?: number } };
-    if (!res.ok || !data.id) {
-      const reason = (data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(creds.accessToken, '***').replace(/\s+/g, ' ').slice(0, 300);
-      this.logger.warn(`WhatsApp rechazó el archivo: ${data.error?.code} ${reason}`);
-      throw new Error(reason);
-    }
-    return data.id;
   }
 
   /** Arma lo que se le manda a Meta: plantilla, reacción, archivo o texto (con cita si responde a un mensaje). */

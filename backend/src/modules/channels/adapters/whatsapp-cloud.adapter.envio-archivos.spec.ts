@@ -66,8 +66,10 @@ describe('WhatsApp: subir un archivo a Meta', () => {
     expect((err as Error).message).not.toContain('TOKEN-SECRETO');
   });
 
-  it('si no se llega a Meta, dice que no se pudo contactar', async () => {
+  it('si no se llega a Meta, avisa que no respondió y no filtra el token', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('boom TOKEN-SECRETO'))));
-    await expect(adapter.uploadMedia(canal, { data: Uint8Array.from([1]), mimeType: 'image/png', fileName: 'a.png' })).rejects.toThrow('No se pudo contactar a WhatsApp');
+    const err = await adapter.uploadMedia(canal, { data: Uint8Array.from([1]), mimeType: 'image/png', fileName: 'a.png' }).catch((e: Error) => e);
+    expect((err as Error).message).toContain('Meta no respondió');
+    expect((err as Error).message).not.toContain('TOKEN-SECRETO');
   });
 });
