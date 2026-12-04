@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, Archive, Bot, Clock, Loader2, PanelRightClose, PanelRightOpen, Tag, UserPlus } from "lucide-react";
+import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bot, Clock, Loader2, PanelRightClose, PanelRightOpen, Tag, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { plazosDelChat } from "../lib/plazos";
@@ -39,7 +39,7 @@ function InsigniasDePlazo({ conversation }: { conversation: Parameters<typeof pl
   );
 }
 
-export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { conversationId: string; volverHref?: string }) {
+export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada = false }: { conversationId: string; volverHref?: string; archivada?: boolean }) {
   const { data: conversation, isPending } = useConversation(conversationId);
   const { data: messages } = useMessages(conversationId);
   const actions = useConversationActions(conversationId);
@@ -260,12 +260,12 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja" }: { convers
             <Button
               size="sm"
               variant="primary"
-              aria-label="Archivar"
-              title="Archivar"
+              aria-label={archivada ? "Desarchivar" : "Archivar"}
+              title={archivada ? "Desarchivar" : "Archivar"}
               loading={personal.archivar.isPending}
-              onClick={() => personal.archivar.mutate(true, { onSuccess: () => router.push(volverHref) })}
+              onClick={() => personal.archivar.mutate(!archivada, { onSuccess: () => router.push(volverHref) })}
             >
-              <Archive /> <span className="hidden sm:inline">Archivar</span>
+              {archivada ? <ArchiveRestore /> : <Archive />} <span className="hidden sm:inline">{archivada ? "Desarchivar" : "Archivar"}</span>
             </Button>
           ) : null}
         </header>

@@ -206,11 +206,11 @@ export class InboxController {
     return this.inbox.setBlocked(id, body.blocked);
   }
 
-  /** Elimina el chat para todo el equipo (definitivo). La persona se queda en Contactos. */
+  /** «Vaciar chat»: saca a la persona de la bandeja y limpia sus chats, etiquetas y notas (definitivo). El contacto se queda. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.inbox.deleteConversation(id);
+  @Post(':id/clear')
+  clear(@Param('id') id: string) {
+    return this.inbox.clearChat(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
