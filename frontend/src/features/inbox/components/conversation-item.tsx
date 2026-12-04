@@ -13,7 +13,7 @@ import { chatTime } from "@/lib/format";
 import { useVista, type DensidadLista } from "@/features/shell/store/vista.store";
 import { cn } from "@/lib/utils";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
-import { useEstadoPersonal } from "../hooks/use-inbox";
+import { useConversationActions, useEstadoPersonal } from "../hooks/use-inbox";
 import { ChannelIcon } from "./channel-icon";
 import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { RecordatorioDialogo } from "./recordatorio-dialogo";
@@ -60,6 +60,7 @@ export function ConversationItem({
   const palomitas = palomitasDelUltimo(c.lastMessage);
   const autor = autorDelUltimo(c.lastMessage);
   const personal = useEstadoPersonal(c.id);
+  const activarBot = useConversationActions(c.id).setAi;
   const botActivo = botAtiende(c);
   const puedeBloquear = useActiveAccount()?.role !== "VIEWER";
   const bloqueado = !!c.person.blockedAt;
@@ -147,7 +148,15 @@ export function ConversationItem({
             {seleccion.marcada ? <Check className="size-3.5" strokeWidth={3} /> : null}
           </span>
         ) : null}
-        <Avatar name={c.person.name} src={c.person.avatarUrl} size={medidas.avatar} />
+        <span className="relative shrink-0">
+          <Avatar name={c.person.name} src={c.person.avatarUrl} size={medidas.avatar} />
+          {/* Favorita: una estrella amarilla en la esquina superior izquierda de la foto. */}
+          {c.favorite ? (
+            <span role="img" aria-label="Favorita" title="Favorita" className="absolute -top-1 -left-1 grid size-5 place-items-center rounded-full bg-surface shadow-card ring-2 ring-surface">
+              <Star className="size-3.5 fill-[#facc15] text-[#eab308] drop-shadow-sm" strokeWidth={1.75} />
+            </span>
+          ) : null}
+        </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
             {sinLeer ? <span aria-hidden className="size-2 shrink-0 rounded-full bg-brand" /> : null}
@@ -158,11 +167,6 @@ export function ConversationItem({
             {c.pinned ? (
               <span role="img" aria-label="Fijada" title="Fijada" className="shrink-0 self-center text-danger">
                 <Pin className="size-4 rotate-45 fill-current" strokeWidth={2.5} />
-              </span>
-            ) : null}
-            {c.favorite ? (
-              <span role="img" aria-label="Favorita" className="shrink-0 self-center text-[#b45309] dark:text-warning">
-                <Star className="size-3 fill-current" />
               </span>
             ) : null}
             {c.muted ? (
@@ -186,17 +190,35 @@ export function ConversationItem({
                 </span>
               ) : null}
               {/* ¿El bot atiende este chat? Se distingue por forma y por color, en modo claro y oscuro. */}
-              <span
-                role="img"
-                aria-label={botActivo ? "Bot activado" : "Bot desactivado"}
-                title={botActivo ? "Bot activado" : "Bot desactivado"}
-                className={cn(
-                  "grid size-6 place-items-center rounded-md ring-1 ring-inset",
-                  botActivo ? "bg-success/15 text-success ring-success/40" : "bg-surface-2 text-muted ring-border",
-                )}
-              >
-                {botActivo ? <Bot className="size-4" strokeWidth={2.25} /> : <BotOff className="size-4" strokeWidth={2.25} />}
-              </span>
+              {botActivo || !puedeBloquear ? (
+                <span
+                  role="img"
+                  aria-label={botActivo ? "Bot activado" : "Bot desactivado"}
+                  title={botActivo ? "Bot activado" : "Bot desactivado"}
+                  className={cn(
+                    "grid size-6 place-items-center rounded-md ring-1 ring-inset",
+                    botActivo ? "bg-success/15 text-success ring-success/40" : "bg-surface-2 text-muted ring-border",
+                  )}
+                >
+                  {botActivo ? <Bot className="size-4" strokeWidth={2.25} /> : <BotOff className="size-4" strokeWidth={2.25} />}
+                </span>
+              ) : (
+                // Bot desactivado: pulsarlo lo activa en este chat sin abrir la conversación.
+                <button
+                  type="button"
+                  aria-label="Bot desactivado. Pulsa para activarlo en este chat"
+                  title="Bot desactivado: pulsa para activarlo en este chat"
+                  disabled={activarBot.isPending}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    activarBot.mutate(true);
+                  }}
+                  className="grid size-6 cursor-pointer place-items-center rounded-md bg-surface-2 text-muted ring-1 ring-border ring-inset transition hover:bg-success/15 hover:text-success hover:ring-success/40 disabled:opacity-50"
+                >
+                  <BotOff className="size-4" strokeWidth={2.25} />
+                </button>
+              )}
               <span className={cn("text-[11px] tabular", sinLeer ? "font-semibold text-brand" : "text-muted")}>{chatTime(c.lastMessageAt)}</span>
             </span>
           </div>
@@ -306,11 +328,11 @@ export function ConversationItem({
           )}
           {sinLeer ? (
             <DropdownItem onSelect={() => personal.marcarLeida.mutate()}>
-              <MailOpen /> Marcar como leída
+              <MailOpen /> Marcar como leído
             </DropdownItem>
           ) : (
             <DropdownItem onSelect={() => personal.marcarNoLeida.mutate()}>
-              <MailCheck /> Marcar como no leída
+              <MailCheck /> Marcar como no leído
             </DropdownItem>
           )}
           {puedeBloquear ? (
@@ -464,7 +486,7 @@ export function ConversationItem({
         open={silencioAMedida}
         onOpenChange={setSilencioAMedida}
         title="Silenciar notificaciones"
-        description="¿Por cuántas horas quieres silenciar este chat? (de 1 a 8760)"
+        description="¿Por cuántas horas quieres silenciar este chat?"
         footer={
           <>
             <Button variant="ghost" onClick={() => setSilencioAMedida(false)}>
@@ -492,6 +514,7 @@ export function ConversationItem({
             max={24 * 365}
             step={1}
             inputMode="numeric"
+            placeholder="Ej.: 12"
             value={horasSilencio}
             onChange={(e) => setHorasSilencio(e.target.value)}
             onKeyDown={(e) => {
@@ -501,7 +524,7 @@ export function ConversationItem({
                 setHorasSilencio("");
               }
             }}
-            className="h-10 rounded-lg border border-border bg-surface px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="h-11 rounded-lg border-2 border-brand/60 bg-brand-soft/60 px-3 text-base font-semibold outline-none placeholder:font-normal placeholder:text-muted focus-visible:border-brand focus-visible:ring-4 focus-visible:ring-brand/25"
           />
         </label>
       </Dialog>

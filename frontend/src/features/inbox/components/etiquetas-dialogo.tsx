@@ -88,7 +88,7 @@ export function EtiquetasDialogo({ persona, open, onOpenChange }: { persona: Per
                 >
                   <span className="size-3 shrink-0 rounded-full" style={{ background: t.color }} />
                   <span className="min-w-0 flex-1 truncate">{t.name}</span>
-                  <span className={cn("grid size-5 shrink-0 place-items-center rounded border", puesta ? "border-brand bg-brand text-white" : "border-border")}>{puesta ? <Check className="size-3.5" /> : null}</span>
+                  <span className={cn("grid size-6 shrink-0 place-items-center rounded-md border-2 transition", puesta ? "border-brand bg-brand text-white" : "border-foreground/50 bg-surface-2 hover:border-foreground/80")}>{puesta ? <Check className="size-4" strokeWidth={3} /> : null}</span>
                 </button>
               </li>
             );
@@ -123,12 +123,17 @@ export function EtiquetasDialogo({ persona, open, onOpenChange }: { persona: Per
               type="button"
               aria-label="Color personalizado"
               aria-expanded={personalizando}
-              title="Color personalizado"
+              title="Elegir un color personalizado"
               onClick={() => setPersonalizando((v) => !v)}
-              className={cn("grid size-6 place-items-center rounded-full text-white ring-offset-2 ring-offset-surface", (esPersonalizado || personalizando) && "ring-2 ring-foreground/60")}
-              style={{ background: esPersonalizado ? color : "conic-gradient(#ef4444, #eab308, #22c55e, #3b82f6, #8b5cf6, #ef4444)" }}
+              className={cn(
+                "ml-1 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border-2 border-foreground/40 bg-surface px-2.5 text-xs font-semibold shadow-card transition hover:border-brand hover:bg-brand-soft",
+                (esPersonalizado || personalizando) && "border-brand bg-brand-soft",
+              )}
             >
-              <Palette className="size-3.5 drop-shadow" />
+              <span aria-hidden className="grid size-4 place-items-center rounded-full text-white" style={{ background: esPersonalizado ? color : "conic-gradient(#ef4444, #eab308, #22c55e, #3b82f6, #8b5cf6, #ef4444)" }}>
+                <Palette className="size-3 drop-shadow" />
+              </span>
+              Personalizado
             </button>
           </div>
           {personalizando ? (
