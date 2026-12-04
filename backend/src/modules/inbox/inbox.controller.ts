@@ -23,7 +23,7 @@ const listQuery = z.object({
   view: z.enum(INBOX_VIEWS as [InboxView, ...InboxView[]]).optional(),
   channelId: z.string().optional(),
   assigneeId: z.string().optional(),
-  tagId: z.string().optional(),
+  tagId: z.string().max(1000).optional(),
   personId: z.string().optional(),
   search: z.string().max(80).optional(),
   sort: z.enum(['recent', 'sla']).optional(),
