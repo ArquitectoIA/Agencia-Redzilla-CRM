@@ -18,8 +18,8 @@ function Archivo({ template, archivo }: { template: MessageTemplate; archivo?: F
     return <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-[12px] text-muted">Aquí va {tipo === "IMAGE" ? "la" : "el"} {NOMBRE[tipo]}: se elige al enviar.</p>;
   }
   if (tipo === "IMAGE") {
-    const src = local ?? guardada.data;
-    if (!src && (archivo || guardada.isPending)) return <div role="status" aria-label="Cargando imagen" className="h-40 w-full animate-pulse rounded-lg bg-foreground/10" />;
+    const src = local || guardada.data;
+    if (!src && (archivo ? local === null : guardada.isPending)) return <div role="status" aria-label="Cargando imagen" className="h-40 w-full animate-pulse rounded-lg bg-foreground/10" />;
     if (!src) return <p className="text-[12px] text-muted italic">📷 Imagen · no se pudo mostrar aquí, pero se envía con la plantilla.</p>;
     // Es una dirección del propio navegador: next/image no aplica.
     // eslint-disable-next-line @next/next/no-img-element

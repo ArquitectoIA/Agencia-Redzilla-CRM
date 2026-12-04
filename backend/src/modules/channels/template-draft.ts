@@ -191,7 +191,7 @@ export interface UploadedMedia {
 /** Nombre de archivo presentable: sin rutas, sin caracteres de control ni invisibles (los que cambian el sentido del texto), y acotado. */
 export function cleanFileName(raw: string, fallback: string) {
   // eslint-disable-next-line no-control-regex
-  const name = (raw.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff"<>|:*?]/g, '').trim().slice(-120);
+  const name = (raw.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff"<>|:*?]/g, '').trim().slice(-120);
   return name || fallback;
 }
 

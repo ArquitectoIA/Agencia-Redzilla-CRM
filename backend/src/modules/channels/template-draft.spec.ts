@@ -119,6 +119,10 @@ describe('archivo del encabezado', () => {
     expect(cleanFileName('factura\u202Egpj.exe', 'imagen')).toBe('facturagpj.exe');
     expect(cleanFileName('a\u200Bb\u2066c\u2069\uFEFF.pdf', 'documento.pdf')).toBe('abc.pdf');
     expect(cleanFileName('\u202E\u200F', 'imagen')).toBe('imagen');
+    expect(cleanFileName('a\u0085\u009f\u061c\u2028\u202a\u2060b.pdf', 'documento.pdf')).toBe('ab.pdf');
+    // Los que unen letras o emojis se conservan: no engañan y hay nombres que los necesitan.
+    expect(cleanFileName('fam\u200dilia\u200c.png', 'imagen')).toBe('fam\u200dilia\u200c.png');
+    expect(cleanFileName('lista-de_precios (2026) año.pdf', 'documento.pdf')).toBe('lista-de_precios (2026) año.pdf');
     expect(cleanFileName('x'.repeat(200) + '.png', 'imagen')).toHaveLength(120);
   });
 

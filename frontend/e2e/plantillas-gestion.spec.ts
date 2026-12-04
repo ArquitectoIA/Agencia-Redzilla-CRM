@@ -303,6 +303,19 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
 
+  test("B30: quitar el archivo fijo de una plantilla que nadie usa no avisa de envíos y deja confirmar", async ({ app }) => {
+    const conFijo = deMeta({ id: "t_img", name: "oferta_con_imagen", body: "Mira", media: { kind: "IMAGE", mimeType: "image/png", fileName: "oferta.png", sizeBytes: PNG.length }, structure: { body: "Mira", buttons: [], slots: [], headerMedia: "IMAGE" } });
+    const enviados = await metaFalsa(app, [conFijo]);
+    await abrirPlantillas(app);
+    await fila(app, "oferta_con_imagen").getByRole("button", { name: "Quitar archivo fijo de oferta_con_imagen" }).click();
+    const aviso = app.getByRole("dialog", { name: "Quitar archivo fijo" });
+    await expect(aviso.getByRole("button", { name: "Quitar archivo", exact: true })).toBeEnabled();
+    await expect(aviso.getByRole("alert")).toHaveCount(0);
+    await aviso.getByRole("button", { name: "Quitar archivo", exact: true }).click();
+    await expect(fila(app, "oferta_con_imagen")).toContainText("Archivo al enviar");
+    expect(enviados).toEqual([{ metodo: "DELETE", ruta: "/t_img/media", archivo: null, datos: null }]);
+  });
+
   test("B32: al tocar una plantilla se abre su vista previa, con encabezado, pie, botones y archivo", async ({ app }) => {
     const completa = deMeta({ id: "t_c", name: "completa", media: { kind: "IMAGE", mimeType: "image/png", fileName: "fija.png", sizeBytes: PNG.length }, structure: { header: undefined, body: "Hola {{1}}, mira la oferta.", footer: "Redzilla", buttons: ["Me interesa", "Ver tienda"], slots: [], headerMedia: "IMAGE" } });
     const libre = deMeta({ id: "t_l", name: "libre", structure: { body: "Tu documento.", buttons: [], slots: [], headerMedia: "DOCUMENT", needsMedia: true } });

@@ -99,7 +99,7 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
   const teniaFijo = Boolean(template?.media) && !template?.structure.needsMedia;
   const urlLocal = useImagenLocal(b.headerType === "IMAGE" ? archivo : null);
   const { data: urlGuardada } = useTemplateMedia(template?.id ?? "", template?.media?.sizeBytes, Boolean(template && guardado && b.headerType === "IMAGE" && !archivo));
-  const imagen = urlLocal ?? (guardado ? urlGuardada : undefined);
+  const imagen = urlLocal || (archivo ? undefined : guardado ? urlGuardada : undefined);
 
   function agregarDato() {
     const dato = siguienteDato(b.body);

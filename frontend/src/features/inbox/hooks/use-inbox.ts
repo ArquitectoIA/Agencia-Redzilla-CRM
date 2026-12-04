@@ -68,7 +68,7 @@ function comoDireccionDeDatos(blob: Blob): Promise<string> {
   });
 }
 
-/** La imagen recién elegida, lista para mostrarse (`null` mientras se lee o si no hay). */
+/** La imagen recién elegida, lista para mostrarse: `null` mientras se lee o si no hay, `""` si no se pudo leer. */
 export function useImagenLocal(archivo: File | null | undefined) {
   const [vista, setVista] = useState<{ archivo: File; url: string } | null>(null);
   useEffect(() => {
@@ -76,7 +76,7 @@ export function useImagenLocal(archivo: File | null | undefined) {
     let vigente = true;
     comoDireccionDeDatos(archivo).then(
       (url) => (vigente ? setVista({ archivo, url }) : undefined),
-      () => undefined,
+      () => (vigente ? setVista({ archivo, url: "" }) : undefined),
     );
     return () => {
       vigente = false;
