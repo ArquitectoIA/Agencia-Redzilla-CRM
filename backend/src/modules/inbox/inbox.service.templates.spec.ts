@@ -58,6 +58,30 @@ describe('InboxService: enviar plantillas', () => {
     expect(prisma.message.create.mock.calls[0]![0].data.payload).toEqual({ buttons: ['Recibido'] });
   });
 
+  const media = { kind: 'IMAGE', mimeType: 'image/jpeg', fileName: 'promo.jpg', providerMediaId: 'MEDIA-1' };
+
+  it('con archivo en el encabezado, el mensaje guarda el adjunto para que el chat lo muestre', async () => {
+    const { service, prisma } = setup({ prepare: { ...prepared, components: [{ type: 'header' }], media } });
+    await as('ADVISOR', () => service.sendFromUser('c1', fromUser));
+    const created = prisma.message.create.mock.calls[0]![0];
+    expect(created.data.attachment).toEqual({ create: { accountId: 'acc', ...media, status: 'READY' } });
+    expect(created.include).toEqual({ attachment: { select: { id: true, kind: true, mimeType: true, fileName: true } } });
+    expect(prisma.message.update.mock.calls[0]![0].include).toEqual(created.include);
+  });
+
+  it('también cuando la envía una automatización', async () => {
+    const { service, prisma } = setup({ prepare: { ...prepared, media } });
+    await service.sendTemplateForSystem('acc', 'c1', 'aviso');
+    expect(prisma.message.create.mock.calls[0]![0].data.attachment.create).toMatchObject({ providerMediaId: 'MEDIA-1', accountId: 'acc' });
+  });
+
+  it('sin archivo no crea adjunto ni lo pide de vuelta', async () => {
+    const { service, prisma } = setup();
+    await as('ADVISOR', () => service.sendFromUser('c1', fromUser));
+    expect(prisma.message.create.mock.calls[0]![0].data).not.toHaveProperty('attachment');
+    expect(prisma.message.create.mock.calls[0]![0]).not.toHaveProperty('include');
+  });
+
   it('sin botones no guarda nada adicional', async () => {
     const { service, prisma } = setup({ prepare: { ...prepared, buttons: [] } });
     await as('ADVISOR', () => service.sendFromUser('c1', fromUser));

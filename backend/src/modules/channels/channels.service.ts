@@ -5,7 +5,7 @@ import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import type { ChannelConnection, ChannelType, Prisma } from '../../generated/prisma/client.js';
-import { CHANNEL_ADAPTERS, type ChannelAdapter, type OutboundMessage, type OutboundTarget, type RemoteTemplate, type SendResult } from './channel-adapter.js';
+import { CHANNEL_ADAPTERS, type ChannelAdapter, type OutboundMessage, type OutboundTarget, type RemoteFile, type RemoteTemplate, type SendResult, type TemplateDefinition } from './channel-adapter.js';
 
 /** Qué plantillas puede usar un canal: las locales (simulado), las de su cuenta de WhatsApp o ninguna. */
 export type TemplateScope = { kind: 'local' } | { kind: 'waba'; wabaId: string } | { kind: 'none' };
@@ -170,6 +170,43 @@ export class ChannelsService {
     const adapter = this.adapter(channel.type);
     if (!adapter.listTemplates) throw new BadRequestException('Este canal no tiene plantillas');
     return adapter.listTemplates(channel);
+  }
+
+  /** El adaptador del canal, con la función de gestión de plantillas pedida (no todos los canales la tienen). */
+  private templateAdmin<K extends 'createTemplate' | 'editTemplate' | 'deleteTemplate' | 'uploadTemplateSample' | 'uploadMedia'>(channel: ChannelConnection, method: K) {
+    if (isSimulated(channel)) throw new BadRequestException('Los números simulados no tienen plantillas en Meta');
+    const adapter = this.adapter(channel.type);
+    if (!adapter[method]) throw new BadRequestException('Este canal no permite gestionar plantillas');
+    return adapter as ChannelAdapter & Required<Pick<ChannelAdapter, K>>;
+  }
+
+  createTemplate(channel: ChannelConnection, definition: TemplateDefinition & { name: string; language: string }) {
+    return this.templateAdmin(channel, 'createTemplate').createTemplate(channel, definition);
+  }
+
+  editTemplate(channel: ChannelConnection, templateId: string, definition: { components: unknown[]; category?: string }) {
+    return this.templateAdmin(channel, 'editTemplate').editTemplate(channel, templateId, definition);
+  }
+
+  deleteTemplate(channel: ChannelConnection, templateId: string, name: string) {
+    return this.templateAdmin(channel, 'deleteTemplate').deleteTemplate(channel, templateId, name);
+  }
+
+  uploadTemplateSample(channel: ChannelConnection, file: RemoteFile) {
+    return this.templateAdmin(channel, 'uploadTemplateSample').uploadTemplateSample(channel, file);
+  }
+
+  uploadMedia(channel: ChannelConnection, file: RemoteFile) {
+    return this.templateAdmin(channel, 'uploadMedia').uploadMedia(channel, file);
+  }
+
+  /** Motivo del rechazo de una plantilla, si el canal lo da. Nunca falla. */
+  async templateRejection(channel: ChannelConnection, templateId: string): Promise<string | undefined> {
+    try {
+      return await this.adapter(channel.type).templateRejection?.(channel, templateId);
+    } catch {
+      return undefined;
+    }
   }
 
   touch(channelId: string) {

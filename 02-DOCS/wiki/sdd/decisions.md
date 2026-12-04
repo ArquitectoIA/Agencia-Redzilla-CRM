@@ -143,3 +143,9 @@
 - Funciona donde el navegador admite el número sobre el icono (Chrome y Edge de escritorio, Android y iPhone con la app instalada). Donde no, no pasa nada. No se cambia el título de la pestaña del navegador.
 - Al salir de la sesión el número se quita.
 - Se descartan por ahora: horario de silencio, aviso de prueba, icono pequeño para Android, sonidos por tipo y aviso por mención.
+
+## 2026-12-04 — Plantillas de Meta, parte 2 (spec plantillas-gestion)
+- Permiso para gestionar plantillas: persona por persona, lo da el propietario o administrador en Equipo.
+- Alcance: texto, pie, botones y encabezado con imagen, video o documento.
+- Sin aviso automático de Meta: el estado se actualiza con el botón.
+- Suposición a confirmar al aprobar la spec: la copia del archivo se guarda en la base de datos hasta que exista almacenamiento de adjuntos.

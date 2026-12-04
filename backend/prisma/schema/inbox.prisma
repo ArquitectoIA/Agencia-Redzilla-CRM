@@ -273,9 +273,34 @@ model MessageTemplate {
   /// `components` tal como los entrega Meta; nulo en las locales.
   components      Json?
   parameterFormat String   @default("POSITIONAL")
+  /// Identificador de la plantilla en Meta: con él se edita y se borra.
+  metaId          String?
+  /// Motivo del rechazo, tal como lo da Meta (solo si está rechazada).
+  rejectedReason  String?
   createdAt DateTime         @default(now())
 
+  media TemplateMedia?
+
   @@unique([accountId, wabaId, name, language])
+}
+
+/// Copia del archivo del encabezado (imagen, video o documento) de una plantilla: se envía con ella cada vez.
+model TemplateMedia {
+  id         String         @id @default(cuid())
+  accountId  String
+  templateId String         @unique
+  kind       AttachmentKind
+  mimeType   String
+  fileName   String
+  sizeBytes  Int
+  data       Bytes
+  /// Por canal: el id que WhatsApp le dio al archivo y cuándo ({ [channelId]: { id, at } }). Se reutiliza mientras dure.
+  providerIds Json          @default("{}")
+  createdAt  DateTime       @default(now())
+
+  template MessageTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
 }
 
 model QuickReply {

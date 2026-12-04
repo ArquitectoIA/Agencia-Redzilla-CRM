@@ -1,7 +1,9 @@
 /**
  * Lectura de una plantilla de WhatsApp, sin base de datos ni red: qué muestra, qué huecos pide y cómo se envía.
- * Primera versión: solo texto (encabezado de texto, cuerpo, pie y botones fijos).
+ * Admite encabezado de texto o de archivo (imagen, video, documento), cuerpo, pie y botones fijos.
  */
+import type { MediaKind } from './template-draft.js';
+
 export interface TemplateSlot {
   /** `header.<nombre>` o `body.<nombre>`: con este nombre llegan los valores. */
   key: string;
@@ -11,6 +13,10 @@ export interface TemplateSlot {
 
 export interface TemplateStructure {
   header?: string;
+  /** El encabezado es un archivo de este tipo. */
+  headerMedia?: MediaKind;
+  /** Lleva archivo y Redzy todavía no tiene la copia: hay que subirla para poder enviarla. */
+  needsMedia?: boolean;
   body: string;
   footer?: string;
   buttons: string[];
@@ -30,6 +36,7 @@ interface Component {
 type Values = Record<string, string | undefined>;
 
 const SLOT = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
+const MEDIA_FORMATS = new Set(['IMAGE', 'VIDEO', 'DOCUMENT']);
 const SENDABLE_BUTTONS = new Set(['QUICK_REPLY', 'PHONE_NUMBER', 'URL']);
 
 function slotsIn(component: TemplateSlot['component'], text: string | undefined): TemplateSlot[] {
@@ -37,7 +44,7 @@ function slotsIn(component: TemplateSlot['component'], text: string | undefined)
   return [...names].map((name) => ({ key: `${component}.${name}`, component, name }));
 }
 
-export function parseTemplate(input: { category: string; components: unknown; body: string; parameterFormat: string }): TemplateStructure {
+export function parseTemplate(input: { category: string; components: unknown; body: string; parameterFormat: string; hasMedia?: boolean }): TemplateStructure {
   // Las plantillas locales (canales simulados) solo guardan el texto.
   const components = Array.isArray(input.components) ? (input.components as Component[]) : [{ type: 'BODY', text: input.body }];
   const result: TemplateStructure = { body: '', buttons: [], slots: [] };
@@ -47,7 +54,8 @@ export function parseTemplate(input: { category: string; components: unknown; bo
     switch (c.type?.toUpperCase()) {
       case 'HEADER':
         if (c.format?.toUpperCase() === 'TEXT') result.header = c.text;
-        else unsupported ??= 'Encabezado con imagen, video, documento o ubicación';
+        else if (MEDIA_FORMATS.has(c.format?.toUpperCase() ?? '')) result.headerMedia = c.format!.toUpperCase() as MediaKind;
+        else unsupported ??= 'Encabezado con ubicación u otro formato';
         break;
       case 'BODY':
         result.body = c.text ?? '';
@@ -67,6 +75,10 @@ export function parseTemplate(input: { category: string; components: unknown; bo
     }
   }
   if (!result.body) unsupported ??= 'No tiene texto';
+  if (result.headerMedia && !input.hasMedia) {
+    result.needsMedia = true;
+    unsupported ??= 'Falta subir el archivo del encabezado';
+  }
   result.slots = [...slotsIn('header', result.header), ...slotsIn('body', result.body)];
   if (unsupported) result.unsupported = unsupported;
   return result;
@@ -82,15 +94,26 @@ export function renderTemplate(template: TemplateStructure, values: Values): str
   return [template.header ? fill('header', template.header) : undefined, fill('body', template.body), template.footer].filter(Boolean).join('\n\n');
 }
 
+/** Archivo ya entregado a WhatsApp, listo para ir en el encabezado. */
+export interface HeaderMediaRef {
+  kind: MediaKind | 'AUDIO';
+  providerMediaId: string;
+  fileName?: string;
+}
+
 /** `components` del envío a Meta. Los botones fijos no llevan componente. */
-export function sendComponents(template: TemplateStructure, values: Values, parameterFormat: string) {
+export function sendComponents(template: TemplateStructure, values: Values, parameterFormat: string, media?: HeaderMediaRef) {
   const named = parameterFormat === 'NAMED';
-  const components = (['header', 'body'] as const).flatMap((component) => {
+  const mediaHeader = media
+    ? [{ type: 'header', parameters: [{ type: media.kind.toLowerCase(), [media.kind.toLowerCase()]: { id: media.providerMediaId, ...(media.kind === 'DOCUMENT' && media.fileName ? { filename: media.fileName } : {}) } }] }]
+    : [];
+  const components: unknown[] = (['header', 'body'] as const).flatMap((component) => {
     const slots = template.slots.filter((s) => s.component === component);
     if (!slots.length) return [];
     if (!named) slots.sort((a, b) => Number(a.name) - Number(b.name));
     const parameters = slots.map((s) => ({ type: 'text', ...(named ? { parameter_name: s.name } : {}), text: values[s.key]!.trim() }));
     return [{ type: component, parameters }];
   });
+  components.unshift(...mediaHeader);
   return components.length ? components : undefined;
 }

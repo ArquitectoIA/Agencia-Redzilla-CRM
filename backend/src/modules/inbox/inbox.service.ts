@@ -4,7 +4,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { EventsService } from '../events/events.service.js';
 import { ChannelsService } from '../channels/channels.service.js';
-import { TemplatesService, type PreparedTemplate } from './templates.service.js';
+import { TemplatesService, type PreparedTemplate, type SentMedia } from './templates.service.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
@@ -607,6 +607,7 @@ export class InboxService {
         templateLanguage: template?.language,
         templateComponents: template?.components,
         templateButtons: template?.buttons,
+        templateMedia: template?.media,
         clientId: input.clientId,
       });
     } catch (e) {
@@ -990,7 +991,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE'; body: string; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; aiModel?: string; clientId?: string; replyTo?: ReplyTo },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE'; body: string; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -1000,7 +1001,9 @@ export class InboxService {
     // Nunca se le escribe a un identificador retirado (la persona cambió de número o de usuario).
     const identifier = pickRecipient(conversation.person.identifiers, adapter.recipientIdentifier);
 
-    let message = await this.prisma.message.create({
+    // Solo los envíos con archivo piden el adjunto de vuelta: así la pantalla lo recibe con el mensaje.
+    const withAttachment: { include?: { attachment: typeof ADJUNTO_VISIBLE } } = input.templateMedia ? { include: { attachment: ADJUNTO_VISIBLE } } : {};
+    let message: Message = await this.prisma.message.create({
       data: {
         accountId,
         conversationId,
@@ -1018,7 +1021,12 @@ export class InboxService {
             ? { buttons: input.templateButtons }
             : undefined,
         status: 'PENDING',
+        // El archivo del encabezado ya está en WhatsApp: con su id la Bandeja lo muestra como cualquier adjunto.
+        ...(input.templateMedia
+          ? { attachment: { create: { accountId, kind: input.templateMedia.kind, mimeType: input.templateMedia.mimeType, fileName: input.templateMedia.fileName, providerMediaId: input.templateMedia.providerMediaId, status: 'READY' as const } } }
+          : {}),
       },
+      ...withAttachment,
     });
     this.realtime.toAccount(accountId, 'message.created', message);
 
@@ -1033,11 +1041,12 @@ export class InboxService {
         templateComponents: input.templateComponents,
         replyToExternalId: input.replyTo?.externalId ?? undefined,
       });
-      message = await this.prisma.message.update({ where: { id: message.id }, data: { status: 'SENT', externalId: result.externalId } });
+      message = await this.prisma.message.update({ where: { id: message.id }, data: { status: 'SENT', externalId: result.externalId }, ...withAttachment });
     } catch (err) {
       message = await this.prisma.message.update({
         where: { id: message.id },
         data: { status: 'FAILED', error: (err as Error).message.slice(0, 500) },
+        ...withAttachment,
       });
     }
     await this.prisma.conversation.update({
@@ -1072,6 +1081,7 @@ export class InboxService {
       templateLanguage: prepared.language,
       templateComponents: prepared.components,
       templateButtons: prepared.buttons,
+      templateMedia: prepared.media,
     });
     return message.status === 'FAILED' ? { sent: false, reason: `No se pudo entregar: ${message.error}` } : { sent: true };
   }

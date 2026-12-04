@@ -2,7 +2,6 @@ import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Pu
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { InboxService } from './inbox.service.js';
-import { TemplatesService } from './templates.service.js';
 import { INBOX_VIEWS, type InboxView } from './inbox.types.js';
 
 const listQuery = z.object({
@@ -168,10 +167,7 @@ export class InboxController {
 
 @Controller()
 export class InboxResourcesController {
-  constructor(
-    private readonly inbox: InboxService,
-    private readonly templateStore: TemplatesService,
-  ) {}
+  constructor(private readonly inbox: InboxService) {}
 
   @AccountScoped()
   @Get('quick-replies')
@@ -206,19 +202,5 @@ export class InboxResourcesController {
   @HttpCode(204)
   useQuickReply(@Param('id') id: string) {
     return this.inbox.useQuickReply(id);
-  }
-
-  @AccountScoped()
-  @Get('templates')
-  templates() {
-    return this.templateStore.list();
-  }
-
-  /** Traer las plantillas desde Meta: como la conexión de canales, solo propietario y administrador. */
-  @AccountScoped('OWNER', 'ADMIN')
-  @Post('templates/sync')
-  @HttpCode(200)
-  syncTemplates() {
-    return this.templateStore.sync();
   }
 }

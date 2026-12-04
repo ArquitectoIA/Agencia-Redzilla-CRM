@@ -20,6 +20,8 @@ function setup(options: { rows?: Row[]; accounts?: { wabaId: string | null; chan
   const channels = {
     whatsappAccounts: vi.fn().mockResolvedValue(options.accounts ?? [{ wabaId: 'waba-1', channels: [{ id: 'ch1', name: 'Ventas' }] }]),
     fetchTemplates: options.fetch ?? vi.fn().mockResolvedValue([]),
+    templateRejection: vi.fn().mockResolvedValue('INVALID_FORMAT'),
+    uploadMedia: vi.fn().mockResolvedValue('MEDIA-1'),
     findById: vi.fn().mockResolvedValue(options.channel === undefined ? { id: 'ch1' } : options.channel),
     templateScope: vi.fn().mockReturnValue(options.scope ?? { kind: 'waba', wabaId: 'waba-1' }),
   };
@@ -58,7 +60,7 @@ describe('TemplatesService.sync', () => {
     const [a, b, ...rest] = messageTemplate.upsert.mock.calls.map((c) => c[0]);
     const data = { category: 'MARKETING', status: 'APPROVED', body: 'Hola {{nombre}}', components, parameterFormat: 'NAMED' };
     expect(a.create).toMatchObject(data);
-    expect(a.update).toEqual(data);
+    expect(a.update).toEqual({ ...data, metaId: undefined, rejectedReason: null });
     expect(b.create.category).toBe('AUTHENTICATION');
     expect(rest.map((c) => c.update.status)).toEqual(statuses);
   });
