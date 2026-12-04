@@ -11,21 +11,26 @@ function setup(f: { existing?: Record<string, unknown>[]; count?: number; create
     if (f.createError) throw f.createError;
     return { id: 'v1', ...args.data };
   });
+  const txCount = vi.fn(async (_a: Record<string, unknown>) => f.count ?? 0);
+  // Contar y crear solo valen dentro de la transaccion (bajo el candado): fuera de ella, el falso falla a proposito.
+  const fueraDeLaTx = () => {
+    throw new Error('se usó la base fuera de la transacción');
+  };
   const prisma = {
     savedView: {
       findMany: vi.fn(async (_a: Record<string, unknown>) => f.existing ?? []),
-      count: vi.fn(async (_a: Record<string, unknown>) => f.count ?? 0),
-      create,
+      count: fueraDeLaTx,
+      create: fueraDeLaTx,
       deleteMany: vi.fn(async (_a: Record<string, unknown>) => ({ count: 1 })),
     },
   };
-  // La transaccion de prueba usa el mismo falso de base de datos y anota que se tomo el candado de la persona.
+  // La transaccion de prueba es otro objeto: tiene su propio count y create, y anota que se tomo el candado de la persona.
   const lock = vi.fn(async (..._a: unknown[]) => 1);
-  const tx = { ...prisma, $executeRaw: lock };
+  const tx = { savedView: { count: txCount, create }, $executeRaw: lock };
   (prisma as Record<string, unknown>).$transaction = vi.fn(async (fn: (t: unknown) => unknown) => fn(tx));
   const service = new SavedViewsService(prisma as never);
   const as = <T>(fn: () => Promise<T>, userId = 'u1') => TenantContext.run({ userId, accountId: 'acc-1', role: 'ADVISOR', isPlatformAdmin: false }, fn);
-  return { service, prisma, as, create, lock };
+  return { service, prisma, as, create, lock, txCount };
 }
 
 describe('Limpiar la consulta de una vista', () => {
@@ -66,16 +71,25 @@ describe('Vistas guardadas (personales)', () => {
   });
 
   it('el tope se cuenta por persona y dentro de un candado por persona, para que dos peticiones a la vez no lo pasen', async () => {
-    const { service, prisma, as, lock } = setup({ count: 3 });
+    const { service, as, lock, txCount, create } = setup({ count: 3 });
     await as(() => service.create('Otra', 'vista=todas'), 'u9');
-    expect(prisma.savedView.count).toHaveBeenCalledWith({ where: { accountId: 'acc-1', userId: 'u9' } });
+    expect(txCount).toHaveBeenCalledWith({ where: { accountId: 'acc-1', userId: 'u9' } });
     expect(lock).toHaveBeenCalledTimes(1);
+    // El candado va antes de contar y de crear: si no, dos peticiones a la vez leerían el mismo conteo.
+    expect(lock.mock.invocationCallOrder[0]).toBeLessThan(txCount.mock.invocationCallOrder[0]);
+    expect(txCount.mock.invocationCallOrder[0]).toBeLessThan(create.mock.invocationCallOrder[0]);
     expect(String(lock.mock.calls[0]?.[1])).toContain('saved-views:acc-1:u9');
   });
 
   it('con una vista menos que el tope todavía guarda', async () => {
     const { service, as, create } = setup({ count: MAX_SAVED_VIEWS - 1 });
     await as(() => service.create('Última', 'vista=todas'));
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it('un nombre de justo 40 letras sí se guarda', async () => {
+    const { service, as, create } = setup();
+    await as(() => service.create('a'.repeat(40), 'vista=todas'));
     expect(create).toHaveBeenCalledTimes(1);
   });
 
