@@ -121,6 +121,26 @@ Propietario y administrador: siempre pueden gestionar plantillas y dan o quitan 
 - B25. Given una automatización o un recordatorio con una plantilla aprobada con archivo guardado y sin huecos (o uno solo y contacto con nombre), When se ejecuta, Then se envía con el archivo.
 - B26. Given cualquier error de Meta en estas acciones, Then ni la respuesta ni los registros contienen el token.
 
+### Ajuste del 2026-12-04: el archivo se elige en cada envío
+
+Pedido por la persona responsable tras ver la primera versión. Meta solo exige un archivo de muestra para revisar la plantilla; en cada envío acepta uno distinto sin nueva aprobación. Por eso el archivo deja de ser obligatorio y fijo:
+
+- Una plantilla con imagen, video o documento puede tener un **archivo fijo** (opcional). Con archivo fijo se envía siempre ese; sin él, Redzy pide el archivo en cada envío.
+- Con archivo fijo, quien envía puede usar otro **solo para ese envío**; el fijo no cambia.
+- El archivo fijo se pone, se cambia y se quita en Ajustes, sin pasar por Meta. Al crear o editar se elige si la muestra queda fija.
+- Las automatizaciones y los recordatorios solo envían plantillas con archivo fijo: no hay nadie para elegirlo.
+- En Ajustes, al tocar una plantilla se abre su vista previa.
+
+Esto reemplaza la decisión anterior «el archivo se elige una vez al crear y se envía siempre». B13 queda así: una plantilla traída de Meta sin archivo fijo **sí** se ofrece, y pide el archivo al enviarla.
+
+- B27. Given una plantilla aprobada con archivo y sin archivo fijo, When un asesor la elige, Then no puede enviarla sin elegir un archivo del tipo correcto; al elegirlo, Meta lo recibe con la plantilla, el chat lo muestra y no queda guardado como fijo.
+- B28. Given una plantilla con archivo fijo, When el asesor elige otro para ese envío, Then se envía el elegido y el fijo sigue igual.
+- B29. Given una plantilla con archivo y con permiso de gestión, When se pone un archivo fijo en Ajustes, Then desde entonces se envía ese sin preguntar.
+- B30. Given una plantilla con archivo fijo, When se quita en Ajustes, Then vuelve a pedirse en cada envío; sin permiso o desde otra empresa se rechaza.
+- B31. Given el formulario de crear o editar con encabezado de archivo, Then se elige entre «elegir el archivo en cada envío» (por defecto) y «enviar siempre este archivo»; en el primer caso Meta recibe la muestra y Redzy no guarda copia.
+- B32. Given la lista de plantillas en Ajustes, When se toca una, Then se abre su vista previa con encabezado, texto, pie, botones y archivo (o el aviso de que se elige al enviar).
+- B33. Given una automatización o un recordatorio con una plantilla sin archivo fijo, Then no se envía ni se puede programar, y se dice por qué.
+
 ## Points to clarify
 - **suposición tomada** — El archivo se elige una vez, al crear, y se envía siempre el mismo. *Base:* es lo más simple para el asesor y permite automatizaciones. *Riesgo:* para mandar otra imagen hay que editar la plantilla o crear otra.
 - **suposición tomada** — La copia del archivo se guarda en la base de datos de Redzy, con los topes de 5 y 16 MB. *Base:* Redzy aún no tiene almacenamiento de archivos (el de adjuntos sigue pendiente) y el enlace de muestra que da Meta no es duradero. *Riesgo:* muchas plantillas con video hacen crecer la base; cuando exista el almacenamiento de adjuntos conviene mudarlas.

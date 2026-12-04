@@ -207,8 +207,25 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
             />
           </label>
           <p className="mt-1 text-[12px] break-all text-muted">
-            {archivo ? `Elegido: ${archivo.name}` : guardado ? `Guardado: ${guardado.fileName}` : "Este archivo se envía siempre con la plantilla."}
+            {archivo ? `Elegido: ${archivo.name}` : guardado ? `Guardado: ${guardado.fileName}` : "Meta pide un archivo de muestra para revisar la plantilla."}
           </p>
+          <fieldset className="mt-2 space-y-1.5 text-[13px]">
+            <legend className="font-medium">Al enviar esta plantilla</legend>
+            <label className="flex cursor-pointer items-start gap-2">
+              <input type="radio" name="archivo-al-enviar" className="mt-1" checked={!b.fijo} onChange={() => cambiar({ fijo: false })} />
+              <span>
+                Elegir el archivo en cada envío
+                <span className="block text-[12px] text-muted">Quien la envía sube el archivo de ese momento. No necesita nueva aprobación.</span>
+              </span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-2">
+              <input type="radio" name="archivo-al-enviar" className="mt-1" checked={b.fijo} onChange={() => cambiar({ fijo: true })} />
+              <span>
+                Enviar siempre este archivo
+                <span className="block text-[12px] text-muted">Queda fijo. Aun así, quien envía puede cambiarlo solo para un envío.</span>
+              </span>
+            </label>
+          </fieldset>
           {errorDeArchivo ? <p role="alert" className="mt-1 text-[12px] text-danger">{errorDeArchivo}</p> : null}
         </div>
       ) : null}

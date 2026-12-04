@@ -1,7 +1,7 @@
 /**
  * Gestión de plantillas contra la base de demo (pnpm db:seed) y un Meta fingido: permiso por persona, aislamiento entre
  * empresas en cada ruta nueva (constitución 7) y el recorrido crear → aprobar → enviar con imagen → editar → borrar
- * (spec plantillas-gestion: B1–B5, B8–B11, B13–B17, B19, B21, B23, B25).
+ * (spec plantillas-gestion: B1–B5, B8–B11, B13–B17, B19, B21, B23, B25, B27–B31).
  */
 import { Test } from '@nestjs/testing';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
@@ -311,23 +311,81 @@ describe('Gestión de plantillas: permiso, aislamiento y recorrido (e2e)', () =>
     }
   });
 
-  it('B13: una plantilla con archivo creada fuera de Redzy pide el archivo, y con él se puede enviar', async () => {
+  it('B13 y B27 a B30: sin archivo fijo se elige en cada envío; con archivo fijo se envía ese, y se puede cambiar o quitar', async () => {
     meta.remote.set('9001', { id: '9001', name: `externa_${stamp}`, language: 'es', status: 'APPROVED', category: 'UTILITY', components: [{ type: 'HEADER', format: 'DOCUMENT', example: { header_handle: ['https://scontent.whatsapp.net/x'] } }, { type: 'BODY', text: 'Tu factura' }] });
     await request(server()).post('/api/templates/sync').set(as(advisor)).expect(200);
     const list = await request(server()).get('/api/templates').set(as(advisor)).expect(200);
     const external = list.body.find((t: { name: string }) => t.name === `externa_${stamp}`);
-    expect(external.structure).toMatchObject({ headerMedia: 'DOCUMENT', needsMedia: true, unsupported: 'Falta subir el archivo del encabezado' });
-    const offered = () => request(server()).get(`/api/conversations/${conversationId}/templates`).set(as(advisor)).expect(200);
-    expect((await offered()).body.map((t: { id: string }) => t.id)).not.toContain(external.id);
+    expect(external.structure).toMatchObject({ headerMedia: 'DOCUMENT', needsMedia: true });
+    expect(external.structure.unsupported).toBeUndefined();
+    const offered = async () => (await request(server()).get(`/api/conversations/${conversationId}/templates`).set(as(advisor)).expect(200)).body as { id: string; structure: { needsMedia?: boolean } }[];
+    expect((await offered()).find((t) => t.id === external.id)?.structure.needsMedia).toBe(true);
 
+    const uploads = () => meta.calls.filter((c) => c.path === `${PHONE_ID}/media`).length;
+    const sends = () => meta.calls.filter((c) => c.path === `${PHONE_ID}/messages`).length;
+    const header = () => (meta.calls.findLast((c) => c.path === `${PHONE_ID}/messages`)!.body as { template: { components: unknown[] } }).template.components;
+    const plain = () => request(server()).post(`/api/conversations/${conversationId}/messages`).set(as(advisor)).send({ type: 'TEMPLATE', templateId: external.id });
+    const withFile = (u: User, buffer: Buffer, name: string, data: object = { templateId: external.id }) =>
+      request(server()).post(`/api/conversations/${conversationId}/template-messages`).set(as(u)).field('data', JSON.stringify(data)).attach('file', buffer, name);
+
+    // Sin archivo fijo y sin elegir uno: no sale nada.
+    const before = { uploads: uploads(), sends: sends() };
+    const refused = await plain().expect(400);
+    expect(refused.body.message).toContain('pide un archivo');
+    // Un archivo que no es PDF se rechaza antes de llegar a WhatsApp.
+    expect((await withFile(advisor, JPG, 'factura.pdf').expect(400)).body.message).toContain('PDF');
+    expect({ uploads: uploads(), sends: sends() }).toEqual(before);
+    // El observador no envía, y otra empresa no encuentra la conversación.
+    await withFile(observer, PDF, 'factura.pdf').expect(403);
+    await withFile(other, PDF, 'factura.pdf').expect(404);
+    await request(server()).post(`/api/conversations/${conversationId}/template-messages`).set(as(advisor)).field('data', JSON.stringify({ templateId: external.id })).expect(400);
+    expect({ uploads: uploads(), sends: sends() }).toEqual(before);
+
+    // Con el archivo de este envío: sale con él, queda en el chat y no se guarda como fijo.
+    const first = await withFile(advisor, PDF, 'factura-enero.pdf').expect(201);
+    expect(first.body).toMatchObject({ type: 'TEMPLATE', status: 'SENT', attachment: { kind: 'DOCUMENT', mimeType: 'application/pdf', fileName: 'factura-enero.pdf' } });
+    expect(header()).toEqual([{ type: 'header', parameters: [{ type: 'document', document: { id: expect.stringMatching(/^MEDIA-/), filename: 'factura-enero.pdf' } }] }]);
+    expect(await prisma.templateMedia.count({ where: { templateId: external.id } })).toBe(0);
+    // Otro envío, otro archivo, sin tocar la plantilla en Meta.
+    await withFile(advisor, PDF, 'factura-febrero.pdf').expect(201);
+    expect(header()).toEqual([{ type: 'header', parameters: [{ type: 'document', document: { id: expect.any(String), filename: 'factura-febrero.pdf' } }] }]);
+    expect(meta.calls.some((c) => c.path === '9001' && c.method === 'POST')).toBe(false);
+    // Un archivo no se cuela en una plantilla que no lleva.
+    expect((await withFile(advisor, PDF, 'x.pdf', { templateId: textId, values: { 'body.1': 'Ana' } }).expect(400)).body.message).toContain('no lleva archivo');
+
+    // Con archivo fijo: se envía ese sin elegir nada.
     await request(server()).put(`/api/templates/${external.id}/media`).set(as(advisor)).attach('file', JPG, 'factura.pdf').expect(400);
     const saved = await request(server()).put(`/api/templates/${external.id}/media`).set(as(advisor)).attach('file', PDF, 'factura.pdf').expect(200);
     expect(saved.body.media).toMatchObject({ kind: 'DOCUMENT', mimeType: 'application/pdf', fileName: 'factura.pdf' });
-    expect((await offered()).body.map((t: { id: string }) => t.id)).toContain(external.id);
-    const sent = await request(server()).post(`/api/conversations/${conversationId}/messages`).set(as(advisor)).send({ type: 'TEMPLATE', templateId: external.id }).expect(201);
+    expect(saved.body.structure.needsMedia).toBeUndefined();
+    const sent = await plain().expect(201);
     expect(sent.body.attachment).toMatchObject({ kind: 'DOCUMENT', fileName: 'factura.pdf' });
-    const message = meta.calls.findLast((c) => c.path === `${PHONE_ID}/messages`)!.body as { template: { components: unknown[] } };
-    expect(message.template.components).toEqual([{ type: 'header', parameters: [{ type: 'document', document: { id: expect.any(String), filename: 'factura.pdf' } }] }]);
+    expect(header()).toEqual([{ type: 'header', parameters: [{ type: 'document', document: { id: expect.any(String), filename: 'factura.pdf' } }] }]);
+    // Y aun así se puede cambiar solo para un envío: el fijo no cambia.
+    await withFile(advisor, PDF, 'solo-hoy.pdf').expect(201);
+    expect(header()).toEqual([{ type: 'header', parameters: [{ type: 'document', document: { id: expect.any(String), filename: 'solo-hoy.pdf' } }] }]);
+    expect(await prisma.templateMedia.findFirst({ where: { templateId: external.id }, select: { fileName: true } })).toEqual({ fileName: 'factura.pdf' });
+
+    // Quitar el archivo fijo: solo con permiso y en su empresa; vuelve a pedirse en cada envío.
+    await request(server()).delete(`/api/templates/${external.id}/media`).set(as(observer)).expect(403);
+    await request(server()).delete(`/api/templates/${external.id}/media`).set(as(other)).expect(404);
+    expect(await prisma.templateMedia.count({ where: { templateId: external.id } })).toBe(1);
+    const cleared = await request(server()).delete(`/api/templates/${external.id}/media`).set(as(advisor)).expect(200);
+    expect(cleared.body.structure.needsMedia).toBe(true);
+    await plain().expect(400);
+    // Una automatización no puede elegir archivo: no la envía y dice por qué.
+    expect(await app.get(InboxService).sendTemplateForSystem(owner.accountId, conversationId, `externa_${stamp}`, 'es')).toEqual({ sent: false, reason: expect.stringContaining('pide elegir un archivo') });
+  });
+
+  it('B31: al crearla se decide si el archivo queda fijo; sin fijarlo, Meta recibe la muestra y Redzy no guarda copia', async () => {
+    const created = await request(server()).post('/api/templates').set(as(advisor)).field('data', createData(`libre_${stamp}`, { header: { type: 'IMAGE' }, keepFile: false })).attach('file', JPG, 'muestra.jpg').expect(201);
+    expect(created.body.media).toBeNull();
+    expect(created.body.structure).toMatchObject({ headerMedia: 'IMAGE', needsMedia: true });
+    const sample = meta.calls.findLast((c) => c.path === `${WABA}/message_templates` && c.method === 'POST')!.body as { components: { type: string; example?: { header_handle: string[] } }[] };
+    expect(sample.components[0]).toMatchObject({ type: 'HEADER', example: { header_handle: ['HANDLE-E2E'] } });
+    expect(await prisma.templateMedia.count({ where: { templateId: created.body.id } })).toBe(0);
+    // Se quita para no alterar las cuentas de las pruebas que siguen.
+    await request(server()).delete(`/api/templates/${created.body.id}`).set(as(advisor)).expect(204);
   });
 
   it('B14 y B16: editar una aprobada la manda a revisión; si Meta lo rechaza, queda como estaba', async () => {

@@ -6,24 +6,11 @@ import { AuditService } from '../audit/audit.service.js';
 import type { RemoteFile } from '../channels/channel-adapter.js';
 import { MetaApiError } from '../channels/adapters/whatsapp-template-api.js';
 import { ChannelsService } from '../channels/channels.service.js';
-import { checkMediaFile, draftComponents, headerMediaKind, validateDraft, validateTemplateName, type MediaKind, type TemplateDraft } from '../channels/template-draft.js';
+import { acceptMediaFile, draftComponents, headerMediaKind, validateDraft, validateTemplateName, type MediaKind, type TemplateDraft, type UploadedMedia } from '../channels/template-draft.js';
 import { parseTemplate } from '../channels/template-structure.js';
 import { KNOWN_CATEGORIES, MEDIA_INFO, TemplatesService, templateStatus, withStructure, type TemplateView } from './templates.service.js';
 
-/** Archivo tal como llega de la pantalla. */
-export interface UploadedMedia {
-  data: Uint8Array;
-  fileName: string;
-}
-
 const EDITABLE = new Set(['APPROVED', 'REJECTED', 'PAUSED']);
-
-/** Nombre de archivo presentable: sin rutas ni caracteres de control, y acotado. */
-function cleanFileName(raw: string, fallback: string) {
-  // eslint-disable-next-line no-control-regex
-  const name = (raw.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f\u007f"<>|:*?]/g, '').trim().slice(-120);
-  return name || fallback;
-}
 
 /** Crear, editar y borrar plantillas en Meta desde Redzy, y guardar el archivo de su encabezado. */
 @Injectable()
@@ -44,10 +31,11 @@ export class TemplateAdminService {
     return { canManage, accounts: accounts.filter((a) => a.wabaId).map((a) => ({ wabaId: a.wabaId!, channels: a.channels.map((c) => c.name) })) };
   }
 
-  async create(input: { wabaId: string; name: string; language: string; draft: TemplateDraft }, upload?: UploadedMedia): Promise<TemplateView> {
+  /** `keepFile`: el archivo queda fijo y se envía siempre; sin él solo sirve de muestra para Meta y se elige en cada envío. */
+  async create(input: { wabaId: string; name: string; language: string; draft: TemplateDraft; keepFile?: boolean }, upload?: UploadedMedia): Promise<TemplateView> {
     await this.templates.assertCanManage();
     const { accountId } = TenantContext.current();
-    const { wabaId, name, language, draft } = input;
+    const { wabaId, name, language, draft, keepFile = true } = input;
     this.assertValid([validateTemplateName(name), ...validateDraft(draft)]);
     const channel = await this.channelOf(accountId, wabaId);
     if (await this.prisma.messageTemplate.findFirst({ where: { accountId, wabaId, name, language }, select: { id: true } })) {
@@ -71,7 +59,7 @@ export class TemplateAdminService {
           components: components as Prisma.InputJsonValue,
           parameterFormat: 'POSITIONAL',
           metaId: remote.id,
-          ...(file ? { media: { create: this.mediaData(accountId, file) } } : {}),
+          ...(file && keepFile ? { media: { create: this.mediaData(accountId, file) } } : {}),
         },
       });
     } catch (e) {
@@ -79,11 +67,11 @@ export class TemplateAdminService {
       this.logger.error(`La plantilla se creó en Meta pero no se pudo guardar aquí (${(e as Error).name})`);
       throw new ConflictException('Meta recibió la plantilla, pero no se pudo guardar en Redzy. Pulsa «Actualizar plantillas» para traerla.');
     }
-    await this.audit.log('template.created', 'MessageTemplate', saved.id, { name, language, category: saved.category, wabaId, media: file?.kind ?? null });
+    await this.audit.log('template.created', 'MessageTemplate', saved.id, { name, language, category: saved.category, wabaId, media: file?.kind ?? null, fixedFile: Boolean(file && keepFile) });
     return this.view(accountId, saved.id);
   }
 
-  async update(id: string, draft: TemplateDraft, upload?: UploadedMedia): Promise<TemplateView> {
+  async update(id: string, draft: TemplateDraft, upload?: UploadedMedia, keepFile = true): Promise<TemplateView> {
     await this.templates.assertCanManage();
     const { accountId } = TenantContext.current();
     const template = await this.remoteTemplate(accountId, id);
@@ -118,9 +106,10 @@ export class TemplateAdminService {
         where: { id, accountId },
         data: { components: components as Prisma.InputJsonValue, body: draft.body.trim(), ...(category ? { category } : {}), status: 'PENDING', rejectedReason: null },
       }),
-      ...(file
+      // La copia fija: se reemplaza si llegó archivo y se quiere fijo; se quita si ya no lleva archivo o se elige en cada envío.
+      ...(file && keepFile
         ? [this.prisma.templateMedia.deleteMany({ where: { accountId, templateId: id } }), this.prisma.templateMedia.create({ data: { ...this.mediaData(accountId, file), templateId: id } })]
-        : kind
+        : kind && keepFile
           ? []
           : [this.prisma.templateMedia.deleteMany({ where: { accountId, templateId: id } })]),
       ])
@@ -129,7 +118,7 @@ export class TemplateAdminService {
         this.logger.error(`La plantilla se editó en Meta pero no se pudo guardar aquí (${(e as Error).name})`);
         throw new ConflictException('Meta recibió los cambios, pero no se pudieron guardar en Redzy. Pulsa «Actualizar plantillas» para traerlos.');
       });
-    await this.audit.log('template.updated', 'MessageTemplate', id, { name: template.name, language: template.language, media: file?.kind ?? (kind ? 'sin cambios' : null) });
+    await this.audit.log('template.updated', 'MessageTemplate', id, { name: template.name, language: template.language, media: file?.kind ?? (kind ? 'sin cambios' : null), fixedFile: Boolean(kind && keepFile) });
     return this.view(accountId, id);
   }
 
@@ -163,7 +152,7 @@ export class TemplateAdminService {
     return { automations: automations.filter((a) => uses(a.graph)).length, reminders };
   }
 
-  /** Guarda (o reemplaza) la copia del archivo del encabezado: sin ella una plantilla con archivo no se puede enviar. */
+  /** Guarda (o reemplaza) el archivo fijo del encabezado: con él la plantilla se envía siempre con ese archivo. */
   async setMedia(id: string, upload: UploadedMedia | undefined): Promise<TemplateView> {
     await this.templates.assertCanManage();
     const { accountId } = TenantContext.current();
@@ -177,6 +166,17 @@ export class TemplateAdminService {
       this.prisma.templateMedia.create({ data: { ...this.mediaData(accountId, file), templateId: id } }),
     ]);
     await this.audit.log('template.media_updated', 'MessageTemplate', id, { name: template.name, language: template.language, media: kind, sizeBytes: file.data.byteLength });
+    return this.view(accountId, id);
+  }
+
+  /** Quita el archivo fijo: desde entonces el archivo se elige en cada envío. */
+  async removeMedia(id: string): Promise<TemplateView> {
+    await this.templates.assertCanManage();
+    const { accountId } = TenantContext.current();
+    const template = await this.prisma.messageTemplate.findFirst({ where: { id, accountId } });
+    if (!template) throw new NotFoundException('Plantilla no encontrada');
+    const { count } = await this.prisma.templateMedia.deleteMany({ where: { accountId, templateId: id } });
+    if (count) await this.audit.log('template.media_removed', 'MessageTemplate', id, { name: template.name, language: template.language });
     return this.view(accountId, id);
   }
 
@@ -213,9 +213,9 @@ export class TemplateAdminService {
 
   private checked(kind: MediaKind, upload: UploadedMedia | undefined): RemoteFile & { kind: MediaKind } {
     if (!upload) throw new BadRequestException('Sube el archivo del encabezado');
-    const check = checkMediaFile(kind, upload.data);
-    if (!check.ok) throw new BadRequestException(check.reason);
-    return { kind, data: upload.data, mimeType: check.mimeType, fileName: cleanFileName(upload.fileName, kind === 'DOCUMENT' ? 'documento.pdf' : kind === 'VIDEO' ? 'video.mp4' : 'imagen') };
+    const accepted = acceptMediaFile(kind, upload);
+    if (!accepted.ok) throw new BadRequestException(accepted.reason);
+    return accepted.file;
   }
 
   /** El archivo que acompaña al borrador, ya comprobado; `null` si el encabezado no lleva archivo (o no llegó y no es obligatorio). */

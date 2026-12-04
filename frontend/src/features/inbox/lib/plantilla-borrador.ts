@@ -19,6 +19,8 @@ export interface Borrador {
   examples: string[];
   footer: string;
   buttons: BotonBorrador[];
+  /** El archivo del encabezado queda fijo (se envía siempre); si no, se elige en cada envío. */
+  fijo: boolean;
 }
 
 export const LIMITES = { encabezado: 60, cuerpo: 1024, pie: 60, boton: 25, enlace: 2000, botones: 10, enlaces: 2, llamadas: 1 } as const;
@@ -52,7 +54,7 @@ export const MOTIVO_RECHAZO: Record<string, string> = {
   TAG_CONTENT_MISMATCH: "El contenido no corresponde a lo que la plantilla dice ser.",
 };
 
-export const borradorVacio = (): Borrador => ({ name: "", language: "es", category: "UTILITY", headerType: "NONE", headerText: "", headerExample: "", body: "", examples: [], footer: "", buttons: [] });
+export const borradorVacio = (): Borrador => ({ name: "", language: "es", category: "UTILITY", headerType: "NONE", headerText: "", headerExample: "", body: "", examples: [], footer: "", buttons: [], fijo: false });
 
 const HUECO = /\{\{\s*([^{}]*?)\s*\}\}/g;
 const huecos = (texto: string) => [...texto.matchAll(HUECO)].map((m) => m[1]!);
@@ -154,6 +156,7 @@ export function paraEnviar(b: Borrador) {
     examples: b.examples.slice(0, cuantos).map((e) => e.trim()),
     ...(b.footer.trim() ? { footer: b.footer.trim() } : {}),
     buttons: b.buttons.map((x) => ({ ...x, text: x.text.trim() })),
+    ...(b.headerType !== "NONE" && b.headerType !== "TEXT" ? { keepFile: b.fijo } : {}),
   };
 }
 
@@ -182,6 +185,7 @@ export function desdePlantilla(t: MessageTemplate): Borrador {
     body: cuerpo?.text ?? t.body,
     examples: cuerpo?.example?.body_text?.[0] ?? [],
     footer: parte("FOOTER")?.text ?? "",
+    fijo: Boolean(t.media) && !t.structure.needsMedia,
     buttons: (parte("BUTTONS")?.buttons ?? []).flatMap((b): BotonBorrador[] => {
       const tipo = b.type?.toUpperCase();
       if (tipo === "QUICK_REPLY") return [{ type: "QUICK_REPLY", text: b.text ?? "" }];

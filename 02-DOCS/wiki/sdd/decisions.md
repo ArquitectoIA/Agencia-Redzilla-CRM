@@ -149,3 +149,7 @@
 - Alcance: texto, pie, botones y encabezado con imagen, video o documento.
 - Sin aviso automático de Meta: el estado se actualiza con el botón.
 - Suposición a confirmar al aprobar la spec: la copia del archivo se guarda en la base de datos hasta que exista almacenamiento de adjuntos.
+
+## 2026-12-04 — Plantillas: el archivo del encabezado se elige en cada envío
+
+La persona responsable pidió que la imagen, el video o el documento de una plantilla no quede atado a ella. Meta lo permite: la muestra solo sirve para la revisión. Decisión: archivo fijo opcional por plantilla (se pone y se quita en Ajustes); sin él, se pide en cada envío; con él, se puede cambiar solo para un envío. Las automatizaciones y los recordatorios exigen archivo fijo. El archivo de un envío no se guarda en Redzy: se sube a WhatsApp y queda como adjunto del mensaje. Detalle en la [spec](specs/plantillas-gestion.md), criterios B27–B33.

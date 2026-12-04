@@ -81,6 +81,9 @@ describe('Programar un recordatorio', () => {
     vi.useRealTimers();
     const varios = setup({ plantillas: [{ ...plantilla, structure: { slots: [1, 2] } }] });
     await expect(varios.as(() => varios.service.create('c1', { kind: 'TEMPLATE', runAt: futuro, templateId: 't1' }))).rejects.toThrow('varios datos');
+    vi.useRealTimers();
+    const conArchivo = setup({ plantillas: [{ ...plantilla, structure: { slots: [], headerMedia: 'IMAGE', needsMedia: true } }] });
+    await expect(conArchivo.as(() => conArchivo.service.create('c1', { kind: 'TEMPLATE', runAt: futuro, templateId: 't1' }))).rejects.toThrow('pide elegir un archivo');
   });
 
   it('quien solo puede mirar no programa', async () => {

@@ -181,3 +181,24 @@ export function checkMediaFile(kind: MediaKind, data: Uint8Array): { ok: true; m
   if (!mimeType || !rule.mimeTypes.includes(mimeType)) return { ok: false, reason: `${rule.label}; el archivo que subiste no lo es` };
   return { ok: true, mimeType };
 }
+
+/** Archivo tal como llega de la pantalla. */
+export interface UploadedMedia {
+  data: Uint8Array;
+  fileName: string;
+}
+
+/** Nombre de archivo presentable: sin rutas ni caracteres de control, y acotado. */
+export function cleanFileName(raw: string, fallback: string) {
+  // eslint-disable-next-line no-control-regex
+  const name = (raw.split(/[\\/]/).pop() ?? '').replace(/[\u0000-\u001f\u007f"<>|:*?]/g, '').trim().slice(-120);
+  return name || fallback;
+}
+
+/** El archivo del encabezado ya comprobado (tipo real, tamaño, nombre limpio), o el motivo por el que no sirve. */
+export function acceptMediaFile(kind: MediaKind, upload: UploadedMedia): { ok: true; file: { kind: MediaKind; data: Uint8Array; mimeType: string; fileName: string } } | { ok: false; reason: string } {
+  const check = checkMediaFile(kind, upload.data);
+  if (!check.ok) return check;
+  const fallback = kind === 'DOCUMENT' ? 'documento.pdf' : kind === 'VIDEO' ? 'video.mp4' : 'imagen';
+  return { ok: true, file: { kind, data: upload.data, mimeType: check.mimeType, fileName: cleanFileName(upload.fileName, fallback) } };
+}

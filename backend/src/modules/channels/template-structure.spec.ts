@@ -68,9 +68,10 @@ describe('render, huecos faltantes y componentes de envío', () => {
 
 describe('encabezado con archivo', () => {
   const components = [{ type: 'HEADER', format: 'IMAGE' }, body('Hola {{1}}, mira')];
-  it('sin copia guardada pide el archivo y no se puede enviar', () => {
+  it('sin archivo fijo se puede enviar, pero pide elegir el archivo en cada envío', () => {
     const t = parseTemplate({ category: 'MARKETING', components, body: '', parameterFormat: 'POSITIONAL' });
-    expect(t).toMatchObject({ headerMedia: 'IMAGE', needsMedia: true, unsupported: 'Falta subir el archivo del encabezado' });
+    expect(t).toMatchObject({ headerMedia: 'IMAGE', needsMedia: true });
+    expect(t.unsupported).toBeUndefined();
   });
   it('con copia guardada se puede enviar y el archivo va primero', () => {
     const t = parseTemplate({ category: 'MARKETING', components, body: '', parameterFormat: 'POSITIONAL', hasMedia: true });

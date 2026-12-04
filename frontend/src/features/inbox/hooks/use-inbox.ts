@@ -381,6 +381,7 @@ export function useTemplateMutations() {
     crear: useMutation({ mutationFn: (v: { datos: unknown; archivo?: File | null }) => inboxService.createTemplate(v.datos, v.archivo), onSuccess: refrescar }),
     editar: useMutation({ mutationFn: (v: { id: string; datos: unknown; archivo?: File | null }) => inboxService.updateTemplate(v.id, v.datos, v.archivo), onSuccess: refrescar }),
     borrar: useMutation({ mutationFn: inboxService.deleteTemplate, onSuccess: refrescar }),
+    quitarArchivo: useMutation({ mutationFn: inboxService.removeTemplateMedia, onSuccess: refrescar, onError: (e: Error) => toast.error(e.message) }),
     subirArchivo: useMutation({ mutationFn: (v: { id: string; archivo: File }) => inboxService.setTemplateMedia(v.id, v.archivo), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
   };
 }

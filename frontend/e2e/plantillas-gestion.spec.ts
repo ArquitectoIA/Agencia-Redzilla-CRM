@@ -55,7 +55,7 @@ async function metaFalsa(page: Page, iniciales: Plantilla[], opciones: { uso?: {
     return {
       body: d.body,
       ...(header?.type === "TEXT" ? { header: header.text } : {}),
-      ...(media ? { headerMedia: media, ...(conArchivo ? {} : { needsMedia: true, unsupported: "Falta subir el archivo del encabezado" }) } : {}),
+      ...(media ? { headerMedia: media, ...(conArchivo ? {} : { needsMedia: true }) } : {}),
       ...(d.footer ? { footer: d.footer } : {}),
       buttons: ((d.buttons as { text: string }[]) ?? []).map((b) => b.text),
       slots: [],
@@ -78,15 +78,20 @@ async function metaFalsa(page: Page, iniciales: Plantilla[], opciones: { uso?: {
     if (ruta === "" && metodo === "POST") {
       const { datos, archivo } = registrar();
       if (opciones.fallaAlCrear) return route.fulfill({ status: 422, json: { message: opciones.fallaAlCrear } });
-      const nueva = deMeta({ id: `t_${lista.length + 1}`, metaId: "999", name: datos!.name, language: datos!.language, category: datos!.category, status: "PENDING", body: datos!.body, components: [], structure: estructura(datos!, Boolean(archivo)), media: ficha(archivo) });
+      const nueva = deMeta({ id: `t_${lista.length + 1}`, metaId: "999", name: datos!.name, language: datos!.language, category: datos!.category, status: "PENDING", body: datos!.body, components: [], structure: estructura(datos!, Boolean(archivo && datos!.keepFile)), media: ficha(archivo && datos!.keepFile ? archivo : null) });
       lista = [...lista, nueva];
       return route.fulfill({ status: 201, json: nueva });
     }
     if (ruta.endsWith("/usage")) return route.fulfill({ json: opciones.uso ?? { automations: 0, reminders: 0 } });
     if (ruta.endsWith("/media") && metodo === "GET") return route.fulfill({ contentType: "image/png", body: PNG });
+    if (ruta.endsWith("/media") && metodo === "DELETE") {
+      registrar();
+      lista = lista.map((t) => (t.id === id ? { ...t, media: null, structure: { ...(t.structure as object), needsMedia: true } } : t));
+      return route.fulfill({ json: lista.find((t) => t.id === id) });
+    }
     if (ruta.endsWith("/media") && metodo === "PUT") {
       const { archivo } = registrar();
-      lista = lista.map((t) => (t.id === id ? { ...t, media: ficha(archivo), structure: { ...(t.structure as object), needsMedia: undefined, unsupported: undefined } } : t));
+      lista = lista.map((t) => (t.id === id ? { ...t, media: ficha(archivo), structure: { ...(t.structure as object), needsMedia: undefined } } : t));
       return route.fulfill({ json: lista.find((t) => t.id === id) });
     }
     if (metodo === "PATCH") {
@@ -175,7 +180,7 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     await expect(fila(app, "promocion_de_navidad").getByRole("button", { name: /^Editar/ })).toHaveCount(0);
   });
 
-  test("B8 y B9: con imagen exige el archivo, lo muestra en la vista previa y lo manda", async ({ app }) => {
+  test("B8, B9 y B31: con imagen exige la muestra, la enseña en la vista previa y deja elegir si queda fija", async ({ app }) => {
     const enviados = await metaFalsa(app, []);
     await abrirPlantillas(app);
     await app.getByRole("button", { name: "Nueva plantilla" }).click();
@@ -197,9 +202,24 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     await f.getByRole("button", { name: "Enviar a revisión" }).click();
     await expect(f).toBeHidden();
     expect(enviados).toHaveLength(1);
-    expect(enviados[0]).toMatchObject({ metodo: "POST", archivo: "catalogo.png", datos: { name: "catalogo", header: { type: "IMAGE" }, body: "Mira nuestro catálogo.", examples: [], buttons: [] } });
+    // Por defecto el archivo se elige en cada envío: la muestra va a Meta y no queda fija.
+    expect(enviados[0]).toMatchObject({ metodo: "POST", archivo: "catalogo.png", datos: { name: "catalogo", header: { type: "IMAGE" }, body: "Mira nuestro catálogo.", examples: [], buttons: [], keepFile: false } });
     await expect(fila(app, "catalogo")).toContainText("Con imagen");
-    await expect(fila(app, "catalogo")).toContainText("Archivo: catalogo.png");
+    await expect(fila(app, "catalogo")).toContainText("Archivo al enviar");
+    await expect(fila(app, "catalogo")).toContainText("elige la imagen en cada envío");
+
+    // Otra, con «Enviar siempre este archivo»: queda fija.
+    await app.getByRole("button", { name: "Nueva plantilla" }).click();
+    await f.getByRole("textbox", { name: "Nombre" }).fill("catalogo_fijo");
+    await f.getByRole("combobox", { name: "Encabezado" }).selectOption("IMAGE");
+    await f.getByRole("textbox", { name: "Mensaje" }).fill("Mira nuestro catálogo.");
+    await f.getByLabel("Archivo del encabezado").setInputFiles({ name: "siempre.png", mimeType: "image/png", buffer: PNG });
+    await f.getByRole("radio", { name: /Enviar siempre este archivo/ }).check();
+    expect(await sobra(app)).toBeLessThanOrEqual(0);
+    await f.getByRole("button", { name: "Enviar a revisión" }).click();
+    await expect(f).toBeHidden();
+    expect(enviados[1]).toMatchObject({ metodo: "POST", archivo: "siempre.png", datos: { name: "catalogo_fijo", keepFile: true } });
+    await expect(fila(app, "catalogo_fijo")).toContainText("Archivo fijo: siempre.png");
   });
 
   test("B10: si Meta la rechaza, el motivo se ve y el formulario conserva lo escrito", async ({ app }) => {
@@ -253,16 +273,43 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     expect(enviados).toEqual([{ metodo: "DELETE", ruta: "/t_pedido", archivo: null, datos: null }]);
   });
 
-  test("B13: a una plantilla traída de Meta con imagen se le sube el archivo que falta", async ({ app }) => {
-    const sinArchivo = deMeta({ id: "t_img", name: "oferta_con_imagen", body: "Mira", components: [{ type: "HEADER", format: "IMAGE" }, { type: "BODY", text: "Mira" }], structure: { body: "Mira", buttons: [], slots: [], headerMedia: "IMAGE", needsMedia: true, unsupported: "Falta subir el archivo del encabezado" } });
+  test("B29 y B30: a una plantilla con imagen se le pone un archivo fijo, y se le puede quitar", async ({ app }) => {
+    const sinArchivo = deMeta({ id: "t_img", name: "oferta_con_imagen", body: "Mira", components: [{ type: "HEADER", format: "IMAGE" }, { type: "BODY", text: "Mira" }], structure: { body: "Mira", buttons: [], slots: [], headerMedia: "IMAGE", needsMedia: true } });
     const enviados = await metaFalsa(app, [sinArchivo]);
     await abrirPlantillas(app);
     const oferta = fila(app, "oferta_con_imagen");
-    await expect(oferta).toContainText("Falta el archivo");
-    await oferta.getByLabel("Subir archivo de oferta_con_imagen").setInputFiles({ name: "oferta.png", mimeType: "image/png", buffer: PNG });
-    await expect(oferta).toContainText("Archivo: oferta.png");
-    await expect(oferta).not.toContainText("Falta el archivo");
-    expect(enviados).toEqual([{ metodo: "PUT", ruta: "/t_img/media", archivo: "oferta.png", datos: null }]);
+    await expect(oferta).toContainText("Archivo al enviar");
+    await expect(oferta.getByRole("button", { name: /Quitar archivo fijo/ })).toHaveCount(0);
+    await oferta.getByLabel("Archivo fijo de oferta_con_imagen").setInputFiles({ name: "oferta.png", mimeType: "image/png", buffer: PNG });
+    await expect(oferta).toContainText("Archivo fijo: oferta.png");
+    await expect(oferta).not.toContainText("Archivo al enviar");
+    await oferta.getByRole("button", { name: "Quitar archivo fijo de oferta_con_imagen" }).click();
+    await expect(oferta).toContainText("Archivo al enviar");
+    await expect(oferta).not.toContainText("Archivo fijo: oferta.png");
+    expect(enviados).toEqual([
+      { metodo: "PUT", ruta: "/t_img/media", archivo: "oferta.png", datos: null },
+      { metodo: "DELETE", ruta: "/t_img/media", archivo: null, datos: null },
+    ]);
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+  });
+
+  test("B32: al tocar una plantilla se abre su vista previa, con encabezado, pie, botones y archivo", async ({ app }) => {
+    const completa = deMeta({ id: "t_c", name: "completa", media: { kind: "IMAGE", mimeType: "image/png", fileName: "fija.png", sizeBytes: PNG.length }, structure: { header: undefined, body: "Hola {{1}}, mira la oferta.", footer: "Redzilla", buttons: ["Me interesa", "Ver tienda"], slots: [], headerMedia: "IMAGE" } });
+    const libre = deMeta({ id: "t_l", name: "libre", structure: { body: "Tu documento.", buttons: [], slots: [], headerMedia: "DOCUMENT", needsMedia: true } });
+    await metaFalsa(app, [completa, libre]);
+    await abrirPlantillas(app);
+    await expect(app.getByRole("group", { name: "Vista previa" })).toHaveCount(0);
+    await fila(app, "completa").getByRole("button", { name: "Ver completa" }).click();
+    const vista = fila(app, "completa").getByRole("group", { name: "Vista previa" });
+    for (const texto of ["Hola {{1}}, mira la oferta.", "Redzilla", "Me interesa", "Ver tienda"]) await expect(vista).toContainText(texto);
+    await expect(vista.getByRole("img", { name: "Imagen de la plantilla" })).toBeVisible();
+    // Abrir otra cierra la anterior; sin archivo fijo dice que se elige al enviar.
+    await fila(app, "libre").getByRole("button", { name: "Ver libre" }).click();
+    await expect(fila(app, "completa").getByRole("group", { name: "Vista previa" })).toHaveCount(0);
+    await expect(fila(app, "libre").getByRole("group", { name: "Vista previa" })).toContainText("se elige al enviar");
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+    await fila(app, "libre").getByRole("button", { name: "Ver libre" }).click();
+    await expect(app.getByRole("group", { name: "Vista previa" })).toHaveCount(0);
   });
 
   test("lo que Redzy no maneja no se edita aquí, y las de ejemplo no tienen acciones", async ({ app }) => {
@@ -276,7 +323,8 @@ test.describe("Gestión de plantillas (con permiso)", () => {
       await expect(fila(app, nombre).getByRole("button", { name: /^Editar/ })).toHaveCount(0);
       await expect(fila(app, nombre).getByRole("button", { name: /^Borrar/ })).toHaveCount(1);
     }
-    await expect(fila(app, "seguimiento_general").getByRole("button")).toHaveCount(0);
+    // Las de ejemplo solo se pueden mirar.
+    await expect(fila(app, "seguimiento_general").getByRole("button")).toHaveText(["seguimiento_general"]);
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
 });
@@ -328,32 +376,83 @@ test.describe("Permiso de plantillas en Equipo", () => {
   });
 });
 
-test.describe("Plantilla con imagen en la conversación", () => {
-  test("B11: se ve la imagen antes de enviar y queda en el chat con su texto", async ({ app }) => {
-    const conImagen = deMeta({ id: "t_img", name: "oferta_con_imagen", body: "Hola {{1}}, mira la oferta.", media: { kind: "IMAGE", mimeType: "image/png", fileName: "oferta.png", sizeBytes: PNG.length }, structure: { body: "Hola {{1}}, mira la oferta.", buttons: [], slots: [{ key: "body.1", component: "body", name: "1" }], headerMedia: "IMAGE" } });
-    await metaFalsa(app, [conImagen]);
-    await app.route("**/api/conversations/*/templates", (route) => route.fulfill({ json: [conImagen] }));
+test.describe("Plantilla con archivo en la conversación", () => {
+  const mensaje = (conversationId: string | undefined, archivo: string) => ({ id: "e2e_con_imagen", conversationId, direction: "OUTBOUND", senderType: "USER", senderUserId: null, type: "TEMPLATE", body: "Hola Carlos, mira la oferta.", mediaUrl: null, templateName: "oferta_con_imagen", status: "SENT", error: null, aiModel: null, createdAt: new Date().toISOString(), reactions: [], attachment: { id: "a1", kind: "IMAGE", mimeType: "image/png", fileName: archivo } });
+
+  /** Contesta los dos caminos de envío y guarda lo que la pantalla mandó por cada uno. */
+  async function preparar(app: Page, plantilla: Plantilla) {
+    await metaFalsa(app, [plantilla]);
+    await app.route("**/api/conversations/*/templates", (route) => route.fulfill({ json: [plantilla] }));
     await app.route(/\/api\/conversations\/[^/]+\/messages\/e2e_con_imagen\/media/, (route) => route.fulfill({ contentType: "image/png", body: PNG }));
-    const enviados: unknown[] = [];
+    const sinArchivo: unknown[] = [];
+    const conArchivo: Pick<Enviado, "datos" | "archivo">[] = [];
     await app.route("**/api/conversations/*/messages", async (route) => {
       if (route.request().method() !== "POST") return route.fallback();
-      enviados.push(route.request().postDataJSON());
-      const conversationId = new URL(route.request().url()).pathname.split("/").at(-2);
-      await route.fulfill({ status: 201, json: { id: "e2e_con_imagen", conversationId, direction: "OUTBOUND", senderType: "USER", senderUserId: null, type: "TEMPLATE", body: "Hola Carlos, mira la oferta.", mediaUrl: null, templateName: "oferta_con_imagen", status: "SENT", error: null, aiModel: null, createdAt: new Date().toISOString(), reactions: [], attachment: { id: "a1", kind: "IMAGE", mimeType: "image/png", fileName: "oferta.png" } } });
+      sinArchivo.push(route.request().postDataJSON());
+      await route.fulfill({ status: 201, json: mensaje(new URL(route.request().url()).pathname.split("/").at(-2), "oferta.png") });
+    });
+    await app.route("**/api/conversations/*/template-messages", async (route) => {
+      const enviado = leerFormulario(route.request());
+      conArchivo.push(enviado);
+      await route.fulfill({ status: 201, json: mensaje(new URL(route.request().url()).pathname.split("/").at(-2), enviado.archivo ?? "") });
     });
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
     await app.getByRole("button", { name: "Plantillas" }).click();
     const selector = app.getByRole("dialog", { name: "Plantillas" });
-    await expect(selector.getByRole("button", { name: /oferta_con_imagen/ })).toContainText("Con imagen");
     await selector.getByRole("button", { name: /oferta_con_imagen/ }).click();
+    return { selector, sinArchivo, conArchivo };
+  }
+  const cuerpo = { body: "Hola {{1}}, mira la oferta.", buttons: [], slots: [{ key: "body.1", component: "body", name: "1" }], headerMedia: "IMAGE" };
+  const fija = deMeta({ id: "t_img", name: "oferta_con_imagen", body: cuerpo.body, media: { kind: "IMAGE", mimeType: "image/png", fileName: "oferta.png", sizeBytes: PNG.length }, structure: cuerpo });
+  const libre = deMeta({ id: "t_img", name: "oferta_con_imagen", body: cuerpo.body, structure: { ...cuerpo, needsMedia: true } });
+
+  test("B11: con archivo fijo se ve la imagen antes de enviar y queda en el chat con su texto", async ({ app }) => {
+    const { selector, sinArchivo, conArchivo } = await preparar(app, fija);
     await expect(selector.getByRole("img", { name: "Imagen de la plantilla" })).toBeVisible();
+    await expect(selector).toContainText("Se envía el archivo fijo: oferta.png");
     expect(await selector.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     await selector.getByRole("button", { name: "Enviar plantilla" }).click();
     await expect(selector).toBeHidden();
-    expect(enviados).toEqual([{ type: "TEMPLATE", templateId: "t_img", values: { "body.1": "Carlos" }, clientId: expect.any(String) }]);
+    expect(sinArchivo).toEqual([{ type: "TEMPLATE", templateId: "t_img", values: { "body.1": "Carlos" }, clientId: expect.any(String) }]);
+    expect(conArchivo).toEqual([]);
     await expect(app.getByRole("main").getByRole("img", { name: "Hola Carlos, mira la oferta." })).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBe(0);
+  });
+
+  test("B27: sin archivo fijo pide el archivo, no deja enviar sin él y lo manda con la plantilla", async ({ app }) => {
+    const { selector, sinArchivo, conArchivo } = await preparar(app, libre);
+    const enviar = selector.getByRole("button", { name: "Enviar plantilla" });
+    await expect(selector.getByRole("group", { name: "Vista previa" })).toContainText("se elige al enviar");
+    await expect(selector).toContainText("no tiene archivo fijo");
+    await expect(enviar).toBeDisabled();
+    // Un archivo que no es imagen no sirve.
+    await selector.getByLabel("Archivo para este envío").setInputFiles({ name: "oferta.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7") });
+    await expect(selector.getByRole("alert")).toContainText("JPG o PNG");
+    await expect(enviar).toBeDisabled();
+    await selector.getByLabel("Archivo para este envío").setInputFiles({ name: "oferta de hoy.png", mimeType: "image/png", buffer: PNG });
+    await expect(selector.getByRole("img", { name: "Imagen de la plantilla" })).toBeVisible();
+    await expect(selector).toContainText("Elegido: oferta de hoy.png");
+    expect(await selector.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await expect(enviar).toBeEnabled();
+    await enviar.click();
+    await expect(selector).toBeHidden();
+    expect(conArchivo).toEqual([{ archivo: "oferta de hoy.png", datos: { templateId: "t_img", values: { "body.1": "Carlos" }, clientId: expect.any(String) } }]);
+    expect(sinArchivo).toEqual([]);
+    await expect(app.getByRole("main").getByRole("img", { name: "Hola Carlos, mira la oferta." })).toBeVisible();
+  });
+
+  test("B28: con archivo fijo se puede usar otro solo en este envío, y volver al fijo", async ({ app }) => {
+    const { selector, sinArchivo, conArchivo } = await preparar(app, fija);
+    await selector.getByLabel("Archivo para este envío").setInputFiles({ name: "solo-hoy.png", mimeType: "image/png", buffer: PNG });
+    await expect(selector).toContainText("Elegido: solo-hoy.png");
+    await selector.getByRole("button", { name: "Volver al archivo fijo" }).click();
+    await expect(selector).toContainText("Se envía el archivo fijo: oferta.png");
+    await selector.getByLabel("Archivo para este envío").setInputFiles({ name: "solo-hoy.png", mimeType: "image/png", buffer: PNG });
+    await selector.getByRole("button", { name: "Enviar plantilla" }).click();
+    await expect(selector).toBeHidden();
+    expect(conArchivo).toEqual([{ archivo: "solo-hoy.png", datos: { templateId: "t_img", values: { "body.1": "Carlos" }, clientId: expect.any(String) } }]);
+    expect(sinArchivo).toEqual([]);
   });
 });
 

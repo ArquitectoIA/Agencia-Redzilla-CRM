@@ -4,6 +4,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { EventsService } from '../events/events.service.js';
 import { ChannelsService } from '../channels/channels.service.js';
+import type { UploadedMedia } from '../channels/template-draft.js';
 import { TemplatesService, type PreparedTemplate, type SentMedia } from './templates.service.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
@@ -531,6 +532,8 @@ export class InboxService {
   async sendFromUser(
     conversationId: string,
     input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE'; body?: string; templateId?: string; values?: Record<string, string>; clientId?: string; replyToMessageId?: string },
+    /** Archivo del encabezado elegido para este envío de plantilla. */
+    templateFile?: UploadedMedia,
   ) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede escribir');
@@ -575,7 +578,7 @@ export class InboxService {
     let body = input.body?.trim();
     let template: Extract<PreparedTemplate, { ok: true }> | undefined;
     if (input.type === 'TEMPLATE') {
-      const prepared = await this.templates.prepare(scope.accountId, conversation.channelId, { id: input.templateId! }, () => input.values ?? {});
+      const prepared = await this.templates.prepare(scope.accountId, conversation.channelId, { id: input.templateId! }, () => input.values ?? {}, templateFile);
       if (!prepared.ok) throw new BadRequestException(prepared.reason);
       template = prepared;
       body = prepared.body;
@@ -1068,7 +1071,8 @@ export class InboxService {
     let blocked: string | undefined;
     const prepared = await this.templates.prepare(accountId, conversation.channelId, { name, language }, (structure) => {
       const [slot, ...others] = structure.slots;
-      if (others.length) blocked = 'La plantilla tiene varios datos por completar; solo la puede enviar una persona';
+      if (structure.needsMedia) blocked = 'La plantilla pide elegir un archivo al enviarla; solo la puede enviar una persona (o ponle un archivo fijo en Ajustes)';
+      else if (others.length) blocked = 'La plantilla tiene varios datos por completar; solo la puede enviar una persona';
       else if (slot && !firstName) blocked = 'La plantilla pide el nombre y el contacto no lo tiene';
       return slot && !blocked ? { [slot.key]: firstName! } : {};
     });

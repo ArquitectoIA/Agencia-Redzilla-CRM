@@ -70,9 +70,9 @@ describe('permiso para gestionar plantillas', () => {
 describe('copia del archivo de otro tipo', () => {
   const row = (format: string) => ({ category: 'UTILITY', body: 'Mira', parameterFormat: 'POSITIONAL', components: [{ type: 'HEADER', format }, { type: 'BODY', text: 'Mira' }], media: { kind: 'IMAGE', mimeType: 'image/jpeg', fileName: 'a.jpg', sizeBytes: 3 } });
 
-  it('si en Meta el encabezado pasó de imagen a video, la copia guardada no sirve: falta el archivo', () => {
+  it('si en Meta el encabezado pasó de imagen a video, la copia guardada no sirve: se pide el archivo al enviar', () => {
     expect(withStructure(row('IMAGE') as never).structure.needsMedia).toBeUndefined();
-    expect(withStructure(row('VIDEO') as never).structure).toMatchObject({ headerMedia: 'VIDEO', needsMedia: true, unsupported: 'Falta subir el archivo del encabezado' });
+    expect(withStructure(row('VIDEO') as never).structure).toMatchObject({ headerMedia: 'VIDEO', needsMedia: true });
   });
 });
 
@@ -133,9 +133,48 @@ describe('enviar una plantilla con archivo', () => {
     expect(channels.uploadMedia).toHaveBeenCalledTimes(1);
   });
 
-  it('sin copia guardada no se puede enviar ni se llama a WhatsApp', async () => {
+  it('sin archivo fijo y sin elegir uno no se envía ni se llama a WhatsApp', async () => {
     const { service, channels } = setup({ template: imageTemplate({ media: null }) });
-    expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }))).toEqual({ ok: false, reason: expect.stringContaining('Falta subir el archivo') });
+    expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }))).toEqual({ ok: false, reason: 'Esta plantilla pide un archivo: elígelo para enviarla' });
+    expect(channels.uploadMedia).not.toHaveBeenCalled();
+  });
+
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]);
+
+  it('sin archivo fijo, el elegido para este envío se comprueba, se sube a WhatsApp y no se guarda', async () => {
+    const { service, prisma, channels } = setup({ template: imageTemplate({ media: null }) });
+    const prepared = await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }), { data: png, fileName: 'C:\\fotos\\oferta de hoy.png' });
+    expect(prepared).toMatchObject({
+      ok: true,
+      media: { kind: 'IMAGE', mimeType: 'image/png', fileName: 'oferta de hoy.png', providerMediaId: 'MEDIA-9' },
+      components: [{ type: 'header', parameters: [{ type: 'image', image: { id: 'MEDIA-9' } }] }, { type: 'body', parameters: [{ type: 'text', text: 'Ana' }] }],
+    });
+    expect(channels.uploadMedia).toHaveBeenCalledWith(channel, { data: png, mimeType: 'image/png', fileName: 'oferta de hoy.png' });
+    expect(prisma.templateMedia.update).not.toHaveBeenCalled();
+  });
+
+  it('con archivo fijo, el elegido para este envío lo reemplaza solo esta vez', async () => {
+    const { service, prisma, channels } = setup();
+    const prepared = await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }), { data: png, fileName: 'otra.png' });
+    expect(prepared).toMatchObject({ ok: true, media: { fileName: 'otra.png', mimeType: 'image/png' } });
+    // No toca la copia fija ni su id recordado.
+    expect(prisma.templateMedia.findFirst).not.toHaveBeenCalled();
+    expect(prisma.templateMedia.update).not.toHaveBeenCalled();
+    expect(channels.uploadMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['un PDF donde va una imagen', new TextEncoder().encode('%PDF-1.7'), 'JPG o PNG'],
+    ['un archivo vacío', new Uint8Array(), 'vacío'],
+  ])('rechaza %s antes de llamar a WhatsApp', async (_caso, data, reason) => {
+    const { service, channels } = setup({ template: imageTemplate({ media: null }) });
+    expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }), { data, fileName: 'x' })).toEqual({ ok: false, reason: expect.stringContaining(reason) });
+    expect(channels.uploadMedia).not.toHaveBeenCalled();
+  });
+
+  it('no deja pasar un archivo en una plantilla que no lleva', async () => {
+    const { service, channels } = setup({ template: imageTemplate({ media: null, components: [{ type: 'BODY', text: 'Hola {{1}}' }] }) });
+    expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }), { data: png, fileName: 'x.png' })).toEqual({ ok: false, reason: 'Esta plantilla no lleva archivo' });
     expect(channels.uploadMedia).not.toHaveBeenCalled();
   });
 

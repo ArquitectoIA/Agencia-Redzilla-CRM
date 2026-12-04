@@ -14,7 +14,7 @@ export type SendInput =
   | { type: "TEXT"; body: string; clientId?: string; replyToMessageId?: string }
   | { type: "NOTE"; body: string; clientId?: string }
   /** `name` y `body` solo sirven para pintar el mensaje al instante: no se envían al servidor. */
-  | { type: "TEMPLATE"; templateId: string; values: Record<string, string>; name: string; body: string; buttons?: string[]; clientId?: string };
+  | { type: "TEMPLATE"; templateId: string; values: Record<string, string>; name: string; body: string; buttons?: string[]; clientId?: string; /** Archivo del encabezado elegido para este envío. */ archivo?: File | null };
 
 export const inboxService = {
   list: (filters: InboxFilters & { cursor?: string }) =>
@@ -24,8 +24,12 @@ export const inboxService = {
   countsByTag: () => api.get<Record<string, number>>("/conversations/counts/tags"),
   get: (id: string) => api.get<ConversationDetail>(`/conversations/${id}`),
   messages: (id: string, before?: string) => api.get<Message[]>(`/conversations/${id}/messages`, { query: { before } }),
-  send: (id: string, input: SendInput) =>
-    api.post<Message>(`/conversations/${id}/messages`, input.type === "TEMPLATE" ? { type: input.type, templateId: input.templateId, values: input.values, clientId: input.clientId } : input),
+  send: (id: string, input: SendInput) => {
+    if (input.type !== "TEMPLATE") return api.post<Message>(`/conversations/${id}/messages`, input);
+    const datos = { templateId: input.templateId, values: input.values, clientId: input.clientId };
+    // Con archivo elegido para este envío, los datos viajan junto a él.
+    return input.archivo ? api.post<Message>(`/conversations/${id}/template-messages`, formulario(datos, input.archivo)) : api.post<Message>(`/conversations/${id}/messages`, { type: input.type, ...datos });
+  },
   /** Imagen o sticker de un mensaje recibido (el servidor la pide a WhatsApp en el momento). */
   media: (id: string, messageId: string) => api.blob(`/conversations/${id}/messages/${messageId}/media`),
   /** Reacciona con un emoji al mensaje; `null` quita la reacción. Devuelve las reacciones que quedan. */
@@ -62,6 +66,7 @@ export const inboxService = {
   deleteTemplate: (id: string) => api.delete<void>(`/templates/${id}`),
   templateUsage: (id: string) => api.get<{ automations: number; reminders: number }>(`/templates/${id}/usage`),
   setTemplateMedia: (id: string, archivo: File) => api.put<MessageTemplate>(`/templates/${id}/media`, formulario(undefined, archivo)),
+  removeTemplateMedia: (id: string) => api.delete<MessageTemplate>(`/templates/${id}/media`),
   templateMedia: (id: string) => api.blob(`/templates/${id}/media`),
   conversationTemplates: (id: string) => api.get<MessageTemplate[]>(`/conversations/${id}/templates`),
   suggest: (id: string) => api.post<{ text: string; model: string | null }>(`/ai/conversations/${id}/suggest`),

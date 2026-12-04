@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Pencil, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
+import { ChevronDown, Pencil, Plus, RefreshCw, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
@@ -12,6 +12,7 @@ import { inboxService } from "@/features/inbox/api/inbox.service";
 import { CATEGORY_LABEL } from "@/features/inbox/lib/plantillas";
 import { ARCHIVOS, MOTIVO_RECHAZO, revisarArchivo } from "@/features/inbox/lib/plantilla-borrador";
 import type { MessageTemplate, TemplateSyncResult } from "@/features/inbox/types";
+import { VistaPlantilla } from "@/features/inbox/components/vista-plantilla";
 import { PlantillaForm } from "./plantilla-form";
 
 const STATUS: Record<MessageTemplate["status"], { label: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
@@ -44,7 +45,7 @@ function motivoSinEditar(t: MessageTemplate): string | null {
   if (!t.metaId) return "Pulsa «Actualizar plantillas» para poder editarla o borrarla.";
   if (t.status === "PENDING") return "Meta la está revisando: se puede editar cuando responda.";
   if (!EDITABLES.has(t.status)) return "En este estado Meta no deja editarla.";
-  if ((t.parameterFormat && t.parameterFormat !== "POSITIONAL") || (t.structure.unsupported && !t.structure.needsMedia)) return "Tiene partes que Redzy aún no maneja: se edita en Meta.";
+  if ((t.parameterFormat && t.parameterFormat !== "POSITIONAL") || t.structure.unsupported) return "Tiene partes que Redzy aún no maneja: se edita en Meta.";
   return null;
 }
 
@@ -93,30 +94,38 @@ function BorrarPlantilla({ template, onClose }: { template: MessageTemplate; onC
   );
 }
 
-/** Subir la copia del archivo de una plantilla que lo lleva en el encabezado. */
-function SubirArchivo({ template }: { template: MessageTemplate }) {
-  const { subirArchivo } = useTemplateMutations();
+/** Poner, cambiar o quitar el archivo fijo de una plantilla que lleva archivo en el encabezado. */
+function ArchivoFijo({ template }: { template: MessageTemplate }) {
+  const { subirArchivo, quitarArchivo } = useTemplateMutations();
   const tipo = template.structure.headerMedia!;
+  const fijo = Boolean(template.media) && !template.structure.needsMedia;
   return (
-    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[13px] font-medium hover:bg-surface-2">
-      <Upload className="size-4" />
-      {subirArchivo.isPending ? "Subiendo…" : template.media ? "Cambiar archivo" : "Subir archivo"}
-      <input
-        type="file"
-        className="sr-only"
-        aria-label={`Subir archivo de ${template.name}`}
-        accept={ARCHIVOS[tipo].tipos.join(",")}
-        disabled={subirArchivo.isPending}
-        onChange={(e) => {
-          const archivo = e.target.files?.[0];
-          e.target.value = "";
-          if (!archivo) return;
-          const error = revisarArchivo(tipo, archivo);
-          if (error) return void toast.error(error);
-          subirArchivo.mutate({ id: template.id, archivo }, { onSuccess: () => toast.success("Archivo guardado: la plantilla ya se puede enviar") });
-        }}
-      />
-    </label>
+    <>
+      <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-[13px] font-medium hover:bg-surface-2">
+        <Upload className="size-4" />
+        {subirArchivo.isPending ? "Subiendo…" : fijo ? "Cambiar archivo fijo" : "Poner archivo fijo"}
+        <input
+          type="file"
+          className="sr-only"
+          aria-label={`Archivo fijo de ${template.name}`}
+          accept={ARCHIVOS[tipo].tipos.join(",")}
+          disabled={subirArchivo.isPending}
+          onChange={(e) => {
+            const archivo = e.target.files?.[0];
+            e.target.value = "";
+            if (!archivo) return;
+            const error = revisarArchivo(tipo, archivo);
+            if (error) return void toast.error(error);
+            subirArchivo.mutate({ id: template.id, archivo }, { onSuccess: () => toast.success("Archivo fijo guardado: se enviará siempre con esta plantilla") });
+          }}
+        />
+      </label>
+      {fijo ? (
+        <Button size="sm" variant="ghost" loading={quitarArchivo.isPending} aria-label={`Quitar archivo fijo de ${template.name}`} onClick={() => quitarArchivo.mutate(template.id, { onSuccess: () => toast.success("Archivo fijo quitado: se elegirá en cada envío") })}>
+          <X /> Quitar archivo fijo
+        </Button>
+      ) : null}
+    </>
   );
 }
 
@@ -128,6 +137,7 @@ export function PlantillasCard() {
   const puede = gestion?.canManage ?? false;
   const [formulario, setFormulario] = useState<{ template: MessageTemplate | null } | null>(null);
   const [borrando, setBorrando] = useState<MessageTemplate | null>(null);
+  const [abierta, setAbierta] = useState<string | null>(null);
   return (
     <Card className="lg:col-span-2">
       <CardHeader
@@ -160,29 +170,40 @@ export function PlantillasCard() {
         <ul className="divide-y divide-border px-5 py-2">
           {templates.map((t) => {
             const sinEditar = motivoSinEditar(t);
-            const faltaArchivo = t.structure.needsMedia;
+            const alEnviar = t.structure.needsMedia;
+            const verla = abierta === t.id;
             return (
               <li key={t.id} className="py-3" aria-label={`Plantilla ${t.name}`}>
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-medium break-all">{t.name}</p>
+                  <button type="button" aria-expanded={verla} aria-label={`Ver ${t.name}`} onClick={() => setAbierta(verla ? null : t.id)} className="flex items-center gap-1 rounded-md text-left font-medium break-all hover:text-brand">
+                    <ChevronDown className={`size-4 shrink-0 transition-transform ${verla ? "rotate-180" : ""}`} />
+                    {t.name}
+                  </button>
                   <span className="text-[12px] text-muted">{t.language}</span>
                   <Badge tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Badge>
                   <Badge tone={t.category === "MARKETING" ? "warning" : "neutral"}>{CATEGORY_LABEL[t.category]}</Badge>
                   {t.structure.headerMedia ? <Badge tone="neutral">Con {ARCHIVOS[t.structure.headerMedia].nombre.toLowerCase()}</Badge> : null}
-                  {faltaArchivo ? <Badge tone="warning">Falta el archivo</Badge> : t.structure.unsupported ? <Badge tone="info">Aún no disponible</Badge> : null}
+                  {t.structure.unsupported ? <Badge tone="info">Aún no disponible</Badge> : alEnviar ? <Badge tone="neutral">Archivo al enviar</Badge> : t.structure.headerMedia ? <Badge tone="neutral">Archivo fijo</Badge> : null}
                 </div>
-                <p className="mt-1 text-[13px] break-words whitespace-pre-wrap text-muted">{t.structure.body || "(sin texto)"}</p>
+                {verla ? (
+                  <div className="mt-2 max-w-md">
+                    <VistaPlantilla template={t} />
+                  </div>
+                ) : (
+                  <p className="mt-1 line-clamp-2 text-[13px] break-words whitespace-pre-wrap text-muted">{t.structure.body || "(sin texto)"}</p>
+                )}
                 {t.status === "REJECTED" && t.rejectedReason ? <p className="mt-1 text-[12px] text-danger">Motivo: {MOTIVO_RECHAZO[t.rejectedReason] ?? t.rejectedReason}</p> : null}
-                {faltaArchivo ? (
-                  <p className="mt-1 text-[12px] text-warning">Lleva {ARCHIVOS[t.structure.headerMedia!].nombre.toLowerCase()} en el encabezado: sube el archivo para poder enviarla.</p>
-                ) : t.structure.unsupported ? (
+                {t.structure.unsupported ? (
                   <p className="mt-1 text-[12px] text-info">{t.structure.unsupported}</p>
+                ) : alEnviar ? (
+                  <p className="mt-1 text-[12px] text-muted">Sin archivo fijo: quien la envía elige {t.structure.headerMedia === "IMAGE" ? "la imagen" : t.structure.headerMedia === "VIDEO" ? "el video" : "el documento"} en cada envío.</p>
+                ) : t.media ? (
+                  <p className="mt-1 text-[12px] break-all text-muted">Archivo fijo: {t.media.fileName}</p>
                 ) : null}
-                {t.media ? <p className="mt-1 text-[12px] break-all text-muted">Archivo: {t.media.fileName}</p> : null}
                 <p className="mt-1 text-[12px] text-muted">{t.wabaId ? (t.channels?.length ? t.channels.join(", ") : "Sin número conectado") : "De ejemplo (números simulados)"}</p>
                 {puede && t.wabaId ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {t.structure.headerMedia ? <SubirArchivo template={t} /> : null}
+                    {t.structure.headerMedia && !t.structure.unsupported ? <ArchivoFijo template={t} /> : null}
                     {sinEditar ? null : (
                       <Button size="sm" variant="secondary" aria-label={`Editar ${t.name}`} onClick={() => setFormulario({ template: t })}>
                         <Pencil /> Editar

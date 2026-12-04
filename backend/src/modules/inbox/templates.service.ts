@@ -4,7 +4,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import type { AttachmentKind, ChannelConnection, MessageTemplate, Prisma, TemplateCategory, TemplateStatus } from '../../generated/prisma/client.js';
 import type { RemoteTemplate } from '../channels/channel-adapter.js';
 import { ChannelsService } from '../channels/channels.service.js';
-import { headerMediaKind } from '../channels/template-draft.js';
+import { acceptMediaFile, headerMediaKind, type UploadedMedia } from '../channels/template-draft.js';
 import { missingSlots, parseTemplate, renderTemplate, sendComponents, type TemplateStructure } from '../channels/template-structure.js';
 
 /** Archivo del encabezado que acompaña a un envío: ya está en WhatsApp con ese id. */
@@ -44,6 +44,9 @@ export const withStructure = (t: TemplateRow): TemplateView => ({ ...t, structur
 
 export const KNOWN_CATEGORIES = new Set<string>(['MARKETING', 'UTILITY', 'AUTHENTICATION']);
 export const templateStatus = (status: string) => (KNOWN_STATUS.has(status) ? status : 'OTHER') as TemplateStatus;
+
+/** La plantilla lleva archivo y no tiene uno fijo: lo elige quien la envía. */
+export const NEEDS_FILE = 'Esta plantilla pide un archivo: elígelo para enviarla';
 
 /** WhatsApp conserva un archivo subido unos 30 días: se vuelve a subir antes. */
 const MEDIA_ID_TTL_MS = 25 * 86_400_000;
@@ -160,7 +163,7 @@ export class TemplatesService {
    */
   private async mediaFor(accountId: string, templateId: string, channel: ChannelConnection): Promise<SentMedia> {
     const media = await this.prisma.templateMedia.findFirst({ where: { accountId, templateId }, select: { id: true, kind: true, mimeType: true, fileName: true, providerIds: true } });
-    if (!media) throw new Error('Falta subir el archivo del encabezado');
+    if (!media) throw new Error('la plantilla no tiene un archivo fijo');
     const info = { kind: media.kind, mimeType: media.mimeType, fileName: media.fileName };
     const known = (media.providerIds ?? {}) as Record<string, { id: string; at: string } | undefined>;
     const cached = known[channel.id];
@@ -185,6 +188,8 @@ export class TemplatesService {
     channelId: string,
     ref: { id: string } | { name: string; language?: string },
     valuesFor: (structure: TemplateStructure) => Record<string, string | undefined>,
+    /** Archivo elegido para este envío. Sin él se usa el archivo fijo de la plantilla, si lo tiene. */
+    upload?: UploadedMedia,
   ): Promise<PreparedTemplate> {
     const scope = await this.scopeOf(accountId, channelId);
     const missing = { ok: false as const, reason: 'La plantilla no existe en la cuenta de WhatsApp de este número' };
@@ -210,7 +215,19 @@ export class TemplatesService {
     const values = valuesFor(structure);
     if (missingSlots(structure, values).length) return { ok: false, reason: 'Faltan datos por completar en la plantilla' };
     let media: SentMedia | undefined;
-    if (structure.headerMedia) {
+    if (upload && !structure.headerMedia) return { ok: false, reason: 'Esta plantilla no lleva archivo' };
+    if (structure.headerMedia && !upload && structure.needsMedia) return { ok: false, reason: NEEDS_FILE };
+    if (structure.headerMedia && upload) {
+      // Se comprueba antes de mandarlo a WhatsApp: tipo real y tamaño.
+      const accepted = acceptMediaFile(structure.headerMedia, upload);
+      if (!accepted.ok) return { ok: false, reason: accepted.reason };
+      const { kind, data, mimeType, fileName } = accepted.file;
+      try {
+        media = { kind, mimeType, fileName, providerMediaId: await this.channels.uploadMedia(channel, { data, mimeType, fileName }) };
+      } catch (e) {
+        return { ok: false, reason: `No se pudo preparar el archivo de la plantilla: ${(e as Error).message}` };
+      }
+    } else if (structure.headerMedia) {
       try {
         media = await this.mediaFor(accountId, template.id, channel);
       } catch (e) {

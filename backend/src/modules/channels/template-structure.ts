@@ -75,10 +75,8 @@ export function parseTemplate(input: { category: string; components: unknown; bo
     }
   }
   if (!result.body) unsupported ??= 'No tiene texto';
-  if (result.headerMedia && !input.hasMedia) {
-    result.needsMedia = true;
-    unsupported ??= 'Falta subir el archivo del encabezado';
-  }
+  // Sin archivo fijo guardado, el archivo se elige en cada envío.
+  if (result.headerMedia && !input.hasMedia) result.needsMedia = true;
   result.slots = [...slotsIn('header', result.header), ...slotsIn('body', result.body)];
   if (unsupported) result.unsupported = unsupported;
   return result;

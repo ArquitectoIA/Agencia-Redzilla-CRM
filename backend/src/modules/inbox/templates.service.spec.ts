@@ -101,9 +101,11 @@ describe('TemplatesService: lista y envío', () => {
     expect(list[0]).toMatchObject({ channels: ['Ventas'], structure: { slots: [{ key: 'body.1' }] } });
   });
 
-  it('a una conversación solo le ofrece las aprobadas y admitidas de su cuenta', async () => {
-    const { service } = setup({ rows: [row(), row({ id: 't2', status: 'PENDING' }), row({ id: 't3', wabaId: 'waba-2' }), row({ id: 't4', components: [{ type: 'HEADER', format: 'IMAGE' }, { type: 'BODY', text: 'x' }] })] });
-    expect((await service.sendable('acc', 'ch1')).map((t) => t.id)).toEqual(['t1']);
+  it('a una conversación solo le ofrece las aprobadas y admitidas de su cuenta; la que lleva archivo sin fijar también, para elegirlo al enviar', async () => {
+    const { service } = setup({ rows: [row(), row({ id: 't2', status: 'PENDING' }), row({ id: 't3', wabaId: 'waba-2' }), row({ id: 't4', components: [{ type: 'HEADER', format: 'IMAGE' }, { type: 'BODY', text: 'x' }] }), row({ id: 't5', components: [{ type: 'HEADER', format: 'LOCATION' }, { type: 'BODY', text: 'x' }] })] });
+    const offered = await service.sendable('acc', 'ch1');
+    expect(offered.map((t) => t.id)).toEqual(['t1', 't4']);
+    expect(offered[1]!.structure).toMatchObject({ headerMedia: 'IMAGE', needsMedia: true });
   });
 
   it('en un canal simulado ofrece las locales y en uno sin cuenta ninguna', async () => {

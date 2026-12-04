@@ -58,6 +58,7 @@ describe('sin permiso', () => {
     await expect(run(() => service.update('t1', draft()))).rejects.toThrow('No tienes permiso');
     await expect(run(() => service.remove('t1'))).rejects.toThrow('No tienes permiso');
     await expect(run(() => service.setMedia('t1', jpg))).rejects.toThrow('No tienes permiso');
+    await expect(run(() => service.removeMedia('t1'))).rejects.toThrow('No tienes permiso');
     await expect(run(() => service.usage('t1'))).rejects.toThrow('No tienes permiso');
     for (const call of Object.values(channels)) if (call !== channels.whatsappAccounts) expect(call).not.toHaveBeenCalled();
     expect(prisma.messageTemplate.create).not.toHaveBeenCalled();
@@ -84,7 +85,7 @@ describe('crear', () => {
       data: { accountId: 'acc', wabaId: 'waba-1', name: 'promo', language: 'es', category: 'MARKETING', status: 'PENDING', body: 'Hola {{1}}, mira esto.', components, parameterFormat: 'POSITIONAL', metaId: '987' },
     });
     expect(channels.uploadTemplateSample).not.toHaveBeenCalled();
-    expect(audit.log).toHaveBeenCalledWith('template.created', 'MessageTemplate', 'nuevo', { name: 'promo', language: 'es', category: 'MARKETING', wabaId: 'waba-1', media: null });
+    expect(audit.log).toHaveBeenCalledWith('template.created', 'MessageTemplate', 'nuevo', { name: 'promo', language: 'es', category: 'MARKETING', wabaId: 'waba-1', media: null, fixedFile: false });
   });
 
   it('con imagen: comprueba el archivo, sube la muestra y guarda la copia', async () => {
@@ -96,6 +97,15 @@ describe('crear', () => {
     // La auditoría dice qué tipo de archivo, nunca su contenido.
     expect(JSON.stringify(audit.log.mock.calls)).not.toContain('255');
     expect(audit.log.mock.calls[0]![3]).toMatchObject({ media: 'IMAGE' });
+  });
+
+  it('con imagen y «elegir en cada envío»: Meta recibe la muestra, pero no queda archivo fijo', async () => {
+    const { service, channels, prisma, audit } = setup();
+    await create(service, draft({ header: { type: 'IMAGE' } }), jpg, { keepFile: false });
+    expect(channels.uploadTemplateSample).toHaveBeenCalledTimes(1);
+    expect(channels.createTemplate.mock.calls[0]![1].components[0]).toEqual({ type: 'HEADER', format: 'IMAGE', example: { header_handle: ['HANDLE-1'] } });
+    expect(prisma.messageTemplate.create.mock.calls[0]![0].data.media).toBeUndefined();
+    expect(audit.log.mock.calls[0]![3]).toMatchObject({ media: 'IMAGE', fixedFile: false });
   });
 
   it.each<[string, Partial<TemplateDraft>, typeof jpg | undefined, string]>([
@@ -205,6 +215,21 @@ describe('editar', () => {
     expect(prisma.templateMedia.create).not.toHaveBeenCalled();
   });
 
+  it('al pasar a «elegir en cada envío», usa la copia como muestra y la quita', async () => {
+    const { service, channels, prisma } = setup({ storedMedia: { kind: 'IMAGE', data: jpg.data, mimeType: 'image/jpeg', fileName: 'vieja.jpg' } });
+    await run(() => service.update('t1', draft({ header: { type: 'IMAGE' } }), undefined, false));
+    expect(channels.uploadTemplateSample).toHaveBeenCalledWith(channel, { data: jpg.data, mimeType: 'image/jpeg', fileName: 'vieja.jpg' });
+    expect(prisma.templateMedia.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc', templateId: 't1' } });
+    expect(prisma.templateMedia.create).not.toHaveBeenCalled();
+  });
+
+  it('con archivo nuevo y «elegir en cada envío», no lo guarda', async () => {
+    const { service, prisma } = setup();
+    await run(() => service.update('t1', draft({ header: { type: 'IMAGE' } }), jpg, false));
+    expect(prisma.templateMedia.create).not.toHaveBeenCalled();
+    expect(prisma.templateMedia.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc', templateId: 't1' } });
+  });
+
   it('con archivo nuevo, reemplaza la copia', async () => {
     const { service, prisma } = setup({ storedMedia: { kind: 'IMAGE', data: jpg.data, mimeType: 'image/jpeg', fileName: 'vieja.jpg' } });
     await run(() => service.update('t1', draft({ header: { type: 'IMAGE' } }), jpg));
@@ -281,6 +306,21 @@ describe('borrar', () => {
 
 describe('archivo de una plantilla traída de Meta', () => {
   const withImage = stored({ components: [{ type: 'HEADER', format: 'IMAGE' }, { type: 'BODY', text: 'Hola' }] });
+
+  it('quitar el archivo fijo lo borra solo en esta empresa y queda en auditoría', async () => {
+    const { service, prisma, audit, channels } = setup({ template: withImage });
+    prisma.templateMedia.deleteMany.mockResolvedValue({ count: 1 });
+    await run(() => service.removeMedia('t1'));
+    expect(prisma.templateMedia.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc', templateId: 't1' } });
+    expect(audit.log).toHaveBeenCalledWith('template.media_removed', 'MessageTemplate', 't1', { name: 'promo', language: 'es' });
+    expect(channels.editTemplate).not.toHaveBeenCalled();
+  });
+
+  it('quitar el archivo de una plantilla de otra empresa no encuentra nada', async () => {
+    const { service, prisma } = setup({ template: { ...withImage, accountId: 'otra' } });
+    await expect(run(() => service.removeMedia('t1'))).rejects.toThrow('Plantilla no encontrada');
+    expect(prisma.templateMedia.deleteMany).not.toHaveBeenCalled();
+  });
 
   it('guarda la copia, sin llamar a Meta', async () => {
     const { service, prisma, channels, audit } = setup({ template: withImage });
