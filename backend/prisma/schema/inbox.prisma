@@ -180,6 +180,8 @@ model Message {
   clientId       String?
   status         MessageStatus    @default(PENDING)
   error          String?
+  /// Código numérico de error de Meta cuando el envío falla
+  errorCode      Int?
   /// Modelo de IA que escribió la respuesta
   aiModel        String?
   createdAt      DateTime         @default(now())
