@@ -60,6 +60,17 @@ Asesores, que envían plantillas desde un chat, muchas veces en el celular. Prop
 - Capturas de cada pantalla en escritorio y a 360 px, en la PR.
 - La evidencia queda en `02-DOCS/wiki/sdd/progress/plantillas-canales-ux.md`.
 
+## Behaviour
+- **Buscar plantilla.** Sin distinguir mayúsculas ni tildes; cada palabra escrita debe estar en el nombre (el normal o el de Meta) o en el texto. Lo buscado se conserva al volver de llenar los datos.
+- **Filtro por tipo.** Solo aparece si hay plantillas de promoción y de otro tipo.
+- **Nombre legible.** Sale del nombre de Meta: guiones bajos como espacios y mayúscula inicial. El de Meta sigue visible en pequeño.
+- **Datos.** Siguen siendo todos obligatorios y el primero del cuerpo sigue viniendo con el nombre del contacto. Cambia solo cómo se llaman («Dato 1»).
+- **Qué falta.** Lista los datos vacíos y, si la plantilla lo pide, el archivo. Desaparece cuando todo está completo.
+- **Envío.** Mientras se envía no se puede cambiar de plantilla. Si falla, el motivo queda en la ventana (además del aviso emergente que ya existía) y nada de lo escrito se pierde.
+- **Ventana de 24 h.** El aviso aparece cuando el servidor dice que está cerrada o cuando la hora de cierre se cumple con el chat abierto. La nota interna sigue disponible.
+- **Enlace a Ajustes.** `/ajustes?tab=canales` abre la pestaña Canales; un valor desconocido abre la primera.
+- **Canales y Plantillas en Ajustes.** Se detallan al empezar las entregas 2 y 3, con los criterios C20–C35.
+
 ## Acceptance criteria
 
 ### Entrega 1 — Bandeja

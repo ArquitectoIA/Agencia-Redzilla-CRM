@@ -24,7 +24,7 @@ branch: feat/ux-plantillas-bandeja
 - `rsc risk --base origin/desarrollo`: nivel 1, un revisor, sin aprobación humana obligatoria.
 - Revisión independiente (lente de corrección): sin bloqueos. Corregido: el enlace a Ajustes → Canales no abría esa pestaña (ahora `/ajustes?tab=canales` la abre, adelantando parte de C20); «Otra plantilla» se podía pulsar con un envío en curso y se perdía el aviso; contraste del dato resaltado; el texto «Falta: …» ya no se anuncia en cada tecla; foco cuando solo falta el archivo; la prueba de C9 ahora exige que el contenido no quepa.
 - Decidido y no cambiado: si el envío falla, el motivo sale en la ventana y también en el aviso emergente que ya existía.
-- `e2e/plantillas-selector-ux.spec.ts`: contra el código anterior fallaban los 13 casos; con el cambio pasan los 13 en los cinco anchos (1440, 1366 en la primera corrida, 1024, 390 y 360).
+- `e2e/plantillas-selector-ux.spec.ts`: contra el código anterior fallaban los 13 casos; con el cambio pasan los 13 en 1440, 1024, 390 y 360 px (1366 no se corrió limpio: dos corridas chocaron en el mismo servidor).
 - Corrida final de `plantillas`, `plantillas-gestion`, `plantillas-selector-ux`, `canales` y `recordatorio` en 1440 y 360: 111 de 114; tras corregir un desborde a 360 px con un dato muy largo, solo falla A7 (ver Q1). `pnpm lint` sin errores y `pnpm build` bien.
 - No se corrió la batería completa de Playwright: depende de datos de demostración recientes (Q1).
 - El pie fijo del botón va dentro del selector; `Dialog` no se tocó (el plan lo preveía en `Dialog`).
