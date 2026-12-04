@@ -17,7 +17,8 @@ import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
-import { validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
+import { validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
+import { aNotaDeVoz } from './audio-converter.js';
 import { MediaStorageService } from './media-storage.service.js';
 import { UploadGate } from './upload-gate.js';
 
@@ -689,7 +690,7 @@ export class InboxService {
    * Envía un archivo (imagen, video, audio o documento) a la persona. Se comprueba y se guarda en la carpeta privada de
    * la cuenta, y de ahí se sube a WhatsApp. Las mismas reglas del texto: observador, canal y ventana de 24 h.
    */
-  async sendAttachment(conversationId: string, input: { data: Uint8Array; mimeType: string; fileName?: string; caption?: string; clientId?: string }) {
+  async sendAttachment(conversationId: string, input: { data: Uint8Array; mimeType: string; fileName?: string; caption?: string; clientId?: string; notaDeVoz?: boolean }) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede escribir');
     // Se devuelve con su archivo: la pantalla reemplaza el mensaje que tenía por este.
@@ -706,17 +707,26 @@ export class InboxService {
     if (!conversation.window.isOpen) {
       throw new UnprocessableEntityException({ message: 'No se envió porque la ventana de 24 h cerró. Envía una plantilla.', code: 'WINDOW_CLOSED' });
     }
-    const archivo = validarSubida({ mimeType: input.mimeType, fileName: input.fileName, data: input.data });
-    const storageRef = await this.reservarEspacioYGuardar(scope.accountId, input.data);
+    // Una grabación del navegador se convierte a la nota de voz de WhatsApp (OGG/Opus) antes de guardarse; el resto va tal cual.
+    let data = input.data;
+    if (input.notaDeVoz) {
+      validarGrabacion({ mimeType: input.mimeType, data });
+      data = await aNotaDeVoz(data);
+    }
+    const archivo = input.notaDeVoz
+      ? validarSubida({ mimeType: 'audio/ogg', fileName: 'nota-de-voz.ogg', data })
+      : validarSubida({ mimeType: input.mimeType, fileName: input.fileName, data });
+    const storageRef = await this.reservarEspacioYGuardar(scope.accountId, data);
     let message: Message;
     try {
       message = await this.deliver(scope.accountId, conversationId, {
         senderType: 'USER',
         senderUserId: scope.userId,
         type: archivo.kind,
-        body: input.caption?.trim() || undefined,
+        // Los audios no llevan texto de pie: WhatsApp no lo admite.
+        body: input.notaDeVoz ? undefined : input.caption?.trim() || undefined,
         clientId: input.clientId,
-        media: { storageRef, mimeType: archivo.mimeType, fileName: archivo.fileName, sizeBytes: input.data.byteLength, data: input.data },
+        media: { storageRef, mimeType: archivo.mimeType, fileName: archivo.fileName, sizeBytes: data.byteLength, data },
       });
     } catch (e) {
       // Si el mensaje llegó a crearse, su archivo se queda (el mensaje lo muestra); si no, quedaría huérfano en el disco.
@@ -728,7 +738,7 @@ export class InboxService {
       }
       throw e;
     } finally {
-      this.espacioReservado.set(scope.accountId, Math.max(0, (this.espacioReservado.get(scope.accountId) ?? 0) - input.data.byteLength));
+      this.espacioReservado.set(scope.accountId, Math.max(0, (this.espacioReservado.get(scope.accountId) ?? 0) - data.byteLength));
     }
     return this.registrarRespuestaHumana(conversationId, conversation, message, scope);
   }

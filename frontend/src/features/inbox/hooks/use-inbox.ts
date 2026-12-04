@@ -185,7 +185,7 @@ export function useEnviarArchivo(conversationId: string) {
   const qc = useQueryClient();
   const key = inboxKeys.messages(acc, conversationId);
   return useMutation({
-    mutationFn: (vars: { file: File; caption?: string; clientId: string; onProgress?: (fraccion: number) => void; signal?: AbortSignal }) =>
+    mutationFn: (vars: { file: File; caption?: string; clientId: string; notaDeVoz?: boolean; onProgress?: (fraccion: number) => void; signal?: AbortSignal }) =>
       inboxService.sendFile(conversationId, vars.file, vars),
     onSuccess: (message) => {
       qc.setQueryData<Message[]>(key, (old) => [...(old ?? []).filter((m) => m.id !== message.id), message]);
