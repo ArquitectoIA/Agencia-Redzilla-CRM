@@ -44,6 +44,7 @@ describe('PreferencesService.list (A1, A2, A5)', () => {
       ['sla', 'ON'],
       ['message', 'MINE'],
       ['handoff', 'ON'],
+      ['silencio', 'OFF'],
     ]);
   });
 
@@ -62,7 +63,7 @@ describe('PreferencesService.list (A1, A2, A5)', () => {
       { accountId: 'a2', userId: 'u1', key: 'handoff', value: 'OFF' },
     ]);
     const { items } = await as('ADVISOR', () => service.list());
-    expect(Object.fromEntries(items.map((i) => [i.key, i.value]))).toEqual({ assigned: 'ON', sla: 'OFF', message: 'MINE', handoff: 'ON' });
+    expect(Object.fromEntries(items.map((i) => [i.key, i.value]))).toEqual({ assigned: 'ON', sla: 'OFF', message: 'MINE', handoff: 'ON', silencio: 'OFF' });
   });
 
   it('si bajaron a la persona a asesor, «todos los chats» se muestra como «solo mis chats»', async () => {
