@@ -4,7 +4,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { IdentityService } from './identity.service.js';
 
 /** Quitar notas de la ficha y dejar escrito en el chat quién lo hizo. */
-function setup(role: 'ADMIN' | 'ADVISOR' | 'VIEWER', note: unknown = { id: 'n1', authorId: 'otro' }, chat: unknown = { id: 'c1' }) {
+function setup(role: 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER', note: unknown = { id: 'n1', authorId: 'otro' }, chat: unknown = { id: 'c1' }) {
   const prisma = {
     person: { findFirst: vi.fn(async () => ({ id: 'p1', accountId: 'acc-1' })), count: vi.fn(async () => 1) },
     personNote: { findFirst: vi.fn(async () => note), delete: vi.fn(async () => ({})), create: vi.fn(async (a: Record<string, any>) => a.data) },
@@ -58,5 +58,41 @@ describe('Quitar notas de la ficha', () => {
     const { service, as, prisma } = setup('ADVISOR');
     await as(() => service.addNote('p1', 'Prefiere llamadas', true, 'c1'));
     expect(prisma.message.create.mock.calls[0]![0].data.body).toBe('📝 Ana Pérez añadió una nota en la ficha:\n«Prefiere llamadas»');
+  });
+});
+
+describe('Eliminar contactos desde Contactos', () => {
+  function conBorrado(role: 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER', existentes: string[]) {
+    const { service, as, prisma } = setup(role);
+    const p = prisma as unknown as Record<string, any>;
+    p.person.findMany = vi.fn(async () => existentes.map((id) => ({ id })));
+    p.person.deleteMany = vi.fn(async (a: unknown) => a);
+    p.identitySuggestion = { deleteMany: vi.fn(async (a: unknown) => a) };
+    p.$transaction = vi.fn(async (ops: unknown[]) => Promise.all(ops));
+    (service as unknown as { audit: unknown }).audit = { log: vi.fn() };
+    return { service, as, p };
+  }
+
+  it('borra solo los de esta cuenta, con sus sugerencias de unión, y dice cuántos', async () => {
+    const { service, as, p } = conBorrado('ADMIN', ['a', 'b']);
+    const r = await as(() => service.removeMany(['a', 'b', 'ajeno']));
+    expect(r).toEqual({ deleted: 2 });
+    expect(p.person.findMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', id: { in: ['a', 'b', 'ajeno'] } }, select: { id: true } });
+    expect(p.person.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', id: { in: ['a', 'b'] } } });
+    expect(p.identitySuggestion.deleteMany).toHaveBeenCalled();
+  });
+
+  it('si ninguno es de esta cuenta, no borra nada', async () => {
+    const { service, as, p } = conBorrado('ADMIN', []);
+    expect(await as(() => service.removeMany(['ajeno']))).toEqual({ deleted: 0 });
+    expect(p.person.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('un asesor y el observador no pueden', async () => {
+    for (const role of ['ADVISOR', 'VIEWER'] as const) {
+      const { service, as, p } = conBorrado(role, ['a']);
+      await expect(as(() => service.removeMany(['a']))).rejects.toBeInstanceOf(ForbiddenException);
+      expect(p.person.deleteMany).not.toHaveBeenCalled();
+    }
   });
 });

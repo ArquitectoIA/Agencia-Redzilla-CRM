@@ -117,6 +117,13 @@ export class ContactsController {
     return this.identity.removeNote(id, noteId, conversationId);
   }
 
+  /** Elimina contactos elegidos en la lista, con todo lo suyo (definitivo). Solo quien gestiona el equipo. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post('delete')
+  removeMany(@Body({ schema: z.object({ ids: z.array(z.string().min(1)).min(1).max(200) }) }) body: { ids: string[] }) {
+    return this.identity.removeMany(body.ids);
+  }
+
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Post(':id/opt-out')
   optOut(@Param('id') id: string) {

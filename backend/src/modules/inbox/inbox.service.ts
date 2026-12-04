@@ -835,22 +835,28 @@ export class InboxService {
   }
 
   /**
-   * Elimina el chat para todo el equipo: sus mensajes, notas internas, recordatorios y marcas personales. Es definitivo.
-   * La persona sigue en Contactos (con su ficha, notas y etiquetas); si vuelve a escribir, empieza un chat nuevo.
-   * Las oportunidades y tareas que apuntaban al chat quedan sin chat, pero no se borran.
+   * «Vaciar chat»: saca a la persona de la bandeja y limpia lo que se hablaba con ella, para todo el equipo y sin vuelta
+   * atrás: sus conversaciones (mensajes, notas internas, recordatorios, marcas personales), sus etiquetas y las notas de
+   * su ficha. El contacto NO se elimina: sigue en Contactos con su nombre, datos y oportunidades. Las oportunidades y
+   * tareas que apuntaban a esos chats quedan sin chat, pero no se borran. Si vuelve a escribir, empieza un chat nuevo.
    */
-  async deleteConversation(conversationId: string) {
+  async clearChat(conversationId: string) {
     const scope = TenantContext.current();
-    if (!['OWNER', 'ADMIN', 'MANAGER'].includes(scope.role)) throw new ForbiddenException('Solo quien gestiona el equipo puede eliminar chats');
+    if (!['OWNER', 'ADMIN', 'MANAGER'].includes(scope.role)) throw new ForbiddenException('Solo quien gestiona el equipo puede vaciar chats');
     const current = await this.prisma.conversation.findFirst({ where: { id: conversationId, ...this.baseWhere(scope) }, select: { id: true, personId: true } });
     if (!current) throw new NotFoundException('Conversación no encontrada');
+    const { accountId } = scope;
+    const chats = await this.prisma.conversation.findMany({ where: { accountId, personId: current.personId }, select: { id: true } });
+    const ids = chats.map((c) => c.id);
     await this.prisma.$transaction([
-      this.prisma.opportunity.updateMany({ where: { accountId: scope.accountId, conversationId }, data: { conversationId: null } }),
-      this.prisma.task.updateMany({ where: { accountId: scope.accountId, conversationId }, data: { conversationId: null } }),
-      this.prisma.conversation.delete({ where: { id: conversationId } }),
+      this.prisma.opportunity.updateMany({ where: { accountId, conversationId: { in: ids } }, data: { conversationId: null } }),
+      this.prisma.task.updateMany({ where: { accountId, conversationId: { in: ids } }, data: { conversationId: null } }),
+      this.prisma.conversation.deleteMany({ where: { accountId, id: { in: ids } } }),
+      this.prisma.personTag.deleteMany({ where: { personId: current.personId, person: { accountId } } }),
+      this.prisma.personNote.deleteMany({ where: { accountId, personId: current.personId } }),
     ]);
-    this.realtime.toAccount(scope.accountId, 'conversation.deleted', { id: conversationId });
-    return { ok: true };
+    for (const id of ids) this.realtime.toAccount(accountId, 'conversation.deleted', { id });
+    return { ok: true, chats: ids.length };
   }
 
   /** Interruptor del agente de IA solo para esta conversación. */

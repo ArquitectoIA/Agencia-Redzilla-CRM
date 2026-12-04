@@ -9,6 +9,8 @@ export const contactsService = {
   update: (id: string, data: Partial<Pick<Person, "name" | "city" | "language" | "ownerId">>) => api.patch<Person>(`/contacts/${id}`, data),
   addNote: (id: string, body: string, pinned?: boolean, conversationId?: string) => api.post(`/contacts/${id}/notes`, { body, pinned, conversationId }),
   removeNote: (id: string, noteId: string, conversationId?: string) => api.delete(`/contacts/${id}/notes/${noteId}`, conversationId ? { query: { conversationId } } : undefined),
+  /** Elimina contactos de verdad, con todo lo suyo. Solo quien gestiona el equipo. */
+  removeMany: (ids: string[]) => api.post<{ deleted: number }>("/contacts/delete", { ids }),
   optOut: (id: string) => api.post(`/contacts/${id}/opt-out`),
   resolveSuggestion: (suggestionId: string, accept: boolean) => api.post(`/contacts/suggestions/${suggestionId}`, { accept }),
   tags: () => api.get<{ id: string; name: string; color: string; category: string | null }[]>("/tags"),
