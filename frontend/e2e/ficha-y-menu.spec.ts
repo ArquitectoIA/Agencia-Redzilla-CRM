@@ -53,11 +53,37 @@ test.describe("Ficha del contacto", () => {
     await expect(ficha(app)).toHaveCount(0);
   });
 
-  test("en pantallas amplias arranca abierta, sin elegir nada", async ({ app }) => {
-    test.skip(esMovil(app), "En el celular la ficha se abre a pedido");
+  test("arranca cerrada, también en pantallas amplias, si la persona no ha elegido nada", async ({ app }) => {
     await app.setViewportSize({ width: 1600, height: 900 });
     await abrirChat(app);
+    await expect(ficha(app)).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Ver ficha" })).toBeVisible();
+  });
+
+  test("la flecha no lleva nombre, está pegada al borde derecho del chat y se ve a simple vista", async ({ app }) => {
+    test.skip(!hayColumna(app), "La flecha junto a la columna fija se mide en pantallas anchas");
+    await abrirChat(app);
+    const flecha = botonFicha(app);
+    await expect(flecha).toHaveText("");
+    await expect(app.locator("header").getByRole("button", { name: /ficha/i })).toHaveCount(0);
+    const caja = (await flecha.boundingBox())!;
+    const ancho = app.viewportSize()!.width;
+    expect(caja.width).toBeGreaterThanOrEqual(20);
+    expect(caja.height).toBeGreaterThanOrEqual(48);
+    // Cerrada, queda pegada al borde derecho de la pantalla.
+    expect(Math.round(caja.x + caja.width)).toBe(ancho);
+    // Con el color de la marca, no gris.
+    const color = await flecha.evaluate((el) => getComputedStyle(el).color);
+    expect(color).not.toBe("rgb(0, 0, 0)");
+    // Al abrir la ficha, la flecha sigue ahí, pegada al borde de la ficha, y cambia de sentido.
+    await flecha.click();
     await expect(ficha(app)).toBeVisible();
+    const abierta = (await botonFicha(app).boundingBox())!;
+    const columna = (await ficha(app).boundingBox())!;
+    expect(Math.round(abierta.x + abierta.width)).toBe(Math.round(columna.x));
+    await expect(app.getByRole("button", { name: "Ocultar ficha" })).toBeVisible();
+    await botonFicha(app).click();
+    await expect(ficha(app)).toHaveCount(0);
   });
 
   test("en pantallas anchas lo que elige la persona se recuerda al recargar", async ({ app }) => {
@@ -121,7 +147,8 @@ test.describe("Encabezado del chat", () => {
   test("tampoco con la ficha abierta en pantallas anchas", async ({ app }) => {
     test.skip(!hayColumna(app), "La ficha fija solo existe desde 1280 px");
     await abrirChat(app);
-    await botonFicha(app).click();
+    // La ficha abierta o cerrada se guarda en el servidor y otras pruebas pueden haberla dejado abierta: se abre solo si hace falta.
+    if (await app.getByRole("button", { name: "Ver ficha" }).isVisible()) await botonFicha(app).click();
     await expect(ficha(app)).toBeVisible();
     const nombre = app.locator('header a[href^="/contactos/"]');
     const cuenta = app.locator("header p[title] span");
