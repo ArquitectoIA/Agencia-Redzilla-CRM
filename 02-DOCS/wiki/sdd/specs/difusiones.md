@@ -6,12 +6,12 @@ tags: [sdd, spec, whatsapp, difusiones]
 timestamp: 2026-12-04T22:00:00Z
 topic: sdd
 slug: difusiones
-status: draft
+status: clarified
 ---
 
 # Spec — Difusiones por WhatsApp (primera versión)
 
-> Slug: `difusiones` · Status: draft (pendiente de aprobación de la persona responsable) · Created: 2026-12-04
+> Slug: `difusiones` · Status: clarified (aprobada por la persona responsable el 2026-12-04) · Created: 2026-12-04
 > Inherits: [constitution v1.1.0](../constitution.md) · Se apoya en: [plantillas-meta](plantillas-meta.md) y [plantillas-gestion](plantillas-gestion.md) · Requisitos: DIF-1 a DIF-7 y CRM-10 de `docs/PRD.md`
 
 ## Problem & why
@@ -235,10 +235,6 @@ Un asesor con permiso puede subir un archivo y usar los grupos guardados de la c
 ## Points to clarify
 
 - **suposición tomada** — Objeción registrada y decisión mantenida: enviar a «todos salvo bajas», incluidos números cargados por Excel que nunca escribieron, es la opción de más riesgo. *Base:* decisión de la persona responsable el 2026-12-04. *Riesgo:* la Ley 1581 de 2012 pide autorización de la persona para tratar sus datos, y Meta baja la calidad del número cuando muchos destinatarios bloquean o denuncian. Conviene que un abogado lo confirme antes de usarlo con clientes reales.
-- **pregunta abierta** — Al cargar un Excel, ¿la casilla «tengo autorización de estas personas para escribirles» es obligatoria? La spec ya la escribe como obligatoria (D38), a falta de confirmación.
-- **pregunta abierta** — ¿Cuántos días de descanso entre difusiones a una misma persona? La spec escribe 7 días de inicio, que cada cuenta cambia (D10), a falta de confirmación. Nota: un análisis de la Ley 2300 habla de un tope de contactos por semana y por día; hay que confirmarlo con el abogado.
-- **pregunta abierta** — ¿Con qué porcentaje de fallos se pausa sola la difusión? La spec escribe más del 10 % de una tanda (D27), a falta de confirmación.
-- **pregunta abierta** — ¿El horario legal y las bajas aplican también a las plantillas de «utilidad» (avisos que no son promoción)? La spec escribe que sí, para todas (D44), a falta de confirmación.
 - **suposición tomada** — La tabla de tarifas de Meta para el costo estimado la carga el equipo de Redzilla, una vez para todas las empresas y sin pantalla en esta versión. *Base:* las tarifas son de Meta, iguales para todos. *Riesgo:* si no se actualiza, el estimado queda viejo.
 - **suposición tomada** — Las difusiones dejan libre el 10 % del cupo diario para las plantillas del chat, automatizaciones y recordatorios. *Base:* todos gastan el mismo cupo de Meta. *Riesgo:* con un cupo de 250, si el equipo envía más de 25 plantillas a personas nuevas en un día, las siguientes fallan hasta el día siguiente.
 - **suposición tomada** — «Respuesta» y «baja tras la difusión» cuentan durante 7 días desde que la persona la recibió. *Base:* es el plazo de ejemplo del PRD para la atribución. *Riesgo:* respuestas tardías no se cuentan.
@@ -255,11 +251,21 @@ Un asesor con permiso puede subir un archivo y usar los grupos guardados de la c
 - **decisión diferida** — Trámites de Meta que le tocan a la persona responsable antes de usar difusiones con clientes reales: verificar el negocio, pasar la aplicación a modo real y conectar un número propio. No frenan la construcción; sí frenan el uso real y la prueba con más de cinco números.
 - **área no formulable** — Cómo debe usar el agente de IA el contexto de la difusión al responder (hoy ve el mensaje en el historial del chat). Se afina cuando haya respuestas reales.
 
+## Clarifications
+
+- 2026-12-04 — ¿Casilla de autorización obligatoria al subir un Excel? → Sí, guardada con nombre y fecha (D38). Por qué: deja constancia de quién respondió por la lista.
+- 2026-12-04 — ¿Días de descanso entre difusiones a una misma persona? → 7 de inicio; cada cuenta lo cambia (D10, D42). Por qué: cuida la calidad del número. Queda por confirmar con el abogado el tope de contactos de la Ley 2300.
+- 2026-12-04 — ¿Horario legal y bajas también para avisos de utilidad? → Sí, para toda difusión (D44). Por qué: es lo más seguro y Meta puede cambiar la categoría de una plantilla sin avisar.
+- 2026-12-04 — ¿Con cuántos fallos se pausa sola? → Más del 10 % de una tanda (D27).
+- Suposiciones: se mantienen todas las de «Points to clarify»; la persona responsable las aprobó junto con la spec. Decisiones diferidas y el área del agente de IA: sin cambios.
+
 ## Fuentes
 
 Consultadas el 2026-12-04. Documentación de Meta: límites de mensajes (`developers.facebook.com/documentation/business-messaging/whatsapp/messaging-limits`), límite de promociones por persona y código 131049 (`…/templates/marketing-templates/per-user-limits`) y canal de promociones (`…/marketing-messages/overview`). Ley 2300 de 2023 (`funcionpublica.gov.co/eva/gestornormativo/norma.php?i=213990`). El horario exacto de lunes a viernes sale del PRD (DIF-3) y debe releerse en el texto de la ley durante el plan.
 
 ## Revisions
+
+- 2026-12-04 — Aprobada por la persona responsable («Sí, apruebo») con los cuatro valores recomendados.
 
 - 2026-12-04 — Lectura independiente: 10 observaciones, todas incorporadas (hora de apertura del sábado, cómo se combinan las fuentes del público, reserva de cupo, definición de cada contador, alcance de las palabras de baja, criterios D38 a D47). Cuatro valores quedan escritos con la recomendación y esperan la confirmación de la persona responsable.
 
