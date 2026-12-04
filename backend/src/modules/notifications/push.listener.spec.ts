@@ -23,6 +23,8 @@ interface Setup {
   ownerId?: string | null;
   badges?: Record<string, number>;
   unread?: Record<string, { count: number; latest: { type: string; body: string | null }[] }>;
+  /** quiénes tienen el chat silenciado ahora */
+  silenced?: string[];
 }
 
 function build(setup: Setup = {}) {
@@ -40,6 +42,7 @@ function build(setup: Setup = {}) {
     findForSystem: vi.fn(async () => ({ person: PERSON, assigneeId: setup.ownerId === undefined ? 'u1' : setup.ownerId })),
     recentMessages: vi.fn(async () => [{ type: 'TEXT', body: 'Hola, quiero información' }]),
     unreadConversationsFor: vi.fn(async (_a: string, userId: string) => setup.badges?.[userId] ?? 1),
+    silencedUsers: vi.fn(async (_a: string, _c: string, userIds: string[]) => new Set(userIds.filter((id) => setup.silenced?.includes(id)))),
     unreadForUser: vi.fn(async (_a: string, _c: string, userId: string) => setup.unread?.[userId] ?? { count: 1, latest: [{ type: 'TEXT', body: 'Hola' }] }),
   };
   const users = {
@@ -219,5 +222,51 @@ describe('mensaje nuevo', () => {
     const { listener, push } = build({ ownerId: 'm1', fallback: { message: 'ALL' } });
     await listener.onMessageReceived(received());
     expect(sentTo(push)).toEqual(['m1']);
+  });
+});
+
+describe('silencio: un chat silenciado y el silencio general no avisan', () => {
+  it('un chat silenciado por esa persona no le avisa de la asignación, pero sí a otra persona', async () => {
+    const a = build({ fallback: { assigned: 'ON' }, silenced: ['u1'] });
+    await a.listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: 'u1' }));
+    expect(a.push.sendToUser).not.toHaveBeenCalled();
+    const b = build({ fallback: { assigned: 'ON' }, silenced: ['u1'] });
+    await b.listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: 'm1' }));
+    expect(sentTo(b.push)).toEqual(['m1']);
+  });
+
+  it('el silencio general apaga la asignación, la respuesta vencida y el traspaso de la IA', async () => {
+    const { listener, push } = build({ fallback: { assigned: 'ON', sla: 'ON', handoff: 'ON' }, values: { silencio: { u1: 'ON' } } });
+    await listener.onAssigned(envelope('conversation.assigned', { conversationId: 'c1', toUserId: 'u1' }));
+    await listener.onSlaBreached(envelope('sla.breached', { conversationId: 'c1', userId: 'u1' }));
+    await listener.onHandoff(envelope('conversation.handoff', { conversationId: 'c1', assigneeId: 'u1' }));
+    expect(push.sendToUser).not.toHaveBeenCalled();
+  });
+
+  it('mensaje nuevo: avisa a quien no silenció y no a quien sí (chat o silencio general)', async () => {
+    const { listener, push } = build({
+      members: [
+        { userId: 'm1', role: 'MANAGER' },
+        { userId: 'm2', role: 'MANAGER' },
+        { userId: 'u1', role: 'ADVISOR' },
+      ],
+      fallback: { message: 'ALL' },
+      values: { message: { u1: 'MINE' }, silencio: { m2: 'ON' } },
+      silenced: ['u1'],
+    });
+    await listener.onMessageReceived(envelope('message.received', { conversationId: 'c1', isNewConversation: false, humanHandling: false }));
+    expect(sentTo(push)).toEqual(['m1']);
+  });
+
+  it('contacto nuevo: la persona con silencio general no recibe el aviso', async () => {
+    const { listener, push } = build({ members: [{ userId: 'm1', role: 'MANAGER' }], fallback: { contact: 'ON' }, values: { silencio: { m1: 'ON' } } });
+    await listener.onConversationCreated(envelope('conversation.created', { conversationId: 'c1', isNewContact: true }));
+    expect(push.sendToUser).not.toHaveBeenCalled();
+  });
+
+  it('silenciar no cambia el número de no leídos del aviso de quien sí lo recibe', async () => {
+    const { listener, push } = build({ fallback: { message: 'ALL' }, members: [{ userId: 'm1', role: 'MANAGER' }], badges: { m1: 4 }, unread: { m1: { count: 2, latest: [{ type: 'TEXT', body: 'Hola' }] } } });
+    await listener.onMessageReceived(envelope('message.received', { conversationId: 'c1', isNewConversation: false, humanHandling: false }));
+    expect(push.sendToUser).toHaveBeenCalledTimes(1);
   });
 });

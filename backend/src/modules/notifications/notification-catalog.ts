@@ -5,7 +5,7 @@ import { MANAGE_ROLES, WRITE_ROLES } from '../../common/context/tenant-context.j
  * Catálogo cerrado de avisos que cada persona puede encender o apagar (spec avisos-configurables).
  * Es la única fuente de verdad: la pantalla lo recibe del servidor y el servidor lo usa para validar.
  */
-export const PREFERENCE_KEYS = ['assigned', 'sla', 'message', 'contact', 'handoff'] as const;
+export const PREFERENCE_KEYS = ['assigned', 'sla', 'message', 'contact', 'handoff', 'silencio'] as const;
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number];
 
 export const PREFERENCE_VALUES = ['ON', 'OFF', 'MINE', 'ALL'] as const;
@@ -48,6 +48,8 @@ export const PREFERENCE_CATALOG: readonly PreferenceDef[] = [
   },
   { key: 'contact', label: 'Llega un contacto nuevo', roles: MANAGE_ROLES, options: YES_NO, default: 'OFF' },
   { key: 'handoff', label: 'La IA me pasa una conversación', roles: WRITE_ROLES, options: YES_NO, default: 'ON' },
+  // Interruptor general: «Sí» silencia el tono y todos los avisos push de esta persona; los silencios por chat se conservan.
+  { key: 'silencio', label: 'Silenciar todos los avisos y sonidos', roles: WRITE_ROLES, options: YES_NO, default: 'OFF' },
 ];
 
 export function definitionOf(key: string): PreferenceDef | undefined {

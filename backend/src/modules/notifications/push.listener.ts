@@ -59,7 +59,7 @@ export class PushListener {
     await this.safely('assigned', event, async () => {
       if (!(await this.wants(event.accountId, toUserId, 'assigned'))) return;
       const label = await this.labelOf(event.accountId, conversationId);
-      await this.push.sendToUser(event.accountId, toUserId, assignedNotice(conversationId, label));
+      await this.deliver(event.accountId, conversationId, [toUserId], assignedNotice(conversationId, label));
     });
   }
 
@@ -70,7 +70,7 @@ export class PushListener {
     await this.safely('sla', event, async () => {
       if (!(await this.wants(event.accountId, userId, 'sla'))) return;
       const label = await this.labelOf(event.accountId, conversationId);
-      await this.push.sendToUser(event.accountId, userId, slaNotice(conversationId, label));
+      await this.deliver(event.accountId, conversationId, [userId], slaNotice(conversationId, label));
     });
   }
 
@@ -81,7 +81,7 @@ export class PushListener {
     await this.safely('handoff', event, async () => {
       if (!(await this.wants(event.accountId, assigneeId, 'handoff'))) return;
       const label = await this.labelOf(event.accountId, conversationId);
-      await this.push.sendToUser(event.accountId, assigneeId, handoffNotice(conversationId, label));
+      await this.deliver(event.accountId, conversationId, [assigneeId], handoffNotice(conversationId, label));
     });
   }
 
@@ -98,7 +98,7 @@ export class PushListener {
       if (!conversation) return;
       const [first] = await this.inbox.recentMessages(event.accountId, conversationId, 1);
       const notice = contactNotice(conversationId, contactLabel(conversation.person), first ? previewOf(first) : previewOf({ type: 'TEXT' }));
-      await this.sendAll(event.accountId, recipients.map((m) => m.userId), notice);
+      await this.deliver(event.accountId, conversationId, recipients.map((m) => m.userId), notice);
     });
   }
 
@@ -137,7 +137,7 @@ export class PushListener {
         // El primero de una ráfaga suena; los siguientes actualizan el mismo aviso sin sonar.
         const badge = await this.inbox.unreadConversationsFor(accountId, member.userId, member.role).catch(() => undefined);
         const notice = messageNotice(conversationId, label, count, latest.map(previewOf), count > 1, badge);
-        await this.push.sendToUser(accountId, member.userId, notice);
+        await this.deliver(accountId, conversationId, [member.userId], notice);
       }
     });
   }
@@ -155,8 +155,18 @@ export class PushListener {
     return contactLabel(conversation?.person);
   }
 
-  private async sendAll(accountId: string, userIds: string[], notice: PushPayload) {
-    for (const userId of userIds) await this.push.sendToUser(accountId, userId, notice);
+  /**
+   * Envía el aviso a cada persona salvo a quien lo tiene silenciado: con el silencio general encendido, o con ese chat
+   * silenciado ahora. Es el único camino de envío, así ningún tipo de aviso se salta el silencio.
+   */
+  private async deliver(accountId: string, conversationId: string, userIds: string[], notice: PushPayload) {
+    if (userIds.length === 0) return;
+    const members = await this.users.activeMembers(accountId, { userIds });
+    const [general, chat] = await Promise.all([this.preferences.valuesFor(accountId, members, 'silencio'), this.inbox.silencedUsers(accountId, conversationId, userIds)]);
+    for (const userId of userIds) {
+      if (general.get(userId) === 'ON' || chat.has(userId)) continue;
+      await this.push.sendToUser(accountId, userId, notice);
+    }
   }
 
   private async safely(kind: string, event: DomainEventEnvelope<unknown>, work: () => Promise<void>) {

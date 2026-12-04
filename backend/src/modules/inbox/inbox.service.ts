@@ -20,6 +20,16 @@ import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } f
 /** Cuántas conversaciones puede fijar cada persona (como en WhatsApp, pocas: las fijadas siempre van arriba). */
 export const MAX_PINNED = 5;
 
+/** Cuánto dura cada silencio. «always» no tiene fin. */
+export const MUTE_DURATIONS = ['8h', '1w', 'always'] as const;
+export type MuteDuration = (typeof MUTE_DURATIONS)[number];
+const MUTE_MS: Record<'8h' | '1w', number> = { '8h': 8 * 3_600_000, '1w': 7 * 24 * 3_600_000 };
+
+/** ¿Está silenciada ahora? Siempre, o por tiempo si la hora de fin aún no llegó. */
+export function isMuted(state: { mutedUntil?: Date | null; mutedForever?: boolean } | undefined, now: Date): boolean {
+  return !!state && (state.mutedForever === true || (!!state.mutedUntil && state.mutedUntil > now));
+}
+
 /** Del archivo de un mensaje, al cliente solo le llega esto (nunca el id interno de Meta). */
 const ADJUNTO_VISIBLE = { select: { id: true, kind: true, mimeType: true, fileName: true } } as const;
 /**
@@ -65,6 +75,8 @@ export interface ListConversationsParams {
   archived?: boolean;
   /** Ver solo las conversaciones de personas bloqueadas (por defecto no salen en la lista). */
   blocked?: boolean;
+  /** Ver solo los favoritos de esta persona. */
+  favorite?: boolean;
   cursor?: string;
 }
 
@@ -213,12 +225,12 @@ export class InboxService {
    * como no leída (`markedUnread`) y si la fijó (`pinned`). El contador compartido de la conversación no sale de aquí.
    */
   private async withPersonalState<T extends { id: string; createdAt: Date; status: 'BOT' | 'OPEN' | 'RESOLVED' }>(scope: TenantScope, items: T[]) {
-    if (items.length === 0) return [] as (T & { unreadCount: number; markedUnread: boolean; pinned: boolean; draft: string | null; resolutionDueAt: Date | null; reminders: ReminderSummary })[];
+    if (items.length === 0) return [] as (T & { unreadCount: number; markedUnread: boolean; pinned: boolean; favorite: boolean; muted: boolean; mutedUntil: Date | null; draft: string | null; resolutionDueAt: Date | null; reminders: ReminderSummary })[];
     const ids = items.map((i) => i.id);
     const [states, since, horas, reminderRows] = await Promise.all([
       this.prisma.conversationUserState.findMany({
         where: { accountId: scope.accountId, userId: scope.userId, conversationId: { in: ids } },
-        select: { conversationId: true, lastReadAt: true, markedUnread: true, pinnedAt: true, draft: true },
+        select: { conversationId: true, lastReadAt: true, markedUnread: true, pinnedAt: true, draft: true, favoritedAt: true, mutedUntil: true, mutedForever: true },
       }),
       this.memberSince(scope),
       this.resolutionHours(scope),
@@ -251,6 +263,7 @@ export class InboxService {
       _count: { _all: true },
     });
     const unread = new Map(groups.map((g) => [g.conversationId, g._count._all]));
+    const now = new Date();
     return items.map((item) => {
       const state = byConversation.get(item.id);
       return {
@@ -258,6 +271,9 @@ export class InboxService {
         unreadCount: unread.get(item.id) ?? 0,
         markedUnread: state?.markedUnread ?? false,
         pinned: !!state?.pinnedAt,
+        favorite: !!state?.favoritedAt,
+        muted: isMuted(state, now),
+        mutedUntil: !state?.mutedForever && state?.mutedUntil && state.mutedUntil > now ? state.mutedUntil : null,
         draft: state?.draft ?? null,
         resolutionDueAt: resolutionDueAt(item.createdAt, horas, item.status),
         reminders: reminders.get(item.id) ?? { pending: 0, failed: 0, nextAt: null },
@@ -289,6 +305,7 @@ export class InboxService {
     if (params.blocked) and.push({ person: { blockedAt: { not: null } } });
     else if (params.archived) and.push({ id: { in: archivedIds } });
     else if (archivedIds.length) and.push({ id: { notIn: archivedIds } });
+    if (params.favorite) and.push({ id: { in: await this.favoriteIds(scope) } });
     if (params.channelId) and.push({ channelId: params.channelId });
     if (params.assigneeId) and.push({ assigneeId: params.assigneeId });
     if (params.personId) and.push({ personId: params.personId });
@@ -430,6 +447,27 @@ export class InboxService {
     const archived = archivedIds.length ? await this.prisma.conversation.count({ where: { AND: [this.visibleWhere(scope), { id: { in: archivedIds } }] } }) : 0;
     const blocked = await this.prisma.conversation.count({ where: { AND: [this.baseWhere(scope), { person: { blockedAt: { not: null } } }] } });
     return { ...(Object.fromEntries(entries) as Record<InboxView, number>), archived, blocked };
+  }
+
+  /** Las conversaciones que esta persona marcó como favoritas en esta cuenta. */
+  private async favoriteIds(scope: TenantScope): Promise<string[]> {
+    const states = await this.prisma.conversationUserState.findMany({
+      where: { accountId: scope.accountId, userId: scope.userId, favoritedAt: { not: null } },
+      select: { conversationId: true },
+    });
+    return states.map((s) => s.conversationId);
+  }
+
+  /** Cuántos favoritos tiene esta persona entre lo que puede ver, sin contar lo que archivó. */
+  async countFavorites(): Promise<{ count: number }> {
+    const scope = TenantContext.current();
+    const favoriteIds = await this.favoriteIds(scope);
+    if (favoriteIds.length === 0) return { count: 0 };
+    const archivedIds = await this.archivedIds(scope);
+    const count = await this.prisma.conversation.count({
+      where: { AND: [this.visibleWhere(scope), { id: { in: favoriteIds } }, archivedIds.length ? { id: { notIn: archivedIds } } : {}] },
+    });
+    return { count };
   }
 
   /**
@@ -654,7 +692,7 @@ export class InboxService {
    * Estado personal de esta persona sobre la conversación. Si todavía no tenía registro, nace «leído hasta que entró al
    * equipo» para que fijar o marcar no borre lo que tenía sin leer. Solo avisa a las pantallas de esta persona.
    */
-  private async savePersonalState(conversationId: string, data: { lastReadAt?: Date; markedUnread?: boolean; pinnedAt?: Date | null; archivedAt?: Date | null; draft?: string | null }) {
+  private async savePersonalState(conversationId: string, data: { lastReadAt?: Date; markedUnread?: boolean; pinnedAt?: Date | null; archivedAt?: Date | null; draft?: string | null; favoritedAt?: Date | null; mutedUntil?: Date | null; mutedForever?: boolean }) {
     const scope = TenantContext.current();
     await this.prisma.conversationUserState.upsert({
       where: { userId_conversationId: { userId: scope.userId, conversationId } },
@@ -700,6 +738,42 @@ export class InboxService {
       }
     }
     await this.savePersonalState(conversationId, { pinnedAt: pinned ? new Date() : null });
+  }
+
+  /**
+   * Silencia la conversación para esta persona (8 horas, 1 semana o siempre) o le devuelve el sonido (`null`). Un
+   * silencio por tiempo deja de contar solo al vencer. Sin tono ni push, pero la conversación sigue en la lista y cuenta
+   * sus no leídos. El observador no puede.
+   */
+  async setMuted(conversationId: string, duration: MuteDuration | null) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede silenciar conversaciones');
+    await this.get(conversationId);
+    if (duration === null) await this.savePersonalState(conversationId, { mutedUntil: null, mutedForever: false });
+    else if (duration === 'always') await this.savePersonalState(conversationId, { mutedUntil: null, mutedForever: true });
+    else await this.savePersonalState(conversationId, { mutedUntil: new Date(Date.now() + MUTE_MS[duration]), mutedForever: false });
+  }
+
+  /** Marca o quita la estrella de favorito de esta persona. El observador no puede. */
+  async setFavorite(conversationId: string, favorite: boolean) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede marcar favoritos');
+    await this.get(conversationId);
+    await this.savePersonalState(conversationId, { favoritedAt: favorite ? new Date() : null });
+  }
+
+  /**
+   * De estas personas, quiénes tienen la conversación silenciada ahora. Lo usan los avisos push para no avisar a quien la
+   * silenció. Va por cuenta y conversación (nunca mira otra cuenta).
+   */
+  async silencedUsers(accountId: string, conversationId: string, userIds: string[]): Promise<Set<string>> {
+    if (userIds.length === 0) return new Set();
+    const states = await this.prisma.conversationUserState.findMany({
+      where: { accountId, conversationId, userId: { in: userIds } },
+      select: { userId: true, mutedUntil: true, mutedForever: true },
+    });
+    const now = new Date();
+    return new Set(states.filter((s) => isMuted(s, now)).map((s) => s.userId));
   }
 
   /**
