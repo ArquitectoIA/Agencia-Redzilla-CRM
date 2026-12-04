@@ -122,8 +122,15 @@ describe('Esquema de difusiones (T001)', () => {
   });
 
   it('las dos columnas nuevas: permiso apagado por defecto y código de error opcional', async () => {
-    const member = await prisma.membership.findFirstOrThrow({ where: { accountId: accountA, role: 'ADVISOR' } });
-    expect(member.canSendBroadcasts).toBe(false);
+    // Miembro propio en una cuenta temporal: otras pruebas e2e encienden el permiso de los asesores de la demo a la vez.
+    const agencyId = (await prisma.account.findUniqueOrThrow({ where: { id: accountA } })).agencyId;
+    const temp = await prisma.account.create({ data: { agencyId, name: 'Esquema difusiones permiso', slug: `esquema-difusiones-permiso-${Date.now()}` } });
+    try {
+      const member = await prisma.membership.create({ data: { accountId: temp.id, userId, role: 'ADVISOR' } });
+      expect(member.canSendBroadcasts).toBe(false);
+    } finally {
+      await prisma.account.delete({ where: { id: temp.id } });
+    }
     const message = await prisma.message.findFirstOrThrow({ where: { accountId: accountA } });
     expect(message.errorCode).toBeNull();
   });
