@@ -6,10 +6,10 @@ import { ChevronDown, Pencil, Plus, RefreshCw, Trash2, Upload, X } from "lucide-
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
-import { Badge, Card, CardHeader, Skeleton } from "@/components/ui/primitives";
+import { Aviso, Badge, Card, CardHeader, Input, Segmented, Skeleton } from "@/components/ui/primitives";
 import { useSyncTemplates, useTemplateManagement, useTemplateMutations, useTemplates } from "@/features/inbox/hooks/use-inbox";
 import { inboxService } from "@/features/inbox/api/inbox.service";
-import { CATEGORY_LABEL } from "@/features/inbox/lib/plantillas";
+import { CATEGORY_LABEL, filtrarPlantillas, nombreIdioma, nombreLegible } from "@/features/inbox/lib/plantillas";
 import { ARCHIVOS, MOTIVO_RECHAZO, revisarArchivo } from "@/features/inbox/lib/plantilla-borrador";
 import type { MessageTemplate, TemplateSyncResult } from "@/features/inbox/types";
 import { VistaPlantilla } from "@/features/inbox/components/vista-plantilla";
@@ -23,6 +23,13 @@ const STATUS: Record<MessageTemplate["status"], { label: string; tone: "success"
   DISABLED: { label: "Desactivada", tone: "danger" },
   OTHER: { label: "No disponible", tone: "neutral" },
 };
+
+const ESTADOS: { value: "" | MessageTemplate["status"]; label: string }[] = [
+  { value: "", label: "Todas" },
+  { value: "APPROVED", label: "Aprobadas" },
+  { value: "PENDING", label: "En revisión" },
+  { value: "REJECTED", label: "Rechazadas" },
+];
 
 const EDITABLES = new Set<MessageTemplate["status"]>(["APPROVED", "REJECTED", "PAUSED"]);
 
@@ -49,14 +56,18 @@ function motivoSinEditar(t: MessageTemplate): string | null {
   return null;
 }
 
+/** Cuántos envíos automáticos usan la plantilla. Si no se puede consultar, se deja seguir: el aviso es una ayuda, no un candado. */
+function useUso(id: string) {
+  const consulta = useQuery({ queryKey: ["inbox", "templates", "usage", id], queryFn: () => inboxService.templateUsage(id), retry: false, gcTime: 0 });
+  const uso = consulta.data ?? (consulta.isError ? { automations: 0, reminders: 0 } : null);
+  return { uso, enUso: Boolean(uso && uso.automations + uso.reminders > 0) };
+}
+
 /** Confirmar el borrado: no se puede deshacer, y dice cuántos envíos automáticos dejarían de salir. */
 function BorrarPlantilla({ template, onClose }: { template: MessageTemplate; onClose: () => void }) {
   const { borrar } = useTemplateMutations();
   const [fallo, setFallo] = useState<string | null>(null);
-  // Si no se puede consultar el uso, se deja borrar igual: el aviso es una ayuda, no un candado.
-  const consulta = useQuery({ queryKey: ["inbox", "templates", "usage", template.id], queryFn: () => inboxService.templateUsage(template.id), retry: false, gcTime: 0 });
-  const uso = consulta.data ?? (consulta.isError ? { automations: 0, reminders: 0 } : null);
-  const enUso = uso && uso.automations + uso.reminders > 0;
+  const { uso, enUso } = useUso(template.id);
   return (
     <Dialog
       open
@@ -85,7 +96,7 @@ function BorrarPlantilla({ template, onClose }: { template: MessageTemplate; onC
         <p className="text-muted">Los mensajes que ya se enviaron con ella conservan su texto.</p>
         {enUso ? (
           <p role="alert" className="rounded-xl bg-warning/10 px-3 py-2 text-warning">
-            La usan {uso.automations} {uso.automations === 1 ? "automatización" : "automatizaciones"} y {uso.reminders} {uso.reminders === 1 ? "recordatorio pendiente" : "recordatorios pendientes"}: esos envíos dejarán de salir.
+            La usan {uso!.automations} {uso!.automations === 1 ? "automatización" : "automatizaciones"} y {uso!.reminders} {uso!.reminders === 1 ? "recordatorio pendiente" : "recordatorios pendientes"}: esos envíos dejarán de salir.
           </p>
         ) : null}
         {fallo ? <p role="alert" className="rounded-xl bg-danger/10 px-3 py-2 break-words text-danger">{fallo}</p> : null}
@@ -97,10 +108,7 @@ function BorrarPlantilla({ template, onClose }: { template: MessageTemplate; onC
 /** Confirmar que se quita el archivo fijo: sin él, la plantilla ya no sale sola en automatizaciones ni recordatorios. */
 function QuitarArchivoFijo({ template, onClose }: { template: MessageTemplate; onClose: () => void }) {
   const { quitarArchivo } = useTemplateMutations();
-  // Si no se puede consultar el uso, se deja quitar igual: el aviso es una ayuda, no un candado.
-  const consulta = useQuery({ queryKey: ["inbox", "templates", "usage", template.id], queryFn: () => inboxService.templateUsage(template.id), retry: false, gcTime: 0 });
-  const uso = consulta.data ?? (consulta.isError ? { automations: 0, reminders: 0 } : null);
-  const enUso = uso && uso.automations + uso.reminders > 0;
+  const { uso, enUso } = useUso(template.id);
   return (
     <Dialog
       open
@@ -128,7 +136,7 @@ function QuitarArchivoFijo({ template, onClose }: { template: MessageTemplate; o
         <p className="text-muted">La plantilla sigue aprobada: no hay que esperar a Meta.</p>
         {enUso ? (
           <p role="alert" className="rounded-xl bg-warning/10 px-3 py-2 text-warning">
-            La usan {uso.automations} {uso.automations === 1 ? "automatización" : "automatizaciones"} y {uso.reminders} {uso.reminders === 1 ? "recordatorio pendiente" : "recordatorios pendientes"}: sin archivo fijo, esos envíos dejarán de salir.
+            La usan {uso!.automations} {uso!.automations === 1 ? "automatización" : "automatizaciones"} y {uso!.reminders} {uso!.reminders === 1 ? "recordatorio pendiente" : "recordatorios pendientes"}: sin archivo fijo, esos envíos dejarán de salir.
           </p>
         ) : null}
       </div>
@@ -173,15 +181,34 @@ function ArchivoFijo({ template }: { template: MessageTemplate }) {
   );
 }
 
+/** Lo que acompaña al nombre en la fila: nombre de Meta, idioma y, si lleva archivo, cómo se envía. */
+function resumen(t: MessageTemplate) {
+  const archivo = t.structure.headerMedia;
+  return [
+    t.name,
+    nombreIdioma(t.language),
+    archivo ? `Con ${ARCHIVOS[archivo].nombre.toLowerCase()}` : null,
+    t.structure.unsupported ? "Aún no disponible" : t.structure.needsMedia ? "Archivo al enviar" : archivo ? (t.media ? `Archivo fijo: ${t.media.fileName}` : "Archivo fijo") : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** Plantillas de WhatsApp de la empresa. Las gestiona quien tiene el permiso (propietario y administrador, siempre). */
 export function PlantillasCard() {
-  const { data: templates, isPending, error } = useTemplates();
+  const { data: templates, isPending, error, refetch, isRefetching } = useTemplates();
   const { data: gestion } = useTemplateManagement();
   const sync = useSyncTemplates();
   const puede = gestion?.canManage ?? false;
   const [formulario, setFormulario] = useState<{ template: MessageTemplate | null } | null>(null);
   const [borrando, setBorrando] = useState<MessageTemplate | null>(null);
   const [abierta, setAbierta] = useState<string | null>(null);
+  const [texto, setTexto] = useState("");
+  const [estado, setEstado] = useState<"" | MessageTemplate["status"]>("");
+  // El resultado de actualizar se puede cerrar; el siguiente vuelve a salir.
+  const [cerrado, setCerrado] = useState<TemplateSyncResult | null>(null);
+  const visibles = filtrarPlantillas(templates ?? [], { texto, estado: estado || undefined });
+  const total = templates?.length ?? 0;
   return (
     <Card>
       <CardHeader
@@ -201,70 +228,93 @@ export function PlantillasCard() {
           ) : null
         }
       />
-      {sync.data ? <ResultadoActualizacion result={sync.data} /> : null}
+      {sync.data && sync.data !== cerrado ? (
+        <div className="flex items-start justify-between gap-2 pr-3">
+          <ResultadoActualizacion result={sync.data} />
+          <Button size="sm" variant="ghost" className="mt-2 shrink-0" aria-label="Cerrar aviso" onClick={() => setCerrado(sync.data)}>
+            <X />
+          </Button>
+        </div>
+      ) : null}
       {isPending ? (
-        <div className="p-5">
-          <Skeleton className="h-16 w-full" />
+        <div role="status" aria-label="Cargando plantillas" className="space-y-2 p-5">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-14 w-full" />
+          ))}
         </div>
       ) : error ? (
-        <p role="alert" className="p-5 text-sm text-danger">{error.message}</p>
-      ) : !templates.length ? (
+        <div className="p-5">
+          <Aviso action={<Button size="sm" variant="secondary" loading={isRefetching} onClick={() => refetch()}>Reintentar</Button>}>No se pudieron cargar las plantillas. {error.message}</Aviso>
+        </div>
+      ) : !total ? (
         <p className="p-5 text-sm text-muted">Todavía no hay plantillas. {puede ? "Crea una con «Nueva plantilla» o pulsa «Actualizar plantillas» para traer las de Meta." : "Las crea quien tenga el permiso; un propietario o administrador lo da en Equipo."}</p>
       ) : (
-        <ul className="divide-y divide-border px-5 py-2">
-          {templates.map((t) => {
-            const sinEditar = motivoSinEditar(t);
-            const alEnviar = t.structure.needsMedia;
-            const verla = abierta === t.id;
-            return (
-              <li key={t.id} className="py-3" aria-label={`Plantilla ${t.name}`}>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button type="button" aria-expanded={verla} aria-label={`Ver ${t.name}`} onClick={() => setAbierta(verla ? null : t.id)} className="flex items-center gap-1 rounded-md text-left font-medium break-all hover:text-brand">
-                    <ChevronDown className={`size-4 shrink-0 transition-transform ${verla ? "rotate-180" : ""}`} />
-                    {t.name}
-                  </button>
-                  <span className="text-[12px] text-muted">{t.language}</span>
-                  <Badge tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Badge>
-                  <Badge tone={t.category === "MARKETING" ? "warning" : "neutral"}>{CATEGORY_LABEL[t.category]}</Badge>
-                  {t.structure.headerMedia ? <Badge tone="neutral">Con {ARCHIVOS[t.structure.headerMedia].nombre.toLowerCase()}</Badge> : null}
-                  {t.structure.unsupported ? <Badge tone="info">Aún no disponible</Badge> : alEnviar ? <Badge tone="neutral">Archivo al enviar</Badge> : t.structure.headerMedia ? <Badge tone="neutral">Archivo fijo</Badge> : null}
-                </div>
-                {verla ? (
-                  <div className="mt-2 max-w-md">
-                    <VistaPlantilla template={t} />
+        <>
+          <div className="flex flex-wrap items-center gap-2 px-5 pt-3">
+            <Input type="search" aria-label="Buscar plantilla" placeholder="Buscar por nombre o texto" className="h-9 max-w-xs min-w-0 flex-1 basis-48" value={texto} onChange={(e) => setTexto(e.target.value)} />
+            <Segmented label="Estado de la plantilla" className="max-w-full overflow-x-auto [&>button]:shrink-0 [&>button]:whitespace-nowrap" value={estado} onChange={setEstado} options={ESTADOS} />
+            <p role="status" className="ml-auto text-[12px] text-muted">
+              {visibles.length === total ? `${total} ${total === 1 ? "plantilla" : "plantillas"}` : `${visibles.length} de ${total} plantillas`}
+            </p>
+          </div>
+          {!visibles.length ? (
+            <div className="flex flex-wrap items-center gap-2 p-5 text-sm text-muted">
+              <p>Ninguna plantilla coincide con lo que buscas.</p>
+              <Button size="sm" variant="secondary" onClick={() => (setTexto(""), setEstado(""))}>
+                Quitar filtros
+              </Button>
+            </div>
+          ) : null}
+          <ul className="divide-y divide-border px-5 py-2">
+            {visibles.map((t) => {
+              const sinEditar = motivoSinEditar(t);
+              const verla = abierta === t.id;
+              return (
+                <li key={t.id} className="py-3" aria-label={`Plantilla ${t.name}`}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" aria-expanded={verla} aria-label={`Ver ${t.name}`} onClick={() => setAbierta(verla ? null : t.id)} className="flex items-center gap-1 rounded-md text-left font-medium break-words hover:text-brand">
+                      <ChevronDown className={`size-4 shrink-0 transition-transform ${verla ? "rotate-180" : ""}`} />
+                      {nombreLegible(t.name)}
+                    </button>
+                    <Badge tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Badge>
+                    <Badge tone={t.category === "MARKETING" ? "warning" : "neutral"}>{CATEGORY_LABEL[t.category]}</Badge>
                   </div>
-                ) : (
-                  <p className="mt-1 line-clamp-2 text-[13px] break-words whitespace-pre-wrap text-muted">{t.structure.body || "(sin texto)"}</p>
-                )}
-                {t.status === "REJECTED" && t.rejectedReason ? <p className="mt-1 text-[12px] text-danger">Motivo: {MOTIVO_RECHAZO[t.rejectedReason] ?? t.rejectedReason}</p> : null}
-                {t.structure.unsupported ? (
-                  <p className="mt-1 text-[12px] text-info">{t.structure.unsupported}</p>
-                ) : alEnviar ? (
-                  <p className="mt-1 text-[12px] text-muted">Sin archivo fijo: quien la envía elige {t.structure.headerMedia === "IMAGE" ? "la imagen" : t.structure.headerMedia === "VIDEO" ? "el video" : "el documento"} en cada envío.</p>
-                ) : t.media ? (
-                  <p className="mt-1 text-[12px] break-all text-muted">Archivo fijo: {t.media.fileName}</p>
-                ) : null}
-                <p className="mt-1 text-[12px] text-muted">{t.wabaId ? (t.channels?.length ? t.channels.join(", ") : "Sin número conectado") : "De ejemplo (números simulados)"}</p>
-                {puede && t.wabaId ? (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {t.structure.headerMedia && !t.structure.unsupported ? <ArchivoFijo template={t} /> : null}
-                    {sinEditar ? null : (
-                      <Button size="sm" variant="secondary" aria-label={`Editar ${t.name}`} onClick={() => setFormulario({ template: t })}>
-                        <Pencil /> Editar
-                      </Button>
-                    )}
-                    {t.metaId ? (
-                      <Button size="sm" variant="ghost" aria-label={`Borrar ${t.name}`} onClick={() => setBorrando(t)}>
-                        <Trash2 /> Borrar
-                      </Button>
-                    ) : null}
-                    {sinEditar ? <span className="text-[12px] text-muted">{sinEditar}</span> : null}
-                  </div>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
+                  <p className="mt-0.5 text-[12px] break-all text-muted">{resumen(t)}</p>
+                  {verla ? (
+                    <div className="mt-2 max-w-md space-y-1 text-[12px] text-muted">
+                      <VistaPlantilla template={t} />
+                      {t.structure.unsupported ? (
+                        <p className="text-info">{t.structure.unsupported}</p>
+                      ) : t.structure.needsMedia ? (
+                        <p>Sin archivo fijo: quien la envía elige {t.structure.headerMedia === "IMAGE" ? "la imagen" : t.structure.headerMedia === "VIDEO" ? "el video" : "el documento"} en cada envío.</p>
+                      ) : null}
+                      <p>{t.wabaId ? (t.channels?.length ? `Números que la usan: ${t.channels.join(", ")}` : "Sin número conectado") : "De ejemplo (números simulados)"}</p>
+                    </div>
+                  ) : (
+                    <p className="mt-1 line-clamp-2 text-[13px] break-words whitespace-pre-wrap text-muted">{t.structure.body || "(sin texto)"}</p>
+                  )}
+                  {t.status === "REJECTED" && t.rejectedReason ? <p className="mt-1 text-[12px] text-danger">Motivo: {MOTIVO_RECHAZO[t.rejectedReason] ?? t.rejectedReason}</p> : null}
+                  {puede && t.wabaId ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {t.structure.headerMedia && !t.structure.unsupported ? <ArchivoFijo template={t} /> : null}
+                      {sinEditar ? null : (
+                        <Button size="sm" variant="secondary" aria-label={`Editar ${t.name}`} onClick={() => setFormulario({ template: t })}>
+                          <Pencil /> Editar
+                        </Button>
+                      )}
+                      {t.metaId ? (
+                        <Button size="sm" variant="ghost" aria-label={`Borrar ${t.name}`} onClick={() => setBorrando(t)}>
+                          <Trash2 /> Borrar
+                        </Button>
+                      ) : null}
+                      {sinEditar ? <span className="text-[12px] text-muted">{sinEditar}</span> : null}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
       <PlantillaForm open={formulario !== null} onOpenChange={(v) => (v ? undefined : setFormulario(null))} template={formulario?.template} accounts={gestion?.accounts ?? []} />
       {borrando ? <BorrarPlantilla template={borrando} onClose={() => setBorrando(null)} /> : null}
