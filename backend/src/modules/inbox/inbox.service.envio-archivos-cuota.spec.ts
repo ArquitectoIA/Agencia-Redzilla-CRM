@@ -10,7 +10,7 @@ function setup(opts: { usado?: number; yaEnviado?: unknown; adjuntoCreado?: bool
   const prisma = {
     message: { findFirst: vi.fn().mockResolvedValue(opts.yaEnviado ?? null) },
     messageAttachment: {
-      aggregate: vi.fn().mockResolvedValue({ _sum: { sizeBytes: opts.usado ?? 0 } }),
+      create: vi.fn().mockResolvedValue({}), groupBy: vi.fn().mockResolvedValue([{ _max: { sizeBytes: opts.usado ?? 0 } }]),
       findFirst: vi.fn().mockResolvedValue(opts.adjuntoCreado ? { id: 'att' } : null),
     },
     conversation: { update: vi.fn().mockResolvedValue({}) },
@@ -38,7 +38,7 @@ describe('Espacio de la cuenta y subidas a la vez', () => {
   it('la cuota se cuenta solo con los archivos de esta cuenta', async () => {
     const s = setup();
     await enviar(s);
-    expect(s.prisma.messageAttachment.aggregate).toHaveBeenCalledWith({ where: { accountId: 'acc-1' }, _sum: { sizeBytes: true } });
+    expect(s.prisma.messageAttachment.groupBy).toHaveBeenCalledWith({ by: ['storageRef'], where: { accountId: 'acc-1', storageRef: { not: null } }, _max: { sizeBytes: true } });
   });
 
   it('dos subidas a la vez no pueden pasarse del tope juntas: la segunda cuenta lo que la primera ya reservó', async () => {

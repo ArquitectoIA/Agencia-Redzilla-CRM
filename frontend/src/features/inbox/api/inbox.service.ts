@@ -1,4 +1,5 @@
 import { api } from "@/lib/api/client";
+import type { ArchivoDeBiblioteca } from "../lib/biblioteca";
 import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult, VistaGuardada } from "../types";
 
 /** Los datos de la plantilla viajan como texto junto al archivo (si lo hay). */
@@ -43,6 +44,14 @@ export const inboxService = {
       onProgress: opts.onProgress,
       signal: opts.signal,
     }),
+  /** Los archivos de la biblioteca de la cuenta, los más nuevos primero. */
+  library: () => api.get<ArchivoDeBiblioteca[]>("/library"),
+  /** Guarda un archivo en la biblioteca sin enviarlo a nadie (el archivo va tal cual en el cuerpo; el nombre, en una cabecera). */
+  uploadToLibrary: (file: File, opts: { onProgress?: (fraccion: number) => void; signal?: AbortSignal } = {}) =>
+    api.upload<ArchivoDeBiblioteca>("/library", file, { headers: { "x-file-name": encodeURIComponent(file.name) }, onProgress: opts.onProgress, signal: opts.signal }),
+  deleteFromLibrary: (id: string) => api.delete<{ ok: true }>(`/library/${id}`),
+  /** Envía a la conversación un archivo de la biblioteca, sin volver a subirlo. */
+  sendFromLibrary: (conversationId: string, input: { fileId: string; caption?: string; clientId: string }) => api.post<Message>(`/conversations/${conversationId}/library-messages`, input),
   /** Imagen o sticker de un mensaje recibido (el servidor la pide a WhatsApp en el momento). */
   media: (id: string, messageId: string) => api.blob(`/conversations/${id}/messages/${messageId}/media`),
   /** Reacciona con un emoji al mensaje; `null` quita la reacción. Devuelve las reacciones que quedan. */

@@ -13,7 +13,7 @@ const OGG = Uint8Array.from([0x4f, 0x67, 0x67, 0x53, 9, 9, 9]);
 function setup(opts: { windowOpen?: boolean; usado?: number } = {}) {
   const prisma = {
     message: { findFirst: vi.fn().mockResolvedValue(null) },
-    messageAttachment: { aggregate: vi.fn().mockResolvedValue({ _sum: { sizeBytes: opts.usado ?? 0 } }), findFirst: vi.fn().mockResolvedValue(null) },
+    messageAttachment: { create: vi.fn().mockResolvedValue({}), groupBy: vi.fn().mockResolvedValue([{ _max: { sizeBytes: opts.usado ?? 0 } }]), findFirst: vi.fn().mockResolvedValue(null) },
     conversation: { update: vi.fn().mockResolvedValue({}) },
     conversationUserState: { upsert: vi.fn().mockResolvedValue({}) },
     membership: { findFirst: vi.fn().mockResolvedValue({ createdAt: new Date() }) },
