@@ -157,7 +157,9 @@ describe('Reloj de difusiones (T11, e2e)', () => {
     const channels = app.get(ChannelsService);
     const realSend = channels.send.bind(channels);
     vi.spyOn(channels, 'send').mockImplementation(async (channel, target, message) => {
-      sent.push({ phone: target.recipient });
+      // Solo cuentan los envíos a las personas de ESTE archivo: la cola de mensajes entrantes del chat la comparten todos los
+      // procesos (y otras corridas), y un trabajo ajeno puede acabar enviando por este proceso.
+      if (allPhones.includes(target.recipient)) sent.push({ phone: target.recipient });
       return realSend(channel, target, message);
     });
     for (const level of ['log', 'warn', 'error', 'debug', 'verbose'] as const) {
