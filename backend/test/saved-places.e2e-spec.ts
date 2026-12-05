@@ -1,6 +1,8 @@
 /**
  * Lugares guardados contra la base de demo (pnpm db:seed): permisos por rol, aislamiento entre cuentas, nombre repetido y el
- * tope de 30 con altas a la vez. Ejercita la restricción única, el candado y la cascada reales, que las pruebas unitarias solo simulan.
+ * tope de 30. Ejercita la restricción única y los permisos reales, que las pruebas unitarias solo simulan. No prueba el candado
+ * (lo fija la prueba de orden de llamadas del servicio) ni la cascada al borrar una cuenta.
+ * Necesita la cuenta del gerente con 28 lugares o menos, y borra al terminar solo lo que crea (nombres «e2e-lugar-…»).
  */
 import { Test } from '@nestjs/testing';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
@@ -42,11 +44,11 @@ describe('Lugares guardados (e2e)', () => {
     asesor = await login('asesor1@redzilla.co');
     otraEmpresa = await login('dueno@sonrisa.co');
     await limpiar();
-  });
+  }, 60_000);
 
   afterAll(async () => {
-    await limpiar();
-    await app.close();
+    if (prisma) await limpiar();
+    await app?.close();
   });
 
   it('el gerente guarda un lugar y todo el equipo de la cuenta lo ve, sin datos internos', async () => {
@@ -87,8 +89,9 @@ describe('Lugares guardados (e2e)', () => {
     await crear(otraEmpresa, 'oficina').expect(201);
   });
 
-  it('el tope es de 30 por cuenta, también con varias altas a la vez (no prueba por sí sola el candado: ver la prueba de orden del servicio)', async () => {
+  it('el tope es de 30 por cuenta, también con varias altas a la vez (no prueba por sí sola el candado: ver la prueba de orden del servicio)', { timeout: 60_000 }, async () => {
     const existentes = await prisma.savedPlace.count({ where: { accountId: gerente.accountId } });
+    expect(existentes, 'La cuenta del gerente ya tiene demasiados lugares para armar esta prueba (máximo 28)').toBeLessThanOrEqual(28);
     const hastaLaCuenta = 28 - existentes;
     for (let i = 0; i < hastaLaCuenta; i++) await crear(gerente, `tope-${i}`).expect(201);
     // Quedan 2 cupos y llegan 6 altas a la vez: solo 2 pasan, el resto recibe 400. Aviso: sin el candado esta prueba también pasa
