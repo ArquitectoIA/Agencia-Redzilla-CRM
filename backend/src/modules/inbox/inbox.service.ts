@@ -12,7 +12,8 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { AccountRole, AiState, ChannelType, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
 import { codigoDeError, type InboundMessage } from '../channels/channel-adapter.js';
 import { resolutionDueAt } from './sla-policy.js';
-import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, type InboxView, type MessageStatusEvent } from './inbox.types.js';
+import { acceptMediaFile } from '../channels/template-draft.js';
+import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, type BroadcastMedia, type BroadcastSendResult, type InboxView, type MessageStatusEvent } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
@@ -1459,7 +1460,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | ClaseDeArchivo; body?: string; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | ClaseDeArchivo; body?: string; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -1471,7 +1472,16 @@ export class InboxService {
 
     // Los envíos con archivo (el del asesor o el del encabezado de una plantilla) piden el adjunto de vuelta: así la pantalla lo recibe con el mensaje.
     const withAttachment: { include?: { attachment: typeof ADJUNTO_VISIBLE } } = input.media || input.templateMedia ? { include: { attachment: ADJUNTO_VISIBLE } } : {};
-    let message: Message = await this.prisma.message.create({
+    const payloadBase: Prisma.InputJsonObject | undefined = input.sticker
+      ? { kind: 'sticker' }
+      : input.replyTo
+        ? { replyTo: { id: input.replyTo.id, preview: input.replyTo.preview, fromContact: input.replyTo.fromContact } }
+        : input.templateButtons?.length
+          ? { buttons: input.templateButtons }
+          : undefined;
+    // La marca de difusión se suma a lo demás (los botones de la plantilla se conservan).
+    const payloadDelMensaje: Prisma.InputJsonObject | undefined = input.broadcast ? { ...payloadBase, broadcast: { id: input.broadcast.id, name: input.broadcast.name, recipientId: input.broadcast.recipientId } } : payloadBase;
+    const crearMensaje = (db: Pick<Prisma.TransactionClient, 'message'>) => db.message.create({
       data: {
         accountId,
         conversationId,
@@ -1483,13 +1493,7 @@ export class InboxService {
         templateName: input.templateName,
         aiModel: input.aiModel,
         clientId: input.clientId,
-        payload: input.sticker
-          ? { kind: 'sticker' }
-          : input.replyTo
-          ? { replyTo: { id: input.replyTo.id, preview: input.replyTo.preview, fromContact: input.replyTo.fromContact } }
-          : input.templateButtons?.length
-            ? { buttons: input.templateButtons }
-            : undefined,
+        payload: payloadDelMensaje,
         status: 'PENDING',
         ...(input.media
           ? { attachment: { create: { accountId, kind: input.type as ClaseDeArchivo, mimeType: input.media.mimeType, fileName: input.media.fileName, sizeBytes: input.media.sizeBytes, storageRef: input.media.storageRef, status: 'READY' as const } } }
@@ -1500,7 +1504,20 @@ export class InboxService {
       },
       ...withAttachment,
     });
-    this.realtime.toAccount(accountId, 'message.created', (await this.conNombreDeAutor([message]))[0]);
+    let message: Message;
+    // Un mensaje de difusión se crea bajo el candado del chat de la persona: ahí se decide si el chat es silencioso (resuelto) o
+    // ya está abierto, para que una respuesta que lo reabre justo entonces no deje el mensaje en un chat equivocado ni callado.
+    let silencioso = false;
+    if (input.broadcast) {
+      ({ message, silencioso } = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${claveChatSilencioso(accountId, conversation.personId, conversation.channelId)}))`;
+        const actual = await tx.conversation.findFirst({ where: { id: conversationId, accountId }, select: { status: true } });
+        return { message: await crearMensaje(tx), silencioso: actual?.status === 'RESOLVED' };
+      }));
+    } else {
+      message = await crearMensaje(this.prisma);
+    }
+    if (!silencioso) this.realtime.toAccount(accountId, 'message.created', (await this.conNombreDeAutor([message]))[0]);
 
     try {
       if (conversation.person.blockedAt) throw new Error('El contacto está bloqueado: no se le envían mensajes');
@@ -1535,8 +1552,77 @@ export class InboxService {
       where: { id: conversationId },
       data: { lastMessageAt: new Date(), lastMessagePreview: (input.body ?? vistaPreviaDelTipo(input.type, input.sticker ? { kind: 'sticker' } : undefined)).slice(0, 140) },
     });
-    this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([message]))[0]);
+    if (!silencioso) this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([message]))[0]);
     return message;
+  }
+
+  /**
+   * Envía la plantilla de una difusión a una persona, a través de su chat (`conversationId`, ver `ensureQuietConversation`).
+   * Idempotente por (conversación, `clientId` = `bc:<destinatario>`): con la misma llave nunca se envía dos veces. Se apoya en la
+   * restricción única `(accountId, conversationId, clientId)` de `Message`: `deliver` crea el mensaje ANTES de hablar con Meta, así
+   * que si dos llamadas se cruzan, a la segunda la base le responde P2002 y no llega a enviar; devuelve el mensaje de la primera
+   * (`SENT`, `FAILED`, o `PENDING` si la primera todavía no terminó).
+   */
+  async sendTemplateForBroadcast(
+    accountId: string,
+    input: { conversationId: string; template: { name: string; language?: string }; values: Record<string, string>; media?: BroadcastMedia; broadcast: { id: string; name: string }; clientId: string },
+  ): Promise<BroadcastSendResult> {
+    if (!input.clientId.startsWith('bc:') || input.clientId.length <= 3) throw new BadRequestException('La llave de un envío de difusión es bc:<destinatario>');
+    const { conversationId, clientId } = input;
+    const yaEnviado = () => this.prisma.message.findFirst({ where: { accountId, conversationId, clientId } });
+    const previo = await yaEnviado();
+    if (previo) return this.resultadoDeDifusion(previo);
+    const conversation = await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, select: { channelId: true } });
+    if (!conversation) return { status: 'FAILED', reason: 'La conversación no existe' };
+    const archivo: SentMedia | undefined = input.media && { kind: input.media.kind, mimeType: input.media.mimeType, fileName: input.media.fileName, providerMediaId: input.media.handle };
+    const prepared = await this.templates.prepare(accountId, conversation.channelId, { name: input.template.name, language: input.template.language }, () => input.values, undefined, archivo);
+    if (!prepared.ok) return { status: 'FAILED', reason: prepared.reason };
+    let message: Message;
+    try {
+      message = await this.deliver(accountId, conversationId, {
+        senderType: 'SYSTEM',
+        type: 'TEMPLATE',
+        body: prepared.body,
+        templateName: prepared.name,
+        templateLanguage: prepared.language,
+        templateComponents: prepared.components,
+        templateButtons: prepared.buttons,
+        templateMedia: prepared.media,
+        clientId,
+        broadcast: { id: input.broadcast.id, name: input.broadcast.name, recipientId: clientId.slice(3) },
+      });
+    } catch (e) {
+      // Perdió la carrera contra otra llamada con la misma llave: el mensaje de la ganadora es el resultado.
+      if ((e as { code?: string }).code === 'P2002') {
+        const ganador = await yaEnviado();
+        if (ganador) return this.resultadoDeDifusion(ganador);
+      }
+      throw e;
+    }
+    return this.resultadoDeDifusion(message);
+  }
+
+  private resultadoDeDifusion(message: Message): BroadcastSendResult {
+    if (message.status === 'FAILED') return { messageId: message.id, status: 'FAILED', reason: message.error ?? 'No se pudo entregar', ...(message.errorCode !== null && message.errorCode !== undefined ? { errorCode: message.errorCode } : {}) };
+    if (message.status === 'PENDING') return { messageId: message.id, status: 'PENDING' };
+    return { messageId: message.id, status: 'SENT' };
+  }
+
+  /**
+   * Sube a Meta, una sola vez por difusión, el archivo de la cabecera (uno de la biblioteca de la cuenta) y devuelve su
+   * identificador para reutilizarlo en cada envío. Se comprueba antes de subirlo: tipo real y tamaño de un encabezado.
+   */
+  async uploadBroadcastMedia(accountId: string, channelId: string, fileId: string): Promise<BroadcastMedia> {
+    const channel = await this.channels.findById(accountId, channelId);
+    if (!channel) throw new NotFoundException('Canal no encontrado');
+    const archivo = await this.prisma.messageAttachment.findFirst({ where: { id: fileId, accountId, messageId: null, storageRef: { not: null }, status: 'READY', mimeType: { not: 'image/webp' } } });
+    if (!archivo?.storageRef) throw new NotFoundException('Ese archivo ya no está en la biblioteca');
+    if (archivo.kind !== 'IMAGE' && archivo.kind !== 'VIDEO' && archivo.kind !== 'DOCUMENT') throw new UnprocessableEntityException('Ese tipo de archivo no puede ir en el encabezado de una plantilla');
+    const aceptado = acceptMediaFile(archivo.kind, { data: await this.storage.read(accountId, archivo.storageRef), fileName: archivo.fileName ?? 'archivo' });
+    if (!aceptado.ok) throw new UnprocessableEntityException(aceptado.reason);
+    const { kind, data, mimeType, fileName } = aceptado.file;
+    const handle = await this.channels.uploadMedia(channel, { data, mimeType, fileName });
+    return { handle, kind, mimeType, fileName };
   }
 
   /**

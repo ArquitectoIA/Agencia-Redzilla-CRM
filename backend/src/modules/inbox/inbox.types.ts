@@ -1,3 +1,5 @@
+import type { AttachmentKind } from '../../generated/prisma/client.js';
+
 export const INBOUND_QUEUE = 'inbound-messages';
 
 export type InboxView = 'all' | 'unanswered' | 'unread' | 'mine' | 'unassigned' | 'overdue' | 'bot' | 'handoff';
@@ -60,6 +62,23 @@ export function broadcastMark(message: { payload?: unknown; clientId?: string | 
  * exactamente 7 días ya no cuenta.
  */
 export const DIFUSION_VENTANA_MS = 7 * 24 * 3_600_000;
+
+/**
+ * Archivo de la cabecera de una difusión ya subido a Meta: `handle` es su identificador (el que se reutiliza en cada
+ * envío); el resto describe el archivo para mostrarlo en el chat.
+ */
+export interface BroadcastMedia {
+  handle: string;
+  kind: AttachmentKind;
+  mimeType: string;
+  fileName: string;
+}
+
+/** Lo que devuelve un envío de difusión. `PENDING`: otro envío con la misma llave sigue en curso y todavía no tiene resultado. */
+export type BroadcastSendResult =
+  | { messageId: string; status: 'SENT' }
+  | { messageId?: string; status: 'FAILED'; reason: string; errorCode?: number }
+  | { messageId: string; status: 'PENDING' };
 
 /** Estados de un mensaje de difusión que la persona sí pudo recibir (un fallido o uno sin enviar no cuenta). */
 export const DIFUSION_ENTREGABLE = ['SENT', 'DELIVERED', 'READ'] as const;
