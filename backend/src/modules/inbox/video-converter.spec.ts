@@ -44,6 +44,21 @@ describe('argsDeCompresion', () => {
     expect(args).toContain('0:a:0?');
     expect(despues('-movflags')).toBe('+faststart');
   });
+  it('limita la memoria y los hilos de ffmpeg para un video que viene de fuera', () => {
+    expect(despues('-max_alloc')).toBe(String(512 * MB));
+    expect(args.filter((a) => a === '-threads')).toHaveLength(2);
+    expect(despues('-threads')).toBe('2');
+  });
+  it('usa tres escalones de resolución: 1280, 854 y 640, con sus límites exactos', () => {
+    const ancho = (tasa: number) => {
+      const a = argsDeCompresion('/i', '/o', tasa);
+      return a[a.indexOf('-vf') + 1];
+    };
+    expect(ancho(800_000)).toContain('1280');
+    expect(ancho(799_999)).toContain('854');
+    expect(ancho(300_000)).toContain('854');
+    expect(ancho(299_999)).toContain('640');
+  });
   it('baja la resolución cuando hay poca tasa', () => {
     expect(despues('-vf')).toContain('1280');
     expect(argsDeCompresion('/i', '/o', 200_000)[argsDeCompresion('/i', '/o', 200_000).indexOf('-vf') + 1]).toContain('640');
@@ -84,9 +99,19 @@ describe('comprimirVideo', () => {
     await comprimirVideo(mp4(30 * MB), 16 * MB, { ejecutar, rutaFfmpeg: 'ffmpeg', rutaFfprobe: 'ffprobe', carpeta: d });
     const argsFfmpeg = ejecutar.mock.calls.find((c) => c[0] === 'ffmpeg')![1];
     const tasa = Number(argsFfmpeg[argsFfmpeg.indexOf('-b:v') + 1]);
-    // Cabe en el tope con margen: tasa de video + 64 kbps de audio por 100 s, por debajo de 16 MB.
-    expect(((tasa + 64_000) * 100) / 8).toBeLessThan(16 * MB);
-    expect(tasa).toBeGreaterThan(500_000);
+    // Se apunta al 90 % del tope (deja margen al contenedor), no al tope entero.
+    expect(tasa).toBe(tasaDeVideo(100, Math.floor(16 * MB * 0.9)));
+    expect(tasa).toBe(Math.floor((Math.floor(16 * MB * 0.9) * 8) / 100) - 64_000);
+    expect(((tasa + 64_000) * 100) / 8).toBeLessThan(15 * MB);
+  });
+
+  it('el sondeo con ffprobe también lleva solo archivos locales y el lector de mp4/mov', async () => {
+    const d = await conCarpeta();
+    const ejecutar = falso(5 * MB, '100\n');
+    await comprimirVideo(mp4(30 * MB), 16 * MB, { ejecutar, rutaFfmpeg: 'ffmpeg', rutaFfprobe: 'ffprobe', carpeta: d });
+    const sondeo = ejecutar.mock.calls.find((c) => c[0] === 'ffprobe')![1];
+    expect(sondeo.slice(sondeo.indexOf('-protocol_whitelist'), sondeo.indexOf('-protocol_whitelist') + 2)).toEqual(['-protocol_whitelist', 'file']);
+    expect(sondeo[sondeo.indexOf('-f') + 1]).toBe('mov');
   });
 
   it('si el resultado todavía pasa del tope, avisa en sencillo', async () => {
@@ -148,5 +173,45 @@ describe('comprimirVideo', () => {
     const deps = { ejecutar, rutaFfmpeg: 'ffmpeg', rutaFfprobe: 'ffprobe', carpeta: d };
     await Promise.all([comprimirVideo(mp4(20 * MB), 16 * MB, deps), comprimirVideo(mp4(20 * MB), 16 * MB, deps)]);
     expect(maximo).toBe(1);
+  });
+
+  it('un fallo no frena la fila: el siguiente video se comprime igual', async () => {
+    const d = await conCarpeta();
+    let primera = true;
+    const ejecutar = vi.fn(async (ruta: string, args: string[]) => {
+      if (ruta.includes('ffprobe')) {
+        if (primera) {
+          primera = false;
+          throw new Error('video roto');
+        }
+        return new TextEncoder().encode('60');
+      }
+      await writeFile(args.at(-1)!, mp4(5 * MB));
+      return new Uint8Array();
+    });
+    const deps = { ejecutar, rutaFfmpeg: 'ffmpeg', rutaFfprobe: 'ffprobe', carpeta: d };
+    const [malo, bueno] = await Promise.allSettled([comprimirVideo(mp4(20 * MB), 16 * MB, deps), comprimirVideo(mp4(20 * MB), 16 * MB, deps)]);
+    expect(malo.status).toBe('rejected');
+    expect(bueno.status).toBe('fulfilled');
+  });
+
+  it('con la fila llena (una en curso y otra esperando) rechaza la siguiente en sencillo, y se libera al terminar', async () => {
+    const d = await conCarpeta();
+    let soltar: () => void = () => undefined;
+    const traba = new Promise<void>((r) => (soltar = r));
+    const ejecutar = vi.fn(async (ruta: string, args: string[]) => {
+      if (ruta.includes('ffprobe')) return new TextEncoder().encode('60');
+      await traba;
+      await writeFile(args.at(-1)!, mp4(5 * MB));
+      return new Uint8Array();
+    });
+    const deps = { ejecutar, rutaFfmpeg: 'ffmpeg', rutaFfprobe: 'ffprobe', carpeta: d };
+    const a = comprimirVideo(mp4(20 * MB), 16 * MB, deps);
+    const b = comprimirVideo(mp4(20 * MB), 16 * MB, deps);
+    await expect(comprimirVideo(mp4(20 * MB), 16 * MB, deps)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    soltar();
+    await Promise.all([a, b]);
+    // Ya hay lugar otra vez.
+    await expect(comprimirVideo(mp4(20 * MB), 16 * MB, deps)).resolves.toBeInstanceOf(Uint8Array);
   });
 });

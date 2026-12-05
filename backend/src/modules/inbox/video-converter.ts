@@ -36,8 +36,13 @@ export function argsDeCompresion(entrada: string, salida: string, tasa: number):
     'error',
     '-nostdin',
     '-y',
+    // Un video de fuera puede declarar una imagen enorme: ningún bloque de memoria pasa de 512 MB y se usan pocos hilos.
+    '-max_alloc',
+    String(512 * MB),
     '-protocol_whitelist',
     'file',
+    '-threads',
+    '2',
     '-f',
     'mov',
     '-i',
@@ -52,6 +57,8 @@ export function argsDeCompresion(entrada: string, salida: string, tasa: number):
     `scale='min(${ancho},iw)':-2`,
     '-c:v',
     'libx264',
+    '-threads',
+    '2',
     '-preset',
     'veryfast',
     '-pix_fmt',
@@ -86,10 +93,20 @@ export interface DepsVideo {
   carpeta?: string;
 }
 
-/** Los videos se comprimen de a uno: ffmpeg gasta todo el procesador que le den y el servidor atiende a más gente. */
+/** Cuántas compresiones puede haber a la vez entre la que corre y las que esperan: más que esto se rechaza para no acumular trabajo (y memoria). */
+export const MAX_COMPRESIONES_EN_COLA = 2;
+
+/** Los videos se comprimen de a uno: ffmpeg gasta el procesador que le den y el servidor atiende a más gente. */
 let cola: Promise<unknown> = Promise.resolve();
+let enCola = 0;
 const enSerie = <T>(trabajo: () => Promise<T>): Promise<T> => {
-  const turno = cola.then(trabajo, trabajo);
+  if (enCola >= MAX_COMPRESIONES_EN_COLA) {
+    return Promise.reject(new ServiceUnavailableException('Hay otros videos comprimiéndose ahora. Prueba de nuevo en unos minutos.'));
+  }
+  enCola++;
+  const turno = cola.then(trabajo, trabajo).finally(() => {
+    enCola--;
+  });
   cola = turno.catch(() => undefined);
   return turno;
 };
@@ -142,7 +159,8 @@ export function comprimirVideo(data: Uint8Array, maxBytes: number, deps: DepsVid
       if (!esMp4) throw new BadRequestException(NO_SE_PUDO);
       return resultado;
     } finally {
-      await rm(trabajo, { recursive: true, force: true }).catch(() => undefined);
+      // Con reintentos: si ffmpeg se cortó por el tiempo, el sistema puede tardar un instante en soltar sus archivos.
+      await rm(trabajo, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => undefined);
     }
   });
 }

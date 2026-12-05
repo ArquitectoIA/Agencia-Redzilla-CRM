@@ -1017,7 +1017,6 @@ export class InboxService {
     }
   }
 
-  /** El archivo de un mensaje listo para enviarlo de nuevo. Si lo guarda de nuevo en el disco, lo anota en `guardados`. */
   /**
    * Meta pone tope por clase (imagen 5 MB, audio y video 16 MB, documento 100 MB) y lo mide al subir el archivo. Un archivo que lo pasa
    * no se puede enviar tal cual: un video de hasta 100 MB se comprime para que quepa (una sola vez, aunque vaya a varios chats); lo demás
@@ -1035,6 +1034,7 @@ export class InboxService {
     return { ...media, storageRef, data, sizeBytes: data.byteLength, mimeType: 'video/mp4', fileName: nombreSeguro(`${sinExtension}.mp4`, 'video/mp4') };
   }
 
+  /** El archivo de un mensaje listo para enviarlo de nuevo. Si lo guarda de nuevo en el disco, lo anota en `guardados`. */
   private async archivoParaReenviar(accountId: string, originId: string, adjunto: { storageRef: string | null; providerMediaId: string | null; mimeType: string; fileName: string | null; sizeBytes: number | null }, guardados: { storageRef: string; bytes: number }[]): Promise<MediaParaEnviar> {
     if (adjunto.storageRef) {
       const data = await this.storage.read(accountId, adjunto.storageRef);
