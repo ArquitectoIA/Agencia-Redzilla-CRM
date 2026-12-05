@@ -220,7 +220,7 @@ test.describe("Ventana de 24 h", () => {
     await abrirChat(app, /Jorge Ramírez/);
     const aviso = app.getByRole("status").filter({ hasText: "La ventana de 24 horas está cerrada" });
     await expect(aviso).toContainText("WhatsApp solo permite texto libre dentro de las 24 horas siguientes al último mensaje del cliente");
-    await expect(aviso).toContainText("envía una plantilla aprobada");
+    await expect(aviso).toContainText("espera a que el cliente responda o envía una plantilla aprobada");
     await expect(app.getByRole("button", { name: "Elegir plantilla" })).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
