@@ -1,5 +1,6 @@
 import { api } from "@/lib/api/client";
 import type { ArchivoDeBiblioteca } from "../lib/biblioteca";
+import type { ResultadoDeReenvio } from "../lib/reenviar";
 import type { StickerDeCuenta } from "../lib/stickers";
 import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, DuracionSilencio, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult, VistaGuardada } from "../types";
 
@@ -65,6 +66,9 @@ export const inboxService = {
   stickerFile: (id: string) => api.blob(`/stickers/${id}/file`),
   /** Envía a la conversación un sticker de la cuenta, sin volver a subirlo. */
   sendSticker: (conversationId: string, input: { stickerId: string; clientId: string }) => api.post<Message>(`/conversations/${conversationId}/sticker-messages`, input),
+  /** Reenvía mensajes de este chat a otros. Cada chat de destino responde por separado; `clientId` evita duplicar si se repite la petición. */
+  forward: (conversationId: string, input: { messageIds: string[]; destinationIds: string[]; clientId: string }) =>
+    api.post<{ results: ResultadoDeReenvio[] }>(`/conversations/${conversationId}/forward`, input),
   /** Imagen o sticker de un mensaje recibido (el servidor la pide a WhatsApp en el momento). */
   media: (id: string, messageId: string) => api.blob(`/conversations/${id}/messages/${messageId}/media`),
   /** Reacciona con un emoji al mensaje; `null` quita la reacción. Devuelve las reacciones que quedan. */

@@ -7,6 +7,7 @@ function build() {
     setMuted: vi.fn(async () => undefined),
     setFavorite: vi.fn(async () => undefined),
     countFavorites: vi.fn(async () => ({ count: 2 })),
+    forwardMessages: vi.fn(async () => ({ results: [] })),
   };
   const controller = new (InboxController as unknown as new (i: unknown) => InboxController)(inbox);
   return { controller, inbox };
@@ -40,5 +41,12 @@ describe('InboxController: silenciar y favoritos', () => {
   it('el contador de favoritos sale del servicio', async () => {
     const { controller } = build();
     expect(await controller.countFavorites()).toEqual({ count: 2 });
+  });
+
+  it('reenviar pasa el chat de origen y lo pedido al servicio', async () => {
+    const { controller, inbox } = build();
+    const body = { messageIds: ['m1', 'm2'], destinationIds: ['c2'], clientId: 'cli-12345' };
+    await controller.forward('c1', body);
+    expect(inbox.forwardMessages).toHaveBeenCalledWith('c1', body);
   });
 });

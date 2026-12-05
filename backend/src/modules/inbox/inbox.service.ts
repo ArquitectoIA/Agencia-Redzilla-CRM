@@ -22,6 +22,7 @@ import { validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachme
 import { aNotaDeVoz } from './audio-converter.js';
 import { MediaStorageService } from './media-storage.service.js';
 import { UploadGate } from './upload-gate.js';
+import { clientIdDeReenvio, esReenviable, esSticker, MAX_CHATS_REENVIO, MAX_MENSAJES_REENVIO } from './forward-rules.js';
 
 /** Espacio máximo de archivos guardados por cuenta (1 GB). Al llegar, hay que borrar para seguir enviando archivos. */
 export const MAX_ALMACENADO_POR_CUENTA = 1024 * 1024 * 1024;
@@ -79,6 +80,14 @@ const TIPOS_SEGUROS: Partial<Record<'IMAGE' | 'AUDIO' | 'VIDEO' | 'DOCUMENT', st
 };
 
 /** Archivo ya guardado en la cuenta que se envía con un mensaje. */
+/** Lo que pasó con un reenvío en un chat de destino. `blocked` aparece cuando el chat entero no pudo recibir nada. */
+export interface ResultadoDeReenvio {
+  conversationId: string;
+  sent: number;
+  failed: { messageId: string; reason: string }[];
+  blocked?: { code: string; message: string };
+}
+
 interface MediaParaEnviar {
   storageRef: string;
   mimeType: string;
@@ -879,6 +888,142 @@ export class InboxService {
     return this.registrarRespuestaHumana(conversationId, conversation, message, scope);
   }
 
+  /**
+   * Reenvía mensajes de un chat a uno o varios chats. Cada copia es un envío normal (mismas reglas de observador, canal, ventana de 24 h y
+   * repetición); un chat que no puede recibir se avisa sin frenar a los demás. Los mensajes salen en el orden en que se crearon.
+   */
+  async forwardMessages(originId: string, input: { messageIds: string[]; destinationIds: string[]; clientId: string }): Promise<{ results: ResultadoDeReenvio[] }> {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede escribir');
+    const messageIds = [...new Set(input.messageIds)];
+    const destinationIds = [...new Set(input.destinationIds)];
+    if (!messageIds.length || messageIds.length > MAX_MENSAJES_REENVIO) throw new BadRequestException(`Elige entre 1 y ${MAX_MENSAJES_REENVIO} mensajes para reenviar`);
+    if (!destinationIds.length || destinationIds.length > MAX_CHATS_REENVIO) throw new BadRequestException(`Elige entre 1 y ${MAX_CHATS_REENVIO} chats de destino`);
+    if (destinationIds.includes(originId)) throw new BadRequestException('No se puede reenviar al mismo chat');
+    await this.get(originId);
+    const mensajes = await this.prisma.message.findMany({
+      where: { accountId: scope.accountId, conversationId: originId, id: { in: messageIds } },
+      include: { attachment: true },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    if (mensajes.length !== messageIds.length) throw new NotFoundException('Alguno de los mensajes ya no existe en este chat');
+    if (mensajes.some((m) => !esReenviable(m))) throw new UnprocessableEntityException('Alguno de los mensajes no se puede reenviar: las notas internas, las plantillas, los mensajes que no se enviaron y los archivos que ya no están disponibles quedan fuera');
+
+    // Cada archivo se obtiene una sola vez, aunque vaya a varios chats: el del equipo ya está en el disco; el del cliente se pide a WhatsApp y se guarda.
+    // Lo que se guarda de nuevo se anota para soltar su espacio reservado y borrarlo si ningún mensaje llegó a usarlo.
+    const archivos = new Map<string, Promise<MediaParaEnviar | { error: string }>>();
+    const guardadosNuevos: { storageRef: string; bytes: number }[] = [];
+    const archivoDe = (m: (typeof mensajes)[number]) => {
+      let promesa = archivos.get(m.id);
+      if (!promesa) {
+        promesa = this.archivoParaReenviar(scope.accountId, originId, m.attachment!, guardadosNuevos).catch((err: Error) => {
+          // El detalle (rutas, errores de red) queda en el registro; a la persona le llega solo el motivo en sencillo.
+          this.logger.warn(`No se pudo obtener el archivo del mensaje ${m.id} para reenviarlo: ${err.message}`);
+          return { error: err instanceof PayloadTooLargeException ? err.message : 'El archivo ya no está disponible' };
+        });
+        archivos.set(m.id, promesa);
+      }
+      return promesa;
+    };
+
+    const aUnChat = async (destinoId: string): Promise<ResultadoDeReenvio> => {
+      const bloqueado = (code: string, message: string): ResultadoDeReenvio => ({ conversationId: destinoId, sent: 0, failed: [], blocked: { code, message } });
+      let conversation: Awaited<ReturnType<InboxService['get']>>;
+      try {
+        conversation = await this.get(destinoId);
+      } catch {
+        return bloqueado('NOT_FOUND', 'Ese chat ya no existe o no tienes acceso');
+      }
+      if (!conversation.send.canSend) {
+        const reason = conversation.send.reason as SendBlock;
+        return bloqueado(reason, SEND_BLOCK_MESSAGES[reason]);
+      }
+      if (!conversation.window.isOpen) return bloqueado('WINDOW_CLOSED', 'No se envió porque la ventana de 24 h cerró. Envía una plantilla.');
+
+      let sent = 0;
+      const failed: { messageId: string; reason: string }[] = [];
+      let ultimo: Message | undefined;
+      for (const m of mensajes) {
+        const clientId = clientIdDeReenvio(input.clientId, m.id);
+        try {
+          // Si esta misma copia ya existe (la petición se repitió), no se vuelve a mandar; se cuenta según cómo quedó.
+          const ya = await this.prisma.message.findFirst({ where: { accountId: scope.accountId, conversationId: destinoId, clientId }, select: { id: true, status: true, error: true } });
+          if (ya) {
+            if (ya.status === 'FAILED') failed.push({ messageId: m.id, reason: ya.error ?? 'WhatsApp no aceptó el mensaje' });
+            else if (ya.status === 'PENDING') failed.push({ messageId: m.id, reason: 'Todavía se está enviando: revisa el chat en unos segundos' });
+            else sent++;
+            continue;
+          }
+          const sticker = esSticker(m);
+          let media: MediaParaEnviar | undefined;
+          if (m.attachment) {
+            const archivo = await archivoDe(m);
+            if ('error' in archivo) {
+              failed.push({ messageId: m.id, reason: archivo.error });
+              continue;
+            }
+            media = archivo;
+          }
+          // Los audios y los stickers no llevan texto: WhatsApp no lo admite.
+          const conTexto = m.type !== 'AUDIO' && !sticker;
+          const enviado = await this.deliver(scope.accountId, destinoId, {
+            senderType: 'USER',
+            senderUserId: scope.userId,
+            type: m.type as 'TEXT' | ClaseDeArchivo,
+            body: conTexto ? m.body?.trim() || undefined : undefined,
+            clientId,
+            forwarded: true,
+            ...(sticker ? { sticker: true } : {}),
+            ...(media ? { media } : {}),
+          });
+          if (enviado.status === 'FAILED') failed.push({ messageId: m.id, reason: enviado.error ?? 'WhatsApp no aceptó el mensaje' });
+          else {
+            sent++;
+            ultimo = enviado;
+          }
+        } catch (err) {
+          // Una petición igual, a la vez, ya creó este mismo mensaje: no es un fallo.
+          if ((err as { code?: string }).code === 'P2002') {
+            sent++;
+            continue;
+          }
+          this.logger.warn(`No se pudo reenviar el mensaje ${m.id} al chat ${destinoId}: ${(err as Error).message}`);
+          failed.push({ messageId: m.id, reason: 'No se pudo enviar este mensaje' });
+        }
+      }
+      // Que el equipo reenvíe cuenta como responder en ese chat (pausa al bot, quita la espera), igual que cualquier envío.
+      if (ultimo) await this.registrarRespuestaHumana(destinoId, conversation, ultimo, scope).catch((err: Error) => this.logger.warn(`No se actualizó el chat ${destinoId} tras reenviar: ${err.message}`));
+      return { conversationId: destinoId, sent, failed };
+    };
+
+    try {
+      return { results: await Promise.all(destinationIds.map(aUnChat)) };
+    } finally {
+      // Igual que al enviar un archivo nuevo: el espacio reservado se suelta (lo usado ya cuenta en la base) y el archivo que ningún mensaje usó no se queda en el disco.
+      for (const { storageRef, bytes } of guardadosNuevos) {
+        this.liberarEspacio(scope.accountId, bytes);
+        const enUso = await this.prisma.messageAttachment.findFirst({ where: { accountId: scope.accountId, storageRef }, select: { id: true } }).catch(() => 'error' as const);
+        if (enUso === null) await this.storage.remove(scope.accountId, storageRef).catch(() => undefined);
+      }
+    }
+  }
+
+  /** El archivo de un mensaje listo para enviarlo de nuevo. Si lo guarda de nuevo en el disco, lo anota en `guardados`. */
+  private async archivoParaReenviar(accountId: string, originId: string, adjunto: { storageRef: string | null; providerMediaId: string | null; mimeType: string; fileName: string | null; sizeBytes: number | null }, guardados: { storageRef: string; bytes: number }[]): Promise<MediaParaEnviar> {
+    if (adjunto.storageRef) {
+      const data = await this.storage.read(accountId, adjunto.storageRef);
+      return { storageRef: adjunto.storageRef, mimeType: adjunto.mimeType, fileName: adjunto.fileName ?? 'archivo', sizeBytes: adjunto.sizeBytes ?? data.byteLength, data };
+    }
+    if (!adjunto.providerMediaId) throw new Error('el mensaje no tiene archivo');
+    const conversation = await this.prisma.conversation.findFirstOrThrow({ where: { id: originId, accountId }, include: { channel: true } });
+    const adapter = this.channels.adapter(conversation.channel.type);
+    if (!adapter.fetchMedia) throw new Error('este canal no entrega archivos');
+    const archivo = await adapter.fetchMedia(conversation.channel, adjunto.providerMediaId);
+    const storageRef = await this.reservarEspacioYGuardar(accountId, archivo.data);
+    guardados.push({ storageRef, bytes: archivo.data.byteLength });
+    return { storageRef, mimeType: archivo.mimeType.split(';')[0].trim().toLowerCase() || adjunto.mimeType, fileName: adjunto.fileName ?? 'archivo', sizeBytes: archivo.data.byteLength, data: archivo.data };
+  }
+
   /** Agrega un archivo a la biblioteca de la cuenta. Si no se puede, no pasa nada: lo importante (el envío) ya salió. */
   private async agregarABiblioteca(accountId: string, f: { kind: ClaseDeArchivo; mimeType: string; fileName: string; sizeBytes: number; storageRef: string }) {
     try {
@@ -1461,7 +1606,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | ClaseDeArchivo; body?: string; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | ClaseDeArchivo; body?: string; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; /** Un mensaje reenviado desde otro chat: se guarda con la marca `forwarded` (solo la ve el equipo). */ forwarded?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -1474,7 +1619,9 @@ export class InboxService {
     // Los envíos con archivo (el del asesor o el del encabezado de una plantilla) piden el adjunto de vuelta: así la pantalla lo recibe con el mensaje.
     const withAttachment: { include?: { attachment: typeof ADJUNTO_VISIBLE } } = input.media || input.templateMedia ? { include: { attachment: ADJUNTO_VISIBLE } } : {};
     const payloadBase: Prisma.InputJsonObject | undefined = input.sticker
-      ? { kind: 'sticker' }
+      ? { kind: 'sticker', ...(input.forwarded ? { forwarded: true } : {}) }
+      : input.forwarded
+      ? { forwarded: true }
       : input.replyTo
         ? { replyTo: { id: input.replyTo.id, preview: input.replyTo.preview, fromContact: input.replyTo.fromContact } }
         : input.templateButtons?.length

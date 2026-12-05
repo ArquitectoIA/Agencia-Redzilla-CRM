@@ -112,7 +112,10 @@ test("quitar la cita antes de enviar manda la respuesta sin citar", async ({ app
   expect(enviados[0].replyToMessageId).toBeUndefined();
 });
 
-test("con la ventana de 24 h cerrada no hay menú para citar ni reaccionar", async ({ app }) => {
+test("con la ventana de 24 h cerrada no se puede citar ni reaccionar, solo reenviar", async ({ app }) => {
   await abrirChat(app, false);
-  await expect(app.getByRole("button", { name: "Acciones del mensaje" })).toHaveCount(0);
+  await app.getByRole("button", { name: "Acciones del mensaje" }).first().click();
+  await expect(app.getByRole("button", { name: "Reenviar", exact: true })).toBeVisible();
+  await expect(app.getByRole("button", { name: "Citar y responder" })).toHaveCount(0);
+  await expect(app.getByRole("button", { name: /Reaccionar con/ })).toHaveCount(0);
 });
