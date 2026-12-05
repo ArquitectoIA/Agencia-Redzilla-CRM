@@ -2,10 +2,9 @@
 
 import { FileText, Video } from "lucide-react";
 import { useImagenLocal, useTemplateMedia } from "../hooks/use-inbox";
-import { fillText, type TemplateValues } from "../lib/plantillas";
+import { ARCHIVOS } from "../lib/plantilla-borrador";
+import { partes, type TemplateValues } from "../lib/plantillas";
 import type { MessageTemplate } from "../types";
-
-const NOMBRE = { IMAGE: "imagen", VIDEO: "video", DOCUMENT: "documento" } as const;
 
 /** El archivo del encabezado: el elegido ahora, el fijo de la plantilla o el aviso de que se elige al enviar. */
 function Archivo({ template, archivo }: { template: MessageTemplate; archivo?: File | null }) {
@@ -15,7 +14,7 @@ function Archivo({ template, archivo }: { template: MessageTemplate; archivo?: F
   const guardada = useTemplateMedia(template.id, fijo?.sizeBytes, tipo === "IMAGE" && Boolean(fijo) && !archivo);
 
   if (!archivo && !fijo) {
-    return <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-[12px] text-muted">Aquí va {tipo === "IMAGE" ? "la" : "el"} {NOMBRE[tipo]}: se elige al enviar.</p>;
+    return <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-[12px] text-muted">Aquí va {tipo === "IMAGE" ? "la" : "el"} {ARCHIVOS[tipo].nombre.toLowerCase()}: se elige al enviar.</p>;
   }
   if (tipo === "IMAGE") {
     const src = local || guardada.data;
@@ -36,12 +35,24 @@ function Archivo({ template, archivo }: { template: MessageTemplate; archivo?: F
 /** La plantilla tal como la verá el cliente. `values`: los datos ya escritos; `archivo`: el elegido para este envío. */
 export function VistaPlantilla({ template, values, archivo }: { template: MessageTemplate; values?: TemplateValues; archivo?: File | null }) {
   const { structure } = template;
-  const texto = (parte: "header" | "body", contenido: string) => (values ? fillText(parte, contenido, values) : contenido);
+  // Con datos: lo escrito va en su sitio y lo que falta se resalta con su nombre. Sin datos: el texto tal cual.
+  const texto = (parte: "header" | "body", contenido: string) =>
+    values
+      ? partes(parte, contenido, values).map((p, i) =>
+          p.falta ? (
+            <mark key={i} className="rounded bg-warning/20 px-1 font-medium text-foreground underline decoration-warning decoration-dotted underline-offset-2">
+              {p.texto}
+            </mark>
+          ) : (
+            p.texto
+          ),
+        )
+      : contenido;
   return (
     <div aria-label="Vista previa" role="group" className="space-y-2 rounded-xl bg-surface-2 p-3 text-[13.5px] break-words whitespace-pre-wrap">
       {structure.headerMedia ? <Archivo template={template} archivo={archivo} /> : null}
       {structure.header ? <p className="font-semibold">{texto("header", structure.header)}</p> : null}
-      <p>{texto("body", structure.body) || "(sin texto)"}</p>
+      <p>{structure.body ? texto("body", structure.body) : "(sin texto)"}</p>
       {structure.footer ? <p className="text-[12px] text-muted">{structure.footer}</p> : null}
       {structure.buttons.length ? (
         <div className="flex flex-wrap gap-1.5">
