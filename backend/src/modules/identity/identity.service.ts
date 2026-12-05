@@ -5,6 +5,7 @@ import { EventsService } from '../events/events.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
 import type { IdentifierType, LinkMethod, PersonGender, Prisma } from '../../generated/prisma/client.js';
+import { chunk } from '../../common/chunk.js';
 import { normalizePhone } from './phone.js';
 
 export interface IdentifierInput {
@@ -271,6 +272,52 @@ export class IdentityService {
     if (accept) return this.merge(s.personId, s.candidateId);
     await this.prisma.identitySuggestion.update({ where: { id }, data: { status: 'REJECTED', resolvedAt: new Date() } });
     return { personId: s.personId };
+  }
+
+  // ───────────── Consultas para audiencias (difusiones) ─────────────
+
+  /**
+   * Ids de las personas vigentes (no fusionadas) de la cuenta que cumplen todo lo pedido: alguna de las etiquetas,
+   * alguno de los responsables y, si viene `restrictOwnerId`, que sean de ese responsable (el alcance del asesor).
+   */
+  async findPersonIds(accountId: string, f: { tagIds?: string[]; ownerIds?: string[]; restrictOwnerId?: string }): Promise<string[]> {
+    const and: Prisma.PersonWhereInput[] = [];
+    if (f.restrictOwnerId) and.push({ ownerId: f.restrictOwnerId });
+    if (f.ownerIds?.length) and.push({ ownerId: { in: f.ownerIds } });
+    if (f.tagIds?.length) and.push({ tags: { some: { accountId, tagId: { in: f.tagIds } } } });
+    const rows = await this.prisma.person.findMany({ where: { accountId, mergedIntoId: null, AND: and }, select: { id: true } });
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Por persona: si dio de baja, si está bloqueada y si tiene un identificador de WhatsApp vigente (teléfono o
+   * identificador de usuario, no retirado). Las ids que no son de la cuenta o están fusionadas no vuelven.
+   */
+  async sendability(accountId: string, personIds: string[]): Promise<{ personId: string; optedOut: boolean; blocked: boolean; hasIdentifier: boolean }[]> {
+    const out: { personId: string; optedOut: boolean; blocked: boolean; hasIdentifier: boolean }[] = [];
+    for (const ids of chunk(personIds, 5000)) {
+      const rows = await this.prisma.person.findMany({
+        where: { accountId, mergedIntoId: null, id: { in: ids } },
+        select: {
+          id: true,
+          optedOutAt: true,
+          blockedAt: true,
+          _count: { select: { identifiers: { where: { accountId, retiredAt: null, type: { in: ['PHONE', 'BSUID'] } } } } },
+        },
+      });
+      for (const r of rows) out.push({ personId: r.id, optedOut: !!r.optedOutAt, blocked: !!r.blockedAt, hasIdentifier: r._count.identifiers > 0 });
+    }
+    return out;
+  }
+
+  /** Datos del contacto para los huecos de una plantilla. Solo trae esos dos campos, por lotes. */
+  async fieldsFor(accountId: string, personIds: string[]): Promise<{ personId: string; name: string | null; firstName: string | null }[]> {
+    const out: { personId: string; name: string | null; firstName: string | null }[] = [];
+    for (const ids of chunk(personIds, 5000)) {
+      const rows = await this.prisma.person.findMany({ where: { accountId, id: { in: ids } }, select: { id: true, name: true, firstName: true } });
+      for (const r of rows) out.push({ personId: r.id, name: r.name, firstName: r.firstName });
+    }
+    return out;
   }
 
   // ───────────── Consultas para la UI ─────────────

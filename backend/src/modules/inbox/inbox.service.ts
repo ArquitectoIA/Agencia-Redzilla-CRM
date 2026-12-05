@@ -13,7 +13,7 @@ import type { AccountRole, AiState, ChannelType, ConversationStatus, Message, Se
 import { codigoDeError, type InboundMessage } from '../channels/channel-adapter.js';
 import { resolutionDueAt } from './sla-policy.js';
 import { acceptMediaFile } from '../channels/template-draft.js';
-import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, type BroadcastMedia, type BroadcastSendResult, type InboxView, type MessageStatusEvent } from './inbox.types.js';
+import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, TX_CON_CANDADO, type BroadcastMedia, type BroadcastSendResult, type InboxView, type MessageStatusEvent } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
@@ -23,6 +23,7 @@ import { aNotaDeVoz } from './audio-converter.js';
 import { comprimirVideo } from './video-converter.js';
 import { MediaStorageService } from './media-storage.service.js';
 import { UploadGate } from './upload-gate.js';
+import { noEsChatSilencioso } from './silent-chat.js';
 import { clientIdDeReenvio, esReenviable, esSticker, MAX_CHATS_REENVIO, MAX_MENSAJES_REENVIO } from './forward-rules.js';
 
 /** Espacio máximo de archivos guardados por cuenta (1 GB). Al llegar, hay que borrar para seguir enviando archivos. */
@@ -207,6 +208,21 @@ export class InboxService {
     } catch (e) {
       this.logger.warn(`No se pudo avisar el estado ${status} de un mensaje de difusión (cuenta ${message.accountId}): ${(e as Error).message}`);
     }
+  }
+
+  /**
+   * Personas de la cuenta con chat en alguno de esos canales cuyo último mensaje (el más reciente entre sus chats de
+   * esos canales) es posterior a `after` y anterior a `before`. Es una consulta de solo lectura para audiencias.
+   */
+  async personIdsByConversation(accountId: string, f: { channelIds?: string[]; lastMessage?: { before?: Date; after?: Date } }): Promise<string[]> {
+    const { before, after } = f.lastMessage ?? {};
+    const rows = await this.prisma.conversation.groupBy({
+      by: ['personId'],
+      where: { accountId, ...(f.channelIds?.length ? { channelId: { in: f.channelIds } } : {}) },
+      _max: { lastMessageAt: true },
+      ...(before || after ? { having: { lastMessageAt: { _max: { ...(after ? { gt: after } : {}), ...(before ? { lt: before } : {}) } } } } : {}),
+    });
+    return rows.map((r) => r.personId);
   }
 
   // ───────────── Lectura (bandeja) ─────────────
@@ -462,7 +478,7 @@ export class InboxService {
   async listPage(params: { status?: ConversationStatus; personId?: string; cursor?: string; take?: number }) {
     const scope = TenantContext.current();
     const take = Math.min(params.take ?? 50, 100);
-    const where: Prisma.ConversationWhereInput = { ...this.baseWhere(scope) };
+    const where: Prisma.ConversationWhereInput = { ...this.baseWhere(scope), ...noEsChatSilencioso };
     if (params.status) where.status = params.status;
     if (params.personId) where.personId = params.personId;
     const rows = await this.prisma.conversation.findMany({
@@ -481,7 +497,7 @@ export class InboxService {
   async findOne(conversationId: string) {
     const scope = TenantContext.current();
     const conversation = await this.prisma.conversation.findFirst({
-      where: { id: conversationId, ...this.baseWhere(scope) },
+      where: { id: conversationId, ...this.baseWhere(scope), ...noEsChatSilencioso },
       select: publicConversationSelect,
     });
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
@@ -496,7 +512,7 @@ export class InboxService {
   async messagesPage(conversationId: string, params: { cursor?: string; take?: number }) {
     const scope = TenantContext.current();
     const conversation = await this.prisma.conversation.findFirst({
-      where: { id: conversationId, ...this.baseWhere(scope) },
+      where: { id: conversationId, ...this.baseWhere(scope), ...noEsChatSilencioso },
       select: { id: true },
     });
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
@@ -1514,7 +1530,7 @@ export class InboxService {
         });
         const reabierto = await tx.conversation.findFirstOrThrow({ where: { id: reabrible.conversationId, accountId: msg.accountId } });
         return { conversation: reabierto, isNew: count > 0, broadcastId: reabrible.broadcastId };
-      });
+      }, TX_CON_CANDADO);
       conversation = resultado.conversation;
       isNew = resultado.isNew;
       broadcastId = resultado.broadcastId;
@@ -1619,7 +1635,7 @@ export class InboxService {
       if (ultimo) return ultimo.id;
       const creado = await tx.conversation.create({ data: { accountId, personId, channelId, status: 'RESOLVED', unreadCount: 0, assigneeId: null }, select: { id: true } });
       return creado.id;
-    });
+    }, TX_CON_CANDADO);
   }
 
   /**
@@ -1733,7 +1749,7 @@ export class InboxService {
         }
         const actual = await tx.conversation.findFirst({ where: { id: conversationId, accountId }, select: { status: true } });
         return { message: await crearMensaje(tx), silencioso: actual?.status === 'RESOLVED', duplicado: false };
-      });
+      }, TX_CON_CANDADO);
       if (resultado.duplicado) return resultado.message;
       ({ message, silencioso } = resultado);
     } else {
@@ -1830,6 +1846,55 @@ export class InboxService {
     if (message.status === 'FAILED') return { messageId: message.id, status: 'FAILED', reason: message.error ?? 'No se pudo entregar', ...(message.errorCode !== null && message.errorCode !== undefined ? { errorCode: message.errorCode } : {}) };
     if (message.status === 'PENDING') return { messageId: message.id, status: 'PENDING' };
     return { messageId: message.id, status: 'SENT' };
+  }
+
+  /**
+   * El mensaje de difusión de una fila por su llave `bc:<fila>` (el reloj de difusiones, T11): qué le pasó. `null`: nunca
+   * se creó. Solo lectura.
+   */
+  async broadcastMessageState(accountId: string, recipientId: string) {
+    return this.prisma.message.findFirst({ where: { accountId, clientId: `bc:${recipientId}` }, select: { id: true, status: true, externalId: true, errorCode: true, error: true } });
+  }
+
+  /**
+   * El estado actual de los mensajes de difusión de varias filas, por su llave `bc:<fila>` (el recuento de contadores, R19).
+   * Solo lectura, acotada por cuenta. No devuelve el texto del error de Meta (R6): solo su código.
+   */
+  async messageStatuses(accountId: string, recipientIds: string[]): Promise<{ recipientId: string; messageId: string; status: Message['status']; externalId: string | null; errorCode: number | null; createdAt: Date }[]> {
+    if (!recipientIds.length) return [];
+    const rows = await this.prisma.message.findMany({
+      where: { accountId, clientId: { in: recipientIds.map((id) => `bc:${id}`) } },
+      select: { id: true, clientId: true, status: true, externalId: true, errorCode: true, createdAt: true },
+    });
+    return rows.flatMap((m) => (m.clientId ? [{ recipientId: m.clientId.slice(3), messageId: m.id, status: m.status, externalId: m.externalId, errorCode: m.errorCode, createdAt: m.createdAt }] : []));
+  }
+
+  /** Cuándo se creó un mensaje de la cuenta (la hora de una respuesta, para la ventana de 7 días). `null`: no existe en esa cuenta. */
+  async messageCreatedAt(accountId: string, messageId: string): Promise<Date | null> {
+    return (await this.prisma.message.findFirst({ where: { id: messageId, accountId }, select: { createdAt: true } }))?.createdAt ?? null;
+  }
+
+  /**
+   * Un mensaje de difusión que quedó `PENDING` sin identificador de Meta tras un corte pasa a `FAILED`, con un cambio
+   * condicionado a ese estado (R32): si entre tanto avanzó, no se toca. `error` es un texto fijo, nunca el de Meta.
+   */
+  async failUnconfirmedBroadcastMessage(accountId: string, messageId: string, error: string): Promise<boolean> {
+    const moved = await this.prisma.message.updateMany({ where: { id: messageId, accountId, status: 'PENDING', externalId: null }, data: { status: 'FAILED', error } });
+    return moved.count > 0;
+  }
+
+  /** Estado y estructura de una plantilla en un canal de la cuenta (huecos, archivo que pide). `null`: no existe. */
+  broadcastTemplate(accountId: string, channelId: string, name: string, language: string) {
+    return this.templates.inspect(accountId, channelId, name, language);
+  }
+
+  /** El tipo de un archivo de la biblioteca de la cuenta que puede ir en la cabecera de una plantilla. `null`: no existe o no sirve. */
+  async libraryFileKind(accountId: string, fileId: string): Promise<'IMAGE' | 'VIDEO' | 'DOCUMENT' | null> {
+    const archivo = await this.prisma.messageAttachment.findFirst({
+      where: { id: fileId, accountId, messageId: null, storageRef: { not: null }, status: 'READY', mimeType: { not: 'image/webp' } },
+      select: { kind: true },
+    });
+    return archivo && (archivo.kind === 'IMAGE' || archivo.kind === 'VIDEO' || archivo.kind === 'DOCUMENT') ? archivo.kind : null;
   }
 
   /**

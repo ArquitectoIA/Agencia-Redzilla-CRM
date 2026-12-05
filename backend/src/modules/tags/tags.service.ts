@@ -25,6 +25,12 @@ export class TagsService {
     return this.prisma.tag.findMany({ where: { accountId }, select: { id: true, name: true, category: true } });
   }
 
+  /** De esos ids, los que son etiquetas de la cuenta. */
+  async idsInAccount(accountId: string, ids: string[]): Promise<string[]> {
+    if (!ids.length) return [];
+    return (await this.prisma.tag.findMany({ where: { accountId, id: { in: ids } }, select: { id: true } })).map((t) => t.id);
+  }
+
   async create(data: { name: string; color?: string; category?: string }) {
     const { accountId } = TenantContext.current();
     const exists = await this.prisma.tag.count({ where: { accountId, name: data.name } });

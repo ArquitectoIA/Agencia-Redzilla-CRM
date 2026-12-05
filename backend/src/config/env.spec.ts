@@ -7,6 +7,20 @@ const base = {
   ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
 };
 
+describe('parseEnv: reloj de difusiones (BROADCASTS_CLOCK_ENABLED)', () => {
+  it('por defecto está activado', () => {
+    expect(parseEnv(base).BROADCASTS_CLOCK_ENABLED).toBe(true);
+  });
+  it('solo `false` lo apaga y `true` lo activa', () => {
+    expect(parseEnv({ ...base, BROADCASTS_CLOCK_ENABLED: 'false' }).BROADCASTS_CLOCK_ENABLED).toBe(false);
+    expect(parseEnv({ ...base, BROADCASTS_CLOCK_ENABLED: 'true' }).BROADCASTS_CLOCK_ENABLED).toBe(true);
+  });
+  it('un valor que no es true ni false se rechaza con su nombre (no se apaga por un error de escritura)', () => {
+    expect(() => parseEnv({ ...base, BROADCASTS_CLOCK_ENABLED: 'no' })).toThrow(/BROADCASTS_CLOCK_ENABLED/);
+    expect(() => parseEnv({ ...base, BROADCASTS_CLOCK_ENABLED: '0' })).toThrow(/BROADCASTS_CLOCK_ENABLED/);
+  });
+});
+
 describe('parseEnv: secreto de firma de Meta (A4, A5)', () => {
   it('A4: en producción sin META_APP_SECRET se niega a arrancar con un mensaje claro', () => {
     expect(() => parseEnv({ ...base, NODE_ENV: 'production' })).toThrow(/META_APP_SECRET/);
@@ -110,5 +124,30 @@ describe('parseEnv: publicación de la documentación de la API pública (F11, F
 
   it('cualquier otro valor la deja publicada, también una variable vacía que llega desde el compose', () => {
     for (const value of ['true', '', '  ', '1', '0', 'no']) expect(parseEnv({ ...base, PUBLIC_API_DOCS: value }).PUBLIC_API_DOCS, JSON.stringify(value)).toBe(true);
+  });
+});
+
+describe('parseEnv: cola y conexiones del motor de difusiones (T10)', () => {
+  it('por defecto la cola se llama broadcasts y el grupo de conexiones es de 20', () => {
+    const parsed = parseEnv({ ...base });
+    expect(parsed.BROADCASTS_QUEUE_NAME).toBe('broadcasts');
+    expect(parsed.DB_POOL_MAX).toBe(20);
+  });
+
+  it('el nombre de la cola solo admite minúsculas, números y guiones', () => {
+    for (const bad of ['Broadcasts', 'con espacio', 'a:b', 'a/b', 'ñandú', 'a_b']) {
+      expect(() => parseEnv({ ...base, BROADCASTS_QUEUE_NAME: bad }), bad).toThrow(/BROADCASTS_QUEUE_NAME/);
+    }
+    expect(parseEnv({ ...base, BROADCASTS_QUEUE_NAME: 'broadcasts-e2e-123-abc' }).BROADCASTS_QUEUE_NAME).toBe('broadcasts-e2e-123-abc');
+  });
+
+  it('el nombre de la cola no puede ser el de la cola de entrada de mensajes', () => {
+    expect(() => parseEnv({ ...base, BROADCASTS_QUEUE_NAME: 'inbound-messages' })).toThrow(/BROADCASTS_QUEUE_NAME/);
+  });
+
+  it('el grupo de conexiones no baja de 12 (el motor usa hasta 10)', () => {
+    expect(() => parseEnv({ ...base, DB_POOL_MAX: '11' })).toThrow(/DB_POOL_MAX/);
+    expect(() => parseEnv({ ...base, DB_POOL_MAX: '5' })).toThrow(/DB_POOL_MAX/);
+    expect(parseEnv({ ...base, DB_POOL_MAX: '12' }).DB_POOL_MAX).toBe(12);
   });
 });

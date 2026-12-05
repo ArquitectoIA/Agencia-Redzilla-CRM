@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { env } from '../../config/env.js';
+import { MemberChangeGuards } from '../users/member-change-guards.js';
 import { PasswordService } from './password.service.js';
 import type { AcceptInvitationInput, LoginInput } from './auth.schemas.js';
 
@@ -18,6 +19,8 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly crypto: CryptoService,
     private readonly passwords: PasswordService,
+    // Con valor por defecto, como en `UsersService`: las pruebas que arman el servicio a mano no lo pasan; Nest inyecta el de la app.
+    private readonly guards: MemberChangeGuards = new MemberChangeGuards(),
   ) {}
 
   async login(input: LoginInput) {
@@ -93,6 +96,13 @@ export class AuthService {
       const u =
         existing ??
         (await tx.user.create({ data: { email: invitation.email, name: input.name, passwordHash } }));
+      // R43: aceptar una invitación a alguien que ya es miembro puede cambiarle el cargo; pasa por la misma guarda que
+      // `PATCH /members/:id` (solo si el cargo cambia de verdad).
+      const current = existing ? await tx.membership.findUnique({ where: { accountId_userId: { accountId: invitation.accountId, userId: existing.id } }, select: { role: true } }) : null;
+      if (current && current.role !== invitation.role) {
+        const blocker = await this.guards.roleChangeBlocker(invitation.accountId, existing!.id);
+        if (blocker) throw new ConflictException(blocker);
+      }
       await tx.membership.upsert({
         where: { accountId_userId: { accountId: invitation.accountId, userId: u.id } },
         create: { accountId: invitation.accountId, userId: u.id, role: invitation.role },

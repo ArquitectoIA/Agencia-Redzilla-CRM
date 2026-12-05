@@ -28,6 +28,23 @@ export class PipelineService {
     });
   }
 
+  /** Personas de la cuenta con alguna oportunidad en alguna de esas etapas (sin repetir). */
+  async personIdsInStages(accountId: string, stageIds: string[]): Promise<string[]> {
+    if (!stageIds.length) return [];
+    const rows = await this.prisma.opportunity.findMany({
+      where: { accountId, stageId: { in: stageIds } },
+      distinct: ['personId'],
+      select: { personId: true },
+    });
+    return rows.map((r) => r.personId);
+  }
+
+  /** De esos ids, los que son etapas de la cuenta. */
+  async stageIdsInAccount(accountId: string, ids: string[]): Promise<string[]> {
+    if (!ids.length) return [];
+    return (await this.prisma.stage.findMany({ where: { accountId, id: { in: ids } }, select: { id: true } })).map((s) => s.id);
+  }
+
   lostReasons() {
     return this.prisma.lostReason.findMany({ where: { accountId: TenantContext.current().accountId }, orderBy: { label: 'asc' } });
   }

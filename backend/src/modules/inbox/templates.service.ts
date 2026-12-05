@@ -174,6 +174,17 @@ export class TemplatesService {
     return { ...info, providerMediaId };
   }
 
+  /**
+   * Lo que una difusión necesita saber de una plantilla de un canal: si existe, en qué estado está y qué huecos y archivo pide.
+   * `null`: no existe en la cuenta de WhatsApp de ese canal (o el canal no es de la cuenta).
+   */
+  async inspect(accountId: string, channelId: string, name: string, language: string): Promise<{ status: TemplateStatus; structure: TemplateStructure } | null> {
+    const scope = await this.scopeOf(accountId, channelId);
+    if (!scope) return null;
+    const template = await this.prisma.messageTemplate.findFirst({ where: { accountId, wabaId: scope.wabaId, name, language }, include: { media: MEDIA_INFO } });
+    return template ? { status: template.status, structure: withStructure(template).structure } : null;
+  }
+
   /** Las que se pueden enviar por un canal: de su cuenta, aprobadas y admitidas. */
   async sendable(accountId: string, channelId: string): Promise<TemplateView[]> {
     const scope = await this.scopeOf(accountId, channelId);

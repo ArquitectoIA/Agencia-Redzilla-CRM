@@ -204,3 +204,67 @@ Lo que sigue es el registro de la versión 1. Sus tareas T001 a T007 se construy
 - review ronda 2: sin bloqueos; incorporado: un contador de cupo vacío, negativo o no numérico da 0 disponible; el tope de largo de una baja se mide sin los espacios de relleno; el precio solo acepta un decimal corriente; pruebas para cupo sin número en los días estimados
 - queda anotado, sin cambio: el día de inicio cuenta como día completo aunque le queden minutos (es una estimación); una tarifa 0 se toma como gratis
 - review ronda 3: corrección y seguridad sin hallazgos que corregir; la lente de pruebas pidió tres comprobaciones más (relleno delante de la palabra, el tope exacto de 64 caracteres, precio con espacios); añadidas como pruebas, sin cambiar el código
+
+## Entrega 3 — difusión por filtros en el servidor (rama `feat/difusiones-v2-filtros`) — 2026-12-05
+
+### Ledger
+- La persona responsable decidió a mitad de la entrega: **sin borradores** («o se envía de una o se programa, y lo programado solo se puede cancelar»). Spec y plan actualizados (R37–R42); T07 y T09 se rehicieron como T09b.
+- La persona responsable decidió: **no se cambia el cargo de quien tiene difusiones programadas o en curso** (R43), solo para difusiones por ahora.
+- La persona responsable confirmó: el masivo de un asesor llega **solo a sus contactos** (queda como estaba, R1/R9).
+- La persona responsable pidió abrir la PR al cerrar la entrega, base `desarrollo`. Unirla sigue siendo decisión suya.
+
+### Tareas
+- **T06 audiencia por filtros** — complete. `audience.service.ts`; «todos los contactos» solo con `all: true`. Commits 2bcea52, 5bc5a7e.
+- **T07 borrador** — sustituida por T09b. Se conserva la validación de plantilla, huecos y archivo (`definition.service.ts`).
+- **T08 valores de los huecos** — complete. `variables.service.ts`; el recorte no parte un emoji. Commits 02d4b70, 93ca0f7, fe6460e.
+- **T09 resumen, enviar, programar, cancelar** — sustituida por T09b.
+- **T09b crear sin borradores** — complete. `POST /broadcasts/preview` no escribe; `POST /broadcasts` envía o programa en un acto; `requestKey` contra la doble pulsación; excluidos guardados; misma llave con otro cuerpo → 409; hora máxima un año. Migración aditiva `20261205230000_difusiones_sin_borradores`. Commits b5dd0a2, 11f46bf.
+- **T10 motor** — complete. Cola propia, reclamo atómico (`WITH … AS MATERIALIZED … SKIP LOCKED`), cierre con `claimToken`, 4 trabajos, 6 envíos en vuelo, 20 envíos/s por proceso. Commits c833d2b, ebecf6b.
+- **T11 reloj** — complete. Arranca programadas, las cancela con motivo, retoma filas colgadas sin reenviar, vuelve a encolar y cierra. Topes por edad: 24 h para filas y difusiones, 1 h para una programada que no logra arrancar. Commits f030669, 393e263.
+- **T12 contadores e informe en vivo** — complete. Commit e320f8c.
+- **T12b chats silenciosos fuera de informes y API pública** — complete, sin marca nueva ni migración. Commit 4acb301.
+- **R43 cargo bloqueado** — complete. Registro de guardas en `users`, sin ciclo de módulos. Commit 3ad6a9c.
+- Reloj y recuento apagables con `BROADCASTS_CLOCK_ENABLED` (apagados en e2e). Commit 383cc1b.
+
+### Revisión por tarea
+- T06, T07, T08: revisadas en su momento; arreglos en 5bc5a7e y 93ca0f7.
+- T09: 1 bloqueo (editar mientras se envía mezclaba versiones). Desaparece con «sin borradores»: ya no hay edición.
+- T10: corrección 0 bloqueos, 5 mejoras; seguridad 0 bloqueos, 5 mejoras. Aplicadas en ebecf6b, salvo el reparto por cuenta (decisión abajo).
+- T09b: 0 bloqueos, 7 mejoras. Aplicadas en f030669 y 11f46bf.
+- T11: 0 bloqueos, 6 mejoras. Aplicadas en 393e263.
+
+### Controles (verificados por el coordinador sobre 393e263)
+- `pnpm build` ✅ · `pnpm lint` 0 errores ✅ · `pnpm test` 138 archivos, 1 592 pruebas ✅.
+- `pnpm test:e2e`: 324 de 328. No pasan, ajenos: `notification-preferences` (2, lo arregla la PR 120), `templates` A2/A15 (pasa sola) y `push-subscriptions` «clave pública» (pasa sola, 10 de 10; inestable con todo en fila).
+- Inestables vistos en otras corridas, sin causa demostrada: `identity-lists` «teléfono retirado», `inbox-personal-state` «marcar como no leído», `app.e2e` «aísla los datos». Comparten la cuenta de demo.
+- No comprobado: el disparo real del `@Cron`; el aviso en vivo con un navegador real; la clasificación de errores de subida contra Meta real; el recuento con 5 000 destinatarios reales.
+- `prisma migrate dev` pide reiniciar la base local `redzy_difv2` porque la migración de la entrega 1 se corrigió después de aplicarse ahí. No se aceptó. La migración nueva se aplicó con `prisma migrate deploy`. El servidor de desarrollo no está afectado: aún no tiene aplicada ninguna de las dos.
+
+### Decision queue (entrega 3)
+- [resuelta] V12 — «Enviar a todos» exige pedirlo expresamente (`all: true`). Pendiente de confirmación expresa de la persona responsable; construido así.
+- [resuelta 2026-12-05] V13 — Quien crea es quien envía; el alcance es siempre el de quien creó (R39). El caso del ascenso lo cierra R43.
+- [review-after] V14 — Al cancelar una difusión en curso pueden salir hasta 6 mensajes que ya iban en camino.
+- [review-after] V15 — Tras un corte, un mensaje a medias no se reenvía y se cuenta como fallido aunque haya llegado; Meta no permite reconciliarlo.
+- [review-after] V16 — Tope de 24 h: lo que no haya salido se marca fallido y la difusión se cierra.
+- [review-after] V17 — Reparto por cuenta: hoy las difusiones salen por orden de llegada, 4 a la vez; una cuenta con varias muy grandes retrasa a las demás. Recomendado limitar por cuenta después de esta entrega.
+- [review-after] V18 — Ritmo de 20 envíos/s por proceso. La cifra de Meta (80/s por número) está sin verificar a mano.
+- [review-after] V19 — Una programada que se cancela sola por audiencia vacía o datos que ya no sirven queda sin motivo en `cancelReason`; el motivo está en la auditoría. La pantalla (entrega 4) debe distinguirla de una cancelación manual.
+- [review-after] V20 — La etapa «Ganado» como filtro incluye oportunidades cerradas hace tiempo (el tablero solo muestra 30 días).
+- [review-after] V21 — Si un humano escribe en un chat silencioso, ese chat pasa a contar en informes y API pública.
+
+### Entrega 3 — cierre — 2026-12-05
+- Decisiones de la persona responsable durante el cierre: una difusión en curso termina de salir aunque se desactive a quien la creó (R44); tope de destinatarios = límite de Meta con máximo 10 000, o 5 000 si no se puede leer (R45); el bloqueo del cambio de cargo vale solo para difusiones (R43).
+- Revisión de cierre, tres lentes sobre toda la rama (393e263): corrección 0 bloqueos, seguridad 0 bloqueos, pruebas 0 bloqueos. La lente de pruebas ejecutó 185 pruebas y 20 mutantes en una copia: 2 sobrevivían (relectura del estado antes de cada fila; mensaje aceptado por Meta tras un corte). Mejoras aplicadas en b068c53, b013d2d y 66eeaac.
+- R45 construido en 0c02889 (`channels/messaging-limit.ts`).
+- Revisión del tramo final (393e263..2db162c): **1 bloqueo** — el tope «sin avance» contaba el reclamo como avance y una fila que falla siempre impedía cerrar la difusión. Arreglado en eb627a2 y a031a62 (el avance es solo un envío o un fallo real; el cierre por rendición no cuenta). 5 mejoras aplicadas en eb627a2.
+- Unión con `desarrollo` (21 commits de la bandeja) en 2e7fed6; choque de imports en `inbox.service.ts` resuelto conservando ambos.
+- Controles finales verificados por el coordinador sobre a031a62: `pnpm build` ✅ · `pnpm lint` 0 errores ✅ · `pnpm test` 148 archivos, 1 762 pruebas ✅ · `pnpm test:e2e` 356 de 359; no pasan, ajenos: `notification-preferences` (2) y `templates` A2/A15.
+- Inestables vistos en corridas intermedias, cada uno una vez y verde al repetir solo: `inbox-search`, `inbox-personal-state`, `push-subscriptions`, `identity-lists`. Causa sin demostrar; sospecha: la cuenta de demo compartida.
+- Sin verificar: la llamada real a Graph para el límite de mensajes y los nombres de nivel distintos de `TIER_250`; el disparo real del `@Cron`; el aviso en vivo en un navegador; el coste del filtro de chat silencioso en cuentas con millones de mensajes; el ritmo de 80/s por número de Meta.
+- Nada desplegado: las dos migraciones de difusiones v2 no están aplicadas en el servidor de desarrollo.
+
+### Decision queue (cierre de la entrega 3)
+- [resuelta 2026-12-05] Alcance del asesor: solo sus contactos. · [resuelta] V16 tope de 24 h: ahora por falta de avance. · [resuelta] tope de destinatarios (R45).
+- [fuera de esta entrega] Seguridad en `auth.acceptInvitation`: con un usuario que ya existe emite sesión sin comprobar identidad y puede bajar el cargo de un propietario. Leído en el código, sin reproducir. Propuesta una tarea aparte.
+- [para la entrega 4] La pantalla aún no conoce `cap`, `over`, `AUDIENCE_TOO_LARGE`, `REQUEST_KEY_REUSED` ni la cancelación automática sin motivo (V19).
+- [review-after] V22 — Un operador de plataforma o de agencia sin membresía puede crear una difusión, pero su programada se cancela como `PERMISSION` y no recibe el aviso en vivo.

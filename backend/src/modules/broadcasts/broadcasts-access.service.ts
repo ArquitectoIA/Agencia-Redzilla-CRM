@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { ADMIN_ROLES, TenantContext } from '../../common/context/tenant-context.js';
+import type { AccountRole } from '../../generated/prisma/client.js';
 import { UsersService } from '../users/users.service.js';
 
 export interface BroadcastsAccess {
@@ -7,6 +8,13 @@ export interface BroadcastsAccess {
   canSend: boolean;
   /** Puede cambiar los ajustes de difusiones de la cuenta. */
   canConfigure: boolean;
+}
+
+/** La regla de abajo para un miembro ya conocido (la usa quien arranca una programada, que no tiene sesión). */
+export function memberCanSend(member: { role: AccountRole; canSendBroadcasts: boolean }): boolean {
+  if (ADMIN_ROLES.includes(member.role)) return true;
+  if (member.role === 'VIEWER') return false;
+  return member.canSendBroadcasts;
 }
 
 /**
