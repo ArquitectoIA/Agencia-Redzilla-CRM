@@ -47,6 +47,10 @@ function coincide(fila: Fila, where: Fila, db: { conversaciones: Fila[] }): bool
 const masReciente = (filas: Fila[], campo: string) => [...filas].sort((a, b) => b[campo].getTime() - a[campo].getTime() || String(b.id).localeCompare(String(a.id)))[0] ?? null;
 const cede = () => new Promise<void>((r) => setImmediate(r));
 
+/** Como `select` de Prisma: solo devuelve los campos pedidos; un campo que el código no pide llega como `undefined`. */
+const proyectar = <T extends Fila | null>(fila: T, select?: Record<string, boolean>): T =>
+  (fila && select ? Object.fromEntries(Object.entries(select).filter(([, v]) => v).map(([k]) => [k, fila[k]])) : fila) as T;
+
 /**
  * Base de datos en memoria. `$transaction` imita `pg_advisory_xact_lock`: quien pide el mismo candado espera a que
  * la transacción que lo tiene termine. Cada lectura y escritura cede el turno para que, sin candado, dos llamadas
@@ -65,10 +69,10 @@ function montar(inicial: { conversaciones?: Fila[]; mensajes?: Fila[] } = {}) {
   const colas = new Map<string, Promise<void>>();
 
   const conversation = {
-    findFirst: vi.fn(async ({ where, orderBy }: Fila) => {
+    findFirst: vi.fn(async ({ where, orderBy, select }: Fila) => {
       await cede();
       const filas = db.conversaciones.filter((c) => coincide(c, where, db));
-      return orderBy?.lastMessageAt ? masReciente(filas, 'lastMessageAt') : (filas[0] ?? null);
+      return proyectar(orderBy?.lastMessageAt ? masReciente(filas, 'lastMessageAt') : (filas[0] ?? null), select);
     }),
     findFirstOrThrow: vi.fn(async ({ where }: Fila) => {
       await cede();
@@ -97,18 +101,18 @@ function montar(inicial: { conversaciones?: Fila[]; mensajes?: Fila[] } = {}) {
   };
   const message = {
     findUnique: vi.fn(async () => null),
-    findFirst: vi.fn(async ({ where, orderBy }: Fila) => {
+    findFirst: vi.fn(async ({ where, orderBy, select }: Fila) => {
       db.consultasDeMensajes++;
       await cede();
       const filas = db.mensajes.filter((m) => coincide(m, where, db));
-      return orderBy ? masReciente(filas, 'createdAt') : (filas[0] ?? null);
+      return proyectar(orderBy ? masReciente(filas, 'createdAt') : (filas[0] ?? null), select);
     }),
     /** Las difusiones se buscan con `findMany` (varias candidatas) y se cuentan aparte de `findFirst`. */
-    findMany: vi.fn(async ({ where, orderBy, take }: Fila) => {
+    findMany: vi.fn(async ({ where, orderBy, take, select }: Fila) => {
       db.consultasDeDifusion++;
       await cede();
       const filas = db.mensajes.filter((m) => coincide(m, where, db)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || String(b.id).localeCompare(String(a.id)));
-      return orderBy ? filas.slice(0, take ?? filas.length) : filas;
+      return (orderBy ? filas.slice(0, take ?? filas.length) : filas).map((f) => proyectar(f, select));
     }),
     create: vi.fn(async ({ data }: Fila) => {
       await cede();
@@ -154,7 +158,7 @@ function montar(inicial: { conversaciones?: Fila[]; mensajes?: Fila[] } = {}) {
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
   const events = { publish: vi.fn() };
   const service = new InboxService(prisma as never, realtime as never, events as never, { touch: vi.fn() } as never, {} as never, {} as never, { emit: vi.fn() } as never);
-  return { service, db, prisma, realtime, events, message };
+  return { service, db, prisma, realtime, events, message, conversation };
 }
 
 const chat = (id: string, extra: Fila = {}): Fila => ({
@@ -318,6 +322,20 @@ describe('Responder a una difusión reabre el chat silencioso', () => {
     expect(Object.keys(creados(reabierto)[0]).sort()).toEqual(Object.keys(creados(nuevo)[0]).sort());
   });
 
+  it('un chat silencioso con valores viejos en cada campo queda, al reabrirse, como un chat nuevo (y el updateMany los restablece todos)', async () => {
+    const viejo = chat('c1', { aiEnabled: false, aiState: 'HANDED_OFF', firstResponseAt: hace(20), hiddenAt: hace(5), slaDueAt: hace(4), awaitingSince: hace(4), unreadCount: 5 });
+    const { service, db, conversation } = montar({ conversaciones: [viejo], mensajes: [difusion('m1', 'c1', 3)] });
+    await service.ingestInbound(respuesta(), 'p1');
+    const nuevo = montar();
+    await nuevo.service.ingestInbound(respuesta({ externalMessageId: 'wamid.R2' }), 'p2');
+    const comoNuevo = nuevo.db.conversaciones.find((c) => c.personId === 'p2')!;
+    const reabierto = db.conversaciones.find((c) => c.id === 'c1')!;
+    for (const campo of ['status', 'aiEnabled', 'aiState', 'firstResponseAt', 'hiddenAt', 'slaDueAt', 'awaitingSince', 'unreadCount', 'assigneeId']) expect(reabierto[campo], campo).toEqual(comoNuevo[campo]);
+    expect(reabierto).toMatchObject({ status: 'BOT', aiEnabled: true, aiState: 'ATTENDING', firstResponseAt: null, hiddenAt: null, slaDueAt: null, awaitingSince: null, unreadCount: 1 });
+    // Lo que escribe el propio ingreso del mensaje (hiddenAt, no leídos) no debe tapar al restablecimiento: se mira el updateMany.
+    expect(conversation.updateMany.mock.calls[0]![0].data).toMatchObject({ status: 'BOT', unreadCount: 0, aiEnabled: true, aiState: 'ATTENDING', awaitingSince: null, slaDueAt: null, firstResponseAt: null, hiddenAt: null });
+  });
+
   it('el chat reabierto muestra el mensaje de difusión antes de la respuesta', async () => {
     const { service, db } = montar({ conversaciones: [chat('c1')], mensajes: [difusion('m1', 'c1', 1)] });
     await service.ingestInbound(respuesta(), 'p1');
@@ -454,6 +472,45 @@ describe('Ventana de 7 días (se cuenta desde la creación del mensaje de difusi
   });
 });
 
+describe('Una difusión posterior al mensaje que responde no cuenta (cota superior: createdAt <= hora del mensaje)', () => {
+  it('silencioso: una difusión creada un minuto DESPUÉS de la hora del mensaje no reabre nada; una creada en ese mismo instante sí', async () => {
+    const despues = montar({ conversaciones: [chat('c1')], mensajes: [difusion('m1', 'c1', 0, { createdAt: new Date(AHORA.getTime() + 60_000) })] });
+    const r = await despues.service.ingestInbound(respuesta(), 'p1');
+    expect(r?.conversation.id).not.toBe('c1');
+    expect(despues.db.conversaciones.find((c) => c.id === 'c1')!.status).toBe('RESOLVED');
+    const justo = montar({ conversaciones: [chat('c1')], mensajes: [difusion('m1', 'c1', 0, { createdAt: new Date(AHORA) })] });
+    expect((await justo.service.ingestInbound(respuesta(), 'p1'))?.conversation.id).toBe('c1');
+  });
+
+  it('chat abierto: una difusión posterior a la hora del mensaje no pone broadcastId', async () => {
+    const { service, events } = montar({ conversaciones: [chat('c-abierto', { status: 'OPEN', assigneeId: 'u1' })], mensajes: [difusion('m1', 'c-abierto', 0, { createdAt: new Date(AHORA.getTime() + 60_000) })] });
+    await service.ingestInbound(respuesta(), 'p1');
+    expect(events.publish.mock.calls.find((c) => c[1] === 'message.received')![2]).not.toHaveProperty('broadcastId');
+  });
+});
+
+describe('Un chat abierto de OTRA cuenta o de OTRO canal con la misma persona no se reutiliza', () => {
+  const ajenos = () => [chat('c-ajeno', { accountId: 'acc-2', status: 'OPEN', assigneeId: 'u9', unreadCount: 2 }), chat('c-otro-canal', { channelId: 'ch2', status: 'OPEN', assigneeId: 'u9', unreadCount: 2 })];
+
+  it('ingestInbound crea su propio chat y deja los ajenos intactos', async () => {
+    const { service, db, events } = montar({ conversaciones: ajenos() });
+    const antes = structuredClone(db.conversaciones);
+    const r = await service.ingestInbound(respuesta(), 'p1');
+    expect(r?.isNew).toBe(true);
+    expect(['c-ajeno', 'c-otro-canal']).not.toContain(r?.conversation.id);
+    expect(db.conversaciones).toHaveLength(3);
+    expect(db.conversaciones.filter((c) => c.id === 'c-ajeno' || c.id === 'c-otro-canal')).toEqual(antes);
+    expect(events.publish.mock.calls.map((c) => c[1])).toContain('conversation.created');
+  });
+
+  it('ensureQuietConversation tampoco los usa', async () => {
+    const { service, db } = montar({ conversaciones: ajenos() });
+    const id = await service.ensureQuietConversation('acc-1', 'p1', 'ch1');
+    expect(['c-ajeno', 'c-otro-canal']).not.toContain(id);
+    expect(db.conversaciones).toHaveLength(3);
+  });
+});
+
 describe('Respuesta con el chat abierto: broadcastId (contrato message.received)', () => {
   const abierto = (extra: Fila = {}) => chat('c-abierto', { status: 'OPEN', assigneeId: 'u1', ...extra });
   const recibido = (events: { publish: { mock: { calls: unknown[][] } } }) => events.publish.mock.calls.find((c) => c[1] === 'message.received')![2] as Fila;
@@ -464,6 +521,19 @@ describe('Respuesta con el chat abierto: broadcastId (contrato message.received)
     expect(r?.isNew).toBe(false);
     expect(recibido(events)).toMatchObject({ conversationId: 'c-abierto', isNewConversation: false, broadcastId: 'bc-m1' });
     expect(events.publish.mock.calls.map((c) => c[1])).toEqual(['message.received']);
+  });
+
+  it('R36: un chat abierto cuyo último mensaje entrante fue ayer y con una difusión entregada de hace 2 días: el evento lleva su broadcastId', async () => {
+    const { service, events } = montar({ conversaciones: [abierto({ lastInboundAt: hace(1) })], mensajes: [difusion('m1', 'c-abierto', 2)] });
+    await service.ingestInbound(respuesta(), 'p1');
+    expect(recibido(events)).toMatchObject({ conversationId: 'c-abierto', isNewConversation: false, broadcastId: 'bc-m1' });
+  });
+
+  it('R36: con el chat abierto, un mensaje del equipo posterior a la difusión no la tapa: el evento sigue llevando su broadcastId', async () => {
+    const asesor = { id: 'm-asesor', accountId: 'acc-1', conversationId: 'c-abierto', direction: 'OUTBOUND', senderType: 'USER', type: 'TEXT', clientId: null, payload: null, status: 'SENT', createdAt: hace(1) };
+    const { service, events } = montar({ conversaciones: [abierto({ lastInboundAt: hace(1) })], mensajes: [difusion('m1', 'c-abierto', 2), asesor] });
+    await service.ingestInbound(respuesta(), 'p1');
+    expect(recibido(events)).toMatchObject({ conversationId: 'c-abierto', broadcastId: 'bc-m1' });
   });
 
   it('con dos difusiones, la más reciente; con una fallida más reciente, la última entregada', async () => {
@@ -488,7 +558,14 @@ describe('Respuesta con el chat abierto: broadcastId (contrato message.received)
     const { service, db, message } = montar({ conversaciones: [abierto()], mensajes: [difusion('m1', 'c-abierto', 1)] });
     await service.ingestInbound(respuesta(), 'p1');
     expect(message.findMany).toHaveBeenCalledTimes(1);
-    expect(message.findMany.mock.calls[0]![0].where).toMatchObject({ accountId: 'acc-1', conversation: { accountId: 'acc-1', id: 'c-abierto' } });
+    expect(message.findMany.mock.calls[0]![0].where).toEqual({
+      accountId: 'acc-1',
+      direction: 'OUTBOUND',
+      status: { in: ['SENT', 'DELIVERED', 'READ'] },
+      clientId: { startsWith: 'bc:' },
+      createdAt: { gt: hace(7), lte: AHORA },
+      conversation: { accountId: 'acc-1', id: 'c-abierto' },
+    });
     expect(db.consultasDeMensajes).toBe(0);
     // Chat que se crea con este mensaje: no hay mensajes previos que buscar más allá de la reapertura.
     const nuevo = montar();

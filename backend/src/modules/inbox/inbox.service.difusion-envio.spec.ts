@@ -14,6 +14,21 @@ type Fila = Record<string, any>;
 const cede = () => new Promise<void>((r) => setImmediate(r));
 const CLAVE = 'quiet-chat:acc-1:p1:ch1';
 
+/** Como `select` de Prisma: solo devuelve los campos pedidos (un campo que el código no pide llega como `undefined`). */
+const proyectar = <T extends Fila | null>(fila: T, select?: Record<string, boolean>): T =>
+  (fila && select ? Object.fromEntries(Object.entries(select).filter(([, v]) => v).map(([k]) => [k, fila[k]])) : fila) as T;
+
+/** Filtro simple de Prisma: igualdad y `{ not }`. Cualquier otro operador lanza, para que un filtro mal escrito no pase en silencio. */
+const cumple = (fila: Fila, where: Fila) =>
+  Object.entries(where).every(([k, v]) => {
+    if (v !== null && typeof v === 'object') {
+      const raros = Object.keys(v).filter((o) => o !== 'not');
+      if (raros.length) throw new Error(`El doble no conoce el operador «${raros.join(', ')}» (en ${k})`);
+      return fila[k] !== v.not;
+    }
+    return fila[k] === v;
+  });
+
 const chatBase = (extra: Fila = {}): Fila => ({
   id: 'c1', accountId: 'acc-1', personId: 'p1', channelId: 'ch1', status: 'RESOLVED', unreadCount: 0, assigneeId: null, awaitingSince: null,
   lastMessageAt: new Date('2026-11-01T10:00:00Z'), lastMessagePreview: 'viejo', ...extra,
@@ -27,9 +42,9 @@ function montar(opciones: { chats?: Fila[]; prepare?: (...args: any[]) => unknow
   const chatDe = (where: Fila) => db.chats.find((c) => (where.id === undefined || c.id === where.id) && (where.accountId === undefined || c.accountId === where.accountId));
 
   const message = {
-    findFirst: vi.fn(async ({ where }: Fila) => {
+    findFirst: vi.fn(async ({ where, select }: Fila) => {
       await cede();
-      return (
+      return proyectar(
         db.mensajes.find((m) => {
           if (m.accountId !== where.accountId || m.clientId !== where.clientId) return false;
           if (where.conversationId !== undefined) return m.conversationId === where.conversationId;
@@ -37,7 +52,8 @@ function montar(opciones: { chats?: Fila[]; prepare?: (...args: any[]) => unknow
           const chat = db.chats.find((c) => c.id === m.conversationId);
           const f = where.conversation ?? {};
           return Boolean(chat) && Object.entries(f).every(([k, v]) => chat![k] === v);
-        }) ?? null
+        }) ?? null,
+        select,
       );
     }),
     create: vi.fn(async ({ data }: Fila) => {
@@ -59,9 +75,9 @@ function montar(opciones: { chats?: Fila[]; prepare?: (...args: any[]) => unknow
     }),
   };
   const conversation = {
-    findFirst: vi.fn(async ({ where }: Fila) => {
+    findFirst: vi.fn(async ({ where, select }: Fila) => {
       await cede();
-      return chatDe(where) ?? null;
+      return proyectar(chatDe(where) ?? null, select);
     }),
     findFirstOrThrow: vi.fn(async ({ where }: Fila) => {
       await cede();
@@ -79,7 +95,8 @@ function montar(opciones: { chats?: Fila[]; prepare?: (...args: any[]) => unknow
   const prisma = {
     ...raiz,
     messageAttachment: {
-      findFirst: vi.fn(async ({ where }: Fila) => (opciones.archivos ?? []).find((a) => a.id === where.id && a.accountId === where.accountId) ?? null),
+      // Aplica el `where` completo: un archivo que no cumple cualquiera de sus condiciones «no existe».
+      findFirst: vi.fn(async ({ where }: Fila) => (opciones.archivos ?? []).find((a) => cumple(a, where)) ?? null),
       update: vi.fn(async () => ({})),
     },
     user: { findMany: vi.fn(async () => []) },
@@ -121,7 +138,7 @@ function montar(opciones: { chats?: Fila[]; prepare?: (...args: any[]) => unknow
   const events = { publish: vi.fn() };
   const emitter = { emit: vi.fn() };
   const service = new InboxService(prisma as never, realtime as never, events as never, channels as never, { prepare } as never, storage as never, emitter as never);
-  return { service, db, send, prepare, channels, storage, realtime, events, emitter, conversation, message };
+  return { service, db, send, prepare, channels, storage, realtime, events, emitter, conversation, message, prisma };
 }
 
 const pedido = (extra: Fila = {}) => ({ conversationId: 'c1', template: { name: 'promo', language: 'es' }, values: { 'body.nombre': 'Ana' }, broadcast: { id: 'b1', name: 'Promo de diciembre' }, clientId: 'bc:r1', ...extra });
@@ -169,6 +186,15 @@ describe('inbox.sendTemplateForBroadcast: idempotencia', () => {
     expect(ajeno).toMatchObject({ status: 'FAILED', reason: expect.stringMatching(/no existe/) });
     expect(ajeno.messageId).toBeUndefined();
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('con la llave ya guardada en PENDING (el primer intento sigue en curso) devuelve exactamente {messageId, status: PENDING} y no llama a Meta (R30)', async () => {
+    const { service, send, db } = montar();
+    db.mensajes.push({ id: 'm-curso', accountId: 'acc-1', conversationId: 'c1', clientId: 'bc:r1', status: 'PENDING', externalId: null, error: null, errorCode: null });
+    const r = await service.sendTemplateForBroadcast('acc-1', pedido());
+    expect(r).toEqual({ messageId: 'm-curso', status: 'PENDING' });
+    expect(send).not.toHaveBeenCalled();
+    expect(db.mensajes).toHaveLength(1);
   });
 
   describe('la misma persona con otro chat', () => {
@@ -281,6 +307,13 @@ describe('inbox.sendTemplateForBroadcast: el mensaje y el chat', () => {
     expect(db.chats[0]).toMatchObject({ status: 'OPEN', unreadCount: 2, assigneeId: 'u1' });
   });
 
+  it('un chat en estado BOT no es silencioso: el mensaje sí se avisa a las pantallas', async () => {
+    const { service, realtime, db } = montar({ chats: [chatBase({ status: 'BOT', unreadCount: 0 })] });
+    await service.sendTemplateForBroadcast('acc-1', pedido());
+    expect(realtime.toAccount.mock.calls.map((c) => c[1])).toEqual(['message.created', 'message.updated']);
+    expect(db.chats[0]).toMatchObject({ status: 'BOT', unreadCount: 0 });
+  });
+
   it('la decisión silencioso/abierto se toma al crear el mensaje, bajo el candado del chat: una reapertura entre medias no lo deja callado', async () => {
     const { service, realtime, db, conversation } = montar();
     // Entre la lectura del chat para enviar y la creación del mensaje, alguien responde y el chat se reabre.
@@ -339,6 +372,23 @@ describe('inbox.uploadBroadcastMedia: el archivo se sube una vez', () => {
     await expect(service.uploadBroadcastMedia('acc-1', 'ch-ajeno', 'f1')).rejects.toBeInstanceOf(NotFoundException);
     await expect(service.uploadBroadcastMedia('acc-2', 'ch1', 'f-ajeno')).rejects.toBeInstanceOf(NotFoundException);
     expect(channels.uploadMedia).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['pertenece a un mensaje (no es de la biblioteca)', { messageId: 'm-9' }],
+    ['no está READY', { status: 'PENDING' }],
+    ['no tiene storageRef', { storageRef: null }],
+    ['es image/webp (un sticker)', { mimeType: 'image/webp' }],
+  ])('un archivo que %s responde «no existe» y no sube nada', async (_nombre, cambio) => {
+    const { service, channels, storage } = montar({ archivos: [{ ...archivo, ...cambio }] });
+    await expect(service.uploadBroadcastMedia('acc-1', 'ch1', 'f1')).rejects.toBeInstanceOf(NotFoundException);
+    expect(storage.read).not.toHaveBeenCalled();
+    expect(channels.uploadMedia).not.toHaveBeenCalled();
+  });
+
+  it('el doble de archivos aplica el where completo: el archivo sano sí se encuentra', async () => {
+    const { service } = montar({ archivos: [archivo] });
+    await expect(service.uploadBroadcastMedia('acc-1', 'ch1', 'f1')).resolves.toMatchObject({ handle: 'MEDIA-UNA-VEZ' });
   });
 
   it('un archivo que no puede ir en un encabezado (audio) se rechaza antes de subirlo', async () => {

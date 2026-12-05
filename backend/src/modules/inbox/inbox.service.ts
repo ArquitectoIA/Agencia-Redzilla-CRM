@@ -1604,6 +1604,7 @@ export class InboxService {
         broadcast: { id: input.broadcast.id, name: input.broadcast.name, recipientId: clientId.slice(3) },
       });
     } catch (e) {
+      // Segunda defensa: con el candado de `deliver` este P2002 no debería llegar, pero la restricción única es la red de seguridad si el candado fallara.
       // Perdió la carrera contra otra llamada con la misma llave: el mensaje de la ganadora es el resultado.
       if ((e as { code?: string }).code === 'P2002') {
         const ganador = await yaEnviado();

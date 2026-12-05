@@ -292,6 +292,20 @@ describe('Estado de Meta que llega antes de que se guarde el externalId', () => 
     expect(donde.createdAt).toEqual({ gt: expect.any(Date) });
   });
 
+  it('la ventana de «envío en curso» es exactamente ahora menos 2 minutos', async () => {
+    // Solo se congela la fecha: el doble cede el turno con setImmediate, que debe seguir real.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-12-05T15:00:00.000Z'));
+      const { service, prisma } = setup({}, { sinMensaje: true });
+      await service.updateStatusByExternalId('acc', 'wamid.nuevo', 'DELIVERED');
+      const donde = (prisma.message.findFirst.mock.calls[0]![0] as { where: { createdAt: { gt: Date } } }).where;
+      expect(donde.createdAt).toEqual({ gt: new Date('2026-12-05T14:58:00.000Z') });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sin ningún envío en curso (un identificador de otro sistema) se descarta en silencio y no se reintenta', async () => {
     const { service, emitter } = setup({}, { sinMensaje: true });
     await expect(service.updateStatusByExternalId('acc', 'wamid.ajeno', 'DELIVERED')).resolves.toBeUndefined();
