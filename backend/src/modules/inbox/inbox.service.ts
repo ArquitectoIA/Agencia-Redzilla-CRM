@@ -556,6 +556,17 @@ export class InboxService {
     };
   }
 
+  /**
+   * Pone en cada mensaje de una persona el nombre de quien lo escribió (`senderName`), leído de su usuario. Así el nombre sale aunque
+   * esa persona no esté en la lista del equipo de la cuenta (administradores de plataforma o de agencia entran sin ser miembros).
+   */
+  private async conNombreDeAutor<T extends { senderUserId: string | null }>(rows: T[]): Promise<(T & { senderName: string | null })[]> {
+    const ids = [...new Set(rows.map((r) => r.senderUserId).filter((id): id is string => !!id))];
+    const users = ids.length ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
+    const nombres = new Map(users.map((u) => [u.id, u.name]));
+    return rows.map((r) => ({ ...r, senderName: r.senderUserId ? (nombres.get(r.senderUserId) ?? null) : null }));
+  }
+
   async messages(conversationId: string, before?: string) {
     await this.get(conversationId);
     const items = await this.prisma.message.findMany({
@@ -564,7 +575,7 @@ export class InboxService {
       take: 60,
       include: { reactions: { select: { emoji: true, actor: true } }, attachment: ADJUNTO_VISIBLE },
     });
-    return items.reverse();
+    return this.conNombreDeAutor(items.reverse());
   }
 
   /**
@@ -637,8 +648,9 @@ export class InboxService {
           status: 'SENT',
         },
       });
-      this.realtime.toAccount(scope.accountId, 'message.created', note);
-      return note;
+      const [conNombre] = await this.conNombreDeAutor([note]);
+      this.realtime.toAccount(scope.accountId, 'message.created', conNombre);
+      return conNombre;
     }
 
     // Se avisa antes de crear el mensaje, en vez de dejarlo fallido.
@@ -784,7 +796,7 @@ export class InboxService {
     if (!conversation.window.isOpen) {
       throw new UnprocessableEntityException({ message: 'No se envió porque la ventana de 24 h cerró. Envía una plantilla.', code: 'WINDOW_CLOSED' });
     }
-    const archivo = await this.prisma.messageAttachment.findFirst({ where: { id: fileId, accountId: scope.accountId, messageId: null, storageRef: { not: null }, status: 'READY' } });
+    const archivo = await this.prisma.messageAttachment.findFirst({ where: { id: fileId, accountId: scope.accountId, messageId: null, storageRef: { not: null }, status: 'READY', mimeType: { not: 'image/webp' } } });
     if (!archivo?.storageRef) throw new NotFoundException('Ese archivo ya no está en la biblioteca');
     const data = await this.storage.read(scope.accountId, archivo.storageRef);
     const message = await this.deliver(scope.accountId, conversationId, {
@@ -795,6 +807,39 @@ export class InboxService {
       body: archivo.kind === 'AUDIO' ? undefined : input.caption?.trim() || undefined,
       clientId: input.clientId,
       media: { storageRef: archivo.storageRef, mimeType: archivo.mimeType, fileName: archivo.fileName ?? 'archivo', sizeBytes: archivo.sizeBytes ?? data.byteLength, data },
+    });
+    return this.registrarRespuestaHumana(conversationId, conversation, message, scope);
+  }
+
+  /**
+   * Envía a la persona un sticker de la cuenta (WebP ya guardado, sin volver a subirlo). Mismas reglas que cualquier envío:
+   * observador, canal, ventana de 24 h y repetición del mismo envío. Un sticker no lleva texto.
+   */
+  async sendSticker(conversationId: string, stickerId: string, input: { clientId?: string }) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede escribir');
+    if (input.clientId) {
+      const ya = await this.prisma.message.findFirst({ where: { accountId: scope.accountId, conversationId, clientId: input.clientId }, include: { attachment: ADJUNTO_VISIBLE } });
+      if (ya) return ya;
+    }
+    const conversation = await this.get(conversationId);
+    if (!conversation.send.canSend) {
+      const reason = conversation.send.reason as SendBlock;
+      throw new UnprocessableEntityException({ message: SEND_BLOCK_MESSAGES[reason], code: reason });
+    }
+    if (!conversation.window.isOpen) {
+      throw new UnprocessableEntityException({ message: 'No se envió porque la ventana de 24 h cerró. Envía una plantilla.', code: 'WINDOW_CLOSED' });
+    }
+    const sticker = await this.prisma.messageAttachment.findFirst({ where: { id: stickerId, accountId: scope.accountId, messageId: null, kind: 'IMAGE', mimeType: 'image/webp', storageRef: { not: null }, status: 'READY' } });
+    if (!sticker?.storageRef) throw new NotFoundException('Ese sticker ya no existe');
+    const data = await this.storage.read(scope.accountId, sticker.storageRef);
+    const message = await this.deliver(scope.accountId, conversationId, {
+      senderType: 'USER',
+      senderUserId: scope.userId,
+      type: 'IMAGE',
+      sticker: true,
+      clientId: input.clientId,
+      media: { storageRef: sticker.storageRef, mimeType: 'image/webp', fileName: sticker.fileName ?? 'sticker.webp', sizeBytes: sticker.sizeBytes ?? data.byteLength, data },
     });
     return this.registrarRespuestaHumana(conversationId, conversation, message, scope);
   }
@@ -1290,7 +1335,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | ClaseDeArchivo; body?: string; media?: MediaParaEnviar; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | ClaseDeArchivo; body?: string; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -1314,7 +1359,9 @@ export class InboxService {
         templateName: input.templateName,
         aiModel: input.aiModel,
         clientId: input.clientId,
-        payload: input.replyTo
+        payload: input.sticker
+          ? { kind: 'sticker' }
+          : input.replyTo
           ? { replyTo: { id: input.replyTo.id, preview: input.replyTo.preview, fromContact: input.replyTo.fromContact } }
           : input.templateButtons?.length
             ? { buttons: input.templateButtons }
@@ -1329,7 +1376,7 @@ export class InboxService {
       },
       ...withAttachment,
     });
-    this.realtime.toAccount(accountId, 'message.created', message);
+    this.realtime.toAccount(accountId, 'message.created', (await this.conNombreDeAutor([message]))[0]);
 
     try {
       if (conversation.person.blockedAt) throw new Error('El contacto está bloqueado: no se le envían mensajes');
@@ -1341,7 +1388,7 @@ export class InboxService {
         media = { providerMediaId, fileName: input.media.fileName };
       }
       const result = await this.channels.send(conversation.channel, { recipient: identifier.value }, {
-        type: input.type,
+        type: input.sticker ? 'STICKER' : input.type,
         body: input.body,
         media,
         templateName: input.templateName,
@@ -1359,9 +1406,9 @@ export class InboxService {
     }
     await this.prisma.conversation.update({
       where: { id: conversationId },
-      data: { lastMessageAt: new Date(), lastMessagePreview: (input.body ?? vistaPreviaDelTipo(input.type)).slice(0, 140) },
+      data: { lastMessageAt: new Date(), lastMessagePreview: (input.body ?? vistaPreviaDelTipo(input.type, input.sticker ? { kind: 'sticker' } : undefined)).slice(0, 140) },
     });
-    this.realtime.toAccount(accountId, 'message.updated', message);
+    this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([message]))[0]);
     return message;
   }
 

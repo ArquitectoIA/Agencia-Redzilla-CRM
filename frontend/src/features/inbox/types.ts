@@ -75,6 +75,8 @@ export interface Message {
   direction: "INBOUND" | "OUTBOUND";
   senderType: "CONTACT" | "USER" | "AI" | "SYSTEM";
   senderUserId: string | null;
+  /** Nombre de quien lo escribió, puesto por el servidor: sale aunque esa persona no esté en la lista del equipo (administradores de plataforma o de agencia). */
+  senderName?: string | null;
   type: "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "DOCUMENT" | "TEMPLATE" | "NOTE" | "LOCATION" | "INTERACTIVE" | "UNSUPPORTED";
   body: string | null;
   mediaUrl: string | null;

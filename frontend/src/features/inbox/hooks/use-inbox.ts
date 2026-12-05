@@ -225,6 +225,57 @@ export function useBorrarDeBiblioteca() {
   });
 }
 
+/** Los stickers de la cuenta. Solo se piden cuando se abre esa pestaña del selector. */
+export function useStickers(activa: boolean) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "stickers"], queryFn: inboxService.stickers, enabled: !!acc && activa });
+}
+
+/** La miniatura de un sticker: una vez cargada no se vuelve a pedir. */
+export function useMiniaturaDeSticker(id: string) {
+  const acc = useAcc();
+  return useQuery({
+    queryKey: ["inbox", acc, "sticker-file", id],
+    queryFn: async () => comoDireccionDeDatos(await inboxService.stickerFile(id)),
+    enabled: !!acc,
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
+    retry: false,
+  });
+}
+
+export function useSubirSticker() {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => inboxService.uploadSticker(file),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["inbox", acc, "stickers"] }),
+  });
+}
+
+export function useBorrarSticker() {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => inboxService.deleteSticker(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["inbox", acc, "stickers"] }),
+  });
+}
+
+/** Enviar un sticker de la cuenta a la conversación: no se vuelve a subir. */
+export function useEnviarSticker(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const key = inboxKeys.messages(acc, conversationId);
+  return useMutation({
+    mutationFn: (vars: { stickerId: string; clientId: string }) => inboxService.sendSticker(conversationId, vars),
+    onSuccess: (message) => {
+      qc.setQueryData<Message[]>(key, (old) => [...(old ?? []).filter((m) => m.id !== message.id), message]);
+      qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, conversationId) });
+    },
+  });
+}
+
 /** Enviar a la conversación un archivo ya guardado: no se vuelve a subir. */
 export function useEnviarDeBiblioteca(conversationId: string) {
   const acc = useAcc();
@@ -252,6 +303,7 @@ export function useConversationActions(conversationId: string) {
         refresh();
         toast.success(enabled ? "El agente de IA atiende esta conversación" : "Agente de IA en pausa en esta conversación");
       },
+      onError: (e) => toast.error(e.message),
     }),
     assign: useMutation({
       mutationFn: (userId: string | null) => inboxService.assign(conversationId, userId),

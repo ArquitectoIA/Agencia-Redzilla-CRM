@@ -32,6 +32,19 @@ describe('WhatsApp: armar el envío de un archivo', () => {
     expect(WhatsAppCloudAdapter.buildPayload(para, { type: 'AUDIO', media: { providerMediaId: 'M4' }, body: 'ignorado' }).audio).toEqual({ id: 'M4' });
   });
 
+  it('un sticker sale como mensaje de tipo sticker con su id, sin texto de pie', () => {
+    expect(WhatsAppCloudAdapter.buildPayload(para, { type: 'STICKER', media: { providerMediaId: 'S1' }, body: 'ignorado' })).toEqual({
+      messaging_product: 'whatsapp',
+      to: para,
+      type: 'sticker',
+      sticker: { id: 'S1' },
+    });
+  });
+
+  it('un sticker sin archivo subido no se arma como sticker (cae a texto, nunca a un sticker vacío)', () => {
+    expect(WhatsAppCloudAdapter.buildPayload(para, { type: 'STICKER', body: 'hola' }).type).toBe('text');
+  });
+
   it('un archivo puede citar un mensaje', () => {
     expect(WhatsAppCloudAdapter.buildPayload(para, { type: 'IMAGE', media: { providerMediaId: 'M1' }, replyToExternalId: 'wamid.Z' })).toMatchObject({ context: { message_id: 'wamid.Z' } });
   });

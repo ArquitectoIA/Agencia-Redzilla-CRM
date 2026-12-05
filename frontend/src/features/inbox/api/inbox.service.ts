@@ -1,5 +1,6 @@
 import { api } from "@/lib/api/client";
 import type { ArchivoDeBiblioteca } from "../lib/biblioteca";
+import type { StickerDeCuenta } from "../lib/stickers";
 import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, DuracionSilencio, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult, VistaGuardada } from "../types";
 
 /** Los datos de la plantilla viajan como texto junto al archivo (si lo hay). */
@@ -52,6 +53,14 @@ export const inboxService = {
   deleteFromLibrary: (id: string) => api.delete<{ ok: true }>(`/library/${id}`),
   /** Envía a la conversación un archivo de la biblioteca, sin volver a subirlo. */
   sendFromLibrary: (conversationId: string, input: { fileId: string; caption?: string; clientId: string }) => api.post<Message>(`/conversations/${conversationId}/library-messages`, input),
+  /** Los stickers de la cuenta (WebP), los más nuevos primero. */
+  stickers: () => api.get<StickerDeCuenta[]>("/stickers"),
+  uploadSticker: (file: File) => api.upload<StickerDeCuenta>("/stickers", file, { headers: { "x-file-name": encodeURIComponent(file.name) } }),
+  deleteSticker: (id: string) => api.delete<{ ok: true }>(`/stickers/${id}`),
+  /** La miniatura de un sticker de la cuenta (se pide con la sesión). */
+  stickerFile: (id: string) => api.blob(`/stickers/${id}/file`),
+  /** Envía a la conversación un sticker de la cuenta, sin volver a subirlo. */
+  sendSticker: (conversationId: string, input: { stickerId: string; clientId: string }) => api.post<Message>(`/conversations/${conversationId}/sticker-messages`, input),
   /** Imagen o sticker de un mensaje recibido (el servidor la pide a WhatsApp en el momento). */
   media: (id: string, messageId: string) => api.blob(`/conversations/${id}/messages/${messageId}/media`),
   /** Reacciona con un emoji al mensaje; `null` quita la reacción. Devuelve las reacciones que quedan. */

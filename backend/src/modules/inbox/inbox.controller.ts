@@ -44,6 +44,8 @@ const sendSchema = z.discriminatedUnion('type', [
 /** Enviar un archivo de la biblioteca: se elige por su identificador; el texto de pie es opcional (los audios no lo llevan). */
 const libraryMessageSchema = z.object({ fileId: z.string().min(1).max(64), caption: z.string().max(MAX_PIE).optional(), clientId });
 
+const stickerMessageSchema = z.object({ stickerId: z.string().min(1).max(64), clientId });
+
 const templateSendSchema =z.object({ templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId });
 
 /** Mismo tope que un mensaje de texto: un borrador no puede ser más largo de lo que se podría enviar. */
@@ -124,6 +126,13 @@ export class InboxController {
   @Post(':id/library-messages')
   sendFromLibrary(@Param('id') id: string, @Body({ schema: libraryMessageSchema }) body: z.infer<typeof libraryMessageSchema>) {
     return this.inbox.sendFromLibrary(id, body.fileId, { caption: body.caption, clientId: body.clientId });
+  }
+
+  /** Enviar a la conversación un sticker de la cuenta (no se vuelve a subir). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/sticker-messages')
+  sendSticker(@Param('id') id: string, @Body({ schema: stickerMessageSchema }) body: z.infer<typeof stickerMessageSchema>) {
+    return this.inbox.sendSticker(id, body.stickerId, { clientId: body.clientId });
   }
 
   /**

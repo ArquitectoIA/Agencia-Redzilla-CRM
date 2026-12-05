@@ -197,6 +197,8 @@ P0-5 (anterior): busca en cualquier mensaje (no en notas internas), por nombre, 
 - **D4.** Mascota en **ilustración vectorial plana** diseñada para Redzy, con bocetos para aprobar antes de usarla.
 - **D6.** «No leído» **personal por asesor**; «Sin responder» sigue siendo del equipo.
 
+- **D2 (cambio del 2026-12-04).** Ahora **sí se pueden enviar stickers**, pero solo los que el equipo sube en formato WebP, desde una pestaña «Stickers» dentro del selector de emojis. Los GIF no se hacen. Detalle en `bandeja-adjuntos.md`.
+
 **Pendientes (no bloquean P0):** D3 (almacenamiento: confirmar el plan de Cloudinary), D5 (selector de emojis) y D7 (conversión de audio en el servidor). Se deciden antes de P1-3 y P1-6.
 
 ### Texto original de las decisiones
