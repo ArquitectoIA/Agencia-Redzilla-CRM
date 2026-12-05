@@ -82,3 +82,9 @@ branch: feat/bandeja-reenviar
 - T4 a T7 hechas: reglas de pantalla (10 pruebas puras), modo selección, diálogo de destinos con buscador y tope, resumen por chat y «Reenviado». 9 pruebas de pantalla en los 5 tamaños. La vieja «sin menú con la ventana cerrada» cambió a propósito: ahora hay menú con solo «Reenviar».
 - T8 pendiente: prueba real con Meta (texto, imagen y audio a otro chat) y cierre.
 - Nota: una vez falló «quitar la cita» en 1024 px dentro de la corrida larga y pasó 3 de 3 sola (borradores compartidos de la base de pruebas, ya conocido).
+
+## Ajustes tras usarlo (2026-12-05)
+- La barra «Reenviar» pasó abajo, en el lugar del campo de escribir (como WhatsApp), más grande y roja: arriba la tapaba la flecha de la ficha. El campo queda oculto, no desmontado, y lo escrito vuelve al cancelar.
+- Al pasar el mouse sobre un mensaje salen, además del menú de siempre, una carita (reaccionar) y una flecha (reenviar). En pantallas táctiles no salen.
+- Un video o audio de más de 16 MB (tope de Meta como video) se reenvía como archivo, hasta 100 MB, como hace WhatsApp. De más de 100 MB no sale y se explica. Causa asumida (sin ver el error real): Meta rechazaba el video pesado. Verificar con un video real.
+- `devIndicators: false` en el frontend: el circulito «N» de Next (solo en desarrollo) tapaba «Cancelar» en el móvil.

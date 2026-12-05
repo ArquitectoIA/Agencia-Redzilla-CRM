@@ -18,7 +18,7 @@ import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
-import { validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
+import { claseParaEnviar, nombreSeguro, TOPE_DE_ARCHIVO_MB, validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
 import { aNotaDeVoz } from './audio-converter.js';
 import { MediaStorageService } from './media-storage.service.js';
 import { UploadGate } from './upload-gate.js';
@@ -964,12 +964,25 @@ export class InboxService {
             }
             media = archivo;
           }
-          // Los audios y los stickers no llevan texto: WhatsApp no lo admite.
+          // Meta solo deja pasar 16 MB como video o audio: uno más pesado sale como archivo (hasta 100 MB), como en WhatsApp.
+          let tipo = m.type as 'TEXT' | ClaseDeArchivo;
+          if (media && tipo !== 'TEXT' && !sticker) {
+            const clase = claseParaEnviar(tipo, media.data.byteLength);
+            if (!clase) {
+              failed.push({ messageId: m.id, reason: `El archivo pesa demasiado: WhatsApp no deja enviar más de ${TOPE_DE_ARCHIVO_MB} MB` });
+              continue;
+            }
+            if (clase !== tipo) {
+              tipo = clase;
+              media = { ...media, fileName: nombreSeguro(media.fileName === 'archivo' ? undefined : media.fileName, media.mimeType) };
+            }
+          }
+          // Los audios y los stickers no llevan texto: WhatsApp no lo admite. Si un audio pesado sale como archivo, tampoco lo lleva.
           const conTexto = m.type !== 'AUDIO' && !sticker;
           const enviado = await this.deliver(scope.accountId, destinoId, {
             senderType: 'USER',
             senderUserId: scope.userId,
-            type: m.type as 'TEXT' | ClaseDeArchivo,
+            type: tipo,
             body: conTexto ? m.body?.trim() || undefined : undefined,
             clientId,
             forwarded: true,

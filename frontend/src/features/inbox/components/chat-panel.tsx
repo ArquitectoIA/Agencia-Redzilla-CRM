@@ -391,19 +391,6 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           <WindowCountdown window={conversation.window} />
         </div>
         {!readOnly ? <NextActionBar conversationId={conversation.id} personId={conversation.personId} /> : null}
-        {idsMarcados ? (
-          <div role="toolbar" aria-label="Reenviar mensajes" className="flex items-center gap-2 border-b border-border bg-brand-soft px-4 py-2">
-            <Button size="sm" variant="ghost" aria-label="Cancelar selección" title="Cancelar" onClick={salirDeSeleccion}>
-              <X />
-            </Button>
-            <p role="status" className="min-w-0 flex-1 truncate text-sm font-semibold">
-              {idsMarcados.length === 0 ? "Elige los mensajes" : idsMarcados.length === 1 ? "1 seleccionado" : `${idsMarcados.length} seleccionados`}
-            </p>
-            <Button size="sm" variant="primary" disabled={idsMarcados.length === 0} onClick={() => setReenviando({ conversationId, ids: idsMarcados })}>
-              <Forward /> Reenviar
-            </Button>
-          </div>
-        ) : null}
 
         <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={scrollRef} onScroll={alDesplazar} className="chat-pattern scroll-thin flex-1 space-y-1.5 overflow-y-auto px-4 py-4 md:px-8">
@@ -453,7 +440,23 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         ) : null}
         </div>
 
-        <Composer key={conversation.id} manejoRef={composer} conversation={conversation} readOnly={readOnly} cita={citado} onQuitarCita={() => setCitaElegida(null)} />
+        {/* Al elegir mensajes, la barra de «Reenviar» ocupa el lugar del campo de escribir (como en WhatsApp). El campo sigue montado, solo oculto, para no perder lo escrito. */}
+        {idsMarcados ? (
+          <div role="toolbar" aria-label="Reenviar mensajes" className="flex items-center gap-2 border-t border-border bg-brand-soft px-4 py-3">
+            <Button size="sm" variant="ghost" aria-label="Cancelar selección" title="Cancelar" onClick={salirDeSeleccion}>
+              <X />
+            </Button>
+            <p role="status" className="min-w-0 flex-1 truncate text-sm font-semibold">
+              {idsMarcados.length === 0 ? "Elige los mensajes" : idsMarcados.length === 1 ? "1 seleccionado" : `${idsMarcados.length} seleccionados`}
+            </p>
+            <Button size="lg" variant="primary" className="h-11 gap-2 px-6 text-base font-bold shadow-pop ring-4 ring-brand/25" disabled={idsMarcados.length === 0} onClick={() => setReenviando({ conversationId, ids: idsMarcados })}>
+              <Forward className="size-5" strokeWidth={2.5} /> Reenviar
+            </Button>
+          </div>
+        ) : null}
+        <div hidden={!!idsMarcados}>
+          <Composer key={conversation.id} manejoRef={composer} conversation={conversation} readOnly={readOnly} cita={citado} onQuitarCita={() => setCitaElegida(null)} />
+        </div>
       </div>
       {fichaAbierta ? (
         <>

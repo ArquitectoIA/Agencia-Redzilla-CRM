@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Forward, Loader2, Mic, Music, Pause, Play, Reply, StickyNote, Star, User, Video, X } from "lucide-react";
+import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Forward, Loader2, Mic, Music, Pause, Play, Reply, Smile, StickyNote, Star, User, Video, X } from "lucide-react";
 import { format } from "date-fns";
 import { Popover } from "@/components/ui/overlays";
 import { inboxService } from "../api/inbox.service";
@@ -437,6 +437,59 @@ function Cita({ payload }: { payload: Message["payload"] }) {
   );
 }
 
+/**
+ * Atajos al pasar el mouse, como en WhatsApp: junto a la burbuja salen una carita (reaccionar) y una flecha (reenviar). Se suman al menú de la
+ * esquina, que sigue igual. En pantallas táctiles no hay "pasar el mouse": ahí se usa el menú.
+ */
+function AtajosAlLado({ m, acciones, inbound }: { m: Message; acciones: AccionesDeMensaje; inbound: boolean }) {
+  const [eligiendo, setEligiendo] = useState(false);
+  const mia = m.reactions?.find((r) => r.actor === "USER")?.emoji;
+  const puedeReaccionar = acciones.puedeResponder && acciones.puedeReaccionar && !m.optimistic && m.status !== "FAILED" && m.status !== "PENDING";
+  const puedeReenviar = Boolean(acciones.onReenviar) && esReenviable(m);
+  if (!puedeReaccionar && !puedeReenviar) return null;
+  const boton = "inline-flex size-8 items-center justify-center rounded-full bg-surface text-muted shadow-card transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+  return (
+    // El relleno (no un margen) une el grupo con la burbuja: al mover el mouse hacia los botones no se pierde el "encima".
+    <div
+      className={cn(
+        "absolute top-1/2 hidden -translate-y-1/2 items-center gap-1 opacity-0 transition-opacity group-hover/burbuja:opacity-100 focus-within:opacity-100 [@media(hover:hover)]:flex",
+        inbound ? "left-full pl-2" : "right-full pr-2",
+        eligiendo && "opacity-100",
+      )}
+    >
+      {puedeReaccionar ? (
+        <Popover open={eligiendo} onOpenChange={setEligiendo} align={inbound ? "start" : "end"} side="top" className="w-auto p-1.5" trigger={
+          <button type="button" aria-label="Reaccionar a este mensaje" title="Reaccionar" className={boton}>
+            <Smile className="size-[18px]" />
+          </button>
+        }>
+          <div className="flex items-center gap-0.5">
+            {REACCIONES_RAPIDAS.map((e) => (
+              <button
+                key={e}
+                type="button"
+                aria-label={mia === e ? `Quitar mi reacción ${e}` : `Reaccionar con ${e}`}
+                onClick={() => {
+                  acciones.onReaccionar(m, mia === e ? null : e);
+                  setEligiendo(false);
+                }}
+                className={cn("inline-flex size-9 items-center justify-center rounded-lg text-xl transition hover:bg-surface-2", mia === e && "bg-brand-soft")}
+              >
+                {e}
+              </button>
+            ))}
+          </div>
+        </Popover>
+      ) : null}
+      {puedeReenviar ? (
+        <button type="button" aria-label="Reenviar este mensaje" title="Reenviar" onClick={() => acciones.onReenviar?.(m)} className={boton}>
+          <Forward className="size-[18px]" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 function MenuDeMensaje({ m, acciones }: { m: Message; acciones: AccionesDeMensaje }) {
   const [abierto, setAbierto] = useState(false);
   const mia = m.reactions?.find((r) => r.actor === "USER")?.emoji;
@@ -614,6 +667,7 @@ export function MessageBubble({ m, authorName, contactName, acciones, seleccion 
           {!inbound ? <StatusIcon status={m.status} /> : null}
         </div>
         {m.status === "FAILED" && m.error ? <p className="mt-1 text-[11px] text-danger">{m.error}</p> : null}
+        {acciones && !seleccion && m.type !== "TEMPLATE" ? <AtajosAlLado m={m} acciones={acciones} inbound={inbound} /> : null}
         {acciones && !seleccion && m.type !== "TEMPLATE" && (acciones.puedeResponder || esStickerGuardable(m) || (acciones.onReenviar && esReenviable(m))) ? <MenuDeMensaje m={m} acciones={acciones} /> : null}
         {reacciones.length > 0 ? (
           <span className={cn("absolute -bottom-3.5 flex gap-1", inbound ? "left-2" : "right-2")}>

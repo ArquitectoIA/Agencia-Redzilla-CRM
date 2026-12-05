@@ -63,6 +63,19 @@ export function limiteDeSubida(mimeType: string): number | null {
   return clase ? LIMITES[clase] : null;
 }
 
+/**
+ * Cómo sale un archivo que ya existe (al reenviarlo): como su clase si cabe en el límite de Meta; si es un video o un audio que pasa
+ * de ahí pero cabe como documento, sale como documento (así lo hace WhatsApp); si ni así cabe, nulo.
+ */
+export function claseParaEnviar(kind: ClaseDeArchivo, bytes: number): ClaseDeArchivo | null {
+  if (bytes <= LIMITES[kind]) return kind;
+  if ((kind === 'VIDEO' || kind === 'AUDIO') && bytes <= LIMITES.DOCUMENT) return 'DOCUMENT';
+  return null;
+}
+
+/** El tope de un archivo en MB, para decirlo en los avisos. */
+export const TOPE_DE_ARCHIVO_MB = LIMITES.DOCUMENT / MB;
+
 const empieza = (data: Uint8Array, firma: number[], desde = 0) => firma.every((b, i) => data[desde + i] === b);
 const ascii = (s: string) => Array.from(Buffer.from(s, 'ascii'));
 

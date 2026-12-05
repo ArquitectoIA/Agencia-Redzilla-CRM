@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   // La app tras el inicio de sesión es interactiva (client components + TanStack Query):
   // no usamos Cache Components ni prerender de datos.
   cacheComponents: false,
+  // El circulito "N" de Next que solo sale al desarrollar se pone abajo a la izquierda y, en el móvil, tapa botones de esa esquina (p. ej. «Cancelar» al reenviar).
+  devIndicators: false,
   turbopack: {
     rules: {
       "*.css": {

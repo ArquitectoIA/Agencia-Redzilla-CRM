@@ -49,6 +49,22 @@ async function abrirChat(page: Page, ventanaAbierta = true) {
 
 const burbuja = (page: Page) => page.locator("div.relative").filter({ hasText: PREGUNTA.body }).last();
 
+test("al pasar el mouse, la carita junto al mensaje deja reaccionar sin abrir el menú", async ({ app }, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("movil"), "En el móvil no hay mouse: ahí se usa el menú del mensaje");
+  const pedidos: unknown[] = [];
+  await app.route(/\/api\/conversations\/[a-z0-9]+\/messages\/q1\/reaction$/, async (route) => {
+    const body = route.request().postDataJSON();
+    pedidos.push(body);
+    await route.fulfill({ json: body.emoji ? [{ emoji: body.emoji, actor: "USER" }] : [] });
+  });
+  await abrirChat(app);
+  await burbuja(app).hover();
+  await app.getByRole("button", { name: "Reaccionar a este mensaje" }).click();
+  await app.getByRole("button", { name: "Reaccionar con 👍" }).click();
+  await expect(app.getByRole("img", { name: "Tu equipo reaccionó con 👍" })).toBeVisible();
+  expect(pedidos).toEqual([{ emoji: "👍" }]);
+});
+
 test("reaccionar con un emoji lo pide al servidor y se ve pegado al mensaje; se puede quitar", async ({ app }) => {
   const pedidos: unknown[] = [];
   await app.route(/\/api\/conversations\/[a-z0-9]+\/messages\/q1\/reaction$/, async (route) => {

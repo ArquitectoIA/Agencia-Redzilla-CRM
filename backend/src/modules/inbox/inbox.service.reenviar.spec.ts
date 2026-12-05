@@ -141,6 +141,46 @@ describe('Reenviar mensajes', () => {
     expect(deliver.mock.calls[2]?.[2].body).toBeUndefined();
   });
 
+  describe('videos y audios pesados', () => {
+    const MB = 1024 * 1024;
+    const pesado = (mb: number, extra: object = {}) => msg('m1', { type: 'VIDEO', body: 'Mira', attachment: adjunto({ kind: 'VIDEO', mimeType: 'video/mp4', fileName: 'fiesta.mp4', sizeBytes: mb * MB, ...extra }) });
+    const conPeso = (mb: number) => {
+      const t = setup({ mensajes: [pesado(mb)] });
+      t.storage.read.mockResolvedValue(new Uint8Array(mb * MB));
+      return t;
+    };
+
+    it('un video de más de 16 MB sale como archivo (WhatsApp no deja pasar más como video), con su nombre y su texto', async () => {
+      const { deliver, reenviar } = conPeso(40);
+      const { results } = await reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+      expect(deliver).toHaveBeenCalledTimes(1);
+      expect(deliver.mock.calls[0]?.[2]).toMatchObject({ type: 'DOCUMENT', body: 'Mira', forwarded: true, media: { mimeType: 'video/mp4', fileName: 'fiesta.mp4', sizeBytes: 40 * MB } });
+      expect(results[0]).toEqual({ conversationId: 'c2', sent: 1, failed: [] });
+    });
+
+    it('un video de justo 16 MB sigue saliendo como video', async () => {
+      const { deliver, reenviar } = conPeso(16);
+      await reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+      expect(deliver.mock.calls[0]?.[2]).toMatchObject({ type: 'VIDEO' });
+    });
+
+    it('si el archivo guardado no trae nombre, el que sale lleva la extensión para que el cliente pueda abrirlo', async () => {
+      const t = setup({ mensajes: [pesado(30, { fileName: null })] });
+      t.storage.read.mockResolvedValue(new Uint8Array(30 * MB));
+      await t.reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+      expect(t.deliver.mock.calls[0]?.[2]?.media?.fileName).toBe('archivo.mp4');
+    });
+
+    it('de más de 100 MB no sale (ni como archivo) y se explica en sencillo; los demás mensajes sí salen', async () => {
+      const t = setup({ mensajes: [pesado(120), msg('m2')] });
+      t.storage.read.mockResolvedValue(new Uint8Array(120 * MB));
+      const { results } = await t.reenviar({ messageIds: ['m1', 'm2'], destinationIds: ['c2'] });
+      expect(t.deliver).toHaveBeenCalledTimes(1);
+      expect(results[0]?.sent).toBe(1);
+      expect(results[0]?.failed).toEqual([{ messageId: 'm1', reason: expect.stringContaining('100 MB') }]);
+    });
+  });
+
   it('un chat con la ventana de 24 h cerrada no recibe nada y se avisa; el otro sí recibe', async () => {
     const { deliver, reenviar } = setup({ destinos: { c2: { windowOpen: false }, c3: {} } });
     const { results } = await reenviar();
