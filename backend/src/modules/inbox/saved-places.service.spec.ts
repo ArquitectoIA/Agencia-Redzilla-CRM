@@ -36,7 +36,7 @@ describe('Lugares guardados: listar', () => {
   it('lista solo los de la cuenta, por nombre', async () => {
     const { service, prisma, as } = setup({ existing: [{ id: 'p1', name: 'Oficina' }] });
     expect(await as(() => Promise.resolve(service.list()))).toEqual([{ id: 'p1', name: 'Oficina' }]);
-    expect(prisma.savedPlace.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { accountId: 'acc-1' }, orderBy: { name: 'asc' } }));
+    expect(prisma.savedPlace.findMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1' }, orderBy: { name: 'asc' }, select: { id: true, name: true, latitude: true, longitude: true, address: true } });
   });
 
   it('otra cuenta pregunta por la suya, no por la de la primera', async () => {
@@ -119,6 +119,22 @@ describe('Lugares guardados: guardar', () => {
     await as(() => service.create('Oficina', 1, 1));
     expect(lock).toHaveBeenCalledTimes(1);
     expect(txCount).toHaveBeenCalledWith({ where: { accountId: 'acc-1' } });
+  });
+
+  it('el candado se toma antes de contar y de crear: si no, dos altas a la vez pasarían del tope', async () => {
+    const { service, as, lock, txCount, create } = setup();
+    await as(() => service.create('Oficina', 1, 1));
+    expect(lock.mock.invocationCallOrder[0]!).toBeLessThan(txCount.mock.invocationCallOrder[0]!);
+    expect(txCount.mock.invocationCallOrder[0]!).toBeLessThan(create.mock.invocationCallOrder[0]!);
+  });
+
+  it('el candado es de la cuenta: otra cuenta no espera a esta', async () => {
+    const a = setup();
+    const b = setup();
+    await a.as(() => a.service.create('X', 1, 1), 'acc-1');
+    await b.as(() => b.service.create('X', 1, 1), 'acc-2');
+    expect(JSON.stringify(a.lock.mock.calls[0])).toContain('saved-places:acc-1');
+    expect(JSON.stringify(b.lock.mock.calls[0])).toContain('saved-places:acc-2');
   });
 });
 

@@ -166,6 +166,19 @@ test.describe("Lugares guardados: guardar y borrar (gerente)", () => {
   });
 });
 
+test.describe("Lugares guardados: el propietario también guarda y borra", () => {
+  test.use({ rol: "propietario" });
+
+  test("ve «Guardar este lugar» y el borrar de cada lugar", async ({ app }) => {
+    await simularLugares(app, [OFICINA]);
+    await abrirDialogo(app);
+    await expect(dialogo(app).getByRole("button", { name: "Borrar el lugar Oficina" })).toBeVisible();
+    await coordenadas(app).fill("4.65, -74.08");
+    await nombre(app).fill("Nuevo");
+    await expect(guardar(app)).toBeEnabled();
+  });
+});
+
 test.describe("Lugares guardados: un asesor solo los usa", () => {
   test.use({ rol: "asesor" });
 

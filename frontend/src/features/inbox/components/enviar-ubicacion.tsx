@@ -8,7 +8,7 @@ import { Field, Input } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useGestionarLugares, useLugaresGuardados, useSendMessage } from "../hooks/use-inbox";
 import type { LugarGuardado } from "../types";
-import { enlaceDeMapa, interpretarCoordenadas, motivoDeFalloDeGps, ubicacionParaEnviar } from "../lib/ubicacion";
+import { enlaceDeMapa, interpretarCoordenadas, motivoDeFalloDeGps, textoDeCoordenadas, ubicacionParaEnviar } from "../lib/ubicacion";
 
 /**
  * Enviar un lugar del mapa. Se puede tocar un lugar guardado de la cuenta, usar la ubicación de quien escribe (el navegador pide permiso) o pegar las coordenadas
@@ -73,7 +73,7 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
     busqueda.current += 1;
     setBuscando(false);
     setAvisoDeGps(null);
-    setCoordenadas(`${l.latitude}, ${l.longitude}`);
+    setCoordenadas(textoDeCoordenadas({ latitude: l.latitude, longitude: l.longitude }));
     setNombre(l.name);
     setDireccion(l.address ?? "");
   };
