@@ -13,9 +13,10 @@ export function broadcastDailyAllowance(limit: number): number {
  * Respeta dos topes: su 90 % y el cupo total, contando todo lo enviado con plantilla (chat incluido).
  */
 export function available(input: { limit: number; broadcastRecipients24h: number; allTemplateRecipients24h: number }): number {
+  // Un dato que falta, no es número o es negativo no abre cupo.
+  const values = [input.limit, input.broadcastRecipients24h, input.allTemplateRecipients24h];
+  if (!values.every((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0)) return 0;
   const fromAllowance = broadcastDailyAllowance(input.limit) - input.broadcastRecipients24h;
   const fromLimit = input.limit - input.allTemplateRecipients24h;
-  const free = Math.floor(Math.min(fromAllowance, fromLimit));
-  // Un dato que falta o no es número no abre cupo.
-  return Number.isFinite(free) ? Math.max(0, free) : 0;
+  return Math.max(0, Math.floor(Math.min(fromAllowance, fromLimit)));
 }

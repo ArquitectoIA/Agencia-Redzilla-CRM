@@ -41,7 +41,9 @@ describe('costo estimado', () => {
     expect(costFor(co(88), 'MARKETING', as('0.0125')).total).toBe(1.1);
     expect(costFor(co(88), 'MARKETING', as({ toString: () => '0.012500' })).total).toBe(1.1);
     expect(costFor(co(5), 'MARKETING', as(''))).toEqual({ total: 0, currency: 'USD', withoutRate: 5 });
+    expect(costFor(co(5), 'MARKETING', as('   '))).toEqual({ total: 0, currency: 'USD', withoutRate: 5 });
     expect(costFor(co(5), 'MARKETING', as('abc')).withoutRate).toBe(5);
+    expect(costFor(co(5), 'MARKETING', as('0x10')).withoutRate).toBe(5);
     expect(costFor(co(5), 'MARKETING', as(-1)).withoutRate).toBe(5);
   });
 

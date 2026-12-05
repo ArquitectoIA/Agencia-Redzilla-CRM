@@ -37,5 +37,18 @@ describe('cupo disponible para difusiones', () => {
     expect(available({ limit: missing, broadcastRecipients24h: 0, allTemplateRecipients24h: 0 })).toBe(0);
     expect(available({ limit: 250, broadcastRecipients24h: missing, allTemplateRecipients24h: 0 })).toBe(0);
     expect(available({ limit: 250, broadcastRecipients24h: 0, allTemplateRecipients24h: Number.NaN })).toBe(0);
+    const empty = null as unknown as number;
+    expect(available({ limit: 250, broadcastRecipients24h: empty, allTemplateRecipients24h: empty })).toBe(0);
+    expect(available({ limit: empty, broadcastRecipients24h: 0, allTemplateRecipients24h: 0 })).toBe(0);
+  });
+
+  it('un cupo sin fin o con decimales no rompe la cuenta', () => {
+    expect(available({ limit: Number.POSITIVE_INFINITY, broadcastRecipients24h: 0, allTemplateRecipients24h: 0 })).toBe(0);
+    expect(available({ limit: 250.7, broadcastRecipients24h: 0, allTemplateRecipients24h: 0 })).toBe(225);
+  });
+
+  it('un contador negativo no regala cupo', () => {
+    expect(available({ limit: 250, broadcastRecipients24h: -100, allTemplateRecipients24h: 0 })).toBe(0);
+    expect(available({ limit: 250, broadcastRecipients24h: 0, allTemplateRecipients24h: -50 })).toBe(0);
   });
 });

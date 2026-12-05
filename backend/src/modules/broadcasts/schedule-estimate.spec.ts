@@ -42,6 +42,8 @@ describe('días que tomará una difusión', () => {
   it('con un cupo mínimo no se queda dando vueltas', () => {
     expect(days({ recipients: 3, limit: 1, startAt: bogota('2026-12-14T09:00'), holidays })).toBe(3);
     expect(days({ recipients: 3, limit: 0, startAt: bogota('2026-12-14T09:00'), holidays })).toBe(3);
+    expect(days({ recipients: 3, limit: Number.NaN, startAt: bogota('2026-12-14T09:00'), holidays })).toBe(3);
+    expect(days({ recipients: 3, limit: undefined as unknown as number, startAt: bogota('2026-12-14T09:00'), holidays })).toBe(3);
   });
 
   it('si el calendario cargado se acaba antes, devuelve los días hasta donde alcanza', () => {

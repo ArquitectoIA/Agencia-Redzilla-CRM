@@ -7,7 +7,7 @@
 const ALWAYS = new Set(['baja', 'stop']);
 /** Solo valen si la persona recibió una difusión en los últimos 7 días: fuera de ese contexto son palabras corrientes. */
 const AFTER_BROADCAST = new Set(['parar', 'cancelar', 'no mas']);
-/** Ninguna palabra de baja, con sus signos, llega a este largo: un mensaje mayor no se analiza. */
+/** Ninguna palabra de baja, con sus signos, llega a este largo (sin contar espacios de relleno): un mensaje mayor no es una baja. */
 const MAX_LENGTH = 64;
 
 /** Sin mayúsculas, tildes, espacios repetidos ni signos al principio o al final. */
@@ -21,7 +21,9 @@ function normalize(text: string): string {
 }
 
 export function match(text: string | null | undefined, context: { receivedBroadcastWithin7Days: boolean }): boolean {
-  if (!text || text.length > MAX_LENGTH) return false;
-  const word = normalize(text);
+  if (!text) return false;
+  const trimmed = text.trim();
+  if (trimmed.length > MAX_LENGTH) return false;
+  const word = normalize(trimmed);
   return ALWAYS.has(word) || (context.receivedBroadcastWithin7Days && AFTER_BROADCAST.has(word));
 }

@@ -45,8 +45,10 @@ describe('palabras de baja', () => {
     expect(match('stop 🙏', none)).toBe(true);
   });
 
-  it('un mensaje muy largo no es una baja y no se analiza', () => {
-    expect(match(`baja${' '.repeat(100)}`, none)).toBe(false);
+  it('un mensaje muy largo no es una baja; el relleno de espacios no lo alarga', () => {
+    expect(match(`baja${' '.repeat(100)}`, none)).toBe(true); // los espacios de relleno no cuentan para el largo
+    expect(match(`STOP${'\n'.repeat(70)}`, none)).toBe(true);
+    expect(match(`baja${'!'.repeat(100)}`, none)).toBe(false);
     expect(match(`a${' '.repeat(200_000)}a`, recent)).toBe(false);
   });
 });
