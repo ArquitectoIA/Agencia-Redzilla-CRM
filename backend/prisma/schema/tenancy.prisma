@@ -59,6 +59,10 @@ model Account {
   conversationStates      ConversationUserState[]
   viewPreferences         UserViewPreference[]
   savedViews              SavedView[]
+  broadcasts              Broadcast[]
+  savedAudiences          SavedAudience[]
+  contactImports          ContactImport[]
+  broadcastSettings       BroadcastSettings?
 
   @@index([agencyId])
 }
