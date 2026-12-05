@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
 import { ChannelsModule } from '../channels/channels.module.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { InboxModule } from '../inbox/inbox.module.js';
@@ -7,6 +8,10 @@ import { TagsModule } from '../tags/tags.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { AudienceService } from './audience.service.js';
 import { BroadcastsAccessService } from './broadcasts-access.service.js';
+import { BROADCASTS_QUEUE, BROADCAST_ENGINE_OPTIONS, DEFAULT_ENGINE_OPTIONS } from './engine.constants.js';
+import { BroadcastEngineProcessor } from './engine.processor.js';
+import { BroadcastEngineService } from './engine.service.js';
+import { BroadcastSenderService } from './sender.service.js';
 import { BroadcastsController } from './broadcasts.controller.js';
 import { BroadcastsService } from './broadcasts.service.js';
 import { BroadcastDraftsService } from './drafts.service.js';
@@ -15,9 +20,9 @@ import { VariablesService } from './variables.service.js';
 
 /** Difusiones: va al final de la cadena de módulos; ninguno depende de él. */
 @Module({
-  imports: [UsersModule, IdentityModule, PipelineModule, InboxModule, ChannelsModule, TagsModule],
+  imports: [UsersModule, IdentityModule, PipelineModule, InboxModule, ChannelsModule, TagsModule, BullModule.registerQueue({ name: BROADCASTS_QUEUE })],
   controllers: [BroadcastsController],
-  providers: [BroadcastsService, BroadcastDraftsService, BroadcastLifecycleService, BroadcastsAccessService, AudienceService, VariablesService],
-  exports: [AudienceService, VariablesService],
+  providers: [BroadcastsService, BroadcastDraftsService, BroadcastLifecycleService, BroadcastsAccessService, AudienceService, VariablesService, BroadcastEngineService, BroadcastSenderService, BroadcastEngineProcessor, { provide: BROADCAST_ENGINE_OPTIONS, useValue: DEFAULT_ENGINE_OPTIONS }],
+  exports: [AudienceService, VariablesService, BroadcastEngineService],
 })
 export class BroadcastsModule {}

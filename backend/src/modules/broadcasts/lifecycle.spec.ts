@@ -61,9 +61,10 @@ function setup(opts: { row?: Record<string, unknown>; ready?: { ready: boolean; 
     },
   };
   const audit = { log: vi.fn(async () => undefined) };
-  const service = new BroadcastLifecycleService(prisma as never, broadcasts as never, drafts as never, audience as never, variables as never, audit as never);
+  const engine = { enqueue: vi.fn(async () => undefined) };
+  const service = new BroadcastLifecycleService(prisma as never, broadcasts as never, drafts as never, audience as never, variables as never, audit as never, engine as never);
   const as = <T>(scope: TenantScope, fn: () => Promise<T>) => TenantContext.run(scope, fn);
-  return { service, prisma, tx, calls, audience, audit, drafts, as, broadcasts };
+  return { service, prisma, tx, calls, audience, audit, drafts, as, broadcasts, engine };
 }
 
 describe('casilla de responsabilidad (R7, M20)', () => {
@@ -139,6 +140,28 @@ describe('start', () => {
     tx.broadcast.updateMany.mockResolvedValueOnce({ count: 0 } as never);
     await expect(as(owner, () => service.start('b1', { consent: true }))).rejects.toBeInstanceOf(ConflictException);
     expect(tx.broadcastRecipient.createMany).not.toHaveBeenCalled();
+  });
+
+  it('al empezar pone UN trabajo en la cola del motor, con la cuenta de quien empieza (T10)', async () => {
+    const { service, engine, as } = setup();
+    await as(owner, () => service.start('b1', { consent: true }));
+    expect(engine.enqueue).toHaveBeenCalledTimes(1);
+    expect(engine.enqueue).toHaveBeenCalledWith('b1', 'acc-1');
+  });
+
+  it('si se rechaza o la transacción falla, no se encola nada', async () => {
+    const a = setup({ failOnBatch: 2 });
+    await expect(a.as(owner, () => a.service.start('b1', { consent: true }))).rejects.toThrow();
+    const b = setup();
+    await expect(b.as(owner, () => b.service.start('b1', {}))).rejects.toBeDefined();
+    expect(a.engine.enqueue).not.toHaveBeenCalled();
+    expect(b.engine.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('si la cola no responde, start igual termina bien: las filas ya están y el reloj la retoma (R16)', async () => {
+    const { service, engine, as } = setup();
+    engine.enqueue.mockRejectedValueOnce(new Error('redis caído'));
+    await expect(as(owner, () => service.start('b1', { consent: true }))).resolves.toMatchObject({ status: 'SENDING' });
   });
 
   it('si un lote falla, el error sale (la transacción deshace todo) y no se audita como empezada (R11)', async () => {

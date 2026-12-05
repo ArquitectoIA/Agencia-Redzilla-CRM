@@ -14,6 +14,7 @@ import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { env } from '../src/config/env.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+import { BroadcastEngineService } from '../src/modules/broadcasts/engine.service.js';
 
 type Who = 'owner' | 'manager' | 'adv1' | 'adv2' | 'noperm';
 interface Fx {
@@ -92,7 +93,11 @@ describe('Ciclo de vida de la difusión (T09, e2e)', () => {
   }
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      // Este archivo prueba el ciclo de vida, no el envío: sin motor, las filas se quedan PENDING (el motor tiene su propia prueba).
+      .overrideProvider(BroadcastEngineService)
+      .useValue({ enqueue: async () => undefined })
+      .compile();
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
     app.use(cookieParser());

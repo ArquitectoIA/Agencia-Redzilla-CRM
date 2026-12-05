@@ -13,7 +13,7 @@ import type { AccountRole, AiState, ChannelType, ConversationStatus, Message, Se
 import { codigoDeError, type InboundMessage } from '../channels/channel-adapter.js';
 import { resolutionDueAt } from './sla-policy.js';
 import { acceptMediaFile } from '../channels/template-draft.js';
-import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, type BroadcastMedia, type BroadcastSendResult, type InboxView, type MessageStatusEvent } from './inbox.types.js';
+import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, TX_CON_CANDADO, type BroadcastMedia, type BroadcastSendResult, type InboxView, type MessageStatusEvent } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
@@ -1328,7 +1328,7 @@ export class InboxService {
         });
         const reabierto = await tx.conversation.findFirstOrThrow({ where: { id: reabrible.conversationId, accountId: msg.accountId } });
         return { conversation: reabierto, isNew: count > 0, broadcastId: reabrible.broadcastId };
-      });
+      }, TX_CON_CANDADO);
       conversation = resultado.conversation;
       isNew = resultado.isNew;
       broadcastId = resultado.broadcastId;
@@ -1433,7 +1433,7 @@ export class InboxService {
       if (ultimo) return ultimo.id;
       const creado = await tx.conversation.create({ data: { accountId, personId, channelId, status: 'RESOLVED', unreadCount: 0, assigneeId: null }, select: { id: true } });
       return creado.id;
-    });
+    }, TX_CON_CANDADO);
   }
 
   /**
@@ -1538,7 +1538,7 @@ export class InboxService {
         }
         const actual = await tx.conversation.findFirst({ where: { id: conversationId, accountId }, select: { status: true } });
         return { message: await crearMensaje(tx), silencioso: actual?.status === 'RESOLVED', duplicado: false };
-      });
+      }, TX_CON_CANDADO);
       if (resultado.duplicado) return resultado.message;
       ({ message, silencioso } = resultado);
     } else {

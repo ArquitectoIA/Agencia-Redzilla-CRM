@@ -35,6 +35,10 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => v?.trim().toLowerCase() !== 'false'),
+  /** Conexiones que el servidor abre a la base como máximo (R35). Deja sitio al chat mientras el motor de difusiones envía. */
+  DB_POOL_MAX: z.coerce.number().int().min(5).max(100).default(20),
+  /** Nombre de la cola del motor de difusiones. Solo se cambia en pruebas, para no compartir cola con otro proceso. */
+  BROADCASTS_QUEUE_NAME: z.string().trim().min(1).default('broadcasts'),
   /** Tope de peticiones por minuto de cada llave de la API pública. */
   API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(120),
   // Avisos push de la PWA (Web Push, VAPID). Sin las tres variables los avisos quedan apagados.

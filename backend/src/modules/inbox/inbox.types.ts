@@ -85,3 +85,10 @@ export const DIFUSION_ENTREGABLE = ['SENT', 'DELIVERED', 'READ'] as const;
 
 /** Candado de la base para el chat de una persona en un canal: lo toman quien lo prepara y quien lo reabre al responder. */
 export const claveChatSilencioso = (accountId: string, personId: string, channelId: string) => `quiet-chat:${accountId}:${personId}:${channelId}`;
+
+/**
+ * R35: esperas explícitas de las transacciones con candado del chat de una persona (envío de difusión, chat silencioso y
+ * entrada de mensajes). `maxWait`: cuánto espera una conexión libre del grupo; `timeout`: cuánto puede durar la transacción.
+ * Los valores por defecto de Prisma (2 s y 5 s) se quedan cortos cuando el motor de difusiones mantiene ocupado el grupo.
+ */
+export const TX_CON_CANDADO = { maxWait: 10_000, timeout: 20_000 } as const;

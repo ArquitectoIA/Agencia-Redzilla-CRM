@@ -1,9 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
 import { TenantContext, type TenantScope } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { Prisma, type Broadcast, type BroadcastStatus } from '../../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
 import { AudienceService, type AudienceFilters, type AudienceSpec } from './audience.service.js';
+import { BroadcastEngineService } from './engine.service.js';
 import { BroadcastsService } from './broadcasts.service.js';
 import type { Draft, Variables } from './draft.schema.js';
 import { BroadcastDraftsService } from './drafts.service.js';
@@ -37,6 +38,8 @@ export function audienceSpecOf(stored: Draft['audience']): AudienceSpec {
  */
 @Injectable()
 export class BroadcastLifecycleService {
+  private readonly logger = new Logger(BroadcastLifecycleService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly broadcasts: BroadcastsService,
@@ -44,6 +47,7 @@ export class BroadcastLifecycleService {
     private readonly audience: AudienceService,
     private readonly variables: VariablesService,
     private readonly audit: AuditService,
+    private readonly engine: BroadcastEngineService,
   ) {}
 
   /** Cuántos recibirían y cuántos quedan fuera, calculado ahora y con el alcance de quien pregunta (R2). */
@@ -81,6 +85,8 @@ export class BroadcastLifecycleService {
 
     // R6: solo identificadores y cantidades.
     await this.audit.log('broadcast.started', 'Broadcast', id, { recipients: rows.length, excluded, templateName: row.templateName, channelId: row.channelId });
+    // Si la cola no responde ahora, la difusión no se pierde: sus filas ya están en la base y el reloj la vuelve a poner (R16).
+    await this.engine.enqueue(id, scope.accountId).catch((e: Error) => this.logger.error(`No se pudo encolar la difusión ${id}: ${e.name}`));
     return { id, status: 'SENDING' as const, recipients: rows.length, excluded };
   }
 

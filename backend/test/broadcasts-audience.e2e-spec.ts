@@ -243,7 +243,7 @@ describe('Audiencia de difusiones (T06)', () => {
     await expect(audience.resolve({ importId: imp.id }, manager(A))).rejects.toThrow('Carga no encontrada');
   });
 
-  it('con 5 000 personas la audiencia se resuelve sin traer personas completas y en pocos segundos', async () => {
+  it('con 5 000 personas la audiencia se resuelve sin traer personas completas y sin una consulta por persona', async () => {
     const f = await makeAccount('vol');
     const base = Date.now();
     await prisma.person.createMany({
@@ -253,9 +253,27 @@ describe('Audiencia de difusiones (T06)', () => {
     await prisma.personIdentifier.createMany({
       data: Array.from({ length: 5000 }, (_, i) => ({ accountId: f.accountId, personId: `vol-${base}-${i}`, type: 'PHONE' as const, value: `5700${base}${i}` })),
     });
+    // Lo que importa es el número de consultas (ninguna por persona), no el reloj: se cuentan las que salen del cliente de la base.
+    let queries = 0;
+    const counted = prisma.$extends({
+      query: {
+        $allOperations({ args, query }) {
+          queries++;
+          return query(args);
+        },
+      },
+    }) as unknown as PrismaService;
+    const countedIdentity = new IdentityService(counted, {} as never, {} as never, {} as never);
+    const countedPipeline = new PipelineService(counted, {} as never, {} as never, {} as never);
+    const countedInbox = new InboxService(counted, {} as never, {} as never, {} as never, {} as never, {} as never);
+    const countedAudience = new AudienceService(counted, countedIdentity, countedPipeline, countedInbox);
     const started = Date.now();
-    const result = await audience.preview({ filters: { tagIds: [f.tagVip] } }, advisor(f, ADV1));
+    const result = await countedAudience.preview({ filters: { tagIds: [f.tagVip] } }, advisor(f, ADV1));
+    const ms = Date.now() - started;
     expect(result.recipients).toBe(5000);
-    expect(Date.now() - started).toBeLessThan(5000);
+    expect(queries).toBeGreaterThan(0);
+    expect(queries).toBeLessThanOrEqual(15); // con 5 000 personas, una consulta por persona sería 5 000
+    // El tiempo solo vigila un desastre: con la suite en paralelo la máquina va compartida, así que el margen es amplio.
+    expect(ms).toBeLessThan(30_000);
   }, 60_000);
 });
