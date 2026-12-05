@@ -266,6 +266,16 @@ export function useSubirSticker() {
   });
 }
 
+/** «Añadir a mis stickers»: guarda el sticker de un mensaje del chat para reusarlo desde el selector. */
+export function useGuardarStickerDeMensaje() {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { conversationId: string; messageId: string }) => inboxService.saveStickerFromMessage(vars),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["inbox", acc, "stickers"] }),
+  });
+}
+
 export function useBorrarSticker() {
   const acc = useAcc();
   const qc = useQueryClient();

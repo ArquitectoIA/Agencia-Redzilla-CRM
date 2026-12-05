@@ -218,9 +218,9 @@ test.describe("Ventana de 24 h", () => {
   test("C11: cerrada, el aviso explica por qué y qué hacer", async ({ app }) => {
     // La conversación de Jorge tiene su último mensaje de hace tres días.
     await abrirChat(app, /Jorge Ramírez/);
-    const aviso = app.getByRole("status").filter({ hasText: "Ventana de 24 h cerrada" });
-    await expect(aviso).toContainText("WhatsApp solo deja escribir libremente durante las 24 horas siguientes al último mensaje del cliente");
-    await expect(aviso).toContainText("cuando responda");
+    const aviso = app.getByRole("status").filter({ hasText: "La ventana de 24 horas está cerrada" });
+    await expect(aviso).toContainText("WhatsApp solo permite texto libre dentro de las 24 horas siguientes al último mensaje del cliente");
+    await expect(aviso).toContainText("envía una plantilla aprobada");
     await expect(app.getByRole("button", { name: "Elegir plantilla" })).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });

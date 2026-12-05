@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { FiltroDeNotas } from "./filtro-de-notas";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Loader2, Star, Tag, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +18,7 @@ import { useCloseConversationNotices } from "@/features/push";
 import { PRESENCE_COLOR, useMemberMap, useMembers } from "@/features/team";
 import { dayLabel, formatPhone } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
-import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useMessages, useReaccionar } from "../hooks/use-inbox";
+import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useGuardarStickerDeMensaje, useMessages, useReaccionar } from "../hooks/use-inbox";
 import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-presencia";
 import type { Message } from "../types";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
@@ -58,6 +60,9 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const [citaElegida, setCitaElegida] = useState<{ conversationId: string; m: Message } | null>(null);
   const citado = citaElegida?.conversationId === conversationId ? citaElegida.m : null;
   const reaccionar = useReaccionar(conversationId);
+  const guardarSticker = useGuardarStickerDeMensaje();
+  const verNotas = useVista((s) => s.verNotas);
+  const verNotasDelSistema = useVista((s) => s.verNotasDelSistema);
   const otrosEnElChat = usePresenciaDeConversacion(conversationId);
 
   // La ficha: columna fija en pantallas anchas, panel sobre el chat en las medianas y pantalla completa en el celular.
@@ -175,13 +180,21 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const readOnly = account?.role === "VIEWER";
   // Citar y reaccionar solo si se puede responder ahora (no es solo lectura, hay a quién escribirle y la ventana sigue abierta).
   const puedeResponder = !readOnly && conversation.send.canSend && !(conversation.window.applies && !conversation.window.isOpen);
-  const acciones: AccionesDeMensaje | undefined = puedeResponder
+  const acciones: AccionesDeMensaje | undefined = !readOnly
     ? {
+        puedeResponder,
         puedeReaccionar: conversation.channel.type === "WHATSAPP",
         onCitar: (m) => setCitaElegida({ conversationId, m }),
         onReaccionar: (m, emoji) => reaccionar.mutate({ messageId: m.id, emoji }),
+        onGuardarSticker: (m) =>
+          guardarSticker.mutate(
+            { conversationId, messageId: m.id },
+            { onSuccess: (r) => toast.success(r.yaEstaba ? "Ese sticker ya está en tus stickers" : "Sticker añadido a tus stickers"), onError: (e) => toast.error(e.message) },
+          ),
       }
     : undefined;
+  // Las notas se pueden ocultar (las internas del equipo y las del sistema por separado): solo cambia lo que se ve, nada se borra.
+  const visibles = messages?.filter((m) => m.type !== "NOTE" || (m.senderType === "SYSTEM" ? verNotasDelSistema : verNotas));
   const canAssignOthers = account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
   // «WhatsApp · WhatsApp Ventas» repite la plataforma: si el nombre de la cuenta ya la dice, no se repite.
   const plataforma = CHANNEL_META[conversation.channel.type].label;
@@ -327,6 +340,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         {!readOnly ? <NextActionBar conversationId={conversation.id} personId={conversation.personId} /> : null}
 
         <div className="relative flex min-h-0 flex-1 flex-col">
+        <FiltroDeNotas />
         <div ref={scrollRef} onScroll={alDesplazar} className="chat-pattern scroll-thin flex-1 space-y-1.5 overflow-y-auto px-4 py-4 md:px-8">
           {hayMasAnteriores ? (
             <div className="flex justify-center pb-2">
@@ -340,8 +354,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               </Button>
             </div>
           ) : null}
-          {messages?.map((m, i) => {
-            const prev = messages[i - 1];
+          {visibles?.map((m, i) => {
+            const prev = visibles[i - 1];
             const newDay = !prev || new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString();
             return (
               <Fragment key={m.id}>
@@ -357,7 +371,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
                     <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted capitalize shadow-card backdrop-blur">{dayLabel(m.createdAt)}</span>
                   </div>
                 ) : null}
-                <MessageBubble m={m} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} />
+                <MessageBubble m={m} contactName={conversation.person.name ?? undefined} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} />
               </Fragment>
             );
           })}

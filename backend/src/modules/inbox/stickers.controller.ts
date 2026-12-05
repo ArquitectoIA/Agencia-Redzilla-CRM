@@ -1,10 +1,13 @@
-import { BadRequestException, Controller, Delete, Get, Header, Headers, Param, PayloadTooLargeException, Post, Req, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Header, Headers, Param, PayloadTooLargeException, Post, Req, StreamableFile } from '@nestjs/common';
 import type { Request } from 'express';
+import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { InboxService } from './inbox.service.js';
 import { readLimitedBody } from './read-limited-body.js';
 import { MAX_STICKER_SUBIDA, MENSAJE_SOLO_WEBP } from './sticker-rules.js';
 import { StickersService } from './stickers.service.js';
+
+const desdeMensajeSchema = z.object({ conversationId: z.string().min(1).max(64), messageId: z.string().min(1).max(64) });
 
 /** Stickers de la cuenta: ver, subir y borrar. Enviar un sticker va por la conversación. */
 @Controller('stickers')
@@ -47,6 +50,13 @@ export class StickersController {
       const data = await readLimitedBody(req, MAX_STICKER_SUBIDA);
       return this.stickers.upload({ data, mimeType: mimeType!, fileName: nombre });
     });
+  }
+
+  /** Guardar en los stickers de la cuenta el de un mensaje del chat («Añadir a mis stickers»). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post('from-message')
+  addFromMessage(@Body({ schema: desdeMensajeSchema }) body: z.infer<typeof desdeMensajeSchema>) {
+    return this.stickers.addFromMessage(body.conversationId, body.messageId);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')

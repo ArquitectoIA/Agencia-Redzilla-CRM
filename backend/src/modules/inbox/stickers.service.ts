@@ -51,6 +51,28 @@ export class StickersService {
     }
   }
 
+  /**
+   * Guarda en los stickers de la cuenta el sticker de un mensaje del chat (recibido o enviado), para reusarlo desde el selector.
+   * Si ya se guardó antes no se duplica: se devuelve el que había.
+   */
+  async addFromMessage(conversationId: string, messageId: string) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede guardar stickers');
+    const mensaje = await this.prisma.message.findFirst({ where: { id: messageId, accountId: scope.accountId, conversationId }, select: { type: true, id: true, payload: true } });
+    const esSticker = mensaje?.type === 'IMAGE' && (mensaje.payload as { kind?: string } | null)?.kind === 'sticker';
+    if (!mensaje || !esSticker) throw new NotFoundException('Ese mensaje no es un sticker');
+    // Un nombre propio de ese mensaje: guardar dos veces el mismo sticker no lo repite en la lista.
+    const fileName = `sticker-${mensaje.id.slice(-8)}.webp`;
+    const yaGuardado = await this.prisma.messageAttachment.findFirst({
+      where: { accountId: scope.accountId, messageId: null, kind: 'IMAGE', mimeType: 'image/webp', fileName, storageRef: { not: null } },
+      select: VISIBLE,
+    });
+    if (yaGuardado) return { ...yaGuardado, yaEstaba: true };
+    const archivo = await this.inbox.getMedia(conversationId, messageId);
+    const guardado = await this.upload({ data: archivo.data, mimeType: 'image/webp', fileName });
+    return { ...guardado, yaEstaba: false };
+  }
+
   /** Quita un sticker de la lista; el archivo del disco solo se borra si ningún mensaje ya enviado lo usa. */
   async remove(id: string): Promise<{ ok: true }> {
     const scope = TenantContext.current();

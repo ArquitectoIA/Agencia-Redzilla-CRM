@@ -36,6 +36,11 @@ interface VistaState {
   /** Fondo detrás de los mensajes del chat (solo en este navegador). */
   fondo: FondoChat;
   setFondo: (fondo: FondoChat) => void;
+  /** Qué notas se ven dentro del chat: las internas del equipo y las del sistema (solo en este navegador). */
+  verNotas: boolean;
+  verNotasDelSistema: boolean;
+  setVerNotas: (ver: boolean) => void;
+  setVerNotasDelSistema: (ver: boolean) => void;
   /** Imagen propia como fondo (data URL reducida); `null` si no hay. */
   fondoPropio: string | null;
   setFondoPropio: (imagen: string | null) => void;
@@ -55,9 +60,13 @@ export const useVista = create<VistaState>()(
     (set) => ({
       densidad: "normal",
       setDensidad: (densidad) => set({ densidad }),
-      fondo: "puntos",
+      fondo: "beige",
       setFondo: (fondo) => set({ fondo }),
       fondoBrillo: 0,
+      verNotas: true,
+      verNotasDelSistema: true,
+      setVerNotas: (verNotas) => set({ verNotas }),
+      setVerNotasDelSistema: (verNotasDelSistema) => set({ verNotasDelSistema }),
       setFondoBrillo: (valor) => set({ fondoBrillo: Math.max(-70, Math.min(70, Math.round(valor))) }),
       fondoPropio: null,
       setFondoPropio: (fondoPropio) => set((s) => ({ fondoPropio, fondo: fondoPropio ? "propio" : s.fondo === "propio" ? "puntos" : s.fondo })),
@@ -66,6 +75,6 @@ export const useVista = create<VistaState>()(
       setFicha: (ficha) => set({ ficha }),
       setMenuCompacto: (menuCompacto) => set({ menuCompacto }),
     }),
-    { name: "redzy.vista", partialize: (s) => ({ densidad: s.densidad, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoBrillo: s.fondoBrillo }) },
+    { name: "redzy.vista", partialize: (s) => ({ densidad: s.densidad, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoBrillo: s.fondoBrillo, verNotas: s.verNotas, verNotasDelSistema: s.verNotasDelSistema }) },
   ),
 );
