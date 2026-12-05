@@ -22,6 +22,7 @@ import { validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachme
 import { aNotaDeVoz } from './audio-converter.js';
 import { MediaStorageService } from './media-storage.service.js';
 import { UploadGate } from './upload-gate.js';
+import { noEsChatSilencioso } from './silent-chat.js';
 
 /** Espacio máximo de archivos guardados por cuenta (1 GB). Al llegar, hay que borrar para seguir enviando archivos. */
 export const MAX_ALMACENADO_POR_CUENTA = 1024 * 1024 * 1024;
@@ -467,7 +468,7 @@ export class InboxService {
   async listPage(params: { status?: ConversationStatus; personId?: string; cursor?: string; take?: number }) {
     const scope = TenantContext.current();
     const take = Math.min(params.take ?? 50, 100);
-    const where: Prisma.ConversationWhereInput = { ...this.baseWhere(scope) };
+    const where: Prisma.ConversationWhereInput = { ...this.baseWhere(scope), ...noEsChatSilencioso };
     if (params.status) where.status = params.status;
     if (params.personId) where.personId = params.personId;
     const rows = await this.prisma.conversation.findMany({
@@ -486,7 +487,7 @@ export class InboxService {
   async findOne(conversationId: string) {
     const scope = TenantContext.current();
     const conversation = await this.prisma.conversation.findFirst({
-      where: { id: conversationId, ...this.baseWhere(scope) },
+      where: { id: conversationId, ...this.baseWhere(scope), ...noEsChatSilencioso },
       select: publicConversationSelect,
     });
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
@@ -501,7 +502,7 @@ export class InboxService {
   async messagesPage(conversationId: string, params: { cursor?: string; take?: number }) {
     const scope = TenantContext.current();
     const conversation = await this.prisma.conversation.findFirst({
-      where: { id: conversationId, ...this.baseWhere(scope) },
+      where: { id: conversationId, ...this.baseWhere(scope), ...noEsChatSilencioso },
       select: { id: true },
     });
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
