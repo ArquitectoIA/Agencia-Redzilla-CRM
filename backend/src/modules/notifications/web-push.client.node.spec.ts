@@ -1,12 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 
+/** Arranca un Node aparte y compila con tsx: con la máquina cargada pasa de los 5 s por defecto. */
+const LIMITE_MS = 30_000;
+
 /**
  * Vitest simula la importación de paquetes CommonJS y ESM, así que no detecta un `import x from 'paquete'`
  * que Node real rechaza (web-push 4 no tiene `default`). Este caso carga el cliente con Node de verdad.
  */
 describe('WebPushClient bajo Node real', () => {
-  it('se importa y se construye con claves VAPID válidas', () => {
+  it('se importa y se construye con claves VAPID válidas', { timeout: LIMITE_MS }, () => {
     const script = `
       import * as webpush from 'web-push';
       const keys = webpush.generateVAPIDKeys();

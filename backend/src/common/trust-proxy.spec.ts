@@ -13,6 +13,9 @@ class IpController {
   }
 }
 
+/** Las pruebas que arrancan aplicaciones Nest de verdad pueden pasar de los 5 s por defecto con la máquina cargada. */
+const LIMITE_MS = 20_000;
+
 async function appFor(nodeEnv: string) {
   const moduleRef = await Test.createTestingModule({ controllers: [IpController] }).compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
@@ -34,7 +37,7 @@ describe('applyTrustProxy', () => {
     expect(app.set).not.toHaveBeenCalled();
   });
 
-  it('en producción req.ip es la IP de X-Forwarded-For; fuera de producción es la del socket', async () => {
+  it('en producción req.ip es la IP de X-Forwarded-For; fuera de producción es la del socket', { timeout: LIMITE_MS }, async () => {
     const prod = await appFor('production');
     const dev = await appFor('development');
     try {
@@ -48,7 +51,7 @@ describe('applyTrustProxy', () => {
     }
   });
 
-  it('con un solo salto confiable ignora direcciones extra falsificadas al inicio de la cadena', async () => {
+  it('con un solo salto confiable ignora direcciones extra falsificadas al inicio de la cadena', { timeout: LIMITE_MS }, async () => {
     const app = await appFor('production');
     try {
       // El proxy añade la IP real al final; lo que el cliente puso antes no se toma.

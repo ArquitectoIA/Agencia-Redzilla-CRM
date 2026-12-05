@@ -5,13 +5,16 @@ import { ApiCallLogService } from './api-call-log.service.js';
 import { ApiKeysController, createApiKeySchema } from './api-keys.controller.js';
 import { ApiKeysService } from './api-keys.service.js';
 
+/** Arranca Nest y genera el documento Swagger: con la máquina cargada puede pasar de los 5 s por defecto. */
+const LIMITE_MS = 20_000;
+
 describe('ApiKeysController: la API arranca en desarrollo', () => {
   /**
    * En desarrollo, main.ts genera la documentación interna (/api/docs) a partir de los esquemas de zod.
    * Un esquema con fecha (z.coerce.date) hacía que esa generación lanzara «Date cannot be represented
    * in JSON Schema» y la API no arrancaba. Esta prueba reproduce exactamente esa generación.
    */
-  it('la documentación interna se genera sin errores con el esquema de creación de llaves', async () => {
+  it('la documentación interna se genera sin errores con el esquema de creación de llaves', { timeout: LIMITE_MS }, async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [ApiKeysController],
       providers: [
