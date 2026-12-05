@@ -345,7 +345,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
             <Clock className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
             <p className="min-w-0">
               <strong className="block text-[14px] font-semibold">La ventana de 24 horas está cerrada.</strong>
-              WhatsApp solo permite texto libre dentro de las 24 horas siguientes al último mensaje del cliente. Para retomar la conversación, envía una plantilla aprobada.
+              WhatsApp solo permite texto libre dentro de las 24 horas siguientes al último mensaje del cliente. Para retomar la conversación, espera a que el cliente responda o envía una plantilla aprobada.
             </p>
           </div>
           <Button size="sm" variant="primary" onClick={() => setPlantillas(true)}>
