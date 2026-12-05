@@ -7,7 +7,7 @@ timestamp: 2026-12-04T22:00:00Z
 topic: sdd
 slug: difusiones
 status: clarified
-branch: feat/difusiones-cimientos
+branch: feat/difusiones-reglas
 ---
 
 # Spec — Difusiones por WhatsApp (primera versión)
