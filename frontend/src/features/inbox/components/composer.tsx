@@ -4,6 +4,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } f
 import { Clock, FileText, Film, FolderOpen, Image as ImageIcon, Lock, Mic, Music, Paperclip, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
 import { toast } from "sonner";
 import { ChannelIcon } from "./channel-icon";
+import { OcultarNotas } from "./filtro-de-notas";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
@@ -302,7 +303,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
             aria-pressed={mode === m}
             onClick={() => setMode(m)}
             className={cn(
-              "relative inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-t-xl border border-b-0 px-4 text-[13px] transition",
+              "relative inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-t-xl border border-b-0 px-3 text-[13px] whitespace-nowrap transition sm:px-4",
               mode === m
                 ? cn("-mb-px z-10 font-semibold shadow-[0_-2px_6px_-3px_rgba(0,0,0,0.15)]", m === "note" ? "border-warning/50 border-t-2 border-t-warning bg-note text-warning" : "border-border border-t-2 border-t-brand bg-surface text-brand")
                 : "border-transparent font-medium text-muted hover:border-border hover:bg-surface/70 hover:text-foreground",
@@ -313,6 +314,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
           </button>
         ))}
         <div className="mb-1 ml-auto flex items-center gap-1">
+          <OcultarNotas />
           {mode === "reply" && conversation.window.applies && !windowClosed && conversation.send.canSend ? (
             <Tip content="Enviar una plantilla de Meta">
               <Button size="sm" variant="ghost" onClick={() => setPlantillas(true)} aria-label="Plantillas">
@@ -321,8 +323,8 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
             </Tip>
           ) : null}
           <Tip content="Sugerir respuesta con IA">
-            <Button size="sm" variant="ghost" onClick={suggest} loading={suggesting} className="text-brand">
-              {!suggesting ? <Sparkles /> : null} Sugerir
+            <Button size="sm" variant="ghost" onClick={suggest} loading={suggesting} className="text-brand" aria-label="Sugerir">
+              {!suggesting ? <Sparkles /> : null} <span className="hidden sm:inline">Sugerir</span>
             </Button>
           </Tip>
         </div>
