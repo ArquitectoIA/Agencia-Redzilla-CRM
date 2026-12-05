@@ -1510,11 +1510,22 @@ export class InboxService {
     // ya está abierto, para que una respuesta que lo reabre justo entonces no deje el mensaje en un chat equivocado ni callado.
     let silencioso = false;
     if (input.broadcast) {
-      ({ message, silencioso } = await this.prisma.$transaction(async (tx) => {
+      const resultado = await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${claveChatSilencioso(accountId, conversation.personId, conversation.channelId)}))`;
+        // Misma llave en otro chat de la misma persona y canal (el chat cambió entre un intento y su reintento): ya se envió, no se repite.
+        // Se busca bajo el mismo candado, así que dos llamadas a la vez hacia chats distintos de la persona tampoco envían dos veces.
+        if (input.clientId) {
+          const previo = await tx.message.findFirst({
+            where: { accountId, clientId: input.clientId, conversation: { accountId, personId: conversation.personId, channelId: conversation.channelId } },
+            ...withAttachment,
+          });
+          if (previo) return { message: previo, silencioso: true, duplicado: true };
+        }
         const actual = await tx.conversation.findFirst({ where: { id: conversationId, accountId }, select: { status: true } });
-        return { message: await crearMensaje(tx), silencioso: actual?.status === 'RESOLVED' };
-      }));
+        return { message: await crearMensaje(tx), silencioso: actual?.status === 'RESOLVED', duplicado: false };
+      });
+      if (resultado.duplicado) return resultado.message;
+      ({ message, silencioso } = resultado);
     } else {
       message = await crearMensaje(this.prisma);
     }

@@ -29,7 +29,16 @@ function montar(opciones: { chats?: Fila[]; prepare?: (...args: any[]) => unknow
   const message = {
     findFirst: vi.fn(async ({ where }: Fila) => {
       await cede();
-      return db.mensajes.find((m) => m.accountId === where.accountId && m.conversationId === where.conversationId && m.clientId === where.clientId) ?? null;
+      return (
+        db.mensajes.find((m) => {
+          if (m.accountId !== where.accountId || m.clientId !== where.clientId) return false;
+          if (where.conversationId !== undefined) return m.conversationId === where.conversationId;
+          // Búsqueda por persona: la conversación del mensaje debe cumplir el filtro (cuenta, persona y canal).
+          const chat = db.chats.find((c) => c.id === m.conversationId);
+          const f = where.conversation ?? {};
+          return Boolean(chat) && Object.entries(f).every(([k, v]) => chat![k] === v);
+        }) ?? null
+      );
     }),
     create: vi.fn(async ({ data }: Fila) => {
       await cede();
@@ -149,7 +158,8 @@ describe('inbox.sendTemplateForBroadcast: idempotencia', () => {
   });
 
   it('una llave de otra cuenta o de otra conversación no se confunde con esta', async () => {
-    const { service, send, db } = montar({ chats: [chatBase(), chatBase({ id: 'c2' })] });
+    // c2 es de otra persona: con la misma persona y canal la llave sí cuenta como repetida (ver «la misma persona con otro chat»).
+    const { service, send, db } = montar({ chats: [chatBase(), chatBase({ id: 'c2', personId: 'p2' })] });
     await service.sendTemplateForBroadcast('acc-1', pedido());
     await service.sendTemplateForBroadcast('acc-1', pedido({ conversationId: 'c2' }));
     expect(send).toHaveBeenCalledTimes(2);
@@ -159,6 +169,38 @@ describe('inbox.sendTemplateForBroadcast: idempotencia', () => {
     expect(ajeno).toMatchObject({ status: 'FAILED', reason: expect.stringMatching(/no existe/) });
     expect(ajeno.messageId).toBeUndefined();
     expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  describe('la misma persona con otro chat', () => {
+    const previo = (extra: Fila = {}) => ({ id: 'm-x', accountId: 'acc-1', conversationId: 'c1', clientId: 'bc:r1', status: 'SENT', externalId: 'wamid.x', error: null, errorCode: null, ...extra });
+
+    it('si el mensaje bc:r1 ya está en el chat X, una llamada con el chat Y de la misma persona y canal no llama a Meta y devuelve el de X', async () => {
+      const { service, send, db } = montar({ chats: [chatBase(), chatBase({ id: 'c2' })] });
+      db.mensajes.push(previo());
+      const r = await service.sendTemplateForBroadcast('acc-1', pedido({ conversationId: 'c2' }));
+      expect(send).not.toHaveBeenCalled();
+      expect(r).toEqual({ messageId: 'm-x', status: 'SENT' });
+      expect(db.mensajes).toHaveLength(1);
+    });
+
+    it('dos llamadas a la vez con la misma llave hacia los chats X e Y de la misma persona envían una sola vez', async () => {
+      const { service, send, db } = montar({ chats: [chatBase(), chatBase({ id: 'c2' })] });
+      const [a, b] = await Promise.all([service.sendTemplateForBroadcast('acc-1', pedido()), service.sendTemplateForBroadcast('acc-1', pedido({ conversationId: 'c2' }))]);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(db.mensajes.filter((m) => m.clientId === 'bc:r1')).toHaveLength(1);
+      expect(b.messageId).toBe(a.messageId);
+    });
+
+    it('la misma llave en un chat de otra persona, de otro canal o de otra cuenta no bloquea el envío', async () => {
+      const { service, send, db } = montar({
+        chats: [chatBase(), chatBase({ id: 'c-otra-persona', personId: 'p2' }), chatBase({ id: 'c-otro-canal', channelId: 'ch2' }), chatBase({ id: 'c-otra-cuenta', accountId: 'acc-2' })],
+      });
+      db.mensajes.push(previo({ id: 'm-1', conversationId: 'c-otra-persona' }), previo({ id: 'm-2', conversationId: 'c-otro-canal' }), previo({ id: 'm-3', conversationId: 'c-otra-cuenta', accountId: 'acc-2' }));
+      const r = await service.sendTemplateForBroadcast('acc-1', pedido());
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(r).toMatchObject({ status: 'SENT' });
+      expect(r.messageId).not.toMatch(/^m-[123]$/);
+    });
   });
 
   it('una llave que no es de difusión (sin el prefijo bc:) se rechaza', async () => {
