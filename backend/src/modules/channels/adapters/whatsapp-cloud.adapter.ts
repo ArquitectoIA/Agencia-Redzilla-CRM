@@ -385,6 +385,8 @@ export interface WhatsAppWebhook {
       value?: {
         metadata?: { phone_number_id: string; display_phone_number?: string };
         contacts?: { wa_id?: string; user_id?: string; profile?: { name?: string } }[];
+        /** Errores de nivel superior que Meta manda aparte de los mensajes (p. ej. un archivo que no pudo entregar). */
+        errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[];
         messages?: {
           id: string;
           from?: string;

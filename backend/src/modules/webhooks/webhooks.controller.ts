@@ -26,6 +26,8 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { env } from '../../config/env.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { WhatsAppCloudAdapter, type WhatsAppWebhook } from '../channels/adapters/whatsapp-cloud.adapter.js';
+import { avisosDeMeta } from './avisos-de-meta.js';
+import { resumenDelWebhook } from './resumen-del-webhook.js';
 import { INBOUND_QUEUE } from '../inbox/inbox.types.js';
 import type { InboundJob } from '../inbox/inbound.processor.js';
 import type { InboundMessage } from '../channels/channel-adapter.js';
@@ -76,7 +78,19 @@ export class WebhooksController {
     }
     const phoneIds = (body.entry ?? []).flatMap((e) => (e.changes ?? []).map((c) => c.value?.metadata?.phone_number_id)).filter(Boolean) as string[];
     const map = await this.channels.mapByExternalIds('WHATSAPP', phoneIds);
+    // Lo que Meta manda y no llega como mensaje normal queda en el registro (solo el aviso, sin datos personales).
+    // El registro nunca puede tumbar el webhook: si algo falla aquí, se sigue procesando igual.
+    let resumen: string | null = null;
+    try {
+      for (const aviso of avisosDeMeta(body, (id) => map.has(id))) this.logger.warn(`WhatsApp: ${aviso}`);
+      resumen = resumenDelWebhook(body);
+    } catch {
+      /* solo es diagnóstico */
+    }
     const { messages, statuses } = WhatsAppCloudAdapter.parseWebhook(body, (id) => map.get(id));
+    // Una línea por lo que llegó de Meta (tipos y cantidades) y cuántos mensajes se van a encolar. Va ANTES de encolar:
+    // si la cola falla, queda constancia de que Meta sí lo mandó. Si «mandó» supera «a encolar», el CRM descartó algo.
+    if (resumen) this.logger.log(`WhatsApp: ${resumen}; a encolar: ${messages.length}`);
     await this.inbound.addBulk([
       ...messages.map((message) => ({ name: 'message', data: { kind: 'message' as const, message }, opts: { ...jobOpts, jobId: message.externalMessageId } })),
       ...statuses.map((status) => ({ name: 'status', data: { kind: 'status' as const, status }, opts: { ...jobOpts, priority: STATUS_PRIORITY } })),
