@@ -1,0 +1,72 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { IdentityService } from '../identity/identity.service.js';
+import type { Variables, VarSource } from './draft.schema.js';
+
+export type PersonFields = { name: string | null; firstName: string | null };
+/** Valor de cada hueco de la plantilla para una persona, por su llave (`header.<nombre>`, `body.<nombre>`). */
+export type SlotValues = Record<string, string>;
+
+const BATCH_SIZE = 500;
+
+/** Meta rechaza saltos de línea, tabulaciones y más de cuatro espacios seguidos dentro de un hueco. */
+const clean = (value: string) => value.replace(/\s+/g, ' ').trim();
+
+function fromField(source: Extract<VarSource, { kind: 'FIELD' }>, person?: PersonFields): string {
+  const name = person?.name?.trim() ?? '';
+  const value = source.field === 'name' ? name : person?.firstName?.trim() || name.split(/\s+/)[0] || '';
+  return clean(value) || source.fallback;
+}
+
+/**
+ * Los valores de una persona: dato del contacto, texto fijo o columna del archivo. Sin dato (o sin fila en el archivo,
+ * R26) cada hueco usa su texto de reserva. Pura: no consulta nada.
+ */
+export function resolveValues(variables: Variables, person?: PersonFields, row?: Record<string, unknown>): SlotValues {
+  const out: SlotValues = {};
+  for (const [key, source] of Object.entries(variables)) {
+    if (source.kind === 'TEXT') out[key] = clean(source.text);
+    else if (source.kind === 'FIELD') out[key] = fromField(source, person);
+    else {
+      const cell = row?.[source.column];
+      out[key] = (typeof cell === 'string' ? clean(cell) : '') || source.fallback;
+    }
+  }
+  return out;
+}
+
+/** Resuelve los huecos de una difusión para muchas personas, por lotes y siempre con la cuenta de la difusión. */
+@Injectable()
+export class VariablesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly identity: IdentityService,
+  ) {}
+
+  /** Los valores de este grupo de personas. Solo pide a la base lo que los huecos necesitan. */
+  async resolveBatch(accountId: string, variables: Variables, personIds: string[], importId?: string): Promise<Map<string, SlotValues>> {
+    const sources = Object.values(variables);
+    const people = new Map<string, PersonFields>();
+    if (personIds.length && sources.some((s) => s.kind === 'FIELD')) {
+      for (const p of await this.identity.fieldsFor(accountId, personIds)) people.set(p.personId, { name: p.name, firstName: p.firstName });
+    }
+    const rows = new Map<string, Record<string, unknown>>();
+    if (personIds.length && importId && sources.some((s) => s.kind === 'COLUMN')) {
+      const found = await this.prisma.contactImportRow.findMany({
+        where: { accountId, importId, personId: { in: personIds } },
+        orderBy: { rowNumber: 'desc' },
+        select: { personId: true, data: true },
+      });
+      // Si una persona figura en varias filas, vale la primera del archivo (se recorre al revés).
+      for (const r of found) if (r.personId) rows.set(r.personId, r.data as Record<string, unknown>);
+    }
+    return new Map(personIds.map((id) => [id, resolveValues(variables, people.get(id), rows.get(id))]));
+  }
+
+  /** Lo mismo para una lista larga: entrega un grupo a la vez, sin tener a todas las personas en memoria. */
+  async *resolveAll(accountId: string, variables: Variables, personIds: string[], importId?: string, size = BATCH_SIZE): AsyncGenerator<Map<string, SlotValues>> {
+    for (let i = 0; i < personIds.length; i += size) {
+      yield await this.resolveBatch(accountId, variables, personIds.slice(i, i + size), importId);
+    }
+  }
+}

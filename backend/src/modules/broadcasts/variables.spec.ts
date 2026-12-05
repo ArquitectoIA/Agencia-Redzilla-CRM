@@ -1,0 +1,122 @@
+import { VariablesService, resolveValues } from './variables.service.js';
+import type { Variables } from './draft.schema.js';
+
+/**
+ * Valores de cada hueco por persona (T08: M7, M9; R26), sin base de datos. Aislamiento por cuenta y lectura por
+ * lotes: se afirma por las llamadas que se hacen a identidad y a las filas de la carga.
+ */
+const fields: Variables = { 'body.1': { kind: 'FIELD', field: 'firstName', fallback: 'cliente' } };
+
+describe('resolveValues (una persona)', () => {
+  it('«Ana» recibe «Ana»', () => {
+    expect(resolveValues(fields, { name: 'Ana Pérez', firstName: 'Ana' })).toEqual({ 'body.1': 'Ana' });
+  });
+
+  it('sin nombre recibe «cliente»; vacío o solo espacios también', () => {
+    expect(resolveValues(fields, { name: null, firstName: null })).toEqual({ 'body.1': 'cliente' });
+    expect(resolveValues(fields, { name: '  ', firstName: '   ' })).toEqual({ 'body.1': 'cliente' });
+    expect(resolveValues(fields, undefined)).toEqual({ 'body.1': 'cliente' });
+  });
+
+  it('sin primer nombre usa la primera palabra del nombre; «name» da el nombre completo', () => {
+    expect(resolveValues(fields, { name: 'Ana Pérez', firstName: null })).toEqual({ 'body.1': 'Ana' });
+    expect(resolveValues({ 'body.1': { kind: 'FIELD', field: 'name', fallback: 'cliente' } }, { name: ' Ana  Pérez ', firstName: 'Ana' })).toEqual({ 'body.1': 'Ana Pérez' });
+  });
+
+  it('el texto fijo es igual para todos, incluso para quien no tiene datos', () => {
+    const v: Variables = { 'body.1': { kind: 'TEXT', text: 'Oferta de junio' } };
+    expect(resolveValues(v, { name: 'Ana', firstName: 'Ana' })).toEqual({ 'body.1': 'Oferta de junio' });
+    expect(resolveValues(v, undefined)).toEqual({ 'body.1': 'Oferta de junio' });
+  });
+
+  it('hueco de cabecera y de cuerpo en la misma plantilla', () => {
+    const v: Variables = {
+      'header.titulo': { kind: 'TEXT', text: 'Hola' },
+      'body.nombre': { kind: 'FIELD', field: 'firstName', fallback: 'cliente' },
+    };
+    expect(resolveValues(v, { name: 'Ana', firstName: 'Ana' })).toEqual({ 'header.titulo': 'Hola', 'body.nombre': 'Ana' });
+    expect(resolveValues(v, { name: null, firstName: null })).toEqual({ 'header.titulo': 'Hola', 'body.nombre': 'cliente' });
+  });
+
+  it('columna del archivo: el valor de su fila, y la reserva si la celda está vacía o no hay fila (R26)', () => {
+    const v: Variables = { 'body.1': { kind: 'COLUMN', column: 'saldo', fallback: 'tu saldo' } };
+    expect(resolveValues(v, undefined, { saldo: '120.000' })).toEqual({ 'body.1': '120.000' });
+    expect(resolveValues(v, undefined, { saldo: '  ' })).toEqual({ 'body.1': 'tu saldo' });
+    expect(resolveValues(v, undefined, {})).toEqual({ 'body.1': 'tu saldo' });
+    expect(resolveValues(v, undefined, undefined)).toEqual({ 'body.1': 'tu saldo' });
+  });
+
+  it('Meta no admite saltos de línea, tabulaciones ni muchos espacios seguidos en un hueco: se reducen a un espacio', () => {
+    const v: Variables = { 'body.1': { kind: 'COLUMN', column: 'nota', fallback: 'x' } };
+    expect(resolveValues(v, undefined, { nota: 'uno\ndos\t\ttres      cuatro' })).toEqual({ 'body.1': 'uno dos tres cuatro' });
+  });
+});
+
+function setup(rows: Record<string, Record<string, string>> = {}) {
+  const people = new Map([
+    ['p1', { name: 'Ana Pérez', firstName: 'Ana' }],
+    ['p2', { name: null, firstName: null }],
+    ['p3', { name: 'Luis', firstName: null }],
+  ]);
+  const identity = {
+    fieldsFor: vi.fn(async (_acc: string, ids: string[]) => ids.filter((id) => people.has(id)).map((id) => ({ personId: id, ...people.get(id)! }))),
+  };
+  const prisma = {
+    contactImportRow: {
+      findMany: vi.fn(async (args: { where: { personId: { in: string[] } } }) =>
+        args.where.personId.in.filter((id) => rows[id]).map((id) => ({ personId: id, data: rows[id] })),
+      ),
+    },
+  };
+  return { service: new VariablesService(prisma as never, identity as never), identity, prisma };
+}
+
+describe('VariablesService', () => {
+  it('resuelve por persona: «Ana» recibe «Ana», sin nombre recibe «cliente», quien no existe también', async () => {
+    const { service } = setup();
+    const out = await service.resolveBatch('acc-1', fields, ['p1', 'p2', 'zz']);
+    expect(out.get('p1')).toEqual({ 'body.1': 'Ana' });
+    expect(out.get('p2')).toEqual({ 'body.1': 'cliente' });
+    expect(out.get('zz')).toEqual({ 'body.1': 'cliente' });
+  });
+
+  it('una persona de la cuenta con columna: su fila; quien entra solo por filtro, la reserva (R26)', async () => {
+    const { service, prisma } = setup({ p1: { saldo: '500' } });
+    const v: Variables = { 'body.1': { kind: 'COLUMN', column: 'saldo', fallback: 'tu saldo' } };
+    const out = await service.resolveBatch('acc-1', v, ['p1', 'p3'], 'imp-1');
+    expect(out.get('p1')).toEqual({ 'body.1': '500' });
+    expect(out.get('p3')).toEqual({ 'body.1': 'tu saldo' });
+    const where = (prisma.contactImportRow.findMany.mock.calls[0] as unknown as [{ where: Record<string, unknown> }])[0].where;
+    expect(where).toMatchObject({ accountId: 'acc-1', importId: 'imp-1' });
+  });
+
+  it('un hueco de columna sin archivo usa la reserva y no consulta filas', async () => {
+    const { service, prisma } = setup();
+    const out = await service.resolveBatch('acc-1', { 'body.1': { kind: 'COLUMN', column: 'saldo', fallback: 'r' } }, ['p1']);
+    expect(out.get('p1')).toEqual({ 'body.1': 'r' });
+    expect(prisma.contactImportRow.findMany).not.toHaveBeenCalled();
+  });
+
+  it('solo pide a la base lo que los huecos necesitan', async () => {
+    const { service, identity, prisma } = setup();
+    await service.resolveBatch('acc-1', { 'body.1': { kind: 'TEXT', text: 'fijo' } }, ['p1', 'p2'], 'imp-1');
+    expect(identity.fieldsFor).not.toHaveBeenCalled();
+    expect(prisma.contactImportRow.findMany).not.toHaveBeenCalled();
+  });
+
+  it('por lotes: 1 200 personas se piden en tandas de 500 con la cuenta de la difusión, sin traerlas todas a la vez', async () => {
+    const { service, identity } = setup();
+    const ids = Array.from({ length: 1200 }, (_, i) => `q${i}`);
+    const sizes: number[] = [];
+    let total = 0;
+    for await (const batch of service.resolveAll('acc-1', fields, ids)) {
+      sizes.push(batch.size);
+      total += batch.size;
+      expect(batch.get('q0') ?? batch.get('q500') ?? batch.get('q1000')).toEqual({ 'body.1': 'cliente' });
+    }
+    expect(sizes).toEqual([500, 500, 200]);
+    expect(total).toBe(1200);
+    expect(identity.fieldsFor).toHaveBeenCalledTimes(3);
+    expect(identity.fieldsFor.mock.calls.every((c) => c[0] === 'acc-1' && c[1].length <= 500)).toBe(true);
+  });
+});
