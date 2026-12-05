@@ -36,10 +36,15 @@ export function partirPorBusqueda(texto: string, termino?: string): { texto: str
   return partes.length ? partes : [{ texto, coincide: false }];
 }
 
-/** Quién habló último, como en WhatsApp: «Tú:» para el equipo, «IA:» para el agente y nada si escribió la persona. */
+/**
+ * Quién habló último: «IA» si escribió el agente, «Bot» si fue un flujo o mensaje automático, el nombre de pila de la persona
+ * del equipo que respondió (si no se sabe quién, por ejemplo desde la app del celular, «Tú») y nada si escribió el cliente.
+ */
 export function autorDelUltimo(ultimo: ConversationListItem["lastMessage"]): string | null {
   if (!ultimo || ultimo.direction === "INBOUND") return null;
-  return ultimo.senderType === "AI" ? "IA" : "Tú";
+  if (ultimo.senderType === "AI") return "IA";
+  if (ultimo.senderType === "SYSTEM") return "Bot";
+  return ultimo.senderName?.trim().split(" ")[0] || "Tú";
 }
 
 /** Estado de las palomitas del último mensaje enviado; `null` si el último lo escribió la persona. */

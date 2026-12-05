@@ -23,6 +23,28 @@ test.describe("Fila de la lista", () => {
     await expect(maria.getByText(/^(Tú|IA):/)).toHaveCount(0);
   });
 
+  test("el prefijo dice quién escribió: «IA», «Bot», el nombre del asesor o «Tú» si no se sabe", async ({ app }) => {
+    const casos = [
+      { senderType: "USER", senderName: "Camilo Rojas" },
+      { senderType: "SYSTEM", senderName: null },
+      { senderType: "AI", senderName: null },
+      { senderType: "USER", senderName: null },
+    ];
+    await app.route((url) => url.pathname.endsWith("/api/conversations") && url.search.length > 0, async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      json.items = json.items.map((c: Record<string, unknown>, i: number) => (casos[i] ? { ...c, lastMessage: { ...((c.lastMessage as object | null) ?? { type: "TEXT", status: "SENT" }), direction: "OUTBOUND", ...casos[i] } } : c));
+      await route.fulfill({ response: res, json });
+    });
+    await abrir(app, "/bandeja?vista=todas");
+    const filas = app.locator('a[href^="/bandeja/"]');
+    await expect(filas.nth(0).getByText(/^Camilo:/)).toBeVisible();
+    await expect(filas.nth(0).getByText(/^Camilo Rojas/)).toHaveCount(0);
+    await expect(filas.nth(1).getByText(/^Bot:/)).toBeVisible();
+    await expect(filas.nth(2).getByText(/^IA:/)).toBeVisible();
+    await expect(filas.nth(3).getByText(/^Tú:/)).toBeVisible();
+  });
+
   test("los adjuntos no se muestran como «[image]»", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await expect(app.locator('a[href^="/bandeja/"]').filter({ hasText: /\[(image|audio|video|document)\]/ })).toHaveCount(0);
