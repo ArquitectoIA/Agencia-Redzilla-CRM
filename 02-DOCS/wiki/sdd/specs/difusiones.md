@@ -58,7 +58,8 @@ Tampoco entran, y quedan como mejoras posibles:
 - Pausar y reanudar una difusión en curso (sí se puede cancelar).
 - Avisos push sobre el estado de una difusión.
 - Lista por destinatario en el informe (a quién le llegó y a quién no, uno por uno). El informe es un resumen general de la difusión.
-- Descargar el informe en un archivo.
+- Motivos de fallo en pantalla. De los fallidos se ve solo la cantidad y el porcentaje.
+- Exportar la información de una difusión (contactos, estado de cada uno, error si falló). Será una función aparte, más adelante.
 - Secuencias de varios mensajes, prueba A/B, ventas atribuidas a la difusión.
 - Un archivo distinto por destinatario: la imagen, el video o el documento es el mismo para todos.
 - Difusiones por Instagram, Messenger, correo o SMS, y desde la API pública.
@@ -109,7 +110,6 @@ Además puede:
   - **fallidos:** los que no salieron o no llegaron;
   - **respondieron:** destinatarios que escribieron después de recibirla.
   Son números generales de la difusión, cada uno con su porcentaje. No hay lista persona por persona.
-- Al pulsar los fallidos de una difusión se ven los motivos agrupados, con cuántos hubo de cada uno (por ejemplo: «límite diario de Meta: 750», «número sin WhatsApp: 12»). Sin nombres ni teléfonos.
 - Referencia visual: no hay boceto aprobado. Las pantallas siguen el estilo de «Automatizaciones» y de «Plantillas» en Ajustes. La persona responsable confirma las capturas al terminar.
 
 ## What it must respect
@@ -122,6 +122,7 @@ Además puede:
 - **El chat, las automatizaciones, los recordatorios y el envío de plantillas desde un chat** siguen funcionando igual, también mientras una difusión se está enviando.
 - **Los secretos** no aparecen en pantallas ni registros (regla 10).
 - **Bajas y bloqueados:** un contacto marcado como baja o bloqueado en Redzy no recibe difusiones. Es respetar una marca que ya existe, no una regla nueva.
+- **El estado de cada destinatario y el motivo de su fallo se guardan**, aunque esta versión no los muestre. Así la exportación futura tendrá los datos de las difusiones hechas desde hoy.
 - **Queda registrado** quién creó, envió, programó o canceló cada difusión, y quién marcó la casilla de responsabilidad y cuándo.
 - **Decisión de la persona responsable (2026-12-05):** Redzy no pone horarios ni restricciones a los envíos masivos. Esto cambia lo que piden DIF-2, DIF-3, DIF-4 y DIF-7 del PRD. Ver la objeción registrada en «Points to clarify».
 
@@ -216,7 +217,7 @@ Además puede:
 
 **Resumen de la difusión**
 - M34 — Dada una difusión a 10 personas donde Meta aceptó 9, entregó 8, 5 lo vieron, 2 fallaron en total y 3 respondieron, cuando se mira su fila en la lista, entonces muestra 10, 9, 8, 5, 2 y 3, cada uno con su porcentaje.
-- M35 — Dada una difusión con 3 fallidos por un motivo y 1 por otro, cuando se pulsan los fallidos, entonces se ven los dos motivos con 3 y 1, sin nombres ni teléfonos.
+- M35 — Dada una difusión con fallidos, cuando se mira su fila, entonces se ve solo la cantidad y el porcentaje de fallidos; no hay ninguna pantalla que muestre motivos ni personas.
 - M36 — Dada una difusión enviándose, cuando la lista está abierta, entonces los números de su fila cambian sin recargar la página.
 - M37 — Dada una lista con 200 difusiones, una de ellas a 5 000 personas, cuando se abre la sección, entonces la lista responde igual de rápido que con difusiones pequeñas.
 
@@ -229,12 +230,11 @@ Además puede:
 - **suposición tomada** — Filtros de inicio: etiquetas, etapa del embudo, responsable, número por el que habló y fecha del último mensaje. *Base:* son los datos que Redzy ya tiene de cada contacto. *Riesgo:* si falta un filtro, se añade sin cambiar el diseño.
 - **suposición tomada** — Topes técnicos del archivo: 5 MB y 5 000 filas. *Base:* protegen el servidor, no son una regla de negocio. *Riesgo:* si se quedan cortos, se suben.
 - **suposición tomada** — El permiso de difusiones es persona por persona, el que ya está construido. *Base:* decisión del 2026-12-04, igual que plantillas.
-- **suposición tomada** — Los motivos de fallo se muestran agrupados (motivo y cantidad) al pulsar los fallidos. *Base:* sin el motivo, el número de fallidos no dice qué corregir; agrupado sigue siendo corto y rápido. *Riesgo:* si la persona responsable no lo quiere, se quita sin afectar lo demás.
 - **suposición tomada** — «Respondieron» cuenta a quien escribe en los 7 días siguientes a recibir la difusión. *Base:* un plazo hace falta para que el número deje de moverse. *Riesgo:* respuestas más tardías no se cuentan.
 - **suposición tomada** — Los clics en enlaces de la plantilla no se informan, porque Meta no los entrega. Pulsar un botón de respuesta rápida cuenta como respuesta.
 - **suposición tomada** — Las horas se eligen y se muestran en hora de Colombia. *Riesgo:* un cliente en otro país debe hacer la cuenta.
 - **suposición tomada** — Quien nunca escribió recibe la difusión en un chat que no aparece en la bandeja hasta que responda. *Base:* evita llenar la bandeja con miles de chats. Se confirma al ver las capturas.
-- **decisión diferida** — Todo lo de «Non-goals»: horario, cupo, tandas, pausas, bajas por palabra, costo, grupos guardados, envío de prueba, pausar y reanudar, avisos push y descarga del informe.
+- **decisión diferida** — Todo lo de «Non-goals»: horario, cupo, tandas, pausas, bajas por palabra, costo, grupos guardados, envío de prueba, pausar y reanudar, avisos push y exportar la información de la difusión.
 - **decisión diferida** — Trámites de Meta de la persona responsable (verificar el negocio, modo real, número propio). No frenan la construcción; sí la prueba con más de cinco números.
 - **área no formulable** — Qué hacer con lo ya construido de la versión 1 que esta versión no usa (horario legal, cupo, tandas, costo, festivos, tarifas, ajustes de descanso). Se decide en el plan: quitarlo o dejarlo apagado.
 
@@ -252,6 +252,7 @@ Documentación de Meta consultada el 2026-12-04: límites de mensajes (`develope
 
 ## Revisions
 
-- 2026-12-05 — Respuestas de la persona responsable a las cuatro preguntas abiertas (acepta las cuatro recomendaciones) e informe reducido a un resumen general por fila, sin lista por destinatario. Añadido por quien redacta, pendiente de confirmar: motivos de fallo agrupados.
+- 2026-12-05 — La persona responsable rechazó los motivos de fallo agrupados: de los fallidos solo cantidad y porcentaje. La información por contacto y el error saldrán en una función de exportar, más adelante.
+- 2026-12-05 — Respuestas de la persona responsable a las cuatro preguntas abiertas (acepta las cuatro recomendaciones) e informe reducido a un resumen general por fila, sin lista por destinatario.
 - 2026-12-05 — **Versión 2. La persona responsable rechazó seguir con la versión 1** y también el primer recorte propuesto. Motivo, en sus palabras: «el tema de difusiones siento que no tenemos mucho y nos estamos enredando». Nuevo requerimiento: elegir plantilla y llenar sus datos indicando de dónde salen; audiencia por filtros o por archivo de Excel o CSV; enviar ahora o programar para una fecha y hora; sin horarios ni restricciones («cada cliente será responsable de sus masivos»), con una alerta que pida confirmar que tiene permiso de escribirle a esa gente; y un informe con el estado del envío. Se quitan de la spec: horario legal, festivos, cupo y reserva, tandas, pausa automática, reintento del 131049, días de descanso, exclusión de atendidos, bajas por palabra, costo estimado, envío de prueba, grupos guardados, pausar y reanudar, y avisos push. Los criterios D1 a D56 se reemplazan por M1 a M38.
 - 2026-12-04 — Versión 1: escrita, revisada en tres rondas y aprobada por la persona responsable. Se construyeron sus entregas 1 y 2 (PR 109 y anteriores). Texto completo en el historial de git de este archivo.
