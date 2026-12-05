@@ -17,6 +17,7 @@ slug: difusiones
 - 2026-12-05 — Spec versión 2 escrita, con cuatro preguntas respondidas (acepta las cuatro recomendaciones), informe reducido a un resumen por fila y sin motivos de fallo en pantalla. Aprobada: «Sí, apruebo».
 - 2026-12-05 — Plan versión 2 escrito (T01–T19, seis entregas). Espera aprobación.
 - 2026-12-05 — Plan aprobado por la persona responsable («Sí, apruebo»), después de la lectura cruzada.
+- 2026-12-05 — Panel de tres lentes sobre la spec y el plan (commit b710f25). Pruebas: sin bloqueos, 8 mejoras. Seguridad: 2 bloqueos (el aviso en vivo llegaba a toda la cuenta; el alcance del asesor no estaba fijado en las rutas con identificadores) y 7 mejoras. Corrección: 4 bloqueos (un estado de Meta podía perderse; una difusión podía quedar colgada; una fila podía cerrarse dos veces; la programada de un asesor corría sin su alcance) y 8 mejoras. Todo incorporado como reglas R1 a R28 del plan y en los done-checks.
 - 2026-12-05 — Lectura cruzada independiente del plan contra la spec y el código: 3 bloqueos y 9 mejoras, todos incorporados. Bloqueos: el interruptor del permiso no existía en el frontend (va en T13); la reapertura del chat silencioso se saltaba la oportunidad, el reparto y los avisos (T04 la trata como chat nuevo); una fila colgada con mensaje a medias no tenía estado final (queda fallida «sin confirmar», nunca se reenvía; T11). Mejoras: idempotencia propia en el envío, código de error de Meta que nadie guardaba, archivo subido una vez, avisos y estados que no atascan la bandeja, recuento de contadores.
 
 ### Decision queue
@@ -24,6 +25,9 @@ slug: difusiones
 - [review-after] V2 — Capturas de las pantallas: no hay boceto aprobado; las confirma la persona responsable al terminar, T13, T14 y T18.
 - [blocking para uso real, no para construir] V3 — Trámites de Meta de la persona responsable: verificar el negocio, pasar la aplicación a modo real y conectar un número propio. Sin ellos la prueba real se limita a cinco números.
 - [review-after] V4 — Conviene que los términos de uso de Redzy digan que cada cliente responde por sus envíos masivos (horario, autorización y calidad del número).
+- [review-after] V6 — Un asesor con permiso solo ve y maneja las difusiones y cargas que él creó; propietario, administrador y gerente ven todas (R1). Lo fijó el plan por seguridad; confirmar con la persona responsable.
+- [review-after] V7 — Si una persona recibe dos difusiones en 7 días, su respuesta cuenta para la más reciente (R21).
+- [review-after] V8 — Las filas de un archivo cargado se borran a los 30 días si ninguna difusión pendiente las usa (R24).
 - [blocking para T02] V5 — La migración borra seis tablas de la versión 1 que solo existen en el servidor de desarrollo: necesita el visto bueno de la persona responsable antes de aplicarse.
 
 ## Versión 1 (2026-12-04, reemplazada)
