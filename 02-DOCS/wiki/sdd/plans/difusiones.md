@@ -379,6 +379,8 @@ Decisión de la persona responsable: no existen borradores. Una difusión se env
 
 - **R43 (decisión de la persona responsable, 2026-12-05).** No se cambia el cargo de una persona mientras tenga difusiones programadas o enviándose: el cambio se rechaza con un mensaje que dice cuántas tiene y que debe esperar o cancelarlas. `users` lo pregunta a `broadcasts` por su servicio. Hecho cuando: e2e verde — con una programada o una en curso el cambio de cargo responde 409 y el cargo no cambia; al terminar o cancelarse, el cambio pasa; las de otra persona u otra cuenta no bloquean. Va con T12.
 
+- **R44 (decisión de la persona responsable, 2026-12-05).** Si a quien creó una difusión se le desactiva o se le quita el permiso mientras se está enviando, la difusión termina de salir; para cortarla se cancela a mano. Las programadas de esa persona sí se cancelan solas con `PERMISSION` (R9). El masivo de un asesor alcanza solo sus contactos (confirmado el mismo día).
+
 Tarea nueva **T09b**: rehacer T07 y T09 según R37–R42. Hecho cuando: e2e y unidad verdes; abandonar tras `preview` no deja ninguna fila en `Broadcast`; `POST` sin casilla, con `missing` o audiencia vacía no crea nada; dos `POST` a la vez con la misma `requestKey` dejan una sola difusión y filas sin duplicar; `PUT`, `start`, `schedule`, `readiness` y `summary` responden 404; una programada no se puede editar y sí cancelar; cancelar una terminada o cancelada da 409; un asesor no ve ni cancela la de otro; la auditoría no contiene teléfonos; si la creación de filas falla a mitad no queda ni la difusión.
 
 ## Tasks
