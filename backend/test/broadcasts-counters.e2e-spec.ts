@@ -24,6 +24,7 @@ import { RealtimeService } from '../src/infrastructure/realtime/realtime.service
 import type { Prisma } from '../src/generated/prisma/client.js';
 import { BroadcastCountersService } from '../src/modules/broadcasts/counters.service.js';
 import { BroadcastEngineService } from '../src/modules/broadcasts/engine.service.js';
+import { BroadcastLifecycleService } from '../src/modules/broadcasts/lifecycle.service.js';
 import { BroadcastSenderService } from '../src/modules/broadcasts/sender.service.js';
 import { BroadcastsService } from '../src/modules/broadcasts/broadcasts.service.js';
 import { BROADCAST_ENGINE_OPTIONS, type EngineOptions } from '../src/modules/broadcasts/engine.constants.js';
@@ -52,6 +53,7 @@ describe('Contadores de difusiones (T12, e2e)', () => {
   let engine: BroadcastEngineService;
   let sender: BroadcastSenderService;
   let broadcasts: BroadcastsService;
+  let lifecycle: BroadcastLifecycleService;
   let realtime: RealtimeService;
   let queue: Queue;
   let A: Fx;
@@ -162,6 +164,7 @@ describe('Contadores de difusiones (T12, e2e)', () => {
     engine = app.get(BroadcastEngineService);
     sender = app.get(BroadcastSenderService);
     broadcasts = app.get(BroadcastsService);
+    lifecycle = app.get(BroadcastLifecycleService);
     realtime = app.get(RealtimeService);
     queue = app.get<Queue>(getQueueToken(queueName));
     A = await makeAccount('a');
@@ -360,14 +363,28 @@ describe('Contadores de difusiones (T12, e2e)', () => {
     expect((await get(id)).status).toBe('FINISHED');
   });
 
-  it('el recuento de cada hora solo toca difusiones terminadas en los últimos 7 días', async () => {
-    const viva = await setup(A, 1, { status: 'FINISHED' });
-    const vieja = await setup(A, 1, { status: 'FINISHED' });
-    await prisma.broadcast.update({ where: { id: viva.id }, data: { finishedAt: new Date(), sentCount: 9 } });
-    await prisma.broadcast.update({ where: { id: vieja.id }, data: { finishedAt: new Date(Date.now() - 8 * DAY), sentCount: 9 } });
+  it('el recuento de cada hora solo toca difusiones terminadas en los últimos 7 días (A6: y no las repasadas hace poco; las de 2 a 7 días, una vez al día)', async () => {
+    const HORA = 3_600_000;
+    const mk = async (finishedHoursAgo: number, updatedHoursAgo: number) => {
+      const b = await setup(A, 1, { status: 'FINISHED' });
+      await prisma.broadcast.update({ where: { id: b.id }, data: { finishedAt: new Date(Date.now() - finishedHoursAgo * HORA), sentCount: 9, updatedAt: new Date(Date.now() - updatedHoursAgo * HORA) } });
+      return b.id;
+    };
+    const reciente = await mk(1, 2); // terminada hace 1 h, sin tocar hace 2 h → se repasa
+    const tocada = await mk(1, 0.2); // una suma de Meta la tocó hace 12 min → se salta
+    const media = await mk(72, 5); // hace 3 días y repasada hace 5 h → se salta (una vez al día)
+    const mediaVieja = await mk(72, 25); // hace 3 días y sin repasar hace 25 h → se repasa
+    const vieja = await mk(8 * 24, 30); // hace 8 días → fuera de los 7 días
     await counters.recountRecent(new Date(), { accountIds: [A.accountId] });
-    expect((await get(viva.id)).sentCount).toBe(1); // corregido desde su mensaje (enviado), no el 9 alterado
-    expect((await get(vieja.id)).sentCount).toBe(9);
+    expect((await get(reciente)).sentCount).toBe(1); // corregida desde su mensaje (enviado), no el 9 alterado
+    expect((await get(tocada)).sentCount).toBe(9);
+    expect((await get(media)).sentCount).toBe(9);
+    expect((await get(mediaVieja)).sentCount).toBe(1);
+    expect((await get(vieja)).sentCount).toBe(9);
+    // lo recién repasado queda al final: una segunda vuelta inmediata no lo repasa otra vez
+    await prisma.broadcast.update({ where: { id: reciente }, data: { sentCount: 9 } }); // `updatedAt` vuelve a ahora
+    await counters.recountRecent(new Date(), { accountIds: [A.accountId] });
+    expect((await get(reciente)).sentCount).toBe(9);
   });
 
   // ───────────── Aviso en vivo (R4) ─────────────
@@ -385,6 +402,39 @@ describe('Contadores de difusiones (T12, e2e)', () => {
       for (const nope of [A.otherAdvisorId, A.noPermissionAdvisorId, A.viewerId, B.ownerId, B.advisorId]) expect(to).not.toContain(nope);
       const payload = spy.mock.calls.find((c) => (c[2] as { id: string }).id === id)?.[2] as { counters: { sent: number } };
       expect(payload.counters.sent).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('A2: cerrar una fila, cancelar y vencer pendientes también avisan en vivo `broadcast.updated`, con el estado y los números nuevos', async () => {
+    const spy = vi.spyOn(realtime, 'toUser');
+    const updates = (id: string) => spy.mock.calls.filter((c) => c[1] === 'broadcast.updated' && (c[2] as { id: string }).id === id).map((c) => c[2] as { status: string; counters: { sent: number; failed: number; pending: number } });
+    try {
+      // 1) el cierre de una fila por el sender
+      const cierre = await setup(A, 1, { rowStatus: 'SENDING', messageStatus: 'PENDING' });
+      expect(await sender.closeStalled(A.accountId, cierre.id, { id: cierre.rows[0].id, claimToken: 'tok' }, { status: 'SENT', messageId: 'm1' })).toBe(true);
+      await waitFor(async () => updates(cierre.id).length > 0);
+      expect(updates(cierre.id).at(-1)).toMatchObject({ status: 'SENDING', counters: { sent: 1, pending: 0 } });
+      // y un cierre que no cambia nada (la fila ya no es de ese reclamo) no avisa
+      const antes = spy.mock.calls.length;
+      expect(await sender.closeStalled(A.accountId, cierre.id, { id: cierre.rows[0].id, claimToken: 'tok' }, { status: 'SENT', messageId: 'm1' })).toBe(false);
+      await new Promise((r) => setTimeout(r, 100));
+      expect(spy.mock.calls.length).toBe(antes);
+
+      // 2) cancelar
+      const cancelada = await setup(A, 2, { rowStatus: 'SENDING' });
+      await prisma.broadcastRecipient.updateMany({ where: { broadcastId: cancelada.id }, data: { status: 'PENDING', claimToken: null, claimedAt: null } });
+      await TenantContext.run(scopeOf(A, A.ownerId, 'OWNER'), () => lifecycle.cancel(cancelada.id));
+      await waitFor(async () => updates(cancelada.id).length > 0);
+      expect(updates(cancelada.id).at(-1)).toMatchObject({ status: 'CANCELED', counters: { pending: 0 } });
+
+      // 3) vencer las pendientes (tope por edad)
+      const vencida = await setup(A, 2, { rowStatus: 'SENDING' });
+      await prisma.broadcastRecipient.updateMany({ where: { broadcastId: vencida.id }, data: { status: 'PENDING', claimToken: null, claimedAt: null } });
+      expect(await engine.failPending(A.accountId, vencida.id, 'no se pudo enviar')).toBe(2);
+      await waitFor(async () => updates(vencida.id).length > 0);
+      expect(updates(vencida.id).at(-1)).toMatchObject({ counters: { failed: 2, pending: 0 } });
     } finally {
       spy.mockRestore();
     }

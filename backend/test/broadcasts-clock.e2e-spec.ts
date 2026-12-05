@@ -332,6 +332,52 @@ describe('Reloj de difusiones (T11, e2e)', () => {
     await prisma.broadcast.update({ where: { id: young }, data: { status: 'CANCELED', cancelReason: 'MANUAL' } });
   });
 
+  it('A1: el tope de 24 h mide el avance: una difusión de 30 h que sigue avanzando NO se toca; una de 30 h sin ninguna fila que avanzara en 24 h sí se cierra', async () => {
+    const { ids } = await people(A, 3);
+    const HORA = 60 * MIN;
+    const antes = (h: number) => new Date(Date.now() - h * HORA);
+    const sana = await sendingBroadcast(A, ids, { startedAt: antes(30) });
+    await prisma.broadcastRecipient.updateMany({ where: { broadcastId: sana, personId: ids[0] }, data: { status: 'SENT', sentAt: antes(1) } }); // salió hace 1 h
+    await prisma.broadcast.update({ where: { id: sana }, data: { sentCount: 1, pendingCount: 2 } });
+    const parada = await sendingBroadcast(A, ids, { startedAt: antes(30) });
+    await prisma.broadcastRecipient.updateMany({ where: { broadcastId: parada, personId: ids[0] }, data: { status: 'SENT', sentAt: antes(26) } }); // la última salida fue hace 26 h
+    await prisma.broadcast.update({ where: { id: parada }, data: { sentCount: 1, pendingCount: 2 } });
+    const spy = vi.spyOn(engine, 'enqueue').mockResolvedValue(undefined as never);
+    try {
+      await tick(new Date(), [A]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await row(sana)).toMatchObject({ status: 'SENDING', pendingCount: 2, failedCount: 0 });
+    expect(await statusCounts(sana)).toEqual({ SENT: 1, PENDING: 2 });
+    expect(await row(parada)).toMatchObject({ status: 'FINISHED', pendingCount: 0, failedCount: 2, sentCount: 1 });
+    expect(await statusCounts(parada)).toEqual({ SENT: 1, FAILED: 2 });
+    await prisma.broadcast.update({ where: { id: sana }, data: { status: 'CANCELED', cancelReason: 'MANUAL' } });
+    await prisma.broadcastRecipient.updateMany({ where: { broadcastId: sana, status: 'PENDING' }, data: { status: 'CANCELED' } });
+  });
+
+  it('A1: la fila colgada sin mensaje de una difusión de 30 h vuelve a PENDING si la difusión avanza, y se cierra FAILED si no avanzó en 24 h', async () => {
+    const { ids } = await people(A, 2);
+    const HORA = 60 * MIN;
+    const antes = (h: number) => new Date(Date.now() - h * HORA);
+    const avanza = await sendingBroadcast(A, ids, { startedAt: antes(30) });
+    const colgadaA = await stall(avanza, ids[0], antes(26));
+    await prisma.broadcastRecipient.updateMany({ where: { broadcastId: avanza, personId: ids[1] }, data: { status: 'SENT', sentAt: antes(1) } });
+    const quieta = await sendingBroadcast(A, ids.slice(0, 1), { startedAt: antes(30) });
+    const colgadaQ = await stall(quieta, ids[0], antes(26));
+    const spy = vi.spyOn(engine, 'enqueue').mockResolvedValue(undefined as never);
+    try {
+      await tick(new Date(), [A]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await prisma.broadcastRecipient.findUniqueOrThrow({ where: { id: colgadaA } })).toMatchObject({ status: 'PENDING', claimToken: null });
+    expect(await prisma.broadcastRecipient.findUniqueOrThrow({ where: { id: colgadaQ } })).toMatchObject({ status: 'FAILED', reason: REASON.SEND_FAILED });
+    expect(await row(quieta)).toMatchObject({ status: 'FINISHED', failedCount: 1, pendingCount: 0 });
+    await prisma.broadcast.update({ where: { id: avanza }, data: { status: 'CANCELED', cancelReason: 'MANUAL' } });
+    await prisma.broadcastRecipient.updateMany({ where: { broadcastId: avanza, status: 'PENDING' }, data: { status: 'CANCELED' } });
+  });
+
   it('varios procesos: dos relojes a la vez arrancan una sola vez (unas filas, un solo arranque auditado)', async () => {
     await people(A, 30);
     const at = FAR();

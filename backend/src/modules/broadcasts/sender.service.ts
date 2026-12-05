@@ -1,8 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import type { BroadcastMedia } from '../inbox/inbox.types.js';
+import { BROADCAST_NOTICE, tell, type BroadcastNotice } from './live-notice.js';
 
 /** Margen de la transacción de cierre: dos escrituras cortas, pero con el grupo de conexiones ocupado puede esperar. */
 const TX_OPTIONS = { maxWait: 10_000, timeout: 20_000 };
@@ -63,12 +64,19 @@ export class BroadcastSenderService {
     private readonly prisma: PrismaService,
     private readonly inbox: InboxService,
     private readonly identity: IdentityService,
+    @Optional() @Inject(BROADCAST_NOTICE) private readonly notice?: BroadcastNotice,
   ) {}
 
   async send(ctx: SendContext, row: ClaimedRow, shouldStop: () => boolean = () => false): Promise<SendOutcome> {
     const { accountId, broadcast } = ctx;
     try {
-      if (shouldStop()) return (await this.release(accountId, broadcast.id, row)) ? 'RELEASED' : 'LOST';
+      if (shouldStop()) {
+        // Apagado: si la difusión ya no está en curso (la cancelaron mientras la fila esperaba) no tiene sentido devolverla a
+        // `PENDING`: se cierra cancelada, con el cierre normal (baja `pending` una sola vez).
+        const alive = await this.prisma.broadcast.findFirst({ where: { id: broadcast.id, accountId }, select: { status: true } });
+        if (alive?.status !== 'SENDING') return await this.finish(ctx, row, { status: 'CANCELED' });
+        return (await this.release(accountId, broadcast.id, row)) ? 'RELEASED' : 'LOST';
+      }
 
       // R13: antes de cada fila se vuelve a mirar el estado de la difusión.
       const current = await this.prisma.broadcast.findFirst({ where: { id: broadcast.id, accountId }, select: { status: true } });
@@ -128,7 +136,7 @@ export class BroadcastSenderService {
    */
   private async close(accountId: string, broadcastId: string, row: Pick<ClaimedRow, 'id'> & { claimToken: string | null }, closing: Closing): Promise<boolean> {
     const where = { id: row.id, accountId, broadcastId, status: 'SENDING' as const, claimToken: row.claimToken };
-    return this.prisma.$transaction(async (tx) => {
+    const closed = await this.prisma.$transaction(async (tx) => {
       const now = new Date();
       let changed = false;
       let firstDate = false;
@@ -156,6 +164,8 @@ export class BroadcastSenderService {
       await tx.broadcast.updateMany({ where: { id: broadcastId, accountId, pendingCount: { gt: 0 } }, data: { pendingCount: { decrement: 1 } } });
       return true;
     }, TX_OPTIONS);
+    if (closed) tell(this.notice, accountId, broadcastId); // aviso en vivo: lo limita y filtra `counters.notify`
+    return closed;
   }
 
   /** Para el reloj (T11): cierra una fila colgada con la misma condición y los mismos contadores que el cierre del envío. */

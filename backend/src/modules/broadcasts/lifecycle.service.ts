@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, Logger, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { TenantContext, type TenantScope } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { Prisma, type Broadcast } from '../../generated/prisma/client.js';
@@ -9,6 +9,7 @@ import { audienceSpecOf } from './audience-spec.js';
 import { memberCanSend } from './broadcasts-access.service.js';
 import { BroadcastDefinitionService, type Missing } from './definition.service.js';
 import { BroadcastEngineService } from './engine.service.js';
+import { BROADCAST_NOTICE, tell, type BroadcastNotice } from './live-notice.js';
 import { BroadcastsService } from './broadcasts.service.js';
 import type { CreateInput, Definition, Variables } from './definition.schema.js';
 import { VariablesService } from './variables.service.js';
@@ -60,6 +61,7 @@ export class BroadcastLifecycleService {
     private readonly audit: AuditService,
     private readonly engine: BroadcastEngineService,
     private readonly users: UsersService,
+    @Optional() @Inject(BROADCAST_NOTICE) private readonly notice?: BroadcastNotice,
   ) {}
 
   /** Qué falta y cuántos reciben o quedan fuera. No escribe nada. */
@@ -127,6 +129,7 @@ export class BroadcastLifecycleService {
       throw e;
     }
 
+    tell(this.notice, scope.accountId, created.id); // aviso en vivo: quien tiene la lista abierta la ve aparecer
     // Encolar va ANTES de auditar: la difusión ya está confirmada y lo que la pone a salir no depende del registro.
     if (!at) await this.enqueue(created.id, scope.accountId);
     try {
@@ -189,6 +192,7 @@ export class BroadcastLifecycleService {
       return true;
     }, TX_OPTIONS);
     if (!won) return { state: 'lost' };
+    tell(this.notice, accountId, id);
     await this.enqueue(id, accountId);
     return { state: 'started', recipients: sendable.length, excluded };
   }
@@ -213,6 +217,7 @@ export class BroadcastLifecycleService {
         return rows.count;
       }, TX_OPTIONS);
       if (canceled !== null) {
+        tell(this.notice, scope.accountId, id);
         await this.audit.log('broadcast.canceled', 'Broadcast', id, { previousStatus: expected, canceledRecipients: canceled });
         return this.broadcasts.view(await this.broadcasts.findVisible(id, scope));
       }

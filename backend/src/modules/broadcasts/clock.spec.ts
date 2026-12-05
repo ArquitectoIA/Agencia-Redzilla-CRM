@@ -11,7 +11,7 @@ const NOW = new Date('2026-12-10T15:00:00.000Z');
 const due = (over: Record<string, unknown> = {}) => ({ id: 'b1', accountId: 'a1', createdById: 'u1', scheduledAt: new Date('2026-12-10T14:59:00.000Z'), ...over });
 const stalled = (over: Record<string, unknown> = {}) => ({ id: 'r1', accountId: 'a1', broadcastId: 'b1', claimToken: 'tok', ...over });
 
-function build(o: { due?: unknown[]; stalled?: unknown[]; launch?: unknown; message?: unknown; broadcastStatus?: string; startedAt?: Date | null; sending?: unknown[]; finishable?: unknown[]; expired?: unknown[]; cancelCount?: number } = {}) {
+function build(o: { due?: unknown[]; stalled?: unknown[]; launch?: unknown; message?: unknown; broadcastStatus?: string; startedAt?: Date | null; sending?: unknown[]; finishable?: unknown[]; expired?: unknown[]; cancelCount?: number; progress?: number } = {}) {
   const prisma = {
     broadcast: {
       findMany: vi.fn(async (a: { where: Record<string, unknown> }) => {
@@ -23,7 +23,7 @@ function build(o: { due?: unknown[]; stalled?: unknown[]; launch?: unknown; mess
       updateMany: vi.fn(async (_a: unknown) => ({ count: o.cancelCount ?? 1 })),
       findFirst: vi.fn(async () => ({ status: o.broadcastStatus ?? 'SENDING', startedAt: 'startedAt' in o ? o.startedAt : new Date(NOW.getTime() - 60_000) })),
     },
-    broadcastRecipient: { findMany: vi.fn(async () => o.stalled ?? []) },
+    broadcastRecipient: { findMany: vi.fn(async () => o.stalled ?? []), count: vi.fn(async () => o.progress ?? 0) },
   };
   const lifecycle = { launchScheduled: vi.fn(async () => o.launch ?? { state: 'lost' }) };
   const sender = { closeStalled: vi.fn(async () => true), releaseStalled: vi.fn(async () => true) };
@@ -220,6 +220,26 @@ describe('reloj: filas SENDING colgadas (R10, R12, R32)', () => {
     expect(REASON.SEND_FAILED).toBe('no se pudo enviar');
   });
 
+  it('A1: pasado el tope por edad, una fila colgada sin mensaje solo se rinde si NINGUNA fila de la difusión avanzó en las últimas 24 h; si avanza, vuelve a PENDING', async () => {
+    const viejo = new Date(NOW.getTime() - GIVE_UP_AFTER_MS - 6 * 3_600_000); // 30 h
+    const avanza = build({ stalled: [stalled()], message: null, startedAt: viejo, progress: 1 });
+    await avanza.clock.runDue(NOW);
+    expect(avanza.sender.releaseStalled).toHaveBeenCalledTimes(1);
+    expect(avanza.sender.closeStalled).not.toHaveBeenCalled();
+    const since = new Date(NOW.getTime() - GIVE_UP_AFTER_MS);
+    expect(avanza.prisma.broadcastRecipient.count).toHaveBeenCalledWith({ where: { accountId: 'a1', broadcastId: 'b1', OR: [{ claimedAt: { gte: since } }, { sentAt: { gte: since } }, { failedAt: { gte: since } }] } });
+    const parada = build({ stalled: [stalled()], message: null, startedAt: viejo, progress: 0 });
+    await parada.clock.runDue(NOW);
+    expect(parada.sender.releaseStalled).not.toHaveBeenCalled();
+    expect(parada.sender.closeStalled).toHaveBeenCalledWith('a1', 'b1', { id: 'r1', claimToken: 'tok' }, { status: 'FAILED', reason: REASON.SEND_FAILED });
+  });
+
+  it('A1: una difusión joven (menos de 24 h desde que empezó) ni siquiera consulta el avance', async () => {
+    const { clock, prisma } = build({ stalled: [stalled()], message: null, startedAt: new Date(NOW.getTime() - 3_600_000) });
+    await clock.runDue(NOW);
+    expect(prisma.broadcastRecipient.count).not.toHaveBeenCalled();
+  });
+
   it('todas las consultas llevan la cuenta de la fila', async () => {
     const { clock, inbox, prisma } = build({ stalled: [stalled()], message: null });
     await clock.runDue(NOW);
@@ -275,6 +295,9 @@ describe('reloj: difusiones SENDING que no avanzan en 24 h', () => {
     const call = prisma.broadcast.findMany.mock.calls.find((c) => 'startedAt' in c[0].where)![0];
     expect(call.where).toMatchObject({ status: 'SENDING', startedAt: { lt: new Date(NOW.getTime() - GIVE_UP_AFTER_MS) }, recipients: { some: { status: 'PENDING' } }, ...{} });
     expect(call.orderBy).toEqual([{ startedAt: 'asc' }, { id: 'asc' }]);
+    // A1: «sin avance» = ninguna fila reclamada, enviada o fallida en las últimas 24 h (no solo la edad desde que empezó).
+    const since = new Date(NOW.getTime() - GIVE_UP_AFTER_MS);
+    expect(call.where.recipients.none).toEqual({ OR: [{ claimedAt: { gte: since } }, { sentAt: { gte: since } }, { failedAt: { gte: since } }] });
     expect(engine.failPending).toHaveBeenCalledWith('a1', 'b1', REASON.SEND_FAILED);
     expect(engine.finishIfDone).toHaveBeenCalledWith('b1', 'a1');
   });

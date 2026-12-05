@@ -20,6 +20,13 @@ export const NOTIFY_EVERY_MS = 1_000;
 /** Cuánto después de terminar se sigue recontando cada hora (R19). */
 export const RECOUNT_FOR_MS = 7 * 24 * 3_600_000;
 const RECOUNT_CHUNK = 1_000;
+/** Cuántas difusiones repasa una vuelta del recuento, y cuánto puede durar. */
+const RECOUNT_BATCH = 500;
+export const RECOUNT_LIMIT_MS = 50_000;
+/** Las terminadas hace menos de 48 h se repasan cada hora; las más viejas, una vez al día. */
+export const RECOUNT_HOT_MS = 48 * 3_600_000;
+export const RECOUNT_HOT_EVERY_MS = 55 * 60_000;
+export const RECOUNT_COLD_EVERY_MS = 23 * 3_600_000;
 
 type Dates = 'sentAt' | 'deliveredAt' | 'readAt' | 'failedAt' | 'repliedAt';
 const COUNTER_OF: Record<Dates, 'sentCount' | 'deliveredCount' | 'readCount' | 'failedCount' | 'repliedCount'> = {
@@ -193,34 +200,54 @@ export class BroadcastCountersService implements OnModuleDestroy {
     this.notify(accountId, broadcastId);
   }
 
-  /** Cada hora: recuenta las difusiones terminadas (o canceladas) en los últimos 7 días. Idempotente: varios procesos no estorban. */
+  /** Cada hora: recuenta las difusiones terminadas (o canceladas) de los últimos 7 días. Idempotente: varios procesos no estorban. */
   @Cron('0 * * * *')
   async recountHourly(): Promise<void> {
     if (!this.enabled()) return;
     await this.recountRecent();
   }
 
+  /** Plazo de una vuelta del recuento (igual que el del reloj): pasado, lo que falte espera a la siguiente. */
+  recountLimitMs = RECOUNT_LIMIT_MS;
+  private recounting = false;
+
+  /**
+   * Sin columna nueva, `updatedAt` hace de cursor: el recuento lo reescribe, así que lo recién repasado queda al final del
+   * orden y, con más de 500 candidatas, cada vuelta sigue donde la anterior (nunca se repasan siempre las mismas). Las de las
+   * últimas 48 h se repasan cada hora; las más viejas (hasta 7 días) una vez al día; las que una suma de Meta tocó hace menos
+   * de 55 minutos se saltan (esa suma ya es transaccional). Otro proceso que repase la misma difusión la deja fuera de la
+   * consulta del primero en cuanto escribe; si coinciden, el recuento es idempotente y toma el candado de la fila.
+   */
   async recountRecent(now = new Date(), opts: { accountIds?: string[] } = {}): Promise<number> {
-    const since = new Date(now.getTime() - RECOUNT_FOR_MS);
-    const due = await this.prisma.broadcast.findMany({
-      where: {
-        ...(opts.accountIds ? { accountId: { in: opts.accountIds } } : {}),
-        OR: [{ status: 'FINISHED', finishedAt: { gt: since } }, { status: 'CANCELED', startedAt: { gt: since } }],
-      },
-      select: { id: true, accountId: true },
-      orderBy: { id: 'asc' },
-      take: 500,
-    });
-    let done = 0;
-    for (const b of due) {
-      try {
-        await this.recount(b.accountId, b.id);
-        done++;
-      } catch (e) {
-        this.logger.error(`No se pudo recontar la difusión ${b.id}: ${(e as Error).name}`);
+    if (this.recounting) return 0; // la vuelta anterior sigue en curso en este proceso
+    this.recounting = true;
+    try {
+      const at = (ms: number) => new Date(now.getTime() - ms);
+      const within = (ms: number) => [{ status: 'FINISHED' as const, finishedAt: { gt: at(ms) } }, { status: 'CANCELED' as const, startedAt: { gt: at(ms) } }];
+      const due = await this.prisma.broadcast.findMany({
+        where: {
+          ...(opts.accountIds ? { accountId: { in: opts.accountIds } } : {}),
+          AND: [{ OR: within(RECOUNT_FOR_MS) }, { OR: [{ OR: within(RECOUNT_HOT_MS), updatedAt: { lt: at(RECOUNT_HOT_EVERY_MS) } }, { updatedAt: { lt: at(RECOUNT_COLD_EVERY_MS) } }] }],
+        },
+        select: { id: true, accountId: true },
+        orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }],
+        take: RECOUNT_BATCH,
+      });
+      const deadline = Date.now() + this.recountLimitMs;
+      let done = 0;
+      for (const [i, b] of due.entries()) {
+        if (i > 0 && Date.now() > deadline) break;
+        try {
+          await this.recount(b.accountId, b.id);
+          done++;
+        } catch (e) {
+          this.logger.error(`No se pudo recontar la difusión ${b.id}: ${(e as Error).name}`);
+        }
       }
+      return done;
+    } finally {
+      this.recounting = false;
     }
-    return done;
   }
 
   // ───────────── Aviso en vivo ─────────────

@@ -10,6 +10,7 @@ import { MetaApiError } from '../channels/adapters/whatsapp-template-api.js';
 import { BROADCASTS_QUEUE, BROADCAST_ENGINE_OPTIONS, type EngineOptions } from './engine.constants.js';
 import { Limiter, Pacer } from './engine.limits.js';
 import { BroadcastCountersService } from './counters.service.js';
+import { tell } from './live-notice.js';
 import { BroadcastSenderService, type ClaimedRow, type SendContext } from './sender.service.js';
 
 export interface BroadcastJob {
@@ -177,6 +178,8 @@ export class BroadcastEngineService implements OnModuleDestroy {
       await this.counters?.recount(accountId, broadcastId);
     } catch (e) {
       this.logger.error(`No se pudo recontar la difusión ${broadcastId} al terminar: ${(e as Error).name}`);
+      // Sin recuento no hay aviso del recuento: se avisa igual, ya con el estado FINISHED (los números, los de las sumas).
+      tell(this.counters, accountId, broadcastId);
     }
   }
 
@@ -211,12 +214,14 @@ export class BroadcastEngineService implements OnModuleDestroy {
    * bloqueo que `cancel`: primero la difusión (`Broadcast`), después sus filas.
    */
   async failPending(accountId: string, broadcastId: string, reason: string): Promise<number> {
-    return this.prisma.$transaction(async (tx) => {
+    const failed = await this.prisma.$transaction(async (tx) => {
       const locked = await tx.broadcast.updateMany({ where: { id: broadcastId, accountId, status: 'SENDING' }, data: { updatedAt: new Date() } });
       if (!locked.count) return 0;
       const moved = await tx.broadcastRecipient.updateMany({ where: { broadcastId, accountId, status: 'PENDING' }, data: { status: 'FAILED', failedAt: new Date(), reason } });
       if (moved.count) await tx.broadcast.updateMany({ where: { id: broadcastId, accountId }, data: { pendingCount: { decrement: moved.count }, failedCount: { increment: moved.count } } });
       return moved.count;
     }, TX_OPTIONS);
+    if (failed) tell(this.counters, accountId, broadcastId);
+    return failed;
   }
 }

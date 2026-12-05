@@ -80,10 +80,11 @@ function setup(opts: { sendable?: string[]; missing?: string[]; failOnBatch?: nu
   };
   const audit = { log: vi.fn(async () => undefined) };
   const engine = { enqueue: vi.fn(async () => undefined) };
+  const notice = { notify: vi.fn() };
   const users = { memberOf: vi.fn(async () => (opts.member === undefined ? { role: 'ADVISOR', canSendBroadcasts: true } : opts.member)) };
-  const service = new BroadcastLifecycleService(prisma as never, broadcasts as never, definitions as never, audience as never, variables as never, audit as never, engine as never, users as never);
+  const service = new BroadcastLifecycleService(prisma as never, broadcasts as never, definitions as never, audience as never, variables as never, audit as never, engine as never, users as never, notice as never);
   const as = <T>(scope: TenantScope, fn: () => Promise<T>) => TenantContext.run(scope, fn);
-  return { service, prisma, tx, calls, audience, audit, definitions, as, broadcasts, engine, users };
+  return { service, prisma, tx, calls, audience, audit, definitions, as, broadcasts, engine, users, notice };
 }
 
 describe('create: casilla de responsabilidad (R7, M20)', () => {
@@ -535,5 +536,44 @@ describe('launchScheduled: lo que usará el reloj (R39)', () => {
     const { service, prisma } = launch();
     await service.launchScheduled('b1', 'acc-1');
     expect(prisma.broadcast.findFirst.mock.calls[0][0]).toMatchObject({ where: { id: 'b1', accountId: 'acc-1' } });
+  });
+});
+
+describe('aviso en vivo (A2): crear, cancelar y arrancar una programada avisan a quien la ve', () => {
+  it('crear y enviar ahora avisa una vez; programar también; una creación rechazada no avisa', async () => {
+    const ahora = setup();
+    await ahora.as(owner, () => ahora.service.create(input()));
+    expect(ahora.notice.notify).toHaveBeenCalledTimes(1);
+    expect(ahora.notice.notify).toHaveBeenCalledWith('acc-1', 'b1');
+    const programada = setup();
+    await programada.as(owner, () => programada.service.create(input({ at: inFuture() })));
+    expect(programada.notice.notify).toHaveBeenCalledWith('acc-1', 'b1');
+    const rechazada = setup({ sendable: [] });
+    await rechazada.as(owner, () => rechazada.service.create(input())).catch(() => undefined);
+    expect(rechazada.notice.notify).not.toHaveBeenCalled();
+  });
+
+  it('cancelar avisa tras confirmar; un 409 no avisa', async () => {
+    const ok = setup({ row: { status: 'SENDING' } });
+    await ok.as(owner, () => ok.service.cancel('b1'));
+    expect(ok.notice.notify).toHaveBeenCalledWith('acc-1', 'b1');
+    const yaTerminada = setup({ row: { status: 'FINISHED' } });
+    await yaTerminada.as(owner, () => yaTerminada.service.cancel('b1')).catch(() => undefined);
+    expect(yaTerminada.notice.notify).not.toHaveBeenCalled();
+  });
+
+  it('arrancar una programada avisa; si ya no era SCHEDULED no avisa', async () => {
+    const ok = setup({ row: {} });
+    await ok.service.launchScheduled('b1', 'acc-1');
+    expect(ok.notice.notify).toHaveBeenCalledWith('acc-1', 'b1');
+    const perdida = setup({ row: { status: 'CANCELED' } });
+    await perdida.service.launchScheduled('b1', 'acc-1');
+    expect(perdida.notice.notify).not.toHaveBeenCalled();
+  });
+
+  it('un aviso que falla nunca tumba la creación', async () => {
+    const t = setup();
+    t.notice.notify.mockImplementation(() => { throw new Error('boom'); });
+    await expect(t.as(owner, () => t.service.create(input()))).resolves.toMatchObject({ status: 'SENDING' });
   });
 });

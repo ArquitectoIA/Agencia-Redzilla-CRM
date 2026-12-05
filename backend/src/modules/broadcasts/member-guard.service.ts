@@ -3,8 +3,10 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { MemberChangeGuards, type RoleChangeGuard } from '../users/member-change-guards.js';
 
 /**
- * R43: no se cambia el cargo de una persona mientras tenga difusiones programadas o enviándose creadas por ella. Quitarle el
- * permiso, desactivarla o sacarla NO pasa por aquí: el reloj cancela esas difusiones con el motivo `PERMISSION`.
+ * R43: no se cambia el cargo de una persona mientras tenga difusiones programadas o enviándose creadas por ella (tampoco al
+ * aceptar una invitación que le cambie el cargo). Quitarle el permiso, desactivarla o sacarla NO pasa por aquí: el reloj
+ * cancela solo las PROGRAMADAS de esa persona con el motivo `PERMISSION`; una difusión que ya está enviándose sigue su curso
+ * aunque su creador se desactive (decisión pendiente de la persona responsable).
  */
 @Injectable()
 export class BroadcastsMemberGuard implements RoleChangeGuard, OnModuleInit {

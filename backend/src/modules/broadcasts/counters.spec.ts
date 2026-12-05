@@ -147,3 +147,63 @@ describe('aviso en vivo: como mucho uno por segundo (M36)', () => {
     expect(Object.keys(payload).sort()).toEqual(['counters', 'id', 'percentages', 'status']);
   });
 });
+
+describe('recuento de cada hora (A6): cursor por `updatedAt`, sin repasar lo ya repasado, un solo recuento a la vez', () => {
+  const NOW = new Date('2026-12-10T15:00:00.000Z');
+  const HOUR = 3_600_000;
+  function buildRecount(found: { id: string; accountId: string }[] = []) {
+    const t = build();
+    (t.prisma as unknown as { broadcast: Record<string, unknown> }).broadcast.findMany = vi.fn(async (_a: unknown) => found);
+    const recount = vi.spyOn(t.service, 'recount').mockResolvedValue(undefined);
+    return { ...t, recount, findMany: (t.prisma as unknown as { broadcast: { findMany: ReturnType<typeof vi.fn> } }).broadcast.findMany };
+  }
+
+  it('pide primero las que más tiempo llevan sin tocarse (updatedAt, id) y deja fuera las repasadas hace poco', async () => {
+    const { service, findMany } = buildRecount();
+    await service.recountRecent(NOW, { accountIds: ['a1'] });
+    const arg = findMany.mock.calls[0][0] as { where: { accountId: unknown; AND: unknown[] }; orderBy: unknown; take: number };
+    expect(arg.orderBy).toEqual([{ updatedAt: 'asc' }, { id: 'asc' }]);
+    expect(arg.take).toBe(500);
+    expect(arg.where.accountId).toEqual({ in: ['a1'] });
+    const since = new Date(NOW.getTime() - 7 * 24 * HOUR);
+    const hotSince = new Date(NOW.getTime() - 48 * HOUR);
+    expect(arg.where.AND).toEqual([
+      { OR: [{ status: 'FINISHED', finishedAt: { gt: since } }, { status: 'CANCELED', startedAt: { gt: since } }] },
+      {
+        OR: [
+          { OR: [{ status: 'FINISHED', finishedAt: { gt: hotSince } }, { status: 'CANCELED', startedAt: { gt: hotSince } }], updatedAt: { lt: new Date(NOW.getTime() - 55 * 60_000) } },
+          { updatedAt: { lt: new Date(NOW.getTime() - 23 * HOUR) } },
+        ],
+      },
+    ]);
+  });
+
+  it('recuenta cada una y devuelve cuántas; si una falla sigue con las demás', async () => {
+    const { service, recount } = buildRecount([{ id: 'b1', accountId: 'a1' }, { id: 'b2', accountId: 'a1' }, { id: 'b3', accountId: 'a2' }]);
+    recount.mockRejectedValueOnce(new Error('x'));
+    vi.spyOn((service as unknown as { logger: { error: () => void } }).logger, 'error').mockImplementation(() => undefined);
+    expect(await service.recountRecent(NOW)).toBe(2);
+    expect(recount.mock.calls).toEqual([['a1', 'b1'], ['a1', 'b2'], ['a2', 'b3']]);
+  });
+
+  it('un segundo recuento mientras otro corre en este proceso no hace nada', async () => {
+    const { service, recount, findMany } = buildRecount([{ id: 'b1', accountId: 'a1' }]);
+    let release!: () => void;
+    recount.mockImplementationOnce(() => new Promise<void>((r) => { release = r; }));
+    const first = service.recountRecent(NOW);
+    await vi.waitFor(() => expect(recount).toHaveBeenCalled());
+    expect(await service.recountRecent(NOW)).toBe(0);
+    expect(findMany).toHaveBeenCalledTimes(1);
+    release();
+    await first;
+    await service.recountRecent(NOW); // ya libre
+    expect(findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('pasado el plazo de la vuelta deja el resto para la siguiente (ya quedan al final del orden por updatedAt)', async () => {
+    const { service, recount } = buildRecount([{ id: 'b1', accountId: 'a1' }, { id: 'b2', accountId: 'a1' }]);
+    (service as unknown as { recountLimitMs: number }).recountLimitMs = -1;
+    expect(await service.recountRecent(NOW)).toBe(1); // la primera siempre se hace; las demás esperan
+    expect(recount).toHaveBeenCalledTimes(1);
+  });
+});

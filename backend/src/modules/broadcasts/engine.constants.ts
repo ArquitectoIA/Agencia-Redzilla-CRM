@@ -43,9 +43,10 @@ export const DEFAULT_ENGINE_OPTIONS: EngineOptions = {
 
 /**
  * Topes por edad para que nada quede atascado para siempre (no hay contador de intentos: no se guarda ninguno, se usa la edad).
- * Una difusión que lleva más de 24 h desde `startedAt` ya no reintenta: sus filas que volverían a salir o que no avanzan pasan
- * a `FAILED` con el motivo fijo «no se pudo enviar», y la difusión se cierra. Una programada que lleva más de 1 h desde su hora
- * lanzando una excepción al arrancar se cancela (motivo `NOT_READY` en la auditoría).
+ * Una difusión que empezó hace más de 24 h y en las últimas 24 h no reclamó, envió ni falló ninguna fila ya no reintenta: sus
+ * filas que volverían a salir o que no avanzan pasan a `FAILED` con el motivo fijo «no se pudo enviar», y la difusión se cierra.
+ * (Mide el avance, no solo la edad: una difusión sana que espera turno no se toca.) Una programada que lleva más de 1 h desde
+ * su hora lanzando una excepción al arrancar se cancela (motivo `NOT_READY` en la auditoría).
  */
 export const GIVE_UP_AFTER_MS = 24 * 3_600_000;
 export const SCHEDULED_GIVE_UP_AFTER_MS = 3_600_000;

@@ -2,6 +2,10 @@
  * R43: no se cambia el cargo de un miembro mientras tenga difusiones programadas o enviándose creadas por él (409 con
  * mensaje claro); al terminar o cancelarse el cambio pasa; las de otra persona u otra cuenta no bloquean. Por HTTP contra la
  * base real. Crea cuentas propias con sufijo único y borra solo esas por id.
+ *
+ * A7: estas pruebas levantan `AppModule` completo y por HTTP demuestran que la guarda de difusiones SÍ quedó registrada en
+ * `MemberChangeGuards` (si alguien quita el registro de `BroadcastsMemberGuard.onModuleInit`, el 409 desaparece y esto falla):
+ * R43 no puede fallar abierto en silencio.
  */
 import 'dotenv/config';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
@@ -115,6 +119,45 @@ describe('Cambio de cargo con difusiones en curso (R43, e2e)', () => {
     await request(server()).patch(`/api/members/${advisor.membershipId}`).set(as(owner)).send({ isActive: false }).expect(200);
     await request(server()).patch(`/api/members/${advisor.membershipId}`).set(as(owner)).send({ isActive: true, canSendBroadcasts: true }).expect(200);
     await prisma.broadcast.update({ where: { id: b.id }, data: { status: 'CANCELED' } });
+  });
+
+  /** Invita por HTTP (como el propietario) y devuelve el token del enlace de la invitación. */
+  async function inviteToken(email: string, role: string) {
+    const res = await request(server()).post('/api/members/invite').set(as(owner)).send({ email, role }).expect(201);
+    return String(res.body.inviteUrl).split('/').pop() as string;
+  }
+  const accept = (token: string) => request(server()).post('/api/auth/invitations/accept').send({ token, name: 'Persona Invitada', password: 'Redzy2026!Nueva' });
+  const advisorEmail = () => `cargo-a-adv-${suffix}@redzilla.test`;
+
+  it('A4: aceptar una invitación con OTRO cargo no se salta la guarda: 409 con el mismo mensaje y el cargo no cambia', async () => {
+    const b = await broadcast(advisor, 'SCHEDULED');
+    const token = await inviteToken(advisorEmail(), 'MANAGER');
+    const res = await accept(token);
+    expect(res.status).toBe(409);
+    expect(res.body.message).toContain('No se puede cambiar el cargo de esta persona: tiene 1 difusión programada o enviándose');
+    expect(await roleOf(advisor)).toBe('ADVISOR');
+    // la invitación no se gastó: al terminar la difusión, la misma invitación sirve
+    await prisma.broadcast.update({ where: { id: b.id }, data: { status: 'CANCELED' } });
+    await accept(token).expect(200);
+    expect(await roleOf(advisor)).toBe('MANAGER');
+    await setRole(owner, advisor, 'ADVISOR').expect(200);
+  });
+
+  it('A4: una invitación con el MISMO cargo que ya tiene no se bloquea aunque tenga difusiones en curso (no cambia nada)', async () => {
+    const b = await broadcast(advisor, 'SENDING');
+    const token = await inviteToken(advisorEmail(), 'ADVISOR');
+    await accept(token).expect(200);
+    expect(await roleOf(advisor)).toBe('ADVISOR');
+    await prisma.broadcast.update({ where: { id: b.id }, data: { status: 'FINISHED' } });
+  });
+
+  it('A4: una invitación a alguien que aún no es miembro (sin difusiones posibles) sigue funcionando', async () => {
+    const email = `cargo-nuevo-${suffix}@redzilla.test`;
+    const token = await inviteToken(email, 'ADVISOR');
+    await accept(token).expect(200);
+    const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+    userIds.push(user.id);
+    expect(await prisma.membership.count({ where: { userId: user.id, accountId: owner.accountId, role: 'ADVISOR' } })).toBe(1);
   });
 
   it('la cuenta de otro propietario no puede cambiar el cargo de este miembro (aislamiento)', async () => {

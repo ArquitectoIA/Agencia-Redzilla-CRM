@@ -7,14 +7,14 @@ import { BroadcastSenderService, REASON, type ClaimedRow, type SendContext } fro
 const ctx: SendContext = { accountId: 'a1', broadcast: { id: 'b1', name: 'Promo', channelId: 'c1', templateName: 'saludo', templateLanguage: 'es' } };
 const row: ClaimedRow = { id: 'r1', personId: 'p1', conversationId: 'chat1', values: {}, claimToken: 'tok' };
 
-function build(over: { sendResult?: unknown; txFails?: boolean; sendability?: unknown } = {}) {
+function build(over: { sendResult?: unknown; txFails?: boolean; sendability?: unknown; status?: string; noChange?: boolean } = {}) {
   const written: { recipient?: Record<string, unknown> }[] = [];
   const tx = {
-    broadcastRecipient: { updateMany: vi.fn(async (args: { data: Record<string, unknown> }) => { written.push({ recipient: args.data }); return { count: 1 }; }) },
+    broadcastRecipient: { updateMany: vi.fn(async (args: { data: Record<string, unknown> }) => { written.push({ recipient: args.data }); return { count: over.noChange ? 0 : 1 }; }) },
     broadcast: { updateMany: vi.fn(async () => ({ count: 1 })) },
   };
   const prisma = {
-    broadcast: { findFirst: vi.fn(async () => ({ status: 'SENDING' })) },
+    broadcast: { findFirst: vi.fn(async () => ({ status: over.status ?? 'SENDING' })) },
     broadcastRecipient: { updateMany: vi.fn(async () => ({ count: 1 })) },
     $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => {
       if (over.txFails) throw new Error('la base se cayó');
@@ -23,8 +23,9 @@ function build(over: { sendResult?: unknown; txFails?: boolean; sendability?: un
   };
   const inbox = { sendTemplateForBroadcast: vi.fn(async () => over.sendResult ?? { status: 'SENT', messageId: 'm1' }), ensureQuietConversation: vi.fn() };
   const identity = { sendability: vi.fn(async () => over.sendability ?? [{ optedOut: false, blocked: false, hasIdentifier: true }]) };
-  const sender = new BroadcastSenderService(prisma as never, inbox as never, identity as never);
-  return { sender, written, tx };
+  const notice = { notify: vi.fn() };
+  const sender = new BroadcastSenderService(prisma as never, inbox as never, identity as never, notice as never);
+  return { sender, written, tx, prisma, notice };
 }
 
 describe('sender: un fallo al cerrar la fila no rechaza el envío', () => {
@@ -82,5 +83,44 @@ describe('sender: los pendientes nunca bajan de cero (T12)', () => {
     const calls = tx.broadcast.updateMany.mock.calls.map((c) => c[0] as unknown as { where: Record<string, unknown>; data: Record<string, unknown> });
     const decrement = calls.find((c) => 'pendingCount' in c.data);
     expect(decrement).toEqual({ where: { id: 'b1', accountId: 'a1', pendingCount: { gt: 0 } }, data: { pendingCount: { decrement: 1 } } });
+  });
+});
+
+describe('sender: aviso en vivo tras cerrar una fila (A2)', () => {
+  it('si el cierre cambió la fila, avisa una vez con la cuenta y la difusión', async () => {
+    const { sender, notice } = build();
+    await expect(sender.send(ctx, row)).resolves.toBe('SENT');
+    expect(notice.notify).toHaveBeenCalledTimes(1);
+    expect(notice.notify).toHaveBeenCalledWith('a1', 'b1');
+  });
+
+  it('si el cierre no cambió nada (la fila ya no era de este reclamo) no avisa', async () => {
+    const { sender, notice } = build({ noChange: true });
+    await expect(sender.send(ctx, row)).resolves.toBe('LOST');
+    expect(notice.notify).not.toHaveBeenCalled();
+  });
+
+  it('un aviso que falla no estropea el cierre', async () => {
+    const { sender, notice } = build();
+    notice.notify.mockImplementation(() => { throw new Error('boom'); });
+    await expect(sender.send(ctx, row)).resolves.toBe('SENT');
+  });
+});
+
+describe('sender: apagado del servidor (A3)', () => {
+  it('con la difusión aún SENDING, la fila vuelve a PENDING sin enviarse', async () => {
+    const { sender, prisma, tx } = build();
+    await expect(sender.send(ctx, row, () => true)).resolves.toBe('RELEASED');
+    expect(prisma.broadcastRecipient.updateMany).toHaveBeenCalledWith({ where: { id: 'r1', accountId: 'a1', broadcastId: 'b1', status: 'SENDING', claimToken: 'tok' }, data: { status: 'PENDING', claimToken: null, claimedAt: null } });
+    expect(tx.broadcast.updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each(['CANCELED', 'FINISHED'])('con la difusión ya %s, la fila se cierra CANCELED (con el cierre normal: baja pending una vez) y no vuelve a PENDING', async (status) => {
+    const { sender, prisma, tx, written } = build({ status });
+    await expect(sender.send(ctx, row, () => true)).resolves.toBe('CANCELED');
+    expect(prisma.broadcastRecipient.updateMany).not.toHaveBeenCalled();
+    expect(written.map((w) => w.recipient)).toEqual([{ status: 'CANCELED' }]);
+    const decrements = tx.broadcast.updateMany.mock.calls.filter((c) => 'pendingCount' in (c[0] as unknown as { data: object }).data);
+    expect(decrements).toHaveLength(1);
   });
 });
