@@ -183,7 +183,7 @@ export function PlantillasCard() {
   const [borrando, setBorrando] = useState<MessageTemplate | null>(null);
   const [abierta, setAbierta] = useState<string | null>(null);
   return (
-    <Card className="lg:col-span-2">
+    <Card>
       <CardHeader
         className="flex-wrap"
         title="Plantillas de WhatsApp"

@@ -73,10 +73,12 @@ test.describe("Editar un canal (propietario)", () => {
     expect(cambios).toEqual([]);
   });
 
-  test("los números simulados no se editan", async ({ app }) => {
+  test("a un número de prueba solo se le cambia el nombre: no tiene cuenta ni token", async ({ app }) => {
     await prepararCanales(app);
-    await expect(editar(app)).toBeVisible();
-    await expect(app.getByRole("button", { name: /^Editar / })).toHaveCount(1);
+    await app.getByRole("button", { name: "Editar WhatsApp Ventas" }).click();
+    await expect(ventana(app).getByLabel("Nombre del canal")).toHaveValue("WhatsApp Ventas");
+    await expect(ventana(app).getByLabel("Token de acceso nuevo")).toHaveCount(0);
+    await expect(ventana(app).getByLabel("ID de la cuenta de mensajes")).toHaveCount(0);
   });
 });
 

@@ -4,13 +4,14 @@ import { useState } from "react";
 import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Avatar, Badge, Card, CardHeader, Field, Input, Segmented, Select, Switch } from "@/components/ui/primitives";
+import { Dialog } from "@/components/ui/overlays";
+import { Aviso, Avatar, Badge, Card, CardHeader, Field, Input, Segmented, Select, Skeleton, Switch, Tip } from "@/components/ui/primitives";
+import { EmptyState } from "@/components/brand/brand";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ROLE_LABEL, type AccountRole } from "@/features/auth/types";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { ChannelIcon, CHANNEL_META } from "@/features/inbox/components/channel-icon";
-import type { ChannelType } from "@/features/inbox/types";
 import { usePipelineMutations, usePipelines } from "@/features/pipeline/hooks/use-pipeline";
 import { usePushMembers } from "@/features/push";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useMembers, useTeamMutations } from "@/features/team";
@@ -18,7 +19,8 @@ import { timeAgo } from "@/lib/format";
 import { useAccountSettings, useChannels, useSettingsMutations } from "../hooks/use-settings";
 import type { AccountSettings, Channel } from "../api/settings.service";
 import { PlantillasCard } from "./plantillas-card";
-import { AYUDA_CUENTA_MENSAJES, EditarCanal } from "./editar-canal";
+import { ConectarCanal } from "./conectar-canal";
+import { EditarCanal, esNumeroReal } from "./editar-canal";
 import type { Pipeline } from "@/features/pipeline/types";
 
 const TABS = ["cuenta", "equipo", "canales", "etiquetas", "embudo"] as const;
@@ -210,105 +212,122 @@ function TeamTab() {
   );
 }
 
+const ESTADO_CANAL: Record<Channel["status"], { nombre: string; tono: "success" | "danger" | "neutral" }> = {
+  CONNECTED: { nombre: "Conectado", tono: "success" },
+  ERROR: { nombre: "Con error", tono: "danger" },
+  DISCONNECTED: { nombre: "Desconectado", tono: "neutral" },
+};
+
 function ChannelsTab() {
-  const { data } = useChannels();
-  const { createChannel, updateChannel } = useSettingsMutations();
+  const { data, isPending, error, refetch, isRefetching } = useChannels();
+  const { updateChannel } = useSettingsMutations();
   const role = useActiveAccount()?.role;
   const puedeEditar = role === "OWNER" || role === "ADMIN";
   const [editando, setEditando] = useState<Channel | null>(null);
-  const [form, setForm] = useState({ type: "WHATSAPP" as ChannelType, name: "", externalId: "", wabaId: "", displayIdentifier: "", accessToken: "", simulated: false });
+  const [conectando, setConectando] = useState(false);
+  const [desactivando, setDesactivando] = useState<Channel | null>(null);
+  const cambiarEstado = (c: Channel, activo: boolean, alTerminar?: () => void) =>
+    updateChannel.mutate(
+      { id: c.id, status: activo ? "CONNECTED" : "DISCONNECTED" },
+      {
+        onSuccess: () => {
+          toast.success(activo ? "Canal activado" : "Canal desactivado");
+          alTerminar?.();
+        },
+      },
+    );
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.3fr_1fr]">
+    <div className="space-y-6">
       <Card>
-        <CardHeader title="Canales conectados" description="Varios números de WhatsApp por cuenta, todos en una sola bandeja" />
-        <ul className="p-2">
-          {data?.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center gap-3 rounded-xl px-3 py-3 hover:bg-surface-2/50">
-              <span className="grid size-10 place-items-center rounded-xl bg-surface-2">
-                <ChannelIcon type={c.type} className="size-5" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="font-medium">{c.name}</p>
-                <p className="text-[12px] text-muted">
-                  {CHANNEL_META[c.type].label} · {c.displayIdentifier ?? c.externalId} · {c.lastMessageAt ? `último mensaje ${timeAgo(c.lastMessageAt)}` : "sin mensajes"}
-                </p>
-              </div>
-              {c.settings?.simulated ? <Badge tone="info">Simulado</Badge> : null}
-              <Badge tone={c.status === "CONNECTED" ? "success" : "neutral"}>{c.status === "CONNECTED" ? "Conectado" : "Desconectado"}</Badge>
-              {puedeEditar && c.type === "WHATSAPP" && !c.settings?.simulated ? (
-                <Button size="sm" variant="ghost" aria-label={`Editar ${c.name}`} onClick={() => setEditando(c)}>
-                  <Pencil />
-                </Button>
-              ) : null}
-              <Switch checked={c.status === "CONNECTED"} onCheckedChange={(v) => updateChannel.mutate({ id: c.id, status: v ? "CONNECTED" : "DISCONNECTED" })} label="Conectado" />
-            </li>
-          ))}
-        </ul>
-        <p className="border-t border-border px-5 py-3 text-[12px] text-muted">
-          Webhook de WhatsApp: <code>/api/webhooks/whatsapp</code> · Instagram, Messenger, Telegram y TikTok usan el mismo contrato de canal y se activan en las próximas fases.
-        </p>
-      </Card>
-      <Card>
-        <CardHeader title="Conectar un canal" description="WhatsApp Cloud API oficial (sin coexistencia)" />
-        <div className="space-y-3 p-5">
-          <Field label="Tipo">
-            <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as ChannelType })}>
-              <option value="WHATSAPP">WhatsApp</option>
-              <option value="WEBCHAT">Chat web</option>
-            </Select>
-          </Field>
-          <Field label="Nombre">
-            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="WhatsApp Ventas" />
-          </Field>
-          {form.type === "WHATSAPP" ? (
-            <>
-              <Field label="Número visible">
-                <Input value={form.displayIdentifier} onChange={(e) => setForm({ ...form, displayIdentifier: e.target.value })} placeholder="+57 300 000 0000" />
-              </Field>
-              <label className="flex items-center gap-2 text-sm">
-                <Switch checked={form.simulated} onCheckedChange={(v) => setForm({ ...form, simulated: v })} label="Simulado" /> Número de prueba (simulador, sin Meta)
-              </label>
-              {!form.simulated ? (
-                <>
-                  <Field label="Phone number ID">
-                    <Input value={form.externalId} onChange={(e) => setForm({ ...form, externalId: e.target.value })} />
-                  </Field>
-                  <Field label="ID de la cuenta de mensajes" hint={AYUDA_CUENTA_MENSAJES}>
-                    <Input value={form.wabaId} onChange={(e) => setForm({ ...form, wabaId: e.target.value })} />
-                  </Field>
-                  <Field label="Token de acceso" hint="Se guarda cifrado">
-                    <Input type="password" value={form.accessToken} onChange={(e) => setForm({ ...form, accessToken: e.target.value })} />
-                  </Field>
-                </>
-              ) : null}
-            </>
-          ) : null}
-          <Button
-            variant="primary"
-            className="w-full"
-            loading={createChannel.isPending}
-            disabled={!form.name}
-            onClick={() =>
-              createChannel.mutate(
-                {
-                  type: form.type,
-                  name: form.name,
-                  displayIdentifier: form.displayIdentifier || undefined,
-                  externalId: form.externalId || undefined,
-                  accessToken: form.accessToken || undefined,
-                  wabaId: form.wabaId.trim() || undefined,
-                  simulated: form.simulated,
-                },
-                { onSuccess: () => setForm({ ...form, name: "", externalId: "", wabaId: "", accessToken: "", displayIdentifier: "" }) },
-              )
-            }
-          >
-            Conectar
-          </Button>
-        </div>
+        <CardHeader
+          title="Canales conectados"
+          description="Los números de WhatsApp y el chat web de tu cuenta. Todos llegan a la misma bandeja."
+          action={
+            puedeEditar && data?.length ? (
+              <Button size="sm" variant="primary" onClick={() => setConectando(true)}>
+                <Plus /> Conectar canal
+              </Button>
+            ) : null
+          }
+        />
+        {isPending ? (
+          <div role="status" aria-label="Cargando canales" className="space-y-2 p-5">
+            {[0, 1].map((i) => (
+              <Skeleton key={i} className="h-14 w-full rounded-xl" />
+            ))}
+          </div>
+        ) : error ? (
+          <div className="p-5">
+            <Aviso action={<Button size="sm" variant="secondary" loading={isRefetching} onClick={() => refetch()}>Reintentar</Button>}>No se pudieron cargar los canales. {error.message}</Aviso>
+          </div>
+        ) : !data.length ? (
+          <EmptyState
+            compact
+            title="Aún no hay canales conectados"
+            description="Conecta un número de WhatsApp o el chat web para empezar a recibir mensajes en la bandeja."
+            action={puedeEditar ? <Button variant="primary" onClick={() => setConectando(true)}><Plus /> Conectar el primer canal</Button> : null}
+          />
+        ) : (
+          <ul className="p-2">
+            {data.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-3 rounded-xl px-3 py-3 hover:bg-surface-2/50">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2">
+                  <ChannelIcon type={c.type} className="size-5" />
+                </span>
+                <div className="min-w-0 flex-1 basis-40">
+                  <p className="font-medium break-words">{c.name}</p>
+                  <p className="text-[12px] break-words text-muted">
+                    {CHANNEL_META[c.type].label} · {c.displayIdentifier ?? c.externalId} · {c.lastMessageAt ? `último mensaje ${timeAgo(c.lastMessageAt)}` : "sin mensajes"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {c.settings?.simulated ? <Badge tone="info">De prueba</Badge> : null}
+                  <Badge tone={ESTADO_CANAL[c.status].tono}>{ESTADO_CANAL[c.status].nombre}</Badge>
+                  {puedeEditar ? (
+                    <Tip content={esNumeroReal(c) ? "Editar nombre, cuenta o token" : "Cambiar el nombre"}>
+                      <Button size="sm" variant="ghost" aria-label={`Editar ${c.name}`} onClick={() => setEditando(c)}>
+                        <Pencil />
+                      </Button>
+                    </Tip>
+                  ) : null}
+                  {/* Apagar un canal corta los mensajes: se confirma. Encenderlo no hace daño: va directo. */}
+                  <Switch
+                    checked={c.status === "CONNECTED"}
+                    disabled={!puedeEditar || updateChannel.isPending}
+                    onCheckedChange={(v) => (v ? cambiarEstado(c, true) : setDesactivando(c))}
+                    label={`Canal ${c.name} activo`}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <details className="border-t border-border px-5 py-3 text-[12px] text-muted">
+          <summary className="cursor-pointer font-medium">Datos técnicos</summary>
+          <p className="mt-2 break-words">
+            Dirección que se configura en Meta para recibir los mensajes de WhatsApp (webhook): <code>/api/webhooks/whatsapp</code>
+          </p>
+        </details>
       </Card>
       <PlantillasCard />
+      <ConectarCanal open={conectando} onClose={() => setConectando(false)} />
       <EditarCanal channel={editando} onClose={() => setEditando(null)} />
+      <Dialog
+        open={!!desactivando}
+        onOpenChange={(abierto) => !abierto && setDesactivando(null)}
+        title="Desactivar canal"
+        description={desactivando ? `«${desactivando.name}» dejará de recibir y enviar mensajes hasta que lo actives de nuevo. Sus chats no se borran.` : undefined}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDesactivando(null)}>
+              Cancelar
+            </Button>
+            <Button variant="danger" loading={updateChannel.isPending} onClick={() => desactivando && cambiarEstado(desactivando, false, () => setDesactivando(null))}>
+              Desactivar
+            </Button>
+          </>
+        }
+      />
     </div>
   );
 }
@@ -412,8 +431,14 @@ export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
     <PageContainer className="space-y-6">
       <PageHeader title="Ajustes" description={account?.name} />
       <Segmented
+        label="Secciones de Ajustes"
+        className="max-w-full overflow-x-auto"
         value={tab}
-        onChange={setTab}
+        onChange={(t) => {
+          setTab(t);
+          // La pestaña queda en la dirección: recargar o compartir el enlace vuelve aquí. No pide nada al servidor.
+          window.history.replaceState(null, "", `/ajustes?tab=${t}`);
+        }}
         options={[
           { value: "cuenta", label: "Cuenta y marca" },
           { value: "equipo", label: "Equipo" },
