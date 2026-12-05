@@ -3,21 +3,40 @@ type: progress
 title: Avance — difusiones
 description: Estado de las tareas, evidencia y cola de decisiones de las difusiones por WhatsApp.
 tags: [sdd, progress, whatsapp, difusiones]
-timestamp: 2026-12-04T23:30:00Z
+timestamp: 2026-12-05T22:00:00Z
 topic: sdd
 slug: difusiones
 ---
 
 # Avance — difusiones
 
-## Ledger
+## Versión 2 (desde el 2026-12-05)
+
+### Ledger
+- 2026-12-05 — La persona responsable pidió dejar la versión 1 («nos estamos enredando») y dio un requerimiento nuevo: envío masivo sencillo, sin horarios ni restricciones puestas por Redzy.
+- 2026-12-05 — Spec versión 2 escrita, con cuatro preguntas respondidas (acepta las cuatro recomendaciones), informe reducido a un resumen por fila y sin motivos de fallo en pantalla. Aprobada: «Sí, apruebo».
+- 2026-12-05 — Plan versión 2 escrito (T01–T19, seis entregas). Espera aprobación.
+
+### Decision queue
+- [review-after] V1 — El chat silencioso de quien nunca escribió: confirmar al ver las capturas, T04 y T14.
+- [review-after] V2 — Capturas de las pantallas: no hay boceto aprobado; las confirma la persona responsable al terminar, T13, T14 y T18.
+- [blocking para uso real, no para construir] V3 — Trámites de Meta de la persona responsable: verificar el negocio, pasar la aplicación a modo real y conectar un número propio. Sin ellos la prueba real se limita a cinco números.
+- [review-after] V4 — Conviene que los términos de uso de Redzy digan que cada cliente responde por sus envíos masivos (horario, autorización y calidad del número).
+- [blocking para T02] V5 — La migración borra seis tablas de la versión 1 que solo existen en el servidor de desarrollo: necesita el visto bueno de la persona responsable antes de aplicarse.
+
+## Versión 1 (2026-12-04, reemplazada)
+
+Lo que sigue es el registro de la versión 1. Sus tareas T001 a T007 se construyeron y están en `desarrollo`; el plan de la versión 2 dice cuáles se recuperan y cuáles se quitan. Las decisiones Q1 a Q15 de abajo ya no aplican, salvo Q6 (ahora V3).
+
+
+### Ledger (versión 1)
 - 2026-12-04 — Spec escrita y aprobada por la persona responsable punto por punto (cuatro preguntas de alcance y cuatro valores). PR 96, base `desarrollo`.
 - 2026-12-04 — Lectura independiente de la spec (10 observaciones) y panel de tres lentes en tres rondas, sin bloqueos. Las mejoras de la ronda 1 se incorporaron con visto bueno de la persona.
 - 2026-12-04 — Plan y tareas T001–T037 escritos; lectura cruzada independiente: pasa con ajustes, 12 hallazgos incorporados. Los 56 criterios tienen tarea. 
 - 2026-12-04 — Plan aprobado por la persona responsable («Sí, apruebo»), incluido el aviso por push (P8).
 - 2026-12-04 — Panel de tres lentes sobre el plan aprobado: un bloqueo (D23 sin prueba en empezar y programar) y 17 mejoras. Incorporados: D23 pasa a T024; el cupo cuenta también lo reclamado y las pruebas; se distingue «reclamada» de «enviándose» tras un reinicio; la baja se corta antes de reabrir el chat y no se repite; topes de la carga al recibir; muestras anonimizadas; el archivo subido no se guarda; cierre (T037) sin criterios «no probados».
 
-## Decision queue
+### Decision queue (versión 1)
 - [review-after] Q1 — Precisiones P1 a P7 y P10 a P12 del plan sobre la spec (medida de fallos, cupo con reserva gastada, estado «sin confirmar», responsable de contactos existentes, rechazos sin fuga, topes del archivo, baja por empresa, qué es «atendida», baja que abre chat, prueba sin crear contacto). No cambian decisiones; conviene pasarlas a la spec, `02-DOCS/wiki/sdd/plans/difusiones.md` §1.
 - [resuelta 2026-12-04] Q2 — P8: la persona responsable aprobó que el aviso sea push más el motivo visible en la lista. Un buzón de notificaciones queda fuera.
 - [review-after] Q3 — P9: quien nunca escribió recibe la difusión en un chat cerrado y silencioso que se reabre si responde en 7 días. Confirmar al ver las capturas, T009.

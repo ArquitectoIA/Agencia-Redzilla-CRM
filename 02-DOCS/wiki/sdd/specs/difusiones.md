@@ -6,13 +6,13 @@ tags: [sdd, spec, whatsapp, difusiones]
 timestamp: 2026-12-05T20:00:00Z
 topic: sdd
 slug: difusiones
-status: draft
+status: clarified
 branch: docs/difusiones-v2
 ---
 
 # Spec — Difusiones por WhatsApp (versión 2, envío masivo sencillo)
 
-> Slug: `difusiones` · Status: draft (espera respuestas y aprobación de la persona responsable) · Created: 2026-12-04 · Reescrita: 2026-12-05
+> Slug: `difusiones` · Status: clarified (aprobada por la persona responsable el 2026-12-05: «Sí, apruebo») · Created: 2026-12-04 · Reescrita: 2026-12-05
 > Inherits: [constitution v1.1.0](../constitution.md) · Se apoya en: [plantillas-meta](plantillas-meta.md) y [plantillas-gestion](plantillas-gestion.md) · Requisitos: DIF-1 y DIF-6 (en parte) de `docs/PRD.md`
 > Reemplaza a la versión 1 de esta misma spec (aprobada el 2026-12-04). El texto anterior queda en el historial de git; el motivo del cambio está en «Revisions».
 
@@ -251,6 +251,8 @@ Además puede:
 Documentación de Meta consultada el 2026-12-04: límites de mensajes (`developers.facebook.com/documentation/business-messaging/whatsapp/messaging-limits`). Ley 2300 de 2023 (`funcionpublica.gov.co/eva/gestornormativo/norma.php?i=213990`). Requerimiento de la persona responsable del 2026-12-05, dado en la conversación de trabajo.
 
 ## Revisions
+
+- 2026-12-05 — Aprobada por la persona responsable («Sí, apruebo»), sin preguntas abiertas.
 
 - 2026-12-05 — La persona responsable rechazó los motivos de fallo agrupados: de los fallidos solo cantidad y porcentaje. La información por contacto y el error saldrán en una función de exportar, más adelante.
 - 2026-12-05 — Respuestas de la persona responsable a las cuatro preguntas abiertas (acepta las cuatro recomendaciones) e informe reducido a un resumen general por fila, sin lista por destinatario.
