@@ -363,6 +363,22 @@ Salen de las revisiones de T03 a T05. Donde chocan con el texto de arriba, manda
 - **R35 (T10).** Tamaño del grupo de conexiones a la base y tiempos de espera explícitos en las transacciones con candado (`deliver` de difusión e `ingestInbound`), fijados junto con la concurrencia del motor.
 - **R36 (T12).** `message.received` lleva `broadcastId` con el chat abierto si hay una difusión recibida en los últimos 7 días, aunque después haya escrito un asesor; al reabrir se exige además que sea el último saliente. La ventana se cuenta desde la creación del mensaje de difusión: `counters` usa la misma referencia.
 
+### Ajuste «sin borradores» (2026-12-05) — manda sobre todo lo anterior
+
+Decisión de la persona responsable: no existen borradores. Una difusión se envía o se programa en el mismo acto; una programada solo se puede cancelar. Lo abandonado a medias no se guarda.
+
+- **R37 (cambia §3, T07, T09).** Desaparece el estado `DRAFT` del flujo: `SCHEDULED → SENDING → FINISHED`, y `CANCELED`. Rutas:
+  - `POST /api/broadcasts/preview` con la definición completa en el cuerpo → `missing` y el resumen (reciben, quedan fuera y por qué). No escribe nada.
+  - `POST /api/broadcasts` con la definición, `consent: true` y `at` opcional → sin `at` nace `SENDING` con sus filas en una sola transacción; con `at` nace `SCHEDULED`. Con `missing` no vacío, sin casilla o audiencia vacía no se crea nada.
+  - Siguen: `GET /api/broadcasts`, `GET /:id`, `POST /:id/cancel`. Se quitan: `PUT /:id`, `GET /:id/readiness`, `GET /:id/summary`, `POST /:id/start`, `POST /:id/schedule`.
+- **R38 (T09, T11).** Una programada no se edita. De la fila T11 se quitan «una programada editada sale con los datos nuevos» y «editar y arrancar a la vez». `cancel` solo admite `SCHEDULED` y `SENDING`.
+- **R39 (cierra V13).** Quien crea es quien envía, siempre. La audiencia se resuelve con el alcance de quien la creó, al crear y en el reloj. Un gerente ve y cancela las de un asesor, pero no las envía por él.
+- **R40.** Doble pulsación: la pantalla manda una llave propia (`requestKey`, única por cuenta); una segunda llamada con la misma llave devuelve la misma difusión y no crea otra. Migración aditiva: columna `Broadcast.requestKey` con índice único `(accountId, requestKey)` y se quita el valor por defecto `DRAFT` de `status`. El valor `DRAFT` del tipo queda en la base sin uso.
+- **R41 (cambia R24).** Las filas de una carga se conservan mientras una difusión programada las use; ya no hay borradores que las retengan.
+- **R42.** Los excluidos (cantidad por motivo) se guardan en la difusión al crearla, para poder mostrarlos después (M19).
+
+Tarea nueva **T09b**: rehacer T07 y T09 según R37–R42. Hecho cuando: e2e y unidad verdes; abandonar tras `preview` no deja ninguna fila en `Broadcast`; `POST` sin casilla, con `missing` o audiencia vacía no crea nada; dos `POST` a la vez con la misma `requestKey` dejan una sola difusión y filas sin duplicar; `PUT`, `start`, `schedule`, `readiness` y `summary` responden 404; una programada no se puede editar y sí cancelar; cancelar una terminada o cancelada da 409; un asesor no ve ni cancela la de otro; la auditoría no contiene teléfonos; si la creación de filas falla a mitad no queda ni la difusión.
+
 ## Tasks
 <!-- IDs nuevos de la versión 2; no coinciden con los T001–T037 de la versión 1 -->
 

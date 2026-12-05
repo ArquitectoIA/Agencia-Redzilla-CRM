@@ -92,14 +92,15 @@ Con permiso de difusiones, un número de WhatsApp conectado y al menos una plant
 
 Además puede:
 
-- **Guardar como borrador** y seguir después.
-- **Editar o cancelar** una difusión programada antes de su hora.
+- **Cancelar** una difusión programada antes de su hora. Una programada no se edita: si hay que cambiarla, se cancela y se hace otra.
+
+No existen borradores (decisión de la persona responsable, 2026-12-05). Quien empieza una difusión la termina: la envía o la programa. Si la abandona a medias, no queda nada guardado y nunca existió. Solo lo enviado o programado aparece en la lista.
 - **Cancelar** una difusión que se está enviando: lo que falta no sale; lo ya enviado no se deshace.
 - **Ver la lista** de difusiones, cada una en una fila con su estado y sus números generales.
 
 ## What result they get
 
-- Una sección «Difusiones» en el menú, visible solo para quien tiene permiso, con la lista y el estado de cada una: borrador, programada, enviando, terminada o cancelada.
+- Una sección «Difusiones» en el menú, visible solo para quien tiene permiso, con la lista y el estado de cada una: programada, enviando, terminada o cancelada.
 - El mensaje llega al WhatsApp de cada destinatario con sus datos ya puestos.
 - En Redzy, el mensaje queda en el chat de cada persona con la marca «Difusión: nombre». Recibir la difusión no abre el chat, no lo marca como no leído y no lo asigna a nadie. Cuando el cliente responde, el chat entra a la bandeja como cualquier mensaje nuevo.
 - Un **resumen rápido** de cada difusión, en su misma fila de la lista, que se actualiza solo mientras se envía:
