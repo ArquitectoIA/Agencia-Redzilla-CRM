@@ -112,6 +112,11 @@ function Contenido({ conversationId, messageIds, onCerrar, onTerminado }: { conv
         ) : null}
       </ul>
       {alTope ? <p className="mt-2 text-xs text-muted">Llegaste al máximo de {MAX_CHATS_REENVIO} chats por reenvío.</p> : null}
+      {reenviar.isPending ? (
+        <p role="status" className="mt-2 text-xs text-muted">
+          Enviando… un video de más de 16 MB se comprime antes de salir y puede tardar un par de minutos. No cierres esta ventana.
+        </p>
+      ) : null}
       <div className="mt-4 flex items-center justify-end gap-2 border-t border-border pt-4">
         <Button variant="ghost" onClick={onCerrar}>
           Cancelar

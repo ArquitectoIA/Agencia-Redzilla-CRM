@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
@@ -18,8 +18,9 @@ import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
-import { claseParaEnviar, MAX_PESO_POR_REENVIO, nombreSeguro, topeDeReenvioMB, validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
+import { enMB, limiteDeClase, MAX_PESO_POR_REENVIO, MAX_VIDEO_A_COMPRIMIR, nombreSeguro, validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
 import { aNotaDeVoz } from './audio-converter.js';
+import { comprimirVideo } from './video-converter.js';
 import { MediaStorageService } from './media-storage.service.js';
 import { UploadGate } from './upload-gate.js';
 import { clientIdDeReenvio, esReenviable, esSticker, MAX_CHATS_REENVIO, MAX_MENSAJES_REENVIO } from './forward-rules.js';
@@ -951,10 +952,13 @@ export class InboxService {
     const archivoDe = (m: (typeof mensajes)[number]) => {
       let promesa = archivos.get(m.id);
       if (!promesa) {
-        promesa = this.archivoParaReenviar(scope.accountId, originId, m.attachment!, guardadosNuevos).catch((err: Error) => {
+        promesa = this.archivoParaReenviar(scope.accountId, originId, m.attachment!, guardadosNuevos)
+          .then((media) => this.ajustarAlTopeDeMeta(scope.accountId, m.type as ClaseDeArchivo, esSticker(m), media, guardadosNuevos))
+          .catch((err: Error) => {
           // El detalle (rutas, errores de red) queda en el registro; a la persona le llega solo el motivo en sencillo.
           this.logger.warn(`No se pudo obtener el archivo del mensaje ${m.id} para reenviarlo: ${err.message}`);
-          return { error: err instanceof PayloadTooLargeException ? err.message : 'El archivo ya no está disponible' };
+          // Los avisos propios (pesa demasiado, no se pudo comprimir, sin espacio) se dicen tal cual; lo demás, en genérico.
+          return { error: err instanceof HttpException ? err.message : 'El archivo ya no está disponible' };
         });
         archivos.set(m.id, promesa);
       }
@@ -999,25 +1003,12 @@ export class InboxService {
             }
             media = archivo;
           }
-          // Meta solo deja pasar 16 MB como video o audio: uno más pesado sale como archivo (hasta 100 MB), como en WhatsApp.
-          let tipo = m.type as 'TEXT' | ClaseDeArchivo;
-          if (media && tipo !== 'TEXT' && !sticker) {
-            const clase = claseParaEnviar(tipo, media.data.byteLength);
-            if (!clase) {
-              failed.push({ messageId: m.id, reason: `El archivo pesa demasiado: el máximo para este tipo es ${topeDeReenvioMB(tipo)} MB` });
-              continue;
-            }
-            if (clase !== tipo) {
-              tipo = clase;
-              media = { ...media, fileName: nombreSeguro(media.fileName === 'archivo' ? undefined : media.fileName, media.mimeType) };
-            }
-          }
-          // Los audios y los stickers no llevan texto: WhatsApp no lo admite. Si un audio pesado sale como archivo, tampoco lo lleva.
+          // Los audios y los stickers no llevan texto: WhatsApp no lo admite.
           const conTexto = m.type !== 'AUDIO' && !sticker;
           const enviado = await this.deliver(scope.accountId, destinoId, {
             senderType: 'USER',
             senderUserId: scope.userId,
-            type: tipo,
+            type: m.type as 'TEXT' | ClaseDeArchivo,
             body: conTexto ? m.body?.trim() || undefined : undefined,
             clientId,
             forwarded: true,
@@ -1054,6 +1045,23 @@ export class InboxService {
         if (enUso === null) await this.storage.remove(scope.accountId, storageRef).catch(() => undefined);
       }
     }
+  }
+
+  /**
+   * Meta pone tope por clase (imagen 5 MB, audio y video 16 MB, documento 100 MB) y lo mide al subir el archivo. Un archivo que lo pasa
+   * no se puede enviar tal cual: un video de hasta 100 MB se comprime para que quepa (una sola vez, aunque vaya a varios chats); lo demás
+   * se rechaza con su tope. Un mp4 no se puede mandar como documento: Meta no lo admite entre sus tipos de documento.
+   */
+  private async ajustarAlTopeDeMeta(accountId: string, kind: ClaseDeArchivo, sticker: boolean, media: MediaParaEnviar, guardados: { storageRef: string; bytes: number }[]): Promise<MediaParaEnviar> {
+    const bytes = media.data.byteLength;
+    if (sticker || bytes <= limiteDeClase(kind)) return media;
+    if (kind !== 'VIDEO') throw new PayloadTooLargeException(`El archivo pesa demasiado: el máximo para este tipo es ${enMB(limiteDeClase(kind))} MB`);
+    if (bytes > MAX_VIDEO_A_COMPRIMIR) throw new PayloadTooLargeException(`El video pesa demasiado para reenviarlo: el máximo es ${enMB(MAX_VIDEO_A_COMPRIMIR)} MB`);
+    const data = await comprimirVideo(media.data, limiteDeClase('VIDEO'));
+    const storageRef = await this.reservarEspacioYGuardar(accountId, data);
+    guardados.push({ storageRef, bytes: data.byteLength });
+    const sinExtension = media.fileName.replace(/\.[^./\\]+$/, '');
+    return { ...media, storageRef, data, sizeBytes: data.byteLength, mimeType: 'video/mp4', fileName: nombreSeguro(`${sinExtension}.mp4`, 'video/mp4') };
   }
 
   /** El archivo de un mensaje listo para enviarlo de nuevo. Si lo guarda de nuevo en el disco, lo anota en `guardados`. */

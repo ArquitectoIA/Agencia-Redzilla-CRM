@@ -2,6 +2,10 @@ import { BadRequestException, ForbiddenException, NotFoundException, PayloadTooL
 import { describe, expect, it, vi } from 'vitest';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { InboxService } from './inbox.service.js';
+import { comprimirVideo } from './video-converter.js';
+
+// El compresor real usa ffmpeg: aquí se simula (su propio archivo de pruebas ya lo prueba).
+vi.mock('./video-converter.js', () => ({ comprimirVideo: vi.fn() }));
 
 /** Reenviar uno o varios mensajes a uno o varios chats: el mismo envío de siempre, con sus mismas reglas, y un aviso por chat. */
 const DATOS = new Uint8Array([1, 2, 3, 4]);
@@ -141,56 +145,86 @@ describe('Reenviar mensajes', () => {
     expect(deliver.mock.calls[2]?.[2].body).toBeUndefined();
   });
 
-  describe('videos y audios pesados', () => {
+  describe('videos pesados', () => {
     const MB = 1024 * 1024;
-    const pesado = (mb: number, extra: object = {}) => msg('m1', { type: 'VIDEO', body: 'Mira', attachment: adjunto({ kind: 'VIDEO', mimeType: 'video/mp4', fileName: 'fiesta.mp4', sizeBytes: mb * MB, ...extra }) });
-    const conPeso = (mb: number) => {
-      const t = setup({ mensajes: [pesado(mb)] });
+    const COMPRIMIDO = new Uint8Array([9, 9, 9, 9, 9]);
+    const pesado = (mb: number, extra: object = {}) => msg('m1', { type: 'VIDEO', body: 'Mira', attachment: adjunto({ kind: 'VIDEO', mimeType: 'video/mp4', fileName: 'fiesta.mov', sizeBytes: mb * MB, ...extra }) });
+    const conPeso = (mb: number, mensajes: unknown[] = [pesado(mb)]) => {
+      const t = setup({ mensajes });
       t.storage.read.mockResolvedValue(new Uint8Array(mb * MB));
+      vi.mocked(comprimirVideo).mockReset().mockResolvedValue(COMPRIMIDO);
       return t;
     };
 
-    it('un video de más de 16 MB sale como archivo (WhatsApp no deja pasar más como video), con su nombre y su texto', async () => {
-      const { deliver, reenviar } = conPeso(40);
+    it('un video de más de 16 MB se comprime y sale como video: nuevo archivo guardado, con su texto y su nombre en mp4', async () => {
+      const { deliver, guardar, reenviar } = conPeso(40);
       const { results } = await reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+      expect(comprimirVideo).toHaveBeenCalledWith(expect.any(Uint8Array), 16 * MB);
+      expect(guardar).toHaveBeenCalledWith('acc-1', COMPRIMIDO);
       expect(deliver).toHaveBeenCalledTimes(1);
-      expect(deliver.mock.calls[0]?.[2]).toMatchObject({ type: 'DOCUMENT', body: 'Mira', forwarded: true, media: { mimeType: 'video/mp4', fileName: 'fiesta.mp4', sizeBytes: 40 * MB } });
+      expect(deliver.mock.calls[0]?.[2]).toMatchObject({ type: 'VIDEO', body: 'Mira', forwarded: true, media: { storageRef: 'acc-1/nuevo', mimeType: 'video/mp4', fileName: 'fiesta.mp4', sizeBytes: COMPRIMIDO.byteLength, data: COMPRIMIDO } });
       expect(results[0]).toEqual({ conversationId: 'c2', sent: 1, failed: [] });
     });
 
-    it('un video de justo 16 MB sigue saliendo como video', async () => {
+    it('se comprime una sola vez aunque vaya a varios chats, y el espacio reservado se suelta al terminar', async () => {
+      const { deliver, liberar, reenviar } = conPeso(40);
+      await reenviar({ messageIds: ['m1'], destinationIds: ['c2', 'c3'] });
+      expect(comprimirVideo).toHaveBeenCalledTimes(1);
+      expect(deliver).toHaveBeenCalledTimes(2);
+      expect(liberar).toHaveBeenCalledWith('acc-1', COMPRIMIDO.byteLength);
+    });
+
+    it('un video de justo 16 MB no se toca', async () => {
       const { deliver, reenviar } = conPeso(16);
       await reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+      expect(comprimirVideo).not.toHaveBeenCalled();
       expect(deliver.mock.calls[0]?.[2]).toMatchObject({ type: 'VIDEO' });
     });
 
-    it('si el archivo guardado no trae nombre, el que sale lleva la extensión para que el cliente pueda abrirlo', async () => {
-      const t = setup({ mensajes: [pesado(30, { fileName: null })] });
-      t.storage.read.mockResolvedValue(new Uint8Array(30 * MB));
-      await t.reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
-      expect(t.deliver.mock.calls[0]?.[2]?.media?.fileName).toBe('archivo.mp4');
+    it('justo 100 MB todavía se comprime; de más de 100 MB no sale y los demás mensajes sí', async () => {
+      const uno = conPeso(100);
+      await uno.reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+      expect(comprimirVideo).toHaveBeenCalledTimes(1);
+
+      const dos = conPeso(120, [pesado(120), msg('m2')]);
+      const { results } = await dos.reenviar({ messageIds: ['m1', 'm2'], destinationIds: ['c2'] });
+      expect(comprimirVideo).not.toHaveBeenCalled();
+      expect(dos.deliver).toHaveBeenCalledTimes(1);
+      expect(results[0]?.sent).toBe(1);
+      expect(results[0]?.failed).toEqual([{ messageId: 'm1', reason: expect.stringContaining('máximo es 100 MB') }]);
     });
 
-    it('un audio pesado también sale como archivo, y sin texto', async () => {
-      const t = setup({ mensajes: [msg('m1', { type: 'AUDIO', body: 'no va', attachment: adjunto({ kind: 'AUDIO', mimeType: 'audio/mp4', fileName: 'charla.m4a', sizeBytes: 20 * MB }) })] });
-      t.storage.read.mockResolvedValue(new Uint8Array(20 * MB));
-      await t.reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
-      expect(t.deliver.mock.calls[0]?.[2]).toMatchObject({ type: 'DOCUMENT', media: { fileName: 'charla.m4a' } });
-      expect(t.deliver.mock.calls[0]?.[2]?.body).toBeUndefined();
+    it('si no se puede comprimir, ese mensaje no sale y se dice por qué en sencillo; no se guarda nada y los demás salen', async () => {
+      const t = conPeso(40, [pesado(40), msg('m2')]);
+      vi.mocked(comprimirVideo).mockRejectedValue(new BadRequestException('Este video es muy largo para comprimirlo a 16 MB.'));
+      const { results } = await t.reenviar({ messageIds: ['m1', 'm2'], destinationIds: ['c2'] });
+      expect(results[0]?.sent).toBe(1);
+      expect(results[0]?.failed).toEqual([{ messageId: 'm1', reason: 'Este video es muy largo para comprimirlo a 16 MB.' }]);
+      expect(t.guardar).not.toHaveBeenCalled();
     });
 
-    it('justo 100 MB todavía sale como archivo', async () => {
-      const { deliver, reenviar } = conPeso(100);
-      await reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
-      expect(deliver.mock.calls[0]?.[2]).toMatchObject({ type: 'DOCUMENT' });
-    });
-
-    it('una imagen de más de 5 MB no sale y el aviso dice su tope real (5 MB), no el de los videos', async () => {
-      const t = setup({ mensajes: [msg('m1', { type: 'IMAGE', body: null, attachment: adjunto({ sizeBytes: 6 * MB }) })] });
-      t.storage.read.mockResolvedValue(new Uint8Array(6 * MB));
+    it('un fallo raro del compresor no deja salir el detalle interno', async () => {
+      const t = conPeso(40);
+      vi.mocked(comprimirVideo).mockRejectedValue(new Error('/usr/bin/ffmpeg: corrupt at /tmp/secreto'));
       const { results } = await t.reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
-      expect(t.deliver).not.toHaveBeenCalled();
-      expect(results[0]?.failed[0]?.reason).toContain('es 5 MB');
+      expect(JSON.stringify(results)).not.toContain('secreto');
+      expect(results[0]?.failed).toHaveLength(1);
+    });
+
+    it('un audio de más de 16 MB y una imagen de más de 5 MB no se comprimen: no salen y el aviso dice su tope real', async () => {
+      const audio = msg('m1', { type: 'AUDIO', body: null, attachment: adjunto({ kind: 'AUDIO', mimeType: 'audio/mp4', fileName: 'charla.m4a', sizeBytes: 20 * MB }) });
+      const t1 = setup({ mensajes: [audio] });
+      t1.storage.read.mockResolvedValue(new Uint8Array(20 * MB));
+      const r1 = await t1.reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+      expect(r1.results[0]?.failed[0]?.reason).toContain('máximo para este tipo es 16 MB');
+
+      const imagen = msg('m1', { type: 'IMAGE', body: null, attachment: adjunto({ sizeBytes: 6 * MB }) });
+      const t2 = setup({ mensajes: [imagen] });
+      t2.storage.read.mockResolvedValue(new Uint8Array(6 * MB));
+      const r2 = await t2.reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+      expect(r2.results[0]?.failed[0]?.reason).toContain('máximo para este tipo es 5 MB');
+      expect(t1.deliver).not.toHaveBeenCalled();
+      expect(t2.deliver).not.toHaveBeenCalled();
     });
 
     it('si los archivos elegidos pesan juntos más de 300 MB, se pide reenviar en tandas y no se lee ninguno', async () => {
@@ -198,15 +232,6 @@ describe('Reenviar mensajes', () => {
       await expect(t.reenviar({ messageIds: ['m1', 'm2', 'm3', 'm4'], destinationIds: ['c2'] })).rejects.toBeInstanceOf(PayloadTooLargeException);
       expect(t.storage.read).not.toHaveBeenCalled();
       expect(t.deliver).not.toHaveBeenCalled();
-    });
-
-    it('de más de 100 MB no sale (ni como archivo) y se explica en sencillo; los demás mensajes sí salen', async () => {
-      const t = setup({ mensajes: [pesado(120), msg('m2')] });
-      t.storage.read.mockResolvedValue(new Uint8Array(120 * MB));
-      const { results } = await t.reenviar({ messageIds: ['m1', 'm2'], destinationIds: ['c2'] });
-      expect(t.deliver).toHaveBeenCalledTimes(1);
-      expect(results[0]?.sent).toBe(1);
-      expect(results[0]?.failed).toEqual([{ messageId: 'm1', reason: expect.stringContaining('máximo para este tipo es 100 MB') }]);
     });
   });
 

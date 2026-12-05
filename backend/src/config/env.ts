@@ -24,6 +24,8 @@ const envSchema = z.object({
   MEDIA_DIR: z.string().default('./data/media'),
   /** Programa ffmpeg con el que se convierten las grabaciones del navegador en notas de voz de WhatsApp. */
   FFMPEG_PATH: z.string().trim().min(1).default('ffmpeg'),
+  /** Programa ffprobe (viene con ffmpeg): mide la duración de un video antes de comprimirlo para reenviarlo. */
+  FFPROBE_PATH: z.string().trim().min(1).default('ffprobe'),
   /** Opcional: el App ID de Meta, para subir archivos de muestra de plantillas. Sin él, se le pregunta a Meta con el token. No es secreto. */
   META_APP_ID: z
     .string()
