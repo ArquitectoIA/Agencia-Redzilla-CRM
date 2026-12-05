@@ -393,8 +393,14 @@ describe('Motor de difusiones (T10, e2e)', () => {
     const chat = await inbox.ensureQuietConversation(A.accountId, r3.personId, A.channelId);
     await prisma.broadcastRecipient.updateMany({ where: { id: r3.id, accountId: A.accountId }, data: { conversationId: chat, claimToken: 'de-otro-2' } });
     expect(await sender.send(ctxOf(A, id), { ...r3, conversationId: chat })).toBe('LOST');
-    expect(await prisma.broadcastRecipient.findUniqueOrThrow({ where: { id: r3.id } })).toMatchObject({ status: 'SENDING', sentAt: null, messageId: null });
-    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ sentCount: 1, pendingCount: 2, failedCount: 0 });
+    // El mensaje sí salió (la llave `bc:` lo hace único) y el aviso de Meta suma `sent` una vez (T12, R18b); quien perdió la
+    // marca no cierra la fila: sigue SENDING y sin mensaje guardado.
+    await vi.waitFor(async () => expect((await prisma.broadcast.findUniqueOrThrow({ where: { id } })).sentCount).toBe(2));
+    expect(await prisma.broadcastRecipient.findUniqueOrThrow({ where: { id: r3.id } })).toMatchObject({ status: 'SENDING', messageId: null });
+    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ sentCount: 2, pendingCount: 2, failedCount: 0 });
+    // Quien sí tiene la marca cierra después: la fila pasa a SENT y los pendientes bajan, pero `sent` no vuelve a sumar.
+    expect(await sender.closeStalled(A.accountId, id, { id: r3.id, claimToken: 'de-otro-2' }, { status: 'SENT', messageId: 'm-r3' })).toBe(true);
+    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ sentCount: 2, pendingCount: 1, failedCount: 0 });
   });
 
   it('R30: la idempotencia es por la llave bc:<fila>: repetir el envío de una fila que vuelve a SENDING no manda otro mensaje ni crea otro', async () => {

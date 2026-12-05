@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, UnprocessableEntityException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, OnModuleDestroy, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { randomUUID } from 'node:crypto';
@@ -9,6 +9,7 @@ import type { BroadcastMedia } from '../inbox/inbox.types.js';
 import { MetaApiError } from '../channels/adapters/whatsapp-template-api.js';
 import { BROADCASTS_QUEUE, BROADCAST_ENGINE_OPTIONS, type EngineOptions } from './engine.constants.js';
 import { Limiter, Pacer } from './engine.limits.js';
+import { BroadcastCountersService } from './counters.service.js';
 import { BroadcastSenderService, type ClaimedRow, type SendContext } from './sender.service.js';
 
 export interface BroadcastJob {
@@ -56,6 +57,7 @@ export class BroadcastEngineService implements OnModuleDestroy {
     private readonly sender: BroadcastSenderService,
     @InjectQueue(BROADCASTS_QUEUE) private readonly queue: Queue<BroadcastJob>,
     @Inject(BROADCAST_ENGINE_OPTIONS) private readonly options: EngineOptions,
+    @Optional() private readonly counters?: BroadcastCountersService,
   ) {
     this.limiter = new Limiter(options.sendConcurrency);
     this.pacer = new Pacer(options.sendsPerSecond);
@@ -161,7 +163,17 @@ export class BroadcastEngineService implements OnModuleDestroy {
       UPDATE "Broadcast" SET "status" = 'FINISHED', "finishedAt" = now(), "updatedAt" = now()
       WHERE "id" = ${broadcastId} AND "accountId" = ${accountId} AND "status" = 'SENDING'
         AND NOT EXISTS (SELECT 1 FROM "BroadcastRecipient" r WHERE r."broadcastId" = ${broadcastId} AND r."accountId" = ${accountId} AND r."status" IN ('PENDING', 'SENDING'))`;
+    if (done > 0) await this.recountAfterFinish(accountId, broadcastId);
     return done > 0;
+  }
+
+  /** Al terminar se recuenta desde las filas (R19). Si falla, no cambia el resultado: el recuento de cada hora lo repite. */
+  private async recountAfterFinish(accountId: string, broadcastId: string) {
+    try {
+      await this.counters?.recount(accountId, broadcastId);
+    } catch (e) {
+      this.logger.error(`No se pudo recontar la difusión ${broadcastId} al terminar: ${(e as Error).name}`);
+    }
   }
 
   /**

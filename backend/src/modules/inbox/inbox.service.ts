@@ -1645,6 +1645,24 @@ export class InboxService {
   }
 
   /**
+   * El estado actual de los mensajes de difusión de varias filas, por su llave `bc:<fila>` (el recuento de contadores, R19).
+   * Solo lectura, acotada por cuenta. No devuelve el texto del error de Meta (R6): solo su código.
+   */
+  async messageStatuses(accountId: string, recipientIds: string[]): Promise<{ recipientId: string; messageId: string; status: Message['status']; externalId: string | null; errorCode: number | null; createdAt: Date }[]> {
+    if (!recipientIds.length) return [];
+    const rows = await this.prisma.message.findMany({
+      where: { accountId, clientId: { in: recipientIds.map((id) => `bc:${id}`) } },
+      select: { id: true, clientId: true, status: true, externalId: true, errorCode: true, createdAt: true },
+    });
+    return rows.flatMap((m) => (m.clientId ? [{ recipientId: m.clientId.slice(3), messageId: m.id, status: m.status, externalId: m.externalId, errorCode: m.errorCode, createdAt: m.createdAt }] : []));
+  }
+
+  /** Cuándo se creó un mensaje de la cuenta (la hora de una respuesta, para la ventana de 7 días). `null`: no existe en esa cuenta. */
+  async messageCreatedAt(accountId: string, messageId: string): Promise<Date | null> {
+    return (await this.prisma.message.findFirst({ where: { id: messageId, accountId }, select: { createdAt: true } }))?.createdAt ?? null;
+  }
+
+  /**
    * Un mensaje de difusión que quedó `PENDING` sin identificador de Meta tras un corte pasa a `FAILED`, con un cambio
    * condicionado a ese estado (R32): si entre tanto avanzó, no se toca. `error` es un texto fijo, nunca el de Meta.
    */

@@ -148,11 +148,12 @@ export class BroadcastSenderService {
       await tx.broadcast.updateMany({
         where: { id: broadcastId, accountId },
         data: {
-          pendingCount: { decrement: 1 },
           ...(firstDate && closing.status === 'SENT' ? { sentCount: { increment: 1 } } : {}),
           ...(firstDate && closing.status === 'FAILED' ? { failedCount: { increment: 1 } } : {}),
         },
       });
+      // Los pendientes nunca bajan de cero, aunque alguien haya alterado el número: el recuento lo corrige después.
+      await tx.broadcast.updateMany({ where: { id: broadcastId, accountId, pendingCount: { gt: 0 } }, data: { pendingCount: { decrement: 1 } } });
       return true;
     }, TX_OPTIONS);
   }

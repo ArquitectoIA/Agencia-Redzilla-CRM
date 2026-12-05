@@ -24,7 +24,7 @@ function build(over: { sendResult?: unknown; txFails?: boolean; sendability?: un
   const inbox = { sendTemplateForBroadcast: vi.fn(async () => over.sendResult ?? { status: 'SENT', messageId: 'm1' }), ensureQuietConversation: vi.fn() };
   const identity = { sendability: vi.fn(async () => over.sendability ?? [{ optedOut: false, blocked: false, hasIdentifier: true }]) };
   const sender = new BroadcastSenderService(prisma as never, inbox as never, identity as never);
-  return { sender, written };
+  return { sender, written, tx };
 }
 
 describe('sender: un fallo al cerrar la fila no rechaza el envío', () => {
@@ -72,5 +72,15 @@ describe('sender: chat que ya no existe', () => {
     // El envío lanza NotFound (el chat desapareció) y el cierre posterior también falla.
     (sender as unknown as { inbox: { sendTemplateForBroadcast: () => Promise<never> } }).inbox.sendTemplateForBroadcast = async () => { throw new NotFoundException('x'); };
     await expect(sender.send(ctx, row)).resolves.toBe('ERROR');
+  });
+});
+
+describe('sender: los pendientes nunca bajan de cero (T12)', () => {
+  it('el cierre baja los pendientes solo si son más de cero, con la cuenta en el filtro', async () => {
+    const { sender, tx } = build();
+    await expect(sender.send(ctx, row)).resolves.toBe('SENT');
+    const calls = tx.broadcast.updateMany.mock.calls.map((c) => c[0] as unknown as { where: Record<string, unknown>; data: Record<string, unknown> });
+    const decrement = calls.find((c) => 'pendingCount' in c.data);
+    expect(decrement).toEqual({ where: { id: 'b1', accountId: 'a1', pendingCount: { gt: 0 } }, data: { pendingCount: { decrement: 1 } } });
   });
 });

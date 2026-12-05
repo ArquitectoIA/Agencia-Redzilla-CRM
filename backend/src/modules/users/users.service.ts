@@ -120,6 +120,17 @@ export class UsersService {
     return this.prisma.membership.findFirst({ where: { accountId, userId, isActive: true }, select: { role: true, canSendBroadcasts: true } });
   }
 
+  /**
+   * Miembros ACTIVOS que pueden usar difusiones: propietario y administrador siempre; gerente y asesor solo con el permiso.
+   * El observador nunca. Sirve para saber a quién avisar fuera de una petición (recibe la cuenta, no usa el contexto).
+   */
+  membersWithBroadcastAccess(accountId: string) {
+    return this.prisma.membership.findMany({
+      where: { accountId, isActive: true, OR: [{ role: { in: ['OWNER', 'ADMIN'] } }, { role: { in: ['MANAGER', 'ADVISOR'] }, canSendBroadcasts: true }] },
+      select: { userId: true, role: true },
+    });
+  }
+
   async setPresence(presence: Presence) {
     const { accountId, userId } = TenantContext.current();
     await this.prisma.membership.update({

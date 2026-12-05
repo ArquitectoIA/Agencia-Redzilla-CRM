@@ -13,6 +13,7 @@ export type RealtimeEvent =
   | 'opportunity.updated'
   | 'task.updated'
   | 'presence.updated'
+  | 'broadcast.updated'
   | 'notification';
 
 @Injectable()
