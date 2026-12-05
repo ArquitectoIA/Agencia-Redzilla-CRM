@@ -22,12 +22,13 @@ Hay dos casos distintos y este cambio arregla solo uno:
 - [x] Prueba escrita primero y vista fallar (2 en rojo: video de 60 MB, y el tope justo en 100 MB / un byte más)
 - [x] Tope a 100 MB y tiempo de descarga a 120 s
 - [x] Controles: vitest completo, oxlint, tsc en `src`
-- [ ] Revisión independiente (nivel 1)
-- [ ] PR con base `desarrollo`
+- [x] Revisión independiente (nivel 1): aceptado y corregido: el archivo se leía entero antes de comprobar el tope si Meta no declaraba el tamaño; ahora se lee por trozos y se corta al pasar de 100 MB (2 pruebas nuevas, una vista en rojo). Se deja como riesgo conocido, sin tocar: cada vez que se abre el chat se baja el video otra vez y hasta 100 MB viven en memoria por vista; el contenedor no tiene límite de memoria. Solución futura posible: guardar el archivo en disco la primera vez
+- [x] PR con base `desarrollo`
 
 ## Evidence
 - Antes: 2 pruebas nuevas fallaban con «El archivo es demasiado grande» (tope de 25 MB).
-- Después: backend completo, 126 archivos y 1402 pruebas pasan. `oxlint` limpio. `tsc` sin errores en `src/`; solo marca `test/broadcasts-schema.e2e-spec.ts` por falta de los tipos de `pg` (no es de este cambio).
+- Después de la revisión: la prueba de un cuerpo sin tamaño declarado falló en rojo («Invalid array length» tras 18 s de leer sin parar) y pasa con la lectura por trozos.
+- Después: backend completo, 126 archivos y 1404 pruebas pasan. `oxlint` limpio. `tsc` sin errores en `src/`; solo marca `test/broadcasts-schema.e2e-spec.ts` por falta de los tipos de `pg` (no es de este cambio).
 - Prueba real de la persona: un documento `.mp4` de 159 MB, mandado como archivo, tampoco llegó al CRM (ninguna línea en el registro). Coincide con el tope de Meta.
 
 ## Next
