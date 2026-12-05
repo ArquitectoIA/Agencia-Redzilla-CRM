@@ -88,9 +88,15 @@ slug: difusiones
 - controls: tests ✅ build ✅ traceability ✅ (M10, M28, M29, M30, M32).
 
 ### Entrega 2 — controles — 2026-12-05
-- `pnpm lint` 0 errores ✅ · `pnpm build` ✅ · `pnpm test` 1 360 ✅ · e2e en fila: 187 de 190 (las 3 ajenas de la entrega 1).
+- `pnpm lint` 0 errores ✅ · `pnpm build` ✅ · `pnpm test` 1 360 ✅ (1 378 tras reforzar pruebas) · e2e en fila: 187 de 190 (las 3 ajenas de la entrega 1).
 - `tsc --noEmit`: 3 avisos, los mismos de la entrega 1 (ninguno nuevo; `ed8b969` quitó los 27 que metió T03).
 - riesgo: tier 1 (`rsc risk`), un revisor por tarea.
+
+### Entrega 2 — cierre de tres lentes — 2026-12-05
+- corrección: sin bloqueos · seguridad: sin bloqueos · pruebas: sin bloqueos. Las mejoras aplicadas: una difusión no se envía dos veces a la misma persona aunque su chat cambie entre intento y reintento (`caf86cf`), y pruebas reforzadas (`39aa1fe`). Lo demás quedó como reglas R29 a R36 del plan.
+- controles finales: `pnpm lint` 0 errores ✅ · `pnpm build` ✅ · `pnpm test` 1 378 ✅ · `test/inbox-broadcast-send.e2e-spec.ts` 5 de 5 contra la base real ✅.
+- comprobado quitando los candados a mano: las pruebas e2e de «tres chats silenciosos a la vez» y «la respuesta reabre el chat» fallan sin candado, como deben. La de «dos envíos a la vez a dos chats de la misma persona» NO falla sin candado contra la base real (la carrera no llega a cruzarse en la prueba); esa garantía la demuestra solo la prueba unitaria con el doble.
+- sin prueba: que al publicar `conversation.created` en la reapertura se cree la oportunidad y corra la automatización (se prueba el evento, no sus efectos).
 
 ## Versión 1 (2026-12-04, reemplazada)
 
