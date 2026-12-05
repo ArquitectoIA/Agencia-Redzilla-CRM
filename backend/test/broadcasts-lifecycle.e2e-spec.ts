@@ -151,7 +151,7 @@ describe('Ciclo de vida de la difusión sin borradores (T09b, e2e)', () => {
 
     const before = await countOf(A);
     const prev = await request(server()).post('/api/broadcasts/preview').set(as(A, 'owner')).send(definition(A, tag)).expect(200);
-    expect(prev.body).toEqual({ missing: [], recipients: 90, excluded: { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 } });
+    expect(prev.body).toEqual({ missing: [], recipients: 90, excluded: { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 }, cap: 5000, over: 0 });
     // Abandonar tras la vista previa no deja ninguna fila en Broadcast.
     expect(await countOf(A)).toBe(before);
 

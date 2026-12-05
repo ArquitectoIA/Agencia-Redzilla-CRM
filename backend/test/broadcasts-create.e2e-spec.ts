@@ -171,10 +171,10 @@ describe('Crear una difusión sin borradores (T07 y T09b, e2e)', () => {
     const rowsBefore = await prisma.broadcastRecipient.count({ where: { accountId: A.accountId } });
     const auditBefore = await prisma.auditLog.count({ where: { accountId: A.accountId } });
     const asOwner = await preview(A, 'owner', draft(A)).expect(200);
-    expect(asOwner.body).toEqual({ missing: [], recipients: 2, excluded: { NO_IDENTIFIER: 0, OPTED_OUT: 1, BLOCKED: 0 } });
+    expect(asOwner.body).toEqual({ missing: [], recipients: 2, excluded: { NO_IDENTIFIER: 0, OPTED_OUT: 1, BLOCKED: 0 }, cap: 5000, over: 0 });
     // Un asesor solo cuenta sus contactos, también los excluidos.
     const asAdvisor = await preview(A, 'adv1', draft(A)).expect(200);
-    expect(asAdvisor.body).toEqual({ missing: [], recipients: 1, excluded: { NO_IDENTIFIER: 0, OPTED_OUT: 0, BLOCKED: 0 } });
+    expect(asAdvisor.body).toEqual({ missing: [], recipients: 1, excluded: { NO_IDENTIFIER: 0, OPTED_OUT: 0, BLOCKED: 0 }, cap: 5000, over: 0 });
     // También con faltantes y con una definición rechazada.
     expect((await preview(A, 'owner', draft(A, { variables: {} }))).body.missing).toEqual(['VARIABLES']);
     await preview(A, 'owner', draft(A, { channelId: B.channelId })).expect(404);
