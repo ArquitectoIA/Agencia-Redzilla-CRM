@@ -322,4 +322,30 @@ describe('Difusión en borrador (T07, e2e)', () => {
     const res = await create(A, 'owner', { ...draft(A), status: 'SENDING', consentById: A.users.owner.id, recipientsCount: 9 }).expect(201);
     expect(await prisma.broadcast.findUniqueOrThrow({ where: { id: res.body.id } })).toMatchObject({ status: 'DRAFT', consentById: null, recipientsCount: 0 });
   });
+
+  it('readiness vuelve a mirar el entorno: archivo borrado de la biblioteca, hueco nuevo en la plantilla y columna que ya no está', async () => {
+    // Archivo borrado de la biblioteca después de crear el borrador.
+    const file = await prisma.messageAttachment.create({ data: { accountId: A.accountId, kind: 'IMAGE', mimeType: 'image/png', fileName: 'b.png', storageRef: `ref-borrado-${suffix}`, status: 'READY' } });
+    const withFile = (await create(A, 'owner', draft(A, { template: { name: 'con_imagen', language: 'es' }, mediaFileId: file.id })).expect(201)).body.id;
+    expect((await readiness(A, 'owner', withFile).expect(200)).body.ready).toBe(true);
+    await prisma.messageAttachment.delete({ where: { id: file.id } });
+    expect((await readiness(A, 'owner', withFile).expect(200)).body).toEqual({ ready: false, missing: ['MEDIA'] });
+
+    // La plantilla gana un hueco que el borrador no cubre.
+    const id = (await create(A, 'owner', draft(A, { template: { name: 'sin_huecos', language: 'es' }, variables: {} })).expect(201)).body.id;
+    expect((await readiness(A, 'owner', id).expect(200)).body.ready).toBe(true);
+    await prisma.messageTemplate.updateMany({ where: { accountId: A.accountId, name: 'sin_huecos' }, data: { body: 'Hola {{1}}', components: [{ type: 'BODY', text: 'Hola {{1}}' }] } });
+    try {
+      expect((await readiness(A, 'owner', id).expect(200)).body).toEqual({ ready: false, missing: ['VARIABLES'] });
+    } finally {
+      await prisma.messageTemplate.updateMany({ where: { accountId: A.accountId, name: 'sin_huecos' }, data: { body: 'Hola a todos', components: [{ type: 'BODY', text: 'Hola a todos' }] } });
+    }
+
+    // La carga pierde la columna que un hueco usa.
+    const imp = await prisma.contactImport.create({ data: { accountId: A.accountId, fileName: 'c.csv', uploadedById: A.users.adv1.id, columns: ['telefono', 'saldo'], confirmedAt: new Date() } });
+    const col = (await create(A, 'owner', draft(A, { variables: { 'body.1': { kind: 'COLUMN', column: 'saldo', fallback: 'x' } }, audience: { importId: imp.id } })).expect(201)).body.id;
+    expect((await readiness(A, 'owner', col).expect(200)).body.ready).toBe(true);
+    await prisma.contactImport.update({ where: { id: imp.id }, data: { columns: ['telefono'] } });
+    expect((await readiness(A, 'owner', col).expect(200)).body).toEqual({ ready: false, missing: ['VARIABLES'] });
+  });
 });

@@ -1,4 +1,18 @@
 import { z } from 'zod';
+import { LIMITS } from '../channels/template-draft.js';
+
+/**
+ * Largo máximo del valor de un hueco. El proyecto no tiene un límite escrito por hueco; el único que existe es el del
+ * texto completo de la cabecera (`LIMITS.headerText`) y del cuerpo (`LIMITS.body`). Un valor que pase ese tope no cabe
+ * en ningún mensaje, así que se usa como cota. No es exacto (al texto fijo de la plantilla se le suma el valor).
+ */
+export const HEADER_TEXT_MAX = LIMITS.headerText;
+export const BODY_TEXT_MAX = LIMITS.body;
+export const slotMax = (key: string) => (key.startsWith('header.') ? HEADER_TEXT_MAX : BODY_TEXT_MAX);
+
+/** Meta rechaza saltos de línea, tabulaciones y más de cuatro espacios seguidos dentro de un hueco. */
+export const cleanSlotText = (value: string) => value.replace(/\s+/g, ' ').trim();
+
 
 /** Cada lista de filtros: sin vacías (una lista vacía no se ignora, se rechaza) y con tope. */
 const idList = z.array(z.string().min(1).max(64)).min(1).max(200);
@@ -32,13 +46,13 @@ export const audienceSchema = z
   .strict()
   .refine((a) => (a.all ? !a.filters && !a.importId : !!a.filters || !!a.importId), 'La audiencia necesita filtros, un archivo, o all: true para todos los contactos');
 
-const fallback = z.string().trim().min(1).max(200);
+const fallback = z.string().transform(cleanSlotText).pipe(z.string().min(1).max(200));
 
 /** De dónde sale el valor de un hueco de la plantilla. */
 export const varSourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('FIELD'), field: z.enum(['firstName', 'name']), fallback }).strict(),
   z.object({ kind: z.literal('COLUMN'), column: z.string().min(1).max(200), fallback }).strict(),
-  z.object({ kind: z.literal('TEXT'), text: z.string().trim().min(1).max(1000) }).strict(),
+  z.object({ kind: z.literal('TEXT'), text: z.string().transform(cleanSlotText).pipe(z.string().min(1).max(1000)) }).strict(),
 ]);
 export type VarSource = z.infer<typeof varSourceSchema>;
 export type Variables = Record<string, VarSource>;
@@ -48,7 +62,15 @@ export const draftSchema = z.object({
   channelId: z.string().min(1).max(64),
   template: z.object({ name: z.string().min(1).max(512), language: z.string().min(2).max(20) }).strict(),
   /** Llave del hueco (`header.<nombre>` o `body.<nombre>`) → su origen. */
-  variables: z.record(z.string().regex(/^(header|body)\.[A-Za-z0-9_]+$/), varSourceSchema).default({}),
+  variables: z
+    .record(z.string().regex(/^(header|body)\.[A-Za-z0-9_]+$/), varSourceSchema)
+    .default({})
+    .superRefine((vars, ctx) => {
+      for (const [key, source] of Object.entries(vars)) {
+        const text = source.kind === 'TEXT' ? source.text : source.fallback;
+        if (text.length > slotMax(key)) ctx.addIssue({ code: 'custom', path: [key], message: `El texto del hueco «${key}» pasa el largo que admite WhatsApp (${slotMax(key)} caracteres)` });
+      }
+    }),
   /** Archivo de la biblioteca para la cabecera. El identificador de Meta no se guarda en el borrador (R34). */
   mediaFileId: z.string().min(1).max(64).nullish(),
   audience: audienceSchema,

@@ -1,4 +1,4 @@
-import { VariablesService, resolveValues } from './variables.service.js';
+import { BODY_TEXT_MAX, HEADER_TEXT_MAX, VariablesService, resolveValues } from './variables.service.js';
 import type { Variables } from './draft.schema.js';
 
 /**
@@ -6,6 +6,30 @@ import type { Variables } from './draft.schema.js';
  * lotes: se afirma por las llamadas que se hacen a identidad y a las filas de la carga.
  */
 const fields: Variables = { 'body.1': { kind: 'FIELD', field: 'firstName', fallback: 'cliente' } };
+
+describe('resolveValues: reserva limpia y largo por tipo de hueco', () => {
+  it('la reserva se limpia igual que los demás valores (saltos de línea y espacios seguidos)', () => {
+    const v: Variables = { 'body.1': { kind: 'FIELD', field: 'firstName', fallback: 'estimado\n  cliente\t' } };
+    expect(resolveValues(v, { name: null, firstName: null })).toEqual({ 'body.1': 'estimado cliente' });
+    const c: Variables = { 'body.1': { kind: 'COLUMN', column: 'x', fallback: 'a \n\n b' } };
+    expect(resolveValues(c, undefined, {})).toEqual({ 'body.1': 'a b' });
+  });
+
+  it('un dato de contacto o de columna que pasa el límite del hueco se cambia por la reserva; en cabecera el límite es menor', () => {
+    const header: Variables = { 'header.t': { kind: 'FIELD', field: 'name', fallback: 'cliente' } };
+    expect(resolveValues(header, { name: 'x'.repeat(HEADER_TEXT_MAX), firstName: null })).toEqual({ 'header.t': 'x'.repeat(HEADER_TEXT_MAX) });
+    expect(resolveValues(header, { name: 'x'.repeat(HEADER_TEXT_MAX + 1), firstName: null })).toEqual({ 'header.t': 'cliente' });
+    const body: Variables = { 'body.1': { kind: 'COLUMN', column: 'nota', fallback: 'ver detalle' } };
+    expect(resolveValues(body, undefined, { nota: 'y'.repeat(HEADER_TEXT_MAX + 1) })).toEqual({ 'body.1': 'y'.repeat(HEADER_TEXT_MAX + 1) });
+    expect(resolveValues(body, undefined, { nota: 'y'.repeat(BODY_TEXT_MAX + 1) })).toEqual({ 'body.1': 'ver detalle' });
+  });
+
+  it('si ni la reserva cabe, se recorta en vez de dejar a la persona sin mensaje', () => {
+    const v: Variables = { 'header.t': { kind: 'COLUMN', column: 'c', fallback: 'r'.repeat(HEADER_TEXT_MAX + 20) } };
+    const out = resolveValues(v, undefined, { c: 'z'.repeat(HEADER_TEXT_MAX + 5) });
+    expect(out['header.t']).toBe('r'.repeat(HEADER_TEXT_MAX));
+  });
+});
 
 describe('resolveValues (una persona)', () => {
   it('«Ana» recibe «Ana»', () => {
@@ -52,7 +76,16 @@ describe('resolveValues (una persona)', () => {
   });
 });
 
-function setup(rows: Record<string, Record<string, string>> = {}) {
+interface ImportRow {
+  accountId: string;
+  importId: string;
+  personId: string | null;
+  rowNumber: number;
+  data: Record<string, string>;
+}
+
+/** El doble de las filas de carga respeta `where` completo (cuenta, carga, personas) y `orderBy`, como la base. */
+function setup(stored: ImportRow[] = []) {
   const people = new Map([
     ['p1', { name: 'Ana Pérez', firstName: 'Ana' }],
     ['p2', { name: null, firstName: null }],
@@ -63,15 +96,31 @@ function setup(rows: Record<string, Record<string, string>> = {}) {
   };
   const prisma = {
     contactImportRow: {
-      findMany: vi.fn(async (args: { where: { personId: { in: string[] } } }) =>
-        args.where.personId.in.filter((id) => rows[id]).map((id) => ({ personId: id, data: rows[id] })),
-      ),
+      findMany: vi.fn(async (args: { where: { accountId: string; importId: string; personId: { in: string[] } }; orderBy?: { rowNumber: 'asc' | 'desc' } }) => {
+        const found = stored.filter((r) => r.accountId === args.where.accountId && r.importId === args.where.importId && r.personId && args.where.personId.in.includes(r.personId));
+        const dir = args.orderBy?.rowNumber === 'desc' ? -1 : 1;
+        return found.toSorted((x, y) => dir * (x.rowNumber - y.rowNumber)).map((r) => ({ personId: r.personId, data: r.data }));
+      }),
     },
   };
   return { service: new VariablesService(prisma as never, identity as never), identity, prisma };
 }
 
+const row = (personId: string, data: Record<string, string>, over: Partial<ImportRow> = {}): ImportRow => ({ accountId: 'acc-1', importId: 'imp-1', personId, rowNumber: 1, data, ...over });
+
 describe('VariablesService', () => {
+  const col: Variables = { 'body.1': { kind: 'COLUMN', column: 'saldo', fallback: 'tu saldo' } };
+
+  it('con filas repetidas de la misma persona gana la primera del archivo', async () => {
+    const { service } = setup([row('p1', { saldo: 'tercera' }, { rowNumber: 9 }), row('p1', { saldo: 'primera' }, { rowNumber: 2 }), row('p1', { saldo: 'segunda' }, { rowNumber: 5 })]);
+    expect((await service.resolveBatch('acc-1', col, ['p1'], 'imp-1')).get('p1')).toEqual({ 'body.1': 'primera' });
+  });
+
+  it('las filas de otra cuenta o de otra carga no se ven', async () => {
+    const { service } = setup([row('p1', { saldo: 'ajena' }, { accountId: 'acc-2' }), row('p1', { saldo: 'otra carga' }, { importId: 'imp-9' })]);
+    expect((await service.resolveBatch('acc-1', col, ['p1'], 'imp-1')).get('p1')).toEqual({ 'body.1': 'tu saldo' });
+  });
+
   it('resuelve por persona: «Ana» recibe «Ana», sin nombre recibe «cliente», quien no existe también', async () => {
     const { service } = setup();
     const out = await service.resolveBatch('acc-1', fields, ['p1', 'p2', 'zz']);
@@ -81,7 +130,7 @@ describe('VariablesService', () => {
   });
 
   it('una persona de la cuenta con columna: su fila; quien entra solo por filtro, la reserva (R26)', async () => {
-    const { service, prisma } = setup({ p1: { saldo: '500' } });
+    const { service, prisma } = setup([row('p1', { saldo: '500' })]);
     const v: Variables = { 'body.1': { kind: 'COLUMN', column: 'saldo', fallback: 'tu saldo' } };
     const out = await service.resolveBatch('acc-1', v, ['p1', 'p3'], 'imp-1');
     expect(out.get('p1')).toEqual({ 'body.1': '500' });

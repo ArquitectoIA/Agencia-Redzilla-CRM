@@ -80,8 +80,12 @@ export class BroadcastDraftsService {
       if (headerMedia && ((needsMedia && !fileOk) || (fileId && !fileOk))) missing.push('MEDIA');
     }
 
-    // R8: una carga sin confirmar (o que ya no está) es audiencia que falta.
+    // Una columna que la carga ya no tiene (o una carga que ya no existe) deja ese hueco sin origen.
     const imp = audience.importId ? await this.audience.findImport(audience.importId, scope) : null;
+    const columns = new Set((imp?.columns as string[] | undefined) ?? []);
+    if (Object.values(variables).some((v) => v.kind === 'COLUMN' && !columns.has(v.column)) && !missing.includes('VARIABLES')) missing.push('VARIABLES');
+
+    // R8: una carga sin confirmar (o que ya no está) es audiencia que falta.
     const hasFilters = !!audience.filters;
     if (!audience.all && !hasFilters && !imp?.confirmedAt) missing.push('AUDIENCE');
     else if (audience.importId && !imp?.confirmedAt) missing.push('AUDIENCE');

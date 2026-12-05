@@ -292,6 +292,21 @@ describe('Ciclo de vida de la difusión (T09, e2e)', () => {
     expect(await prisma.auditLog.count({ where: { accountId: A.accountId, entityId: id, action: 'broadcast.started' } })).toBe(0);
   });
 
+  it('start vuelve a comprobar `readiness` en ese momento: la plantilla que dejó de estar aprobada impide empezar una programada', async () => {
+    const tag = await makeTag(A, 'recheck');
+    await people(A, tag, 2);
+    const id = await createDraft(A, 'owner', tag);
+    await post(A, 'owner', `${id}/schedule`, { at: inFuture(), consent: true }).expect(201);
+    await prisma.messageTemplate.updateMany({ where: { accountId: A.accountId, name: 'saludo' }, data: { status: 'PENDING' } });
+    try {
+      expect((await post(A, 'owner', `${id}/start`, { consent: true }).expect(422)).body).toMatchObject({ code: 'NOT_READY', missing: ['TEMPLATE'] });
+      expect((await post(A, 'owner', `${id}/schedule`, { at: inFuture(), consent: true }).expect(422)).body.code).toBe('NOT_READY');
+    } finally {
+      await prisma.messageTemplate.updateMany({ where: { accountId: A.accountId, name: 'saludo' }, data: { status: 'APPROVED' } });
+    }
+    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'SCHEDULED', recipientsCount: 0 });
+  });
+
   it('5 000 destinatarios: empezar crea las 5 000 filas en una transacción y se mide el tiempo', async () => {
     const tag = await makeTag(A, 'cinco-mil');
     await people(A, tag, 5000);

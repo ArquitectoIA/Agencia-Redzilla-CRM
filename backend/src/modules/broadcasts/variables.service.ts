@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { IdentityService } from '../identity/identity.service.js';
-import type { Variables, VarSource } from './draft.schema.js';
+import { BODY_TEXT_MAX, HEADER_TEXT_MAX, cleanSlotText as clean, slotMax, type Variables, type VarSource } from './draft.schema.js';
+
+export { BODY_TEXT_MAX, HEADER_TEXT_MAX };
 
 export type PersonFields = { name: string | null; firstName: string | null };
 /** Valor de cada hueco de la plantilla para una persona, por su llave (`header.<nombre>`, `body.<nombre>`). */
@@ -9,13 +11,21 @@ export type SlotValues = Record<string, string>;
 
 const BATCH_SIZE = 500;
 
-/** Meta rechaza saltos de línea, tabulaciones y más de cuatro espacios seguidos dentro de un hueco. */
-const clean = (value: string) => value.replace(/\s+/g, ' ').trim();
+/**
+ * El valor que cabe en el hueco: si el dato pasa el largo, va la reserva (limpia) y, si ni la reserva cabe, se recorta.
+ * Así nadie se queda sin mensaje por un dato largo.
+ */
+function fit(key: string, value: string, fallback?: string): string {
+  const max = slotMax(key);
+  if (value && value.length <= max) return value;
+  const spare = fallback ? clean(fallback) : '';
+  return (spare || value).slice(0, max).trim();
+}
 
 function fromField(source: Extract<VarSource, { kind: 'FIELD' }>, person?: PersonFields): string {
   const name = person?.name?.trim() ?? '';
   const value = source.field === 'name' ? name : person?.firstName?.trim() || name.split(/\s+/)[0] || '';
-  return clean(value) || source.fallback;
+  return clean(value);
 }
 
 /**
@@ -25,11 +35,11 @@ function fromField(source: Extract<VarSource, { kind: 'FIELD' }>, person?: Perso
 export function resolveValues(variables: Variables, person?: PersonFields, row?: Record<string, unknown>): SlotValues {
   const out: SlotValues = {};
   for (const [key, source] of Object.entries(variables)) {
-    if (source.kind === 'TEXT') out[key] = clean(source.text);
-    else if (source.kind === 'FIELD') out[key] = fromField(source, person);
+    if (source.kind === 'TEXT') out[key] = fit(key, clean(source.text));
+    else if (source.kind === 'FIELD') out[key] = fit(key, fromField(source, person), source.fallback);
     else {
       const cell = row?.[source.column];
-      out[key] = (typeof cell === 'string' ? clean(cell) : '') || source.fallback;
+      out[key] = fit(key, typeof cell === 'string' ? clean(cell) : '', source.fallback);
     }
   }
   return out;
