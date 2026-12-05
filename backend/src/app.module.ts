@@ -29,6 +29,7 @@ import { ContactsModule } from './modules/contacts/contacts.controller.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { PublicApiModule } from './modules/public-api/public-api.module.js';
+import { BroadcastsModule } from './modules/broadcasts/broadcasts.module.js';
 
 /**
  * Monolito modular de Redzy. Cada módulo de negocio vive en src/modules/<nombre>
@@ -61,6 +62,7 @@ import { PublicApiModule } from './modules/public-api/public-api.module.js';
     AnalyticsModule,
     NotificationsModule,
     PublicApiModule,
+    BroadcastsModule,
   ],
   controllers: [HealthController],
   providers: [
