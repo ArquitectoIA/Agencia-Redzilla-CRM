@@ -83,18 +83,28 @@ export class AudienceService {
     return [...audience];
   }
 
-  /** Cuántos reciben y cuántos quedan fuera por cada motivo. Cada persona cuenta en un solo motivo. */
-  async preview(spec: AudienceSpec, viewer: TenantScope): Promise<AudiencePreview> {
+  /**
+   * Los candidatos pasados por `identity.sendability`: quien se puede enviar y cuántos quedan fuera por cada motivo.
+   * Cada persona cuenta en un solo motivo. Quien ya no existe en la cuenta (fusionado, borrado) no vuelve de
+   * `sendability`: ni se envía ni se cuenta.
+   */
+  async classify(spec: AudienceSpec, viewer: TenantScope): Promise<{ sendable: string[]; excluded: Record<ExclusionReason, number> }> {
     const ids = await this.resolve(spec, viewer);
-    const result: AudiencePreview = { recipients: 0, excluded: { NO_IDENTIFIER: 0, OPTED_OUT: 0, BLOCKED: 0 } };
-    // Quien ya no existe en la cuenta (fusionado, borrado) no vuelve en `sendability` y no cuenta.
+    const sendable: string[] = [];
+    const excluded: Record<ExclusionReason, number> = { NO_IDENTIFIER: 0, OPTED_OUT: 0, BLOCKED: 0 };
     for (const p of await this.identity.sendability(viewer.accountId, ids)) {
-      if (!p.hasIdentifier) result.excluded.NO_IDENTIFIER++;
-      else if (p.optedOut) result.excluded.OPTED_OUT++;
-      else if (p.blocked) result.excluded.BLOCKED++;
-      else result.recipients++;
+      if (!p.hasIdentifier) excluded.NO_IDENTIFIER++;
+      else if (p.optedOut) excluded.OPTED_OUT++;
+      else if (p.blocked) excluded.BLOCKED++;
+      else sendable.push(p.personId);
     }
-    return result;
+    return { sendable, excluded };
+  }
+
+  /** Cuántos reciben y cuántos quedan fuera por cada motivo. */
+  async preview(spec: AudienceSpec, viewer: TenantScope): Promise<AudiencePreview> {
+    const { sendable, excluded } = await this.classify(spec, viewer);
+    return { recipients: sendable.length, excluded };
   }
 
   /** La carga que quien pregunta puede usar: de su cuenta y, si es asesor, subida por él. `null`: no existe para él. */

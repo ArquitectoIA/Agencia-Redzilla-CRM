@@ -19,8 +19,8 @@ function setup(opts: { importRow?: { uploadedById: string; accountId: string } |
     }),
     sendability: vi.fn(async (_acc: string, ids: string[]) => ids.map((personId) => ({ personId, optedOut: false, blocked: false, hasIdentifier: true }))),
   };
-  const pipeline = { personIdsInStages: vi.fn(async () => ['p2', 'p3', 'p9']) };
-  const inbox = { personIdsByConversation: vi.fn(async () => ['p3', 'p4']) };
+  const pipeline = { personIdsInStages: vi.fn(async (_acc: string, _stageIds: string[]) => ['p2', 'p3', 'p9']) };
+  const inbox = { personIdsByConversation: vi.fn(async (_acc: string, _f: object) => ['p3', 'p4']) };
   const prisma = {
     contactImport: { findFirst: vi.fn(async (args: { where: { id: string; accountId: string; uploadedById?: string } }) => {
       const row = opts.importRow === undefined ? { uploadedById: 'u-gerente', accountId: 'acc-1' } : opts.importRow;
