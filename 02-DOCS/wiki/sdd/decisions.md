@@ -173,3 +173,6 @@ La persona responsable pidió que la imagen, el video o el documento de una plan
 - Plantillas se queda dentro de la pestaña Canales de Ajustes; no tiene pestaña propia.
 - Las plantillas se muestran con su nombre en palabras normales («Seguimiento general») y el nombre de Meta en pequeño. Los datos se llaman «Dato 1», sin llaves.
 - Las pruebas de navegador del selector simulan abierta la ventana de 24 h: los datos de demostración envejecen y, sin eso, fallan solas con el paso de los días.
+
+## 2026-12-05 — Spec para las pruebas inestables del servidor (spec pruebas-inestables)
+- La guarda de publicación marca la rama como riesgo 2 al compararla con `main` y exige spec. La persona responsable pidió escribirla; no se desactiva ni se rodea la guarda.
