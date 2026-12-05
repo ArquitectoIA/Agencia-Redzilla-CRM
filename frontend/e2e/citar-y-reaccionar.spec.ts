@@ -29,14 +29,18 @@ const caja = (page: Page) => page.getByPlaceholder(/Escribe un mensaje|Nota visi
 async function abrirChat(page: Page, ventanaAbierta = true) {
   await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
-    const res = await route.fetch();
-    const json = await res.json();
-    if (json?.send) {
-      json.channel = { ...json.channel, type: "WHATSAPP" };
-      json.send = { canSend: true, reason: null };
-      json.window = { applies: true, expiresAt: null, isOpen: ventanaAbierta };
+    try {
+      const res = await route.fetch();
+      const json = await res.json();
+      if (json?.send) {
+        json.channel = { ...json.channel, type: "WHATSAPP" };
+        json.send = { canSend: true, reason: null };
+        json.window = { applies: true, expiresAt: null, isOpen: ventanaAbierta };
+      }
+      await route.fulfill({ response: res, json });
+    } catch {
+      // Si la página ya se cerró o recargó mientras llegaba la respuesta (carrera de la prueba, no del producto), no hay a quién contestarle.
     }
-    await route.fulfill({ response: res, json });
   });
   await page.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
