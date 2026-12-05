@@ -53,6 +53,42 @@ test("«Reenviar» entra en el modo de selección con ese mensaje marcado, aunqu
   await expect(app.getByRole("checkbox", { name: "Seleccionar mensaje", checked: true })).toHaveCount(1);
 });
 
+test("en la selección la barra de «Reenviar» va abajo, llamativa, sin chocar con la flecha de la ficha, y lo escrito no se pierde", async ({ app }) => {
+  await abrirChat(app, true);
+  await app.getByPlaceholder(/Escribe un mensaje/).fill("borrador a medias");
+  await reenviarDesde(app, MENSAJES[0]!.body);
+  const barra = app.getByRole("toolbar", { name: "Reenviar mensajes" });
+  const boton = barra.getByRole("button", { name: "Reenviar" });
+  await expect(boton).toBeVisible();
+  // Abajo del todo de la pantalla, donde estaba el campo de escribir.
+  const caja = (await boton.boundingBox())!;
+  expect(caja.y + caja.height).toBeGreaterThan(app.viewportSize()!.height - 40);
+  expect(caja.height).toBeGreaterThanOrEqual(44);
+  await expect(app.getByPlaceholder(/Escribe un mensaje/)).toBeHidden();
+  // La flecha de la ficha no lo tapa.
+  const flecha = (await app.getByRole("button", { name: /Ocultar ficha|Ver ficha/ }).boundingBox())!;
+  const seCruzan = caja.x < flecha.x + flecha.width && caja.x + caja.width > flecha.x && caja.y < flecha.y + flecha.height && caja.y + caja.height > flecha.y;
+  expect(seCruzan).toBe(false);
+  await boton.click({ trial: true });
+  // Al cancelar vuelve el campo con lo que había escrito.
+  await app.getByRole("button", { name: "Cancelar selección" }).click();
+  await expect(app.getByPlaceholder(/Escribe un mensaje/)).toHaveValue("borrador a medias");
+});
+
+test("al pasar el mouse, la flecha junto al mensaje entra en la selección con ese mensaje marcado", async ({ app }, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("movil"), "En el móvil no hay mouse: ahí se usa el menú del mensaje");
+  await abrirChat(app, true);
+  const atajo = burbuja(app, MENSAJES[0]!.body).getByRole("button", { name: "Reenviar este mensaje" });
+  const grupo = atajo.locator("xpath=ancestor::div[contains(@class,'group-hover/burbuja:opacity-100')][1]");
+  // Escondido hasta que se pasa el mouse, y visible de verdad (no solo «presente») al pasarlo.
+  await expect(grupo).toHaveCSS("opacity", "0");
+  await burbuja(app, MENSAJES[0]!.body).hover();
+  await expect(grupo).toHaveCSS("opacity", "1");
+  await atajo.click();
+  await expect(app.getByRole("toolbar", { name: "Reenviar mensajes" })).toBeVisible();
+  await expect(app.getByRole("status").filter({ hasText: "1 seleccionado" })).toBeVisible();
+});
+
 test("solo se pueden marcar los mensajes reenviables: texto e imagen, no plantillas ni los que fallaron", async ({ app }) => {
   await abrirChat(app);
   await reenviarDesde(app, MENSAJES[0]!.body);

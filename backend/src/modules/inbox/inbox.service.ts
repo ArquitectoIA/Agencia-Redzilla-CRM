@@ -18,7 +18,7 @@ import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
-import { validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
+import { claseParaEnviar, MAX_PESO_POR_REENVIO, nombreSeguro, topeDeReenvioMB, validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
 import { aNotaDeVoz } from './audio-converter.js';
 import { MediaStorageService } from './media-storage.service.js';
 import { UploadGate } from './upload-gate.js';
@@ -909,6 +909,11 @@ export class InboxService {
     if (mensajes.length !== messageIds.length) throw new NotFoundException('Alguno de los mensajes ya no existe en este chat');
     if (mensajes.some((m) => !esReenviable(m))) throw new UnprocessableEntityException('Alguno de los mensajes no se puede reenviar: las notas internas, las plantillas, los mensajes que no se enviaron y los archivos que ya no están disponibles quedan fuera');
 
+    // Los archivos se leen a memoria y salen a varios chats a la vez: se pone un tope al peso total para no tumbar el servidor.
+    if (mensajes.reduce((suma, m) => suma + (m.attachment?.sizeBytes ?? 0), 0) > MAX_PESO_POR_REENVIO) {
+      throw new PayloadTooLargeException(`Elegiste demasiados archivos pesados: reenvía hasta ${MAX_PESO_POR_REENVIO / (1024 * 1024)} MB a la vez, en tandas`);
+    }
+
     // Cada archivo se obtiene una sola vez, aunque vaya a varios chats: el del equipo ya está en el disco; el del cliente se pide a WhatsApp y se guarda.
     // Lo que se guarda de nuevo se anota para soltar su espacio reservado y borrarlo si ningún mensaje llegó a usarlo.
     const archivos = new Map<string, Promise<MediaParaEnviar | { error: string }>>();
@@ -964,12 +969,25 @@ export class InboxService {
             }
             media = archivo;
           }
-          // Los audios y los stickers no llevan texto: WhatsApp no lo admite.
+          // Meta solo deja pasar 16 MB como video o audio: uno más pesado sale como archivo (hasta 100 MB), como en WhatsApp.
+          let tipo = m.type as 'TEXT' | ClaseDeArchivo;
+          if (media && tipo !== 'TEXT' && !sticker) {
+            const clase = claseParaEnviar(tipo, media.data.byteLength);
+            if (!clase) {
+              failed.push({ messageId: m.id, reason: `El archivo pesa demasiado: el máximo para este tipo es ${topeDeReenvioMB(tipo)} MB` });
+              continue;
+            }
+            if (clase !== tipo) {
+              tipo = clase;
+              media = { ...media, fileName: nombreSeguro(media.fileName === 'archivo' ? undefined : media.fileName, media.mimeType) };
+            }
+          }
+          // Los audios y los stickers no llevan texto: WhatsApp no lo admite. Si un audio pesado sale como archivo, tampoco lo lleva.
           const conTexto = m.type !== 'AUDIO' && !sticker;
           const enviado = await this.deliver(scope.accountId, destinoId, {
             senderType: 'USER',
             senderUserId: scope.userId,
-            type: m.type as 'TEXT' | ClaseDeArchivo,
+            type: tipo,
             body: conTexto ? m.body?.trim() || undefined : undefined,
             clientId,
             forwarded: true,

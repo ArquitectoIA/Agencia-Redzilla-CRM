@@ -29,14 +29,18 @@ const caja = (page: Page) => page.getByPlaceholder(/Escribe un mensaje|Nota visi
 async function abrirChat(page: Page, ventanaAbierta = true) {
   await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
-    const res = await route.fetch();
-    const json = await res.json();
-    if (json?.send) {
-      json.channel = { ...json.channel, type: "WHATSAPP" };
-      json.send = { canSend: true, reason: null };
-      json.window = { applies: true, expiresAt: null, isOpen: ventanaAbierta };
+    try {
+      const res = await route.fetch();
+      const json = await res.json();
+      if (json?.send) {
+        json.channel = { ...json.channel, type: "WHATSAPP" };
+        json.send = { canSend: true, reason: null };
+        json.window = { applies: true, expiresAt: null, isOpen: ventanaAbierta };
+      }
+      await route.fulfill({ response: res, json });
+    } catch {
+      // Si la página ya se cerró o recargó mientras llegaba la respuesta (carrera de la prueba, no del producto), no hay a quién contestarle.
     }
-    await route.fulfill({ response: res, json });
   });
   await page.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
@@ -48,6 +52,26 @@ async function abrirChat(page: Page, ventanaAbierta = true) {
 }
 
 const burbuja = (page: Page) => page.locator("div.relative").filter({ hasText: PREGUNTA.body }).last();
+
+test("al pasar el mouse, la carita junto al mensaje deja reaccionar sin abrir el menú", async ({ app }, testInfo) => {
+  test.skip(testInfo.project.name.startsWith("movil"), "En el móvil no hay mouse: ahí se usa el menú del mensaje");
+  const pedidos: unknown[] = [];
+  await app.route(/\/api\/conversations\/[a-z0-9]+\/messages\/q1\/reaction$/, async (route) => {
+    const body = route.request().postDataJSON();
+    pedidos.push(body);
+    await route.fulfill({ json: body.emoji ? [{ emoji: body.emoji, actor: "USER" }] : [] });
+  });
+  await abrirChat(app);
+  const carita = app.getByRole("button", { name: "Reaccionar a este mensaje" });
+  const grupo = carita.locator("xpath=ancestor::div[contains(@class,'group-hover/burbuja:opacity-100')][1]");
+  await expect(grupo).toHaveCSS("opacity", "0");
+  await burbuja(app).hover();
+  await expect(grupo).toHaveCSS("opacity", "1");
+  await carita.click();
+  await app.getByRole("button", { name: "Reaccionar con 👍" }).click();
+  await expect(app.getByRole("img", { name: "Tu equipo reaccionó con 👍" })).toBeVisible();
+  expect(pedidos).toEqual([{ emoji: "👍" }]);
+});
 
 test("reaccionar con un emoji lo pide al servidor y se ve pegado al mensaje; se puede quitar", async ({ app }) => {
   const pedidos: unknown[] = [];
