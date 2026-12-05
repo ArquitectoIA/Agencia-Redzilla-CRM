@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { Clock, FileText, Film, FolderOpen, Image as ImageIcon, Lock, Mic, Music, Paperclip, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
 import { toast } from "sonner";
 import { ChannelIcon } from "./channel-icon";
@@ -54,7 +54,12 @@ const textoDeCita = (m: Message) => ETIQUETAS_DE_TIPO[m.type] ?? "Mensaje";
  * Caja de respuesta: responder o nota interna, «/» para respuestas rápidas con vista previa,
  * sugerencia de IA y plantillas. Fuera de la ventana de 24 h el texto libre se cambia por plantillas.
  */
-export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conversation: ConversationDetail; readOnly?: boolean; cita?: Message | null; onQuitarCita?: () => void }) {
+/** Lo que el chat puede pedirle a la caja: adjuntar archivos que la persona suelta sobre la conversación. */
+export interface ManejoDeComposer {
+  soltar: (archivos: File[]) => void;
+}
+
+export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef }: { conversation: ConversationDetail; readOnly?: boolean; cita?: Message | null; onQuitarCita?: () => void; manejoRef?: Ref<ManejoDeComposer> }) {
   const [mode, setMode] = useState<Mode>("reply");
   // Un borrador por conversación, por modo (respuesta y nota no se mezclan) y por persona del equipo en el mismo equipo.
   const userId = useSession((s) => s.user?.id) ?? "anon";
@@ -196,6 +201,26 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
     setAdjunto({ file, clase: revision.clase, clientId: crypto.randomUUID(), vista: revision.clase === "IMAGE" ? URL.createObjectURL(file) : undefined, progreso: 0, enviando: false });
     ref.current?.focus();
   }
+
+  /**
+   * Archivos soltados sobre el chat. Primero se revisa el formato (un video MOV se rechaza con su aviso aunque la ventana esté
+   * cerrada) y luego si ahora se puede enviar. Solo se adjunta uno a la vez.
+   */
+  function soltar(archivos: File[]) {
+    const primero = archivos[0];
+    if (!primero) return;
+    const file = normalizarArchivo(primero);
+    const revision = revisarArchivo(file);
+    if (!revision.ok) return void toast.error(revision.motivo);
+    if (readOnly) return void toast.error("Tienes acceso de solo lectura: no puedes enviar archivos.");
+    if (mode !== "reply") return void toast.error("Las notas internas no llevan archivos. Cambia a «Mensaje» para enviarlos.");
+    if (!conversation.send.canSend) return void toast.error("Ahora no se puede enviar nada a este chat.");
+    if (windowClosed) return void toast.error("La ventana de 24 h cerró", { description: "Envía una plantilla aprobada para retomar la conversación." });
+    if (adjunto?.enviando) return void toast.error("Espera a que termine el envío del archivo anterior.");
+    if (archivos.length > 1) toast.info(`Solo se adjunta un archivo a la vez: se adjuntó «${file.name}». Para enviar varios, usa la biblioteca de archivos.`);
+    elegirArchivo(file);
+  }
+  useImperativeHandle(manejoRef, () => ({ soltar }));
 
   function quitarAdjunto() {
     // Si se está subiendo, se corta la subida: el mensaje no llega a crearse.

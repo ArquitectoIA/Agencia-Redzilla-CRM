@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Loader2, Star, Tag, UserPlus } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Loader2, Paperclip, Star, Tag, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { botAtiende } from "../lib/resumen";
@@ -22,7 +22,7 @@ import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-prese
 import type { Message } from "../types";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
 import { ChannelIcon, CHANNEL_META } from "./channel-icon";
-import { Composer } from "./composer";
+import { Composer, type ManejoDeComposer } from "./composer";
 import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
 import { MessageBubble, type AccionesDeMensaje } from "./message-bubble";
@@ -42,6 +42,9 @@ function InsigniasDePlazo({ conversation }: { conversation: Parameters<typeof pl
   );
 }
 
+/** ¿Lo que se arrastra son archivos y cae dentro del propio chat (no en una ventana emergente que también lo reciba)? */
+const esArrastreDeArchivos = (e: DragEvent<HTMLElement>) => e.currentTarget.contains(e.target as Node) && Array.from(e.dataTransfer.types).includes("Files");
+
 export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada = false }: { conversationId: string; volverHref?: string; archivada?: boolean }) {
   const { data: conversation, isPending } = useConversation(conversationId);
   const { data: messages } = useMessages(conversationId);
@@ -59,6 +62,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const [citaElegida, setCitaElegida] = useState<{ conversationId: string; m: Message } | null>(null);
   const citado = citaElegida?.conversationId === conversationId ? citaElegida.m : null;
   const reaccionar = useReaccionar(conversationId);
+  const composer = useRef<ManejoDeComposer>(null);
+  const [arrastrando, setArrastrando] = useState(false);
   const guardarSticker = useGuardarStickerDeMensaje();
   const verNotas = useVista((s) => s.verNotas);
   const verNotasDelSistema = useVista((s) => s.verNotasDelSistema);
@@ -202,7 +207,31 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
 
   return (
     <div className="relative flex min-w-0 flex-1">
-      <div className="relative flex min-w-0 flex-1 flex-col">
+      <div
+        className="relative flex min-w-0 flex-1 flex-col"
+        onDragOver={(e) => {
+          if (!esArrastreDeArchivos(e)) return;
+          e.preventDefault();
+          setArrastrando(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setArrastrando(false);
+        }}
+        onDrop={(e) => {
+          if (!esArrastreDeArchivos(e)) return;
+          // Sin esto el navegador abriría el archivo y saldría de la bandeja.
+          e.preventDefault();
+          setArrastrando(false);
+          composer.current?.soltar(Array.from(e.dataTransfer.files));
+        }}
+      >
+        {arrastrando ? (
+          <div aria-hidden className="pointer-events-none absolute inset-2 z-40 grid place-items-center rounded-2xl border-2 border-dashed border-brand bg-brand-soft/80 backdrop-blur-[1px]">
+            <p className="flex items-center gap-2 text-[15px] font-semibold text-brand">
+              <Paperclip className="size-5" /> Suelta el archivo para adjuntarlo
+            </p>
+          </div>
+        ) : null}
         {/* La flecha que pliega y despliega la ficha: pegada al borde derecho del chat, sin nombre y bien visible. */}
         <button
           type="button"
@@ -386,7 +415,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         ) : null}
         </div>
 
-        <Composer key={conversation.id} conversation={conversation} readOnly={readOnly} cita={citado} onQuitarCita={() => setCitaElegida(null)} />
+        <Composer key={conversation.id} manejoRef={composer} conversation={conversation} readOnly={readOnly} cita={citado} onQuitarCita={() => setCitaElegida(null)} />
       </div>
       {fichaAbierta ? (
         <>
