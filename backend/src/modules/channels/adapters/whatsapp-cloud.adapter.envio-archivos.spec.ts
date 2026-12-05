@@ -71,6 +71,24 @@ describe('WhatsApp: subir un archivo a Meta', () => {
     expect((form.get('file') as File).size).toBe(3);
   });
 
+  it('un CSV se entrega a Meta como hoja de cálculo (Meta no admite text/csv y lo mandaría como .txt) y conserva su nombre .csv', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: 'MEDIA-CSV' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await adapter.uploadMedia(canal, { data: Uint8Array.from([97, 44, 98]), mimeType: 'text/csv', fileName: 'clientes.csv' });
+    const form = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as FormData;
+    expect(form.get('type')).toBe('application/vnd.ms-excel');
+    const archivo = form.get('file') as File;
+    expect(archivo.type).toBe('application/vnd.ms-excel');
+    expect(archivo.name).toBe('clientes.csv');
+  });
+
+  it('los demás tipos se entregan tal cual', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: 'M' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await adapter.uploadMedia(canal, { data: Uint8Array.from([1]), mimeType: 'text/plain', fileName: 'a.txt' });
+    expect(((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as FormData).get('type')).toBe('text/plain');
+  });
+
   it('si Meta lo rechaza, el error sale en claro y sin el token', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: { message: 'Bad TOKEN-SECRETO file', code: 100 } }), { status: 400 })));
     const err = await adapter.uploadMedia(canal, { data: Uint8Array.from([1]), mimeType: 'image/png', fileName: 'a.png' }).catch((e: Error) => e);

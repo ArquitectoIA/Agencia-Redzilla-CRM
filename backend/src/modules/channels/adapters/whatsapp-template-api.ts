@@ -123,12 +123,20 @@ export async function uploadTemplateSample(creds: MetaCredentials, file: RemoteF
   return h;
 }
 
+/**
+ * El tipo con el que se entrega el archivo a Meta. Meta no admite `text/csv` entre sus tipos de documento y lo trata como texto
+ * plano (al cliente le llega como «.txt»). Un CSV se entrega con el tipo de las hojas de cálculo, que Meta sí admite; el nombre
+ * conserva su «.csv» y el archivo no cambia, así que se abre en Excel y similares.
+ */
+export const tipoParaMeta = (mimeType: string) => (mimeType.split(';')[0]!.trim().toLowerCase() === 'text/csv' ? 'application/vnd.ms-excel' : mimeType);
+
 /** Entrega un archivo a WhatsApp por un número y devuelve su id, que se usa al enviar (Meta lo conserva unos 30 días). */
 export async function uploadMedia(creds: MetaCredentials, phoneNumberId: string, file: RemoteFile): Promise<string> {
+  const tipo = tipoParaMeta(file.mimeType);
   const form = new FormData();
   form.set('messaging_product', 'whatsapp');
-  form.set('type', file.mimeType);
-  form.set('file', new Blob([file.data as BlobPart], { type: file.mimeType }), file.fileName);
+  form.set('type', tipo);
+  form.set('file', new Blob([file.data as BlobPart], { type: tipo }), file.fileName);
   const data = await call<{ id?: string }>(creds, 'WhatsApp no recibió el archivo', graph(`${encodeURIComponent(phoneNumberId)}/media`), { method: 'POST', body: form, timeoutMs: 120_000 });
   if (!data.id) throw new MetaApiError('WhatsApp no recibió el archivo: la respuesta no trae su identificador');
   return String(data.id);
