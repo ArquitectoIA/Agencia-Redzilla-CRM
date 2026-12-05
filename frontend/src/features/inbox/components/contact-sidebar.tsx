@@ -2,22 +2,22 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { Bot, ChevronDown, ExternalLink, Fingerprint, Megaphone, Plus, RefreshCw, Sparkles, StickyNote, Target, Trash2, Trophy, X, XCircle } from "lucide-react";
+import { AlertTriangle, Bot, ChevronDown, ExternalLink, Fingerprint, Megaphone, Plus, RefreshCw, Sparkles, StickyNote, Target, Trash2, Trophy, X, XCircle } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Badge, Switch, TagChip, Textarea, Tip } from "@/components/ui/primitives";
-import { Popover } from "@/components/ui/overlays";
+import { Badge, Switch, Textarea, Tip } from "@/components/ui/primitives";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
-import { useContactMutations, useContactProfile, useTags } from "@/features/contacts/hooks/use-contacts";
+import { useContactMutations, useContactProfile } from "@/features/contacts/hooks/use-contacts";
 import { IDENTIFIER_LABEL } from "@/features/contacts/types";
 import { useMoveOpportunity, usePipelines } from "@/features/pipeline/hooks/use-pipeline";
 import { CloseDealDialog } from "@/features/pipeline/components/close-deal-dialog";
 import { formatMoney, formatPhone, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { erroresDeLaConversacion } from "../lib/errores";
 import { botAtiende } from "../lib/resumen";
 import { inboxService } from "../api/inbox.service";
-import { inboxKeys, useConversationActions } from "../hooks/use-inbox";
+import { inboxKeys, useConversationActions, useMessages } from "../hooks/use-inbox";
 import type { ConversationDetail } from "../types";
 import { ChannelIcon } from "./channel-icon";
 
@@ -40,7 +40,7 @@ function Block({ icon, title, action, children, defaultOpen = true }: { icon: Re
 }
 
 /**
- * Barra lateral de la conversación. Primero el resumen y las etiquetas (posición serial):
+ * Barra lateral de la conversación. Primero el resumen y, si los hay, los errores (posición serial):
  * es lo que el asesor necesita para responder sin leer todo el chat.
  */
 export type ModoFicha = "columna" | "superpuesta" | "pantalla";
@@ -50,7 +50,8 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
   const acc = useSession((s) => s.activeAccountId);
   const qc = useQueryClient();
   const { data: profile } = useContactProfile(conversation.personId);
-  const { data: allTags } = useTags();
+  const { data: mensajes } = useMessages(conversation.id);
+  const errores = erroresDeLaConversacion(mensajes ?? []);
   const { data: pipelines } = usePipelines();
   const contact = useContactMutations(conversation.personId);
   const actions = useConversationActions(conversation.id);
@@ -63,7 +64,6 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
   const person = profile?.person;
   const opportunity = profile?.opportunities.find((o) => o.stage?.kind === "OPEN") ?? profile?.opportunities[0];
   const stages = pipelines?.find((p) => p.id === opportunity?.pipelineId)?.stages ?? [];
-  const personTagIds = new Set(conversation.person.tags.map((t) => t.tag.id));
   const referral = conversation.referral;
   const readOnly = account?.role === "VIEWER";
 
@@ -129,43 +129,22 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
         )}
       </Block>
 
-      {/* Etiquetas automáticas y manuales */}
-      <Block
-        icon={<Target />}
-        title="Etiquetas"
-        action={
-          !readOnly ? (
-            <Popover
-              align="end"
-              trigger={
-                <button className="rounded p-1 text-muted hover:bg-surface-2 hover:text-foreground" aria-label="Agregar etiqueta">
-                  <Plus className="size-3.5" />
-                </button>
-              }
-              className="w-56 p-1.5"
-            >
-              {allTags
-                ?.filter((t) => !personTagIds.has(t.id))
-                .map((t) => (
-                  <button key={t.id} onClick={() => contact.tag.mutate(t.id)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-2">
-                    <span className="size-2.5 rounded-full" style={{ background: t.color }} />
-                    {t.name}
-                  </button>
-                ))}
-            </Popover>
-          ) : null
-        }
-      >
-        <div className="flex flex-wrap gap-1.5">
-          {conversation.person.tags.length ? (
-            conversation.person.tags.map((t) => (
-              <TagChip key={t.tag.id} name={t.tag.name} color={t.tag.color} ai={t.source === "AI"} onRemove={readOnly ? undefined : () => contact.untag.mutate(t.tag.id)} />
-            ))
-          ) : (
-            <p className="text-[13px] text-muted">Sin etiquetas aún.</p>
-          )}
-        </div>
-      </Block>
+      {/* Errores de esta conversación: lo enviado que falló y lo recibido que WhatsApp no entregó. Solo sale si hay. */}
+      {errores.length > 0 ? (
+        <Block icon={<AlertTriangle className="text-danger" />} title="Errores recientes">
+          <ul className="space-y-2.5">
+            {errores.map((e) => (
+              <li key={e.id} className="text-[13px] leading-snug">
+                <p className="flex items-baseline justify-between gap-2">
+                  <span className="font-semibold text-danger">{e.titulo}</span>
+                  <span className="shrink-0 text-[11px] text-muted tabular">{timeAgo(e.createdAt)}</span>
+                </p>
+                <p className="mt-0.5 break-words text-foreground/80">{e.detalle}</p>
+              </li>
+            ))}
+          </ul>
+        </Block>
+      ) : null}
 
       {/* Origen y confianza */}
       <Block icon={<Megaphone />} title="Origen">
