@@ -31,11 +31,13 @@ describe('inbox.sendTemplateForBroadcast contra la base real (T05)', () => {
 
   beforeAll(async () => {
     await prisma.$connect();
-    const person = await prisma.person.findFirstOrThrow({ orderBy: { createdAt: 'asc' }, include: { identifiers: true } });
-    accountId = person.accountId;
-    personId = person.id;
-    const channel = await prisma.channelConnection.findFirstOrThrow({ where: { accountId } });
+    const channel = await prisma.channelConnection.findFirstOrThrow({ orderBy: { createdAt: 'asc' } });
+    accountId = channel.accountId;
     channelId = channel.id;
+    // Personas propias: ninguna prueba comparte contactos de la demo con otras pruebas que corren a la vez.
+    const destinataria = await prisma.person.create({ data: { accountId, name: `e2e difusion destinataria ${sufijo}` } });
+    personId = destinataria.id;
+    await prisma.personIdentifier.create({ data: { accountId, personId, type: 'PHONE', value: `e2e-d-${sufijo}` } });
     const conversation = await prisma.conversation.create({ data: { accountId, personId, channelId, status: 'RESOLVED', unreadCount: 0 } });
     conversationId = conversation.id;
     idsDeChats.push(conversationId);
@@ -54,12 +56,13 @@ describe('inbox.sendTemplateForBroadcast contra la base real (T05)', () => {
 
   afterAll(async () => {
     // Solo filas propias: los chats se buscan por su persona de prueba y se borran por id, siempre acotados por cuenta.
-    const deLaPropia = await prisma.conversation.findMany({ where: { accountId, personId: propiaId }, select: { id: true } });
+    const propias = [propiaId, personId].filter(Boolean);
+    const deLaPropia = await prisma.conversation.findMany({ where: { accountId, personId: { in: propias } }, select: { id: true } });
     const ids = [...new Set([...idsDeChats, ...deLaPropia.map((c) => c.id)])];
     await prisma.message.deleteMany({ where: { accountId, conversationId: { in: ids } } });
     await prisma.conversation.deleteMany({ where: { accountId, id: { in: ids } } });
-    await prisma.personIdentifier.deleteMany({ where: { accountId, personId: propiaId } });
-    await prisma.person.deleteMany({ where: { accountId, id: propiaId } });
+    await prisma.personIdentifier.deleteMany({ where: { accountId, personId: { in: propias } } });
+    await prisma.person.deleteMany({ where: { accountId, id: { in: propias } } });
     await prisma.$disconnect();
   });
 
