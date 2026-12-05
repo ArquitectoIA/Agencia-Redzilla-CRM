@@ -262,21 +262,26 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
 
   return (
     <div className="border-t border-border bg-surface">
-      <div className="flex items-center gap-1 px-3 pt-2">
+      {/* Pestañas como las del navegador: la elegida se une al cuadro de abajo y las otras quedan hundidas en la barra. */}
+      <div className="flex items-end gap-1 border-b border-border bg-surface-2 px-3 pt-2">
         {(["reply", "note"] as Mode[]).map((m) => (
           <button
             key={m}
+            type="button"
+            aria-pressed={mode === m}
             onClick={() => setMode(m)}
             className={cn(
-              "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium transition",
-              mode === m ? (m === "note" ? "bg-note text-warning" : "bg-brand-soft text-brand") : "text-muted hover:text-foreground",
+              "relative inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-t-xl border border-b-0 px-4 text-[13px] transition",
+              mode === m
+                ? cn("-mb-px z-10 font-semibold shadow-[0_-2px_6px_-3px_rgba(0,0,0,0.15)]", m === "note" ? "border-warning/50 border-t-2 border-t-warning bg-note text-warning" : "border-border border-t-2 border-t-brand bg-surface text-brand")
+                : "border-transparent font-medium text-muted hover:border-border hover:bg-surface/70 hover:text-foreground",
             )}
           >
             {m === "reply" ? <SendHorizontal className="size-3.5" /> : <StickyNote className="size-3.5" />}
             {m === "reply" ? "Responder" : "Nota interna"}
           </button>
         ))}
-        <div className="ml-auto flex items-center gap-1">
+        <div className="mb-1 ml-auto flex items-center gap-1">
           {mode === "reply" && conversation.window.applies && !windowClosed && conversation.send.canSend ? (
             <Tip content="Enviar una plantilla de Meta">
               <Button size="sm" variant="ghost" onClick={() => setPlantillas(true)} aria-label="Plantillas">

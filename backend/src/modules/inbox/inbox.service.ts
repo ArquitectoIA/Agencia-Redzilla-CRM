@@ -357,7 +357,7 @@ export class InboxService {
         where: { type: { not: 'NOTE' } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: 1,
-        select: { direction: true, senderType: true, type: true, status: true },
+        select: { direction: true, senderType: true, senderUserId: true, type: true, status: true },
       },
     } satisfies Prisma.ConversationInclude;
 
@@ -383,7 +383,15 @@ export class InboxService {
       include,
     });
     const hasMore = rows.length > take;
-    const items = [...pinned, ...rows.slice(0, take)].map(({ messages, ...conversation }) => ({ ...conversation, lastMessage: messages[0] ?? null }));
+    const crudos = [...pinned, ...rows.slice(0, take)].map(({ messages, ...conversation }) => ({ ...conversation, lastMessage: messages[0] ?? null }));
+    // La fila muestra quién escribió el último mensaje: el nombre de la persona del equipo, «IA» o «Bot».
+    const ids = [...new Set(crudos.map((c) => c.lastMessage?.senderUserId).filter((id): id is string => !!id))];
+    const autores = ids.length ? new Map((await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map((u) => [u.id, u.name])) : new Map<string, string>();
+    const items = crudos.map((c) => {
+      if (!c.lastMessage) return c;
+      const { senderUserId, ...resto } = c.lastMessage;
+      return { ...c, lastMessage: { ...resto, senderName: senderUserId ? (autores.get(senderUserId) ?? null) : null } };
+    });
     const withState = await this.withPersonalState(scope, items);
     const snippets = term ? await this.matchSnippets(scope, items, term) : new Map<string, string>();
     return { items: withState.map((i) => ({ ...i, matchSnippet: snippets.get(i.id) ?? null })), nextCursor: hasMore ? rows[take - 1].id : null };
