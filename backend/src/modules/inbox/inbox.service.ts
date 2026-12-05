@@ -1252,7 +1252,8 @@ export class InboxService {
       where: { accountId: msg.accountId, personId, channelId: msg.channelId, status: { not: 'RESOLVED' } },
       orderBy: { lastMessageAt: 'desc' },
     });
-    const isNew = !conversation;
+    let isNew = !conversation;
+    let broadcastId: string | undefined;
     if (!conversation) {
       // Si la persona ya tenía asesor dueño en otra conversación, sigue con él.
       const previous = await this.prisma.conversation.findFirst({
@@ -1260,15 +1261,41 @@ export class InboxService {
         orderBy: { lastMessageAt: 'desc' },
         select: { assigneeId: true },
       });
-      conversation = await this.prisma.conversation.create({
-        data: {
-          accountId: msg.accountId,
-          personId,
-          channelId: msg.channelId,
-          referral: msg.referral as Prisma.InputJsonValue | undefined,
-          assigneeId: previous?.assigneeId ?? null,
-        },
-      });
+      // Responde a una difusión reciente: se reabre el chat silencioso donde se le envió, en vez de crear otro.
+      const reabrible = await this.chatDeDifusionParaReabrir(msg.accountId, personId, msg.channelId, now);
+      if (reabrible) {
+        broadcastId = reabrible.broadcastId;
+        // Condicional: si otra respuesta lo reabrió antes, esta ya no lo cuenta como nuevo (un solo `conversation.created`).
+        const { count } = await this.prisma.conversation.updateMany({
+          where: { id: reabrible.conversationId, accountId: msg.accountId, status: 'RESOLVED' },
+          // Mismo punto de partida que una conversación nueva.
+          data: {
+            status: 'BOT',
+            assigneeId: previous?.assigneeId ?? null,
+            unreadCount: 0,
+            aiEnabled: true,
+            aiState: 'ATTENDING',
+            awaitingSince: null,
+            slaDueAt: null,
+            firstResponseAt: null,
+            hiddenAt: null,
+            createdAt: now,
+            referral: msg.referral ? (msg.referral as Prisma.InputJsonValue) : Prisma.DbNull,
+          },
+        });
+        conversation = await this.prisma.conversation.findFirstOrThrow({ where: { id: reabrible.conversationId, accountId: msg.accountId } });
+        isNew = count > 0;
+      } else {
+        conversation = await this.prisma.conversation.create({
+          data: {
+            accountId: msg.accountId,
+            personId,
+            channelId: msg.channelId,
+            referral: msg.referral as Prisma.InputJsonValue | undefined,
+            assigneeId: previous?.assigneeId ?? null,
+          },
+        });
+      }
     }
 
     const message = await this.prisma.message.create({
@@ -1344,8 +1371,51 @@ export class InboxService {
       isNewConversation: isNew,
       isNewContact,
       humanHandling: Boolean(humanHandling),
+      ...(broadcastId ? { broadcastId } : {}),
     });
     return { conversation: updated, message, isNew };
+  }
+
+  /**
+   * Chat silencioso de las difusiones: uno ya resuelto para alguien que nunca escribió, que no aparece en la bandeja,
+   * no suma no leídos ni tiene responsable, y no avisa a nadie. Reutiliza el chat sin resolver de la persona en ese
+   * canal; si no hay, el más reciente esté como esté; si tampoco, crea uno resuelto. Dos llamadas a la vez para la misma
+   * persona y canal devuelven el mismo chat: se serializan con un candado de la base (`pg_advisory_xact_lock`) y la
+   * búsqueda y la creación van dentro de la misma transacción.
+   */
+  async ensureQuietConversation(accountId: string, personId: string, channelId: string): Promise<string> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`quiet-chat:${accountId}:${personId}:${channelId}`}))`;
+      if (!(await tx.person.findFirst({ where: { id: personId, accountId }, select: { id: true } }))) throw new NotFoundException('Contacto no encontrado');
+      if (!(await tx.channelConnection.findFirst({ where: { id: channelId, accountId }, select: { id: true } }))) throw new NotFoundException('Canal no encontrado');
+      const abierto = await tx.conversation.findFirst({ where: { accountId, personId, channelId, status: { not: 'RESOLVED' } }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
+      if (abierto) return abierto.id;
+      const ultimo = await tx.conversation.findFirst({ where: { accountId, personId, channelId }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
+      if (ultimo) return ultimo.id;
+      const creado = await tx.conversation.create({ data: { accountId, personId, channelId, status: 'RESOLVED', unreadCount: 0, assigneeId: null }, select: { id: true } });
+      return creado.id;
+    });
+  }
+
+  /**
+   * El chat que se reabre cuando alguien responde: el del último mensaje de difusión que se le envió en ese canal hace
+   * menos de 7 días, siempre que ese mensaje siga siendo lo último que el equipo le escribió en ese chat (R21).
+   */
+  private async chatDeDifusionParaReabrir(accountId: string, personId: string, channelId: string, now: Date) {
+    const desde = new Date(now.getTime() - 7 * 24 * 3_600_000);
+    const ultima = await this.prisma.message.findFirst({
+      where: { accountId, direction: 'OUTBOUND', clientId: { startsWith: 'bc:' }, createdAt: { gt: desde, lte: now }, conversation: { accountId, personId, channelId } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, conversationId: true, clientId: true, payload: true },
+    });
+    const marca = ultima ? broadcastMark(ultima) : null;
+    if (!ultima || !marca) return null;
+    const ultimoSaliente = await this.prisma.message.findFirst({
+      where: { accountId, conversationId: ultima.conversationId, direction: 'OUTBOUND', type: { not: 'NOTE' } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true },
+    });
+    return ultimoSaliente?.id === ultima.id ? { conversationId: ultima.conversationId, broadcastId: marca.broadcastId } : null;
   }
 
   /** Envía por el canal y guarda el mensaje (usado por asesor, IA y automatizaciones). */
