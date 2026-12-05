@@ -177,7 +177,29 @@ describe('Reloj de difusiones (T11, e2e)', () => {
     await nest.close();
   }, 120_000);
 
+  let huerfana = '';
   beforeEach(() => { sent.length = 0; });
+
+  // C2: lo que una prueba deje programado (con hora lejana) se cancela al terminar; si no, la vuelta con hora lejana de otra
+  // prueba (misma cuenta, `tick(at)`) lo dispararía y le sumaría envíos y filas que no son suyos.
+  afterEach(async () => {
+    await prisma.broadcast.updateMany({ where: { accountId: { in: accountIds }, status: 'SCHEDULED' }, data: { status: 'CANCELED', cancelReason: 'MANUAL' } });
+  });
+
+
+  // ───────────── Aislamiento entre pruebas (C2) ─────────────
+
+  it('C2 (a): una prueba que deja una programada sin cerrar...', async () => {
+    await people(A, 2);
+    huerfana = await scheduled(A, FAR());
+    expect((await row(huerfana)).status).toBe('SCHEDULED');
+  });
+
+  it('C2 (b): ...no hace que la vuelta con hora lejana de la SIGUIENTE prueba la dispare', async () => {
+    await tick(new Date(Date.now() + 13 * 60 * MIN), [A]); // pasada la hora de la huérfana
+    expect(await row(huerfana)).toMatchObject({ status: 'CANCELED', recipientsCount: 0 });
+    expect(await prisma.broadcastRecipient.count({ where: { broadcastId: huerfana } })).toBe(0);
+  });
 
   // ───────────── Programadas ─────────────
 
