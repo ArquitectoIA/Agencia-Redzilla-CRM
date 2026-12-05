@@ -242,9 +242,9 @@ export function PlantillasCard() {
             <Skeleton key={i} className="h-14 w-full" />
           ))}
         </div>
-      ) : error ? (
+      ) : !templates ? (
         <div className="p-5">
-          <Aviso action={<Button size="sm" variant="secondary" loading={isRefetching} onClick={() => refetch()}>Reintentar</Button>}>No se pudieron cargar las plantillas. {error.message}</Aviso>
+          <Aviso action={<Button size="sm" variant="secondary" loading={isRefetching} onClick={() => refetch()}>Reintentar</Button>}>No se pudieron cargar las plantillas. {error?.message}</Aviso>
         </div>
       ) : !total ? (
         <p className="p-5 text-sm text-muted">Todavía no hay plantillas. {puede ? "Crea una con «Nueva plantilla» o pulsa «Actualizar plantillas» para traer las de Meta." : "Las crea quien tenga el permiso; un propietario o administrador lo da en Equipo."}</p>
@@ -257,9 +257,9 @@ export function PlantillasCard() {
               {visibles.length === total ? `${total} ${total === 1 ? "plantilla" : "plantillas"}` : `${visibles.length} de ${total} plantillas`}
             </p>
           </div>
-          {!visibles.length ? (
-            <div className="flex flex-wrap items-center gap-2 p-5 text-sm text-muted">
-              <p>Ninguna plantilla coincide con lo que buscas.</p>
+          {visibles.length !== total ? (
+            <div className="flex flex-wrap items-center gap-2 px-5 pt-3 text-sm text-muted">
+              {!visibles.length ? <p>Ninguna plantilla coincide con lo que buscas.</p> : null}
               <Button size="sm" variant="secondary" onClick={() => (setTexto(""), setEstado(""))}>
                 Quitar filtros
               </Button>

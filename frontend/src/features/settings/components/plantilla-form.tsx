@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Eye, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -39,15 +39,16 @@ interface Props {
 
 /** Crear una plantilla o editar una que ya existe, con la vista previa de lo que verá el cliente. */
 export function PlantillaForm({ open, onOpenChange, template, accounts }: Props) {
-  const [sucio, setSucio] = useState(false);
+  const [estado, setEstado] = useState<EstadoDelFormulario>("limpio");
   const [preguntando, setPreguntando] = useState(false);
   const cerrar = () => {
-    setSucio(false);
+    setEstado("limpio");
     setPreguntando(false);
     onOpenChange(false);
   };
   // Con algo escrito no se cierra sin preguntar: un toque fuera o la tecla Escape no deben borrar el trabajo.
-  const intentarCerrar = () => (sucio ? setPreguntando(true) : cerrar());
+  // Mientras se guarda no se cierra: la respuesta de Meta está por llegar y su aviso se perdería.
+  const intentarCerrar = () => (estado === "guardando" ? undefined : estado === "sucio" ? setPreguntando(true) : cerrar());
   return (
     <>
       <Dialog
@@ -58,7 +59,7 @@ export function PlantillaForm({ open, onOpenChange, template, accounts }: Props)
         className="max-w-2xl lg:max-w-4xl"
       >
         {/* El contenido se desmonta al cerrar: cada apertura empieza de cero. */}
-        <Formulario template={template ?? null} accounts={accounts} alTerminar={cerrar} alCancelar={intentarCerrar} alCambiar={setSucio} />
+        <Formulario template={template ?? null} accounts={accounts} alTerminar={cerrar} alCancelar={intentarCerrar} alCambiar={setEstado} />
       </Dialog>
       <Dialog
         open={open && preguntando}
@@ -80,6 +81,8 @@ export function PlantillaForm({ open, onOpenChange, template, accounts }: Props)
   );
 }
 
+type EstadoDelFormulario = "limpio" | "sucio" | "guardando";
+
 const ENCABEZADOS: { value: TipoEncabezado; label: string }[] = [
   { value: "NONE", label: "Sin encabezado" },
   { value: "TEXT", label: "Texto" },
@@ -99,7 +102,7 @@ function Contador({ valor, max }: { valor: number; max: number }) {
   return <span className={valor > max ? "text-danger" : "text-muted"}>{valor}/{max}</span>;
 }
 
-function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: { template: MessageTemplate | null; accounts: Props["accounts"]; alTerminar: () => void; alCancelar: () => void; alCambiar: (sucio: boolean) => void }) {
+function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: { template: MessageTemplate | null; accounts: Props["accounts"]; alTerminar: () => void; alCancelar: () => void; alCambiar: (estado: EstadoDelFormulario) => void }) {
   const uid = useId();
   const editando = Boolean(template);
   const [b, setB] = useState<Borrador>(() => (template ? desdePlantilla(template) : borradorVacio()));
@@ -138,7 +141,8 @@ function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: {
   // Hay algo que perder si lo escrito ya no es lo que había al abrir.
   const [alAbrir] = useState(() => JSON.stringify([b, wabaId]));
   const sucio = archivo !== null || JSON.stringify([b, wabaId]) !== alAbrir;
-  useEffect(() => alCambiar(sucio), [sucio, alCambiar]);
+  // Antes de pintar: así la tecla Escape que viene justo después ya encuentra el estado al día.
+  useLayoutEffect(() => alCambiar(guardando ? "guardando" : sucio ? "sucio" : "limpio"), [guardando, sucio, alCambiar]);
 
   const datos = datosDelCuerpo(b.body);
   const aprobada = template?.status === "APPROVED";
@@ -391,7 +395,7 @@ function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: {
       {fallo ? <p role="alert" className="rounded-xl bg-danger/10 px-3 py-2 text-[13px] break-words text-danger">{fallo}</p> : null}
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={alCancelar}>
+        <Button type="button" variant="ghost" disabled={guardando} onClick={alCancelar}>
           Cancelar
         </Button>
         <Button type="submit" variant="primary" loading={guardando}>

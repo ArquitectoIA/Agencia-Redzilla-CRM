@@ -533,6 +533,7 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
     const filas = app.getByRole("listitem", { name: /^Plantilla / });
     const estado = (nombre: string) => app.getByRole("group", { name: "Estado de la plantilla" }).getByRole("button", { name: nombre, exact: true });
     await expect(contador).toHaveText("4 plantillas");
+    await expect(app.getByRole("button", { name: "Quitar filtros" })).toHaveCount(0);
     await buscador.fill("PROMOCION");
     await expect(filas).toHaveCount(1);
     await expect(fila(app, "oferta_navidad")).toBeVisible();
@@ -545,6 +546,12 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
     await expect(fila(app, "cobro_vencido")).toBeVisible();
     await estado("Aprobadas").click();
     await expect(filas).toHaveCount(2);
+    // Con un filtro puesto siempre hay cómo quitarlo, aunque queden resultados.
+    await expect(app.getByRole("button", { name: "Quitar filtros" })).toBeVisible();
+    await estado("En revisión").click();
+    await expect(filas).toHaveCount(1);
+    await expect(fila(app, "oferta_navidad")).toBeVisible();
+    await estado("Aprobadas").click();
     await buscador.fill("navidad");
     await expect(filas).toHaveCount(0);
     await expect(app.getByText("Ninguna plantilla coincide")).toBeVisible();
@@ -561,6 +568,8 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
     const catalogo = fila(app, "catalogo");
     await expect(catalogo.getByRole("button", { name: "Ver catalogo" })).toHaveText("Catalogo");
     await expect(catalogo).toContainText("catalogo · Español");
+    // Solo dos etiquetas, estado y categoría: lo demás es texto corrido.
+    await expect(catalogo.getByText(/^(Aprobada|En revisión|Rechazada|Utilidad|Promoción|Con imagen|Archivo al enviar|Español)$/)).toHaveText(["Aprobada", "Utilidad"]);
     await expect(fila(app, "oferta_navidad").getByRole("button", { name: "Ver oferta_navidad" })).toHaveText("Oferta navidad");
     await expect(catalogo.getByText("quien la envía elige")).toHaveCount(0);
     await expect(catalogo.getByText("WhatsApp Meta Pruebas")).toHaveCount(0);
@@ -612,6 +621,7 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
     const f = formulario(app);
     const mensaje = f.getByRole("textbox", { name: "Mensaje" });
     const vista = f.getByRole("group", { name: "Vista previa" });
+    await expect(vista).toContainText("Escribe el mensaje para verlo aquí.");
     await mensaje.fill("Hola, ya puedes pasar por tu pedido.");
     await expect(vista).toContainText("Hola, ya puedes pasar por tu pedido.");
     const irALaVista = f.getByRole("button", { name: "Ver vista previa" });
@@ -621,6 +631,7 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
       await expect(vista).toBeInViewport();
       await expect(irALaVista).toBeHidden();
     } else {
+      // Dos botones más alargan el formulario: en el celular la vista previa queda fuera de la pantalla.
       await f.getByRole("button", { name: "Respuesta rápida" }).click();
       await f.getByRole("button", { name: "Respuesta rápida" }).click();
       await mensaje.scrollIntoViewIfNeeded();
@@ -661,8 +672,37 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
     expect(await sobra(app)).toBeLessThanOrEqual(0);
   });
 
+  test("C34: encabezado, archivo, pie y botones también avisan en su sitio", async ({ app }) => {
+    await metaFalsa(app, []);
+    await abrirPlantillas(app);
+    await app.getByRole("button", { name: "Nueva plantilla" }).click();
+    const f = formulario(app);
+    const enviar = () => f.getByRole("button", { name: "Enviar a revisión" }).click();
+    await f.getByRole("textbox", { name: "Nombre" }).fill("aviso");
+    await f.getByRole("textbox", { name: "Mensaje" }).fill("Hola, ya llegó.");
+    await f.getByRole("combobox", { name: "Encabezado" }).selectOption("TEXT");
+    await f.getByRole("textbox", { name: "Pie" }).fill("Gracias {{1}}");
+    await f.getByRole("button", { name: "Enlace" }).click();
+    await f.getByRole("textbox", { name: "Texto del botón 1" }).fill("Ver");
+    await f.getByRole("textbox", { name: "Enlace del botón 1" }).fill("tienda");
+    await enviar();
+    const encabezado = f.getByRole("textbox", { name: "Texto del encabezado" });
+    await expect(encabezado).toBeFocused();
+    await expect(encabezado).toHaveAccessibleDescription(/El encabezado está vacío/);
+    await expect(f.getByRole("textbox", { name: "Pie" })).toHaveAccessibleDescription(/El pie no admite datos variables/);
+    await expect(f.getByRole("textbox", { name: "Texto del botón 1" })).toHaveAccessibleDescription(/El enlace del botón 1 debe empezar por https/);
+    await expect(f.getByRole("textbox", { name: "Mensaje" })).not.toHaveAttribute("aria-invalid", "true");
+    await encabezado.fill("Pedido {{1}}");
+    await expect(encabezado).not.toHaveAttribute("aria-invalid", "true");
+    await expect(f.getByRole("textbox", { name: "Ejemplo del dato del encabezado" })).toHaveAccessibleDescription(/Falta el ejemplo del dato del encabezado/);
+    await f.getByRole("combobox", { name: "Encabezado" }).selectOption("IMAGE");
+    await expect(f.getByLabel("Archivo del encabezado")).toHaveAccessibleDescription(/Sube la imagen del encabezado/);
+    await expect(f.getByRole("textbox", { name: "Mensaje" })).not.toHaveAttribute("aria-invalid", "true");
+  });
+
   test("C35: cerrar con cambios sin guardar pide confirmación; sin cambios, no", async ({ app }) => {
-    await metaFalsa(app, [deMeta()]);
+    const conImagen = deMeta({ id: "t_ci", name: "con_imagen", body: "Mira.", components: [{ type: "HEADER", format: "IMAGE" }, { type: "BODY", text: "Mira." }], structure: { body: "Mira.", buttons: [], slots: [], headerMedia: "IMAGE", needsMedia: true } });
+    await metaFalsa(app, [deMeta(), conImagen]);
     await abrirPlantillas(app);
     const descartar = app.getByRole("dialog", { name: "Descartar cambios" });
     // Sin cambios se cierra de una vez.
@@ -682,6 +722,19 @@ test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
     await formulario(app).getByRole("button", { name: "Cancelar" }).click();
     await descartar.getByRole("button", { name: "Descartar" }).click();
     await expect(formulario(app)).toHaveCount(0);
+    // Elegir solo un archivo ya es un cambio.
+    await fila(app, "con_imagen").getByRole("button", { name: "Editar con_imagen" }).click();
+    await formulario(app, "Editar plantilla").getByLabel("Archivo del encabezado").setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: PNG });
+    await app.keyboard.press("Escape");
+    await descartar.getByRole("button", { name: "Descartar" }).click();
+    await expect(formulario(app, "Editar plantilla")).toHaveCount(0);
+    // Escribir y dejarlo como estaba no es un cambio.
+    await app.getByRole("button", { name: "Nueva plantilla" }).click();
+    await formulario(app).getByRole("textbox", { name: "Pie" }).fill("Redzilla");
+    await formulario(app).getByRole("textbox", { name: "Pie" }).fill("");
+    await app.keyboard.press("Escape");
+    await expect(formulario(app)).toHaveCount(0);
+    await expect(descartar).toHaveCount(0);
     // Al editar pasa igual.
     await fila(app, "pedido_enviado").getByRole("button", { name: "Editar pedido_enviado" }).click();
     const edicion = formulario(app, "Editar plantilla");
