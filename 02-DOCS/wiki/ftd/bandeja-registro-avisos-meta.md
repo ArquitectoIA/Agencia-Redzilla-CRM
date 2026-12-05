@@ -18,12 +18,12 @@ Cuando un cliente manda un video pesado por WhatsApp al número del CRM, el vide
 - [x] Prueba escrita primero y vista fallar (6 de 8 en rojo con el esqueleto)
 - [x] `avisosDeMeta` + campo `errors` en el tipo + registro en el controlador
 - [x] Controles: vitest completo, tsc, oxlint
-- [ ] Revisión independiente (nivel 1)
+- [x] Revisión independiente (nivel 1): hallazgo medio aceptado y corregido (un cuerpo con tipos raros hacía lanzar a la función y habría tumbado el webhook: ahora nunca lanza y el controlador la protege con try/catch). Aceptados además: tapar números largos e ids del texto de Meta, tope de 20 avisos por petición, «constructor» ya no cuenta como archivo
 - [ ] PR con base `desarrollo`
 
 ## Evidence
 - `avisos-de-meta.spec.ts` (8 pruebas): 6 fallaron con el esqueleto; ahora pasan. Incluye: mensaje normal sin aviso, error superior con código/título/detalle, unsupported, archivo sin id, número sin canal, otro campo, nunca teléfono/id/nombre en el texto, recorte y cuerpo raro.
-- Backend completo: 123 archivos, 1284 pruebas pasan. `tsc` limpio. `oxlint`: solo avisos viejos de otro archivo.
+- Tras la revisión: 11 pruebas del archivo (3 nuevas en rojo antes del arreglo). Backend completo: 123 archivos, 1287 pruebas pasan. `tsc` y `oxlint` limpios en lo tocado.
 - Riesgo: `rsc risk` → nivel 1 (un revisor).
 
 ## Next
