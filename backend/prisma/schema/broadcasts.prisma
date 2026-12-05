@@ -137,6 +137,8 @@ model ContactImportRow {
   personId  String?
   /// { título de la columna: valor }, siempre como texto
   data      Json
+  /// Para la limpieza por antigüedad (R24)
+  createdAt DateTime @default(now())
 
   import ContactImport @relation(fields: [importId], references: [id], onDelete: Cascade)
 

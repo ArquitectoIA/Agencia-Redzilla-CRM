@@ -3,6 +3,7 @@
  * Requiere Postgres de docker-compose y `pnpm db:seed`.
  */
 import 'dotenv/config';
+import { execSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import pg from 'pg';
@@ -124,6 +125,7 @@ describe('Esquema de difusiones, versión 2 (T02)', () => {
     const row = { accountId: accountA, importId: created.id, rowNumber: 2, data: { telefono: '573001112233', saldo: '=1+1' } };
     const saved = await prisma.contactImportRow.create({ data: row });
     expect(saved.personId).toBeNull();
+    expect(saved.createdAt).toBeInstanceOf(Date);
     expect(saved.data).toEqual({ telefono: '573001112233', saldo: '=1+1' });
     await expect(prisma.contactImportRow.create({ data: row })).rejects.toMatchObject({ code: 'P2002' });
     await prisma.contactImport.delete({ where: { id: created.id } });
@@ -145,54 +147,96 @@ describe('Esquema de difusiones, versión 2 (T02)', () => {
   describe('la migración sobre una base con la versión 1 (R28)', () => {
     const url = new URL(process.env.DATABASE_URL!);
     const scratch = `difusiones_migracion_${Date.now()}`;
+    const scratchUrl = Object.assign(new URL(url), { pathname: `/${scratch}` }).toString();
     const admin = new pg.Client({ connectionString: Object.assign(new URL(url), { pathname: '/postgres' }).toString() });
-    const dir = join(import.meta.dirname, '..', 'prisma', 'migrations');
+    const backend = join(import.meta.dirname, '..');
+    const dir = join(backend, 'prisma', 'migrations');
     const sql = (name: string) => readFileSync(join(dir, name, 'migration.sql'), 'utf8');
-    const previous = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name < MIGRATION).map((d) => d.name).sort();
-    let db: pg.Client;
+    const all = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
+    const previous = all.filter((name) => name < MIGRATION);
+    const later = all.filter((name) => name > MIGRATION);
+    /** Tablas con datos de uso real: con una sola fila en cualquiera, la migración no corre. */
+    const GUARDED = ['Broadcast', 'BroadcastRecipient', 'BroadcastBatch', 'BroadcastTestSend', 'SavedAudience', 'ContactImport'];
+    let created = false;
+    let db: pg.Client | undefined;
 
-    /** Una base nueva con todas las migraciones anteriores: el punto de partida real de la versión 2. */
-    const fresh = async () => {
-      await db?.end();
-      await admin.query(`DROP DATABASE IF EXISTS "${scratch}"`);
-      await admin.query(`CREATE DATABASE "${scratch}"`);
-      db = new pg.Client({ connectionString: Object.assign(new URL(url), { pathname: `/${scratch}` }).toString() });
-      await db.connect();
-      for (const name of previous) await db.query(sql(name));
+    /** Una fila mínima en una tabla de la versión 1: rellena lo obligatorio según el tipo de cada columna. */
+    const insertRow = async (table: string) => {
+      const { rows } = await db!.query<{ column_name: string; data_type: string; udt_name: string }>(
+        `SELECT column_name, data_type, udt_name FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = $1 AND is_nullable = 'NO' AND column_default IS NULL`,
+        [table],
+      );
+      const value = (c: { data_type: string; udt_name: string }) => {
+        if (c.data_type === 'USER-DEFINED') return `(enum_range(NULL::"${c.udt_name}"))[1]`;
+        if (c.data_type === 'ARRAY') return `'{}'`;
+        if (c.data_type === 'jsonb') return `'{}'::jsonb`;
+        if (c.data_type === 'boolean') return 'false';
+        if (c.data_type.startsWith('timestamp') || c.data_type === 'date') return 'now()';
+        if (['integer', 'bigint', 'numeric', 'double precision'].includes(c.data_type)) return '0';
+        return `'x'`;
+      };
+      await db!.query(`INSERT INTO "${table}" (${rows.map((c) => `"${c.column_name}"`).join(', ')}) VALUES (${rows.map(value).join(', ')})`);
     };
-    const tableExists = async (table: string) => (await db.query(`SELECT to_regclass($1) AS t`, [`public."${table}"`])).rows[0].t !== null;
+    const tableExists = async (table: string) => (await db!.query(`SELECT to_regclass($1) AS t`, [`public."${table}"`])).rows[0].t !== null;
+    const count = async (table: string) => (await db!.query(`SELECT count(*)::int AS n FROM "${table}"`)).rows[0].n as number;
 
     beforeAll(async () => {
+      // Esta prueba crea y borra una base temporal propia: solo corre contra el Postgres de la misma máquina.
+      if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(url.hostname)) {
+        throw new Error(`La prueba de la migración solo corre contra una base local, y DATABASE_URL apunta a ${url.hostname}.`);
+      }
       await admin.connect();
-    });
+      // Una base nueva con todas las migraciones anteriores: el punto de partida real de la versión 2.
+      await admin.query(`CREATE DATABASE "${scratch}"`);
+      created = true;
+      db = new pg.Client({ connectionString: scratchUrl });
+      await db.connect();
+      for (const name of previous) await db.query(sql(name));
+      // Sin comprobar claves foráneas: así cada tabla se prueba sola, sin filas en las demás.
+      await db.query(`SET session_replication_role = replica`);
+    }, 120_000);
 
     afterAll(async () => {
       await db?.end();
-      await admin.query(`DROP DATABASE IF EXISTS "${scratch}"`);
-      await admin.end();
+      // Solo se quita la base temporal que esta misma prueba creó (nombre con la fecha del momento).
+      if (created) await admin.query(`DROP DATABASE IF EXISTS "${scratch}"`);
+      await admin.end().catch(() => undefined);
     });
 
-    it('con una difusión guardada se niega a correr y no borra nada', async () => {
-      await fresh();
-      await db.query(`INSERT INTO "Agency" ("id", "name", "slug", "updatedAt") VALUES ('ag', 'Agencia', 'agencia', now())`);
-      await db.query(`INSERT INTO "Account" ("id", "agencyId", "name", "slug", "updatedAt") VALUES ('ac', 'ag', 'Cuenta', 'cuenta', now())`);
-      await db.query(`INSERT INTO "Broadcast" ("id", "accountId", "name", "channelId", "templateName", "templateLanguage", "audience", "createdById", "updatedAt")
-        VALUES ('b1', 'ac', 'Real', 'c1', 'aviso', 'es', '{}'::jsonb, 'u1', now())`);
-      await expect(db.query(sql(MIGRATION))).rejects.toThrow(/hay filas en Broadcast/);
-      await db.query('ROLLBACK').catch(() => undefined);
-      expect(await tableExists('BroadcastBatch')).toBe(true);
-      expect((await db.query(`SELECT count(*)::int AS n FROM "Broadcast"`)).rows[0].n).toBe(1);
+    it.each(GUARDED)('con una fila en %s se niega a correr, nombra esa tabla y no borra nada', async (table) => {
+      await insertRow(table);
+      await expect(db!.query(sql(MIGRATION))).rejects.toThrow(new RegExp(`hay filas en ${table} y esta migración`));
+      await db!.query('ROLLBACK').catch(() => undefined);
+      for (const kept of GUARDED) expect(await tableExists(kept), `se borró ${kept}`).toBe(true);
+      expect(await count(table)).toBe(1);
+      // Nada quedó a medias: lo nuevo de la versión 2 todavía no existe.
+      expect(await tableExists('ContactImportRow')).toBe(false);
+      await db!.query(`DELETE FROM "${table}"`);
     }, 120_000);
 
-    it('con solo datos de siembra (tarifas, festivos, ajustes) corre limpia', async () => {
-      await fresh();
-      await db.query(`INSERT INTO "Agency" ("id", "name", "slug", "updatedAt") VALUES ('ag', 'Agencia', 'agencia', now())`);
-      await db.query(`INSERT INTO "Account" ("id", "agencyId", "name", "slug", "updatedAt") VALUES ('ac', 'ag', 'Cuenta', 'cuenta', now())`);
-      await db.query(`INSERT INTO "Holiday" ("id", "date", "name") VALUES ('h1', '2026-12-25', 'Navidad')`);
-      await db.query(`INSERT INTO "BroadcastSettings" ("accountId", "updatedAt") VALUES ('ac', now())`);
-      await db.query(sql(MIGRATION));
+    it('con solo datos de siembra (tarifas, festivos, ajustes) corre limpia y deja la base igual al esquema', async () => {
+      for (const table of GUARDED) expect(await count(table)).toBe(0);
+      await db!.query(`INSERT INTO "Holiday" ("id", "date", "name") VALUES ('h1', '2026-12-25', 'Navidad')`);
+      await db!.query(`INSERT INTO "BroadcastSettings" ("accountId", "updatedAt") VALUES ('ac', now())`);
+      await db!.query(sql(MIGRATION));
       for (const table of REMOVED_TABLES) expect(await tableExists(table), `la tabla ${table} sigue existiendo`).toBe(false);
-      expect(await tableExists('ContactImportRow')).toBe(true);
-    }, 120_000);
+      const types = (await db!.query<{ typname: string }>(`SELECT typname FROM pg_type WHERE typname LIKE 'Broadcast%'`)).rows.map((r) => r.typname);
+      expect(types).not.toContain('BroadcastBatchVerdict');
+      expect(types).not.toContain('BroadcastPauseReason');
+      // Los contadores nacen en cero por la base, no por el cliente de Prisma.
+      await db!.query(`INSERT INTO "Broadcast" ("id", "accountId", "name", "channelId", "templateName", "templateLanguage", "audience", "createdById", "updatedAt")
+        VALUES ('b1', 'ac', 'Cruda', 'c1', 'aviso', 'es', '{}'::jsonb, 'u1', now())`);
+      const raw = (await db!.query(`SELECT "status", "variables", "recipientsCount", "pendingCount", "sentCount", "deliveredCount", "readCount", "failedCount", "repliedCount" FROM "Broadcast"`)).rows[0];
+      expect(raw).toEqual({ status: 'DRAFT', variables: {}, recipientsCount: 0, pendingCount: 0, sentCount: 0, deliveredCount: 0, readCount: 0, failedCount: 0, repliedCount: 0 });
+      // Con todas las migraciones aplicadas, la base no se diferencia del esquema (columnas, índices, enums, valores por defecto).
+      for (const name of later) await db!.query(sql(name));
+      const diff = execSync('pnpm exec prisma migrate diff --from-config-datasource --to-schema prisma/schema --exit-code', {
+        cwd: backend,
+        env: { ...process.env, DATABASE_URL: scratchUrl },
+        stdio: 'pipe',
+      }).toString();
+      expect(diff).toContain('No difference detected');
+    }, 180_000);
   });
 });

@@ -53,6 +53,18 @@ slug: difusiones
 - no pasa, ajeno a este cambio: `test/notification-preferences.e2e-spec.ts` (2 pruebas; esperan cuatro y cinco avisos y el catálogo ya trae «silencio»; lo arregla la PR 120) y `test/templates.e2e-spec.ts` A2, que pasa sola (6 de 6) y falla en fila por el estado que deja otra prueba. Este cambio no toca esos archivos.
 - frontend: no se tocó.
 
+### Entrega 1 — revisión de tres lentes (código) — 2026-12-05
+- seguridad: sin bloqueos. corrección: sin bloqueos. pruebas: 3 bloqueos, los tres atendidos abajo.
+- la migración ya no lleva `BEGIN/COMMIT` internos: corre entera en una sola transacción y, si falla, no deja nada a medias.
+- `ContactImportRow` gana `createdAt`, para la limpieza por antigüedad (R24).
+- la prueba de la guarda cubre las seis tablas, una por una, y exige que el mensaje nombre esa tabla; tras cada negativa comprueba que nada cambió.
+- la prueba de «corre limpia» compara la base migrada con el esquema (`prisma migrate diff --exit-code`), mira que los dos enums viejos ya no existan y que los contadores nazcan en cero con un INSERT crudo.
+- la prueba de la migración se niega a arrancar si `DATABASE_URL` no apunta a la propia máquina.
+- pruebas quitadas en T01, todas de código también quitado: 52 unitarias (tandas 8, costo 10, horario 9, cupo 9, estimación 8, palabras de baja 8) y 17 e2e (siembra 7, ajustes 10). `git diff --stat 6ed224f HEAD` no muestra ninguna otra prueba tocada fuera de `broadcasts-schema`.
+- aceptado, no se cambia: los ajustes de descanso (`BroadcastSettings`) que una cuenta haya cambiado se pierden, porque la versión 2 no tiene descansos. `accountId` de filas y destinatarios no se ata por clave al padre; lo valida el servicio y se prueba en T07 y T16.
+- controles tras los cambios: `pnpm lint` 0 errores ✅ · `pnpm build` ✅ · `pnpm test` 1 204 ✅ · base local igual al esquema (`migrate diff`: sin diferencias) ✅.
+- pendiente: ejecutar `test/broadcasts-schema.e2e-spec.ts` en su versión nueva. Crea y borra una base temporal propia; el guardián de comandos peligrosos pide que lo decida la persona.
+
 ## Versión 1 (2026-12-04, reemplazada)
 
 Lo que sigue es el registro de la versión 1. Sus tareas T001 a T007 se construyeron y están en `desarrollo`; el plan de la versión 2 dice cuáles se recuperan y cuáles se quitan. Las decisiones Q1 a Q15 de abajo ya no aplican, salvo Q6 (ahora V3).

@@ -2,7 +2,9 @@
 -- Borra tablas y columnas de la versión 1. Solo existían en desarrollo y nunca tuvieron datos de clientes.
 
 -- Guarda (R28): si alguna tabla de difusiones tiene filas de uso real, la migración se niega a correr.
--- Las tablas de siembra (tarifas, festivos, ajustes) se borran sin condición.
+-- Las tablas de siembra (tarifas, festivos, ajustes) se borran sin condición: los ajustes de descanso
+-- dejan de existir en la versión 2, así que también se pierden los que una cuenta haya cambiado.
+-- Todo el archivo corre en una sola transacción (sin BEGIN/COMMIT internos): si algo falla, no queda nada a medias.
 DO $$
 DECLARE
   used TEXT;
@@ -24,7 +26,6 @@ END $$;
 CREATE TYPE "BroadcastCancelReason" AS ENUM ('MANUAL', 'TEMPLATE', 'CHANNEL', 'PERMISSION');
 
 -- AlterEnum
-BEGIN;
 CREATE TYPE "BroadcastRecipientStatus_new" AS ENUM ('PENDING', 'SENDING', 'SENT', 'FAILED', 'CANCELED');
 ALTER TABLE "public"."BroadcastRecipient" ALTER COLUMN "status" DROP DEFAULT;
 ALTER TABLE "BroadcastRecipient" ALTER COLUMN "status" TYPE "BroadcastRecipientStatus_new" USING ("status"::text::"BroadcastRecipientStatus_new");
@@ -32,10 +33,8 @@ ALTER TYPE "BroadcastRecipientStatus" RENAME TO "BroadcastRecipientStatus_old";
 ALTER TYPE "BroadcastRecipientStatus_new" RENAME TO "BroadcastRecipientStatus";
 DROP TYPE "public"."BroadcastRecipientStatus_old";
 ALTER TABLE "BroadcastRecipient" ALTER COLUMN "status" SET DEFAULT 'PENDING';
-COMMIT;
 
 -- AlterEnum
-BEGIN;
 CREATE TYPE "BroadcastStatus_new" AS ENUM ('DRAFT', 'SCHEDULED', 'SENDING', 'FINISHED', 'CANCELED');
 ALTER TABLE "public"."Broadcast" ALTER COLUMN "status" DROP DEFAULT;
 ALTER TABLE "Broadcast" ALTER COLUMN "status" TYPE "BroadcastStatus_new" USING ("status"::text::"BroadcastStatus_new");
@@ -43,7 +42,6 @@ ALTER TYPE "BroadcastStatus" RENAME TO "BroadcastStatus_old";
 ALTER TYPE "BroadcastStatus_new" RENAME TO "BroadcastStatus";
 DROP TYPE "public"."BroadcastStatus_old";
 ALTER TABLE "Broadcast" ALTER COLUMN "status" SET DEFAULT 'DRAFT';
-COMMIT;
 
 -- DropForeignKey
 ALTER TABLE "BroadcastBatch" DROP CONSTRAINT "BroadcastBatch_broadcastId_fkey";
@@ -134,6 +132,7 @@ CREATE TABLE "ContactImportRow" (
     "rowNumber" INTEGER NOT NULL,
     "personId" TEXT,
     "data" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ContactImportRow_pkey" PRIMARY KEY ("id")
 );
