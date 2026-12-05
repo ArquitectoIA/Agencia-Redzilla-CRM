@@ -9,7 +9,8 @@ import { UserRound } from "lucide-react";
 import { contactsService } from "@/features/contacts/api/contacts.service";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { formatPhone } from "@/lib/format";
-import { PLATFORM_NAV, PRIMARY_NAV, SECONDARY_NAV } from "../navigation";
+import { useBroadcastsAccess } from "@/features/broadcasts";
+import { PLATFORM_NAV, PRIMARY_NAV, SECONDARY_NAV, entradasVisibles } from "../navigation";
 
 /** Paleta de comandos (flexibilidad y eficiencia para expertos). */
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -22,12 +23,13 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     queryFn: () => contactsService.list({ search, take: 6 }),
     enabled: open && !!account && search.length >= 2,
   });
+  const difusiones = useBroadcastsAccess().canSend;
   const go = (href: string) => {
     onOpenChange(false);
     setSearch("");
     router.push(href);
   };
-  const nav = [...PRIMARY_NAV, ...SECONDARY_NAV.filter((i) => !i.roles || (account && i.roles.includes(account.role))), ...(isAdmin ? PLATFORM_NAV : [])];
+  const nav = [...PRIMARY_NAV, ...entradasVisibles(SECONDARY_NAV, account?.role, { difusiones }), ...(isAdmin ? PLATFORM_NAV : [])];
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
