@@ -49,6 +49,12 @@ describe('palabras de baja', () => {
     expect(match(`baja${' '.repeat(100)}`, none)).toBe(true); // los espacios de relleno no cuentan para el largo
     expect(match(`STOP${'\n'.repeat(70)}`, none)).toBe(true);
     expect(match(`baja${'!'.repeat(100)}`, none)).toBe(false);
+    expect(match(`${' '.repeat(100)}baja`, none)).toBe(true); // relleno delante
+    expect(match(`${'\n'.repeat(70)}STOP${' '.repeat(70)}`, none)).toBe(true);
+    // El tope son 64 caracteres sin contar el relleno: 64 entra, 65 no.
+    expect(match(`baja${'!'.repeat(60)}`, none)).toBe(true);
+    expect(match(`baja${'!'.repeat(61)}`, none)).toBe(false);
+    expect(match(`baja${'!'.repeat(80)}`, none)).toBe(false);
     expect(match(`a${' '.repeat(200_000)}a`, recent)).toBe(false);
   });
 });

@@ -110,3 +110,4 @@ slug: difusiones
 - controls: `pnpm lint` sin avisos en los archivos nuevos ✅ · `pnpm build` ✅ · `pnpm test` ✅ · e2e no se corrió: la entrega no toca base de datos ni rutas
 - review ronda 2: sin bloqueos; incorporado: un contador de cupo vacío, negativo o no numérico da 0 disponible; el tope de largo de una baja se mide sin los espacios de relleno; el precio solo acepta un decimal corriente; pruebas para cupo sin número en los días estimados
 - queda anotado, sin cambio: el día de inicio cuenta como día completo aunque le queden minutos (es una estimación); una tarifa 0 se toma como gratis
+- review ronda 3: corrección y seguridad sin hallazgos que corregir; la lente de pruebas pidió tres comprobaciones más (relleno delante de la palabra, el tope exacto de 64 caracteres, precio con espacios); añadidas como pruebas, sin cambiar el código
