@@ -58,6 +58,8 @@ export const inboxService = {
   /** Los stickers de la cuenta (WebP), los más nuevos primero. */
   stickers: () => api.get<StickerDeCuenta[]>("/stickers"),
   uploadSticker: (file: File) => api.upload<StickerDeCuenta>("/stickers", file, { headers: { "x-file-name": encodeURIComponent(file.name) } }),
+  /** Guarda en los stickers de la cuenta el de un mensaje del chat. `yaEstaba`: ya se había guardado antes. */
+  saveStickerFromMessage: (input: { conversationId: string; messageId: string }) => api.post<StickerDeCuenta & { yaEstaba: boolean }>("/stickers/from-message", input),
   deleteSticker: (id: string) => api.delete<{ ok: true }>(`/stickers/${id}`),
   /** La miniatura de un sticker de la cuenta (se pide con la sesión). */
   stickerFile: (id: string) => api.blob(`/stickers/${id}/file`),

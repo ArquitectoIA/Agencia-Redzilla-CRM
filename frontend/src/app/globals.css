@@ -34,6 +34,16 @@
   --bubble-in: #ffffff;
   --bubble-out: #fdecec;
   --chat-bg: #f3f1ee;
+  /* Quién escribió cada burbuja: la IA en azul, el asesor en verde y el cliente en blanco; el nombre de cada uno en su color. */
+  --bubble-ai: #e3effd;
+  --bubble-advisor: #e2f4e6;
+  --name-ai: #1d5fd1;
+  --name-advisor: #1b7a3c;
+  --name-client: #c2410c;
+  /* Notas del sistema (activó el bot, devolvió el chat…): violeta, aparte de las notas internas amarillas. */
+  --note-system: #f0eafd;
+  --note-system-border: #c8b6f1;
+  --note-system-text: #6d3fd1;
 }
 
 .dark {
@@ -49,6 +59,14 @@
   --bubble-in: #1f1f23;
   --bubble-out: #3b1416;
   --chat-bg: #101012;
+  --bubble-ai: #14283f;
+  --bubble-advisor: #15301c;
+  --name-ai: #7db2ff;
+  --name-advisor: #5fd08a;
+  --name-client: #fb9a5c;
+  --note-system: #251b3d;
+  --note-system-border: #55409a;
+  --note-system-text: #b9a1f5;
 }
 
 @theme inline {
@@ -74,6 +92,14 @@
   --color-bubble-in: var(--bubble-in);
   --color-bubble-out: var(--bubble-out);
   --color-chat-bg: var(--chat-bg);
+  --color-bubble-ai: var(--bubble-ai);
+  --color-bubble-advisor: var(--bubble-advisor);
+  --color-name-ai: var(--name-ai);
+  --color-name-advisor: var(--name-advisor);
+  --color-name-client: var(--name-client);
+  --color-note-system: var(--note-system);
+  --color-note-system-border: var(--note-system-border);
+  --color-note-system-text: var(--note-system-text);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-montserrat), var(--font-inter), sans-serif;
   --radius-xl: 14px;

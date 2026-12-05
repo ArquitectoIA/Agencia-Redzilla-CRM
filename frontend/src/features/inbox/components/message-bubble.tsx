@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Loader2, Mic, Music, Pause, Play, Reply, StickyNote, User, Video, X } from "lucide-react";
+import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Loader2, Mic, Music, Pause, Play, Reply, StickyNote, Star, User, Video, X } from "lucide-react";
 import { format } from "date-fns";
 import { Popover } from "@/components/ui/overlays";
 import { inboxService } from "../api/inbox.service";
@@ -395,10 +395,17 @@ const REACCIONES_RAPIDAS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 
 /** Qué se puede hacer con un mensaje desde la bandeja: citarlo al responder y reaccionarle. Sin esto no hay menú. */
 export interface AccionesDeMensaje {
+  /** Citar y reaccionar solo se ofrecen si se puede responder ahora (ventana abierta, hay a quién escribirle). */
+  puedeResponder: boolean;
   puedeReaccionar: boolean;
   onCitar: (m: Message) => void;
   onReaccionar: (m: Message, emoji: string | null) => void;
+  /** «Añadir a mis stickers»: solo para mensajes que son un sticker. */
+  onGuardarSticker?: (m: Message) => void;
 }
+
+/** ¿El mensaje es un sticker con su archivo ya guardado (se puede guardar en «mis stickers»)? */
+export const esStickerGuardable = (m: Message) => m.type === "IMAGE" && (m.payload as { kind?: string } | null | undefined)?.kind === "sticker" && m.attachment?.kind === "IMAGE" && !m.optimistic && m.status !== "FAILED";
 
 /** Los botones con los que le llegó la plantilla al cliente. Aquí solo se leen: quien los pulsa es él. */
 function BotonesDePlantilla({ payload }: { payload: Message["payload"] }) {
@@ -430,7 +437,7 @@ function Cita({ payload }: { payload: Message["payload"] }) {
 function MenuDeMensaje({ m, acciones }: { m: Message; acciones: AccionesDeMensaje }) {
   const [abierto, setAbierto] = useState(false);
   const mia = m.reactions?.find((r) => r.actor === "USER")?.emoji;
-  const puedeReaccionar = acciones.puedeReaccionar && !m.optimistic && m.status !== "FAILED" && m.status !== "PENDING";
+  const puedeReaccionar = acciones.puedeResponder && acciones.puedeReaccionar && !m.optimistic && m.status !== "FAILED" && m.status !== "PENDING";
   return (
     <Popover
       open={abierto}
@@ -466,27 +473,47 @@ function MenuDeMensaje({ m, acciones }: { m: Message; acciones: AccionesDeMensaj
           ))}
         </div>
       ) : null}
-      <button
-        type="button"
-        onClick={() => {
-          acciones.onCitar(m);
-          setAbierto(false);
-        }}
-        className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium hover:bg-surface-2"
-      >
-        <Reply className="size-4" /> Citar y responder
-      </button>
+      {acciones.puedeResponder ? (
+        <button
+          type="button"
+          onClick={() => {
+            acciones.onCitar(m);
+            setAbierto(false);
+          }}
+          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium hover:bg-surface-2"
+        >
+          <Reply className="size-4" /> Citar y responder
+        </button>
+      ) : null}
+      {acciones.onGuardarSticker && esStickerGuardable(m) ? (
+        <button
+          type="button"
+          onClick={() => {
+            acciones.onGuardarSticker?.(m);
+            setAbierto(false);
+          }}
+          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium hover:bg-surface-2"
+        >
+          <Star className="size-4 text-amber-500" /> Añadir a mis stickers
+        </button>
+      ) : null}
     </Popover>
   );
 }
 
-export function MessageBubble({ m, authorName, acciones }: { m: Message; authorName?: string; acciones?: AccionesDeMensaje }) {
+export function MessageBubble({ m, authorName, contactName, acciones }: { m: Message; authorName?: string; /** Nombre del cliente: se rotula arriba de sus mensajes, igual que el del asesor en los suyos. */ contactName?: string; acciones?: AccionesDeMensaje }) {
   const time = format(new Date(m.createdAt), "HH:mm");
 
   if (m.type === "NOTE") {
+    const delSistema = m.senderType === "SYSTEM";
     return (
-      <div className="mx-auto my-2 w-full max-w-[560px] animate-fade-in rounded-xl border border-note-border/70 bg-note px-3.5 py-2.5 text-[13px] shadow-card">
-        <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-warning">
+      <div
+        className={cn(
+          "mx-auto my-2 w-full max-w-[560px] animate-fade-in rounded-xl border px-3.5 py-2.5 text-[13px] shadow-card",
+          delSistema ? "border-note-system-border/70 bg-note-system" : "border-note-border/70 bg-note",
+        )}
+      >
+        <div className={cn("mb-1 flex items-center gap-1.5 text-[11px] font-semibold", delSistema ? "text-note-system-text" : "text-warning")}>
           {m.senderType === "AI" ? <Bot className="size-3.5" /> : <StickyNote className="size-3.5" />}
           {m.senderType === "AI" ? "Nota del agente de IA" : m.senderType === "SYSTEM" ? "Nota del sistema" : `Nota interna · ${authorName ?? "Equipo"}`}
           <span className="ml-auto font-normal text-muted">{time}</span>
@@ -503,19 +530,24 @@ export function MessageBubble({ m, authorName, acciones }: { m: Message; authorN
       <div
         className={cn(
           "group/burbuja relative max-w-[78%] rounded-2xl px-3.5 py-2 text-[14px] leading-relaxed shadow-card",
-          inbound ? "rounded-tl-md bg-bubble-in" : "rounded-tr-md bg-bubble-out",
+          inbound ? "rounded-tl-md bg-bubble-in" : m.senderType === "USER" ? "rounded-tr-md bg-bubble-advisor" : "rounded-tr-md bg-bubble-ai",
           m.status === "FAILED" && "ring-1 ring-danger/40",
           m.optimistic && "opacity-80",
         )}
       >
+        {inbound && contactName ? (
+          <p className="mb-0.5 flex min-w-0 items-center gap-1 text-[11px] font-semibold text-name-client">
+            <User className="size-3 shrink-0" /> <span className="min-w-0 break-words">{contactName}</span>
+          </p>
+        ) : null}
         {!inbound && m.senderType !== "USER" ? (
-          <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-brand">
+          <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-name-ai">
             <Bot className="size-3" /> {m.senderType === "AI" ? "Agente de IA" : "Automatización"}
           </p>
         ) : null}
         {/* Quién del equipo escribió: solo se ve aquí dentro, nunca va al cliente (igual que el rótulo del agente de IA). */}
         {!inbound && m.senderType === "USER" && authorName ? (
-          <p className="mb-0.5 flex min-w-0 items-center gap-1 text-[11px] font-semibold text-foreground/70">
+          <p className="mb-0.5 flex min-w-0 items-center gap-1 text-[11px] font-semibold text-name-advisor">
             <User className="size-3 shrink-0" /> <span className="min-w-0 break-words">{authorName}</span>
           </p>
         ) : null}
@@ -529,7 +561,7 @@ export function MessageBubble({ m, authorName, acciones }: { m: Message; authorN
           {!inbound ? <StatusIcon status={m.status} /> : null}
         </div>
         {m.status === "FAILED" && m.error ? <p className="mt-1 text-[11px] text-danger">{m.error}</p> : null}
-        {acciones && m.type !== "TEMPLATE" ? <MenuDeMensaje m={m} acciones={acciones} /> : null}
+        {acciones && m.type !== "TEMPLATE" && (acciones.puedeResponder || esStickerGuardable(m)) ? <MenuDeMensaje m={m} acciones={acciones} /> : null}
         {reacciones.length > 0 ? (
           <span className={cn("absolute -bottom-3.5 flex gap-1", inbound ? "left-2" : "right-2")}>
             {reacciones.map((r) => (

@@ -124,3 +124,41 @@ describe('Miniatura de un sticker', () => {
     expect(storage.read).not.toHaveBeenCalled();
   });
 });
+
+describe('Añadir a mis stickers el de un mensaje del chat', () => {
+  function conMensaje(opts: { mensaje?: unknown; yaGuardado?: unknown } = {}) {
+    const base = setup();
+    const message = { findFirst: vi.fn().mockResolvedValue(opts.mensaje === undefined ? { id: 'msg-12345678', type: 'IMAGE', payload: { kind: 'sticker' } } : opts.mensaje) };
+    base.prisma.messageAttachment.findFirst.mockResolvedValue(opts.yaGuardado ?? null);
+    const inbox = { ...base.inbox, getMedia: vi.fn().mockResolvedValue({ data: WEBP, mimeType: 'image/webp' }) };
+    const service = new StickersService({ ...base.prisma, message } as never, base.storage as never, inbox as never);
+    const run = <T>(fn: () => Promise<T>, role: Rol = 'ADVISOR') => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role, isPlatformAdmin: false }, fn);
+    return { service, prisma: base.prisma, inbox, run };
+  }
+
+  it('guarda el sticker del mensaje con un nombre propio de ese mensaje', async () => {
+    const { service, prisma, inbox, run } = conMensaje();
+    const r = await run(() => service.addFromMessage('c1', 'msg-12345678'));
+    expect(inbox.getMedia).toHaveBeenCalledWith('c1', 'msg-12345678');
+    expect(prisma.messageAttachment.create.mock.calls[0][0].data).toMatchObject({ accountId: 'acc-1', kind: 'IMAGE', mimeType: 'image/webp', fileName: 'sticker-12345678.webp' });
+    expect(r.yaEstaba).toBe(false);
+  });
+
+  it('si ya estaba guardado no lo repite', async () => {
+    const { service, prisma, inbox, run } = conMensaje({ yaGuardado: { id: 's9', fileName: 'sticker-12345678.webp', sizeBytes: 64, createdAt: FECHA } });
+    const r = await run(() => service.addFromMessage('c1', 'msg-12345678'));
+    expect(r.yaEstaba).toBe(true);
+    expect(inbox.getMedia).not.toHaveBeenCalled();
+    expect(prisma.messageAttachment.create).not.toHaveBeenCalled();
+  });
+
+  it('un mensaje que no es un sticker no se guarda', async () => {
+    const { service, run } = conMensaje({ mensaje: { id: 'm', type: 'IMAGE', payload: null } });
+    await expect(run(() => service.addFromMessage('c1', 'm'))).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('el observador no puede guardar stickers', async () => {
+    const { service, run } = conMensaje();
+    await expect(run(() => service.addFromMessage('c1', 'msg-12345678'), 'VIEWER')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileText, Film, FolderOpen, Image as ImageIcon, Lock, Mic, Music, Paperclip, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
+import { Clock, FileText, Film, FolderOpen, Image as ImageIcon, Lock, Mic, Music, Paperclip, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
 import { toast } from "sonner";
+import { ChannelIcon } from "./channel-icon";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
@@ -315,15 +316,18 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
         </div>
       ) : mode === "reply" && windowClosed ? (
         <div className="p-3">
-          <div role="status" className="mb-2 flex items-start gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">
-            <Lock className="mt-0.5 size-4 shrink-0" />
+          <div role="status" className="mb-2.5 flex items-start gap-3 rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-3 text-[13px] leading-snug text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+            <Clock className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
             <p className="min-w-0">
-              <strong className="block font-semibold text-foreground">Ventana de 24 h cerrada</strong>
-              WhatsApp solo deja escribir libremente durante las 24 horas siguientes al último mensaje del cliente. Envíale una plantilla aprobada por Meta; cuando responda, podrás escribirle normal otra vez.
+              <strong className="block text-[14px] font-semibold">La ventana de 24 horas está cerrada.</strong>
+              WhatsApp solo permite texto libre dentro de las 24 horas siguientes al último mensaje del cliente. Para retomar la conversación, envía una plantilla aprobada.
             </p>
           </div>
           <Button size="sm" variant="primary" onClick={() => setPlantillas(true)}>
-            <FileText /> Elegir plantilla
+            <span aria-hidden className="grid size-5 place-items-center rounded-full bg-white">
+              <ChannelIcon type="WHATSAPP" className="size-3.5" />
+            </span>
+            Elegir plantilla
           </Button>
         </div>
       ) : (
