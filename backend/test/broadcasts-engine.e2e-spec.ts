@@ -302,41 +302,66 @@ describe('Motor de difusiones (T10, e2e)', () => {
     expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ failedCount: 1, pendingCount: 2 });
   });
 
-  it('R14: quien pide baja o es bloqueado después de empezar (antes de que el motor lo reclame) tampoco recibe', async () => {
+  it('R14: quien pide baja o es bloqueado después de empezar (antes de que el motor lo reclame) tampoco recibe: sus filas quedan FAILED con el motivo fijo y no existe ningún mensaje ni chat para esa persona', async () => {
     const { ids } = await people(A, 10);
     const id = await sendingBroadcast(A, ids);
-    await prisma.person.updateMany({ where: { id: { in: ids.slice(0, 2) }, accountId: A.accountId }, data: { optedOutAt: new Date() } });
-    await prisma.person.updateMany({ where: { id: ids[2], accountId: A.accountId }, data: { blockedAt: new Date() } });
+    const bajas = ids.slice(0, 2);
+    const bloqueado = ids[2];
+    await prisma.person.updateMany({ where: { id: { in: bajas }, accountId: A.accountId }, data: { optedOutAt: new Date() } });
+    await prisma.person.updateMany({ where: { id: bloqueado, accountId: A.accountId }, data: { blockedAt: new Date() } });
     await engine.run(id, A.accountId);
     expect(await statusCounts(id)).toEqual({ SENT: 7, FAILED: 3 });
     expect(sent).toHaveLength(7);
+    const fallidas = await prisma.broadcastRecipient.findMany({ where: { broadcastId: id, status: 'FAILED' } });
+    expect(fallidas.map((f) => f.personId).sort()).toEqual([...bajas, bloqueado].sort());
+    for (const f of fallidas) expect(f).toMatchObject({ reason: REASON.OPTED_OUT_OR_BLOCKED, messageId: null, sentAt: null, metaCode: null });
+    expect(REASON.OPTED_OUT_OR_BLOCKED).toBe('baja o bloqueo después de empezar');
+    // Para ninguno de los tres existe un mensaje (ni siquiera un chat silencioso).
+    expect(await prisma.message.count({ where: { accountId: A.accountId, conversation: { personId: { in: [...bajas, bloqueado] } } } })).toBe(0);
+    expect(await prisma.conversation.count({ where: { accountId: A.accountId, personId: { in: [...bajas, bloqueado] } } })).toBe(0);
     expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'FINISHED', sentCount: 7, failedCount: 3, pendingCount: 0 });
   });
 
-  it('R13: al cancelar a mitad, las filas ya reclamadas que no empezaron no salen; la difusión queda CANCELED y nunca FINISHED', async () => {
+  it('R14: quien se queda sin identificador de WhatsApp DESPUÉS de empezar tampoco recibe: FAILED con su motivo fijo y sin mensaje; los demás salen', async () => {
+    const { ids } = await people(A, 5);
+    const id = await sendingBroadcast(A, ids);
+    await prisma.personIdentifier.deleteMany({ where: { accountId: A.accountId, personId: ids[0] } });
+    await engine.run(id, A.accountId);
+    expect(await statusCounts(id)).toEqual({ SENT: 4, FAILED: 1 });
+    expect(sent).toHaveLength(4);
+    expect(await prisma.broadcastRecipient.findFirstOrThrow({ where: { broadcastId: id, personId: ids[0] } })).toMatchObject({ status: 'FAILED', reason: REASON.NO_IDENTIFIER, messageId: null, sentAt: null });
+    expect(REASON.NO_IDENTIFIER).toBe('sin identificador de WhatsApp después de empezar');
+    expect(await prisma.message.count({ where: { accountId: A.accountId, conversation: { personId: ids[0] } } })).toBe(0);
+    expect(await prisma.conversation.count({ where: { accountId: A.accountId, personId: ids[0] } })).toBe(0);
+    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'FINISHED', sentCount: 4, failedCount: 1, pendingCount: 0 });
+  });
+
+  it('R13: al cancelar a MITAD de un grupo ya reclamado, las filas reclamadas que no habían empezado quedan CANCELED sin mensaje; la difusión queda CANCELED y nunca FINISHED', async () => {
+    // Un grupo de 10 reclamadas (claimSize 10) con 6 envíos a la vez: las filas 7 a 10 ya están reclamadas (SENDING) pero esperan
+    // turno. Todos los envíos en vuelo esperan a que la cancelación termine, así que las 4 que esperan empiezan DESPUÉS de cancelar
+    // y solo la relectura del estado antes de cada fila (R13) las detiene. Sin ella, saldrían 10.
     const { ids } = await people(A, 120);
     const id = await sendingBroadcast(A, ids);
-    sendDelayMs = 20;
-    let enviosAlCancelar = 0;
+    let cancelacion: Promise<unknown> | null = null;
     sendHook = async (_phone, n) => {
-      if (n !== 30) return;
-      await TenantContext.run(A.scope, () => lifecycle.cancel(id));
-      enviosAlCancelar = sent.length;
+      if (n === 1) cancelacion = TenantContext.run(A.scope, () => lifecycle.cancel(id));
+      await cancelacion;
     };
     const result = await engine.run(id, A.accountId);
     expect(result.finished).toBe(false);
     const row = await prisma.broadcast.findUniqueOrThrow({ where: { id } });
     expect(row).toMatchObject({ status: 'CANCELED', cancelReason: 'MANUAL', finishedAt: null });
-    const estados = await statusCounts(id);
-    expect(estados.PENDING ?? 0).toBe(0);
-    expect(estados.SENDING ?? 0).toBe(0);
-    expect(estados.CANCELED).toBeGreaterThan(0);
-    // Después de cancelar solo pueden salir los envíos que ya habían pasado la última comprobación.
-    expect(sent.length - enviosAlCancelar).toBeLessThanOrEqual(OPTIONS.sendConcurrency);
-    expect(estados.SENT).toBe(sent.length);
-    expect((estados.SENT ?? 0) + (estados.CANCELED ?? 0)).toBe(120);
-    // Extra T09: lo reclamado y cerrado como CANCELED descuenta `pending` una sola vez (el resto lo descontó `cancel`).
-    expect(row).toMatchObject({ pendingCount: 0, sentCount: sent.length, failedCount: 0, recipientsCount: 120 });
+    expect(sent).toHaveLength(OPTIONS.sendConcurrency); // solo los 6 que ya estaban en vuelo
+    expect(await statusCounts(id)).toEqual({ SENT: 6, CANCELED: 114 });
+    // Las 4 reclamadas que esperaban turno (llevan la marca del reclamo) se cerraron CANCELED sin mensaje ni chat.
+    const reclamadasCanceladas = await prisma.broadcastRecipient.findMany({ where: { broadcastId: id, status: 'CANCELED', claimToken: { not: null } } });
+    expect(reclamadasCanceladas).toHaveLength(OPTIONS.claimSize - OPTIONS.sendConcurrency);
+    for (const f of reclamadasCanceladas) expect(f).toMatchObject({ messageId: null, conversationId: null, sentAt: null, failedAt: null });
+    const personas = reclamadasCanceladas.map((f) => f.personId);
+    expect(await prisma.message.count({ where: { accountId: A.accountId, conversation: { personId: { in: personas } } } })).toBe(0);
+    expect(await prisma.conversation.count({ where: { accountId: A.accountId, personId: { in: personas } } })).toBe(0);
+    // `pending` baja una sola vez por fila: lo canceló `cancel` (110 sin reclamar) o el cierre de cada reclamada (4); los 6 enviados lo bajaron al cerrar.
+    expect(row).toMatchObject({ pendingCount: 0, sentCount: 6, failedCount: 0, recipientsCount: 120 });
   }, 120_000);
 
   it('R13, R15: una difusión cancelada no se reclama ni pasa a terminada, aunque el motor corra de nuevo', async () => {
@@ -595,7 +620,7 @@ describe('Motor de difusiones (T10, e2e)', () => {
     expect(await prisma.broadcast.aggregate({ where: { id: { in: difusiones } }, _sum: { sentCount: true, pendingCount: true } })).toMatchObject({ _sum: { sentCount: 900, pendingCount: 0 } });
   }, 240_000);
 
-  it('M31: con la cola de difusiones detenida un envío del chat sale, y el trabajo espera sin perderse', async () => {
+  it('M31: con la cola de difusiones detenida un envío del chat sale sin tocar esa cola (no añade ni toma trabajos), y el trabajo de la difusión espera sin perderse', async () => {
     const { ids } = await people(A, 3);
     const id = await sendingBroadcast(A, ids);
     const cliente = (await people(A, 1)).ids[0];
@@ -603,9 +628,16 @@ describe('Motor de difusiones (T10, e2e)', () => {
     await queue.pause();
     try {
       await engine.enqueue(id, A.accountId);
+      const contar = async () => Object.values(await queue.getJobCounts('paused', 'waiting', 'active', 'delayed', 'completed', 'failed')).reduce((a, b) => a + b, 0);
+      const antes = await contar();
+      const agregados = vi.spyOn(queue, 'add');
       const t0 = Date.now();
       const mensaje = await inbox.deliver(A.accountId, chat.id, { senderType: 'USER', senderUserId: A.userId, type: 'TEXT', body: 'Con la cola parada' });
+      agregados.mockRestore();
       expect(mensaje.status).toBe('SENT');
+      // Si el chat usara la cola de difusiones, aquí aparecería un trabajo nuevo (o el envío se quedaría esperando a una cola parada).
+      expect(agregados).not.toHaveBeenCalled();
+      expect(await contar()).toBe(antes);
       expect(Date.now() - t0).toBeLessThan(5000);
       expect(await statusCounts(id)).toEqual({ PENDING: 3 });
       expect((await queue.getJobCounts('paused', 'waiting')).paused + (await queue.getJobCounts('paused', 'waiting')).waiting).toBeGreaterThanOrEqual(1);
@@ -653,7 +685,9 @@ describe('Motor de difusiones (T10, e2e)', () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const dir = path.join(import.meta.dirname, '..', 'src', 'modules', 'broadcasts');
-    const archivos = ['engine.service.ts', 'sender.service.ts', 'engine.processor.ts', 'engine.limits.ts', 'engine.constants.ts', 'engine.processor.ts'];
+    // Incluye el reloj y el ciclo de vida: ahí solo se permiten comparaciones de instante (`scheduledAt`, edades en milisegundos),
+    // nunca el día de la semana ni la hora del día.
+    const archivos = ['engine.service.ts', 'sender.service.ts', 'engine.processor.ts', 'engine.limits.ts', 'engine.constants.ts', 'clock.service.ts', 'lifecycle.service.ts'];
     const prohibido = /getDay\(|getHours\(|getUTCDay\(|getUTCHours\(|getMinutes\(|toLocale\w*\(|DateTimeFormat|timeZone|getTimezoneOffset|weekday|dayjs|luxon|date-fns|isHoliday|business[- ]?hours/i;
     for (const f of archivos) {
       const texto = fs.readFileSync(path.join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');

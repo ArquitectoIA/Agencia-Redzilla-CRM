@@ -207,3 +207,39 @@ describe('recuento de cada hora (A6): cursor por `updatedAt`, sin repasar lo ya 
     expect(recount).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('recuento (B2): qué fechas implica el estado del mensaje', () => {
+  function recountBuild(m: Record<string, unknown>) {
+    const row = { id: 'r1', status: 'SENT', sentAt: null, deliveredAt: null, readAt: null, failedAt: null };
+    const updateMany = vi.fn(async (_a: unknown) => ({ count: 1 }));
+    const tx = { $queryRaw: vi.fn(async () => []), $executeRaw: vi.fn(async () => 1) };
+    const prisma = {
+      broadcastRecipient: { findMany: vi.fn(async () => [row]), updateMany },
+      broadcast: { findFirst: vi.fn(async () => null) },
+      $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
+    };
+    const inbox = { messageStatuses: vi.fn(async () => [{ recipientId: 'r1', messageId: 'm1', errorCode: null, createdAt: new Date(), ...m }]) };
+    const service = new BroadcastCountersService(prisma as never, inbox as never, {} as never, {} as never, { toUser: vi.fn() } as never);
+    return { service, updateMany };
+  }
+  const setDates = (u: ReturnType<typeof vi.fn>) => u.mock.calls.map((c) => Object.keys((c[0] as { data: object }).data)).flat();
+
+  it('PENDING con identificador de Meta (la aceptó) fija `sentAt`', async () => {
+    const { service, updateMany } = recountBuild({ status: 'PENDING', externalId: 'wamid.1' });
+    await service.recount('a1', 'b1');
+    expect(setDates(updateMany)).toEqual(['sentAt']);
+    expect(updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'r1', accountId: 'a1', broadcastId: 'b1', sentAt: null } });
+  });
+
+  it('PENDING sin identificador de Meta no fija ninguna fecha', async () => {
+    const { service, updateMany } = recountBuild({ status: 'PENDING', externalId: null });
+    await service.recount('a1', 'b1');
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([['SENT', ['sentAt']], ['DELIVERED', ['sentAt', 'deliveredAt']], ['READ', ['sentAt', 'deliveredAt', 'readAt']]])('%s fija %j', async (status, dates) => {
+    const { service, updateMany } = recountBuild({ status, externalId: 'w' });
+    await service.recount('a1', 'b1');
+    expect(setDates(updateMany)).toEqual(dates);
+  });
+});

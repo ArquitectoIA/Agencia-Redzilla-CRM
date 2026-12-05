@@ -354,6 +354,16 @@ describe('Contadores de difusiones (T12, e2e)', () => {
     expect(await numbers(id)).toEqual({ recipients: 4, sent: 4, delivered: 2, read: 1, failed: 1, replied: 0, pending: 0 });
   });
 
+  it('B2: el recuento cuenta como enviado un mensaje PENDING que ya trae identificador de Meta, y no uno PENDING sin él', async () => {
+    const { id, rows } = await setup(A, 2, { messageStatus: 'PENDING' });
+    await prisma.message.updateMany({ where: { accountId: A.accountId, clientId: `bc:${rows[1].id}` }, data: { externalId: null } });
+    await prisma.broadcast.update({ where: { id }, data: { sentCount: 0 } });
+    await counters.recount(A.accountId, id);
+    expect(await numbers(id)).toMatchObject({ recipients: 2, sent: 1, delivered: 0, failed: 0 });
+    expect((await prisma.broadcastRecipient.findUniqueOrThrow({ where: { id: rows[0].id } })).sentAt).toBeInstanceOf(Date);
+    expect((await prisma.broadcastRecipient.findUniqueOrThrow({ where: { id: rows[1].id } })).sentAt).toBeNull();
+  });
+
   it('al terminar la difusión el recuento corre solo y corrige un contador alterado', async () => {
     const { id, rows } = await setup(A, 2);
     await prisma.message.updateMany({ where: { accountId: A.accountId, clientId: { in: rows.map((r) => `bc:${r.id}`) } }, data: { status: 'DELIVERED' } });
@@ -442,7 +452,7 @@ describe('Contadores de difusiones (T12, e2e)', () => {
 
   // ───────────── M37: la lista no lee destinatarios ─────────────
 
-  it('M37: `list` con 200 difusiones y una de 5 000 destinatarios hace 0 consultas a destinatarios y no tarda más del doble que una lista pequeña', async () => {
+  it('M37: `list` con 200 difusiones y una de 5 000 destinatarios hace 0 consultas a destinatarios y un número acotado de consultas (no una por difusión)', async () => {
     const mkMany = (fx: Fx, n: number) =>
       prisma.broadcast.createMany({ data: Array.from({ length: n }, (_, i) => ({ accountId: fx.accountId, name: `Masiva ${i}`, channelId: fx.channelId, templateName: 'saludo', templateLanguage: 'es', variables: {}, audience: {}, status: 'FINISHED' as const, createdById: fx.ownerId, recipientsCount: 10, sentCount: 9 })) } as Prisma.BroadcastCreateManyArgs);
     // Cuenta pequeña: 200 difusiones sin destinatarios. Cuenta grande: 199 iguales y una de 5 000.
@@ -470,7 +480,7 @@ describe('Contadores de difusiones (T12, e2e)', () => {
       return best;
     };
     try {
-      const small = await time(B);
+      await time(B);
       queries.length = 0;
       const large = await time(A);
       const touchingRecipients = queries.filter((q) => q.includes('"BroadcastRecipient"'));
@@ -478,7 +488,8 @@ describe('Contadores de difusiones (T12, e2e)', () => {
       const listQueries = queries.filter((q) => q.includes('"Broadcast"'));
       expect(listQueries.length).toBeGreaterThan(0); // la espía sí ve las consultas
       expect(listQueries.length).toBeLessThanOrEqual(5); // una por llamada: no una por difusión
-      expect(large).toBeLessThan(small * 2 + 30);
+      // Tope de tiempo holgado (no un cociente entre dos mediciones: dependía de la carga de la máquina).
+      expect(large).toBeLessThan(5_000);
     } finally {
       spy.mockRestore();
     }

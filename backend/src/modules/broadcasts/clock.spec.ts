@@ -154,6 +154,16 @@ describe('reloj: filas SENDING colgadas (R10, R12, R32)', () => {
     expect(sender.closeStalled).toHaveBeenCalledWith('a1', 'b1', { id: 'r1', claimToken: 'tok' }, { status: 'SENT', messageId: 'm1' });
   });
 
+  it('B2: mensaje PENDING pero con identificador de Meta (la aceptó, el estado aún no llegó) → la fila SENT; NO se marca «sin confirmar» ni se reenvía', async () => {
+    const { clock, sender, inbox, engine } = build({ stalled: [stalled()], message: { id: 'm1', status: 'PENDING', externalId: 'wamid.77', errorCode: null, error: null } });
+    await clock.runDue(NOW);
+    expect(sender.closeStalled).toHaveBeenCalledTimes(1);
+    expect(sender.closeStalled).toHaveBeenCalledWith('a1', 'b1', { id: 'r1', claimToken: 'tok' }, { status: 'SENT', messageId: 'm1' });
+    expect(inbox.failUnconfirmedBroadcastMessage).not.toHaveBeenCalled();
+    expect(sender.releaseStalled).not.toHaveBeenCalled();
+    expect(engine.enqueue).not.toHaveBeenCalled();
+  });
+
   it('mensaje fallido → la fila FAILED con motivo fijo y el código, sin el texto de Meta', async () => {
     const { clock, sender } = build({ stalled: [stalled()], message: { id: 'm1', status: 'FAILED', externalId: null, errorCode: 131026, error: 'texto libre +573001112233' } });
     await clock.runDue(NOW);

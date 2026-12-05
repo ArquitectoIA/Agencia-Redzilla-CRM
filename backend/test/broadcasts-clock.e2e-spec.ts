@@ -464,6 +464,19 @@ describe('Reloj de difusiones (T11, e2e)', () => {
     expect(sent).toHaveLength(0);
   });
 
+  it('B2: fila colgada cuyo mensaje sigue PENDING pero ya trae el identificador de Meta (la aceptó) → SENT con ese mensaje; ni «sin confirmar» ni reenvío', async () => {
+    const { ids } = await people(A, 1);
+    const id = await sendingBroadcast(A, ids);
+    const now = new Date(Date.now() + 60 * MIN);
+    const r = await stall(id, ids[0], new Date(now.getTime() - 20 * MIN));
+    const m = await messageFor(A, r, ids[0], { status: 'PENDING', externalId: `wamid-${randomUUID()}` });
+    await tick(now, [A]);
+    expect(await prisma.broadcastRecipient.findUniqueOrThrow({ where: { id: r } })).toMatchObject({ status: 'SENT', messageId: m.id, reason: null });
+    expect(await prisma.message.findUniqueOrThrow({ where: { id: m.id } })).toMatchObject({ status: 'PENDING', error: null }); // el mensaje no se tocó
+    expect(await row(id)).toMatchObject({ status: 'FINISHED', sentCount: 1, failedCount: 0, pendingCount: 0 });
+    expect(sent).toHaveLength(0);
+  });
+
   it('R32: fila colgada con mensaje a medias (PENDING sin id de Meta) → FAILED «sin confirmar», el mensaje también FAILED y NO se reenvía', async () => {
     const { ids } = await people(A, 1);
     const id = await sendingBroadcast(A, ids);
