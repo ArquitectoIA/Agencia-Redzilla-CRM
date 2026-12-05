@@ -12,6 +12,20 @@ export class WindowClosedError extends Error {
   }
 }
 
+/** El prefijo `bc:` en `Message.clientId` marca un mensaje de difusión: ningún usuario ni API pública puede mandarlo. */
+export const esClientIdReservado = (clientId: string) => clientId.startsWith('bc:');
+
+/**
+ * Un estado de Meta llegó antes de que el envío guardara su identificador (`externalId`): hay un envío en curso en la cuenta.
+ * Se lanza para que la cola reintente con su espera; al agotar los intentos el trabajo lo descarta en silencio.
+ */
+export class StatusBeforeMessageError extends Error {
+  readonly code = 'STATUS_BEFORE_MESSAGE';
+  constructor() {
+    super('El estado llegó antes de que se guardara el mensaje');
+  }
+}
+
 /**
  * Aviso interno (dentro del servidor, no pasa por el outbox ni llega a los webhooks de los clientes) de que un mensaje
  * de difusión cambió de estado. Solo se emite para mensajes con marca de difusión.

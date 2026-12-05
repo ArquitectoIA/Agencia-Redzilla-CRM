@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { ChannelConnection, IdentifierType } from '../../../generated/prisma/client.js';
 import { CryptoService } from '../../../infrastructure/crypto/crypto.service.js';
 import { env } from '../../../config/env.js';
-import { ChannelSendError } from '../channel-adapter.js';
+import { ChannelSendError, codigoDeError } from '../channel-adapter.js';
 import type { ChannelAdapter, InboundMessage, MessageStatusUpdate, OutboundMessage, OutboundTarget, RemoteFile, RemoteTemplate, SendResult, TemplateDefinition } from '../channel-adapter.js';
 import * as templateApi from './whatsapp-template-api.js';
 
@@ -84,7 +84,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     if (!res.ok || !data.messages?.[0]?.id) {
       const reason = motivoDeRechazo(res.status, data.error, creds.accessToken);
       this.logger.warn(`WhatsApp rechazó el envío de ${message.type} (HTTP ${res.status}): ${reason}`);
-      throw new ChannelSendError(reason, typeof data.error?.code === 'number' ? data.error.code : undefined);
+      throw new ChannelSendError(reason, codigoDeError(data.error?.code));
     }
     return { externalId: data.messages[0].id };
   }
@@ -317,7 +317,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
           // El aviso de fallo trae título, código, explicación y detalle: se guarda todo (el aviso no lleva el token).
           const fallo = st.errors?.[0];
           const error = fallo && (fallo.title || fallo.message) ? motivoDeRechazo(0, { message: fallo.title, code: fallo.code, error_user_msg: fallo.message, error_data: fallo.error_data }, '') : undefined;
-          statuses.push({ accountId: channel.accountId, externalMessageId: st.id, status, error, ...(status === 'FAILED' && typeof fallo?.code === 'number' ? { errorCode: fallo.code } : {}) });
+          statuses.push({ accountId: channel.accountId, externalMessageId: st.id, status, error, ...(status === 'FAILED' && codigoDeError(fallo?.code) !== undefined ? { errorCode: codigoDeError(fallo?.code) } : {}) });
         }
       }
     }

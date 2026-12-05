@@ -10,9 +10,9 @@ import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identit
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AccountRole, AiState, ChannelType, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
-import type { InboundMessage } from '../channels/channel-adapter.js';
+import { codigoDeError, type InboundMessage } from '../channels/channel-adapter.js';
 import { resolutionDueAt } from './sla-policy.js';
-import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, broadcastMark, claveChatSilencioso, type InboxView, type MessageStatusEvent } from './inbox.types.js';
+import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, type InboxView, type MessageStatusEvent } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
@@ -161,6 +161,17 @@ export interface ReminderSummary {
 /** Cómo se nombra cada canal en los avisos. */
 const CANAL_NOMBRE: Partial<Record<ChannelType, string>> = { WHATSAPP: 'WhatsApp', INSTAGRAM: 'Instagram', MESSENGER: 'Messenger', TELEGRAM: 'Telegram', TIKTOK: 'TikTok', WEBCHAT: 'el chat web' };
 
+/** Estados desde los que un estado de Meta puede avanzar un mensaje (un fallo solo llega a un mensaje sin entregar). */
+const ESTADOS_PREVIOS = {
+  SENT: ['PENDING'],
+  DELIVERED: ['PENDING', 'SENT'],
+  READ: ['PENDING', 'SENT', 'DELIVERED'],
+  FAILED: ['PENDING', 'SENT'],
+} as const satisfies Record<'SENT' | 'DELIVERED' | 'READ' | 'FAILED', readonly ('PENDING' | 'SENT' | 'DELIVERED' | 'READ')[]>;
+
+/** Cuánto tiempo un mensaje PENDING sin identificador se considera «envío en curso» (el envío a Meta tiene tope de 15 s). */
+const ENVIO_EN_CURSO_MS = 2 * 60_000;
+
 @Injectable()
 export class InboxService {
   constructor(
@@ -178,7 +189,12 @@ export class InboxService {
     const marca = broadcastMark(message);
     if (!marca) return;
     const aviso: MessageStatusEvent = { accountId: message.accountId, messageId: message.id, recipientId: marca.recipientId, status, ...(errorCode !== undefined ? { errorCode } : {}), ...(reason ? { reason } : {}), broadcastId: marca.broadcastId };
-    this.emitter.emit(MESSAGE_STATUS_EVENT, aviso);
+    // Un oyente roto no puede cambiar el estado de un mensaje ni tumbar el envío o el trabajo que lo avisa.
+    try {
+      this.emitter.emit(MESSAGE_STATUS_EVENT, aviso);
+    } catch (e) {
+      this.logger.warn(`No se pudo avisar el estado ${status} de un mensaje de difusión (cuenta ${message.accountId}): ${(e as Error).message}`);
+    }
   }
 
   // ───────────── Lectura (bandeja) ─────────────
@@ -1505,17 +1521,16 @@ export class InboxService {
         replyToExternalId: input.replyTo?.externalId ?? undefined,
       });
       message = await this.prisma.message.update({ where: { id: message.id }, data: { status: 'SENT', externalId: result.externalId }, ...withAttachment });
-      this.avisarEstadoDeDifusion(message, 'SENT');
     } catch (err) {
-      const errorCode = (err as { code?: unknown }).code;
-      const code = typeof errorCode === 'number' ? errorCode : undefined;
+      const code = codigoDeError((err as { code?: unknown }).code);
       message = await this.prisma.message.update({
         where: { id: message.id },
         data: { status: 'FAILED', error: (err as Error).message.slice(0, 500), ...(code !== undefined ? { errorCode: code } : {}) },
         ...withAttachment,
       });
-      this.avisarEstadoDeDifusion(message, 'FAILED', code, message.error ?? undefined);
     }
+    // Fuera del `try`: el aviso nunca convierte un envío aceptado por Meta en uno fallido.
+    this.avisarEstadoDeDifusion(message, message.status === 'FAILED' ? 'FAILED' : 'SENT', message.status === 'FAILED' ? (message.errorCode ?? undefined) : undefined, message.status === 'FAILED' ? (message.error ?? undefined) : undefined);
     await this.prisma.conversation.update({
       where: { id: conversationId },
       data: { lastMessageAt: new Date(), lastMessagePreview: (input.body ?? vistaPreviaDelTipo(input.type, input.sticker ? { kind: 'sticker' } : undefined)).slice(0, 140) },
@@ -1625,18 +1640,42 @@ export class InboxService {
     return note;
   }
 
+  /**
+   * Estado que Meta informa de un mensaje. El trabajo corre con concurrencia 8, así que la decisión «¿este estado avanza el
+   * mensaje?» se toma dentro de la misma sentencia que lo escribe (`updateMany` condicional por los estados previos
+   * permitidos): de dos llamadas a la vez con el mismo estado solo una cambia la fila y solo esa avisa; READ y DELIVERED a la
+   * vez no retroceden; un FAILED tardío no pisa un mensaje entregado o visto (R20).
+   */
   async updateStatusByExternalId(accountId: string, externalId: string, status: 'SENT' | 'DELIVERED' | 'READ' | 'FAILED', error?: string, errorCode?: number) {
-    const msg = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId, externalId } } });
-    if (!msg) return;
-    const order = { PENDING: 0, SENT: 1, DELIVERED: 2, READ: 3, FAILED: 4, RECEIVED: 0 };
-    if (status === 'FAILED') {
-      // Un fallo repetido no vuelve a avisar, y un fallo tardío no pisa un mensaje que ya llegó o se vio (R20).
-      if (msg.status === 'FAILED' || msg.status === 'DELIVERED' || msg.status === 'READ') return;
-    } else if (order[status] <= order[msg.status]) return;
+    const codigo = status === 'FAILED' ? codigoDeError(errorCode) : undefined;
+    const { count } = await this.prisma.message.updateMany({
+      where: { accountId, externalId, status: { in: [...ESTADOS_PREVIOS[status]] } },
+      data: { status, error, ...(codigo !== undefined ? { errorCode: codigo } : {}) },
+    });
+    if (count !== 1) {
+      // Ya estaba en ese estado o en uno posterior (nada que hacer), o el mensaje todavía no existe con ese identificador.
+      if (!(await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId, externalId } }, select: { id: true } }))) await this.estadoSinMensaje(accountId);
+      return;
+    }
     // El aviso lleva el mensaje completo (con su archivo y el nombre de quien lo escribió): si no, la pantalla pierde el audio o la imagen al llegar los ticks.
-    const updated = await this.prisma.message.update({ where: { id: msg.id }, data: { status, error, ...(status === 'FAILED' && errorCode !== undefined ? { errorCode } : {}) }, include: { attachment: ADJUNTO_VISIBLE } });
+    const updated = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId, externalId } }, include: { attachment: ADJUNTO_VISIBLE } });
+    if (!updated) return;
     this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([updated]))[0]);
-    this.avisarEstadoDeDifusion(updated, status, status === 'FAILED' ? errorCode : undefined, status === 'FAILED' ? error : undefined);
+    this.avisarEstadoDeDifusion(updated, status, codigo, status === 'FAILED' ? error : undefined);
+  }
+
+  /**
+   * Un estado de Meta cuyo mensaje no existe. Si en la cuenta hay un envío en curso (mensaje saliente PENDING sin
+   * identificador, de los últimos minutos), lo más probable es que el estado le haya ganado a su guardado: se lanza un error
+   * reconocible para que la cola reintente con su espera (la cola tiene un tope de intentos, y al agotarlo el trabajo descarta
+   * el estado). Sin ningún envío en curso el identificador es de otro sistema y nunca va a existir: se descarta sin reintentar.
+   */
+  private async estadoSinMensaje(accountId: string) {
+    const enCurso = await this.prisma.message.findFirst({
+      where: { accountId, direction: 'OUTBOUND', status: 'PENDING', externalId: null, createdAt: { gt: new Date(Date.now() - ENVIO_EN_CURSO_MS) } },
+      select: { id: true },
+    });
+    if (enCurso) throw new StatusBeforeMessageError();
   }
 
   findForSystem(accountId: string, conversationId: string) {
