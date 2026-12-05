@@ -350,6 +350,19 @@ Estas reglas mandan sobre cualquier frase más general de este plan. Vienen de l
 
 Las pantallas y rutas son nuevas: quitar el permiso a todos deja la función invisible. Los dos cambios en caminos existentes (el evento de estado y la reapertura en la entrada de mensajes) se revierten por separado sin tocar datos. La migración se revierte con su inversa; las tablas borradas no tenían datos de clientes.
 
+### Ajustes tras la entrega 2 (2026-12-05) — obligan a las tareas siguientes
+
+Salen de las revisiones de T03 a T05. Donde chocan con el texto de arriba, mandan estos.
+
+- **R29 (T04, cambia §3).** `inbox.ensureQuietConversation` reutiliza un chat sin resolver; si no hay, solo un chat resuelto sin mensajes entrantes. Nunca un chat resuelto con historia: para esa persona crea uno silencioso aparte (decisión V9).
+- **R30 (T05, cambia §3).** `inbox.sendTemplateForBroadcast` puede devolver `PENDING` además de `SENT` y `FAILED`: es la llamada que pierde la carrera mientras la otra sigue en curso. La llave `bc:<recipientId>` es única por persona y canal, no solo por chat.
+- **R31 (T10).** `sender` guarda el `conversationId` en la fila antes de enviar y lo reutiliza en cada reintento. Ante un `PENDING` deja la fila en `SENDING`; no la cierra.
+- **R32 (T11).** Al cerrar una fila colgada como `FAILED` («sin confirmar tras un corte»), el reloj pasa también a `FAILED` el mensaje `PENDING` sin identificador de Meta de esa fila, con un cambio condicionado al estado, y sin reenviar. Así el recuento de R19 no lo lee como pendiente.
+- **R33 (T12, tarea nueva T12b).** Los chats silenciosos no cuentan en los informes ni salen en la API pública: hoy `analytics` los suma como conversaciones nuevas, «resueltas sin humano» y «directo / orgánico», y `inbox.listPage` los lista por `lastMessageAt`. Hecho cuando: una difusión a 3 personas sin chat previo no cambia ninguna cifra de `analytics` ni la primera página de la API pública; al responder una, cuenta una conversación nueva, una sola vez. Si hace falta una marca propia en `Conversation`, va con su migración y su revisión.
+- **R34 (T07, T09).** `Broadcast.media` no guarda el identificador de Meta en el borrador: el archivo se sube al empezar la difusión (Meta lo conserva unos 30 días; cifra tomada del código, sin verificar en la documentación de Meta). `sendTemplateForBroadcast` rechaza un archivo subido desde otro canal.
+- **R35 (T10).** Tamaño del grupo de conexiones a la base y tiempos de espera explícitos en las transacciones con candado (`deliver` de difusión e `ingestInbound`), fijados junto con la concurrencia del motor.
+- **R36 (T12).** `message.received` lleva `broadcastId` con el chat abierto si hay una difusión recibida en los últimos 7 días, aunque después haya escrito un asesor; al reabrir se exige además que sea el último saliente. La ventana se cuenta desde la creación del mensaje de difusión: `counters` usa la misma referencia.
+
 ## Tasks
 <!-- IDs nuevos de la versión 2; no coinciden con los T001–T037 de la versión 1 -->
 
