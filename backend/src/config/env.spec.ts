@@ -112,3 +112,28 @@ describe('parseEnv: publicación de la documentación de la API pública (F11, F
     for (const value of ['true', '', '  ', '1', '0', 'no']) expect(parseEnv({ ...base, PUBLIC_API_DOCS: value }).PUBLIC_API_DOCS, JSON.stringify(value)).toBe(true);
   });
 });
+
+describe('parseEnv: cola y conexiones del motor de difusiones (T10)', () => {
+  it('por defecto la cola se llama broadcasts y el grupo de conexiones es de 20', () => {
+    const parsed = parseEnv({ ...base });
+    expect(parsed.BROADCASTS_QUEUE_NAME).toBe('broadcasts');
+    expect(parsed.DB_POOL_MAX).toBe(20);
+  });
+
+  it('el nombre de la cola solo admite minúsculas, números y guiones', () => {
+    for (const bad of ['Broadcasts', 'con espacio', 'a:b', 'a/b', 'ñandú', 'a_b']) {
+      expect(() => parseEnv({ ...base, BROADCASTS_QUEUE_NAME: bad }), bad).toThrow(/BROADCASTS_QUEUE_NAME/);
+    }
+    expect(parseEnv({ ...base, BROADCASTS_QUEUE_NAME: 'broadcasts-e2e-123-abc' }).BROADCASTS_QUEUE_NAME).toBe('broadcasts-e2e-123-abc');
+  });
+
+  it('el nombre de la cola no puede ser el de la cola de entrada de mensajes', () => {
+    expect(() => parseEnv({ ...base, BROADCASTS_QUEUE_NAME: 'inbound-messages' })).toThrow(/BROADCASTS_QUEUE_NAME/);
+  });
+
+  it('el grupo de conexiones no baja de 12 (el motor usa hasta 10)', () => {
+    expect(() => parseEnv({ ...base, DB_POOL_MAX: '11' })).toThrow(/DB_POOL_MAX/);
+    expect(() => parseEnv({ ...base, DB_POOL_MAX: '5' })).toThrow(/DB_POOL_MAX/);
+    expect(parseEnv({ ...base, DB_POOL_MAX: '12' }).DB_POOL_MAX).toBe(12);
+  });
+});

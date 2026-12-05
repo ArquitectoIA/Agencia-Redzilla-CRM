@@ -34,8 +34,16 @@ export function metaErrorMessage(prefix: string, status: number, error: MetaErro
   return cleanMetaText(`${prefix}: ${detail || `respondió ${status}`}${code ? ` (código ${code})` : ''}`, token);
 }
 
-/** Un fallo ya redactado para mostrarse a la persona: en español y sin el token. */
-export class MetaApiError extends Error {}
+/**
+ * Un fallo ya redactado para mostrarse a la persona: en español y sin el token. `status` es el código HTTP de la respuesta de
+ * Meta; sin él, Meta no llegó a responder (red, tiempo agotado): un fallo pasajero.
+ */
+export class MetaApiError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+    this.name = 'MetaApiError';
+  }
+}
 
 /** Una llamada a Meta. Devuelve el cuerpo ya leído o lanza el motivo, sin el token. */
 async function call<T>(creds: MetaCredentials, prefix: string, url: string, init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string>; timeoutMs?: number; scheme?: 'Bearer' | 'OAuth' } = {}): Promise<T> {
@@ -49,7 +57,7 @@ async function call<T>(creds: MetaCredentials, prefix: string, url: string, init
     const message = metaErrorMessage(prefix, res.status, data.error, creds.accessToken);
     const code = [data.error?.code, data.error?.error_subcode].filter(Boolean).join('/') || '-';
     logger.warn(`${prefix} (HTTP ${res.status}, código ${code}). ${message}`);
-    throw new MetaApiError(message);
+    throw new MetaApiError(message, res.status);
   }
   return data;
 }

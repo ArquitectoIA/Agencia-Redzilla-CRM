@@ -35,10 +35,10 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => v?.trim().toLowerCase() !== 'false'),
-  /** Conexiones que el servidor abre a la base como máximo (R35). Deja sitio al chat mientras el motor de difusiones envía. */
-  DB_POOL_MAX: z.coerce.number().int().min(5).max(100).default(20),
+  /** Conexiones que el servidor abre a la base como máximo (R35). Mínimo 12: el motor de difusiones usa hasta ~10 y el chat necesita las demás. */
+  DB_POOL_MAX: z.coerce.number().int().min(12).max(100).default(20),
   /** Nombre de la cola del motor de difusiones. Solo se cambia en pruebas, para no compartir cola con otro proceso. */
-  BROADCASTS_QUEUE_NAME: z.string().trim().min(1).default('broadcasts'),
+  BROADCASTS_QUEUE_NAME: z.string().trim().regex(/^[a-z0-9-]+$/, 'solo minúsculas, números y guiones').default('broadcasts'),
   /** Tope de peticiones por minuto de cada llave de la API pública. */
   API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(120),
   // Avisos push de la PWA (Web Push, VAPID). Sin las tres variables los avisos quedan apagados.
@@ -66,6 +66,10 @@ const envSchema = z.object({
       path: ['META_APP_SECRET'],
       message: 'META_APP_SECRET es obligatorio en producción: sin él no se puede verificar la firma de los webhooks de Meta',
     });
+  }
+  // M31: el chat y las difusiones nunca comparten cola.
+  if (value.BROADCASTS_QUEUE_NAME === 'inbound-messages') {
+    ctx.addIssue({ code: 'custom', path: ['BROADCASTS_QUEUE_NAME'], message: 'BROADCASTS_QUEUE_NAME no puede ser la cola de entrada de mensajes (inbound-messages)' });
   }
   // Un par VAPID a medias haría fallar cada envío: o están las tres variables o ninguna.
   const vapid = [value.VAPID_PUBLIC_KEY, value.VAPID_PRIVATE_KEY, value.VAPID_SUBJECT];

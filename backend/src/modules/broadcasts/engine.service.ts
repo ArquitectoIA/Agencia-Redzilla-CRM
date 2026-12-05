@@ -6,6 +6,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import type { BroadcastMedia } from '../inbox/inbox.types.js';
+import { MetaApiError } from '../channels/adapters/whatsapp-template-api.js';
 import { BROADCASTS_QUEUE, BROADCAST_ENGINE_OPTIONS, type EngineOptions } from './engine.constants.js';
 import { Limiter, Pacer } from './engine.limits.js';
 import { BroadcastSenderService, type ClaimedRow, type SendContext } from './sender.service.js';
@@ -20,6 +21,18 @@ export interface RunResult {
   state: 'skipped' | 'drained' | 'stopped';
   claimed: number;
   finished: boolean;
+}
+
+/**
+ * ¿La subida del archivo de la cabecera falló de un modo que repetirla no arregla? Definitivo: el archivo ya no está (o no es
+ * válido) y Meta lo rechazó con un 4xx (salvo 408 y 429, que piden esperar). Pasajero: red, 5xx, 429 o algo desconocido.
+ * El almacenamiento convierte cualquier fallo de lectura en `NotFoundException`; `ENOENT` se admite por si llega sin convertir.
+ */
+export function isDefinitiveUploadFailure(e: unknown): boolean {
+  if (e instanceof NotFoundException || e instanceof UnprocessableEntityException) return true;
+  if ((e as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return true;
+  if (e instanceof MetaApiError && e.status !== undefined) return e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+  return false;
 }
 
 const TX_OPTIONS = { maxWait: 10_000, timeout: 20_000 };
@@ -65,6 +78,7 @@ export class BroadcastEngineService implements OnModuleDestroy {
 
   /** El cuerpo del trabajo: reclama y envía hasta que no queden filas por reclamar. */
   async run(broadcastId: string, accountId: string): Promise<RunResult> {
+    if (!broadcastId?.trim() || !accountId?.trim()) return { state: 'skipped', claimed: 0, finished: false };
     const broadcast = await this.prisma.broadcast.findFirst({
       where: { id: broadcastId, accountId },
       select: { id: true, name: true, channelId: true, templateName: true, templateLanguage: true, status: true, media: true },
@@ -86,7 +100,8 @@ export class BroadcastEngineService implements OnModuleDestroy {
       const outcomes = await Promise.all(
         group.map((row) =>
           this.limiter.run(async () => {
-            await this.pacer.wait();
+            // Con el servidor parando no se espera turno: el `sender` ve el apagado y devuelve la fila a `PENDING`.
+            if (!this.stopping) await this.pacer.wait();
             return this.sender.send(ctx, row, () => this.stopping);
           }),
         ),
@@ -161,19 +176,27 @@ export class BroadcastEngineService implements OnModuleDestroy {
     if (stored.handle && stored.kind && stored.mimeType && stored.fileName) return { handle: stored.handle, kind: stored.kind, mimeType: stored.mimeType, fileName: stored.fileName };
     try {
       const uploaded = await this.inbox.uploadBroadcastMedia(accountId, b.channelId, stored.fileId);
-      await this.prisma.broadcast.updateMany({ where: { id: b.id, accountId, status: 'SENDING' }, data: { media: { fileId: stored.fileId, ...uploaded } } });
-      return uploaded;
+      // Solo escribe quien llega primero: con dos trabajos a la vez todos los mensajes llevan el identificador del ganador.
+      await this.prisma.$executeRaw`
+        UPDATE "Broadcast" SET "media" = ${JSON.stringify({ fileId: stored.fileId, ...uploaded })}::jsonb
+        WHERE "id" = ${b.id} AND "accountId" = ${accountId} AND "status" = 'SENDING' AND ("media"->>'handle') IS NULL`;
+      const winner = await this.prisma.broadcast.findFirst({ where: { id: b.id, accountId }, select: { media: true } });
+      const w = winner?.media as { handle?: string; kind?: BroadcastMedia['kind']; mimeType?: string; fileName?: string } | null;
+      return w?.handle && w.kind && w.mimeType && w.fileName ? { handle: w.handle, kind: w.kind, mimeType: w.mimeType, fileName: w.fileName } : uploaded;
     } catch (e) {
-      if (!(e instanceof NotFoundException) && !(e instanceof UnprocessableEntityException)) throw e;
+      if (!isDefinitiveUploadFailure(e)) throw e;
       await this.failPending(accountId, b.id, MEDIA_FAILED);
       return 'FAILED';
     }
   }
 
+  /** Mismo orden de bloqueo que `cancel`: primero la difusión (`Broadcast`), después sus filas. */
   private async failPending(accountId: string, broadcastId: string, reason: string) {
     await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.broadcast.updateMany({ where: { id: broadcastId, accountId, status: 'SENDING' }, data: { updatedAt: new Date() } });
+      if (!locked.count) return;
       const moved = await tx.broadcastRecipient.updateMany({ where: { broadcastId, accountId, status: 'PENDING' }, data: { status: 'FAILED', failedAt: new Date(), reason } });
-      if (moved.count) await tx.broadcast.updateMany({ where: { id: broadcastId, accountId, status: 'SENDING' }, data: { pendingCount: { decrement: moved.count }, failedCount: { increment: moved.count } } });
+      if (moved.count) await tx.broadcast.updateMany({ where: { id: broadcastId, accountId }, data: { pendingCount: { decrement: moved.count }, failedCount: { increment: moved.count } } });
     }, TX_OPTIONS);
   }
 }

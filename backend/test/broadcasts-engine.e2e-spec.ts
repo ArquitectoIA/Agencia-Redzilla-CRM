@@ -27,6 +27,7 @@ import { BroadcastEngineService } from '../src/modules/broadcasts/engine.service
 import { BroadcastSenderService, REASON, type ClaimedRow, type SendContext } from '../src/modules/broadcasts/sender.service.js';
 import { BROADCAST_ENGINE_OPTIONS, type EngineOptions } from '../src/modules/broadcasts/engine.constants.js';
 import { ChannelsService } from '../src/modules/channels/channels.service.js';
+import { MetaApiError } from '../src/modules/channels/adapters/whatsapp-template-api.js';
 import { InboxService } from '../src/modules/inbox/inbox.service.js';
 
 const OPTIONS: EngineOptions = { claimSize: 10, sendConcurrency: 6, sendsPerSecond: 5000 };
@@ -281,7 +282,9 @@ describe('Motor de difusiones (T10, e2e)', () => {
     await engine.run(id, A.accountId);
     expect(await statusCounts(id)).toEqual({ SENT: 27, FAILED: 3 });
     const fallidas = await prisma.broadcastRecipient.findMany({ where: { broadcastId: id, status: 'FAILED' } });
-    expect(fallidas.every((f) => f.metaCode === 131026 && f.reason?.includes('undeliverable') && f.failedAt && !f.sentAt)).toBe(true);
+    expect(fallidas.every((f) => f.metaCode === 131026 && f.reason === REASON.REJECTED_BY_WHATSAPP && f.failedAt && !f.sentAt)).toBe(true);
+    // R6: el texto libre de Meta no llega a la fila.
+    expect(JSON.stringify(fallidas)).not.toContain('undeliverable');
     expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'FINISHED', sentCount: 27, failedCount: 3, pendingCount: 0 });
   });
 
@@ -384,7 +387,7 @@ describe('Motor de difusiones (T10, e2e)', () => {
     expect(await sender.send(ctxOf(A, id), r1)).toBe('SENT');
     // El mismo cierre otra vez (la fila ya no está SENDING): no cambia nada ni suma.
     expect(await sender.send(ctxOf(A, id), r1)).toBe('LOST');
-    expect(sent).toHaveLength(1); // el segundo intento tampoco reenvió: el mensaje ya existía (idempotencia)
+    expect(sent).toHaveLength(1); // el segundo `send` ni llegó al envío: la fila ya estaba cerrada (LOST)
     // Con el chat ya guardado en la fila, lo único que impide el cierre de quien perdió la fila es la marca (el cierre mismo).
     const [r3] = await claimN(id, A.accountId, 1);
     const chat = await inbox.ensureQuietConversation(A.accountId, r3.personId, A.channelId);
@@ -392,6 +395,23 @@ describe('Motor de difusiones (T10, e2e)', () => {
     expect(await sender.send(ctxOf(A, id), { ...r3, conversationId: chat })).toBe('LOST');
     expect(await prisma.broadcastRecipient.findUniqueOrThrow({ where: { id: r3.id } })).toMatchObject({ status: 'SENDING', sentAt: null, messageId: null });
     expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ sentCount: 1, pendingCount: 2, failedCount: 0 });
+  });
+
+  it('R30: la idempotencia es por la llave bc:<fila>: repetir el envío de una fila que vuelve a SENDING no manda otro mensaje ni crea otro', async () => {
+    const { ids } = await people(A, 1);
+    const id = await sendingBroadcast(A, ids);
+    const [row] = await claimN(id, A.accountId, 1);
+    expect(await sender.send(ctxOf(A, id), row)).toBe('SENT');
+    expect(sent).toHaveLength(1);
+    const guardada = await prisma.broadcastRecipient.findUniqueOrThrow({ where: { id: row.id } });
+
+    // La fila vuelve a quedar como la dejaría un corte antes del cierre: SENDING, misma marca, chat ya guardado, sin cierre.
+    await prisma.broadcastRecipient.updateMany({ where: { id: row.id, accountId: A.accountId }, data: { status: 'SENDING', sentAt: null, messageId: null } });
+    const outcome = await sender.send(ctxOf(A, id), { ...row, conversationId: guardada.conversationId });
+    expect(outcome).toBe('SENT');
+    expect(sent).toHaveLength(1); // el canal no recibió un segundo envío
+    expect((await messagesOf(A, id)).filter((m) => m.clientId === `bc:${row.id}`)).toHaveLength(1);
+    expect((await prisma.broadcastRecipient.findUniqueOrThrow({ where: { id: row.id } })).messageId).toBe(guardada.messageId);
   });
 
   it('R18b: si Meta ya había puesto sentAt (y sumado sent) antes del cierre, el cierre no suma sent otra vez', async () => {
@@ -472,6 +492,76 @@ describe('Motor de difusiones (T10, e2e)', () => {
     expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'FINISHED', failedCount: 4, pendingCount: 0 });
   });
 
+  it('R34: un rechazo definitivo de Meta (4xx) al subir el archivo deja las filas FAILED y la difusión FINISHED', async () => {
+    const { ids } = await people(A, 3);
+    const id = await sendingBroadcast(A, ids, { templateName: 'conimagen', media: { fileId: 'rechazado' } });
+    const espia = vi.spyOn(inbox, 'uploadBroadcastMedia').mockRejectedValue(new MetaApiError('WhatsApp no recibió el archivo', 400));
+    await engine.run(id, A.accountId);
+    espia.mockRestore();
+    expect(sent).toHaveLength(0);
+    expect(await statusCounts(id)).toEqual({ FAILED: 3 });
+    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'FINISHED', failedCount: 3, pendingCount: 0 });
+  });
+
+  it('R34: un fallo pasajero al subir (5xx, 429 o red) no cierra nada: se relanza, las filas siguen PENDING y un reintento envía a todos', async () => {
+    const { ids } = await people(A, 3);
+    const id = await sendingBroadcast(A, ids, { templateName: 'conimagen', media: { fileId: 'pasajero' } });
+    for (const e of [new MetaApiError('x', 503), new MetaApiError('x', 429), new MetaApiError('Meta no respondió')]) {
+      const espia = vi.spyOn(inbox, 'uploadBroadcastMedia').mockRejectedValue(e);
+      await expect(engine.run(id, A.accountId)).rejects.toBe(e);
+      espia.mockRestore();
+      expect(await statusCounts(id)).toEqual({ PENDING: 3 });
+      expect((await prisma.broadcast.findUniqueOrThrow({ where: { id } })).status).toBe('SENDING');
+    }
+    const ok = vi.spyOn(inbox, 'uploadBroadcastMedia').mockResolvedValue({ handle: 'H-OK', kind: 'IMAGE', mimeType: 'image/png', fileName: 'a.png' });
+    await engine.run(id, A.accountId);
+    ok.mockRestore();
+    expect(await statusCounts(id)).toEqual({ SENT: 3 });
+  });
+
+  it('R34: dos trabajos a la vez que suben el archivo dejan un solo identificador y todos los mensajes lo llevan', async () => {
+    const { ids } = await people(A, 20);
+    const id = await sendingBroadcast(A, ids, { templateName: 'conimagen', media: { fileId: 'carrera' } });
+    let n = 0;
+    const espia = vi.spyOn(inbox, 'uploadBroadcastMedia').mockImplementation(async () => {
+      const mine = ++n;
+      await new Promise((r) => setTimeout(r, mine === 1 ? 150 : 10)); // la segunda subida termina antes que la primera
+      return { handle: `HANDLE-${mine}`, kind: 'IMAGE', mimeType: 'image/png', fileName: 'p.png' };
+    });
+    await Promise.all([engine.run(id, A.accountId), engine.run(id, A.accountId)]);
+    espia.mockRestore();
+    expect(n).toBe(2);
+    const guardado = (await prisma.broadcast.findUniqueOrThrow({ where: { id } })).media as { handle: string };
+    const adjuntos = await prisma.messageAttachment.findMany({ where: { accountId: A.accountId, message: { clientId: { startsWith: 'bc:' }, conversation: { personId: { in: ids } } } }, select: { providerMediaId: true } });
+    expect(adjuntos).toHaveLength(20);
+    expect(new Set(adjuntos.map((x) => x.providerMediaId))).toEqual(new Set([guardado.handle]));
+    expect(guardado.handle).toBe('HANDLE-2'); // quien escribe primero gana, aunque no sea quien empezó antes
+  });
+
+  it('apagado: al parar el servidor las filas reclamadas que no empezaron vuelven a PENDING y al retomar nada sale dos veces', async () => {
+    const { ids, phones } = await people(A, 40);
+    const id = await sendingBroadcast(A, ids);
+    sendDelayMs = 10;
+    sendHook = (_phone, n) => { if (n === 8) engine.onModuleDestroy(); };
+    const first = await engine.run(id, A.accountId);
+    expect(first.state).toBe('stopped');
+    const enviadosAntes = sent.length;
+    const estados = await statusCounts(id);
+    expect(estados.SENDING ?? 0).toBe(0); // ninguna fila queda reclamada sin dueño
+    expect(estados.SENT).toBe(enviadosAntes);
+    expect((estados.PENDING ?? 0) + (estados.SENT ?? 0)).toBe(40);
+    expect(estados.PENDING).toBeGreaterThan(0);
+    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'SENDING', sentCount: enviadosAntes, pendingCount: 40 - enviadosAntes });
+
+    (engine as unknown as { stopping: boolean }).stopping = false; // el servidor «vuelve»
+    sendHook = null;
+    await engine.run(id, A.accountId);
+    expect(sent).toHaveLength(40);
+    expect(new Set(sent.map((s) => s.phone))).toEqual(new Set(phones));
+    expect(await messagesOf(A, id)).toHaveLength(40);
+    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'FINISHED', sentCount: 40, pendingCount: 0 });
+  }, 60_000);
+
   it('M31, R35: con 300 difusiones en curso un envío del chat sale en menos de 5 s; el motor nunca pasa de sus envíos a la vez', async () => {
     // 300 difusiones de 3 destinatarios cada una, con 300 personas repartidas (sin choques de candado).
     const { ids } = await people(A, 300);
@@ -536,7 +626,7 @@ describe('Motor de difusiones (T10, e2e)', () => {
   }, 60_000);
 
   // Va al final a propósito: congela la fecha un momento y no debe cruzarse con los trabajos de la cola.
-  it('M22: sale un domingo a las 23:00 (America/Bogota): el motor no mira horario ni día', async () => {
+  it('M22: con la fecha congelada en un domingo a las 23:00 (America/Bogota) el motor envía igual: lo que prueba es que no depende del reloj, no que lo consulte', async () => {
     const { ids } = await people(A, 10);
     const id = await sendingBroadcast(A, ids);
     // 2026-12-06 es domingo; 23:00 en Bogotá (UTC-5) son las 04:00 UTC del lunes. Solo se congela la fecha.
@@ -551,6 +641,18 @@ describe('Motor de difusiones (T10, e2e)', () => {
     }
     expect(await statusCounts(id)).toEqual({ SENT: 10 });
     expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'FINISHED' });
+  });
+
+  it('M22: ningún archivo del motor lee el día ni la hora para decidir si envía (estructural)', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const dir = path.join(import.meta.dirname, '..', 'src', 'modules', 'broadcasts');
+    const archivos = ['engine.service.ts', 'sender.service.ts', 'engine.processor.ts', 'engine.limits.ts', 'engine.constants.ts', 'engine.processor.ts'];
+    const prohibido = /getDay\(|getHours\(|getUTCDay\(|getUTCHours\(|getMinutes\(|toLocale\w*\(|DateTimeFormat|timeZone|getTimezoneOffset|weekday|dayjs|luxon|date-fns|isHoliday|business[- ]?hours/i;
+    for (const f of archivos) {
+      const texto = fs.readFileSync(path.join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+      expect(texto, `${f} no debe leer día ni hora`).not.toMatch(prohibido);
+    }
   });
 
   function ctxOf(fx: Fx, broadcastId: string): SendContext {

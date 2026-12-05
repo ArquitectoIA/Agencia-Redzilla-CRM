@@ -13,6 +13,10 @@ export const REASON = {
   NO_IDENTIFIER: 'sin identificador de WhatsApp después de empezar',
   PERSON_GONE: 'la persona ya no está disponible (fusionada o borrada)',
   CHAT_GONE: 'el contacto o el canal ya no existen',
+  /** El texto libre de Meta puede llevar datos de la persona: en la fila va este motivo fijo y el código aparte (R6). */
+  REJECTED_BY_WHATSAPP: 'rechazado por WhatsApp',
+  /** Fallo sin código de Meta (no llegó a Meta): también un motivo fijo, sin el texto del error. */
+  SEND_FAILED: 'no se pudo enviar',
 } as const;
 
 /** Una fila ya reclamada: solo quien tiene su `claimToken` puede cerrarla (R12). */
@@ -66,13 +70,13 @@ export class BroadcastSenderService {
 
       // R13: antes de cada fila se vuelve a mirar el estado de la difusión.
       const current = await this.prisma.broadcast.findFirst({ where: { id: broadcast.id, accountId }, select: { status: true } });
-      if (current?.status !== 'SENDING') return this.finish(ctx, row, { status: 'CANCELED' });
+      if (current?.status !== 'SENDING') return await this.finish(ctx, row, { status: 'CANCELED' });
 
       // R14: baja o bloqueo posteriores al arranque.
       const [state] = await this.identity.sendability(accountId, [row.personId]);
-      if (!state) return this.finish(ctx, row, { status: 'FAILED', reason: REASON.PERSON_GONE });
-      if (state.optedOut || state.blocked) return this.finish(ctx, row, { status: 'FAILED', reason: REASON.OPTED_OUT_OR_BLOCKED });
-      if (!state.hasIdentifier) return this.finish(ctx, row, { status: 'FAILED', reason: REASON.NO_IDENTIFIER });
+      if (!state) return await this.finish(ctx, row, { status: 'FAILED', reason: REASON.PERSON_GONE });
+      if (state.optedOut || state.blocked) return await this.finish(ctx, row, { status: 'FAILED', reason: REASON.OPTED_OUT_OR_BLOCKED });
+      if (!state.hasIdentifier) return await this.finish(ctx, row, { status: 'FAILED', reason: REASON.NO_IDENTIFIER });
 
       // R31: el chat se guarda en la fila antes de enviar y se reutiliza en cada reintento.
       let conversationId = row.conversationId;
@@ -94,12 +98,19 @@ export class BroadcastSenderService {
         clientId: `bc:${row.id}`,
       });
       if (result.status === 'PENDING') return 'PENDING'; // R30
-      if (result.status === 'SENT') return this.finish(ctx, row, { status: 'SENT', messageId: result.messageId });
-      return this.finish(ctx, row, { status: 'FAILED', reason: result.reason, ...(result.errorCode !== undefined ? { metaCode: result.errorCode } : {}), ...(result.messageId ? { messageId: result.messageId } : {}) });
+      if (result.status === 'SENT') return await this.finish(ctx, row, { status: 'SENT', messageId: result.messageId });
+      return await this.finish(ctx, row, { status: 'FAILED', reason: result.errorCode !== undefined ? REASON.REJECTED_BY_WHATSAPP : REASON.SEND_FAILED, ...(result.errorCode !== undefined ? { metaCode: result.errorCode } : {}), ...(result.messageId ? { messageId: result.messageId } : {}) });
     } catch (e) {
-      if (e instanceof NotFoundException) return this.finish(ctx, row, { status: 'FAILED', reason: REASON.CHAT_GONE });
+      let error = e;
+      if (e instanceof NotFoundException) {
+        try {
+          return await this.finish(ctx, row, { status: 'FAILED', reason: REASON.CHAT_GONE });
+        } catch (closing) {
+          error = closing; // el cierre también falló: la fila queda `SENDING` y el reloj la retoma
+        }
+      }
       // R6: nunca el mensaje del error (puede llevar datos de la persona): solo el tipo y los identificadores.
-      this.logger.error(`Envío interrumpido (difusión ${broadcast.id}, fila ${row.id}): ${(e as Error).name}`);
+      this.logger.error(`Envío interrumpido (difusión ${broadcast.id}, fila ${row.id}): ${(error as Error).name}`);
       return 'ERROR';
     }
   }
