@@ -51,7 +51,7 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
   const acc = useSession((s) => s.activeAccountId);
   const qc = useQueryClient();
   const { data: profile } = useContactProfile(conversation.personId);
-  const { data: mensajes } = useMessages(conversation.id);
+  const { data: mensajes, isPending: cargandoMensajes, isError: falloMensajes } = useMessages(conversation.id);
   const errores = erroresDeLaConversacion(mensajes ?? []);
   const { data: pipelines } = usePipelines();
   const contact = useContactMutations(conversation.personId);
@@ -130,9 +130,15 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
         )}
       </Block>
 
-      {/* Errores de esta conversación: lo enviado que falló y lo recibido que WhatsApp no entregó. Solo sale si hay. */}
-      {errores.length > 0 ? (
-        <Block icon={<AlertTriangle className="text-danger" />} title="Errores recientes">
+      {/* Errores de esta conversación: lo enviado que falló y lo recibido que WhatsApp no entregó. Siempre visible: sin errores lo dice. */}
+      <Block icon={<AlertTriangle className={errores.length > 0 ? "text-danger" : "text-muted"} />} title="Errores recientes">
+        {cargandoMensajes ? (
+          <p className="text-[13px] text-muted">Cargando…</p>
+        ) : falloMensajes && errores.length === 0 ? (
+          <p className="text-[13px] text-muted">No se pudieron cargar los mensajes</p>
+        ) : errores.length === 0 ? (
+          <p className="text-[13px] text-muted">Sin errores recientes</p>
+        ) : (
           <ul className="space-y-2.5">
             {errores.map((e) => (
               <li key={e.id} className="text-[13px] leading-snug">
@@ -144,8 +150,8 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
               </li>
             ))}
           </ul>
-        </Block>
-      ) : null}
+        )}
+      </Block>
 
       {/* Origen y confianza */}
       <Block icon={<Megaphone />} title="Origen">

@@ -1,7 +1,9 @@
 ---
 author: RedzyMaster
 branch: feat/bandeja-bloque-errores
-status: in-progress
+status: done
+merged: 2026-12-05
+pr: #117
 ---
 
 # Bandeja: bloque «Errores» en la ficha y fuera el bloque «Etiquetas»
@@ -30,4 +32,4 @@ Cuando un mensaje falla (por ejemplo un audio con «Media upload error») el mot
 - Riesgo: `rsc risk` → nivel 1 (un revisor).
 
 ## Next
-PR abierto con base `desarrollo`; la persona lo fusiona, borra la rama y avisa. Después: actualizar `desarrollo`. Pendiente aparte: el video pesado del cliente que no llega (registrar lo que manda Meta).
+Fusionado en desarrollo el 2026-12-05 (f21653f).
