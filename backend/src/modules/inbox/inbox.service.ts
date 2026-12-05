@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { EventsService } from '../events/events.service.js';
@@ -12,7 +12,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { AccountRole, AiState, ChannelType, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
 import type { InboundMessage } from '../channels/channel-adapter.js';
 import { resolutionDueAt } from './sla-policy.js';
-import { INBOX_VIEWS, SERVICE_WINDOW_MS, type InboxView } from './inbox.types.js';
+import { INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, broadcastMark, type InboxView, type MessageStatusEvent } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
@@ -170,7 +170,16 @@ export class InboxService {
     private readonly channels: ChannelsService,
     private readonly templates: TemplatesService,
     private readonly storage: MediaStorageService,
+    private readonly emitter: EventEmitter2,
   ) {}
+
+  /** Aviso interno del estado de un mensaje de difusión (no pasa por el outbox). Los demás mensajes no avisan. */
+  private avisarEstadoDeDifusion(message: Message, status: MessageStatusEvent['status'], errorCode?: number, reason?: string) {
+    const marca = broadcastMark(message);
+    if (!marca) return;
+    const aviso: MessageStatusEvent = { accountId: message.accountId, messageId: message.id, recipientId: marca.recipientId, status, ...(errorCode !== undefined ? { errorCode } : {}), ...(reason ? { reason } : {}), broadcastId: marca.broadcastId };
+    this.emitter.emit(MESSAGE_STATUS_EVENT, aviso);
+  }
 
   // ───────────── Lectura (bandeja) ─────────────
 
@@ -1405,12 +1414,16 @@ export class InboxService {
         replyToExternalId: input.replyTo?.externalId ?? undefined,
       });
       message = await this.prisma.message.update({ where: { id: message.id }, data: { status: 'SENT', externalId: result.externalId }, ...withAttachment });
+      this.avisarEstadoDeDifusion(message, 'SENT');
     } catch (err) {
+      const errorCode = (err as { code?: unknown }).code;
+      const code = typeof errorCode === 'number' ? errorCode : undefined;
       message = await this.prisma.message.update({
         where: { id: message.id },
-        data: { status: 'FAILED', error: (err as Error).message.slice(0, 500) },
+        data: { status: 'FAILED', error: (err as Error).message.slice(0, 500), ...(code !== undefined ? { errorCode: code } : {}) },
         ...withAttachment,
       });
+      this.avisarEstadoDeDifusion(message, 'FAILED', code, message.error ?? undefined);
     }
     await this.prisma.conversation.update({
       where: { id: conversationId },
@@ -1521,14 +1534,18 @@ export class InboxService {
     return note;
   }
 
-  async updateStatusByExternalId(accountId: string, externalId: string, status: 'SENT' | 'DELIVERED' | 'READ' | 'FAILED', error?: string) {
+  async updateStatusByExternalId(accountId: string, externalId: string, status: 'SENT' | 'DELIVERED' | 'READ' | 'FAILED', error?: string, errorCode?: number) {
     const msg = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId, externalId } } });
     if (!msg) return;
     const order = { PENDING: 0, SENT: 1, DELIVERED: 2, READ: 3, FAILED: 4, RECEIVED: 0 };
-    if (status !== 'FAILED' && order[status] <= order[msg.status]) return;
+    if (status === 'FAILED') {
+      // Un fallo repetido no vuelve a avisar, y un fallo tardío no pisa un mensaje que ya llegó o se vio (R20).
+      if (msg.status === 'FAILED' || msg.status === 'DELIVERED' || msg.status === 'READ') return;
+    } else if (order[status] <= order[msg.status]) return;
     // El aviso lleva el mensaje completo (con su archivo y el nombre de quien lo escribió): si no, la pantalla pierde el audio o la imagen al llegar los ticks.
-    const updated = await this.prisma.message.update({ where: { id: msg.id }, data: { status, error }, include: { attachment: ADJUNTO_VISIBLE } });
+    const updated = await this.prisma.message.update({ where: { id: msg.id }, data: { status, error, ...(status === 'FAILED' && errorCode !== undefined ? { errorCode } : {}) }, include: { attachment: ADJUNTO_VISIBLE } });
     this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([updated]))[0]);
+    this.avisarEstadoDeDifusion(updated, status, status === 'FAILED' ? errorCode : undefined, status === 'FAILED' ? error : undefined);
   }
 
   findForSystem(accountId: string, conversationId: string) {

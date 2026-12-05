@@ -26,7 +26,7 @@ export class InboundProcessor extends WorkerHost {
   async process(job: Job<InboundJob>) {
     if (job.data.kind === 'status') {
       const s = job.data.status;
-      await this.inbox.updateStatusByExternalId(s.accountId, s.externalMessageId, s.status, s.error);
+      await this.inbox.updateStatusByExternalId(s.accountId, s.externalMessageId, s.status, s.error, s.errorCode);
       return;
     }
     const msg = job.data.message;

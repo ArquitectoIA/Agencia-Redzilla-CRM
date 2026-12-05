@@ -31,6 +31,8 @@ import type { InboundJob } from '../inbox/inbound.processor.js';
 import type { InboundMessage } from '../channels/channel-adapter.js';
 import { verifyMetaSignature } from './meta-signature.js';
 
+/** Los estados esperan detrás de los mensajes: en BullMQ un número mayor se atiende más tarde y sin prioridad va primero. */
+const STATUS_PRIORITY = 10;
 const jobOpts = { attempts: 5, backoff: { type: 'exponential', delay: 2000 }, removeOnComplete: 1000, removeOnFail: 5000 };
 
 /** Webhooks de Meta (WhatsApp Cloud API). */
@@ -77,7 +79,7 @@ export class WebhooksController {
     const { messages, statuses } = WhatsAppCloudAdapter.parseWebhook(body, (id) => map.get(id));
     await this.inbound.addBulk([
       ...messages.map((message) => ({ name: 'message', data: { kind: 'message' as const, message }, opts: { ...jobOpts, jobId: message.externalMessageId } })),
-      ...statuses.map((status) => ({ name: 'status', data: { kind: 'status' as const, status }, opts: jobOpts })),
+      ...statuses.map((status) => ({ name: 'status', data: { kind: 'status' as const, status }, opts: { ...jobOpts, priority: STATUS_PRIORITY } })),
     ]);
     return { received: messages.length + statuses.length };
   }
