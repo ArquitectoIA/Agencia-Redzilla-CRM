@@ -182,6 +182,11 @@ Pedidas por la persona responsable al probar la bandeja.
 - La nota de voz grabada en un teléfono real de WhatsApp (con su onda), y la pausa en Safari/iOS y Firefox.
 - Las pruebas de pantalla pasaron a la primera: no se vio ninguna fallar antes de implementar.
 
+### La caja de respuesta como WhatsApp — 2026-12-04
+- **Orden de los botones**: a la izquierda emoji, clip (con su menú de Foto o video, Audio y Documento), biblioteca y respuestas rápidas; a la derecha, **el micrófono, que se cambia por «Enviar» en cuanto hay texto o un archivo elegido**, y vuelve al borrar. En una nota interna siempre es «Enviar».
+- **Emojis, GIF y stickers**: el selector de emojis ganó una pestaña de stickers (ver el bloque «Stickers en el selector de emojis», más abajo; cambia la D2). Los GIF no se hacen, por decisión de la persona responsable.
+- Verificado: pantalla: 216 de 230 pruebas pasaron en la primera corrida de 20 min; las 14 que fallaron eran todas del último tamaño (móvil 360) y de la cola de la corrida, cuando la sesión de prueba (15 min) ya había caducado; esas pruebas pasaron 26/26 al repetirlas en móvil 360 y 390. tsc y eslint sin errores. El backend no cambió.
+
 ## Stickers en el selector de emojis (2026-12-04)
 
 **Qué se pidió.** Poder enviar stickers desde el mismo botón de emojis, con una pestaña propia, y dejar muy claro que hay que subirlos en formato **WebP**. Los GIF **no se hacen**, por decisión de la persona responsable.

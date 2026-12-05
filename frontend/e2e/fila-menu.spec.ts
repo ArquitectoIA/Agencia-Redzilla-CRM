@@ -87,7 +87,7 @@ test.describe("Menú de la fila", () => {
   test("marcar como no leída pone un punto, la vista «No leídas» la incluye y abrirla lo quita", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirMenu(app, carlos);
-    await app.getByRole("menuitem", { name: "Marcar como no leída" }).click();
+    await app.getByRole("menuitem", { name: "Marcar como no leído" }).click();
     await expect(fila(app, carlos).getByRole("img", { name: "Marcada como no leída" })).toBeVisible();
 
     await app.getByRole("group", { name: "Vistas de la bandeja" }).getByRole("button", { name: /^No leídas/ }).click();
@@ -102,10 +102,10 @@ test.describe("Menú de la fila", () => {
   test("una conversación sin leer ofrece «Marcar como leída»", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirMenu(app, carlos);
-    await app.getByRole("menuitem", { name: "Marcar como no leída" }).click();
+    await app.getByRole("menuitem", { name: "Marcar como no leído" }).click();
     await abrirMenu(app, carlos);
-    await expect(app.getByRole("menuitem", { name: "Marcar como no leída" })).toHaveCount(0);
-    await app.getByRole("menuitem", { name: "Marcar como leída" }).click();
+    await expect(app.getByRole("menuitem", { name: "Marcar como no leído" })).toHaveCount(0);
+    await app.getByRole("menuitem", { name: "Marcar como leído" }).click();
     await expect(fila(app, carlos).getByRole("img", { name: "Marcada como no leída" })).toHaveCount(0);
   });
 
