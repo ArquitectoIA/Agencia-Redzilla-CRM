@@ -6,13 +6,13 @@ tags: [sdd, spec, pruebas]
 timestamp: 2026-12-05T17:00:00Z
 topic: sdd
 slug: pruebas-inestables
-status: draft
+status: clarified
 branch: fix/pruebas-inestables
 ---
 
 # Spec — Pruebas del servidor fiables
 
-> Slug: `pruebas-inestables` · Estado: borrador, sin aprobar · Creada: 2026-12-05
+> Slug: `pruebas-inestables` · Estado: aprobada por la persona responsable el 2026-12-05 («Sí, apruebo») · Creada: 2026-12-05
 > Hereda: [constitución](../constitution.md) · Bitácora: [pruebas-inestables](../../ftd/pruebas-inestables.md)
 
 Esta spec se escribe **después** del trabajo: la guarda de publicación la exige para subir la rama.
