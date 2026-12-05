@@ -57,6 +57,7 @@ Tampoco entran, y quedan como mejoras posibles:
 - Envío de prueba a números del equipo.
 - Pausar y reanudar una difusión en curso (sí se puede cancelar).
 - Avisos push sobre el estado de una difusión.
+- Lista por destinatario en el informe (a quién le llegó y a quién no, uno por uno). El informe es un resumen general de la difusión.
 - Descargar el informe en un archivo.
 - Secuencias de varios mensajes, prueba A/B, ventas atribuidas a la difusión.
 - Un archivo distinto por destinatario: la imagen, el video o el documento es el mismo para todos.
@@ -93,22 +94,22 @@ Además puede:
 - **Guardar como borrador** y seguir después.
 - **Editar o cancelar** una difusión programada antes de su hora.
 - **Cancelar** una difusión que se está enviando: lo que falta no sale; lo ya enviado no se deshace.
-- **Ver la lista** de difusiones con su estado y **abrir el informe** de cada una.
+- **Ver la lista** de difusiones, cada una en una fila con su estado y sus números generales.
 
 ## What result they get
 
 - Una sección «Difusiones» en el menú, visible solo para quien tiene permiso, con la lista y el estado de cada una: borrador, programada, enviando, terminada o cancelada.
 - El mensaje llega al WhatsApp de cada destinatario con sus datos ya puestos.
 - En Redzy, el mensaje queda en el chat de cada persona con la marca «Difusión: nombre». Recibir la difusión no abre el chat, no lo marca como no leído y no lo asigna a nadie. Cuando el cliente responde, el chat entra a la bandeja como cualquier mensaje nuevo.
-- Un **informe** por difusión, que se actualiza solo mientras se envía:
+- Un **resumen rápido** de cada difusión, en su misma fila de la lista, que se actualiza solo mientras se envía:
   - **destinatarios:** a cuántas personas iba;
   - **enviados:** los que Meta aceptó;
   - **entregados:** a los que les llegó;
-  - **leídos:** los que lo abrieron;
-  - **fallidos:** los que no salieron o no llegaron, con el motivo que da Meta;
-  - **respondieron:** destinatarios que escribieron después de recibirla;
-  - cada número con su porcentaje sobre el total, y cuántos faltan por enviar;
-  - una **lista por destinatario** con el estado de cada uno, que se puede filtrar por estado (por ejemplo, ver solo los fallidos).
+  - **vistos:** los que lo abrieron;
+  - **fallidos:** los que no salieron o no llegaron;
+  - **respondieron:** destinatarios que escribieron después de recibirla.
+  Son números generales de la difusión, cada uno con su porcentaje. No hay lista persona por persona.
+- Al pulsar los fallidos de una difusión se ven los motivos agrupados, con cuántos hubo de cada uno (por ejemplo: «límite diario de Meta: 750», «número sin WhatsApp: 12»). Sin nombres ni teléfonos.
 - Referencia visual: no hay boceto aprobado. Las pantallas siguen el estilo de «Automatizaciones» y de «Plantillas» en Ajustes. La persona responsable confirma las capturas al terminar.
 
 ## What it must respect
@@ -120,6 +121,7 @@ Además puede:
 - **Los límites son de Meta, no de Redzy.** Si Meta rechaza un mensaje (por cupo diario, por número inexistente o por otra razón), ese destinatario queda como fallido con su motivo. Redzy no lo evita ni lo reintenta solo.
 - **El chat, las automatizaciones, los recordatorios y el envío de plantillas desde un chat** siguen funcionando igual, también mientras una difusión se está enviando.
 - **Los secretos** no aparecen en pantallas ni registros (regla 10).
+- **Bajas y bloqueados:** un contacto marcado como baja o bloqueado en Redzy no recibe difusiones. Es respetar una marca que ya existe, no una regla nueva.
 - **Queda registrado** quién creó, envió, programó o canceló cada difusión, y quién marcó la casilla de responsabilidad y cuándo.
 - **Decisión de la persona responsable (2026-12-05):** Redzy no pone horarios ni restricciones a los envíos masivos. Esto cambia lo que piden DIF-2, DIF-3, DIF-4 y DIF-7 del PRD. Ver la objeción registrada en «Points to clarify».
 
@@ -142,13 +144,14 @@ Además puede:
 **Quién queda fuera, y se muestra con su motivo en el resumen**
 - no tiene teléfono ni identificador de WhatsApp;
 - aparece repetido (recibe un solo mensaje);
-- está marcado como baja o está bloqueado en Redzy (ver la pregunta abierta 1).
+- está marcado como baja o está bloqueado en Redzy.
 
 **Archivo**
 - Tipos: .xlsx o .csv. La primera fila son los títulos de las columnas. La persona indica cuál columna es el teléfono y, si hay, cuál es el nombre.
 - Las celdas se leen como texto, nunca como fórmulas.
 - Filas sin teléfono, con teléfono que no es un número válido o repetidas no se cargan; se muestra cuántas y por qué. Las demás sí.
 - Un teléfono que ya es contacto de Redzy no se duplica: se usa el contacto que existe.
+- Un teléfono que no existe en Redzy se crea como contacto, a nombre de quien subió el archivo. Todos los contactos de un archivo, nuevos y existentes, reciben una etiqueta de esa carga.
 - Un asesor que carga un archivo con el teléfono de un contacto que existe y que él no puede ver: esa fila se rechaza con un motivo general («no se pudo cargar»), sin decir que el contacto existe.
 
 **Casos límite**
@@ -185,13 +188,13 @@ Además puede:
 - M12 — Dados 10 contactos con la etiqueta «vip», de los cuales 4 están en la etapa «Ganado», cuando se filtra por «vip» y «Ganado», entonces el conteo es 4.
 - M13 — Dado un archivo con 3 filas buenas, 1 sin teléfono y 1 repetida, cuando se carga, entonces se aceptan 3 y se muestran 2 rechazadas con su motivo.
 - M14 — Dado un archivo con una celda que empieza por «=», cuando se carga, entonces ese valor se trata como texto.
-- M15 — Dado un archivo con un teléfono que ya es contacto, cuando se carga, entonces no se crea un contacto repetido.
+- M15 — Dado un archivo con un teléfono que ya es contacto y otro nuevo, cuando se carga, entonces no se crea un contacto repetido, el nuevo queda creado a nombre de quien subió el archivo, y los dos llevan la etiqueta de esa carga.
 - M16 — Dada una persona que entra por filtro y también por archivo, cuando se envía, entonces recibe un solo mensaje.
 - M17 — Dado un archivo que no es .xlsx ni .csv, o que supera el tamaño o las filas permitidas, cuando se carga, entonces se rechaza con un mensaje claro y no se carga nada.
 - M18 — Dado un asesor que carga un archivo con el teléfono de un contacto que no puede ver, cuando se procesa, entonces esa fila sale como «no se pudo cargar», igual que un teléfono inválido.
 
 **Revisar, enviar y programar**
-- M19 — Dada una audiencia de 100 con 5 sin teléfono, cuando se abre el resumen, entonces dice 95 destinatarios y 5 fuera, con el motivo.
+- M19 — Dada una audiencia de 100 con 5 sin teléfono, 3 de baja y 2 bloqueados, cuando se abre el resumen, entonces dice 90 destinatarios y 10 fuera, con cuántos por cada motivo; al enviar, esos 10 no reciben nada.
 - M20 — Dada la casilla de responsabilidad sin marcar, cuando se pulsa enviar o programar, entonces no pasa nada y se pide marcarla; al marcarla queda guardado quién y cuándo.
 - M21 — Dada una audiencia vacía, cuando se intenta enviar o programar, entonces se rechaza con el motivo.
 - M22 — Dada una difusión lista, cuando se pulsa «Enviar ahora» un domingo a las 11 de la noche, entonces sale.
@@ -211,25 +214,22 @@ Además puede:
 - M32 — Dado un destinatario, cuando recibe la difusión, entonces el mensaje aparece en su chat con la marca «Difusión: nombre», y el chat no cambia de estado, no suma no leídos y no cambia de responsable.
 - M33 — Dado un destinatario que nunca había escrito, cuando recibe la difusión, entonces no aparece un chat nuevo en la bandeja; cuando responde, su chat entra a la bandeja con el mensaje de la difusión visible arriba.
 
-**Informe**
-- M34 — Dada una difusión a 10 personas donde Meta aceptó 9, entregó 8, 5 lo leyeron, 2 fallaron en total y 3 respondieron, cuando se abre el informe, entonces muestra 10, 9, 8, 5, 2 y 3, cada uno con su porcentaje.
-- M35 — Dado el informe, cuando se filtra la lista por «fallidos», entonces salen solo esos, cada uno con su motivo.
-- M36 — Dada una difusión enviándose, cuando el informe está abierto, entonces los números cambian sin recargar la página.
-- M37 — Dado un asesor con permiso, cuando abre el informe, entonces ve los totales completos y, en la lista, solo los contactos que puede ver.
+**Resumen de la difusión**
+- M34 — Dada una difusión a 10 personas donde Meta aceptó 9, entregó 8, 5 lo vieron, 2 fallaron en total y 3 respondieron, cuando se mira su fila en la lista, entonces muestra 10, 9, 8, 5, 2 y 3, cada uno con su porcentaje.
+- M35 — Dada una difusión con 3 fallidos por un motivo y 1 por otro, cuando se pulsan los fallidos, entonces se ven los dos motivos con 3 y 1, sin nombres ni teléfonos.
+- M36 — Dada una difusión enviándose, cuando la lista está abierta, entonces los números de su fila cambian sin recargar la página.
+- M37 — Dada una lista con 200 difusiones, una de ellas a 5 000 personas, cuando se abre la sección, entonces la lista responde igual de rápido que con difusiones pequeñas.
 
 **No romper**
 - M38 — Las pruebas existentes de chat, plantillas, automatizaciones y recordatorios siguen pasando.
 
 ## Points to clarify
 
-- **pregunta abierta** — (1) ¿Un contacto que en Redzy está marcado como «baja» o «bloqueado» recibe difusiones? Hoy un bloqueado no recibe nada desde ningún lado de Redzy, y la marca de baja ya existe en la ficha. *Recomendación:* dejarlos fuera y mostrar cuántos son en el resumen. No es una restricción nueva: es respetar una marca que el propio cliente puso.
-- **pregunta abierta** — (2) ¿Los números de un archivo que no existen en Redzy se crean como contactos? *Recomendación:* sí, con una etiqueta de esa carga y a nombre de quien subió el archivo. Sin contacto no hay chat donde guardar el mensaje ni dónde recibir la respuesta.
-- **pregunta abierta** — (3) ¿Los datos variables pueden salir de columnas del archivo, además del contacto y del texto fijo? *Recomendación:* sí; es lo que hace útil cargar un archivo (saldo, fecha, código). Suma algo de trabajo.
-- **pregunta abierta** — (4) ¿El aviso de responsabilidad es una casilla obligatoria en cada envío, con registro de quién la marcó, o solo un texto informativo? *Recomendación:* casilla obligatoria con registro; es la constancia de Redzilla si un cliente hace mal uso.
 - **suposición tomada** — Objeción registrada y decisión mantenida: enviar sin horario, sin cupo y sin ritmo. *Base:* decisión de la persona responsable el 2026-12-05; cada cliente responde por sus envíos. *Riesgo:* (a) Meta sí aplica su cupo diario: con un número nuevo (250 personas al día), una difusión a 1 000 deja unos 750 fallidos, que se ven en el informe pero no se reenvían solos; (b) si muchos destinatarios bloquean o denuncian, Meta baja la calidad del número o lo suspende, y ese mismo número es el que atiende el chat; (c) la Ley 2300 de 2023 fija horarios para mensajes comerciales y la Ley 1581 de 2012 pide autorización: la responsabilidad queda en el cliente, y conviene que los términos de uso de Redzy lo digan.
 - **suposición tomada** — Filtros de inicio: etiquetas, etapa del embudo, responsable, número por el que habló y fecha del último mensaje. *Base:* son los datos que Redzy ya tiene de cada contacto. *Riesgo:* si falta un filtro, se añade sin cambiar el diseño.
 - **suposición tomada** — Topes técnicos del archivo: 5 MB y 5 000 filas. *Base:* protegen el servidor, no son una regla de negocio. *Riesgo:* si se quedan cortos, se suben.
 - **suposición tomada** — El permiso de difusiones es persona por persona, el que ya está construido. *Base:* decisión del 2026-12-04, igual que plantillas.
+- **suposición tomada** — Los motivos de fallo se muestran agrupados (motivo y cantidad) al pulsar los fallidos. *Base:* sin el motivo, el número de fallidos no dice qué corregir; agrupado sigue siendo corto y rápido. *Riesgo:* si la persona responsable no lo quiere, se quita sin afectar lo demás.
 - **suposición tomada** — «Respondieron» cuenta a quien escribe en los 7 días siguientes a recibir la difusión. *Base:* un plazo hace falta para que el número deje de moverse. *Riesgo:* respuestas más tardías no se cuentan.
 - **suposición tomada** — Los clics en enlaces de la plantilla no se informan, porque Meta no los entrega. Pulsar un botón de respuesta rápida cuenta como respuesta.
 - **suposición tomada** — Las horas se eligen y se muestran en hora de Colombia. *Riesgo:* un cliente en otro país debe hacer la cuenta.
@@ -240,7 +240,11 @@ Además puede:
 
 ## Clarifications
 
-(Vacío. Se llena con las respuestas de la persona responsable a las preguntas abiertas.)
+- 2026-12-05 — ¿Un contacto de baja o bloqueado recibe difusiones? → No; se muestran en el resumen como excluidos (M19). Por qué: es una marca que el propio cliente puso.
+- 2026-12-05 — ¿Los números del archivo que no existen se crean como contactos? → Sí, con etiqueta de la carga y a nombre de quien sube (M15). Por qué: sin contacto no hay chat para la respuesta.
+- 2026-12-05 — ¿Los datos pueden salir de columnas del archivo? → Sí (M8, M11).
+- 2026-12-05 — ¿Casilla de responsabilidad obligatoria con registro? → Sí, en cada envío (M20).
+- 2026-12-05 — Informe: la persona responsable lo pidió corto y rápido, a nivel general de la difusión y en una fila de la tabla; sin lista por destinatario. Por qué, en sus palabras: con 5 000 personas nadie revisa cliente por cliente y una lista así sería «lenta e inoficiosa» (M34 a M37).
 
 ## Fuentes
 
@@ -248,5 +252,6 @@ Documentación de Meta consultada el 2026-12-04: límites de mensajes (`develope
 
 ## Revisions
 
+- 2026-12-05 — Respuestas de la persona responsable a las cuatro preguntas abiertas (acepta las cuatro recomendaciones) e informe reducido a un resumen general por fila, sin lista por destinatario. Añadido por quien redacta, pendiente de confirmar: motivos de fallo agrupados.
 - 2026-12-05 — **Versión 2. La persona responsable rechazó seguir con la versión 1** y también el primer recorte propuesto. Motivo, en sus palabras: «el tema de difusiones siento que no tenemos mucho y nos estamos enredando». Nuevo requerimiento: elegir plantilla y llenar sus datos indicando de dónde salen; audiencia por filtros o por archivo de Excel o CSV; enviar ahora o programar para una fecha y hora; sin horarios ni restricciones («cada cliente será responsable de sus masivos»), con una alerta que pida confirmar que tiene permiso de escribirle a esa gente; y un informe con el estado del envío. Se quitan de la spec: horario legal, festivos, cupo y reserva, tandas, pausa automática, reintento del 131049, días de descanso, exclusión de atendidos, bajas por palabra, costo estimado, envío de prueba, grupos guardados, pausar y reanudar, y avisos push. Los criterios D1 a D56 se reemplazan por M1 a M38.
 - 2026-12-04 — Versión 1: escrita, revisada en tres rondas y aprobada por la persona responsable. Se construyeron sus entregas 1 y 2 (PR 109 y anteriores). Texto completo en el historial de git de este archivo.
