@@ -8,6 +8,7 @@ import { parseForm, toMedia, uploadedFile, type IncomingFile } from './upload-fo
 import { INBOX_VIEWS, type InboxView } from './inbox.types.js';
 import { limiteDeGrabacion, limiteDeSubida } from './attachment-rules.js';
 import { readLimitedBody } from './read-limited-body.js';
+import { reenvioSchema } from './forward-rules.js';
 import { MUTE_DURATIONS, MUTE_MAX_HORAS } from './inbox.service.js';
 
 const MAX_PIE = 1024;
@@ -126,6 +127,13 @@ export class InboxController {
   @Post(':id/library-messages')
   sendFromLibrary(@Param('id') id: string, @Body({ schema: libraryMessageSchema }) body: z.infer<typeof libraryMessageSchema>) {
     return this.inbox.sendFromLibrary(id, body.fileId, { caption: body.caption, clientId: body.clientId });
+  }
+
+  /** Reenviar mensajes de esta conversación a otros chats. Cada chat de destino responde por separado: enviado o motivo de por qué no. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/forward')
+  forward(@Param('id') id: string, @Body({ schema: reenvioSchema }) body: z.infer<typeof reenvioSchema>) {
+    return this.inbox.forwardMessages(id, body);
   }
 
   /** Enviar a la conversación un sticker de la cuenta (no se vuelve a subir). */
