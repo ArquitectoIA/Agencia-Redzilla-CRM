@@ -57,24 +57,24 @@ test.describe("Colores de las burbujas, nombres y notas", () => {
     expect(await fondo(interna)).not.toBe(await fondo(sistema));
   });
 
-  test("en la ficha, bajo las notas, «Ocultar notas» despliega dos casillas que se pueden marcar a la vez", async ({ app }) => {
+  test("«Ocultar notas», a la izquierda de «Plantillas», despliega dos casillas que se pueden marcar a la vez", async ({ app }) => {
     await abrirChat(app);
-    await app.getByRole("button", { name: /^Ver ficha$/ }).click();
-    const ficha = app.getByRole("complementary", { name: "Ficha del contacto" });
-    await expect(ficha).toBeVisible();
-    await expect(app.getByRole("group", { name: "Notas del chat" })).toHaveCount(0);
     await expect(app.getByText("Cliente interesado en el plan alto")).toBeVisible();
     await expect(app.getByText("desactivó el bot en este chat")).toBeVisible();
 
-    await ficha.getByRole("button", { name: "Ocultar notas" }).click();
-    const asesores = ficha.getByRole("checkbox", { name: "Ocultar notas de asesores" });
-    const sistema = ficha.getByRole("checkbox", { name: "Ocultar notas del sistema" });
+    const boton = app.getByRole("button", { name: "Ocultar notas", exact: true });
+    // Está en la barra de la caja de respuesta, junto a «Sugerir» (y a la izquierda de «Plantillas» cuando esta se ofrece).
+    const sugerir = app.getByRole("button", { name: /Sugerir/ });
+    expect((await boton.boundingBox())!.x).toBeLessThan((await sugerir.boundingBox())!.x);
+    await boton.click();
+    const asesores = app.getByRole("checkbox", { name: "Ocultar notas de asesores" });
+    const sistema = app.getByRole("checkbox", { name: "Ocultar notas del sistema" });
     await asesores.click();
     await expect(app.getByText("Cliente interesado en el plan alto")).toHaveCount(0);
     await expect(app.getByText("desactivó el bot en este chat")).toBeVisible();
     await expect(burbuja(app, "Yo te ayudo con el pago")).toBeVisible();
 
-    // Las dos a la vez.
+    // Las dos a la vez: el desplegable sigue abierto.
     await sistema.click();
     await expect(asesores).toHaveAttribute("aria-checked", "true");
     await expect(sistema).toHaveAttribute("aria-checked", "true");
@@ -84,8 +84,7 @@ test.describe("Colores de las burbujas, nombres y notas", () => {
     await app.reload();
     await expect(app.getByText("Hola, quiero precios")).toBeVisible();
     await expect(app.getByText("Cliente interesado en el plan alto")).toHaveCount(0);
-    await app.getByRole("button", { name: /^Ver ficha$/ }).click();
-    await ficha.getByRole("button", { name: "Ocultar notas" }).click();
+    await boton.click();
     await asesores.click();
     await sistema.click();
     await expect(app.getByText("Cliente interesado en el plan alto")).toBeVisible();
