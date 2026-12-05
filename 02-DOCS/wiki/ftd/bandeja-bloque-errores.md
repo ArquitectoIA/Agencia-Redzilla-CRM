@@ -16,14 +16,18 @@ Cuando un mensaje falla (por ejemplo un audio con «Media upload error») el mot
 - Fuera: el video pesado del cliente que **no llega** (no hay mensaje que mostrar; queda por investigar qué manda Meta), un registro histórico de errores, ir al mensaje al tocar el error.
 
 ## Checklist
-- [ ] Función pura `erroresDeLaConversacion` con prueba (falla primero)
-- [ ] e2e: la ficha muestra el bloque «Errores» con el motivo, y ya no tiene el bloque «Etiquetas»
-- [ ] Bloque «Errores» en `contact-sidebar.tsx`; quitar «Etiquetas» y lo que quede sin uso
-- [ ] Pruebas viejas que tocaban el bloque «Etiquetas» al día
-- [ ] Controles: tsc, eslint, e2e en varios anchos
-- [ ] Revisión y PR con base `desarrollo`
+- [x] Función pura `erroresDeLaConversacion` con prueba (falla primero)
+- [x] e2e: la ficha muestra el bloque «Errores» con el motivo, y ya no tiene el bloque «Etiquetas»
+- [x] Bloque «Errores» en `contact-sidebar.tsx`; quitar «Etiquetas» y lo que quede sin uso
+- [x] Pruebas viejas que tocaban el bloque «Etiquetas» al día
+- [x] Controles: tsc, eslint, e2e en varios anchos
+- [x] Revisión independiente: sin defectos graves; aceptados: el título pasa a «Errores recientes» (solo cuenta los últimos 60 mensajes cargados, no un total), comentario viejo corregido y la prueba «sin errores» espera a que carguen los mensajes. Anotado: el observador ya no ve las etiquetas de la persona en la ficha (no podía cambiarlas)
+- [ ] PR con base `desarrollo`
 
 ## Evidence
+- Pruebas nuevas: `errores-de-la-conversacion.spec.ts` (5, función pura) y `errores-ficha.spec.ts` (2, en pantalla) fallaron antes con el esqueleto/sin el bloque; ahora 35 pasan en 1440, 1366, 1024, 390 y 360. `tsc` y `eslint` limpios.
+- Pruebas existentes que usan la ficha o «Etiquetas» en 1440 y 390: 120 pasan, 18 saltadas; la única que fallaba (`ficha-y-menu`, comprobaba las etiquetas en la ficha) se actualizó y pasa en los 5 anchos (54).
+- Riesgo: `rsc risk` → nivel 1 (un revisor).
 
 ## Next
-Escribir las pruebas que fallan.
+PR abierto con base `desarrollo`; la persona lo fusiona, borra la rama y avisa. Después: actualizar `desarrollo`. Pendiente aparte: el video pesado del cliente que no llega (registrar lo que manda Meta).
