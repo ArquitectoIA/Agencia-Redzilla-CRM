@@ -19,6 +19,7 @@ slug: difusiones
 - 2026-12-05 — Plan aprobado por la persona responsable («Sí, apruebo»), después de la lectura cruzada.
 - 2026-12-05 — Panel de tres lentes sobre la spec y el plan (commit b710f25). Pruebas: sin bloqueos, 8 mejoras. Seguridad: 2 bloqueos (el aviso en vivo llegaba a toda la cuenta; el alcance del asesor no estaba fijado en las rutas con identificadores) y 7 mejoras. Corrección: 4 bloqueos (un estado de Meta podía perderse; una difusión podía quedar colgada; una fila podía cerrarse dos veces; la programada de un asesor corría sin su alcance) y 8 mejoras. Todo incorporado como reglas R1 a R28 del plan y en los done-checks.
 - 2026-12-05 — Lectura cruzada independiente del plan contra la spec y el código: 3 bloqueos y 9 mejoras, todos incorporados. Bloqueos: el interruptor del permiso no existía en el frontend (va en T13); la reapertura del chat silencioso se saltaba la oportunidad, el reparto y los avisos (T04 la trata como chat nuevo); una fila colgada con mensaje a medias no tenía estado final (queda fallida «sin confirmar», nunca se reenvía; T11). Mejoras: idempotencia propia en el envío, código de error de Meta que nadie guardaba, archivo subido una vez, avisos y estados que no atascan la bandeja, recuento de contadores.
+- 2026-12-05 — Panel, ronda 2 (commit 6ed224f): las tres lentes sin bloqueos. Mejoras menores de esa ronda incorporadas al plan en la rama de la entrega 1 (casilla al editar una programada, `sent` sin doble suma, cuatro afirmaciones más en T09, T11 y T12). PR 127, base `desarrollo`.
 
 ### Decision queue
 - [review-after] V1 — El chat silencioso de quien nunca escribió: confirmar al ver las capturas, T04 y T14.
@@ -29,6 +30,28 @@ slug: difusiones
 - [review-after] V7 — Si una persona recibe dos difusiones en 7 días, su respuesta cuenta para la más reciente (R21).
 - [review-after] V8 — Las filas de un archivo cargado se borran a los 30 días si ninguna difusión pendiente las usa (R24).
 - [blocking para T02] V5 — La migración borra seis tablas de la versión 1 que solo existen en el servidor de desarrollo: necesita el visto bueno de la persona responsable antes de aplicarse.
+
+### T01 — 2026-12-05
+- status: complete
+- qué: se borraron las reglas puras (`legal-hours`, `quota`, `batch-health`, `schedule-estimate`, `cost-estimate`), los ajustes de descanso (servicio y rutas), las palabras de baja y la semilla de tarifas y festivos, con sus pruebas.
+- green: `pnpm lint` 0 errores, `pnpm build` y `pnpm test` (116 archivos, 1 204 pruebas) verdes; no queda ningún import a lo borrado; `test/broadcasts-access.e2e-spec.ts` verde.
+- files: `backend/src/modules/broadcasts/*`, `backend/src/modules/inbox/opt-out-keywords*`, `backend/prisma/seed.ts`, `backend/prisma/seed-broadcasts.ts`, dos pruebas e2e.
+- risk: tier 1; va con T02 (tier 2) — tres lentes.
+- controls: tests ✅ build ✅ traceability ✅ (M38). Lo borrado solo se usaba dentro de `broadcasts` y en sus propias pruebas.
+
+### T02 — 2026-12-05
+- status: complete
+- red: `test/broadcasts-schema.e2e-spec.ts` falló antes de aplicar la migración.
+- green: 10 pruebas. La migración `20261205200000_difusiones_v2` corre limpia sobre una base con todas las migraciones anteriores; con una difusión guardada se niega a correr y no borra nada (R28); con solo datos de siembra corre y deja fuera las seis tablas. `pnpm db:seed` termina en 0.
+- files: `backend/prisma/schema/broadcasts.prisma`, `tenancy.prisma`, la migración, la prueba.
+- risk: tier 2 (migración que borra tablas) — tres lentes y aprobación humana (V5).
+- controls: tests ✅ build ✅ traceability ✅ (M3, M28, M34). Probado en una base de datos aparte (`redzy_difv2`), sin tocar la base local de trabajo.
+- decision: el esquema ya incluye lo que piden las reglas del panel: `pendingCount`, `claimToken`, `failedAt` y el motivo de cancelación `PERMISSION`.
+
+### Entrega 1 — controles — 2026-12-05
+- `pnpm lint` 0 errores ✅ · `pnpm build` ✅ · `pnpm test` 1 204 ✅ · e2e en fila: 180 de 183.
+- no pasa, ajeno a este cambio: `test/notification-preferences.e2e-spec.ts` (2 pruebas; esperan cuatro y cinco avisos y el catálogo ya trae «silencio»; lo arregla la PR 120) y `test/templates.e2e-spec.ts` A2, que pasa sola (6 de 6) y falla en fila por el estado que deja otra prueba. Este cambio no toca esos archivos.
+- frontend: no se tocó.
 
 ## Versión 1 (2026-12-04, reemplazada)
 
