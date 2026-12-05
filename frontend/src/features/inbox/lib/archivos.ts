@@ -58,13 +58,40 @@ export function normalizarArchivo(f: File): File {
   return f;
 }
 
+const EXTENSIONES_DE_VIDEO = ["mov", "avi", "mkv", "webm", "wmv", "flv", "mpg", "mpeg", "m4v", "ogv"];
+const EXTENSIONES_DE_IMAGEN = ["gif", "webp", "svg", "bmp", "tif", "tiff", "heic", "heif", "ico", "avif"];
+const EXTENSIONES_DE_AUDIO = ["wav", "flac", "wma", "opus", "weba", "aiff", "mid"];
+
+/** Qué es el archivo según su tipo o, si el navegador no lo dio, su extensión: sirve para decir qué formatos de esa clase sí se pueden enviar. */
+function claseSegunLoQueParece(f: { type: string; name: string }): ClaseDeArchivo | null {
+  const tipo = f.type.split(";")[0].trim().toLowerCase();
+  const extension = f.name.includes(".") ? f.name.split(".").pop()!.toLowerCase() : "";
+  if (tipo.startsWith("video/") || EXTENSIONES_DE_VIDEO.includes(extension)) return "VIDEO";
+  if (tipo.startsWith("image/") || EXTENSIONES_DE_IMAGEN.includes(extension)) return "IMAGE";
+  if (tipo.startsWith("audio/") || EXTENSIONES_DE_AUDIO.includes(extension)) return "AUDIO";
+  return null;
+}
+
+/** Los formatos que sí se pueden enviar de cada clase, en palabras sencillas. */
+const PERMITIDOS: Record<ClaseDeArchivo, string> = {
+  VIDEO: "Videos permitidos: MP4 y 3GP (hasta 16 MB).",
+  IMAGE: "Fotos permitidas: JPG y PNG (hasta 5 MB).",
+  AUDIO: "Audios permitidos: MP3, M4A, AAC, AMR y OGG (hasta 16 MB).",
+  DOCUMENT: "Documentos permitidos: PDF, Word, Excel, PowerPoint, TXT y CSV (hasta 100 MB). También fotos JPG o PNG, videos MP4 o 3GP y audios MP3, M4A, AAC, AMR u OGG.",
+};
+
+/** El aviso cuando el formato no se puede enviar: dice qué formatos sí, de la misma clase que el archivo (un video explica los videos). */
+export function motivoDeFormatoNoPermitido(f: { type: string; name: string }): string {
+  return `«${f.name}» no se puede enviar por WhatsApp. ${PERMITIDOS[claseSegunLoQueParece(f) ?? "DOCUMENT"]}`;
+}
+
 export type RevisionDeArchivo = { ok: true; clase: ClaseDeArchivo } | { ok: false; motivo: string };
 
 /** ¿Se puede enviar este archivo por WhatsApp? Si no, el motivo en lenguaje claro. */
 export function revisarArchivo(f: { type: string; size: number; name: string }): RevisionDeArchivo {
   const tipo = f.type.split(";")[0].trim().toLowerCase();
   const clase = (Object.keys(TIPOS) as ClaseDeArchivo[]).find((c) => TIPOS[c].tipos.includes(tipo));
-  if (!clase) return { ok: false, motivo: `«${f.name}» no se puede enviar por WhatsApp. Usa imágenes JPG o PNG, video MP4, audio o documentos de oficina o PDF.` };
+  if (!clase) return { ok: false, motivo: motivoDeFormatoNoPermitido(f) };
   if (f.size === 0) return { ok: false, motivo: `«${f.name}» está vacío.` };
   if (f.size > TIPOS[clase].limite) return { ok: false, motivo: `«${f.name}» pesa demasiado: ${TIPOS[clase].nombre} puede pesar hasta ${TIPOS[clase].limite / MB} MB.` };
   return { ok: true, clase };
