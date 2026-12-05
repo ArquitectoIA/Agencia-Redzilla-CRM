@@ -1636,6 +1636,20 @@ export class InboxService {
     return { messageId: message.id, status: 'SENT' };
   }
 
+  /** Estado y estructura de una plantilla en un canal de la cuenta (huecos, archivo que pide). `null`: no existe. */
+  broadcastTemplate(accountId: string, channelId: string, name: string, language: string) {
+    return this.templates.inspect(accountId, channelId, name, language);
+  }
+
+  /** El tipo de un archivo de la biblioteca de la cuenta que puede ir en la cabecera de una plantilla. `null`: no existe o no sirve. */
+  async libraryFileKind(accountId: string, fileId: string): Promise<'IMAGE' | 'VIDEO' | 'DOCUMENT' | null> {
+    const archivo = await this.prisma.messageAttachment.findFirst({
+      where: { id: fileId, accountId, messageId: null, storageRef: { not: null }, status: 'READY', mimeType: { not: 'image/webp' } },
+      select: { kind: true },
+    });
+    return archivo && (archivo.kind === 'IMAGE' || archivo.kind === 'VIDEO' || archivo.kind === 'DOCUMENT') ? archivo.kind : null;
+  }
+
   /**
    * Sube a Meta, una sola vez por difusión, el archivo de la cabecera (uno de la biblioteca de la cuenta) y devuelve su
    * identificador para reutilizarlo en cada envío. Se comprueba antes de subirlo: tipo real y tamaño de un encabezado.

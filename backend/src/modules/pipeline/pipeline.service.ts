@@ -39,6 +39,12 @@ export class PipelineService {
     return rows.map((r) => r.personId);
   }
 
+  /** De esos ids, los que son etapas de la cuenta. */
+  async stageIdsInAccount(accountId: string, ids: string[]): Promise<string[]> {
+    if (!ids.length) return [];
+    return (await this.prisma.stage.findMany({ where: { accountId, id: { in: ids } }, select: { id: true } })).map((s) => s.id);
+  }
+
   lostReasons() {
     return this.prisma.lostReason.findMany({ where: { accountId: TenantContext.current().accountId }, orderBy: { label: 'asc' } });
   }

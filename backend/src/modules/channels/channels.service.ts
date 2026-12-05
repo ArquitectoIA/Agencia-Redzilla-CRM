@@ -115,6 +115,12 @@ export class ChannelsService {
 
   // ───────────── API para otros módulos ─────────────
 
+  /** De esos ids, los que son canales de la cuenta. */
+  async idsInAccount(accountId: string, ids: string[]): Promise<string[]> {
+    if (!ids.length) return [];
+    return (await this.prisma.channelConnection.findMany({ where: { accountId, id: { in: ids } }, select: { id: true } })).map((c) => c.id);
+  }
+
   findById(accountId: string, id: string) {
     return this.prisma.channelConnection.findFirst({ where: { id, accountId } });
   }

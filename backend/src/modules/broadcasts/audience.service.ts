@@ -97,12 +97,18 @@ export class AudienceService {
     return result;
   }
 
-  async requireImport(importId: string, viewer: TenantScope) {
-    const found = await this.prisma.contactImport.findFirst({
+  /** La carga que quien pregunta puede usar: de su cuenta y, si es asesor, subida por él. `null`: no existe para él. */
+  findImport(importId: string, viewer: TenantScope) {
+    return this.prisma.contactImport.findFirst({
       where: { id: importId, accountId: viewer.accountId, ...(isAdvisorScoped(viewer) ? { uploadedById: viewer.userId } : {}) },
-      select: { id: true },
+      select: { id: true, columns: true, confirmedAt: true },
     });
+  }
+
+  async requireImport(importId: string, viewer: TenantScope) {
+    const found = await this.findImport(importId, viewer);
     if (!found) throw new NotFoundException('Carga no encontrada');
+    return found;
   }
 
   private async byImport(accountId: string, importId: string): Promise<string[]> {
