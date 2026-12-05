@@ -26,12 +26,20 @@ export class LibraryService {
   list() {
     const scope = TenantContext.current();
     return this.prisma.messageAttachment.findMany({
-      // La biblioteca es de documentos (PDF, catálogos, listas de precios). Fotos y audios se mandan desde el clip o el micrófono.
-      where: { accountId: scope.accountId, messageId: null, storageRef: { not: null }, status: 'READY', kind: 'DOCUMENT' },
+      // Fotos, videos, audios y documentos guardados para reusar. Los stickers (WebP) tienen su propio selector.
+      where: { accountId: scope.accountId, messageId: null, storageRef: { not: null }, status: 'READY', mimeType: { not: 'image/webp' } },
       orderBy: { createdAt: 'desc' },
       take: MAX_LISTA,
       select: VISIBLE,
     });
+  }
+
+  /** La imagen de un archivo de la biblioteca, para su miniatura. Solo imágenes: lo demás se muestra con su icono. */
+  async file(id: string): Promise<{ data: Uint8Array; mimeType: string }> {
+    const scope = TenantContext.current();
+    const archivo = await this.prisma.messageAttachment.findFirst({ where: { id, accountId: scope.accountId, messageId: null, kind: 'IMAGE', mimeType: { not: 'image/webp' }, storageRef: { not: null }, status: 'READY' } });
+    if (!archivo?.storageRef) throw new NotFoundException('Ese archivo ya no está en la biblioteca');
+    return { data: await this.storage.read(scope.accountId, archivo.storageRef), mimeType: archivo.mimeType };
   }
 
   /** Guarda un archivo en la biblioteca sin enviarlo a nadie. Las mismas comprobaciones y el mismo tope de espacio que al enviar. */
@@ -39,7 +47,6 @@ export class LibraryService {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede subir archivos');
     const archivo = validarSubida({ mimeType: input.mimeType, fileName: input.fileName, data: input.data });
-    if (archivo.kind !== 'DOCUMENT') throw new BadRequestException('La biblioteca es solo para documentos (PDF, Word, Excel, texto). Las fotos, videos y audios se envían desde el clip del chat.');
     const storageRef = await this.inbox.reservarEspacioYGuardar(scope.accountId, input.data);
     try {
       return await this.prisma.messageAttachment.create({

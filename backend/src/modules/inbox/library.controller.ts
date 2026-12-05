@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Delete, Get, Headers, Param, PayloadTooLargeException, Post, Req } from '@nestjs/common';
+import { BadRequestException, Controller, Delete, Get, Header, Headers, Param, PayloadTooLargeException, Post, Req, StreamableFile } from '@nestjs/common';
 import type { Request } from 'express';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { limiteDeSubida } from './attachment-rules.js';
@@ -18,6 +18,17 @@ export class LibraryController {
   @Get()
   list() {
     return this.library.list();
+  }
+
+  /** La miniatura de una imagen de la biblioteca, pedida por la pantalla con su sesión. */
+  @AccountScoped()
+  @Get(':id/file')
+  @Header('Cache-Control', 'private, max-age=86400')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Content-Security-Policy', "default-src 'none'")
+  async file(@Param('id') id: string) {
+    const f = await this.library.file(id);
+    return new StreamableFile(f.data, { type: f.mimeType, disposition: 'inline' });
   }
 
   /**
