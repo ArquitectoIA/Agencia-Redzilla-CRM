@@ -30,6 +30,18 @@ interface MetaError {
   error_data?: { details?: string };
 }
 
+/**
+ * El motivo de un envío rechazado, completo: el motivo corto de Meta («Media upload error») casi nunca dice qué falló; la explicación
+ * viene en `error_user_msg` y `error_data.details`. Va en una línea, con el código y sin el token, y acotado para que quepa en el mensaje fallido.
+ */
+export function motivoDeRechazo(status: number, error: MetaError | undefined, token: string): string {
+  const limpiar = (texto: string) => texto.replaceAll(token, '***').replace(/\s+/g, ' ').trim();
+  const partes = [error?.message, error?.error_user_title, error?.error_user_msg, error?.error_data?.details].filter((p): p is string => typeof p === 'string' && p.trim() !== '').map(limpiar);
+  const detalle = [...new Set(partes)].join(' · ').slice(0, 440);
+  const codigo = [error?.code, error?.error_subcode].filter(Boolean).join('/');
+  return detalle ? `${detalle}${codigo ? ` (código ${codigo})` : ''}` : `WhatsApp respondió ${status}`;
+}
+
 function templatesError(status: number, error: TemplatesPage['error']) {
   if (error?.code === 190) return 'Meta rechazó el token de acceso del canal (vencido o inválido).';
   if (error?.code === 10 || error?.code === 200) return 'El token del canal no tiene permiso sobre esta cuenta de WhatsApp.';
@@ -67,10 +79,10 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
       // El error original puede repetir la cabecera con el token: no se guarda ni se muestra.
       throw new Error('No se pudo contactar a WhatsApp. Inténtalo de nuevo en unos minutos.');
     });
-    const data = (await res.json().catch(() => ({}))) as { messages?: { id: string }[]; error?: { message: string; code: number } };
+    const data = (await res.json().catch(() => ({}))) as { messages?: { id: string }[]; error?: MetaError };
     if (!res.ok || !data.messages?.[0]?.id) {
-      const reason = (data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(creds.accessToken, '***');
-      this.logger.warn(`WhatsApp rechazó el envío: ${data.error?.code} ${reason}`);
+      const reason = motivoDeRechazo(res.status, data.error, creds.accessToken);
+      this.logger.warn(`WhatsApp rechazó el envío de ${message.type} (HTTP ${res.status}): ${reason}`);
       throw new Error(reason);
     }
     return { externalId: data.messages[0].id };
