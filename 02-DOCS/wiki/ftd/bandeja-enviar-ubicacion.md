@@ -21,13 +21,13 @@ El CRM ya mostraba la ubicación que manda un cliente, pero el equipo no podía 
 - [x] Pruebas de reglas puras de la pantalla escritas primero y vistas fallar (10 en rojo de 12)
 - [x] Lógica de coordenadas, enlace del mapa y errores del GPS
 - [x] Diálogo, botón en el clip y mensaje optimista
-- [ ] Prueba de pantalla corrida contra la base de pruebas
-- [ ] Revisión independiente (nivel 1)
+- [x] Prueba de pantalla corrida contra la base de pruebas (7 por 5 proyectos = 35 de 35)
+- [x] Revisión independiente (nivel 1): aceptados 4 hallazgos (chat web recibía mensaje vacío, GPS tardío rellenaba el diálogo cerrado, regex lento, notación científica en el enlace); descartados 2 (caracteres de control por API, reutilizar clientId al reintentar: igual que el texto)
 - [ ] PR con base `desarrollo`
 
 ## Evidence
 - Servidor: 1468 pruebas pasan (132 archivos); `tsc` sin errores en `src/`.
-- Frontend: `tsc` y `eslint` limpios (un aviso anterior en `contact-sidebar.tsx`, no es de este cambio); 12 de 12 reglas puras pasan.
+- Servidor tras la revisión: 1469 pruebas pasan. Frontend: `tsc` y `eslint` limpios (un aviso anterior en `contact-sidebar.tsx`); 15 de 15 reglas puras; 35 de 35 de pantalla. Aparte: `compositor.spec.ts:106` falla por datos de prueba (chat con ventana de 24 h cerrada), no por este cambio.
 
 ## Next
-Correr `enviar-ubicacion.spec.ts` contra la base de pruebas (puertos 3200 y 4200: los 3100 y 4100 los usa otra sesión), revisión, PR con base `desarrollo`. Después, la tanda de lugares guardados: especificación aparte, con la tabla nueva y su aprobación.
+PR con base `desarrollo`. Después, la tanda de lugares guardados: especificación aparte, con la tabla nueva y su aprobación.
