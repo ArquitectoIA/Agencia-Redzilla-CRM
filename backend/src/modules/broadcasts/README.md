@@ -1,13 +1,9 @@
-# Módulo `broadcasts` (preparado; las difusiones son fase 1 según el PDF)
+# Módulo `broadcasts`
 
-- **Público:** segmentos por etiqueta, etapa, responsable, origen, número y fecha del último mensaje.
-- **Exclusiones automáticas:** bajas, sin autorización, conversaciones abiertas con asesor y difusión reciente.
-- **Envío:**
-  - plantillas aprobadas con variables;
-  - prueba A/B;
-  - tanda de prueba con pausa automática si suben los bloqueos;
-  - reparto según el cupo del portafolio de Meta;
-  - reintento diferido ante el error 131049.
-- **Horario legal en Colombia** (Ley 2300 de 2023): de lunes a viernes de 7 a. m. a 7 p. m. y los sábados de 8 a. m. a 3 p. m.
-- **Respuestas:** entran a la bandeja y las atiende el agente con el contexto de la difusión. El informe incluye costo estimado y real, y las ventas atribuidas.
-- Las de marketing se envían por la API de mensajes de marketing de Meta.
+Difusiones: enviar una plantilla aprobada de WhatsApp a muchos contactos.
+
+- **Qué hace:** plantilla con el origen de cada dato, audiencia por filtros o por archivo, enviar ahora o programar, y un resumen por difusión (destinatarios, enviados, entregados, vistos, fallidos, respondieron).
+- **Qué no hace:** no pone horarios, cupos ni pausas. Cada cliente responde por sus envíos y lo confirma con una casilla antes de enviar.
+- **Quién queda fuera:** contactos sin teléfono, de baja o bloqueados.
+- **Dónde va en la cadena:** al final. Puede usar `identity`, `tags`, `pipeline`, `channels`, `inbox`, `audit` y `users`; ninguno depende de él.
+- Requisitos y plan: `02-DOCS/wiki/sdd/specs/difusiones.md` y `02-DOCS/wiki/sdd/plans/difusiones.md`.

@@ -155,7 +155,7 @@ describe('Mensajes que llegan de un bloqueado', () => {
     const update = vi.fn(async (args: Record<string, any>) => ({ id: 'c1', ...args.data }));
     const prisma = {
       person: { findUnique: vi.fn(async () => ({ blockedAt: bloqueado ? new Date() : null })) },
-      message: { findUnique: vi.fn(async () => null), create: vi.fn(async () => ({ id: 'm1', type: 'TEXT' })) },
+      message: { findUnique: vi.fn(async () => null), findMany: vi.fn(async () => []), create: vi.fn(async () => ({ id: 'm1', type: 'TEXT' })) },
       conversation: {
         findFirst: vi.fn(async () => ({ id: 'c1', status: 'OPEN', assigneeId: 'u2', awaitingSince: null, referral: null })),
         update,

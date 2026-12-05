@@ -160,3 +160,31 @@ describe('TemplatesService: lista y envío', () => {
     expect(await service.prepare('acc', 'ch1', { name: 'aviso' }, () => ({ 'body.1': 'Ana' }))).toEqual({ ok: false, reason: expect.stringMatching(/idioma/) });
   });
 });
+
+describe('TemplatesService.prepare con un archivo que ya está en WhatsApp (difusiones)', () => {
+  const conImagen = () => row({ components: [{ type: 'HEADER', format: 'IMAGE' }, { type: 'BODY', text: 'Hola {{1}}' }] });
+  const subido = { kind: 'IMAGE' as const, mimeType: 'image/png', fileName: 'promo.png', providerMediaId: 'MEDIA-YA-SUBIDO' };
+
+  it('usa el identificador recibido y no sube nada otra vez', async () => {
+    const { service, channels } = setup({ rows: [conImagen()] });
+    const r = await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }), undefined, subido);
+    expect(r).toMatchObject({ ok: true, media: subido, components: expect.arrayContaining([{ type: 'header', parameters: [{ type: 'image', image: { id: 'MEDIA-YA-SUBIDO' } }] }]) });
+    expect(channels.uploadMedia).not.toHaveBeenCalled();
+  });
+
+  it('una plantilla que no lleva archivo lo rechaza', async () => {
+    const { service, channels } = setup({ rows: [row()] });
+    expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }), undefined, subido)).toEqual({ ok: false, reason: expect.stringMatching(/no lleva archivo/) });
+    expect(channels.uploadMedia).not.toHaveBeenCalled();
+  });
+
+  it('un archivo de otro tipo que el del encabezado se rechaza', async () => {
+    const { service } = setup({ rows: [conImagen()] });
+    expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }), undefined, { ...subido, kind: 'DOCUMENT' })).toEqual({ ok: false, reason: expect.stringMatching(/tipo/) });
+  });
+
+  it('sin archivo, una plantilla que lo pide sigue pidiéndolo', async () => {
+    const { service } = setup({ rows: [conImagen()] });
+    expect(await service.prepare('acc', 'ch1', { id: 't1' }, () => ({ 'body.1': 'Ana' }))).toEqual({ ok: false, reason: expect.stringMatching(/archivo/) });
+  });
+});

@@ -3,21 +3,114 @@ type: progress
 title: Avance — difusiones
 description: Estado de las tareas, evidencia y cola de decisiones de las difusiones por WhatsApp.
 tags: [sdd, progress, whatsapp, difusiones]
-timestamp: 2026-12-04T23:30:00Z
+timestamp: 2026-12-05T22:00:00Z
 topic: sdd
 slug: difusiones
 ---
 
 # Avance — difusiones
 
-## Ledger
+## Versión 2 (desde el 2026-12-05)
+
+### Ledger
+- 2026-12-05 — La persona responsable pidió dejar la versión 1 («nos estamos enredando») y dio un requerimiento nuevo: envío masivo sencillo, sin horarios ni restricciones puestas por Redzy.
+- 2026-12-05 — Spec versión 2 escrita, con cuatro preguntas respondidas (acepta las cuatro recomendaciones), informe reducido a un resumen por fila y sin motivos de fallo en pantalla. Aprobada: «Sí, apruebo».
+- 2026-12-05 — Plan versión 2 escrito (T01–T19, seis entregas). Espera aprobación.
+- 2026-12-05 — Plan aprobado por la persona responsable («Sí, apruebo»), después de la lectura cruzada.
+- 2026-12-05 — Panel de tres lentes sobre la spec y el plan (commit b710f25). Pruebas: sin bloqueos, 8 mejoras. Seguridad: 2 bloqueos (el aviso en vivo llegaba a toda la cuenta; el alcance del asesor no estaba fijado en las rutas con identificadores) y 7 mejoras. Corrección: 4 bloqueos (un estado de Meta podía perderse; una difusión podía quedar colgada; una fila podía cerrarse dos veces; la programada de un asesor corría sin su alcance) y 8 mejoras. Todo incorporado como reglas R1 a R28 del plan y en los done-checks.
+- 2026-12-05 — Lectura cruzada independiente del plan contra la spec y el código: 3 bloqueos y 9 mejoras, todos incorporados. Bloqueos: el interruptor del permiso no existía en el frontend (va en T13); la reapertura del chat silencioso se saltaba la oportunidad, el reparto y los avisos (T04 la trata como chat nuevo); una fila colgada con mensaje a medias no tenía estado final (queda fallida «sin confirmar», nunca se reenvía; T11). Mejoras: idempotencia propia en el envío, código de error de Meta que nadie guardaba, archivo subido una vez, avisos y estados que no atascan la bandeja, recuento de contadores.
+- 2026-12-05 — Panel, ronda 2 (commit 6ed224f): las tres lentes sin bloqueos. Mejoras menores de esa ronda incorporadas al plan en la rama de la entrega 1 (casilla al editar una programada, `sent` sin doble suma, cuatro afirmaciones más en T09, T11 y T12). PR 127, base `desarrollo`.
+
+### Decision queue
+- [review-after] V1 — El chat silencioso de quien nunca escribió: confirmar al ver las capturas, T04 y T14.
+- [review-after] V2 — Capturas de las pantallas: no hay boceto aprobado; las confirma la persona responsable al terminar, T13, T14 y T18.
+- [blocking para uso real, no para construir] V3 — Trámites de Meta de la persona responsable: verificar el negocio, pasar la aplicación a modo real y conectar un número propio. Sin ellos la prueba real se limita a cinco números.
+- [review-after] V4 — Conviene que los términos de uso de Redzy digan que cada cliente responde por sus envíos masivos (horario, autorización y calidad del número).
+- [review-after] V6 — Un asesor con permiso solo ve y maneja las difusiones y cargas que él creó; propietario, administrador y gerente ven todas (R1). Lo fijó el plan por seguridad; confirmar con la persona responsable.
+- [review-after] V7 — Si una persona recibe dos difusiones en 7 días, su respuesta cuenta para la más reciente (R21).
+- [review-after] V8 — Las filas de un archivo cargado se borran a los 30 días si ninguna difusión pendiente las usa (R24).
+- [review-after] V9 — El plan decía reutilizar cualquier chat resuelto de la persona. Se cambió: solo se reutiliza un chat resuelto sin mensajes entrantes (silencioso); si la persona tiene chats resueltos con historia, se crea uno silencioso aparte. Motivo: reabrir un chat con historia borraba de qué anuncio vino y movía los informes de periodos pasados. Es lo mismo que ya pasa cuando alguien con un chat resuelto vuelve a escribir.
+- [review-after] V10 — Cuando alguien responde a una difusión, el identificador de esa difusión viaja en el evento `message.received`, que también llega a los webhooks de la misma cuenta. Es solo un código, sin nombre ni contenido. Se acepta porque el plan (§3) lo pide para contar respuestas.
+- [review-after] V11 — Un aviso de «falló» que llega tarde ya no marca como fallido un mensaje que ya llegó o se vio; aplica también al chat normal (R20).
+- [resuelta 2026-12-05] V5 — La migración borra seis tablas de la versión 1 que solo existen en el servidor de desarrollo: necesita el visto bueno de la persona responsable antes de aplicarse. **La persona responsable lo aprobó el 2026-12-05 («Sí, apruebo»).**
+
+### T01 — 2026-12-05
+- status: complete
+- qué: se borraron las reglas puras (`legal-hours`, `quota`, `batch-health`, `schedule-estimate`, `cost-estimate`), los ajustes de descanso (servicio y rutas), las palabras de baja y la semilla de tarifas y festivos, con sus pruebas.
+- green: `pnpm lint` 0 errores, `pnpm build` y `pnpm test` (116 archivos, 1 204 pruebas) verdes; no queda ningún import a lo borrado; `test/broadcasts-access.e2e-spec.ts` verde.
+- files: `backend/src/modules/broadcasts/*`, `backend/src/modules/inbox/opt-out-keywords*`, `backend/prisma/seed.ts`, `backend/prisma/seed-broadcasts.ts`, dos pruebas e2e.
+- risk: tier 1; va con T02 (tier 2) — tres lentes.
+- controls: tests ✅ build ✅ traceability ✅ (M38). Lo borrado solo se usaba dentro de `broadcasts` y en sus propias pruebas.
+
+### T02 — 2026-12-05
+- status: complete
+- red: `test/broadcasts-schema.e2e-spec.ts` falló antes de aplicar la migración.
+- green: 10 pruebas. La migración `20261205200000_difusiones_v2` corre limpia sobre una base con todas las migraciones anteriores; con una difusión guardada se niega a correr y no borra nada (R28); con solo datos de siembra corre y deja fuera las seis tablas. La siembra ya no usa ninguna de las tablas quitadas (sin referencias en `prisma/seed*.ts`, `src` ni `test`).
+- files: `backend/prisma/schema/broadcasts.prisma`, `tenancy.prisma`, la migración, la prueba.
+- risk: tier 2 (migración que borra tablas) — tres lentes y aprobación humana (V5).
+- controls: tests ✅ build ✅ traceability ✅ (M3, M28, M34). Probado en una base de datos aparte (`redzy_difv2`), sin tocar la base local de trabajo.
+- decision: el esquema ya incluye lo que piden las reglas del panel: `pendingCount`, `claimToken`, `failedAt` y el motivo de cancelación `PERMISSION`.
+
+### Entrega 1 — controles — 2026-12-05
+- `pnpm lint` 0 errores ✅ · `pnpm build` ✅ · `pnpm test` 1 204 ✅ · e2e en fila: 180 de 183.
+- no pasa, ajeno a este cambio: `test/notification-preferences.e2e-spec.ts` (2 pruebas; esperan cuatro y cinco avisos y el catálogo ya trae «silencio»; lo arregla la PR 120) y `test/templates.e2e-spec.ts` A2, que pasa sola (6 de 6) y falla en fila por el estado que deja otra prueba. Este cambio no toca esos archivos.
+- frontend: no se tocó.
+
+### Entrega 1 — revisión de tres lentes (código) — 2026-12-05
+- seguridad: sin bloqueos. corrección: sin bloqueos. pruebas: 3 bloqueos, los tres atendidos abajo.
+- la migración ya no lleva `BEGIN/COMMIT` internos: la guarda corre primero, antes de cualquier cambio, y el resto va en una sola transacción. La negativa de la guarda está probada; el fallo a mitad de camino no tiene prueba propia.
+- `ContactImportRow` gana `createdAt`, para la limpieza por antigüedad (R24).
+- la prueba de la guarda cubre las seis tablas, una por una, y exige que el mensaje nombre esa tabla; tras cada negativa comprueba que nada cambió.
+- la prueba de «corre limpia» compara la base migrada con el esquema (`prisma migrate diff --exit-code`), mira que los dos enums viejos ya no existan y que los contadores nazcan en cero con un INSERT crudo.
+- la prueba de la migración se niega a arrancar si `DATABASE_URL` no apunta a la propia máquina.
+- pruebas quitadas en T01, todas de código también quitado: 52 unitarias (tandas 8, costo 10, horario 9, cupo 9, estimación 8, palabras de baja 8) y 17 e2e (siembra 7, ajustes 10). `git diff --stat 6ed224f HEAD` no muestra ninguna otra prueba tocada fuera de `broadcasts-schema`.
+- aceptado, no se cambia: los ajustes de descanso (`BroadcastSettings`) que una cuenta haya cambiado se pierden, porque la versión 2 no tiene descansos. `accountId` de filas y destinatarios no se ata por clave al padre; lo valida el servicio y se prueba en T07 y T16.
+- controles tras los cambios: `pnpm lint` 0 errores ✅ · `pnpm build` ✅ · `pnpm test` 1 204 ✅ · base local igual al esquema (`migrate diff`: sin diferencias) ✅.
+- `test/broadcasts-schema.e2e-spec.ts`: 15 de 15 ✅ (la persona autorizó ejecutarla: crea y borra una base temporal propia). e2e en fila: 185 de 188; las 3 que no pasan son las mismas ajenas de arriba.
+- segunda ronda, lente de pruebas: sin bloqueos; sus dos notas de redacción quedaron aplicadas aquí.
+
+### T03 — 2026-12-05
+- status: complete · commits `c1b86d5`, `133c2d6`
+- green: `Message.errorCode` se guarda al fallar el envío y al llegar un estado fallido (solo enteros de 32 bits); aviso interno `message.status` solo para mensajes con marca de difusión, sin pasar por el outbox; estados de Meta con prioridad menor que los mensajes entrantes.
+- revisión (corrección): sin bloqueos; aplicado: el cambio de estado es atómico (`updateMany` condicionado, avisa solo si cambió), un oyente que falla no daña el envío, un estado que llega antes de guardarse el identificador se reintenta mientras haya un envío en curso, y el prefijo `bc:` queda reservado en las entradas del chat.
+- controls: tests ✅ build ✅ traceability ✅ (M30, M34).
+
+### T04 — 2026-12-05
+- status: complete · commits `e9996a7`, `2ad210f`
+- green: `inbox.ensureQuietConversation` bajo candado por cuenta, persona y canal; la respuesta dentro de 7 días (contados desde la creación del mensaje de difusión) reabre el chat como uno nuevo y publica `conversation.created`; `message.received` lleva `broadcastId`, también con el chat abierto.
+- revisión (corrección y seguridad): 1 bloqueo, cerrado: una difusión FAILED o PENDING ya no cuenta como recibida. Aplicado además: el mensaje entrante sin chat abierto comparte el candado, un `bc:` sin marca completa no cuenta, y solo se reutilizan chats sin historia (V9).
+- controls: tests ✅ build ✅ traceability ✅ (M32, M33, M38). La concurrencia se prueba con un doble que imita el candado; contra la base real queda cubierta por la prueba e2e de T05 solo para el envío.
+
+### T05 — 2026-12-05
+- status: complete · commit `2b110f9`
+- green: `inbox.sendTemplateForBroadcast` idempotente por la restricción única `(accountId, conversationId, clientId)`; `inbox.uploadBroadcastMedia` sube el archivo una vez; en un chat silencioso no se avisa a las pantallas ni se toca ningún chat abierto. `test/inbox-broadcast-send.e2e-spec.ts` (2 pruebas) lo demuestra contra la base real.
+- decisiones: el resultado puede ser `PENDING` para la llamada que pierde la carrera; `BroadcastMedia` lleva tipo y nombre además del identificador.
+- controls: tests ✅ build ✅ traceability ✅ (M10, M28, M29, M30, M32).
+
+### Entrega 2 — controles — 2026-12-05
+- `pnpm lint` 0 errores ✅ · `pnpm build` ✅ · `pnpm test` 1 360 ✅ (1 378 tras reforzar pruebas) · e2e en fila: 187 de 190 (las 3 ajenas de la entrega 1).
+- `tsc --noEmit`: 3 avisos, los mismos de la entrega 1 (ninguno nuevo; `ed8b969` quitó los 27 que metió T03).
+- riesgo: tier 1 (`rsc risk`), un revisor por tarea.
+
+### Entrega 2 — cierre de tres lentes — 2026-12-05
+- corrección: sin bloqueos · seguridad: sin bloqueos · pruebas: sin bloqueos. Las mejoras aplicadas: una difusión no se envía dos veces a la misma persona aunque su chat cambie entre intento y reintento (`caf86cf`), y pruebas reforzadas (`39aa1fe`). Lo demás quedó como reglas R29 a R36 del plan.
+- controles finales: `pnpm lint` 0 errores ✅ · `pnpm build` ✅ · `pnpm test` 1 378 ✅ · `test/inbox-broadcast-send.e2e-spec.ts` 5 de 5 contra la base real ✅.
+- comprobado quitando los candados a mano: las pruebas e2e de «tres chats silenciosos a la vez» y «la respuesta reabre el chat» fallan sin candado, como deben. La de «dos envíos a la vez a dos chats de la misma persona» NO falla sin candado contra la base real (la carrera no llega a cruzarse en la prueba); esa garantía la demuestra solo la prueba unitaria con el doble.
+- sin prueba: que al publicar `conversation.created` en la reapertura se cree la oportunidad y corra la automatización (se prueba el evento, no sus efectos).
+
+## Versión 1 (2026-12-04, reemplazada)
+
+Lo que sigue es el registro de la versión 1. Sus tareas T001 a T007 se construyeron y están en `desarrollo`; el plan de la versión 2 dice cuáles se recuperan y cuáles se quitan. Las decisiones Q1 a Q15 de abajo ya no aplican, salvo Q6 (ahora V3).
+
+
+### Ledger (versión 1)
 - 2026-12-04 — Spec escrita y aprobada por la persona responsable punto por punto (cuatro preguntas de alcance y cuatro valores). PR 96, base `desarrollo`.
 - 2026-12-04 — Lectura independiente de la spec (10 observaciones) y panel de tres lentes en tres rondas, sin bloqueos. Las mejoras de la ronda 1 se incorporaron con visto bueno de la persona.
 - 2026-12-04 — Plan y tareas T001–T037 escritos; lectura cruzada independiente: pasa con ajustes, 12 hallazgos incorporados. Los 56 criterios tienen tarea. 
 - 2026-12-04 — Plan aprobado por la persona responsable («Sí, apruebo»), incluido el aviso por push (P8).
 - 2026-12-04 — Panel de tres lentes sobre el plan aprobado: un bloqueo (D23 sin prueba en empezar y programar) y 17 mejoras. Incorporados: D23 pasa a T024; el cupo cuenta también lo reclamado y las pruebas; se distingue «reclamada» de «enviándose» tras un reinicio; la baja se corta antes de reabrir el chat y no se repite; topes de la carga al recibir; muestras anonimizadas; el archivo subido no se guarda; cierre (T037) sin criterios «no probados».
 
-## Decision queue
+### Decision queue (versión 1)
 - [review-after] Q1 — Precisiones P1 a P7 y P10 a P12 del plan sobre la spec (medida de fallos, cupo con reserva gastada, estado «sin confirmar», responsable de contactos existentes, rechazos sin fuga, topes del archivo, baja por empresa, qué es «atendida», baja que abre chat, prueba sin crear contacto). No cambian decisiones; conviene pasarlas a la spec, `02-DOCS/wiki/sdd/plans/difusiones.md` §1.
 - [resuelta 2026-12-04] Q2 — P8: la persona responsable aprobó que el aviso sea push más el motivo visible en la lista. Un buzón de notificaciones queda fuera.
 - [review-after] Q3 — P9: quien nunca escribió recibe la difusión en un chat cerrado y silencioso que se reabre si responde en 7 días. Confirmar al ver las capturas, T009.

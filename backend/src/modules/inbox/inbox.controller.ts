@@ -5,7 +5,7 @@ import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { InboxService } from './inbox.service.js';
 import { SavedViewsService } from './saved-views.service.js';
 import { parseForm, toMedia, uploadedFile, type IncomingFile } from './upload-form.js';
-import { INBOX_VIEWS, type InboxView } from './inbox.types.js';
+import { INBOX_VIEWS, esClientIdReservado, type InboxView } from './inbox.types.js';
 import { limiteDeGrabacion, limiteDeSubida } from './attachment-rules.js';
 import { readLimitedBody } from './read-limited-body.js';
 import { MUTE_DURATIONS, MUTE_MAX_HORAS } from './inbox.service.js';
@@ -34,19 +34,19 @@ const listQuery = z.object({
 });
 
 /** Identificador de envío: lo genera la pantalla; repetirlo no duplica el mensaje. */
-const clientId = z.string().min(8).max(64).optional();
-const sendSchema = z.discriminatedUnion('type', [
+const clientId = z.string().min(8).max(64).refine((id) => !esClientIdReservado(id), 'Ese identificador de envío no es válido').optional();
+export const sendSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('TEXT'), body: z.string().min(1).max(4096), clientId, replyToMessageId: z.string().min(1).max(64).optional() }),
   z.object({ type: z.literal('NOTE'), body: z.string().min(1).max(4096), clientId }),
   z.object({ type: z.literal('TEMPLATE'), templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId }),
 ]);
 
 /** Enviar un archivo de la biblioteca: se elige por su identificador; el texto de pie es opcional (los audios no lo llevan). */
-const libraryMessageSchema = z.object({ fileId: z.string().min(1).max(64), caption: z.string().max(MAX_PIE).optional(), clientId });
+export const libraryMessageSchema = z.object({ fileId: z.string().min(1).max(64), caption: z.string().max(MAX_PIE).optional(), clientId });
 
-const stickerMessageSchema = z.object({ stickerId: z.string().min(1).max(64), clientId });
+export const stickerMessageSchema = z.object({ stickerId: z.string().min(1).max(64), clientId });
 
-const templateSendSchema =z.object({ templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId });
+export const templateSendSchema = z.object({ templateId: z.string().min(1), values: z.record(z.string(), z.string().max(1024)).optional(), clientId });
 
 /** Mismo tope que un mensaje de texto: un borrador no puede ser más largo de lo que se podría enviar. */
 const draftSchema = z.object({ text: z.string().max(4096) });
@@ -157,7 +157,7 @@ export class InboxController {
     if (Number(req.headers['content-length'] ?? 0) > limite) throw new PayloadTooLargeException(`El archivo pesa demasiado: el máximo para este tipo es ${limite / (1024 * 1024)} MB`);
     const pie = decodificar(caption, 'El texto del archivo');
     if (pie && pie.length > MAX_PIE) throw new BadRequestException(`El texto del archivo pasa de ${MAX_PIE} letras`);
-    if (clientId && (clientId.length < 8 || clientId.length > 64)) throw new BadRequestException('El identificador de envío no es válido');
+    if (clientId && (clientId.length < 8 || clientId.length > 64 || esClientIdReservado(clientId))) throw new BadRequestException('El identificador de envío no es válido');
     const nombre = decodificar(fileName, 'El nombre del archivo');
     // Cada subida guarda el archivo entero en memoria: el servidor atiende pocas a la vez.
     return this.inbox.subidas.limit(async () => {

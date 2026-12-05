@@ -190,6 +190,8 @@ export class TemplatesService {
     valuesFor: (structure: TemplateStructure) => Record<string, string | undefined>,
     /** Archivo elegido para este envío. Sin él se usa el archivo fijo de la plantilla, si lo tiene. */
     upload?: UploadedMedia,
+    /** Archivo que ya está en WhatsApp (una difusión lo sube una vez y lo reutiliza): no se sube de nuevo. */
+    uploaded?: SentMedia,
   ): Promise<PreparedTemplate> {
     const scope = await this.scopeOf(accountId, channelId);
     const missing = { ok: false as const, reason: 'La plantilla no existe en la cuenta de WhatsApp de este número' };
@@ -215,9 +217,12 @@ export class TemplatesService {
     const values = valuesFor(structure);
     if (missingSlots(structure, values).length) return { ok: false, reason: 'Faltan datos por completar en la plantilla' };
     let media: SentMedia | undefined;
-    if (upload && !structure.headerMedia) return { ok: false, reason: 'Esta plantilla no lleva archivo' };
-    if (structure.headerMedia && !upload && structure.needsMedia) return { ok: false, reason: NEEDS_FILE };
-    if (structure.headerMedia && upload) {
+    if ((upload || uploaded) && !structure.headerMedia) return { ok: false, reason: 'Esta plantilla no lleva archivo' };
+    if (uploaded && uploaded.kind !== structure.headerMedia) return { ok: false, reason: 'El archivo no es del tipo que pide el encabezado de la plantilla' };
+    if (structure.headerMedia && !upload && !uploaded && structure.needsMedia) return { ok: false, reason: NEEDS_FILE };
+    if (structure.headerMedia && uploaded) {
+      media = uploaded;
+    } else if (structure.headerMedia && upload) {
       // Se comprueba antes de mandarlo a WhatsApp: tipo real y tamaño.
       const accepted = acceptMediaFile(structure.headerMedia, upload);
       if (!accepted.ok) return { ok: false, reason: accepted.reason };

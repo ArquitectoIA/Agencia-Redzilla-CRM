@@ -18,7 +18,7 @@ describe('Recibir un archivo', () => {
     const create = vi.fn().mockResolvedValue({ id: 'm1', type: 'IMAGE' });
     const prisma = {
       person: { findUnique: vi.fn().mockResolvedValue({ blockedAt: null }) },
-      message: { findUnique: vi.fn().mockResolvedValue(null), create },
+      message: { findUnique: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]), create },
       conversation: {
         findFirst: vi.fn().mockResolvedValue({ id: 'c1', status: 'OPEN', assigneeId: null, awaitingSince: null, referral: null }),
         update: vi.fn().mockResolvedValue({ id: 'c1' }),

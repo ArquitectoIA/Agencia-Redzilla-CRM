@@ -28,6 +28,8 @@ export interface MessageStatusUpdate {
   externalMessageId: string;
   status: 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
   error?: string;
+  /** Código numérico del canal (Meta) cuando el estado es fallido */
+  errorCode?: number;
 }
 
 /** A quién se le responde dentro del canal (wa_id/BSUID, PSID, visitor…). */
@@ -73,6 +75,22 @@ export interface RemoteFile {
   data: Uint8Array;
   mimeType: string;
   fileName: string;
+}
+
+/**
+ * El código numérico de un canal, solo si cabe en `Message.errorCode` (entero de 32 bits). Cualquier otro valor (texto,
+ * decimal, fuera de rango) es «sin código»: nunca debe hacer fallar el guardado de un estado.
+ */
+export function codigoDeError(codigo: unknown): number | undefined {
+  return typeof codigo === 'number' && Number.isInteger(codigo) && Math.abs(codigo) < 2 ** 31 ? codigo : undefined;
+}
+
+/** Envío rechazado por el canal: el motivo va en `message` y el código numérico del canal (si lo dio) en `code`. */
+export class ChannelSendError extends Error {
+  constructor(message: string, readonly code?: number) {
+    super(message);
+    this.name = 'ChannelSendError';
+  }
 }
 
 export interface SendResult {

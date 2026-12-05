@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
+import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { EventsService } from '../events/events.service.js';
@@ -10,9 +10,10 @@ import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identit
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AccountRole, AiState, ChannelType, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
-import type { InboundMessage } from '../channels/channel-adapter.js';
+import { codigoDeError, type InboundMessage } from '../channels/channel-adapter.js';
 import { resolutionDueAt } from './sla-policy.js';
-import { INBOX_VIEWS, SERVICE_WINDOW_MS, type InboxView } from './inbox.types.js';
+import { acceptMediaFile } from '../channels/template-draft.js';
+import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, type BroadcastMedia, type BroadcastSendResult, type InboxView, type MessageStatusEvent } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
@@ -161,6 +162,17 @@ export interface ReminderSummary {
 /** Cómo se nombra cada canal en los avisos. */
 const CANAL_NOMBRE: Partial<Record<ChannelType, string>> = { WHATSAPP: 'WhatsApp', INSTAGRAM: 'Instagram', MESSENGER: 'Messenger', TELEGRAM: 'Telegram', TIKTOK: 'TikTok', WEBCHAT: 'el chat web' };
 
+/** Estados desde los que un estado de Meta puede avanzar un mensaje (un fallo solo llega a un mensaje sin entregar). */
+const ESTADOS_PREVIOS = {
+  SENT: ['PENDING'],
+  DELIVERED: ['PENDING', 'SENT'],
+  READ: ['PENDING', 'SENT', 'DELIVERED'],
+  FAILED: ['PENDING', 'SENT'],
+} as const satisfies Record<'SENT' | 'DELIVERED' | 'READ' | 'FAILED', readonly ('PENDING' | 'SENT' | 'DELIVERED' | 'READ')[]>;
+
+/** Cuánto tiempo un mensaje PENDING sin identificador se considera «envío en curso» (el envío a Meta tiene tope de 15 s). */
+const ENVIO_EN_CURSO_MS = 2 * 60_000;
+
 @Injectable()
 export class InboxService {
   constructor(
@@ -170,7 +182,22 @@ export class InboxService {
     private readonly channels: ChannelsService,
     private readonly templates: TemplatesService,
     private readonly storage: MediaStorageService,
+    // Con valor por defecto: las pruebas que arman el servicio a mano no necesitan pasarlo; Nest inyecta el de la app.
+    private readonly emitter: EventEmitter2 = new EventEmitter2(),
   ) {}
+
+  /** Aviso interno del estado de un mensaje de difusión (no pasa por el outbox). Los demás mensajes no avisan. */
+  private avisarEstadoDeDifusion(message: Message, status: MessageStatusEvent['status'], errorCode?: number, reason?: string) {
+    const marca = broadcastMark(message);
+    if (!marca) return;
+    const aviso: MessageStatusEvent = { accountId: message.accountId, messageId: message.id, recipientId: marca.recipientId, status, ...(errorCode !== undefined ? { errorCode } : {}), ...(reason ? { reason } : {}), broadcastId: marca.broadcastId };
+    // Un oyente roto no puede cambiar el estado de un mensaje ni tumbar el envío o el trabajo que lo avisa.
+    try {
+      this.emitter.emit(MESSAGE_STATUS_EVENT, aviso);
+    } catch (e) {
+      this.logger.warn(`No se pudo avisar el estado ${status} de un mensaje de difusión (cuenta ${message.accountId}): ${(e as Error).message}`);
+    }
+  }
 
   // ───────────── Lectura (bandeja) ─────────────
 
@@ -1239,27 +1266,57 @@ export class InboxService {
     }
     const now = new Date(msg.timestamp);
     const blocked = Boolean((await this.prisma.person.findUnique({ where: { id: personId }, select: { blockedAt: true } }))?.blockedAt);
-    let conversation = await this.prisma.conversation.findFirst({
-      where: { accountId: msg.accountId, personId, channelId: msg.channelId, status: { not: 'RESOLVED' } },
-      orderBy: { lastMessageAt: 'desc' },
-    });
-    const isNew = !conversation;
+    const sinResolver = (db: Pick<Prisma.TransactionClient, 'conversation'>) =>
+      db.conversation.findFirst({ where: { accountId: msg.accountId, personId, channelId: msg.channelId, status: { not: 'RESOLVED' } }, orderBy: { lastMessageAt: 'desc' } });
+    let conversation = await sinResolver(this.prisma);
+    let isNew = !conversation;
+    let broadcastId: string | undefined;
     if (!conversation) {
-      // Si la persona ya tenía asesor dueño en otra conversación, sigue con él.
-      const previous = await this.prisma.conversation.findFirst({
-        where: { accountId: msg.accountId, personId, assigneeId: { not: null } },
-        orderBy: { lastMessageAt: 'desc' },
-        select: { assigneeId: true },
+      // Sin chat abierto: crear o reabrir se hace bajo el mismo candado con el que se prepara el chat silencioso de una
+      // difusión (`ensureQuietConversation`), para que una reapertura y un envío a la vez no dejen la difusión en un chat equivocado.
+      const resultado = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${claveChatSilencioso(msg.accountId, personId, msg.channelId)}))`;
+        // Otro mensaje pudo crear o abrir el chat mientras esperaba el candado.
+        const ahora = await sinResolver(tx);
+        if (ahora) return { conversation: ahora, isNew: false, broadcastId: undefined as string | undefined };
+        // Si la persona ya tenía asesor dueño en otra conversación, sigue con él.
+        const previous = await tx.conversation.findFirst({
+          where: { accountId: msg.accountId, personId, assigneeId: { not: null } },
+          orderBy: { lastMessageAt: 'desc' },
+          select: { assigneeId: true },
+        });
+        // Responde a una difusión reciente: se reabre el chat silencioso donde se le envió, en vez de crear otro.
+        const reabrible = await this.chatDeDifusionParaReabrir(tx, msg.accountId, personId, msg.channelId, now);
+        if (!reabrible) {
+          const creado = await tx.conversation.create({
+            data: { accountId: msg.accountId, personId, channelId: msg.channelId, referral: msg.referral as Prisma.InputJsonValue | undefined, assigneeId: previous?.assigneeId ?? null },
+          });
+          return { conversation: creado, isNew: true, broadcastId: undefined as string | undefined };
+        }
+        // Condicional: si otra respuesta lo reabrió antes, esta ya no lo cuenta como nuevo (un solo `conversation.created`).
+        const { count } = await tx.conversation.updateMany({
+          where: { id: reabrible.conversationId, accountId: msg.accountId, status: 'RESOLVED' },
+          // Mismo punto de partida que una conversación nueva. Solo se reabren chats silenciosos (sin historia): `referral` solo se escribe si el mensaje trae uno.
+          data: {
+            status: 'BOT',
+            assigneeId: previous?.assigneeId ?? null,
+            unreadCount: 0,
+            aiEnabled: true,
+            aiState: 'ATTENDING',
+            awaitingSince: null,
+            slaDueAt: null,
+            firstResponseAt: null,
+            hiddenAt: null,
+            createdAt: now,
+            ...(msg.referral ? { referral: msg.referral as Prisma.InputJsonValue } : {}),
+          },
+        });
+        const reabierto = await tx.conversation.findFirstOrThrow({ where: { id: reabrible.conversationId, accountId: msg.accountId } });
+        return { conversation: reabierto, isNew: count > 0, broadcastId: reabrible.broadcastId };
       });
-      conversation = await this.prisma.conversation.create({
-        data: {
-          accountId: msg.accountId,
-          personId,
-          channelId: msg.channelId,
-          referral: msg.referral as Prisma.InputJsonValue | undefined,
-          assigneeId: previous?.assigneeId ?? null,
-        },
-      });
+      conversation = resultado.conversation;
+      isNew = resultado.isNew;
+      broadcastId = resultado.broadcastId;
     }
 
     const message = await this.prisma.message.create({
@@ -1326,6 +1383,8 @@ export class InboxService {
         isNewContact,
       });
     }
+    // Un chat que ya existía (abierto) puede tener una difusión reciente: una sola consulta acotada a este chat y a esta cuenta.
+    if (!isNew && !broadcastId) broadcastId = (await this.ultimaDifusion(this.prisma, msg.accountId, { id: conversation.id, accountId: msg.accountId }, now))?.broadcastId;
     await this.events.publish(msg.accountId, 'message.received', {
       conversationId: conversation.id,
       messageId: message.id,
@@ -1335,15 +1394,74 @@ export class InboxService {
       isNewConversation: isNew,
       isNewContact,
       humanHandling: Boolean(humanHandling),
+      ...(broadcastId ? { broadcastId } : {}),
     });
     return { conversation: updated, message, isNew };
+  }
+
+  /**
+   * Chat silencioso de las difusiones: uno ya resuelto para alguien que nunca escribió, que no aparece en la bandeja,
+   * no suma no leídos ni tiene responsable, y no avisa a nadie. Reutiliza el chat sin resolver de la persona en ese
+   * canal; si no hay, el más reciente esté como esté; si tampoco, crea uno resuelto. Dos llamadas a la vez para la misma
+   * persona y canal devuelven el mismo chat: se serializan con un candado de la base (`pg_advisory_xact_lock`) y la
+   * búsqueda y la creación van dentro de la misma transacción.
+   */
+  async ensureQuietConversation(accountId: string, personId: string, channelId: string): Promise<string> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${claveChatSilencioso(accountId, personId, channelId)}))`;
+      if (!(await tx.person.findFirst({ where: { id: personId, accountId }, select: { id: true } }))) throw new NotFoundException('Contacto no encontrado');
+      if (!(await tx.channelConnection.findFirst({ where: { id: channelId, accountId }, select: { id: true } }))) throw new NotFoundException('Canal no encontrado');
+      const abierto = await tx.conversation.findFirst({ where: { accountId, personId, channelId, status: { not: 'RESOLVED' } }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
+      if (abierto) return abierto.id;
+      // Solo se reutiliza un chat resuelto sin ningún mensaje entrante: al reabrirlo no se pierde ninguna historia.
+      const ultimo = await tx.conversation.findFirst({ where: { accountId, personId, channelId, status: 'RESOLVED', lastInboundAt: null }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
+      if (ultimo) return ultimo.id;
+      const creado = await tx.conversation.create({ data: { accountId, personId, channelId, status: 'RESOLVED', unreadCount: 0, assigneeId: null }, select: { id: true } });
+      return creado.id;
+    });
+  }
+
+  /**
+   * La última difusión que la persona pudo recibir (enviada, entregada o vista) en los chats que pide `conversation`, de menos
+   * de 7 días (desde la creación del mensaje, medida en `now`). Exige la marca completa: un mensaje con prefijo `bc:` pero sin
+   * `payload.broadcast` no cuenta ni tapa a la difusión real. Se leen unas pocas candidatas y se filtran con `broadcastMark`.
+   */
+  private async ultimaDifusion(db: Pick<Prisma.TransactionClient, 'message'>, accountId: string, conversation: Prisma.ConversationWhereInput, now: Date) {
+    const desde = new Date(now.getTime() - DIFUSION_VENTANA_MS);
+    const candidatas = await db.message.findMany({
+      where: { accountId, direction: 'OUTBOUND', status: { in: [...DIFUSION_ENTREGABLE] }, clientId: { startsWith: 'bc:' }, createdAt: { gt: desde, lte: now }, conversation },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 10,
+      select: { id: true, conversationId: true, clientId: true, payload: true },
+    });
+    for (const candidata of candidatas) {
+      const marca = broadcastMark(candidata);
+      if (marca) return { id: candidata.id, conversationId: candidata.conversationId, broadcastId: marca.broadcastId };
+    }
+    return null;
+  }
+
+  /**
+   * El chat que se reabre cuando alguien responde: el del último mensaje de difusión que se le envió en ese canal hace
+   * menos de 7 días, siempre que ese mensaje siga siendo lo último que el equipo le escribió en ese chat (R21). Un saliente
+   * fallido o sin enviar no cuenta como «el equipo escribió». Solo se reabren chats sin historia (sin mensajes entrantes).
+   */
+  private async chatDeDifusionParaReabrir(db: Pick<Prisma.TransactionClient, 'message'>, accountId: string, personId: string, channelId: string, now: Date) {
+    const ultima = await this.ultimaDifusion(db, accountId, { accountId, personId, channelId, lastInboundAt: null }, now);
+    if (!ultima) return null;
+    const ultimoSaliente = await db.message.findFirst({
+      where: { accountId, conversationId: ultima.conversationId, direction: 'OUTBOUND', type: { not: 'NOTE' }, status: { notIn: ['FAILED', 'PENDING'] } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true },
+    });
+    return ultimoSaliente?.id === ultima.id ? { conversationId: ultima.conversationId, broadcastId: ultima.broadcastId } : null;
   }
 
   /** Envía por el canal y guarda el mensaje (usado por asesor, IA y automatizaciones). */
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | ClaseDeArchivo; body?: string; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | ClaseDeArchivo; body?: string; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -1355,7 +1473,16 @@ export class InboxService {
 
     // Los envíos con archivo (el del asesor o el del encabezado de una plantilla) piden el adjunto de vuelta: así la pantalla lo recibe con el mensaje.
     const withAttachment: { include?: { attachment: typeof ADJUNTO_VISIBLE } } = input.media || input.templateMedia ? { include: { attachment: ADJUNTO_VISIBLE } } : {};
-    let message: Message = await this.prisma.message.create({
+    const payloadBase: Prisma.InputJsonObject | undefined = input.sticker
+      ? { kind: 'sticker' }
+      : input.replyTo
+        ? { replyTo: { id: input.replyTo.id, preview: input.replyTo.preview, fromContact: input.replyTo.fromContact } }
+        : input.templateButtons?.length
+          ? { buttons: input.templateButtons }
+          : undefined;
+    // La marca de difusión se suma a lo demás (los botones de la plantilla se conservan).
+    const payloadDelMensaje: Prisma.InputJsonObject | undefined = input.broadcast ? { ...payloadBase, broadcast: { id: input.broadcast.id, name: input.broadcast.name, recipientId: input.broadcast.recipientId } } : payloadBase;
+    const crearMensaje = (db: Pick<Prisma.TransactionClient, 'message'>) => db.message.create({
       data: {
         accountId,
         conversationId,
@@ -1367,13 +1494,7 @@ export class InboxService {
         templateName: input.templateName,
         aiModel: input.aiModel,
         clientId: input.clientId,
-        payload: input.sticker
-          ? { kind: 'sticker' }
-          : input.replyTo
-          ? { replyTo: { id: input.replyTo.id, preview: input.replyTo.preview, fromContact: input.replyTo.fromContact } }
-          : input.templateButtons?.length
-            ? { buttons: input.templateButtons }
-            : undefined,
+        payload: payloadDelMensaje,
         status: 'PENDING',
         ...(input.media
           ? { attachment: { create: { accountId, kind: input.type as ClaseDeArchivo, mimeType: input.media.mimeType, fileName: input.media.fileName, sizeBytes: input.media.sizeBytes, storageRef: input.media.storageRef, status: 'READY' as const } } }
@@ -1384,7 +1505,31 @@ export class InboxService {
       },
       ...withAttachment,
     });
-    this.realtime.toAccount(accountId, 'message.created', (await this.conNombreDeAutor([message]))[0]);
+    let message: Message;
+    // Un mensaje de difusión se crea bajo el candado del chat de la persona: ahí se decide si el chat es silencioso (resuelto) o
+    // ya está abierto, para que una respuesta que lo reabre justo entonces no deje el mensaje en un chat equivocado ni callado.
+    let silencioso = false;
+    if (input.broadcast) {
+      const resultado = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${claveChatSilencioso(accountId, conversation.personId, conversation.channelId)}))`;
+        // Misma llave en otro chat de la misma persona y canal (el chat cambió entre un intento y su reintento): ya se envió, no se repite.
+        // Se busca bajo el mismo candado, así que dos llamadas a la vez hacia chats distintos de la persona tampoco envían dos veces.
+        if (input.clientId) {
+          const previo = await tx.message.findFirst({
+            where: { accountId, clientId: input.clientId, conversation: { accountId, personId: conversation.personId, channelId: conversation.channelId } },
+            ...withAttachment,
+          });
+          if (previo) return { message: previo, silencioso: true, duplicado: true };
+        }
+        const actual = await tx.conversation.findFirst({ where: { id: conversationId, accountId }, select: { status: true } });
+        return { message: await crearMensaje(tx), silencioso: actual?.status === 'RESOLVED', duplicado: false };
+      });
+      if (resultado.duplicado) return resultado.message;
+      ({ message, silencioso } = resultado);
+    } else {
+      message = await crearMensaje(this.prisma);
+    }
+    if (!silencioso) this.realtime.toAccount(accountId, 'message.created', (await this.conNombreDeAutor([message]))[0]);
 
     try {
       if (conversation.person.blockedAt) throw new Error('El contacto está bloqueado: no se le envían mensajes');
@@ -1406,18 +1551,91 @@ export class InboxService {
       });
       message = await this.prisma.message.update({ where: { id: message.id }, data: { status: 'SENT', externalId: result.externalId }, ...withAttachment });
     } catch (err) {
+      const code = codigoDeError((err as { code?: unknown }).code);
       message = await this.prisma.message.update({
         where: { id: message.id },
-        data: { status: 'FAILED', error: (err as Error).message.slice(0, 500) },
+        data: { status: 'FAILED', error: (err as Error).message.slice(0, 500), ...(code !== undefined ? { errorCode: code } : {}) },
         ...withAttachment,
       });
     }
+    // Fuera del `try`: el aviso nunca convierte un envío aceptado por Meta en uno fallido.
+    this.avisarEstadoDeDifusion(message, message.status === 'FAILED' ? 'FAILED' : 'SENT', message.status === 'FAILED' ? (message.errorCode ?? undefined) : undefined, message.status === 'FAILED' ? (message.error ?? undefined) : undefined);
     await this.prisma.conversation.update({
       where: { id: conversationId },
       data: { lastMessageAt: new Date(), lastMessagePreview: (input.body ?? vistaPreviaDelTipo(input.type, input.sticker ? { kind: 'sticker' } : undefined)).slice(0, 140) },
     });
-    this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([message]))[0]);
+    if (!silencioso) this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([message]))[0]);
     return message;
+  }
+
+  /**
+   * Envía la plantilla de una difusión a una persona, a través de su chat (`conversationId`, ver `ensureQuietConversation`).
+   * Idempotente por (conversación, `clientId` = `bc:<destinatario>`): con la misma llave nunca se envía dos veces. Se apoya en la
+   * restricción única `(accountId, conversationId, clientId)` de `Message`: `deliver` crea el mensaje ANTES de hablar con Meta, así
+   * que si dos llamadas se cruzan, a la segunda la base le responde P2002 y no llega a enviar; devuelve el mensaje de la primera
+   * (`SENT`, `FAILED`, o `PENDING` si la primera todavía no terminó).
+   */
+  async sendTemplateForBroadcast(
+    accountId: string,
+    input: { conversationId: string; template: { name: string; language?: string }; values: Record<string, string>; media?: BroadcastMedia; broadcast: { id: string; name: string }; clientId: string },
+  ): Promise<BroadcastSendResult> {
+    if (!input.clientId.startsWith('bc:') || input.clientId.length <= 3) throw new BadRequestException('La llave de un envío de difusión es bc:<destinatario>');
+    const { conversationId, clientId } = input;
+    const yaEnviado = () => this.prisma.message.findFirst({ where: { accountId, conversationId, clientId } });
+    const previo = await yaEnviado();
+    if (previo) return this.resultadoDeDifusion(previo);
+    const conversation = await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, select: { channelId: true } });
+    if (!conversation) return { status: 'FAILED', reason: 'La conversación no existe' };
+    const archivo: SentMedia | undefined = input.media && { kind: input.media.kind, mimeType: input.media.mimeType, fileName: input.media.fileName, providerMediaId: input.media.handle };
+    const prepared = await this.templates.prepare(accountId, conversation.channelId, { name: input.template.name, language: input.template.language }, () => input.values, undefined, archivo);
+    if (!prepared.ok) return { status: 'FAILED', reason: prepared.reason };
+    let message: Message;
+    try {
+      message = await this.deliver(accountId, conversationId, {
+        senderType: 'SYSTEM',
+        type: 'TEMPLATE',
+        body: prepared.body,
+        templateName: prepared.name,
+        templateLanguage: prepared.language,
+        templateComponents: prepared.components,
+        templateButtons: prepared.buttons,
+        templateMedia: prepared.media,
+        clientId,
+        broadcast: { id: input.broadcast.id, name: input.broadcast.name, recipientId: clientId.slice(3) },
+      });
+    } catch (e) {
+      // Segunda defensa: con el candado de `deliver` este P2002 no debería llegar, pero la restricción única es la red de seguridad si el candado fallara.
+      // Perdió la carrera contra otra llamada con la misma llave: el mensaje de la ganadora es el resultado.
+      if ((e as { code?: string }).code === 'P2002') {
+        const ganador = await yaEnviado();
+        if (ganador) return this.resultadoDeDifusion(ganador);
+      }
+      throw e;
+    }
+    return this.resultadoDeDifusion(message);
+  }
+
+  private resultadoDeDifusion(message: Message): BroadcastSendResult {
+    if (message.status === 'FAILED') return { messageId: message.id, status: 'FAILED', reason: message.error ?? 'No se pudo entregar', ...(message.errorCode !== null && message.errorCode !== undefined ? { errorCode: message.errorCode } : {}) };
+    if (message.status === 'PENDING') return { messageId: message.id, status: 'PENDING' };
+    return { messageId: message.id, status: 'SENT' };
+  }
+
+  /**
+   * Sube a Meta, una sola vez por difusión, el archivo de la cabecera (uno de la biblioteca de la cuenta) y devuelve su
+   * identificador para reutilizarlo en cada envío. Se comprueba antes de subirlo: tipo real y tamaño de un encabezado.
+   */
+  async uploadBroadcastMedia(accountId: string, channelId: string, fileId: string): Promise<BroadcastMedia> {
+    const channel = await this.channels.findById(accountId, channelId);
+    if (!channel) throw new NotFoundException('Canal no encontrado');
+    const archivo = await this.prisma.messageAttachment.findFirst({ where: { id: fileId, accountId, messageId: null, storageRef: { not: null }, status: 'READY', mimeType: { not: 'image/webp' } } });
+    if (!archivo?.storageRef) throw new NotFoundException('Ese archivo ya no está en la biblioteca');
+    if (archivo.kind !== 'IMAGE' && archivo.kind !== 'VIDEO' && archivo.kind !== 'DOCUMENT') throw new UnprocessableEntityException('Ese tipo de archivo no puede ir en el encabezado de una plantilla');
+    const aceptado = acceptMediaFile(archivo.kind, { data: await this.storage.read(accountId, archivo.storageRef), fileName: archivo.fileName ?? 'archivo' });
+    if (!aceptado.ok) throw new UnprocessableEntityException(aceptado.reason);
+    const { kind, data, mimeType, fileName } = aceptado.file;
+    const handle = await this.channels.uploadMedia(channel, { data, mimeType, fileName });
+    return { handle, kind, mimeType, fileName };
   }
 
   /**
@@ -1521,14 +1739,42 @@ export class InboxService {
     return note;
   }
 
-  async updateStatusByExternalId(accountId: string, externalId: string, status: 'SENT' | 'DELIVERED' | 'READ' | 'FAILED', error?: string) {
-    const msg = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId, externalId } } });
-    if (!msg) return;
-    const order = { PENDING: 0, SENT: 1, DELIVERED: 2, READ: 3, FAILED: 4, RECEIVED: 0 };
-    if (status !== 'FAILED' && order[status] <= order[msg.status]) return;
+  /**
+   * Estado que Meta informa de un mensaje. El trabajo corre con concurrencia 8, así que la decisión «¿este estado avanza el
+   * mensaje?» se toma dentro de la misma sentencia que lo escribe (`updateMany` condicional por los estados previos
+   * permitidos): de dos llamadas a la vez con el mismo estado solo una cambia la fila y solo esa avisa; READ y DELIVERED a la
+   * vez no retroceden; un FAILED tardío no pisa un mensaje entregado o visto (R20).
+   */
+  async updateStatusByExternalId(accountId: string, externalId: string, status: 'SENT' | 'DELIVERED' | 'READ' | 'FAILED', error?: string, errorCode?: number) {
+    const codigo = status === 'FAILED' ? codigoDeError(errorCode) : undefined;
+    const { count } = await this.prisma.message.updateMany({
+      where: { accountId, externalId, status: { in: [...ESTADOS_PREVIOS[status]] } },
+      data: { status, error, ...(codigo !== undefined ? { errorCode: codigo } : {}) },
+    });
+    if (count !== 1) {
+      // Ya estaba en ese estado o en uno posterior (nada que hacer), o el mensaje todavía no existe con ese identificador.
+      if (!(await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId, externalId } }, select: { id: true } }))) await this.estadoSinMensaje(accountId);
+      return;
+    }
     // El aviso lleva el mensaje completo (con su archivo y el nombre de quien lo escribió): si no, la pantalla pierde el audio o la imagen al llegar los ticks.
-    const updated = await this.prisma.message.update({ where: { id: msg.id }, data: { status, error }, include: { attachment: ADJUNTO_VISIBLE } });
+    const updated = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId, externalId } }, include: { attachment: ADJUNTO_VISIBLE } });
+    if (!updated) return;
     this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([updated]))[0]);
+    this.avisarEstadoDeDifusion(updated, status, codigo, status === 'FAILED' ? error : undefined);
+  }
+
+  /**
+   * Un estado de Meta cuyo mensaje no existe. Si en la cuenta hay un envío en curso (mensaje saliente PENDING sin
+   * identificador, de los últimos minutos), lo más probable es que el estado le haya ganado a su guardado: se lanza un error
+   * reconocible para que la cola reintente con su espera (la cola tiene un tope de intentos, y al agotarlo el trabajo descarta
+   * el estado). Sin ningún envío en curso el identificador es de otro sistema y nunca va a existir: se descarta sin reintentar.
+   */
+  private async estadoSinMensaje(accountId: string) {
+    const enCurso = await this.prisma.message.findFirst({
+      where: { accountId, direction: 'OUTBOUND', status: 'PENDING', externalId: null, createdAt: { gt: new Date(Date.now() - ENVIO_EN_CURSO_MS) } },
+      select: { id: true },
+    });
+    if (enCurso) throw new StatusBeforeMessageError();
   }
 
   findForSystem(accountId: string, conversationId: string) {
