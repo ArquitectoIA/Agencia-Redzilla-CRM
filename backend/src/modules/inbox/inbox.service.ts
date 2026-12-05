@@ -199,6 +199,21 @@ export class InboxService {
     }
   }
 
+  /**
+   * Personas de la cuenta con chat en alguno de esos canales cuyo último mensaje (el más reciente entre sus chats de
+   * esos canales) es posterior a `after` y anterior a `before`. Es una consulta de solo lectura para audiencias.
+   */
+  async personIdsByConversation(accountId: string, f: { channelIds?: string[]; lastMessage?: { before?: Date; after?: Date } }): Promise<string[]> {
+    const { before, after } = f.lastMessage ?? {};
+    const rows = await this.prisma.conversation.groupBy({
+      by: ['personId'],
+      where: { accountId, ...(f.channelIds?.length ? { channelId: { in: f.channelIds } } : {}) },
+      _max: { lastMessageAt: true },
+      ...(before || after ? { having: { lastMessageAt: { _max: { ...(after ? { gt: after } : {}), ...(before ? { lt: before } : {}) } } } } : {}),
+    });
+    return rows.map((r) => r.personId);
+  }
+
   // ───────────── Lectura (bandeja) ─────────────
 
   private viewWhere(view: InboxView, scope: TenantScope, resolutionHours: number | null = null): Prisma.ConversationWhereInput {
