@@ -23,7 +23,6 @@ import { TenantContext, type TenantScope } from '../src/common/context/tenant-co
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import type { Prisma } from '../src/generated/prisma/client.js';
 import { BroadcastLifecycleService } from '../src/modules/broadcasts/lifecycle.service.js';
-import { BroadcastDraftsService } from '../src/modules/broadcasts/drafts.service.js';
 import { BroadcastEngineService } from '../src/modules/broadcasts/engine.service.js';
 import { BroadcastSenderService, REASON, type ClaimedRow, type SendContext } from '../src/modules/broadcasts/sender.service.js';
 import { BROADCAST_ENGINE_OPTIONS, type EngineOptions } from '../src/modules/broadcasts/engine.constants.js';
@@ -45,7 +44,6 @@ describe('Motor de difusiones (T10, e2e)', () => {
   let engine: BroadcastEngineService;
   let sender: BroadcastSenderService;
   let lifecycle: BroadcastLifecycleService;
-  let drafts: BroadcastDraftsService;
   let inbox: InboxService;
   let queue: Queue;
   let A: Fx;
@@ -101,7 +99,7 @@ describe('Motor de difusiones (T10, e2e)', () => {
     return { ids, phones };
   }
 
-  /** Una difusión ya `SENDING` con una fila `PENDING` por persona (lo que deja `start`), sin pasar por la cola. */
+  /** Una difusión ya `SENDING` con una fila `PENDING` por persona (lo que deja `create`), sin pasar por la cola. */
   async function sendingBroadcast(fx: Fx, personIds: string[], over: Partial<Prisma.BroadcastUncheckedCreateInput> = {}) {
     const broadcast = await prisma.broadcast.create({
       data: {
@@ -159,7 +157,6 @@ describe('Motor de difusiones (T10, e2e)', () => {
     engine = nest.get(BroadcastEngineService);
     sender = nest.get(BroadcastSenderService);
     lifecycle = nest.get(BroadcastLifecycleService);
-    drafts = nest.get(BroadcastDraftsService);
     inbox = nest.get(InboxService);
     queue = nest.get<Queue>(getQueueToken(queueName));
     const channels = nest.get(ChannelsService);
@@ -220,17 +217,16 @@ describe('Motor de difusiones (T10, e2e)', () => {
     expect(filas.every((f) => f.messageId && f.conversationId && f.sentAt)).toBe(true);
   }, 120_000);
 
-  it('M19, M22: start encola solo y el motor envía: de 100 con 10 fuera salen 90 mensajes y los 10 no reciben nada (uno de cada motivo)', async () => {
+  it('M19, M22: crear encola solo y el motor envía: de 100 con 10 fuera salen 90 mensajes y los 10 no reciben nada (uno de cada motivo)', async () => {
     const tag = (await prisma.tag.create({ data: { accountId: A.accountId, name: `cien-${suffix}` } })).id;
     const ok = await people(A, 90, {}, tag);
     const sinId = await people(A, 4, { phone: false }, tag);
     const baja = await people(A, 3, { optedOut: true }, tag);
     const bloqueados = await people(A, 3, { blocked: true }, tag);
     const id = await TenantContext.run(A.scope, async () => {
-      const draft = await drafts.create({ name: 'Cien', channelId: A.channelId, template: { name: 'saludo', language: 'es' }, variables: { 'body.1': { kind: 'FIELD', field: 'firstName', fallback: 'cliente' } }, audience: { filters: { tagIds: [tag] } } });
-      const res = await lifecycle.start(draft.id, { consent: true });
+      const res = await lifecycle.create({ name: 'Cien', channelId: A.channelId, template: { name: 'saludo', language: 'es' }, variables: { 'body.1': { kind: 'FIELD', field: 'firstName', fallback: 'cliente' } }, audience: { filters: { tagIds: [tag] } }, consent: true, requestKey: `motor-cien-${suffix}` });
       expect(res.excluded).toEqual({ NO_IDENTIFIER: 4, OPTED_OUT: 3, BLOCKED: 3 });
-      return draft.id as string;
+      return res.id;
     });
     await waitFor(async () => (await prisma.broadcast.findUniqueOrThrow({ where: { id } })).status === 'FINISHED');
 

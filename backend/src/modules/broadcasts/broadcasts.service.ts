@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import type { Broadcast } from '../../generated/prisma/client.js';
-import type { Draft } from './draft.schema.js';
+import type { Definition } from './definition.schema.js';
 
 /** Dueño de las difusiones de una cuenta y de sus estados. */
 @Injectable()
@@ -35,15 +35,15 @@ export class BroadcastsService {
     return this.view(await this.findVisible(id, TenantContext.current()));
   }
 
-  /** La difusión con sus contadores y el borrador completo. */
+  /** La difusión con sus contadores, los excluidos por motivo y su definición completa. */
   view(row: Broadcast) {
-    const draft = {
+    const definition = {
       name: row.name,
       channelId: row.channelId,
       template: { name: row.templateName, language: row.templateLanguage },
-      variables: row.variables as Draft['variables'],
+      variables: row.variables as Definition['variables'],
       mediaFileId: (row.media as { fileId?: string } | null)?.fileId ?? null,
-      audience: row.audience as Draft['audience'],
+      audience: row.audience as Definition['audience'],
     };
     return {
       id: row.id,
@@ -54,7 +54,8 @@ export class BroadcastsService {
       startedAt: row.startedAt,
       finishedAt: row.finishedAt,
       counters: { recipients: row.recipientsCount, sent: row.sentCount, delivered: row.deliveredCount, read: row.readCount, failed: row.failedCount, replied: row.repliedCount, pending: row.pendingCount },
-      draft,
+      excluded: row.excluded,
+      definition,
     };
   }
 }

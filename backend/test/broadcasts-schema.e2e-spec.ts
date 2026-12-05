@@ -35,6 +35,8 @@ describe('Esquema de difusiones, versión 2 (T02)', () => {
     templateLanguage: 'es',
     audience: {},
     createdById: userId,
+    // R37: el estado ya no tiene valor por defecto; una difusión nace programada o enviando.
+    status: 'SCHEDULED' as const,
   });
 
   beforeAll(async () => {
@@ -72,12 +74,14 @@ describe('Esquema de difusiones, versión 2 (T02)', () => {
       VALUES (${`sin-cuenta-${Date.now()}`}, 'Sin cuenta', ${channelId}, 'aviso_horario', 'es', '{}'::jsonb, ${userId}, now())`).rejects.toThrow();
   });
 
-  it('M34 (base): una difusión nace en borrador, con el resumen en cero y sin casilla marcada, y la otra cuenta no la ve', async () => {
+  it('M34 (base): una difusión nace con el resumen en cero, sin casilla ni llave, sin excluidos y la otra cuenta no la ve', async () => {
     const broadcast = await prisma.broadcast.create({ data: draft(accountA) });
     broadcasts.push(broadcast.id);
     expect(broadcast).toMatchObject({
-      status: 'DRAFT',
+      status: 'SCHEDULED',
       cancelReason: null,
+      requestKey: null,
+      excluded: {},
       variables: {},
       consentById: null,
       consentAt: null,
@@ -91,6 +95,24 @@ describe('Esquema de difusiones, versión 2 (T02)', () => {
     });
     expect(await prisma.broadcast.count({ where: { accountId: accountA, id: broadcast.id } })).toBe(1);
     expect(await prisma.broadcast.count({ where: { accountId: accountB, id: broadcast.id } })).toBe(0);
+  });
+
+  it('R37 (base): el estado no tiene valor por defecto: sin él la base rechaza la fila', async () => {
+    await expect(prisma.$executeRaw`
+      INSERT INTO "Broadcast" ("id", "accountId", "name", "channelId", "templateName", "templateLanguage", "audience", "createdById", "updatedAt")
+      VALUES (${`sin-estado-${Date.now()}`}, ${accountA}, 'Sin estado', ${channelId}, 'aviso_horario', 'es', '{}'::jsonb, ${userId}, now())`).rejects.toThrow();
+  });
+
+  it('R40 (base): la llave de envío es única por cuenta, se puede repetir en otra cuenta y las filas sin llave no chocan', async () => {
+    const key = `llave-${Date.now()}`;
+    const first = await prisma.broadcast.create({ data: { ...draft(accountA), requestKey: key } });
+    broadcasts.push(first.id);
+    await expect(prisma.broadcast.create({ data: { ...draft(accountA), requestKey: key } })).rejects.toMatchObject({ code: 'P2002' });
+    const other = await prisma.broadcast.create({ data: { ...draft(accountB), requestKey: key } });
+    broadcasts.push(other.id);
+    const noKeys = [await prisma.broadcast.create({ data: draft(accountA) }), await prisma.broadcast.create({ data: draft(accountA) })];
+    broadcasts.push(...noKeys.map((b) => b.id));
+    expect(noKeys.every((b) => b.requestKey === null)).toBe(true);
   });
 
   it('los estados son los cinco de la versión 2 y el motivo de cancelación admite los cuatro', async () => {

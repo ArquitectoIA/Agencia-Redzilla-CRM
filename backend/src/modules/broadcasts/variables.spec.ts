@@ -1,5 +1,5 @@
 import { BODY_TEXT_MAX, HEADER_TEXT_MAX, VariablesService, resolveValues } from './variables.service.js';
-import type { Variables } from './draft.schema.js';
+import type { Variables } from './definition.schema.js';
 
 /**
  * Valores de cada hueco por persona (T08: M7, M9; R26), sin base de datos. Aislamiento por cuenta y lectura por

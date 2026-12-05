@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { IdentityService } from '../identity/identity.service.js';
-import { BODY_TEXT_MAX, HEADER_TEXT_MAX, cleanSlotText as clean, slotMax, type Variables, type VarSource } from './draft.schema.js';
+import { BODY_TEXT_MAX, HEADER_TEXT_MAX, cleanSlotText as clean, slotMax, type Variables, type VarSource } from './definition.schema.js';
 
 export { BODY_TEXT_MAX, HEADER_TEXT_MAX };
 

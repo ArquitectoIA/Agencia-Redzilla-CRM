@@ -1,14 +1,16 @@
 import { BadRequestException, ConflictException, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
 import { TenantContext, type TenantScope } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
-import { Prisma, type Broadcast, type BroadcastStatus } from '../../generated/prisma/client.js';
+import { Prisma, type Broadcast } from '../../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
-import { AudienceService, type AudienceFilters, type AudienceSpec } from './audience.service.js';
+import { UsersService } from '../users/users.service.js';
+import { AudienceService, type ExclusionReason } from './audience.service.js';
+import { audienceSpecOf } from './audience-spec.js';
+import { memberCanSend } from './broadcasts-access.service.js';
+import { BroadcastDefinitionService } from './definition.service.js';
 import { BroadcastEngineService } from './engine.service.js';
 import { BroadcastsService } from './broadcasts.service.js';
-import type { Draft, Variables } from './draft.schema.js';
-import { BroadcastDraftsService } from './drafts.service.js';
-import type { ScheduleInput, StartInput } from './lifecycle.schema.js';
+import type { CreateInput, Definition, Variables } from './definition.schema.js';
 import { VariablesService } from './variables.service.js';
 
 /** Filas por `createMany`: con 5 000 destinatarios son 5 consultas dentro de la misma transacción. */
@@ -16,25 +18,22 @@ const ROWS_PER_INSERT = 1000;
 /** Margen para la transacción que crea las filas; el valor de Prisma por defecto (5 s) se queda corto con miles. */
 const TX_OPTIONS = { maxWait: 10_000, timeout: 120_000 };
 
-const EDITABLE: BroadcastStatus[] = ['DRAFT', 'SCHEDULED'];
+type Excluded = Record<ExclusionReason, number>;
+type Rows = Prisma.BroadcastRecipientCreateManyInput[];
 
-/** La audiencia guardada (fechas como texto) a la que entiende `audience.resolve`. */
-export function audienceSpecOf(stored: Draft['audience']): AudienceSpec {
-  const f = stored.filters;
-  const filters: AudienceFilters | undefined = f && {
-    ...(f.tagIds ? { tagIds: f.tagIds } : {}),
-    ...(f.stageIds ? { stageIds: f.stageIds } : {}),
-    ...(f.ownerIds ? { ownerIds: f.ownerIds } : {}),
-    ...(f.channelIds ? { channelIds: f.channelIds } : {}),
-    ...(f.lastMessage ? { lastMessage: { ...(f.lastMessage.before ? { before: new Date(f.lastMessage.before) } : {}), ...(f.lastMessage.after ? { after: new Date(f.lastMessage.after) } : {}) } } : {}),
-  };
-  return { ...(stored.all ? { all: true } : {}), ...(stored.importId ? { importId: stored.importId } : {}), ...(filters ? { filters } : {}) };
-}
+export type LaunchResult =
+  | { state: 'started'; recipients: number; excluded: Excluded }
+  /** Ya no estaba `SCHEDULED` (la cancelaron o ya arrancó): no se tocó nada. */
+  | { state: 'lost' }
+  /** Quien la creó ya no es miembro activo o perdió el permiso: no se tocó nada; el reloj decide (T11). */
+  | { state: 'no_permission' }
+  /** Al llegar la hora no queda a quién enviar: no se tocó nada; el reloj decide (T11). */
+  | { state: 'empty'; excluded: Excluded };
 
 /**
- * Resumen, enviar ahora, programar y cancelar. No envía ningún mensaje: deja la difusión en `SENDING` con sus filas
- * `PENDING` (o en `SCHEDULED`); quien las procesa es el motor. Toda transición es una actualización condicionada al
- * estado esperado, así dos acciones a la vez nunca se pisan.
+ * Crear (enviar ahora o programar, sin borradores: R37), vista previa y cancelar. No envía ningún mensaje: deja la
+ * difusión en `SENDING` con sus filas `PENDING` (o en `SCHEDULED`); quien las procesa es el motor. Toda transición es una
+ * actualización condicionada al estado esperado, así dos acciones a la vez nunca se pisan.
  */
 @Injectable()
 export class BroadcastLifecycleService {
@@ -43,75 +42,129 @@ export class BroadcastLifecycleService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly broadcasts: BroadcastsService,
-    private readonly drafts: BroadcastDraftsService,
+    private readonly definitions: BroadcastDefinitionService,
     private readonly audience: AudienceService,
     private readonly variables: VariablesService,
     private readonly audit: AuditService,
     private readonly engine: BroadcastEngineService,
+    private readonly users: UsersService,
   ) {}
 
-  /** Cuántos recibirían y cuántos quedan fuera, calculado ahora y con el alcance de quien pregunta (R2). */
-  async summary(id: string) {
-    const scope = TenantContext.current();
-    const row = await this.broadcasts.findVisible(id, scope);
-    if (!EDITABLE.includes(row.status)) throw new ConflictException('La difusión ya empezó: su resumen está en los contadores');
-    return this.audience.preview(audienceSpecOf(row.audience as Draft['audience']), scope);
+  /** Qué falta y cuántos reciben o quedan fuera. No escribe nada. */
+  preview(def: Definition) {
+    return this.definitions.preview(def);
   }
 
-  async start(id: string, input: StartInput) {
+  async create(input: CreateInput) {
     const scope = TenantContext.current();
-    const row = await this.broadcasts.findVisible(id, scope);
     this.requireConsent(input.consent);
-    this.requireStatus(row.status);
-    const { sendable, excluded } = await this.prepare(row, scope);
+    const { consent: _consent, requestKey, at: atText, ...def } = input;
 
-    // Los valores de cada hueco se resuelven fuera de la transacción: dentro solo van escrituras.
-    const audience = row.audience as Draft['audience'];
-    const rows: Prisma.BroadcastRecipientCreateManyInput[] = [];
-    for await (const batch of this.variables.resolveAll(scope.accountId, row.variables as Variables, sendable, audience.importId)) {
-      for (const [personId, values] of batch) rows.push({ accountId: scope.accountId, broadcastId: id, personId, values });
+    // R40: la misma llave en la misma cuenta es la misma difusión.
+    const replay = await this.byKey(scope, requestKey);
+    if (replay) return replay;
+
+    const at = atText ? new Date(atText) : null;
+    if (at && at.getTime() <= Date.now()) throw new UnprocessableEntityException({ message: 'La hora elegida ya pasó', code: 'SCHEDULE_IN_PAST' });
+
+    const { missing } = await this.definitions.inspect(scope, def);
+    if (missing.length) throw new UnprocessableEntityException({ message: 'A la difusión le falta algo para poder enviarse', code: 'NOT_READY', missing });
+    // R39: la audiencia siempre con el alcance de quien crea.
+    const { sendable, excluded } = await this.audience.classify(audienceSpecOf(def.audience), scope);
+    if (!sendable.length) throw new UnprocessableEntityException({ message: 'La audiencia no tiene a nadie a quien enviar', code: 'AUDIENCE_EMPTY', excluded });
+
+    const now = new Date();
+    const base = {
+      accountId: scope.accountId,
+      createdById: scope.userId,
+      requestKey,
+      name: def.name,
+      channelId: def.channelId,
+      templateName: def.template.name,
+      templateLanguage: def.template.language,
+      variables: def.variables as Prisma.InputJsonValue,
+      // R34: del archivo solo se guarda su id de la biblioteca; el de Meta se obtiene al empezar el envío.
+      media: def.mediaFileId ? { fileId: def.mediaFileId } : Prisma.JsonNull,
+      audience: def.audience as Prisma.InputJsonValue,
+      excluded: excluded as Prisma.InputJsonValue,
+      consentById: scope.userId,
+      consentAt: now,
+    };
+
+    let created: Broadcast;
+    try {
+      if (at) {
+        created = await this.prisma.broadcast.create({ data: { ...base, status: 'SCHEDULED', scheduledAt: at } });
+      } else {
+        // Los valores de cada hueco se resuelven fuera de la transacción: dentro solo van escrituras.
+        const rows = await this.buildRows(scope.accountId, def.variables, def.audience.importId, sendable);
+        // R11, R37: la difusión y todas sus filas en una sola transacción; si algo falla no queda ni la difusión.
+        created = await this.prisma.$transaction(async (tx) => {
+          const row = await tx.broadcast.create({ data: { ...base, status: 'SENDING', startedAt: now, recipientsCount: sendable.length, pendingCount: sendable.length } });
+          await this.insertRows(tx, row.id, scope.accountId, rows);
+          return row;
+        }, TX_OPTIONS);
+      }
+    } catch (e) {
+      // Dos llamadas a la vez con la misma llave: la base deja pasar a una sola; la otra devuelve a la ganadora.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        const winner = await this.byKey(scope, requestKey);
+        if (winner) return winner;
+      }
+      throw e;
     }
 
-    // R11: filas, contadores y estado en una sola transacción. Primero la transición condicionada: quien pierde la
-    // carrera no crea nada.
-    await this.prisma.$transaction(async (tx) => {
-      const moved = await tx.broadcast.updateMany({
-        where: { id, accountId: scope.accountId, status: row.status },
-        data: { status: 'SENDING', startedAt: new Date(), scheduledAt: null, consentById: scope.userId, consentAt: new Date(), recipientsCount: rows.length, pendingCount: rows.length },
-      });
-      if (!moved.count) throw new ConflictException('La difusión cambió de estado mientras la empezabas');
-      for (let i = 0; i < rows.length; i += ROWS_PER_INSERT) await tx.broadcastRecipient.createMany({ data: rows.slice(i, i + ROWS_PER_INSERT) });
-    }, TX_OPTIONS);
-
     // R6: solo identificadores y cantidades.
-    await this.audit.log('broadcast.started', 'Broadcast', id, { recipients: rows.length, excluded, templateName: row.templateName, channelId: row.channelId });
-    // Si la cola no responde ahora, la difusión no se pierde: sus filas ya están en la base y el reloj la vuelve a poner (R16).
-    await this.engine.enqueue(id, scope.accountId).catch((e: Error) => this.logger.error(`No se pudo encolar la difusión ${id}: ${e.name}`));
-    return { id, status: 'SENDING' as const, recipients: rows.length, excluded };
+    await this.audit.log('broadcast.created', 'Broadcast', created.id, {
+      status: created.status,
+      recipients: sendable.length,
+      excluded,
+      channelId: def.channelId,
+      templateName: def.template.name,
+      templateLanguage: def.template.language,
+      ...(at ? { scheduledAt: at.toISOString() } : {}),
+    });
+    if (!at) await this.enqueue(created.id, scope.accountId);
+    return this.broadcasts.view(created);
   }
 
-  async schedule(id: string, input: ScheduleInput) {
-    const scope = TenantContext.current();
-    const row = await this.broadcasts.findVisible(id, scope);
-    this.requireConsent(input.consent);
-    this.requireStatus(row.status);
-    const at = new Date(input.at);
-    if (at.getTime() <= Date.now()) throw new UnprocessableEntityException({ message: 'La hora elegida ya pasó', code: 'SCHEDULE_IN_PAST' });
-    const { sendable, excluded } = await this.prepare(row, scope);
+  /**
+   * Arranca una programada (la usará el reloj, T11): crea sus filas y la pasa a `SENDING` de forma atómica y
+   * condicionada a que siga `SCHEDULED`. La audiencia se resuelve con el alcance de quien la creó (R39), no con el de
+   * quien llama. No audita ni decide qué hacer si no puede arrancar: devuelve el motivo.
+   */
+  async launchScheduled(id: string, accountId: string): Promise<LaunchResult> {
+    const row = await this.prisma.broadcast.findFirst({ where: { id, accountId } });
+    if (!row || row.status !== 'SCHEDULED') return { state: 'lost' };
 
-    const moved = await this.prisma.broadcast.updateMany({
-      where: { id, accountId: scope.accountId, status: row.status },
-      data: { status: 'SCHEDULED', scheduledAt: at, consentById: scope.userId, consentAt: new Date() },
-    });
-    if (!moved.count) throw new ConflictException('La difusión cambió de estado mientras la programabas');
-    await this.audit.log('broadcast.scheduled', 'Broadcast', id, { scheduledAt: at.toISOString(), recipients: sendable.length, excluded });
-    return { id, status: 'SCHEDULED' as const, scheduledAt: at, recipients: sendable.length, excluded };
+    const member = await this.users.memberOf(accountId, row.createdById);
+    if (!member || !memberCanSend(member)) return { state: 'no_permission' };
+    const scope: TenantScope = { accountId, userId: row.createdById, role: member.role, isPlatformAdmin: false };
+
+    const audience = row.audience as Definition['audience'];
+    const { sendable, excluded } = await this.audience.classify(audienceSpecOf(audience), scope);
+    if (!sendable.length) return { state: 'empty', excluded };
+    const rows = await this.buildRows(accountId, row.variables as Variables, audience.importId, sendable);
+
+    const won = await this.prisma.$transaction(async (tx) => {
+      // Primero la transición condicionada: quien pierde la carrera no crea nada.
+      const moved = await tx.broadcast.updateMany({
+        where: { id, accountId, status: 'SCHEDULED' },
+        data: { status: 'SENDING', startedAt: new Date(), recipientsCount: sendable.length, pendingCount: sendable.length, excluded: excluded as Prisma.InputJsonValue },
+      });
+      if (!moved.count) return false;
+      await this.insertRows(tx, id, accountId, rows);
+      return true;
+    }, TX_OPTIONS);
+    if (!won) return { state: 'lost' };
+    await this.enqueue(id, accountId);
+    return { state: 'started', recipients: sendable.length, excluded };
   }
 
   async cancel(id: string) {
     const scope = TenantContext.current();
     const row = await this.broadcasts.findVisible(id, scope);
-    if (row.status === 'FINISHED' || row.status === 'CANCELED') throw new ConflictException('La difusión ya terminó o ya estaba cancelada');
+    if (row.status !== 'SCHEDULED' && row.status !== 'SENDING') throw new ConflictException('La difusión ya terminó o ya estaba cancelada');
     const canceled = await this.prisma.$transaction(async (tx) => {
       const moved = await tx.broadcast.updateMany({
         where: { id, accountId: scope.accountId, status: row.status },
@@ -127,25 +180,35 @@ export class BroadcastLifecycleService {
     return this.broadcasts.view(await this.broadcasts.findVisible(id, scope));
   }
 
+  /** La difusión ya creada con esa llave. Si la creó otra persona de la cuenta no se entrega: responde conflicto. */
+  private async byKey(scope: TenantScope, requestKey: string) {
+    const found = await this.prisma.broadcast.findFirst({ where: { accountId: scope.accountId, requestKey } });
+    if (!found) return null;
+    if (found.createdById !== scope.userId) throw new ConflictException({ message: 'Esa llave de envío ya la usó otra persona', code: 'REQUEST_KEY_TAKEN' });
+    return this.broadcasts.view(found);
+  }
+
+  private async buildRows(accountId: string, variables: Variables, importId: string | undefined, sendable: string[]): Promise<Rows> {
+    const rows: Rows = [];
+    for await (const batch of this.variables.resolveAll(accountId, variables, sendable, importId)) {
+      for (const [personId, values] of batch) rows.push({ accountId, broadcastId: '', personId, values });
+    }
+    return rows;
+  }
+
+  private async insertRows(tx: Prisma.TransactionClient, broadcastId: string, accountId: string, rows: Rows) {
+    const data = rows.map((r) => ({ ...r, accountId, broadcastId }));
+    for (let i = 0; i < data.length; i += ROWS_PER_INSERT) await tx.broadcastRecipient.createMany({ data: data.slice(i, i + ROWS_PER_INSERT) });
+  }
+
+  /** Si la cola no responde ahora, la difusión no se pierde: sus filas ya están en la base y el reloj la vuelve a poner (R16). */
+  private async enqueue(id: string, accountId: string) {
+    await this.engine.enqueue(id, accountId).catch((e: Error) => this.logger.error(`No se pudo encolar la difusión ${id}: ${e.name}`));
+  }
+
   private requireConsent(consent: boolean | undefined) {
     if (consent !== true) {
       throw new BadRequestException({ message: 'Marca la casilla de responsabilidad para continuar', code: 'CONSENT_REQUIRED' });
     }
-  }
-
-  private requireStatus(status: BroadcastStatus) {
-    if (!EDITABLE.includes(status)) throw new ConflictException('Solo se puede enviar o programar una difusión en borrador o programada');
-  }
-
-  /**
-   * Lo que se comprueba en el momento: que nada falte (la plantilla pudo dejar de estar aprobada, R8) y que quede alguien
-   * a quien enviar DESPUÉS de quitar a quien no tiene identificador, está de baja, bloqueado, fusionado o borrado.
-   */
-  private async prepare(row: Broadcast, scope: TenantScope) {
-    const readiness = await this.drafts.readiness(row.id);
-    if (!readiness.ready) throw new UnprocessableEntityException({ message: 'A la difusión le falta algo para poder enviarse', code: 'NOT_READY', missing: readiness.missing });
-    const people = await this.audience.classify(audienceSpecOf(row.audience as Draft['audience']), scope);
-    if (!people.sendable.length) throw new UnprocessableEntityException({ message: 'La audiencia no tiene a nadie a quien enviar', code: 'AUDIENCE_EMPTY', excluded: people.excluded });
-    return people;
   }
 }

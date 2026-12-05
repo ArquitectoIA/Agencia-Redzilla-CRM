@@ -57,7 +57,8 @@ export const varSourceSchema = z.discriminatedUnion('kind', [
 export type VarSource = z.infer<typeof varSourceSchema>;
 export type Variables = Record<string, VarSource>;
 
-export const draftSchema = z.object({
+/** La definición completa de una difusión: lo único que se manda para ver el resumen y para crearla. */
+export const definitionSchema = z.object({
   name: z.string().trim().min(1).max(120),
   channelId: z.string().min(1).max(64),
   template: z.object({ name: z.string().min(1).max(512), language: z.string().min(2).max(20) }).strict(),
@@ -71,12 +72,20 @@ export const draftSchema = z.object({
         if (text.length > slotMax(key)) ctx.addIssue({ code: 'custom', path: [key], message: `El texto del hueco «${key}» pasa el largo que admite WhatsApp (${slotMax(key)} caracteres)` });
       }
     }),
-  /** Archivo de la biblioteca para la cabecera. El identificador de Meta no se guarda en el borrador (R34). */
+  /** Archivo de la biblioteca para la cabecera. El identificador de Meta no se guarda con la difusión (R34). */
   mediaFileId: z.string().min(1).max(64).nullish(),
   audience: audienceSchema,
 });
-export type Draft = z.infer<typeof draftSchema>;
+export type Definition = z.infer<typeof definitionSchema>;
 
-/** Al editar una programada hace falta volver a marcar la casilla (R7). */
-export const updateDraftSchema = draftSchema.extend({ consent: z.boolean().optional() });
-export type UpdateDraft = z.infer<typeof updateDraftSchema>;
+/**
+ * Crear = enviar o programar en el mismo acto (R37). `consent` se valida en el servicio para responder con un código
+ * claro si falta (R7); `requestKey` la manda la pantalla y es única por cuenta (R40); `at` (con zona y en el futuro)
+ * programa, sin `at` se envía ahora.
+ */
+export const createSchema = definitionSchema.extend({
+  consent: z.boolean().optional(),
+  requestKey: z.string().trim().min(1).max(128),
+  at: z.iso.datetime({ offset: true }).optional(),
+});
+export type CreateInput = z.infer<typeof createSchema>;

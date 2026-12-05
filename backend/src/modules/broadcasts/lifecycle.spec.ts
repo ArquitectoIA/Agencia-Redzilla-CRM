@@ -1,32 +1,38 @@
 import { BadRequestException, ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { TenantContext, type TenantScope } from '../../common/context/tenant-context.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { BroadcastLifecycleService } from './lifecycle.service.js';
 
 /**
- * Ciclo de vida de la difusión (T09: M19–M21, M24, M25, M27; R1, R6, R7, R8, R11) sin base de datos: aquí se fija el
- * orden de las comprobaciones y que nada se escribe cuando se rechaza. La base real está en
- * `test/broadcasts-lifecycle.e2e-spec.ts`.
+ * Crear, vista previa, cancelar y arrancar una programada (T09b: R37–R42, R6, R7, R11, R39) sin base de datos: aquí se
+ * fija el orden de las comprobaciones y que nada se escribe cuando se rechaza. La base real está en
+ * `test/broadcasts-lifecycle.e2e-spec.ts` y `test/broadcasts-create.e2e-spec.ts`.
  */
 const owner: TenantScope = { userId: 'u-owner', accountId: 'acc-1', role: 'OWNER', isPlatformAdmin: false };
 const advisor: TenantScope = { userId: 'u-adv', accountId: 'acc-1', role: 'ADVISOR', isPlatformAdmin: false };
 const inFuture = () => new Date(Date.now() + 3_600_000).toISOString();
+const EXCLUDED = { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 };
 
-function row(over: Record<string, unknown> = {}) {
-  return {
-    id: 'b1',
-    accountId: 'acc-1',
-    status: 'DRAFT',
-    createdById: 'u-owner',
-    variables: { 'body.1': { kind: 'FIELD', field: 'firstName', fallback: 'cliente' } },
-    audience: { filters: { tagIds: ['t1'], lastMessage: { before: '2026-01-01T00:00:00.000Z' } } },
-    ...over,
-  };
+const definition = {
+  name: 'Promo Secreta Ana',
+  channelId: 'c1',
+  template: { name: 'saludo', language: 'es' },
+  variables: { 'body.1': { kind: 'FIELD' as const, field: 'firstName' as const, fallback: 'cliente' } },
+  audience: { filters: { tagIds: ['t1'], lastMessage: { before: '2026-01-01T00:00:00.000Z' } } },
+};
+const input = (over: Record<string, unknown> = {}) => ({ ...definition, requestKey: 'k-1', consent: true, ...over }) as never;
+
+function stored(over: Record<string, unknown> = {}) {
+  return { id: 'b1', accountId: 'acc-1', status: 'SCHEDULED', createdById: 'u-owner', variables: definition.variables, audience: definition.audience, ...over };
 }
 
-function setup(opts: { row?: Record<string, unknown>; ready?: { ready: boolean; missing: string[] }; sendable?: string[]; failOnBatch?: number } = {}) {
+function setup(opts: { sendable?: string[]; missing?: string[]; failOnBatch?: number; existing?: Record<string, unknown> | null; member?: { role: string; canSendBroadcasts: boolean } | null; row?: Record<string, unknown> } = {}) {
   const calls: string[] = [];
   const tx = {
-    broadcast: { updateMany: vi.fn(async (a: unknown) => (calls.push('tx.broadcast.updateMany'), { count: 1, a })) },
+    broadcast: {
+      create: vi.fn(async (a: { data: Record<string, unknown> }) => (calls.push('tx.create'), { id: 'b1', ...a.data })),
+      updateMany: vi.fn(async (_a: unknown) => (calls.push('tx.updateMany'), { count: 1 })),
+    },
     broadcastRecipient: {
       createMany: vi.fn(async (_a: unknown) => {
         calls.push('tx.recipients.createMany');
@@ -38,10 +44,13 @@ function setup(opts: { row?: Record<string, unknown>; ready?: { ready: boolean; 
   };
   const prisma = {
     $transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
-    broadcast: { updateMany: vi.fn(async (_a: unknown) => ({ count: 1 })) },
-    broadcastRecipient: { createMany: vi.fn(), updateMany: vi.fn() },
+    broadcast: {
+      create: vi.fn(async (a: { data: Record<string, unknown> }) => ({ id: 'b1', ...a.data })),
+      updateMany: vi.fn(async (_a: unknown) => ({ count: 1 })),
+      findFirst: vi.fn(async (_a: unknown) => (opts.row ? stored(opts.row) : (opts.existing ?? null))),
+    },
   };
-  const current = row(opts.row);
+  const current = stored(opts.row);
   const broadcasts = {
     view: vi.fn((r: unknown) => r),
     findVisible: vi.fn(async () => {
@@ -49,12 +58,12 @@ function setup(opts: { row?: Record<string, unknown>; ready?: { ready: boolean; 
       return current;
     }),
   };
-  const drafts = { readiness: vi.fn(async () => opts.ready ?? { ready: true, missing: [] }) };
-  const sendable = opts.sendable ?? Array.from({ length: 2500 }, (_, i) => `p${i}`);
-  const audience = {
-    classify: vi.fn(async () => ({ sendable, excluded: { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 } })),
-    preview: vi.fn(async () => ({ recipients: sendable.length, excluded: { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 } })),
+  const definitions = {
+    inspect: vi.fn(async () => ({ missing: opts.missing ?? [] })),
+    preview: vi.fn(async () => ({ missing: opts.missing ?? [], recipients: 2500, excluded: EXCLUDED })),
   };
+  const sendable = opts.sendable ?? Array.from({ length: 2500 }, (_, i) => `p${i}`);
+  const audience = { classify: vi.fn(async (_s: unknown, _v: TenantScope) => ({ sendable, excluded: EXCLUDED })) };
   const variables = {
     async *resolveAll(_acc: string, _v: unknown, ids: string[]) {
       yield new Map(ids.map((id) => [id, { 'body.1': `v-${id}` }]));
@@ -62,178 +71,239 @@ function setup(opts: { row?: Record<string, unknown>; ready?: { ready: boolean; 
   };
   const audit = { log: vi.fn(async () => undefined) };
   const engine = { enqueue: vi.fn(async () => undefined) };
-  const service = new BroadcastLifecycleService(prisma as never, broadcasts as never, drafts as never, audience as never, variables as never, audit as never, engine as never);
+  const users = { memberOf: vi.fn(async () => (opts.member === undefined ? { role: 'ADVISOR', canSendBroadcasts: true } : opts.member)) };
+  const service = new BroadcastLifecycleService(prisma as never, broadcasts as never, definitions as never, audience as never, variables as never, audit as never, engine as never, users as never);
   const as = <T>(scope: TenantScope, fn: () => Promise<T>) => TenantContext.run(scope, fn);
-  return { service, prisma, tx, calls, audience, audit, drafts, as, broadcasts, engine };
+  return { service, prisma, tx, calls, audience, audit, definitions, as, broadcasts, engine, users };
 }
 
-describe('casilla de responsabilidad (R7, M20)', () => {
-  it('start sin consent se rechaza y no escribe nada', async () => {
-    const { service, prisma, tx, as, audit } = setup();
-    for (const input of [{}, { consent: false }]) {
-      await expect(as(owner, () => service.start('b1', input))).rejects.toMatchObject({ response: { code: 'CONSENT_REQUIRED' } });
+describe('create: casilla de responsabilidad (R7, M20)', () => {
+  it('sin casilla se rechaza y no escribe, ni audita, ni encola', async () => {
+    const { service, prisma, tx, as, audit, engine, definitions } = setup();
+    for (const consent of [undefined, false]) {
+      await expect(as(owner, () => service.create(input({ consent })))).rejects.toMatchObject({ response: { code: 'CONSENT_REQUIRED' } });
+      await expect(as(owner, () => service.create(input({ consent, at: inFuture() })))).rejects.toBeInstanceOf(BadRequestException);
     }
     expect(prisma.$transaction).not.toHaveBeenCalled();
-    expect(tx.broadcast.updateMany).not.toHaveBeenCalled();
+    expect(prisma.broadcast.create).not.toHaveBeenCalled();
+    expect(tx.broadcast.create).not.toHaveBeenCalled();
     expect(audit.log).not.toHaveBeenCalled();
+    expect(engine.enqueue).not.toHaveBeenCalled();
+    expect(definitions.inspect).not.toHaveBeenCalled();
   });
 
-  it('schedule sin consent se rechaza y no escribe nada', async () => {
-    const { service, prisma, as, audit } = setup();
-    await expect(as(owner, () => service.schedule('b1', { at: inFuture() }))).rejects.toBeInstanceOf(BadRequestException);
-    expect(prisma.broadcast.updateMany).not.toHaveBeenCalled();
-    expect(audit.log).not.toHaveBeenCalled();
-  });
-
-  it('con consent guarda quién y cuándo al empezar', async () => {
+  it('con casilla guarda quién y cuándo', async () => {
     const { service, tx, as } = setup();
-    await as(owner, () => service.start('b1', { consent: true }));
-    const data = (tx.broadcast.updateMany.mock.calls[0] as unknown as [{ data: { consentById: string; consentAt: Date } }])[0].data;
+    await as(owner, () => service.create(input()));
+    const data = tx.broadcast.create.mock.calls[0][0].data;
     expect(data.consentById).toBe('u-owner');
     expect(data.consentAt).toBeInstanceOf(Date);
   });
 });
 
-describe('start', () => {
-  it('rechaza con `missing` no vacío (R8)', async () => {
-    const { service, prisma, as } = setup({ ready: { ready: false, missing: ['VARIABLES', 'AUDIENCE'] } });
-    const err = await as(owner, () => service.start('b1', { consent: true })).catch((e) => e);
+describe('create sin `at`: nace SENDING con sus filas', () => {
+  it('rechaza con `missing` no vacío (R8) sin escribir nada', async () => {
+    const { service, prisma, as } = setup({ missing: ['VARIABLES', 'AUDIENCE'] });
+    const err = await as(owner, () => service.create(input())).catch((e) => e);
     expect(err).toBeInstanceOf(UnprocessableEntityException);
     expect(err.response).toMatchObject({ code: 'NOT_READY', missing: ['VARIABLES', 'AUDIENCE'] });
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('rechaza una audiencia vacía (M21)', async () => {
+  it('rechaza una audiencia vacía (M21) sin escribir nada', async () => {
     const { service, prisma, as } = setup({ sendable: [] });
-    await expect(as(owner, () => service.start('b1', { consent: true }))).rejects.toMatchObject({ response: { code: 'AUDIENCE_EMPTY' } });
+    await expect(as(owner, () => service.create(input()))).rejects.toMatchObject({ response: { code: 'AUDIENCE_EMPTY' } });
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
-  it('solo arranca desde borrador o programada', async () => {
-    for (const status of ['SENDING', 'FINISHED', 'CANCELED']) {
-      const { service, as } = setup({ row: { status } });
-      await expect(as(owner, () => service.start('b1', { consent: true }))).rejects.toBeInstanceOf(ConflictException);
-    }
-  });
-
-  it('crea las filas por lotes en una sola transacción, con los valores de cada persona y la cuenta', async () => {
-    const { service, tx, prisma, as } = setup();
-    const res = await as(owner, () => service.start('b1', { consent: true }));
+  it('crea la difusión y las filas por lotes en UNA transacción, con los valores y la cuenta', async () => {
+    const { service, tx, prisma, as, calls } = setup();
+    const res = await as(owner, () => service.create(input()));
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(calls[0]).toBe('tx.create');
     expect(tx.broadcastRecipient.createMany.mock.calls.length).toBe(3);
     const rows = tx.broadcastRecipient.createMany.mock.calls.flatMap((c) => (c as unknown as [{ data: { accountId: string; broadcastId: string; personId: string; values: Record<string, string> }[] }])[0].data);
     expect(rows).toHaveLength(2500);
     expect(rows.every((r) => r.accountId === 'acc-1' && r.broadcastId === 'b1')).toBe(true);
     expect(rows[7]).toMatchObject({ personId: 'p7', values: { 'body.1': 'v-p7' } });
-    expect(res).toMatchObject({ recipients: 2500, excluded: { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 } });
+    expect(res).toMatchObject({ status: 'SENDING', recipientsCount: 2500 });
   });
 
-  it('la transición de estado es condicional al estado esperado y va primero (R10, R11)', async () => {
-    const { service, tx, calls, as } = setup();
-    await as(owner, () => service.start('b1', { consent: true }));
-    expect(calls[0]).toBe('tx.broadcast.updateMany');
-    expect(tx.broadcast.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'b1', accountId: 'acc-1', status: 'DRAFT' }, data: { status: 'SENDING', recipientsCount: 2500, pendingCount: 2500 } });
-  });
-
-  it('si otra acción cambió el estado, no crea filas y responde conflicto', async () => {
+  it('nace con estado, llave, quién la creó, contadores y excluidos por motivo (R42)', async () => {
     const { service, tx, as } = setup();
-    tx.broadcast.updateMany.mockResolvedValueOnce({ count: 0 } as never);
-    await expect(as(owner, () => service.start('b1', { consent: true }))).rejects.toBeInstanceOf(ConflictException);
-    expect(tx.broadcastRecipient.createMany).not.toHaveBeenCalled();
+    await as(owner, () => service.create(input()));
+    expect(tx.broadcast.create.mock.calls[0][0].data).toMatchObject({
+      accountId: 'acc-1',
+      createdById: 'u-owner',
+      status: 'SENDING',
+      requestKey: 'k-1',
+      recipientsCount: 2500,
+      pendingCount: 2500,
+      excluded: EXCLUDED,
+      channelId: 'c1',
+      templateName: 'saludo',
+      templateLanguage: 'es',
+    });
+    expect(tx.broadcast.create.mock.calls[0][0].data.startedAt).toBeInstanceOf(Date);
   });
 
-  it('al empezar pone UN trabajo en la cola del motor, con la cuenta de quien empieza (T10)', async () => {
+  it('la audiencia se resuelve con el alcance de quien crea (R39) y las fechas guardadas pasan a Date', async () => {
+    const { service, audience, as } = setup();
+    await as(advisor, () => service.create(input()));
+    const [spec, viewer] = audience.classify.mock.calls[0] as unknown as [{ filters: { lastMessage: { before: Date } } }, TenantScope];
+    expect(spec.filters.lastMessage.before).toBeInstanceOf(Date);
+    expect(viewer).toMatchObject({ userId: 'u-adv', role: 'ADVISOR', accountId: 'acc-1' });
+  });
+
+  it('pone UN trabajo en la cola, con la cuenta, solo tras confirmar la transacción', async () => {
     const { service, engine, as } = setup();
-    await as(owner, () => service.start('b1', { consent: true }));
+    await as(owner, () => service.create(input()));
     expect(engine.enqueue).toHaveBeenCalledTimes(1);
     expect(engine.enqueue).toHaveBeenCalledWith('b1', 'acc-1');
   });
 
-  it('si se rechaza o la transacción falla, no se encola nada', async () => {
-    const a = setup({ failOnBatch: 2 });
-    await expect(a.as(owner, () => a.service.start('b1', { consent: true }))).rejects.toThrow();
-    const b = setup();
-    await expect(b.as(owner, () => b.service.start('b1', {}))).rejects.toBeDefined();
-    expect(a.engine.enqueue).not.toHaveBeenCalled();
-    expect(b.engine.enqueue).not.toHaveBeenCalled();
+  it('si la transacción falla a mitad: error, sin auditoría y sin cola (R11)', async () => {
+    const { service, audit, engine, as } = setup({ failOnBatch: 2 });
+    await expect(as(owner, () => service.create(input()))).rejects.toThrow('fallo a mitad');
+    expect(audit.log).not.toHaveBeenCalled();
+    expect(engine.enqueue).not.toHaveBeenCalled();
   });
 
-  it('si la cola no responde, start igual termina bien: las filas ya están y el reloj la retoma (R16)', async () => {
+  it('si la cola no responde, igual termina bien: las filas ya están y el reloj la retoma (R16)', async () => {
     const { service, engine, as } = setup();
     engine.enqueue.mockRejectedValueOnce(new Error('redis caído'));
-    await expect(as(owner, () => service.start('b1', { consent: true }))).resolves.toMatchObject({ status: 'SENDING' });
+    await expect(as(owner, () => service.create(input()))).resolves.toMatchObject({ status: 'SENDING' });
   });
 
-  it('si un lote falla, el error sale (la transacción deshace todo) y no se audita como empezada (R11)', async () => {
-    const { service, audit, as } = setup({ failOnBatch: 2 });
-    await expect(as(owner, () => service.start('b1', { consent: true }))).rejects.toThrow('fallo a mitad');
-    expect(audit.log).not.toHaveBeenCalled();
-  });
-
-  it('audita con identificadores y cantidades, sin nombre ni teléfonos (R6)', async () => {
+  it('audita con identificadores y cantidades, sin nombre ni valores (R6)', async () => {
     const { service, audit, as } = setup();
-    await as(owner, () => service.start('b1', { consent: true }));
+    await as(owner, () => service.create(input()));
     const [action, entity, id, diff] = audit.log.mock.calls[0] as unknown as [string, string, string, Record<string, unknown>];
-    expect([action, entity, id]).toEqual(['broadcast.started', 'Broadcast', 'b1']);
-    expect(diff).toMatchObject({ recipients: 2500, excluded: { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 } });
-    expect(JSON.stringify(diff)).not.toMatch(/v-p|name|phone/i);
-  });
-
-  it('la audiencia guardada se convierte a fechas antes de resolverla', async () => {
-    const { service, audience, as } = setup();
-    await as(owner, () => service.start('b1', { consent: true }));
-    const spec = (audience.classify.mock.calls[0] as unknown as [{ filters: { lastMessage: { before: Date } } }])[0];
-    expect(spec.filters.lastMessage.before).toBeInstanceOf(Date);
+    expect([action, entity, id]).toEqual(['broadcast.created', 'Broadcast', 'b1']);
+    expect(diff).toMatchObject({ recipients: 2500, excluded: EXCLUDED, channelId: 'c1', templateName: 'saludo' });
+    expect(JSON.stringify(diff)).not.toMatch(/v-p|Promo|Secreta|Ana|phone/);
   });
 });
 
-describe('schedule', () => {
-  it('rechaza un instante pasado o ahora mismo (M24)', async () => {
+describe('create con `at`: nace SCHEDULED sin filas (M24)', () => {
+  it('rechaza un instante pasado o ahora mismo sin escribir', async () => {
     const { service, prisma, as } = setup();
     for (const at of [new Date(Date.now() - 60_000).toISOString(), new Date().toISOString()]) {
-      await expect(as(owner, () => service.schedule('b1', { at, consent: true }))).rejects.toMatchObject({ response: { code: 'SCHEDULE_IN_PAST' } });
+      await expect(as(owner, () => service.create(input({ at })))).rejects.toMatchObject({ response: { code: 'SCHEDULE_IN_PAST' } });
     }
-    expect(prisma.broadcast.updateMany).not.toHaveBeenCalled();
+    expect(prisma.broadcast.create).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('rechaza con `missing` no vacío y con audiencia vacía', async () => {
-    const a = setup({ ready: { ready: false, missing: ['MEDIA'] } });
-    await expect(a.as(owner, () => a.service.schedule('b1', { at: inFuture(), consent: true }))).rejects.toMatchObject({ response: { code: 'NOT_READY', missing: ['MEDIA'] } });
+    const a = setup({ missing: ['MEDIA'] });
+    await expect(a.as(owner, () => a.service.create(input({ at: inFuture() })))).rejects.toMatchObject({ response: { code: 'NOT_READY', missing: ['MEDIA'] } });
     const b = setup({ sendable: [] });
-    await expect(b.as(owner, () => b.service.schedule('b1', { at: inFuture(), consent: true }))).rejects.toMatchObject({ response: { code: 'AUDIENCE_EMPTY' } });
-    expect(a.prisma.broadcast.updateMany).not.toHaveBeenCalled();
-    expect(b.prisma.broadcast.updateMany).not.toHaveBeenCalled();
+    await expect(b.as(owner, () => b.service.create(input({ at: inFuture() })))).rejects.toMatchObject({ response: { code: 'AUDIENCE_EMPTY' } });
+    expect(a.prisma.broadcast.create).not.toHaveBeenCalled();
+    expect(b.prisma.broadcast.create).not.toHaveBeenCalled();
   });
 
-  it('programa con la casilla y el estado esperado, sin crear filas todavía', async () => {
-    const { service, prisma, audit, as } = setup();
+  it('guarda estado, hora, casilla, llave y excluidos; no crea filas ni encola', async () => {
+    const { service, prisma, tx, audit, engine, as } = setup();
     const at = inFuture();
-    await as(owner, () => service.schedule('b1', { at, consent: true }));
-    expect(prisma.broadcast.updateMany.mock.calls[0][0]).toMatchObject({
-      where: { id: 'b1', accountId: 'acc-1', status: 'DRAFT' },
-      data: { status: 'SCHEDULED', scheduledAt: new Date(at), consentById: 'u-owner' },
-    });
+    await as(owner, () => service.create(input({ at })));
+    expect(prisma.broadcast.create.mock.calls[0][0].data).toMatchObject({ status: 'SCHEDULED', scheduledAt: new Date(at), consentById: 'u-owner', requestKey: 'k-1', excluded: EXCLUDED, createdById: 'u-owner' });
     expect(prisma.$transaction).not.toHaveBeenCalled();
-    expect((audit.log.mock.calls[0] as unknown as string[])[0]).toBe('broadcast.scheduled');
+    expect(tx.broadcastRecipient.createMany).not.toHaveBeenCalled();
+    expect(engine.enqueue).not.toHaveBeenCalled();
+    expect((audit.log.mock.calls[0] as unknown as string[])[0]).toBe('broadcast.created');
   });
 });
 
-describe('cancel', () => {
+describe('requestKey (R40)', () => {
+  const p2002 = () => new Prisma.PrismaClientKnownRequestError('Unique constraint', { code: 'P2002', clientVersion: 'x' });
+
+  it('si la llave ya existe en la cuenta devuelve esa difusión y no crea, audita ni encola nada', async () => {
+    const existing = { id: 'b9', createdById: 'u-owner', status: 'SENDING' };
+    const { service, prisma, audit, engine, as, audience } = setup({ existing });
+    const res = await as(owner, () => service.create(input()));
+    expect(res).toBe(existing);
+    expect(prisma.broadcast.findFirst.mock.calls[0][0]).toMatchObject({ where: { accountId: 'acc-1', requestKey: 'k-1' } });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.broadcast.create).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+    expect(engine.enqueue).not.toHaveBeenCalled();
+    expect(audience.classify).not.toHaveBeenCalled();
+  });
+
+  it('una llave que usó otra persona de la cuenta responde conflicto y no entrega esa difusión', async () => {
+    const { service, as } = setup({ existing: { id: 'b9', createdById: 'u-owner' } });
+    await expect(as(advisor, () => service.create(input()))).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('si dos llegan a la vez y la base rechaza la segunda por la llave, devuelve la ganadora sin auditar ni encolar', async () => {
+    const winner = { id: 'b9', createdById: 'u-owner', status: 'SENDING' };
+    const { service, prisma, tx, audit, engine, as } = setup();
+    prisma.broadcast.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(winner as never);
+    tx.broadcast.create.mockRejectedValueOnce(p2002());
+    expect(await as(owner, () => service.create(input()))).toBe(winner);
+    expect(audit.log).not.toHaveBeenCalled();
+    expect(engine.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('lo mismo al programar', async () => {
+    const winner = { id: 'b9', createdById: 'u-owner', status: 'SCHEDULED' };
+    const { service, prisma, audit, as } = setup();
+    prisma.broadcast.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(winner as never);
+    prisma.broadcast.create.mockRejectedValueOnce(p2002());
+    expect(await as(owner, () => service.create(input({ at: inFuture() })))).toBe(winner);
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('un error de la base que no es de la llave sale tal cual', async () => {
+    const { service, tx, as } = setup();
+    tx.broadcast.create.mockRejectedValueOnce(new Error('otra cosa'));
+    await expect(as(owner, () => service.create(input()))).rejects.toThrow('otra cosa');
+  });
+});
+
+describe('preview (R37)', () => {
+  it('delega en la definición y no escribe nada', async () => {
+    const { service, prisma, tx, audit, as } = setup({ missing: ['AUDIENCE'] });
+    expect(await as(advisor, () => service.preview(definition as never))).toEqual({ missing: ['AUDIENCE'], recipients: 2500, excluded: EXCLUDED });
+    expect(prisma.broadcast.create).not.toHaveBeenCalled();
+    expect(prisma.broadcast.updateMany).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.broadcast.create).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+});
+
+describe('cancel: solo SCHEDULED y SENDING', () => {
   it('deja CANCELED la difusión y los pendientes, en una transacción, y baja `pending` en lo cancelado', async () => {
     const { service, tx, as, audit } = setup({ row: { status: 'SENDING' } });
     await as(owner, () => service.cancel('b1'));
     expect(tx.broadcast.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'b1', accountId: 'acc-1', status: 'SENDING' }, data: { status: 'CANCELED', cancelReason: 'MANUAL' } });
     expect(tx.broadcastRecipient.updateMany.mock.calls[0][0]).toMatchObject({ where: { broadcastId: 'b1', accountId: 'acc-1', status: 'PENDING' }, data: { status: 'CANCELED' } });
     expect(tx.broadcast.updateMany.mock.calls[1][0]).toMatchObject({ data: { pendingCount: { decrement: 3 } } });
-    expect((audit.log.mock.calls[0] as unknown as [string, string, string, Record<string, unknown>]).slice(0, 1)).toEqual(['broadcast.canceled']);
+    expect((audit.log.mock.calls[0] as unknown as string[])[0]).toBe('broadcast.canceled');
   });
 
-  it('no cancela una terminada ni una ya cancelada', async () => {
-    for (const status of ['FINISHED', 'CANCELED']) {
+  it('cancela una programada con el estado esperado en el `where`', async () => {
+    const { service, tx, as } = setup({ row: { status: 'SCHEDULED' } });
+    await as(owner, () => service.cancel('b1'));
+    expect(tx.broadcast.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'b1', accountId: 'acc-1', status: 'SCHEDULED' } });
+  });
+
+  it('no cancela una terminada, una cancelada ni un borrador heredado', async () => {
+    for (const status of ['FINISHED', 'CANCELED', 'DRAFT']) {
       const { service, tx, as } = setup({ row: { status } });
       await expect(as(owner, () => service.cancel('b1'))).rejects.toBeInstanceOf(ConflictException);
       expect(tx.broadcast.updateMany).not.toHaveBeenCalled();
     }
+  });
+
+  it('si otra acción cambió el estado entre la lectura y la escritura: 409', async () => {
+    const { service, tx, as } = setup({ row: { status: 'SENDING' } });
+    tx.broadcast.updateMany.mockResolvedValueOnce({ count: 0 } as never);
+    await expect(as(owner, () => service.cancel('b1'))).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.broadcastRecipient.updateMany).not.toHaveBeenCalled();
   });
 
   it('un asesor no cancela la difusión de otro (responde «no existe»)', async () => {
@@ -243,15 +313,71 @@ describe('cancel', () => {
   });
 });
 
-describe('summary', () => {
-  it('da destinatarios y excluidos con el alcance de quien pregunta', async () => {
-    const { service, audience, as } = setup();
-    expect(await as(advisor, () => service.summary('b1'))).toEqual({ recipients: 2500, excluded: { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 } });
-    expect((audience.preview.mock.calls[0] as unknown as [unknown, TenantScope])[1]).toMatchObject({ userId: 'u-adv', role: 'ADVISOR' });
+describe('launchScheduled: lo que usará el reloj (R39)', () => {
+  const launch = (o: Parameters<typeof setup>[0] = {}) => setup({ row: {}, ...o });
+  it('crea las filas y pasa a SENDING en una transacción, con la transición condicionada a SCHEDULED y primero', async () => {
+    const { service, tx, calls, prisma, engine } = launch();
+    const res = await service.launchScheduled('b1', 'acc-1');
+    expect(res).toEqual({ state: 'started', recipients: 2500, excluded: EXCLUDED });
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(calls[0]).toBe('tx.updateMany');
+    expect(tx.broadcast.updateMany.mock.calls[0][0]).toMatchObject({ where: { id: 'b1', accountId: 'acc-1', status: 'SCHEDULED' }, data: { status: 'SENDING', recipientsCount: 2500, pendingCount: 2500, excluded: EXCLUDED } });
+    expect(tx.broadcastRecipient.createMany).toHaveBeenCalledTimes(3);
+    expect(engine.enqueue).toHaveBeenCalledWith('b1', 'acc-1');
   });
 
-  it('una difusión que ya empezó no tiene resumen de audiencia', async () => {
-    const { service, as } = setup({ row: { status: 'SENDING' } });
-    await expect(as(owner, () => service.summary('b1'))).rejects.toBeInstanceOf(ConflictException);
+  it('resuelve la audiencia con el alcance de quien la creó, no con el de quien llama', async () => {
+    const { service, audience, users } = launch({ member: { role: 'ADVISOR', canSendBroadcasts: true } });
+    await service.launchScheduled('b1', 'acc-1');
+    expect(users.memberOf).toHaveBeenCalledWith('acc-1', 'u-owner');
+    expect(audience.classify.mock.calls[0][1]).toMatchObject({ accountId: 'acc-1', userId: 'u-owner', role: 'ADVISOR' });
+  });
+
+  it('si ya no es SCHEDULED (cancelada, ya arrancada) no hace nada', async () => {
+    for (const status of ['CANCELED', 'SENDING', 'FINISHED']) {
+      const { service, prisma, audience, engine } = launch({ row: { status } });
+      expect(await service.launchScheduled('b1', 'acc-1')).toEqual({ state: 'lost' });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(audience.classify).not.toHaveBeenCalled();
+      expect(engine.enqueue).not.toHaveBeenCalled();
+    }
+  });
+
+  it('si la cancelan mientras se resuelve la audiencia, la transición condicionada pierde y no crea filas ni encola', async () => {
+    const { service, tx, engine } = launch();
+    tx.broadcast.updateMany.mockResolvedValueOnce({ count: 0 } as never);
+    expect(await service.launchScheduled('b1', 'acc-1')).toEqual({ state: 'lost' });
+    expect(tx.broadcastRecipient.createMany).not.toHaveBeenCalled();
+    expect(engine.enqueue).not.toHaveBeenCalled();
+  });
+
+  it('si quien la creó ya no es miembro o perdió el permiso, no arranca y lo dice', async () => {
+    for (const member of [null, { role: 'ADVISOR', canSendBroadcasts: false }]) {
+      const { service, prisma, audience } = launch({ member });
+      expect(await service.launchScheduled('b1', 'acc-1')).toEqual({ state: 'no_permission' });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(audience.classify).not.toHaveBeenCalled();
+    }
+  });
+
+  it('propietario y administrador arrancan sin la marca; el observador nunca, aunque la tenga', async () => {
+    for (const role of ['OWNER', 'ADMIN']) {
+      const { service } = launch({ member: { role, canSendBroadcasts: false } });
+      expect(await service.launchScheduled('b1', 'acc-1')).toMatchObject({ state: 'started' });
+    }
+    const { service } = launch({ member: { role: 'VIEWER', canSendBroadcasts: true } });
+    expect(await service.launchScheduled('b1', 'acc-1')).toEqual({ state: 'no_permission' });
+  });
+
+  it('si ya no queda a quién enviar no escribe nada y lo dice', async () => {
+    const { service, prisma } = launch({ sendable: [] });
+    expect(await service.launchScheduled('b1', 'acc-1')).toEqual({ state: 'empty', excluded: EXCLUDED });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('la búsqueda de la difusión lleva la cuenta', async () => {
+    const { service, prisma } = launch();
+    await service.launchScheduled('b1', 'acc-1');
+    expect(prisma.broadcast.findFirst.mock.calls[0][0]).toMatchObject({ where: { id: 'b1', accountId: 'acc-1' } });
   });
 });

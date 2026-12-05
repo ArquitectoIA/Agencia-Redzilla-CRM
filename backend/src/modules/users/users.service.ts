@@ -115,6 +115,11 @@ export class UsersService {
     return Boolean(member?.canSendBroadcasts);
   }
 
+  /** El miembro activo de una cuenta (rol y permiso de difusiones), o `null` si ya no lo es. Sirve para rehacer el alcance de quien creó algo. */
+  memberOf(accountId: string, userId: string) {
+    return this.prisma.membership.findFirst({ where: { accountId, userId, isActive: true }, select: { role: true, canSendBroadcasts: true } });
+  }
+
   async setPresence(presence: Presence) {
     const { accountId, userId } = TenantContext.current();
     await this.prisma.membership.update({

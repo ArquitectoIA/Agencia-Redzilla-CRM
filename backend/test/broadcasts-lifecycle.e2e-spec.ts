@@ -1,6 +1,6 @@
 /**
- * Resumen, enviar, programar y cancelar (plan difusiones T09: M19, M20, M21, M24, M25, M27; R1, R6, R7, R8, R11)
- * contra la base real. Crea dos cuentas propias con sufijo único y, al terminar, borra solo esas cuentas, sus usuarios y
+ * Crear (enviar ahora o programar), vista previa, cancelar y arrancar una programada, sin borradores (plan difusiones
+ * T09b: M19, M20, M21, M24, M25, M27; R1, R6, R7, R8, R11, R37–R42) contra la base real. Crea dos cuentas propias con sufijo único y, al terminar, borra solo esas cuentas, sus usuarios y
  * sus registros de auditoría, por id. Requiere el Postgres de docker-compose migrado.
  */
 import 'dotenv/config';
@@ -15,6 +15,7 @@ import { AppModule } from '../src/app.module.js';
 import { env } from '../src/config/env.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { BroadcastEngineService } from '../src/modules/broadcasts/engine.service.js';
+import { BroadcastLifecycleService } from '../src/modules/broadcasts/lifecycle.service.js';
 
 type Who = 'owner' | 'manager' | 'adv1' | 'adv2' | 'noperm';
 interface Fx {
@@ -23,7 +24,7 @@ interface Fx {
   channelId: string;
 }
 
-describe('Ciclo de vida de la difusión (T09, e2e)', () => {
+describe('Ciclo de vida de la difusión sin borradores (T09b, e2e)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
   let A: Fx;
@@ -39,7 +40,7 @@ describe('Ciclo de vida de la difusión (T09, e2e)', () => {
   const post = (fx: Fx, who: Who, path: string, body: unknown = {}) => request(server()).post(`/api/broadcasts/${path}`).set(as(fx, who)).send(body as object);
   const getReq = (fx: Fx, who: Who, path: string) => request(server()).get(`/api/broadcasts/${path}`).set(as(fx, who));
 
-  const draftBody = (fx: Fx, tagId: string, over: Record<string, unknown> = {}) => ({
+  const definition = (fx: Fx, tagId: string, over: Record<string, unknown> = {}) => ({
     name: 'Promo Secreta Ana',
     channelId: fx.channelId,
     template: { name: 'saludo', language: 'es' },
@@ -47,8 +48,13 @@ describe('Ciclo de vida de la difusión (T09, e2e)', () => {
     audience: { filters: { tagIds: [tagId] } },
     ...over,
   });
-  const createDraft = async (fx: Fx, who: Who, tagId: string, over: Record<string, unknown> = {}) =>
-    (await request(server()).post('/api/broadcasts').set(as(fx, who)).send(draftBody(fx, tagId, over)).expect(201)).body.id as string;
+  let keys = 0;
+  const nextKey = () => `ciclo-${suffix}-${++keys}`;
+  /** POST /api/broadcasts con casilla y una llave nueva (a menos que `over` diga otra cosa). Sin `at`, envía ahora. */
+  const send = (fx: Fx, who: Who, tagId: string, over: Record<string, unknown> = {}) =>
+    request(server()).post('/api/broadcasts').set(as(fx, who)).send({ ...definition(fx, tagId), consent: true, requestKey: nextKey(), ...over });
+  const sendOk = async (fx: Fx, who: Who, tagId: string, over: Record<string, unknown> = {}) => (await send(fx, who, tagId, over).expect(201)).body.id as string;
+  const countOf = (fx: Fx) => prisma.broadcast.count({ where: { accountId: fx.accountId } });
 
   async function makeTag(fx: Fx, name: string) {
     const tag = await prisma.tag.create({ data: { accountId: fx.accountId, name: `${name}-${++counter}` } });
@@ -116,26 +122,25 @@ describe('Ciclo de vida de la difusión (T09, e2e)', () => {
     await app.close();
   }, 120_000);
 
-  it('M20, R7: sin `consent` start y schedule se rechazan, cada uno; con ella queda quién y cuándo', async () => {
+  it('M20, R7: sin `consent` no se crea nada (ni enviando ni programada); con ella queda quién y cuándo', async () => {
     const tag = await makeTag(A, 'consent');
     await people(A, tag, 3);
-    const id = await createDraft(A, 'owner', tag);
-    for (const body of [{}, { consent: false }]) {
-      expect((await post(A, 'owner', `${id}/start`, body).expect(400)).body.code).toBe('CONSENT_REQUIRED');
-      expect((await post(A, 'owner', `${id}/schedule`, { at: inFuture(), ...body }).expect(400)).body.code).toBe('CONSENT_REQUIRED');
+    const before = await countOf(A);
+    for (const consent of [undefined, false]) {
+      for (const at of [undefined, inFuture()]) {
+        expect((await send(A, 'owner', tag, { consent, at }).expect(400)).body.code).toBe('CONSENT_REQUIRED');
+      }
     }
-    const untouched = await prisma.broadcast.findUniqueOrThrow({ where: { id } });
-    expect(untouched).toMatchObject({ status: 'DRAFT', consentById: null, consentAt: null, recipientsCount: 0 });
-    expect(await prisma.broadcastRecipient.count({ where: { broadcastId: id } })).toBe(0);
+    expect(await countOf(A)).toBe(before);
 
-    const before = Date.now();
-    await post(A, 'owner', `${id}/start`, { consent: true }).expect(201);
-    const started = await prisma.broadcast.findUniqueOrThrow({ where: { id } });
-    expect(started.consentById).toBe(A.users.owner.id);
-    expect(started.consentAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    const t0 = Date.now();
+    const id = await sendOk(A, 'owner', tag);
+    const row = await prisma.broadcast.findUniqueOrThrow({ where: { id } });
+    expect(row.consentById).toBe(A.users.owner.id);
+    expect(row.consentAt!.getTime()).toBeGreaterThanOrEqual(t0 - 1000);
   });
 
-  it('M19, M21: de 100 candidatos (5 sin identificador, 3 de baja, 2 bloqueados, 1 fusionado) quedan 90 filas PENDING', async () => {
+  it('M19, M21, R37, R42: de 100 candidatos (5 sin identificador, 3 de baja, 2 bloqueados, 1 fusionado) nace SENDING con 90 filas PENDING y los excluidos guardados', async () => {
     const tag = await makeTag(A, 'cien');
     const ok = await people(A, tag, 90);
     const [target] = await people(A, await makeTag(A, 'destino'), 1);
@@ -143,15 +148,18 @@ describe('Ciclo de vida de la difusión (T09, e2e)', () => {
     await people(A, tag, 3, { optedOut: true });
     await people(A, tag, 2, { blocked: true });
     await people(A, tag, 1, { merged: target });
-    const id = await createDraft(A, 'owner', tag);
 
-    const summary = await getReq(A, 'owner', `${id}/summary`).expect(200);
-    expect(summary.body).toEqual({ recipients: 90, excluded: { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 } });
+    const before = await countOf(A);
+    const prev = await request(server()).post('/api/broadcasts/preview').set(as(A, 'owner')).send(definition(A, tag)).expect(200);
+    expect(prev.body).toEqual({ missing: [], recipients: 90, excluded: { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 } });
+    // Abandonar tras la vista previa no deja ninguna fila en Broadcast.
+    expect(await countOf(A)).toBe(before);
 
-    const res = await post(A, 'owner', `${id}/start`, { consent: true }).expect(201);
-    expect(res.body).toMatchObject({ status: 'SENDING', recipients: 90, excluded: { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 } });
+    const res = await send(A, 'owner', tag).expect(201);
+    expect(res.body).toMatchObject({ status: 'SENDING', counters: { recipients: 90, pending: 90 }, excluded: { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 } });
+    const id = res.body.id as string;
     const row = await prisma.broadcast.findUniqueOrThrow({ where: { id } });
-    expect(row).toMatchObject({ status: 'SENDING', recipientsCount: 90, pendingCount: 90 });
+    expect(row).toMatchObject({ status: 'SENDING', recipientsCount: 90, pendingCount: 90, excluded: { NO_IDENTIFIER: 5, OPTED_OUT: 3, BLOCKED: 2 } });
     expect(row.startedAt).toBeInstanceOf(Date);
     const rows = await prisma.broadcastRecipient.findMany({ where: { broadcastId: id } });
     expect(rows).toHaveLength(90);
@@ -159,65 +167,78 @@ describe('Ciclo de vida de la difusión (T09, e2e)', () => {
     expect(new Set(rows.map((r) => r.personId))).toEqual(new Set(ok));
     // El valor del hueco ya está resuelto por persona (R11: filas con sus valores).
     expect(rows[0].values).toEqual({ 'body.1': 'Ana' });
-    // El resumen y las filas cuadran: recipients = filas = destinatarios del resumen.
-    expect(summary.body.recipients).toBe(row.recipientsCount);
+    // La vista previa y la difusión cuadran.
+    expect(prev.body.recipients).toBe(row.recipientsCount);
   });
 
-  it('M21: una audiencia vacía, o solo de excluidos, se rechaza al empezar y al programar', async () => {
+  it('M21: una audiencia vacía, o solo de excluidos, se rechaza al enviar y al programar, y no crea nada', async () => {
     const empty = await makeTag(A, 'vacia');
     const onlyOut = await makeTag(A, 'soloexcluidos');
     await people(A, onlyOut, 2, { optedOut: true });
+    const before = await countOf(A);
     for (const tag of [empty, onlyOut]) {
-      const id = await createDraft(A, 'owner', tag);
-      expect((await post(A, 'owner', `${id}/start`, { consent: true }).expect(422)).body.code).toBe('AUDIENCE_EMPTY');
-      expect((await post(A, 'owner', `${id}/schedule`, { at: inFuture(), consent: true }).expect(422)).body.code).toBe('AUDIENCE_EMPTY');
-      expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'DRAFT', recipientsCount: 0 });
+      for (const at of [undefined, inFuture()]) {
+        expect((await send(A, 'owner', tag, { at }).expect(422)).body.code).toBe('AUDIENCE_EMPTY');
+      }
     }
+    expect(await countOf(A)).toBe(before);
   });
 
-  it('R8: start y schedule se rechazan con `missing` no vacío', async () => {
+  it('R8: con `missing` no vacío no se crea nada, ni enviando ni programada', async () => {
     const tag = await makeTag(A, 'faltan');
     await people(A, tag, 2);
-    const id = await createDraft(A, 'owner', tag, { variables: {} });
-    for (const [path, body] of [['start', { consent: true }], ['schedule', { at: inFuture(), consent: true }]] as const) {
-      const res = await post(A, 'owner', `${id}/${path}`, body).expect(422);
+    const before = await countOf(A);
+    for (const at of [undefined, inFuture()]) {
+      const res = await send(A, 'owner', tag, { variables: {}, at }).expect(422);
       expect(res.body).toMatchObject({ code: 'NOT_READY', missing: ['VARIABLES'] });
     }
-    expect(await prisma.broadcastRecipient.count({ where: { broadcastId: id } })).toBe(0);
+    expect(await countOf(A)).toBe(before);
+    expect(await prisma.broadcastRecipient.count({ where: { accountId: A.accountId, personId: { in: (await prisma.personTag.findMany({ where: { tagId: tag } })).map((t) => t.personId) } } })).toBe(0);
   });
 
-  it('M24, M25: instante pasado se rechaza; programada se edita (con casilla) y se cancela sin crear filas', async () => {
+  it('M24, M25, R38: instante pasado se rechaza; la programada nace sin filas, no se edita y se cancela', async () => {
     const tag = await makeTag(A, 'prog');
     await people(A, tag, 4);
-    const id = await createDraft(A, 'owner', tag);
-    expect((await post(A, 'owner', `${id}/schedule`, { at: new Date(Date.now() - 60_000).toISOString(), consent: true }).expect(422)).body.code).toBe('SCHEDULE_IN_PAST');
+    const before = await countOf(A);
+    for (const at of [new Date(Date.now() - 60_000).toISOString(), new Date().toISOString()]) {
+      expect((await send(A, 'owner', tag, { at }).expect(422)).body.code).toBe('SCHEDULE_IN_PAST');
+    }
+    expect(await countOf(A)).toBe(before);
+
     const at = inFuture();
-    const ok = await post(A, 'owner', `${id}/schedule`, { at, consent: true }).expect(201);
-    expect(ok.body).toMatchObject({ status: 'SCHEDULED', recipients: 4 });
+    const ok = await send(A, 'owner', tag, { at }).expect(201);
+    expect(ok.body).toMatchObject({ status: 'SCHEDULED', scheduledAt: new Date(at).toISOString(), counters: { recipients: 0 }, excluded: { NO_IDENTIFIER: 0, OPTED_OUT: 0, BLOCKED: 0 } });
+    const id = ok.body.id as string;
     const row = await prisma.broadcast.findUniqueOrThrow({ where: { id } });
-    expect(row).toMatchObject({ status: 'SCHEDULED', consentById: A.users.owner.id });
+    expect(row).toMatchObject({ status: 'SCHEDULED', consentById: A.users.owner.id, startedAt: null });
     expect(row.scheduledAt!.toISOString()).toBe(new Date(at).toISOString());
-    expect(row.consentAt).toBeInstanceOf(Date);
     expect(await prisma.broadcastRecipient.count({ where: { broadcastId: id } })).toBe(0);
 
-    const put = (body: unknown) => request(server()).put(`/api/broadcasts/${id}`).set(as(A, 'owner')).send(body as object);
-    await put(draftBody(A, tag, { name: 'Otra' })).expect(400);
-    await put({ ...draftBody(A, tag, { name: 'Otra' }), consent: true }).expect(200);
-    expect((await prisma.broadcast.findUniqueOrThrow({ where: { id } })).name).toBe('Otra');
+    // No se edita: ni PUT ni nada parecido.
+    await request(server()).put(`/api/broadcasts/${id}`).set(as(A, 'owner')).send({ ...definition(A, tag, { name: 'Otra' }), consent: true }).expect(404);
+    expect((await prisma.broadcast.findUniqueOrThrow({ where: { id } })).name).toBe('Promo Secreta Ana');
 
     const canceled = await post(A, 'owner', `${id}/cancel`).expect(201);
     expect(canceled.body.status).toBe('CANCELED');
     expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'CANCELED', cancelReason: 'MANUAL' });
     expect(await prisma.broadcastRecipient.count({ where: { broadcastId: id } })).toBe(0);
-    await post(A, 'owner', `${id}/start`, { consent: true }).expect(409);
+    // Cancelar una cancelada: 409.
     await post(A, 'owner', `${id}/cancel`).expect(409);
+  });
+
+  it('cancelar una terminada da 409 y no la toca', async () => {
+    const tag = await makeTag(A, 'terminada');
+    await people(A, tag, 2);
+    const id = await sendOk(A, 'owner', tag);
+    await prisma.broadcast.update({ where: { id }, data: { status: 'FINISHED', finishedAt: new Date() } });
+    await post(A, 'owner', `${id}/cancel`).expect(409);
+    expect((await prisma.broadcast.findUniqueOrThrow({ where: { id } })).status).toBe('FINISHED');
   });
 
   it('M27: cancelar en curso deja los pendientes CANCELED y no toca los enviados', async () => {
     const tag = await makeTag(A, 'curso');
     await people(A, tag, 10);
-    const id = await createDraft(A, 'owner', tag);
-    await post(A, 'owner', `${id}/start`, { consent: true }).expect(201);
+    const id = await sendOk(A, 'owner', tag);
     const rows = await prisma.broadcastRecipient.findMany({ where: { broadcastId: id }, orderBy: { id: 'asc' } });
     const sentAt = new Date();
     await prisma.broadcastRecipient.updateMany({ where: { id: { in: rows.slice(0, 3).map((r) => r.id) } }, data: { status: 'SENT', sentAt } });
@@ -233,93 +254,237 @@ describe('Ciclo de vida de la difusión (T09, e2e)', () => {
     expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'CANCELED', sentCount: 3, pendingCount: 1, recipientsCount: 10 });
   });
 
-  it('R1: un asesor no cancela ni empieza la difusión de otro; un gerente sí; un asesor solo alcanza a sus contactos', async () => {
+  it('R1, R39: un asesor no cancela la difusión de otro; un gerente sí; un asesor solo alcanza a sus contactos', async () => {
     const tag = await makeTag(A, 'asesor');
     const mine = await people(A, tag, 3, { ownerId: A.users.adv1.id });
     await people(A, tag, 4, { ownerId: A.users.adv2.id });
     await people(A, tag, 2);
-    const id = await createDraft(A, 'adv1', tag);
-    await post(A, 'adv2', `${id}/cancel`).expect(404);
-    await post(A, 'adv2', `${id}/start`, { consent: true }).expect(404);
-    await post(A, 'adv2', `${id}/schedule`, { at: inFuture(), consent: true }).expect(404);
-    await getReq(A, 'adv2', `${id}/summary`).expect(404);
-    expect((await getReq(A, 'adv1', `${id}/summary`).expect(200)).body.recipients).toBe(3);
-    expect((await getReq(A, 'manager', `${id}/summary`).expect(200)).body.recipients).toBe(9);
+    const prev = (who: Who) => request(server()).post('/api/broadcasts/preview').set(as(A, who)).send(definition(A, tag));
+    expect((await prev('adv1').expect(200)).body.recipients).toBe(3);
+    expect((await prev('manager').expect(200)).body.recipients).toBe(9);
 
-    await post(A, 'adv1', `${id}/start`, { consent: true }).expect(201);
+    const id = await sendOk(A, 'adv1', tag);
     const rows = await prisma.broadcastRecipient.findMany({ where: { broadcastId: id } });
     expect(new Set(rows.map((r) => r.personId))).toEqual(new Set(mine));
     await post(A, 'adv2', `${id}/cancel`).expect(404);
     expect((await prisma.broadcast.findUniqueOrThrow({ where: { id } })).status).toBe('SENDING');
     await post(A, 'manager', `${id}/cancel`).expect(201);
+    expect((await prisma.broadcast.findUniqueOrThrow({ where: { id } })).status).toBe('CANCELED');
   });
 
-  it('otra cuenta no alcanza ninguna ruta nueva y sin permiso responde 403', async () => {
+  it('otra cuenta no alcanza ninguna ruta y sin permiso responde 403', async () => {
     const tag = await makeTag(A, 'aislada');
     await people(A, tag, 2);
-    const id = await createDraft(A, 'owner', tag);
-    const routes: [string, string, object][] = [['get', 'summary', {}], ['post', 'start', { consent: true }], ['post', 'schedule', { at: inFuture(), consent: true }], ['post', 'cancel', {}]];
-    for (const [method, path, body] of routes) {
-      const call = (fx: Fx, who: Who) => (method === 'get' ? getReq(fx, who, `${id}/${path}`) : post(fx, who, `${id}/${path}`, body));
-      await call(B, 'owner').expect(404);
-      await call(A, 'noperm').expect(403);
-    }
-    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'DRAFT', recipientsCount: 0 });
+    const id = await sendOk(A, 'owner', tag);
+    await post(B, 'owner', `${id}/cancel`).expect(404);
+    await post(A, 'noperm', `${id}/cancel`).expect(403);
+    await send(A, 'noperm', tag).expect(403);
+    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'SENDING' });
+    // Los ids de otra cuenta en el cuerpo responden «no existe» y no crean nada.
+    const before = await countOf(B);
+    await send(B, 'owner', tag).expect(404);
+    expect(await countOf(B)).toBe(before);
   });
 
-  it('R6: la auditoría de cada acción no contiene teléfonos ni nombres', async () => {
+  it('R6: la auditoría de crear y cancelar no contiene teléfonos ni nombres', async () => {
     const tag = await makeTag(A, 'audit');
     await people(A, tag, 3, {}, 'Zacarías Fantasma');
-    const one = await createDraft(A, 'owner', tag);
-    await post(A, 'owner', `${one}/start`, { consent: true }).expect(201);
+    const one = await sendOk(A, 'owner', tag);
     await post(A, 'owner', `${one}/cancel`).expect(201);
-    const two = await createDraft(A, 'owner', tag);
-    await post(A, 'owner', `${two}/schedule`, { at: inFuture(), consent: true }).expect(201);
+    const two = await sendOk(A, 'owner', tag, { at: inFuture() });
     const logs = await prisma.auditLog.findMany({ where: { accountId: A.accountId, entityId: { in: [one, two] } } });
-    expect(logs.map((l) => l.action).sort()).toEqual(['broadcast.canceled', 'broadcast.created', 'broadcast.created', 'broadcast.scheduled', 'broadcast.started']);
+    expect(logs.map((l) => l.action).sort()).toEqual(['broadcast.canceled', 'broadcast.created', 'broadcast.created']);
     expect(logs.every((l) => l.actorId === A.users.owner.id)).toBe(true);
     const text = JSON.stringify(logs.map((l) => l.diff));
     expect(text).not.toMatch(/Zacar|Fantasma|Promo Secreta|Ana|57\d{8,}/);
   });
 
-  it('R11: si la creación de filas falla a mitad no queda ninguna, recipients sigue en 0 y el estado no cambia', async () => {
+  /** Una transacción cuyo segundo lote de filas falla: prueba de verdad que se deshace todo (R11). */
+  async function failingSecondBatch<T>(fn: () => Promise<T>) {
+    const real = prisma.$transaction.bind(prisma) as (cb: (tx: unknown) => Promise<unknown>, opts?: unknown) => Promise<unknown>;
+    const spy = vi.spyOn(prisma, '$transaction').mockImplementation(((cb: (tx: never) => Promise<unknown>, opts?: unknown) =>
+      real(async (tx) => {
+        let batches = 0;
+        const wrapped = new Proxy(tx as object, {
+          get(target, key) {
+            const value = (target as Record<string | symbol, unknown>)[key];
+            if (key !== 'broadcastRecipient') return value;
+            return {
+              createMany: async (args: unknown) => {
+                if (++batches === 2) throw new Error('fallo a mitad');
+                return (value as { createMany: (a: unknown) => Promise<unknown> }).createMany(args);
+              },
+            };
+          },
+        });
+        return cb(wrapped as never);
+      }, opts)) as never);
+    try {
+      return await fn();
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it('R11, R37: si la creación de filas falla a mitad no queda ni la difusión ni ninguna fila', async () => {
     const tag = await makeTag(A, 'rollback');
     const ids = await people(A, tag, 1500);
-    const id = await createDraft(A, 'owner', tag);
-    // Una fila ya existente para una persona del segundo lote: el segundo `createMany` choca con la unicidad.
-    const rest = await prisma.broadcastRecipient.findMany({ where: { broadcastId: id } });
-    expect(rest).toHaveLength(0);
-    await prisma.broadcastRecipient.create({ data: { accountId: A.accountId, broadcastId: id, personId: ids[1400] } });
-    await post(A, 'owner', `${id}/start`, { consent: true }).expect((r) => expect(r.status).toBeGreaterThanOrEqual(500));
-    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'DRAFT', recipientsCount: 0, pendingCount: 0, consentById: null, startedAt: null });
-    // Solo queda la fila que puse yo; ninguna de las 1 000 del primer lote.
-    expect(await prisma.broadcastRecipient.count({ where: { broadcastId: id } })).toBe(1);
-    expect(await prisma.auditLog.count({ where: { accountId: A.accountId, entityId: id, action: 'broadcast.started' } })).toBe(0);
-  });
+    const before = await countOf(A);
+    const key = nextKey();
+    await failingSecondBatch(() => send(A, 'owner', tag, { requestKey: key }).expect((r) => expect(r.status).toBeGreaterThanOrEqual(500)));
+    expect(await countOf(A)).toBe(before);
+    expect(await prisma.broadcast.count({ where: { accountId: A.accountId, requestKey: key } })).toBe(0);
+    expect(await prisma.broadcastRecipient.count({ where: { accountId: A.accountId, personId: { in: ids } } })).toBe(0);
+    // Con la misma llave, un reintento posterior crea la difusión completa (la falla no «quemó» la llave).
+    const retry = await send(A, 'owner', tag, { requestKey: key }).expect(201);
+    expect(await prisma.broadcastRecipient.count({ where: { broadcastId: retry.body.id } })).toBe(1500);
+}, 60_000);
 
-  it('start vuelve a comprobar `readiness` en ese momento: la plantilla que dejó de estar aprobada impide empezar una programada', async () => {
-    const tag = await makeTag(A, 'recheck');
-    await people(A, tag, 2);
-    const id = await createDraft(A, 'owner', tag);
-    await post(A, 'owner', `${id}/schedule`, { at: inFuture(), consent: true }).expect(201);
-    await prisma.messageTemplate.updateMany({ where: { accountId: A.accountId, name: 'saludo' }, data: { status: 'PENDING' } });
+  it('R40: la misma llave devuelve la misma difusión, seguida o a la vez, sin filas duplicadas ni segundo trabajo', async () => {
+    const tag = await makeTag(A, 'llave');
+    await people(A, tag, 40);
+    const enqueue = vi.spyOn(app.get(BroadcastEngineService), 'enqueue');
     try {
-      expect((await post(A, 'owner', `${id}/start`, { consent: true }).expect(422)).body).toMatchObject({ code: 'NOT_READY', missing: ['TEMPLATE'] });
-      expect((await post(A, 'owner', `${id}/schedule`, { at: inFuture(), consent: true }).expect(422)).body.code).toBe('NOT_READY');
+      const key = nextKey();
+      const first = await send(A, 'owner', tag, { requestKey: key }).expect(201);
+      const again = await send(A, 'owner', tag, { requestKey: key }).expect(201);
+      expect(again.body.id).toBe(first.body.id);
+      expect(await prisma.broadcast.count({ where: { accountId: A.accountId, requestKey: key } })).toBe(1);
+      expect(await prisma.broadcastRecipient.count({ where: { broadcastId: first.body.id } })).toBe(40);
+      expect(enqueue).toHaveBeenCalledTimes(1);
+
+      enqueue.mockClear();
+      const race = nextKey();
+      const results = await Promise.all(Array.from({ length: 4 }, () => send(A, 'owner', tag, { requestKey: race })));
+      expect(results.map((r) => r.status)).toEqual([201, 201, 201, 201]);
+      expect(new Set(results.map((r) => r.body.id)).size).toBe(1);
+      expect(await prisma.broadcast.count({ where: { accountId: A.accountId, requestKey: race } })).toBe(1);
+      expect(await prisma.broadcastRecipient.count({ where: { broadcastId: results[0].body.id } })).toBe(40);
+      expect(enqueue).toHaveBeenCalledTimes(1);
+      expect(await prisma.auditLog.count({ where: { accountId: A.accountId, entityId: results[0].body.id, action: 'broadcast.created' } })).toBe(1);
+
+      // Programadas a la vez: igual.
+      const raceAt = nextKey();
+      const at = inFuture();
+      const scheduled = await Promise.all([0, 1, 2].map(() => send(A, 'owner', tag, { requestKey: raceAt, at })));
+      expect(new Set(scheduled.map((r) => r.body.id)).size).toBe(1);
+      expect(await prisma.broadcast.count({ where: { accountId: A.accountId, requestKey: raceAt } })).toBe(1);
     } finally {
-      await prisma.messageTemplate.updateMany({ where: { accountId: A.accountId, name: 'saludo' }, data: { status: 'APPROVED' } });
+      enqueue.mockRestore();
     }
-    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'SCHEDULED', recipientsCount: 0 });
+  }, 60_000);
+
+  it('R40: la llave es por cuenta; otra persona de la cuenta no recibe la difusión ajena (409)', async () => {
+    const tagA = await makeTag(A, 'llave-cuenta');
+    const tagB = await makeTag(B, 'llave-cuenta');
+    await people(A, tagA, 2);
+    await people(B, tagB, 2);
+    const key = nextKey();
+    const a = await send(A, 'owner', tagA, { requestKey: key }).expect(201);
+    const b = await send(B, 'owner', tagB, { requestKey: key }).expect(201);
+    expect(b.body.id).not.toBe(a.body.id);
+    expect(await prisma.broadcast.findUniqueOrThrow({ where: { id: b.body.id } })).toMatchObject({ accountId: B.accountId });
+    const stolen = await send(A, 'manager', tagA, { requestKey: key }).expect(409);
+    expect(stolen.body.code).toBe('REQUEST_KEY_TAKEN');
+    expect(await prisma.broadcast.count({ where: { accountId: A.accountId, requestKey: key } })).toBe(1);
   });
 
-  it('5 000 destinatarios: empezar crea las 5 000 filas en una transacción y se mide el tiempo', async () => {
+  describe('launchScheduled: lo que usará el reloj (R39)', () => {
+    const lifecycle = () => app.get(BroadcastLifecycleService);
+    const scheduled = async (who: Who, tag: string) => sendOk(A, who, tag, { at: inFuture() });
+
+    it('crea las filas y pasa a SENDING con el alcance de quien la creó, no el de un gerente', async () => {
+      const tag = await makeTag(A, 'reloj');
+      const mine = await people(A, tag, 3, { ownerId: A.users.adv1.id });
+      await people(A, tag, 5, { ownerId: A.users.adv2.id });
+      const id = await scheduled('adv1', tag);
+      // Entre que se programó y llegó la hora, la audiencia cambió: una persona de adv1 se da de baja y otra entra.
+      await prisma.person.update({ where: { id: mine[0] }, data: { optedOutAt: new Date() } });
+      const [late] = await people(A, tag, 1, { ownerId: A.users.adv1.id });
+
+      const res = await lifecycle().launchScheduled(id, A.accountId);
+      expect(res).toMatchObject({ state: 'started', recipients: 3, excluded: { OPTED_OUT: 1 } });
+      const row = await prisma.broadcast.findUniqueOrThrow({ where: { id } });
+      expect(row).toMatchObject({ status: 'SENDING', recipientsCount: 3, pendingCount: 3, excluded: { NO_IDENTIFIER: 0, OPTED_OUT: 1, BLOCKED: 0 } });
+      expect(row.startedAt).toBeInstanceOf(Date);
+      const rows = await prisma.broadcastRecipient.findMany({ where: { broadcastId: id } });
+      expect(new Set(rows.map((r) => r.personId))).toEqual(new Set([mine[1], mine[2], late]));
+      expect(rows.every((r) => r.status === 'PENDING' && r.accountId === A.accountId)).toBe(true);
+      // Una segunda vez ya no hace nada: no duplica filas.
+      expect(await lifecycle().launchScheduled(id, A.accountId)).toEqual({ state: 'lost' });
+      expect(await prisma.broadcastRecipient.count({ where: { broadcastId: id } })).toBe(3);
+    });
+
+    it('una programada cancelada antes de su hora no crea filas; otra cuenta no la alcanza', async () => {
+      const tag = await makeTag(A, 'reloj-cancelada');
+      await people(A, tag, 3);
+      const id = await scheduled('owner', tag);
+      expect(await lifecycle().launchScheduled(id, B.accountId)).toEqual({ state: 'lost' });
+      expect((await prisma.broadcast.findUniqueOrThrow({ where: { id } })).status).toBe('SCHEDULED');
+      await post(A, 'owner', `${id}/cancel`).expect(201);
+      expect(await lifecycle().launchScheduled(id, A.accountId)).toEqual({ state: 'lost' });
+      expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'CANCELED', recipientsCount: 0 });
+      expect(await prisma.broadcastRecipient.count({ where: { broadcastId: id } })).toBe(0);
+    });
+
+    it('si quien la creó perdió el permiso o dejó la cuenta, no arranca y no escribe nada', async () => {
+      const tag = await makeTag(A, 'reloj-permiso');
+      await people(A, tag, 3, { ownerId: A.users.adv1.id });
+      const id = await scheduled('adv1', tag);
+      const membership = await prisma.membership.findFirstOrThrow({ where: { accountId: A.accountId, userId: A.users.adv1.id } });
+      try {
+        await prisma.membership.update({ where: { id: membership.id }, data: { canSendBroadcasts: false } });
+        expect(await lifecycle().launchScheduled(id, A.accountId)).toEqual({ state: 'no_permission' });
+        await prisma.membership.update({ where: { id: membership.id }, data: { canSendBroadcasts: true, isActive: false } });
+        expect(await lifecycle().launchScheduled(id, A.accountId)).toEqual({ state: 'no_permission' });
+      } finally {
+        await prisma.membership.update({ where: { id: membership.id }, data: { canSendBroadcasts: true, isActive: true } });
+      }
+      expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'SCHEDULED', recipientsCount: 0 });
+      expect(await prisma.broadcastRecipient.count({ where: { broadcastId: id } })).toBe(0);
+    });
+
+    it('si ya no queda a quién enviar, no escribe nada y lo dice', async () => {
+      const tag = await makeTag(A, 'reloj-vacia');
+      const ids = await people(A, tag, 2);
+      const id = await scheduled('owner', tag);
+      await prisma.person.updateMany({ where: { id: { in: ids } }, data: { blockedAt: new Date() } });
+      expect(await lifecycle().launchScheduled(id, A.accountId)).toEqual({ state: 'empty', excluded: { NO_IDENTIFIER: 0, OPTED_OUT: 0, BLOCKED: 2 } });
+      expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: 'SCHEDULED', recipientsCount: 0 });
+    });
+
+    it('arrancar y cancelar a la vez nunca deja una cancelada con filas pendientes, ni filas sin difusión en curso', async () => {
+      const tag = await makeTag(A, 'reloj-carrera');
+      await people(A, tag, 200);
+      for (let i = 0; i < 4; i++) {
+        const id = await scheduled('owner', tag);
+        const [launch, cancel] = await Promise.all([lifecycle().launchScheduled(id, A.accountId), post(A, 'owner', `${id}/cancel`)]);
+        const row = await prisma.broadcast.findUniqueOrThrow({ where: { id } });
+        const pending = await prisma.broadcastRecipient.count({ where: { broadcastId: id, status: 'PENDING' } });
+        const total = await prisma.broadcastRecipient.count({ where: { broadcastId: id } });
+        expect(cancel.status, `ronda ${i}`).toBe(201);
+        if (launch.state === 'started') {
+          // Ganó el arranque y la cancelación llegó después: sin pendientes.
+          expect(row.status).toBe('CANCELED');
+          expect(pending).toBe(0);
+          expect(total).toBe(200);
+        } else {
+          // Ganó la cancelación: el arranque no creó nada.
+          expect(launch).toEqual({ state: 'lost' });
+          expect(row.status).toBe('CANCELED');
+          expect(total).toBe(0);
+        }
+      }
+    });
+  });
+
+  it('5 000 destinatarios: crear enviando guarda la difusión y las 5 000 filas en una transacción y se mide el tiempo', async () => {
     const tag = await makeTag(A, 'cinco-mil');
     await people(A, tag, 5000);
-    const id = await createDraft(A, 'owner', tag);
     const t0 = Date.now();
-    await post(A, 'owner', `${id}/start`, { consent: true }).expect(201);
+    const id = await sendOk(A, 'owner', tag);
     const ms = Date.now() - t0;
-    console.log(`T09: start con 5 000 destinatarios tardó ${ms} ms (incluye audiencia, valores y transacción)`);
+    console.log(`T09b: crear con 5 000 destinatarios tardó ${ms} ms (incluye audiencia, valores y transacción)`);
     expect(await prisma.broadcastRecipient.count({ where: { broadcastId: id, status: 'PENDING' } })).toBe(5000);
     expect(await prisma.broadcast.findUniqueOrThrow({ where: { id } })).toMatchObject({ recipientsCount: 5000, pendingCount: 5000, status: 'SENDING' });
     expect(ms).toBeLessThan(30_000);
