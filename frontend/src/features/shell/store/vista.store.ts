@@ -55,6 +55,8 @@ interface VistaState {
   setMenuCompacto: (compacto: boolean) => void;
 }
 
+const elegirGuardado = (s: VistaState) => ({ densidad: s.densidad, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoBrillo: s.fondoBrillo, verNotas: s.verNotas, verNotasDelSistema: s.verNotasDelSistema });
+
 export const useVista = create<VistaState>()(
   persist(
     (set) => ({
@@ -75,6 +77,15 @@ export const useVista = create<VistaState>()(
       setFicha: (ficha) => set({ ficha }),
       setMenuCompacto: (menuCompacto) => set({ menuCompacto }),
     }),
-    { name: "redzy.vista", partialize: (s) => ({ densidad: s.densidad, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoBrillo: s.fondoBrillo, verNotas: s.verNotas, verNotasDelSistema: s.verNotasDelSistema }) },
+    {
+      name: "redzy.vista",
+      // Versión 1: el fondo por defecto pasó de «Puntos» a «Beige». Quien tenía «Puntos» (el de antes) pasa a beige; si lo vuelve a elegir, se respeta.
+      version: 1,
+      migrate: (guardado, version) => {
+        const estado = guardado as ReturnType<typeof elegirGuardado>;
+        return version < 1 && estado.fondo === "puntos" ? { ...estado, fondo: "beige" as const } : estado;
+      },
+      partialize: elegirGuardado,
+    },
   ),
 );

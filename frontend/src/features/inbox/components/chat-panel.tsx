@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { FiltroDeNotas } from "./filtro-de-notas";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Loader2, Star, Tag, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -340,7 +339,6 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         {!readOnly ? <NextActionBar conversationId={conversation.id} personId={conversation.personId} /> : null}
 
         <div className="relative flex min-h-0 flex-1 flex-col">
-        <FiltroDeNotas />
         <div ref={scrollRef} onScroll={alDesplazar} className="chat-pattern scroll-thin flex-1 space-y-1.5 overflow-y-auto px-4 py-4 md:px-8">
           {hayMasAnteriores ? (
             <div className="flex justify-center pb-2">
