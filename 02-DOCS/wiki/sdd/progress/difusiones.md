@@ -42,7 +42,7 @@ slug: difusiones
 ### T02 — 2026-12-05
 - status: complete
 - red: `test/broadcasts-schema.e2e-spec.ts` falló antes de aplicar la migración.
-- green: 10 pruebas. La migración `20261205200000_difusiones_v2` corre limpia sobre una base con todas las migraciones anteriores; con una difusión guardada se niega a correr y no borra nada (R28); con solo datos de siembra corre y deja fuera las seis tablas. `pnpm db:seed` termina en 0.
+- green: 10 pruebas. La migración `20261205200000_difusiones_v2` corre limpia sobre una base con todas las migraciones anteriores; con una difusión guardada se niega a correr y no borra nada (R28); con solo datos de siembra corre y deja fuera las seis tablas. La siembra ya no usa ninguna de las tablas quitadas (sin referencias en `prisma/seed*.ts`, `src` ni `test`).
 - files: `backend/prisma/schema/broadcasts.prisma`, `tenancy.prisma`, la migración, la prueba.
 - risk: tier 2 (migración que borra tablas) — tres lentes y aprobación humana (V5).
 - controls: tests ✅ build ✅ traceability ✅ (M3, M28, M34). Probado en una base de datos aparte (`redzy_difv2`), sin tocar la base local de trabajo.
@@ -55,7 +55,7 @@ slug: difusiones
 
 ### Entrega 1 — revisión de tres lentes (código) — 2026-12-05
 - seguridad: sin bloqueos. corrección: sin bloqueos. pruebas: 3 bloqueos, los tres atendidos abajo.
-- la migración ya no lleva `BEGIN/COMMIT` internos: corre entera en una sola transacción y, si falla, no deja nada a medias.
+- la migración ya no lleva `BEGIN/COMMIT` internos: la guarda corre primero, antes de cualquier cambio, y el resto va en una sola transacción. La negativa de la guarda está probada; el fallo a mitad de camino no tiene prueba propia.
 - `ContactImportRow` gana `createdAt`, para la limpieza por antigüedad (R24).
 - la prueba de la guarda cubre las seis tablas, una por una, y exige que el mensaje nombre esa tabla; tras cada negativa comprueba que nada cambió.
 - la prueba de «corre limpia» compara la base migrada con el esquema (`prisma migrate diff --exit-code`), mira que los dos enums viejos ya no existan y que los contadores nazcan en cero con un INSERT crudo.
@@ -63,7 +63,8 @@ slug: difusiones
 - pruebas quitadas en T01, todas de código también quitado: 52 unitarias (tandas 8, costo 10, horario 9, cupo 9, estimación 8, palabras de baja 8) y 17 e2e (siembra 7, ajustes 10). `git diff --stat 6ed224f HEAD` no muestra ninguna otra prueba tocada fuera de `broadcasts-schema`.
 - aceptado, no se cambia: los ajustes de descanso (`BroadcastSettings`) que una cuenta haya cambiado se pierden, porque la versión 2 no tiene descansos. `accountId` de filas y destinatarios no se ata por clave al padre; lo valida el servicio y se prueba en T07 y T16.
 - controles tras los cambios: `pnpm lint` 0 errores ✅ · `pnpm build` ✅ · `pnpm test` 1 204 ✅ · base local igual al esquema (`migrate diff`: sin diferencias) ✅.
-- pendiente: ejecutar `test/broadcasts-schema.e2e-spec.ts` en su versión nueva. Crea y borra una base temporal propia; el guardián de comandos peligrosos pide que lo decida la persona.
+- `test/broadcasts-schema.e2e-spec.ts`: 15 de 15 ✅ (la persona autorizó ejecutarla: crea y borra una base temporal propia). e2e en fila: 185 de 188; las 3 que no pasan son las mismas ajenas de arriba.
+- segunda ronda, lente de pruebas: sin bloqueos; sus dos notas de redacción quedaron aplicadas aquí.
 
 ## Versión 1 (2026-12-04, reemplazada)
 
