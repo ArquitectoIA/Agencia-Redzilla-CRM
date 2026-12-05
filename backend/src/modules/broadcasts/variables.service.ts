@@ -19,7 +19,18 @@ function fit(key: string, value: string, fallback?: string): string {
   const max = slotMax(key);
   if (value && value.length <= max) return value;
   const spare = fallback ? clean(fallback) : '';
-  return (spare || value).slice(0, max).trim();
+  return cut(spare || value, max).trim();
+}
+
+/** Recorta a `max` unidades sin partir un carácter: se cuenta por caracteres completos (un emoji ocupa dos unidades). */
+function cut(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let out = '';
+  for (const char of text) {
+    if (out.length + char.length > max) break;
+    out += char;
+  }
+  return out;
 }
 
 function fromField(source: Extract<VarSource, { kind: 'FIELD' }>, person?: PersonFields): string {

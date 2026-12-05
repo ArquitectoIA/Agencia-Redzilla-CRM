@@ -29,6 +29,19 @@ describe('resolveValues: reserva limpia y largo por tipo de hueco', () => {
     const out = resolveValues(v, undefined, { c: 'z'.repeat(HEADER_TEXT_MAX + 5) });
     expect(out['header.t']).toBe('r'.repeat(HEADER_TEXT_MAX));
   });
+
+  it('al recortar no parte un emoji por la mitad: 1 023 letras y un emoji con tope de 1 024 dejan solo las letras', () => {
+    expect(BODY_TEXT_MAX).toBe(1024);
+    const v: Variables = { 'body.1': { kind: 'COLUMN', column: 'c', fallback: `${'a'.repeat(1023)}😀` } };
+    const out = resolveValues(v, undefined, { c: 'z'.repeat(BODY_TEXT_MAX + 5) })['body.1'];
+    expect(out).toBe('a'.repeat(1023));
+    expect(out.length).toBeLessThanOrEqual(BODY_TEXT_MAX);
+    // Ningún par sustituto suelto (un emoji partido): el texto es válido de punta a punta.
+    expect(out.isWellFormed()).toBe(true);
+    // Con espacio de sobra el emoji se conserva entero.
+    const cabe: Variables = { 'body.1': { kind: 'COLUMN', column: 'c', fallback: `${'a'.repeat(1022)}😀` } };
+    expect(resolveValues(cabe, undefined, { c: 'z'.repeat(BODY_TEXT_MAX + 5) })['body.1']).toBe(`${'a'.repeat(1022)}😀`);
+  });
 });
 
 describe('resolveValues (una persona)', () => {
