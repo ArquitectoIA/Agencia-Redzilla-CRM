@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { ChannelConnection, IdentifierType } from '../../../generated/prisma/client.js';
 import { CryptoService } from '../../../infrastructure/crypto/crypto.service.js';
 import { env } from '../../../config/env.js';
+import { ChannelSendError, codigoDeError } from '../channel-adapter.js';
 import type { ChannelAdapter, InboundMessage, MessageStatusUpdate, OutboundMessage, OutboundTarget, RemoteFile, RemoteTemplate, SendResult, TemplateDefinition } from '../channel-adapter.js';
 import * as templateApi from './whatsapp-template-api.js';
 
@@ -83,7 +84,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     if (!res.ok || !data.messages?.[0]?.id) {
       const reason = motivoDeRechazo(res.status, data.error, creds.accessToken);
       this.logger.warn(`WhatsApp rechazó el envío de ${message.type} (HTTP ${res.status}): ${reason}`);
-      throw new Error(reason);
+      throw new ChannelSendError(reason, codigoDeError(data.error?.code));
     }
     return { externalId: data.messages[0].id };
   }
@@ -316,7 +317,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
           // El aviso de fallo trae título, código, explicación y detalle: se guarda todo (el aviso no lleva el token).
           const fallo = st.errors?.[0];
           const error = fallo && (fallo.title || fallo.message) ? motivoDeRechazo(0, { message: fallo.title, code: fallo.code, error_user_msg: fallo.message, error_data: fallo.error_data }, '') : undefined;
-          statuses.push({ accountId: channel.accountId, externalMessageId: st.id, status, error });
+          statuses.push({ accountId: channel.accountId, externalMessageId: st.id, status, error, ...(status === 'FAILED' && codigoDeError(fallo?.code) !== undefined ? { errorCode: codigoDeError(fallo?.code) } : {}) });
         }
       }
     }
@@ -384,6 +385,8 @@ export interface WhatsAppWebhook {
       value?: {
         metadata?: { phone_number_id: string; display_phone_number?: string };
         contacts?: { wa_id?: string; user_id?: string; profile?: { name?: string } }[];
+        /** Errores de nivel superior que Meta manda aparte de los mensajes (p. ej. un archivo que no pudo entregar). */
+        errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[];
         messages?: {
           id: string;
           from?: string;

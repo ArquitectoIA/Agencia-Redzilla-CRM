@@ -1,72 +1,72 @@
 // Módulo broadcasts: difusiones de plantillas de WhatsApp a muchos contactos.
-// Las referencias a tablas de otros módulos (persona, canal, conversación, mensaje, usuario) son identificadores
-// sin relación: este módulo no toca tablas ajenas, las consulta por el servicio de su dueño.
+// Las referencias a tablas de otros módulos (persona, canal, conversación, mensaje, usuario, etiqueta) son
+// identificadores sin relación: este módulo no toca tablas ajenas, las consulta por el servicio de su dueño.
 
 enum BroadcastStatus {
   DRAFT
   SCHEDULED
   SENDING
-  PAUSED
   FINISHED
   CANCELED
 }
 
-enum BroadcastPauseReason {
+/// Por qué se canceló: a mano, o sola al llegar su hora porque la plantilla o el número ya no servían
+enum BroadcastCancelReason {
   MANUAL
-  FAILURES
   TEMPLATE
   CHANNEL
+  /// Quien la creó ya no puede enviar difusiones
+  PERMISSION
 }
 
 enum BroadcastRecipientStatus {
   PENDING
-  /// Reclamada por el reloj: espera en la cola o se está enviando (ver sendStartedAt)
+  /// Reclamada para enviar: espera en la cola o se está enviando
   SENDING
   SENT
   FAILED
-  /// El envío quedó en duda tras un corte: ni enviado ni fallido, y nunca se reenvía
-  UNCONFIRMED
-  /// Saltada en el último momento (baja o bloqueo)
-  SKIPPED
   CANCELED
 }
 
-enum BroadcastBatchVerdict {
-  WAIT
-  OK
-  PAUSE
-}
-
 model Broadcast {
-  id               String                @id @default(cuid())
+  id               String                 @id @default(cuid())
   accountId        String
   name             String
   channelId        String
   templateName     String
   templateLanguage String
-  /// [{ kind: 'FIELD', field, fallback } | { kind: 'TEXT', text }], en el orden de las variables de la plantilla
-  variables        Json                  @default("[]")
-  /// Archivo de la cabecera cuando la plantilla lo exige: { mediaId, kind, fileName }
+  /// De dónde sale cada hueco de la plantilla, por su llave (`body.nombre`):
+  /// { kind: 'FIELD', field, fallback } | { kind: 'COLUMN', column, fallback } | { kind: 'TEXT', text }
+  variables        Json                   @default("{}")
+  /// Archivo de la cabecera cuando la plantilla lo pide: { fileId, handle? }. El mismo para todos.
   media            Json?
-  /// Público elegido: { filters?, savedAudienceId?, importIds? }
+  /// Audiencia elegida: { filters?, importId? }
   audience         Json
-  status           BroadcastStatus       @default(DRAFT)
-  pauseReason      BroadcastPauseReason?
+  status           BroadcastStatus        @default(DRAFT)
+  cancelReason     BroadcastCancelReason?
   scheduledAt      DateTime?
   startedAt        DateTime?
   finishedAt       DateTime?
   createdById      String
-  /// Categoría de la plantilla en el momento de empezar
-  category         TemplateCategory?
-  createdAt        DateTime              @default(now())
-  updatedAt        DateTime              @updatedAt
+  /// Quién marcó la casilla «tengo permiso de estas personas y soy responsable de este envío», y cuándo
+  consentById      String?
+  consentAt        DateTime?
+  /// Resumen ya sumado, para que la lista no cuente destinatarios al abrirse
+  recipientsCount  Int                    @default(0)
+  /// Filas que aún no tienen resultado (por salir o saliendo)
+  pendingCount     Int                    @default(0)
+  sentCount        Int                    @default(0)
+  deliveredCount   Int                    @default(0)
+  readCount        Int                    @default(0)
+  failedCount      Int                    @default(0)
+  repliedCount     Int                    @default(0)
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
 
   account    Account              @relation(fields: [accountId], references: [id], onDelete: Cascade)
   recipients BroadcastRecipient[]
-  batches    BroadcastBatch[]
-  testSends  BroadcastTestSend[]
 
-  @@index([accountId, status])
+  @@index([accountId, createdAt])
   @@index([status, scheduledAt])
 }
 
@@ -75,135 +75,74 @@ model BroadcastRecipient {
   accountId      String
   broadcastId    String
   personId       String
-  /// Chat donde vive el mensaje; se guarda antes de enviar y se reutiliza en cada intento
+  /// Chat donde vive el mensaje; se guarda antes de enviar y se reutiliza
   conversationId String?
   status         BroadcastRecipientStatus @default(PENDING)
-  batchId        String?
   messageId      String?
+  /// Valor ya resuelto de cada hueco para esta persona, por su llave
+  values         Json                     @default("{}")
   /// Código numérico de error de Meta
   metaCode       Int?
+  /// Motivo del fallo. No se muestra en pantalla; queda para la exportación.
   reason         String?
-  attempts       Int                      @default(0)
-  /// Reintento único del 131049: no antes de esta hora
-  retryAfter     DateTime?
+  /// Marca del reclamo: solo quien la puso puede cerrar la fila
+  claimToken     String?
   claimedAt      DateTime?
-  /// Se anota justo antes de llamar a la bandeja: distingue «en la cola» de «enviándose»
-  sendStartedAt  DateTime?
   sentAt         DateTime?
   deliveredAt    DateTime?
   readAt         DateTime?
+  failedAt       DateTime?
   repliedAt      DateTime?
-  optedOutAt     DateTime?
   createdAt      DateTime                 @default(now())
-
-  broadcast Broadcast       @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
-  batch     BroadcastBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
-
-  @@unique([broadcastId, personId])
-  @@index([broadcastId, status])
-  @@index([accountId, claimedAt])
-  @@index([accountId, personId, sentAt])
-  @@index([messageId])
-  @@index([batchId])
-}
-
-model BroadcastBatch {
-  id          String                 @id @default(cuid())
-  accountId   String
-  broadcastId String
-  number      Int
-  size        Int
-  sentAt      DateTime?
-  verdict     BroadcastBatchVerdict?
-  createdAt   DateTime               @default(now())
-
-  broadcast  Broadcast            @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
-  recipients BroadcastRecipient[]
-
-  @@unique([broadcastId, number])
-  @@index([accountId])
-}
-
-/// Grupo guardado: un nombre y unos filtros; se recalcula cada vez que se usa
-model SavedAudience {
-  id          String   @id @default(cuid())
-  accountId   String
-  name        String
-  /// { tagIds?, stageIds?, ownerIds?, channelIds?, lastMessage?: { before?, after? } }
-  filters     Json
-  createdById String
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
-
-  @@index([accountId])
-}
-
-/// Registro de una carga de contactos por archivo. El archivo no se guarda: solo quedan los contactos creados.
-model ContactImport {
-  id           String   @id @default(cuid())
-  accountId    String
-  fileName     String
-  accepted     Int      @default(0)
-  rejected     Int      @default(0)
-  /// Etiqueta que reciben los contactos de esta carga
-  tagId        String?
-  uploadedById String
-  /// Quién marcó la casilla de autorización de los contactos y cuándo
-  consentById  String
-  consentAt    DateTime
-  createdAt    DateTime @default(now())
-
-  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
-
-  @@index([accountId, createdAt])
-}
-
-/// Registro de un envío de prueba: quién, a qué número y cuándo
-model BroadcastTestSend {
-  id          String   @id @default(cuid())
-  accountId   String
-  broadcastId String
-  sentById    String
-  phone       String
-  createdAt   DateTime @default(now())
 
   broadcast Broadcast @relation(fields: [broadcastId], references: [id], onDelete: Cascade)
 
+  @@unique([broadcastId, personId])
+  @@index([broadcastId, status])
+  @@index([status, claimedAt])
+  @@index([accountId, personId, sentAt])
+  @@index([messageId])
+}
+
+/// Una carga de contactos por archivo. El archivo no se guarda: quedan sus filas y los contactos creados.
+model ContactImport {
+  id           String    @id @default(cuid())
+  accountId    String
+  fileName     String
+  /// Títulos de las columnas, en el orden del archivo
+  columns      Json      @default("[]")
+  phoneColumn  String?
+  nameColumn   String?
+  accepted     Int       @default(0)
+  rejected     Int       @default(0)
+  /// Etiqueta que reciben los contactos de esta carga
+  tagId        String?
+  uploadedById String
+  /// Cuándo se eligieron las columnas y se crearon los contactos
+  confirmedAt  DateTime?
+  createdAt    DateTime  @default(now())
+
+  account Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  rows    ContactImportRow[]
+
   @@index([accountId, createdAt])
 }
 
-model BroadcastSettings {
-  accountId       String   @id
-  /// Días de descanso entre dos difusiones a la misma persona
-  restDays        Int      @default(7)
-  /// Excluir a quien tiene un chat abierto atendido por un asesor
-  excludeAttended Boolean  @default(true)
-  updatedAt       DateTime @updatedAt
+/// Una fila de una carga: sus valores por columna y, al confirmarse, la persona a la que corresponde
+model ContactImportRow {
+  id        String  @id @default(cuid())
+  accountId String
+  importId  String
+  rowNumber Int
+  personId  String?
+  /// { título de la columna: valor }, siempre como texto
+  data      Json
+  /// Para la limpieza por antigüedad (R24)
+  createdAt DateTime @default(now())
 
-  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
-}
+  import ContactImport @relation(fields: [importId], references: [id], onDelete: Cascade)
 
-/// Tarifa de Meta por mensaje de plantilla (plataforma: igual para todas las cuentas), con fecha de vigencia
-model WhatsappRate {
-  id            String           @id @default(cuid())
-  /// País del destinatario, ISO 3166-1 alfa-2
-  countryCode   String
-  category      TemplateCategory
-  price         Decimal          @db.Decimal(10, 6)
-  currency      String           @default("USD")
-  effectiveFrom DateTime
-
-  @@unique([countryCode, category, effectiveFrom])
-}
-
-/// Festivo (plataforma: igual para todas las cuentas). El horario legal cierra ese día.
-model Holiday {
-  id          String   @id @default(cuid())
-  countryCode String   @default("CO")
-  date        DateTime @db.Date
-  name        String
-
-  @@unique([countryCode, date])
+  @@unique([importId, rowNumber])
+  @@index([importId, personId])
+  @@index([accountId])
 }

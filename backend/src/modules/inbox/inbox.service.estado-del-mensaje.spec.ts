@@ -7,11 +7,16 @@ import { InboxService } from './inbox.service.js';
 const adjunto = { id: 'a1', kind: 'AUDIO', mimeType: 'audio/ogg', fileName: 'nota-de-voz.ogg' };
 
 function setup(estadoActual = 'SENT') {
-  const mensaje = { id: 'm1', accountId: 'acc', conversationId: 'c1', status: estadoActual, senderUserId: 'u1', senderType: 'USER', type: 'AUDIO', externalId: 'wamid.1' };
+  const mensaje: Record<string, unknown> = { id: 'm1', accountId: 'acc', conversationId: 'c1', status: estadoActual, senderUserId: 'u1', senderType: 'USER', type: 'AUDIO', externalId: 'wamid.1' };
   const prisma = {
     message: {
-      findUnique: vi.fn().mockResolvedValue(mensaje),
-      update: vi.fn().mockImplementation((args: { data: object; include?: { attachment?: unknown } }) => Promise.resolve({ ...mensaje, ...args.data, ...(args.include?.attachment ? { attachment: adjunto } : {}) })),
+      // La escritura es condicional por los estados previos permitidos; el mensaje completo se lee después.
+      updateMany: vi.fn().mockImplementation((args: { data: object; where: { status: { in: string[] } } }) => {
+        if (!args.where.status.in.includes(mensaje.status as string)) return Promise.resolve({ count: 0 });
+        Object.assign(mensaje, args.data);
+        return Promise.resolve({ count: 1 });
+      }),
+      findUnique: vi.fn().mockImplementation((args: { include?: { attachment?: unknown } }) => Promise.resolve({ ...mensaje, ...(args.include?.attachment ? { attachment: adjunto } : {}) })),
     },
     user: { findMany: vi.fn().mockResolvedValue([{ id: 'u1', name: 'Laura Martínez' }]) },
   };
@@ -35,14 +40,14 @@ describe('InboxService.updateStatusByExternalId: el aviso en vivo trae el mensaj
   it('pide el archivo solo con los campos visibles, nunca la ruta del disco', async () => {
     const { service, prisma } = setup('SENT');
     await service.updateStatusByExternalId('acc', 'wamid.1', 'DELIVERED');
-    const args = prisma.message.update.mock.calls[0]![0];
+    const args = prisma.message.findUnique.mock.calls.at(-1)![0];
     expect(args.include).toEqual({ attachment: { select: { id: true, kind: true, mimeType: true, fileName: true } } });
   });
 
   it('un estado viejo no vuelve atrás ni manda aviso', async () => {
     const { service, prisma, realtime } = setup('READ');
     await service.updateStatusByExternalId('acc', 'wamid.1', 'DELIVERED');
-    expect(prisma.message.update).not.toHaveBeenCalled();
+    expect(await prisma.message.findUnique({})).toMatchObject({ status: 'READ' });
     expect(realtime.toAccount).not.toHaveBeenCalled();
   });
 });

@@ -4,7 +4,7 @@ import type { Job } from 'bullmq';
 import { IdentityService } from '../identity/identity.service.js';
 import type { InboundMessage, MessageStatusUpdate } from '../channels/channel-adapter.js';
 import { InboxService } from './inbox.service.js';
-import { INBOUND_QUEUE } from './inbox.types.js';
+import { INBOUND_QUEUE, StatusBeforeMessageError } from './inbox.types.js';
 
 export type InboundJob = { kind: 'message'; message: InboundMessage } | { kind: 'status'; status: MessageStatusUpdate };
 
@@ -26,7 +26,15 @@ export class InboundProcessor extends WorkerHost {
   async process(job: Job<InboundJob>) {
     if (job.data.kind === 'status') {
       const s = job.data.status;
-      await this.inbox.updateStatusByExternalId(s.accountId, s.externalMessageId, s.status, s.error);
+      try {
+        await this.inbox.updateStatusByExternalId(s.accountId, s.externalMessageId, s.status, s.error, s.errorCode);
+      } catch (e) {
+        // El estado llegó antes que el guardado del mensaje: se reintenta con la espera de la cola; al último intento se descarta.
+        if (!(e instanceof StatusBeforeMessageError)) throw e;
+        const intentos = job.opts?.attempts ?? 1;
+        if (job.attemptsMade + 1 < intentos) throw e;
+        this.logger.debug(`Estado ${s.status} descartado: el mensaje nunca apareció (${s.externalMessageId})`);
+      }
       return;
     }
     const msg = job.data.message;
