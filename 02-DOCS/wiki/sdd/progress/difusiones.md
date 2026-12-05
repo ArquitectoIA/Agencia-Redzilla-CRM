@@ -29,6 +29,9 @@ slug: difusiones
 - [review-after] V6 — Un asesor con permiso solo ve y maneja las difusiones y cargas que él creó; propietario, administrador y gerente ven todas (R1). Lo fijó el plan por seguridad; confirmar con la persona responsable.
 - [review-after] V7 — Si una persona recibe dos difusiones en 7 días, su respuesta cuenta para la más reciente (R21).
 - [review-after] V8 — Las filas de un archivo cargado se borran a los 30 días si ninguna difusión pendiente las usa (R24).
+- [review-after] V9 — El plan decía reutilizar cualquier chat resuelto de la persona. Se cambió: solo se reutiliza un chat resuelto sin mensajes entrantes (silencioso); si la persona tiene chats resueltos con historia, se crea uno silencioso aparte. Motivo: reabrir un chat con historia borraba de qué anuncio vino y movía los informes de periodos pasados. Es lo mismo que ya pasa cuando alguien con un chat resuelto vuelve a escribir.
+- [review-after] V10 — Cuando alguien responde a una difusión, el identificador de esa difusión viaja en el evento `message.received`, que también llega a los webhooks de la misma cuenta. Es solo un código, sin nombre ni contenido. Se acepta porque el plan (§3) lo pide para contar respuestas.
+- [review-after] V11 — Un aviso de «falló» que llega tarde ya no marca como fallido un mensaje que ya llegó o se vio; aplica también al chat normal (R20).
 - [resuelta 2026-12-05] V5 — La migración borra seis tablas de la versión 1 que solo existen en el servidor de desarrollo: necesita el visto bueno de la persona responsable antes de aplicarse. **La persona responsable lo aprobó el 2026-12-05 («Sí, apruebo»).**
 
 ### T01 — 2026-12-05
@@ -65,6 +68,29 @@ slug: difusiones
 - controles tras los cambios: `pnpm lint` 0 errores ✅ · `pnpm build` ✅ · `pnpm test` 1 204 ✅ · base local igual al esquema (`migrate diff`: sin diferencias) ✅.
 - `test/broadcasts-schema.e2e-spec.ts`: 15 de 15 ✅ (la persona autorizó ejecutarla: crea y borra una base temporal propia). e2e en fila: 185 de 188; las 3 que no pasan son las mismas ajenas de arriba.
 - segunda ronda, lente de pruebas: sin bloqueos; sus dos notas de redacción quedaron aplicadas aquí.
+
+### T03 — 2026-12-05
+- status: complete · commits `c1b86d5`, `133c2d6`
+- green: `Message.errorCode` se guarda al fallar el envío y al llegar un estado fallido (solo enteros de 32 bits); aviso interno `message.status` solo para mensajes con marca de difusión, sin pasar por el outbox; estados de Meta con prioridad menor que los mensajes entrantes.
+- revisión (corrección): sin bloqueos; aplicado: el cambio de estado es atómico (`updateMany` condicionado, avisa solo si cambió), un oyente que falla no daña el envío, un estado que llega antes de guardarse el identificador se reintenta mientras haya un envío en curso, y el prefijo `bc:` queda reservado en las entradas del chat.
+- controls: tests ✅ build ✅ traceability ✅ (M30, M34).
+
+### T04 — 2026-12-05
+- status: complete · commits `e9996a7`, `2ad210f`
+- green: `inbox.ensureQuietConversation` bajo candado por cuenta, persona y canal; la respuesta dentro de 7 días (contados desde la creación del mensaje de difusión) reabre el chat como uno nuevo y publica `conversation.created`; `message.received` lleva `broadcastId`, también con el chat abierto.
+- revisión (corrección y seguridad): 1 bloqueo, cerrado: una difusión FAILED o PENDING ya no cuenta como recibida. Aplicado además: el mensaje entrante sin chat abierto comparte el candado, un `bc:` sin marca completa no cuenta, y solo se reutilizan chats sin historia (V9).
+- controls: tests ✅ build ✅ traceability ✅ (M32, M33, M38). La concurrencia se prueba con un doble que imita el candado; contra la base real queda cubierta por la prueba e2e de T05 solo para el envío.
+
+### T05 — 2026-12-05
+- status: complete · commit `2b110f9`
+- green: `inbox.sendTemplateForBroadcast` idempotente por la restricción única `(accountId, conversationId, clientId)`; `inbox.uploadBroadcastMedia` sube el archivo una vez; en un chat silencioso no se avisa a las pantallas ni se toca ningún chat abierto. `test/inbox-broadcast-send.e2e-spec.ts` (2 pruebas) lo demuestra contra la base real.
+- decisiones: el resultado puede ser `PENDING` para la llamada que pierde la carrera; `BroadcastMedia` lleva tipo y nombre además del identificador.
+- controls: tests ✅ build ✅ traceability ✅ (M10, M28, M29, M30, M32).
+
+### Entrega 2 — controles — 2026-12-05
+- `pnpm lint` 0 errores ✅ · `pnpm build` ✅ · `pnpm test` 1 360 ✅ · e2e en fila: 187 de 190 (las 3 ajenas de la entrega 1).
+- `tsc --noEmit`: 3 avisos, los mismos de la entrega 1 (ninguno nuevo; `ed8b969` quitó los 27 que metió T03).
+- riesgo: tier 1 (`rsc risk`), un revisor por tarea.
 
 ## Versión 1 (2026-12-04, reemplazada)
 
