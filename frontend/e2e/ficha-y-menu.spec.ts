@@ -42,13 +42,13 @@ test.describe("Ficha del contacto", () => {
     await vistaDelServidor(app);
   });
 
-  test("se abre y se cierra con su botón y muestra el resumen y las etiquetas", async ({ app }) => {
+  test("se abre y se cierra con su botón y muestra el resumen (las etiquetas ya no van en la ficha)", async ({ app }) => {
     await abrirChat(app);
     await expect(ficha(app)).toHaveCount(0);
     await botonFicha(app).click();
     await expect(ficha(app)).toBeVisible();
     await expect(ficha(app).getByText("Resumen IA")).toBeVisible();
-    await expect(ficha(app).getByText("Etiquetas")).toBeVisible();
+    await expect(ficha(app).getByText("Etiquetas", { exact: true })).toHaveCount(0);
     await cerrarFicha(app);
     await expect(ficha(app)).toHaveCount(0);
   });

@@ -1,7 +1,9 @@
 ---
 author: RedzyMaster
 branch: fix/bandeja-desactivar-bot-en-fila
-status: in-progress
+status: done
+merged: 2026-12-04
+pr: #106
 ---
 
 # Bandeja: el robot verde de la fila también desactiva el bot
@@ -29,4 +31,4 @@ En la lista de chats, el robot gris (bot apagado) es un botón que enciende el b
 - Conocido y aceptado: al tocar el icono se evita abrir el chat (igual que el de encender, que ya existía); el blanco táctil es de 24 px como el resto de iconos de la fila.
 
 ## Next
-PR abierto con base `desarrollo`; la persona lo fusiona y avisa. Después: actualizar `desarrollo` y borrar la rama.
+Fusionado en desarrollo el 2026-12-04 (7bfc366).
