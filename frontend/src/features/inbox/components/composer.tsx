@@ -20,10 +20,16 @@ import { anunciarEscribiendo } from "../hooks/use-presencia";
 import { EmojiPicker } from "./emoji-picker";
 import { RespuestasRapidas } from "./respuestas-rapidas";
 import { SelectorPlantillas } from "./selector-plantillas";
+import { useVentanaCerrada } from "./window-countdown";
 
 type Mode = "reply" | "note";
 
 const ICONO_DE_GRUPO: Record<GrupoDeAdjunto, typeof FileText> = { MULTIMEDIA: ImageIcon, AUDIO: Music, DOCUMENTO: FileText };
+const COLOR_DE_GRUPO: Record<GrupoDeAdjunto, string> = {
+  MULTIMEDIA: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
+  AUDIO: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
+  DOCUMENTO: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+};
 
 /** Archivo elegido que todavía no se envió, o que se está enviando. */
 interface Adjunto {
@@ -87,7 +93,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
   const { data: quickReplies } = useQuickReplies();
   const [plantillas, setPlantillas] = useState(false);
   const [biblioteca, setBiblioteca] = useState(false);
-  const windowClosed = conversation.window.applies && !conversation.window.isOpen;
+  const windowClosed = useVentanaCerrada(conversation.window);
   const firstName = conversation.person.name?.split(" ")[0] ?? "";
 
   // La nota interna se guarda sola en este navegador (diseño tolerante a errores). La respuesta ya no: va al servidor.
@@ -261,21 +267,26 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
 
   return (
     <div className="border-t border-border bg-surface">
-      <div className="flex items-center gap-1 px-3 pt-2">
+      {/* Pestañas como las del navegador: la elegida se une al cuadro de abajo y las otras quedan hundidas en la barra. */}
+      <div className="flex items-end gap-1 border-b border-border bg-surface-2 px-3 pt-2">
         {(["reply", "note"] as Mode[]).map((m) => (
           <button
             key={m}
+            type="button"
+            aria-pressed={mode === m}
             onClick={() => setMode(m)}
             className={cn(
-              "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium transition",
-              mode === m ? (m === "note" ? "bg-note text-warning" : "bg-brand-soft text-brand") : "text-muted hover:text-foreground",
+              "relative inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-t-xl border border-b-0 px-4 text-[13px] transition",
+              mode === m
+                ? cn("-mb-px z-10 font-semibold shadow-[0_-2px_6px_-3px_rgba(0,0,0,0.15)]", m === "note" ? "border-warning/50 border-t-2 border-t-warning bg-note text-warning" : "border-border border-t-2 border-t-brand bg-surface text-brand")
+                : "border-transparent font-medium text-muted hover:border-border hover:bg-surface/70 hover:text-foreground",
             )}
           >
             {m === "reply" ? <SendHorizontal className="size-3.5" /> : <StickyNote className="size-3.5" />}
-            {m === "reply" ? "Responder" : "Nota interna"}
+            {m === "reply" ? "Mensaje" : "Nota interna"}
           </button>
         ))}
-        <div className="ml-auto flex items-center gap-1">
+        <div className="mb-1 ml-auto flex items-center gap-1">
           {mode === "reply" && conversation.window.applies && !windowClosed && conversation.send.canSend ? (
             <Tip content="Enviar una plantilla de Meta">
               <Button size="sm" variant="ghost" onClick={() => setPlantillas(true)} aria-label="Plantillas">
@@ -304,9 +315,12 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
         </div>
       ) : mode === "reply" && windowClosed ? (
         <div className="p-3">
-          <div className="mb-2 flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">
-            <Lock className="size-4" />
-            La ventana de 24 h cerró: solo puedes enviar una plantilla aprobada por Meta.
+          <div role="status" className="mb-2 flex items-start gap-2 rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-muted">
+            <Lock className="mt-0.5 size-4 shrink-0" />
+            <p className="min-w-0">
+              <strong className="block font-semibold text-foreground">Ventana de 24 h cerrada</strong>
+              WhatsApp solo deja escribir libremente durante las 24 horas siguientes al último mensaje del cliente. Envíale una plantilla aprobada por Meta; cuando responda, podrás escribirle normal otra vez.
+            </p>
           </div>
           <Button size="sm" variant="primary" onClick={() => setPlantillas(true)}>
             <FileText /> Elegir plantilla
@@ -398,14 +412,17 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
                       </Button>
                     </DropdownTrigger>
                   </Tip>
-                  <DropdownContent align="start" side="top" className="min-w-56">
+                  <DropdownContent align="start" side="top" className="min-w-64 p-1.5">
                     {(Object.keys(GRUPOS_DE_ADJUNTO) as GrupoDeAdjunto[]).map((g) => {
                       const Icono = ICONO_DE_GRUPO[g];
                       return (
-                        <DropdownItem key={g} onSelect={() => elegirDe(g)}>
-                          <Icono />
+                        <DropdownItem key={g} onSelect={() => elegirDe(g)} className="gap-3 rounded-xl py-2">
+                          {/* Un icono de color por tipo, como en WhatsApp. */}
+                          <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-full", COLOR_DE_GRUPO[g])}>
+                            <Icono className="!size-5 !text-current" />
+                          </span>
                           <span className="flex flex-col">
-                            <span className="font-medium">{GRUPOS_DE_ADJUNTO[g].etiqueta}</span>
+                            <span className="text-[14px] font-semibold">{GRUPOS_DE_ADJUNTO[g].etiqueta}</span>
                             <span className="text-[11.5px] text-muted">{GRUPOS_DE_ADJUNTO[g].ayuda}</span>
                           </span>
                         </DropdownItem>

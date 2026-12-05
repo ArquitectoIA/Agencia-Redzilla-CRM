@@ -23,6 +23,23 @@ async function interceptarEnvio(page: Page) {
   return enviados;
 }
 
+/**
+ * Los datos de la demostración envejecen y la ventana de 24 h termina cerrándose. Aquí se simula abierta: lo que se
+ * prueba es el selector, que se abre igual con la ventana abierta o cerrada.
+ */
+async function ventanaAbierta(page: Page) {
+  await page.route(/\/api\/conversations\/(?!counts)[^/?]+$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    try {
+      const respuesta = await route.fetch();
+      const conversacion = await respuesta.json();
+      await route.fulfill({ response: respuesta, json: { ...conversacion, send: { canSend: true, reason: null }, window: { applies: true, expiresAt: null, isOpen: true } } });
+    } catch {
+      // La página se cerró con una petición en vuelo (fin de la prueba).
+    }
+  });
+}
+
 const selector = (page: Page) => page.getByRole("dialog", { name: "Plantillas" });
 const enviar = (page: Page) => selector(page).getByRole("button", { name: "Enviar plantilla" });
 
@@ -48,10 +65,11 @@ const completa = deEjemplo({
 
 test.describe("Plantillas en la conversación", () => {
   test("A5 y A9: con la ventana abierta se ve la vista previa, llega con el nombre y exige todos los datos", async ({ app }) => {
+    await ventanaAbierta(app);
     await abrirChat(app, /Carlos Andrés Pérez/);
     await app.getByRole("button", { name: "Plantillas" }).click();
     await selector(app).getByRole("button", { name: /seguimiento_general/ }).click();
-    const dato = selector(app).getByRole("textbox", { name: "Dato {{1}}" });
+    const dato = selector(app).getByRole("textbox", { name: "Dato 1" });
     await expect(dato).toHaveValue("Carlos");
     await expect(selector(app).getByRole("group", { name: "Vista previa" })).toContainText("Hola Carlos,");
     await dato.fill("");
@@ -63,16 +81,17 @@ test.describe("Plantillas en la conversación", () => {
 
   test("A5 y A16: vista previa completa, nombre en el primer dato del cuerpo, todos obligatorios y sin desbordar", async ({ app }) => {
     await app.route("**/api/conversations/*/templates", (route) => route.fulfill({ json: [completa] }));
+    await ventanaAbierta(app);
     await abrirChat(app, /Carlos Andrés Pérez/);
     await app.getByRole("button", { name: "Plantillas" }).click();
     await selector(app).getByRole("button", { name: /pedido_listo/ }).click();
     const vista = selector(app).getByRole("group", { name: "Vista previa" });
-    for (const texto of ["Pedido {{1}}", "Hola Carlos, sale el {{2}}.", "Equipo Redzilla", "Confirmar", "Cambiar fecha"]) await expect(vista).toContainText(texto);
-    await expect(selector(app).getByRole("textbox", { name: "Encabezado · dato {{1}}" })).toHaveValue("");
-    await expect(selector(app).getByRole("textbox", { name: "Dato {{1}}", exact: true })).toHaveValue("Carlos");
-    await selector(app).getByRole("textbox", { name: "Dato {{2}}" }).fill("x".repeat(200));
+    for (const texto of ["Pedido Encabezado · dato 1", "Hola Carlos, sale el Dato 2.", "Equipo Redzilla", "Confirmar", "Cambiar fecha"]) await expect(vista).toContainText(texto);
+    await expect(selector(app).getByRole("textbox", { name: "Encabezado · dato 1" })).toHaveValue("");
+    await expect(selector(app).getByRole("textbox", { name: "Dato 1", exact: true })).toHaveValue("Carlos");
+    await selector(app).getByRole("textbox", { name: "Dato 2" }).fill("x".repeat(200));
     await expect(enviar(app)).toBeDisabled();
-    await selector(app).getByRole("textbox", { name: "Encabezado · dato {{1}}" }).fill("A-7");
+    await selector(app).getByRole("textbox", { name: "Encabezado · dato 1" }).fill("A-7");
     await expect(enviar(app)).toBeEnabled();
     await expect(vista).toContainText("Pedido A-7");
     expect(await sobraEnVentana(app)).toBeLessThanOrEqual(0);
@@ -80,6 +99,7 @@ test.describe("Plantillas en la conversación", () => {
   });
 
   test("A23: las promociones llevan su etiqueta", async ({ app }) => {
+    await ventanaAbierta(app);
     await abrirChat(app, /Carlos Andrés Pérez/);
     await app.getByRole("button", { name: "Plantillas" }).click();
     await expect(selector(app).getByRole("button", { name: /reactivacion/ })).toContainText("Promoción");
@@ -90,17 +110,18 @@ test.describe("Plantillas en la conversación", () => {
     await app.route(/\/api\/conversations\/(?!counts)[^/?]+$/, async (route) => {
       const respuesta = await route.fetch();
       const conversacion = await respuesta.json();
-      await route.fulfill({ response: respuesta, json: { ...conversacion, person: { ...conversacion.person, name: null } } });
+      await route.fulfill({ response: respuesta, json: { ...conversacion, person: { ...conversacion.person, name: null }, send: { canSend: true, reason: null }, window: { applies: true, expiresAt: null, isOpen: true } } });
     });
     await abrirChat(app, /Carlos Andrés Pérez/);
     await app.getByRole("button", { name: "Plantillas" }).click();
     await selector(app).getByRole("button", { name: /seguimiento_general/ }).click();
-    await expect(selector(app).getByRole("textbox", { name: "Dato {{1}}" })).toHaveValue("");
+    await expect(selector(app).getByRole("textbox", { name: "Dato 1" })).toHaveValue("");
     await expect(enviar(app)).toBeDisabled();
   });
 
   test("A7: una plantilla sin datos se envía sin pedir nada", async ({ app }) => {
     const enviados = await interceptarEnvio(app);
+    await ventanaAbierta(app);
     await abrirChat(app, /Carlos Andrés Pérez/);
     await app.getByRole("button", { name: "Plantillas" }).click();
     await selector(app).getByRole("button", { name: /aviso_horario/ }).click();
@@ -118,7 +139,7 @@ test.describe("Plantillas en la conversación", () => {
     await expect(app.getByPlaceholder(/Escribe un mensaje/)).toHaveCount(0);
     await app.getByRole("button", { name: "Elegir plantilla" }).click();
     await selector(app).getByRole("button", { name: /seguimiento_general/ }).click();
-    await selector(app).getByRole("textbox", { name: "Dato {{1}}" }).fill("Jorgito");
+    await selector(app).getByRole("textbox", { name: "Dato 1" }).fill("Jorgito");
     expect(await desplazamientoHorizontal(app)).toBe(0);
     expect(await sobraEnVentana(app)).toBeLessThanOrEqual(0);
     await enviar(app).click();
@@ -177,6 +198,8 @@ test.describe("Plantillas en Ajustes (propietario)", () => {
     await app.getByRole("main").getByRole("button", { name: "Canales", exact: true }).click();
     const fila = app.getByRole("listitem").filter({ hasText: "oferta_con_imagen" });
     await expect(fila).toContainText("Aún no disponible");
+    // El motivo se lee al abrir la fila.
+    await fila.getByRole("button", { name: "Ver oferta_con_imagen" }).click();
     await expect(fila).toContainText("Encabezado con imagen");
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });

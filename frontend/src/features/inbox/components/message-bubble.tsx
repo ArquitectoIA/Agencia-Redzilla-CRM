@@ -6,6 +6,7 @@ import { Popover } from "@/components/ui/overlays";
 import { inboxService } from "../api/inbox.service";
 import { useImagenDelMensaje } from "../hooks/use-inbox";
 import { cn } from "@/lib/utils";
+import { nombreLegible } from "../lib/plantillas";
 import type { Message } from "../types";
 
 function StatusIcon({ status }: { status: Message["status"] }) {
@@ -518,7 +519,7 @@ export function MessageBubble({ m, authorName, acciones }: { m: Message; authorN
             <User className="size-3 shrink-0" /> <span className="min-w-0 break-words">{authorName}</span>
           </p>
         ) : null}
-        {m.type === "TEMPLATE" ? <p className="mb-0.5 text-[11px] font-semibold text-muted">Plantilla · {m.templateName}</p> : null}
+        {m.type === "TEMPLATE" ? <p className="mb-0.5 text-[11px] font-semibold text-muted">Plantilla · {nombreLegible(m.templateName ?? "")}</p> : null}
         <Cita payload={m.payload} />
         <Contenido m={m} />
         {m.type === "TEMPLATE" ? <BotonesDePlantilla payload={m.payload} /> : null}

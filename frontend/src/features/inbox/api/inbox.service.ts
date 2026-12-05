@@ -50,6 +50,8 @@ export const inboxService = {
   /** Guarda un archivo en la biblioteca sin enviarlo a nadie (el archivo va tal cual en el cuerpo; el nombre, en una cabecera). */
   uploadToLibrary: (file: File, opts: { onProgress?: (fraccion: number) => void; signal?: AbortSignal } = {}) =>
     api.upload<ArchivoDeBiblioteca>("/library", file, { headers: { "x-file-name": encodeURIComponent(file.name) }, onProgress: opts.onProgress, signal: opts.signal }),
+  /** La miniatura de una imagen de la biblioteca (se pide con la sesión). */
+  libraryFile: (id: string) => api.blob(`/library/${id}/file`),
   deleteFromLibrary: (id: string) => api.delete<{ ok: true }>(`/library/${id}`),
   /** Envía a la conversación un archivo de la biblioteca, sin volver a subirlo. */
   sendFromLibrary: (conversationId: string, input: { fileId: string; caption?: string; clientId: string }) => api.post<Message>(`/conversations/${conversationId}/library-messages`, input),

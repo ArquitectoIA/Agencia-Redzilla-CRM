@@ -206,7 +206,10 @@ test.describe("Gestión de plantillas (con permiso)", () => {
     expect(enviados[0]).toMatchObject({ metodo: "POST", archivo: "catalogo.png", datos: { name: "catalogo", header: { type: "IMAGE" }, body: "Mira nuestro catálogo.", examples: [], buttons: [], keepFile: false } });
     await expect(fila(app, "catalogo")).toContainText("Con imagen");
     await expect(fila(app, "catalogo")).toContainText("Archivo al enviar");
+    // El detalle se lee al abrir la fila.
+    await fila(app, "catalogo").getByRole("button", { name: "Ver catalogo" }).click();
     await expect(fila(app, "catalogo")).toContainText("elige la imagen en cada envío");
+    await fila(app, "catalogo").getByRole("button", { name: "Ver catalogo" }).click();
 
     // Otra, con «Enviar siempre este archivo»: queda fija.
     await app.getByRole("button", { name: "Nueva plantilla" }).click();
@@ -347,7 +350,7 @@ test.describe("Gestión de plantillas (con permiso)", () => {
       await expect(fila(app, nombre).getByRole("button", { name: /^Borrar/ })).toHaveCount(1);
     }
     // Las de ejemplo solo se pueden mirar.
-    await expect(fila(app, "seguimiento_general").getByRole("button")).toHaveText(["seguimiento_general"]);
+    await expect(fila(app, "seguimiento_general").getByRole("button")).toHaveText(["Seguimiento general"]);
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
 });
@@ -418,6 +421,16 @@ test.describe("Plantilla con archivo en la conversación", () => {
       const enviado = leerFormulario(route.request());
       conArchivo.push(enviado);
       await route.fulfill({ status: 201, json: mensaje(new URL(route.request().url()).pathname.split("/").at(-2), enviado.archivo ?? "") });
+    });
+    // Los datos de demostración envejecen y la ventana de 24 h se cierra: aquí se simula abierta.
+    await app.route(/\/api\/conversations\/(?!counts)[^/?]+$/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      try {
+        const respuesta = await route.fetch();
+        await route.fulfill({ response: respuesta, json: { ...(await respuesta.json()), send: { canSend: true, reason: null }, window: { applies: true, expiresAt: null, isOpen: true } } });
+      } catch {
+        // La página se cerró con una petición en vuelo (fin de la prueba).
+      }
     });
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
@@ -501,4 +514,234 @@ test("B12: una plantilla enviada con documento muestra en el chat el nombre del 
   await expect(chat.getByText("factura-diciembre.pdf")).toBeVisible();
   await expect(chat.getByText("Hola Ana, aquí va tu factura de diciembre.")).toHaveCount(1);
   expect(await desplazamientoHorizontal(app)).toBe(0);
+});
+
+/** Plantillas más fáciles de usar en Ajustes (spec plantillas-canales-ux, entrega 3: C30–C35). */
+test.describe("Plantillas en Ajustes: lista y formulario más claros", () => {
+  const varias = () => [
+    deMeta(),
+    deMeta({ id: "t_nav", name: "oferta_navidad", status: "PENDING", category: "MARKETING", body: "Llegó la promoción de diciembre." }),
+    deMeta({ id: "t_rec", name: "cobro_vencido", status: "REJECTED", rejectedReason: "INVALID_FORMAT", body: "Tu factura venció." }),
+    deMeta({ id: "t_cat", name: "catalogo", body: "Mira el catálogo.", structure: { body: "Mira el catálogo.", buttons: [], slots: [], headerMedia: "IMAGE", needsMedia: true } }),
+  ];
+
+  test("C30: se busca por nombre o texto y se filtra por estado, con contador", async ({ app }) => {
+    await metaFalsa(app, varias());
+    await abrirPlantillas(app);
+    const buscador = app.getByRole("searchbox", { name: "Buscar plantilla" });
+    const contador = app.getByRole("status").filter({ hasText: /plantillas?$/ });
+    const filas = app.getByRole("listitem", { name: /^Plantilla / });
+    const estado = (nombre: string) => app.getByRole("group", { name: "Estado de la plantilla" }).getByRole("button", { name: nombre, exact: true });
+    await expect(contador).toHaveText("4 plantillas");
+    await expect(app.getByRole("button", { name: "Quitar filtros" })).toHaveCount(0);
+    await buscador.fill("PROMOCION");
+    await expect(filas).toHaveCount(1);
+    await expect(fila(app, "oferta_navidad")).toBeVisible();
+    await expect(contador).toHaveText("1 de 4 plantillas");
+    await buscador.fill("cobro vencido");
+    await expect(fila(app, "cobro_vencido")).toBeVisible();
+    await buscador.fill("");
+    await estado("Rechazadas").click();
+    await expect(filas).toHaveCount(1);
+    await expect(fila(app, "cobro_vencido")).toBeVisible();
+    await estado("Aprobadas").click();
+    await expect(filas).toHaveCount(2);
+    // Con un filtro puesto siempre hay cómo quitarlo, aunque queden resultados.
+    await expect(app.getByRole("button", { name: "Quitar filtros" })).toBeVisible();
+    await estado("En revisión").click();
+    await expect(filas).toHaveCount(1);
+    await expect(fila(app, "oferta_navidad")).toBeVisible();
+    await estado("Aprobadas").click();
+    await buscador.fill("navidad");
+    await expect(filas).toHaveCount(0);
+    await expect(app.getByText("Ninguna plantilla coincide")).toBeVisible();
+    await app.getByRole("button", { name: "Quitar filtros" }).click();
+    await expect(filas).toHaveCount(4);
+    await expect(buscador).toHaveValue("");
+    await expect(estado("Todas")).toHaveAttribute("aria-pressed", "true");
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+  });
+
+  test("C31: la fila muestra el nombre en palabras normales y deja el detalle para cuando se abre", async ({ app }) => {
+    await metaFalsa(app, varias());
+    await abrirPlantillas(app);
+    const catalogo = fila(app, "catalogo");
+    await expect(catalogo.getByRole("button", { name: "Ver catalogo" })).toHaveText("Catalogo");
+    await expect(catalogo).toContainText("catalogo · Español");
+    // Solo dos etiquetas, estado y categoría: lo demás es texto corrido.
+    await expect(catalogo.getByText(/^(Aprobada|En revisión|Rechazada|Utilidad|Promoción|Con imagen|Archivo al enviar|Español)$/)).toHaveText(["Aprobada", "Utilidad"]);
+    await expect(fila(app, "oferta_navidad").getByRole("button", { name: "Ver oferta_navidad" })).toHaveText("Oferta navidad");
+    await expect(catalogo.getByText("quien la envía elige")).toHaveCount(0);
+    await expect(catalogo.getByText("WhatsApp Meta Pruebas")).toHaveCount(0);
+    await catalogo.getByRole("button", { name: "Ver catalogo" }).click();
+    await expect(catalogo.getByText("quien la envía elige")).toBeVisible();
+    await expect(catalogo.getByText("WhatsApp Meta Pruebas")).toBeVisible();
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+  });
+
+  test("C32: mientras carga se avisa; si falla se puede reintentar", async ({ app }) => {
+    await metaFalsa(app, varias());
+    let soltar = () => {};
+    const espera = new Promise<void>((listo) => (soltar = listo));
+    let falla = true;
+    await app.route(/\/api\/templates(\?.*)?$/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      await espera;
+      if (falla) return route.fulfill({ status: 500, json: { message: "No se pudo leer" } });
+      return route.fallback();
+    });
+    await abrirPlantillas(app);
+    await expect(app.getByRole("status", { name: "Cargando plantillas" })).toBeVisible();
+    await expect(app.getByText("Todavía no hay plantillas")).toHaveCount(0);
+    soltar();
+    const reintentar = app.getByRole("button", { name: "Reintentar" });
+    // La pantalla reintenta sola antes de mostrar el aviso.
+    await expect(reintentar).toBeVisible({ timeout: 20_000 });
+    await expect(app.getByRole("alert").filter({ hasText: "No se pudieron cargar las plantillas" })).toBeVisible();
+    falla = false;
+    await reintentar.click();
+    await expect(fila(app, "catalogo")).toBeVisible();
+  });
+
+  test("C32: el resultado de «Actualizar plantillas» se puede cerrar", async ({ app }) => {
+    await metaFalsa(app, varias());
+    await app.route("**/api/templates/sync", (route) => route.fulfill({ json: { accounts: [] } }));
+    await abrirPlantillas(app);
+    await app.getByRole("button", { name: "Actualizar plantillas" }).click();
+    const resultado = app.getByRole("status").filter({ hasText: "No hay números de WhatsApp reales" });
+    await expect(resultado).toBeVisible();
+    await app.getByRole("button", { name: "Cerrar aviso" }).click();
+    await expect(resultado).toHaveCount(0);
+  });
+
+  test("C33: la vista previa va al lado en pantalla grande y a un toque en el celular", async ({ app }) => {
+    await metaFalsa(app, []);
+    await abrirPlantillas(app);
+    await app.getByRole("button", { name: "Nueva plantilla" }).click();
+    const f = formulario(app);
+    const mensaje = f.getByRole("textbox", { name: "Mensaje" });
+    const vista = f.getByRole("group", { name: "Vista previa" });
+    await expect(vista).toContainText("Escribe el mensaje para verlo aquí.");
+    await mensaje.fill("Hola, ya puedes pasar por tu pedido.");
+    await expect(vista).toContainText("Hola, ya puedes pasar por tu pedido.");
+    const irALaVista = f.getByRole("button", { name: "Ver vista previa" });
+    if (app.viewportSize()!.width >= 1024) {
+      const [campo, caja] = [await mensaje.boundingBox(), await vista.boundingBox()];
+      expect(caja!.x).toBeGreaterThanOrEqual(campo!.x + campo!.width);
+      await expect(vista).toBeInViewport();
+      await expect(irALaVista).toBeHidden();
+    } else {
+      // Dos botones más alargan el formulario: en el celular la vista previa queda fuera de la pantalla.
+      await f.getByRole("button", { name: "Respuesta rápida" }).click();
+      await f.getByRole("button", { name: "Respuesta rápida" }).click();
+      await mensaje.scrollIntoViewIfNeeded();
+      await expect(vista).not.toBeInViewport();
+      await irALaVista.click();
+      await expect(vista).toBeInViewport();
+    }
+    expect(await sobra(app)).toBeLessThanOrEqual(0);
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+  });
+
+  test("C34: cada error sale junto a su campo y el foco va al primero", async ({ app }) => {
+    const enviados = await metaFalsa(app, []);
+    await abrirPlantillas(app);
+    await app.getByRole("button", { name: "Nueva plantilla" }).click();
+    const f = formulario(app);
+    const nombre = f.getByRole("textbox", { name: "Nombre" });
+    const mensaje = f.getByRole("textbox", { name: "Mensaje" });
+    await expect(mensaje).not.toHaveAttribute("aria-invalid", "true");
+    await f.getByRole("button", { name: "Respuesta rápida" }).click();
+    await f.getByRole("button", { name: "Enviar a revisión" }).click();
+    await expect(nombre).toBeFocused();
+    await expect(nombre).toHaveAttribute("aria-invalid", "true");
+    await expect(nombre).toHaveAccessibleDescription(/Escribe un nombre para la plantilla/);
+    await expect(mensaje).toHaveAccessibleDescription(/Escribe el texto del mensaje/);
+    await expect(f.getByRole("textbox", { name: "Texto del botón 1" })).toHaveAccessibleDescription(/El botón 1 no tiene texto/);
+    await expect(f.getByRole("alert", { name: "Qué falta" })).toContainText("Escribe el texto del mensaje");
+    await nombre.fill("aviso");
+    await expect(nombre).not.toHaveAttribute("aria-invalid", "true");
+    await f.getByRole("button", { name: "Enviar a revisión" }).click();
+    await expect(mensaje).toBeFocused();
+    await mensaje.fill("Hola ");
+    await f.getByRole("button", { name: "Agregar dato {{1}}" }).click();
+    await mensaje.pressSequentially(" ya llegó.");
+    await expect(mensaje).not.toHaveAttribute("aria-invalid", "true");
+    await expect(f.getByRole("textbox", { name: "Ejemplo de {{1}}" })).toHaveAccessibleDescription(/Falta el ejemplo del dato \{\{1\}\}/);
+    expect(enviados).toEqual([]);
+    expect(await sobra(app)).toBeLessThanOrEqual(0);
+  });
+
+  test("C34: encabezado, archivo, pie y botones también avisan en su sitio", async ({ app }) => {
+    await metaFalsa(app, []);
+    await abrirPlantillas(app);
+    await app.getByRole("button", { name: "Nueva plantilla" }).click();
+    const f = formulario(app);
+    const enviar = () => f.getByRole("button", { name: "Enviar a revisión" }).click();
+    await f.getByRole("textbox", { name: "Nombre" }).fill("aviso");
+    await f.getByRole("textbox", { name: "Mensaje" }).fill("Hola, ya llegó.");
+    await f.getByRole("combobox", { name: "Encabezado" }).selectOption("TEXT");
+    await f.getByRole("textbox", { name: "Pie" }).fill("Gracias {{1}}");
+    await f.getByRole("button", { name: "Enlace" }).click();
+    await f.getByRole("textbox", { name: "Texto del botón 1" }).fill("Ver");
+    await f.getByRole("textbox", { name: "Enlace del botón 1" }).fill("tienda");
+    await enviar();
+    const encabezado = f.getByRole("textbox", { name: "Texto del encabezado" });
+    await expect(encabezado).toBeFocused();
+    await expect(encabezado).toHaveAccessibleDescription(/El encabezado está vacío/);
+    await expect(f.getByRole("textbox", { name: "Pie" })).toHaveAccessibleDescription(/El pie no admite datos variables/);
+    await expect(f.getByRole("textbox", { name: "Texto del botón 1" })).toHaveAccessibleDescription(/El enlace del botón 1 debe empezar por https/);
+    await expect(f.getByRole("textbox", { name: "Mensaje" })).not.toHaveAttribute("aria-invalid", "true");
+    await encabezado.fill("Pedido {{1}}");
+    await expect(encabezado).not.toHaveAttribute("aria-invalid", "true");
+    await expect(f.getByRole("textbox", { name: "Ejemplo del dato del encabezado" })).toHaveAccessibleDescription(/Falta el ejemplo del dato del encabezado/);
+    await f.getByRole("combobox", { name: "Encabezado" }).selectOption("IMAGE");
+    await expect(f.getByLabel("Archivo del encabezado")).toHaveAccessibleDescription(/Sube la imagen del encabezado/);
+    await expect(f.getByRole("textbox", { name: "Mensaje" })).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  test("C35: cerrar con cambios sin guardar pide confirmación; sin cambios, no", async ({ app }) => {
+    const conImagen = deMeta({ id: "t_ci", name: "con_imagen", body: "Mira.", components: [{ type: "HEADER", format: "IMAGE" }, { type: "BODY", text: "Mira." }], structure: { body: "Mira.", buttons: [], slots: [], headerMedia: "IMAGE", needsMedia: true } });
+    await metaFalsa(app, [deMeta(), conImagen]);
+    await abrirPlantillas(app);
+    const descartar = app.getByRole("dialog", { name: "Descartar cambios" });
+    // Sin cambios se cierra de una vez.
+    await app.getByRole("button", { name: "Nueva plantilla" }).click();
+    await expect(formulario(app)).toBeVisible();
+    await app.keyboard.press("Escape");
+    await expect(formulario(app)).toHaveCount(0);
+    await expect(descartar).toHaveCount(0);
+    // Con cambios pregunta, y «Seguir editando» conserva lo escrito.
+    await app.getByRole("button", { name: "Nueva plantilla" }).click();
+    await formulario(app).getByRole("textbox", { name: "Mensaje" }).fill("Hola, esto no se debe perder.");
+    await app.keyboard.press("Escape");
+    await expect(descartar).toBeVisible();
+    await descartar.getByRole("button", { name: "Seguir editando" }).click();
+    await expect(descartar).toHaveCount(0);
+    await expect(formulario(app).getByRole("textbox", { name: "Mensaje" })).toHaveValue("Hola, esto no se debe perder.");
+    await formulario(app).getByRole("button", { name: "Cancelar" }).click();
+    await descartar.getByRole("button", { name: "Descartar" }).click();
+    await expect(formulario(app)).toHaveCount(0);
+    // Elegir solo un archivo ya es un cambio.
+    await fila(app, "con_imagen").getByRole("button", { name: "Editar con_imagen" }).click();
+    await formulario(app, "Editar plantilla").getByLabel("Archivo del encabezado").setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: PNG });
+    await app.keyboard.press("Escape");
+    await descartar.getByRole("button", { name: "Descartar" }).click();
+    await expect(formulario(app, "Editar plantilla")).toHaveCount(0);
+    // Escribir y dejarlo como estaba no es un cambio.
+    await app.getByRole("button", { name: "Nueva plantilla" }).click();
+    await formulario(app).getByRole("textbox", { name: "Pie" }).fill("Redzilla");
+    await formulario(app).getByRole("textbox", { name: "Pie" }).fill("");
+    await app.keyboard.press("Escape");
+    await expect(formulario(app)).toHaveCount(0);
+    await expect(descartar).toHaveCount(0);
+    // Al editar pasa igual.
+    await fila(app, "pedido_enviado").getByRole("button", { name: "Editar pedido_enviado" }).click();
+    const edicion = formulario(app, "Editar plantilla");
+    await edicion.getByRole("textbox", { name: "Pie" }).fill("Redzilla");
+    await edicion.getByRole("button", { name: "Cerrar" }).click();
+    await expect(descartar).toBeVisible();
+    await descartar.getByRole("button", { name: "Descartar" }).click();
+    await expect(edicion).toHaveCount(0);
+  });
 });

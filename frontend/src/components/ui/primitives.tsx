@@ -157,18 +157,36 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted">{children}</kbd>;
 }
 
-export function Segmented<T extends string>({ value, onChange, options, className }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; className?: string }) {
+export function Segmented<T extends string>({ value, onChange, options, className, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; className?: string; /** Nombre del grupo para quien usa lector de pantalla. */ label?: string }) {
   return (
-    <div className={cn("inline-flex rounded-lg border border-border bg-surface-2 p-0.5", className)}>
+    <div role={label ? "group" : undefined} aria-label={label} className={cn("inline-flex rounded-lg border border-border bg-surface-2 p-0.5", className)}>
       {options.map((o) => (
         <button
           key={o.value}
+          type="button"
+          aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn("h-7 rounded-md px-3 text-[13px] font-medium text-muted transition", value === o.value && "bg-surface text-foreground shadow-card")}
         >
           {o.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+const avisoTones = {
+  danger: "bg-danger/10 text-danger",
+  warning: "bg-warning/10 text-warning",
+  info: "bg-surface-2 text-foreground/80",
+};
+
+/** Mensaje dentro de la pantalla, junto a lo que explica. `action`: qué puede hacer la persona (por ejemplo, reintentar). */
+export function Aviso({ tone = "danger", action, className, children }: { tone?: keyof typeof avisoTones; action?: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <div role={tone === "danger" ? "alert" : "status"} className={cn("flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13px] break-words", avisoTones[tone], className)}>
+      <span className="min-w-0">{children}</span>
+      {action}
     </div>
   );
 }

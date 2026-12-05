@@ -41,7 +41,7 @@ export function Dialog({
               <X className="size-4" />
             </DialogPrimitive.Close>
           </div>
-          <div className="px-6 py-4">{children}</div>
+          {children ? <div className="px-6 py-4">{children}</div> : null}
           {footer ? <div className="flex justify-end gap-2 border-t border-border px-6 py-3">{footer}</div> : null}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

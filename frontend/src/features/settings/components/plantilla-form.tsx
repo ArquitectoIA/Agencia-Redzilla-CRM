@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { FileText, Plus, Trash2, Upload, Video } from "lucide-react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Eye, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Field, Input, Select, Textarea } from "@/components/ui/primitives";
-import { useImagenLocal, useTemplateMedia, useTemplateMutations } from "@/features/inbox/hooks/use-inbox";
+import { VistaPlantilla } from "@/features/inbox/components/vista-plantilla";
+import { useTemplateMutations } from "@/features/inbox/hooks/use-inbox";
 import {
   ARCHIVOS,
   IDIOMAS,
@@ -18,10 +19,12 @@ import {
   normalizarNombre,
   paraEnviar,
   revisarArchivo,
-  revisarBorrador,
+  revisarCampos,
   siguienteDato,
   type Borrador,
   type BotonBorrador,
+  type CampoBorrador,
+  type ErrorDeCampo,
   type TipoEncabezado,
 } from "@/features/inbox/lib/plantilla-borrador";
 import type { MessageTemplate, TemplateManagement } from "@/features/inbox/types";
@@ -36,19 +39,49 @@ interface Props {
 
 /** Crear una plantilla o editar una que ya existe, con la vista previa de lo que verá el cliente. */
 export function PlantillaForm({ open, onOpenChange, template, accounts }: Props) {
+  const [estado, setEstado] = useState<EstadoDelFormulario>("limpio");
+  const [preguntando, setPreguntando] = useState(false);
+  const cerrar = () => {
+    setEstado("limpio");
+    setPreguntando(false);
+    onOpenChange(false);
+  };
+  // Con algo escrito no se cierra sin preguntar: un toque fuera o la tecla Escape no deben borrar el trabajo.
+  // Mientras se guarda no se cierra: la respuesta de Meta está por llegar y su aviso se perdería.
+  const intentarCerrar = () => (estado === "guardando" ? undefined : estado === "sucio" ? setPreguntando(true) : cerrar());
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={template ? "Editar plantilla" : "Nueva plantilla"}
-      description={template ? "Al guardar, Meta la revisa otra vez antes de que se pueda enviar." : "Meta la revisa antes de que se pueda enviar. Suele tardar unos minutos."}
-      className="max-w-2xl"
-    >
-      {/* El contenido se desmonta al cerrar: cada apertura empieza de cero. */}
-      <Formulario template={template ?? null} accounts={accounts} alTerminar={() => onOpenChange(false)} />
-    </Dialog>
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={(v) => (v ? onOpenChange(true) : intentarCerrar())}
+        title={template ? "Editar plantilla" : "Nueva plantilla"}
+        description={template ? "Al guardar, Meta la revisa otra vez antes de que se pueda enviar." : "Meta la revisa antes de que se pueda enviar. Suele tardar unos minutos."}
+        className="max-w-2xl lg:max-w-4xl"
+      >
+        {/* El contenido se desmonta al cerrar: cada apertura empieza de cero. */}
+        <Formulario template={template ?? null} accounts={accounts} alTerminar={cerrar} alCancelar={intentarCerrar} alCambiar={setEstado} />
+      </Dialog>
+      <Dialog
+        open={open && preguntando}
+        onOpenChange={(v) => (v ? undefined : setPreguntando(false))}
+        title="Descartar cambios"
+        description="Lo que escribiste en esta plantilla se perderá."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setPreguntando(false)}>
+              Seguir editando
+            </Button>
+            <Button variant="danger" onClick={cerrar}>
+              Descartar
+            </Button>
+          </>
+        }
+      />
+    </>
   );
 }
+
+type EstadoDelFormulario = "limpio" | "sucio" | "guardando";
 
 const ENCABEZADOS: { value: TipoEncabezado; label: string }[] = [
   { value: "NONE", label: "Sin encabezado" },
@@ -69,7 +102,8 @@ function Contador({ valor, max }: { valor: number; max: number }) {
   return <span className={valor > max ? "text-danger" : "text-muted"}>{valor}/{max}</span>;
 }
 
-function Formulario({ template, accounts, alTerminar }: { template: MessageTemplate | null; accounts: Props["accounts"]; alTerminar: () => void }) {
+function Formulario({ template, accounts, alTerminar, alCancelar, alCambiar }: { template: MessageTemplate | null; accounts: Props["accounts"]; alTerminar: () => void; alCancelar: () => void; alCambiar: (estado: EstadoDelFormulario) => void }) {
+  const uid = useId();
   const editando = Boolean(template);
   const [b, setB] = useState<Borrador>(() => (template ? desdePlantilla(template) : borradorVacio()));
   const [wabaId, setWabaId] = useState(template?.wabaId ?? accounts[0]?.wabaId ?? "");
@@ -77,6 +111,8 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
   const [intentado, setIntentado] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const cuerpo = useRef<HTMLTextAreaElement>(null);
+  const formulario = useRef<HTMLFormElement>(null);
+  const vistaPrevia = useRef<HTMLElement>(null);
   const { crear, editar } = useTemplateMutations();
   const guardando = crear.isPending || editar.isPending;
 
@@ -85,21 +121,52 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
   // La copia guardada sirve mientras el encabezado siga siendo del mismo tipo.
   const guardado = template?.media && template.media.kind === b.headerType ? template.media : null;
   const errorDeArchivo = archivo && llevaArchivo ? revisarArchivo(b.headerType as "IMAGE", archivo) : null;
-  const errores = useMemo(() => {
-    const lista = revisarBorrador(b, { nuevo: !editando, tieneArchivo: Boolean(archivo || guardado) });
-    if (!editando && !wabaId) lista.unshift("Elige la cuenta de WhatsApp");
-    if (errorDeArchivo) lista.push(errorDeArchivo);
+  const campos = useMemo(() => {
+    const lista: ErrorDeCampo[] = revisarCampos(b, { nuevo: !editando, tieneArchivo: Boolean(archivo || guardado) });
+    if (!editando && !wabaId) lista.unshift({ campo: "wabaId", texto: "Elige la cuenta de WhatsApp" });
+    if (errorDeArchivo) lista.push({ campo: "file", texto: errorDeArchivo });
     return lista;
   }, [b, editando, archivo, guardado, wabaId, errorDeArchivo]);
+  const errores = campos.map((c) => c.texto);
+  // El aviso de cada campo sale después del primer intento, junto a él, y el campo queda marcado.
+  const falloDe = (campo: CampoBorrador) => (intentado ? campos.find((c) => c.campo === campo)?.texto : undefined);
+  const marca = (campo: CampoBorrador) => (falloDe(campo) ? { "aria-invalid": true, "aria-describedby": `${uid}-${campo}` } : {});
+  const aviso = (campo: CampoBorrador) =>
+    falloDe(campo) ? (
+      <p id={`${uid}-${campo}`} className="mt-1 text-[12px] text-danger">
+        {falloDe(campo)}
+      </p>
+    ) : null;
+
+  // Hay algo que perder si lo escrito ya no es lo que había al abrir.
+  const [alAbrir] = useState(() => JSON.stringify([b, wabaId]));
+  const sucio = archivo !== null || JSON.stringify([b, wabaId]) !== alAbrir;
+  // Antes de pintar: así la tecla Escape que viene justo después ya encuentra el estado al día.
+  useLayoutEffect(() => alCambiar(guardando ? "guardando" : sucio ? "sucio" : "limpio"), [guardando, sucio, alCambiar]);
 
   const datos = datosDelCuerpo(b.body);
   const aprobada = template?.status === "APPROVED";
 
-  // Vista previa de la imagen: la recién elegida o la guardada.
   const teniaFijo = Boolean(template?.media) && !template?.structure.needsMedia;
-  const urlLocal = useImagenLocal(b.headerType === "IMAGE" ? archivo : null);
-  const { data: urlGuardada } = useTemplateMedia(template?.id ?? "", template?.media?.sizeBytes, Boolean(template && guardado && b.headerType === "IMAGE" && !archivo));
-  const imagen = urlLocal || (archivo ? undefined : guardado ? urlGuardada : undefined);
+  // Lo escrito, armado como una plantilla, para verlo con el mismo componente que usa la Bandeja.
+  const vista: MessageTemplate = {
+    id: template?.id ?? "",
+    name: b.name,
+    language: b.language,
+    category: b.category,
+    body: b.body,
+    status: "PENDING",
+    wabaId,
+    media: guardado,
+    structure: {
+      header: b.headerType === "TEXT" && b.headerText.trim() ? conEjemplos(b.headerText, [b.headerExample]) : undefined,
+      headerMedia: llevaArchivo ? (b.headerType as "IMAGE") : undefined,
+      body: b.body.trim() ? conEjemplos(b.body, b.examples) : "",
+      footer: b.footer.trim() || undefined,
+      buttons: b.buttons.map((x) => x.text.trim()).filter(Boolean),
+      slots: [],
+    },
+  };
 
   function agregarDato() {
     const dato = siguienteDato(b.body);
@@ -118,7 +185,12 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
     e.preventDefault();
     setIntentado(true);
     setFallo(null);
-    if (errores.length || guardando) return;
+    if (errores.length) {
+      // El foco va al primer campo con problema (ya marcado al terminar este clic).
+      requestAnimationFrame(() => formulario.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
+      return;
+    }
+    if (guardando) return;
     const alFallar = (error: Error) => setFallo(error.message);
     const adjunto = llevaArchivo ? archivo : null;
     if (template) {
@@ -136,7 +208,11 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
   }
 
   return (
-    <form className="space-y-4" onSubmit={enviar} noValidate>
+    <form ref={formulario} className="grid gap-x-6 gap-y-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]" onSubmit={enviar} noValidate>
+      <div className="min-w-0 space-y-4">
+      <Button type="button" size="sm" variant="secondary" className="lg:hidden" onClick={() => vistaPrevia.current?.scrollIntoView({ block: "center" })}>
+        <Eye /> Ver vista previa
+      </Button>
       {!editando && accounts.length > 1 ? (
         <Field label="Cuenta de WhatsApp">
           <Select aria-label="Cuenta de WhatsApp" value={wabaId} onChange={(e) => setWabaId(e.target.value)}>
@@ -151,7 +227,8 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Nombre" hint={editando ? "No se puede cambiar" : "Minúsculas, números y guion bajo"} className="sm:col-span-1">
-          <Input aria-label="Nombre" value={b.name} disabled={editando} maxLength={200} placeholder="pedido_enviado" onChange={(e) => cambiar({ name: normalizarNombre(e.target.value) })} />
+          <Input aria-label="Nombre" {...marca("name")} value={b.name} disabled={editando} maxLength={200} placeholder="pedido_enviado" onChange={(e) => cambiar({ name: normalizarNombre(e.target.value) })} />
+          {aviso("name")}
         </Field>
         <Field label="Idioma">
           <Select aria-label="Idioma" value={b.language} disabled={editando} onChange={(e) => cambiar({ language: e.target.value })}>
@@ -183,11 +260,13 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
       {b.headerType === "TEXT" ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Texto del encabezado" hint={<Contador valor={b.headerText.trim().length} max={LIMITES.encabezado} />}>
-            <Input aria-label="Texto del encabezado" value={b.headerText} onChange={(e) => cambiar({ headerText: e.target.value })} placeholder="Pedido {{1}}" />
+            <Input aria-label="Texto del encabezado" {...marca("header")} value={b.headerText} onChange={(e) => cambiar({ headerText: e.target.value })} placeholder="Pedido {{1}}" />
+            {aviso("header")}
           </Field>
           {b.headerText.includes("{{") ? (
             <Field label="Ejemplo del dato del encabezado">
-              <Input aria-label="Ejemplo del dato del encabezado" value={b.headerExample} maxLength={60} onChange={(e) => cambiar({ headerExample: e.target.value })} placeholder="A-123" />
+              <Input aria-label="Ejemplo del dato del encabezado" {...marca("headerExample")} value={b.headerExample} maxLength={60} onChange={(e) => cambiar({ headerExample: e.target.value })} placeholder="A-123" />
+              {aviso("headerExample")}
             </Field>
           ) : null}
         </div>
@@ -201,6 +280,7 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
             <input
               type="file"
               aria-label="Archivo del encabezado"
+              {...(errorDeArchivo ? {} : marca("file"))}
               className="sr-only"
               accept={ARCHIVOS[b.headerType as "IMAGE"].tipos.join(",")}
               onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
@@ -231,7 +311,7 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
               Al guardar se quita el archivo fijo. Las automatizaciones y los recordatorios que usen esta plantilla dejarán de enviarla.
             </p>
           ) : null}
-          {errorDeArchivo ? <p role="alert" className="mt-1 text-[12px] text-danger">{errorDeArchivo}</p> : null}
+          {errorDeArchivo ? <p role="alert" className="mt-1 text-[12px] text-danger">{errorDeArchivo}</p> : aviso("file")}
         </div>
       ) : null}
 
@@ -244,7 +324,8 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
           </span>
         }
       >
-        <Textarea ref={cuerpo} aria-label="Mensaje" rows={5} value={b.body} onChange={(e) => cambiar({ body: e.target.value })} placeholder="Hola {{1}}, tu pedido ya va en camino." />
+        <Textarea ref={cuerpo} aria-label="Mensaje" {...marca("body")} rows={5} value={b.body} onChange={(e) => cambiar({ body: e.target.value })} placeholder="Hola {{1}}, tu pedido ya va en camino." />
+        {aviso("body")}
       </Field>
       <Button type="button" size="sm" variant="secondary" onClick={agregarDato}>
         <Plus /> Agregar dato {siguienteDato(b.body)}
@@ -255,17 +336,20 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
             <Field key={i} label={`Ejemplo de {{${i + 1}}}`} hint={i === 0 ? "Meta lo pide para revisar; el cliente no lo ve" : undefined}>
               <Input
                 aria-label={`Ejemplo de {{${i + 1}}}`}
+                {...marca(`example:${i}`)}
                 value={b.examples[i] ?? ""}
                 maxLength={200}
                 onChange={(e) => cambiar({ examples: Array.from({ length: datos.cuantos }, (_, j) => (j === i ? e.target.value : (b.examples[j] ?? ""))) })}
               />
+              {aviso(`example:${i}`)}
             </Field>
           ))}
         </div>
       ) : null}
 
       <Field label="Pie (opcional)" hint={<Contador valor={b.footer.trim().length} max={LIMITES.pie} />}>
-        <Input aria-label="Pie" value={b.footer} onChange={(e) => cambiar({ footer: e.target.value })} placeholder="Redzilla" />
+        <Input aria-label="Pie" {...marca("footer")} value={b.footer} onChange={(e) => cambiar({ footer: e.target.value })} placeholder="Redzilla" />
+        {aviso("footer")}
       </Field>
 
       <fieldset className="space-y-2">
@@ -273,12 +357,13 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
         {b.buttons.map((boton, i) => (
           <div key={i} className="flex flex-wrap items-start gap-2 rounded-xl border border-border p-2">
             <span className="w-full text-[12px] text-muted">{BOTON_NOMBRE[boton.type]}</span>
-            <Input aria-label={`Texto del botón ${i + 1}`} className="min-w-0 flex-1 basis-40" value={boton.text} maxLength={LIMITES.boton} placeholder="Texto del botón" onChange={(e) => cambiarBoton(i, { text: e.target.value })} />
+            <Input aria-label={`Texto del botón ${i + 1}`} {...marca(`button:${i}`)} className="min-w-0 flex-1 basis-40" value={boton.text} maxLength={LIMITES.boton} placeholder="Texto del botón" onChange={(e) => cambiarBoton(i, { text: e.target.value })} />
             {boton.type === "URL" ? <Input aria-label={`Enlace del botón ${i + 1}`} className="min-w-0 flex-1 basis-52" value={boton.url} inputMode="url" onChange={(e) => cambiarBoton(i, { url: e.target.value })} /> : null}
             {boton.type === "PHONE_NUMBER" ? <Input aria-label={`Teléfono del botón ${i + 1}`} className="min-w-0 flex-1 basis-40" value={boton.phone} inputMode="tel" onChange={(e) => cambiarBoton(i, { phone: e.target.value })} /> : null}
             <Button type="button" size="sm" variant="ghost" aria-label={`Quitar botón ${i + 1}`} onClick={() => cambiar({ buttons: b.buttons.filter((_, j) => j !== i) })}>
               <Trash2 />
             </Button>
+            <div className="w-full empty:hidden">{aviso(`button:${i}`)}</div>
           </div>
         ))}
         {b.buttons.length < LIMITES.botones ? (
@@ -290,39 +375,16 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
             ))}
           </div>
         ) : null}
+        {aviso("buttons")}
       </fieldset>
-
-      <div aria-label="Vista previa" role="group" className="space-y-2 rounded-xl bg-surface-2 p-3 text-[13.5px] break-words whitespace-pre-wrap">
-        <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">Así lo verá el cliente</p>
-        {b.headerType === "TEXT" && b.headerText.trim() ? <p className="font-semibold">{conEjemplos(b.headerText, [b.headerExample])}</p> : null}
-        {b.headerType === "IMAGE" ? (
-          imagen ? (
-            // Es una dirección del propio navegador: next/image no aplica.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={imagen} alt="Imagen del encabezado" className="max-h-48 w-full rounded-lg object-cover" />
-          ) : (
-            <p className="rounded-lg bg-foreground/10 px-3 py-6 text-center text-[12px] text-muted">Aquí va la imagen</p>
-          )
-        ) : null}
-        {b.headerType === "VIDEO" || b.headerType === "DOCUMENT" ? (
-          <p className="flex items-center gap-2 rounded-lg bg-foreground/10 px-3 py-2 text-[13px] font-medium">
-            {b.headerType === "VIDEO" ? <Video className="size-4 shrink-0" /> : <FileText className="size-4 shrink-0" />}
-            <span className="min-w-0 break-all">{archivo?.name ?? guardado?.fileName ?? (b.headerType === "VIDEO" ? "Aquí va el video" : "Aquí va el documento")}</span>
-          </p>
-        ) : null}
-        <p>{b.body.trim() ? conEjemplos(b.body, b.examples) : <span className="text-muted">Escribe el mensaje para verlo aquí.</span>}</p>
-        {b.footer.trim() ? <p className="text-[12px] text-muted">{b.footer}</p> : null}
-        {b.buttons.some((x) => x.text.trim()) ? (
-          <div className="flex flex-wrap gap-1.5">
-            {b.buttons.filter((x) => x.text.trim()).map((x, i) => (
-              <span key={i} className="rounded-lg border border-border bg-surface px-2.5 py-1 text-[12px] text-brand">
-                {x.text}
-              </span>
-            ))}
-          </div>
-        ) : null}
       </div>
 
+      <aside ref={vistaPrevia} className="min-w-0 space-y-1.5 self-start lg:sticky lg:top-4">
+        <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">Así lo verá el cliente</p>
+        <VistaPlantilla template={vista} archivo={archivo} borrador />
+      </aside>
+
+      <div className="min-w-0 space-y-3 lg:col-span-2">
       {intentado && errores.length ? (
         <ul role="alert" aria-label="Qué falta" className="list-disc space-y-0.5 rounded-xl bg-danger/10 py-2 pr-3 pl-7 text-[13px] text-danger">
           {errores.map((e) => (
@@ -333,12 +395,13 @@ function Formulario({ template, accounts, alTerminar }: { template: MessageTempl
       {fallo ? <p role="alert" className="rounded-xl bg-danger/10 px-3 py-2 text-[13px] break-words text-danger">{fallo}</p> : null}
 
       <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={alTerminar}>
+        <Button type="button" variant="ghost" disabled={guardando} onClick={alCancelar}>
           Cancelar
         </Button>
         <Button type="submit" variant="primary" loading={guardando}>
           {editando ? "Guardar y enviar a revisión" : "Enviar a revisión"}
         </Button>
+      </div>
       </div>
     </form>
   );

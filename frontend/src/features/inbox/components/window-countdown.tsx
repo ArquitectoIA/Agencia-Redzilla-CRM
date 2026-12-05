@@ -4,8 +4,27 @@ import { useEffect, useState } from "react";
 import { Timer } from "lucide-react";
 import { Badge, Tip } from "@/components/ui/primitives";
 
+type Ventana = { applies: boolean; expiresAt: string | null; isOpen: boolean };
+
+/**
+ * Si la ventana de 24 h está cerrada ahora mismo. El servidor lo dice al cargar el chat; si el plazo se cumple
+ * con el chat abierto, aquí se nota al momento, sin recargar.
+ */
+export function useVentanaCerrada(w: Ventana) {
+  const [ahora, setAhora] = useState(() => Date.now());
+  useEffect(() => {
+    if (!w.applies || !w.isOpen || !w.expiresAt) return;
+    const falta = new Date(w.expiresAt).getTime() - Date.now();
+    // setTimeout no admite esperas de más de unos 24 días; la ventana nunca dura tanto.
+    const espera = setTimeout(() => setAhora(Date.now()), Math.max(0, Math.min(falta, 2_000_000_000)) + 250);
+    return () => clearTimeout(espera);
+  }, [w.applies, w.isOpen, w.expiresAt]);
+  if (!w.applies) return false;
+  return !w.isOpen || (w.expiresAt != null && new Date(w.expiresAt).getTime() <= ahora);
+}
+
 /** Cuenta regresiva de la ventana de 24 h de WhatsApp (visibilidad del estado del sistema). */
-export function WindowCountdown({ window: w }: { window: { applies: boolean; expiresAt: string | null; isOpen: boolean } }) {
+export function WindowCountdown({ window: w }: { window: Ventana }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);

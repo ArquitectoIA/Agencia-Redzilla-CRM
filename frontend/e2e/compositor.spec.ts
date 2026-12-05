@@ -90,12 +90,12 @@ test.describe("Compositor", () => {
     await app.getByRole("button", { name: "Nota interna" }).click();
     await expect(caja(app)).toHaveValue("");
     await caja(app).fill("borrador de nota");
-    await app.getByRole("button", { name: "Responder", exact: true }).click();
+    await app.getByRole("button", { name: "Mensaje", exact: true }).click();
     await expect(caja(app)).toHaveValue("borrador de respuesta");
     await app.getByRole("button", { name: "Nota interna" }).click();
     await expect(caja(app)).toHaveValue("borrador de nota");
     await caja(app).fill("");
-    await app.getByRole("button", { name: "Responder", exact: true }).click();
+    await app.getByRole("button", { name: "Mensaje", exact: true }).click();
     await caja(app).fill("");
   });
 
@@ -111,5 +111,27 @@ test.describe("Compositor como asesor", () => {
     await expect(app.getByRole("button", { name: /^\/\w/ }).first()).toBeVisible();
     await expect(app.getByRole("button", { name: "Nueva" })).toHaveCount(0);
     await expect(app.getByRole("button", { name: /^Editar \// })).toHaveCount(0);
+  });
+});
+
+test.describe("Pestañas del compositor", () => {
+  test("«Mensaje» y «Nota interna» se ven como pestañas: la elegida se une al cuadro y la otra queda hundida", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés/ }).click();
+    const responder = app.getByRole("button", { name: "Mensaje", exact: true });
+    const nota = app.getByRole("button", { name: "Nota interna" });
+    await expect(responder).toHaveAttribute("aria-pressed", "true");
+    await expect(nota).toHaveAttribute("aria-pressed", "false");
+    const estilo = (l: typeof responder) => l.evaluate((el) => { const s = getComputedStyle(el); return { fondo: s.backgroundColor, arriba: parseFloat(s.borderTopWidth), radio: parseFloat(s.borderTopLeftRadius), peso: Number(s.fontWeight) }; });
+    const [a, b] = [await estilo(responder), await estilo(nota)];
+    expect(a.radio).toBeGreaterThanOrEqual(8);
+    expect(a.arriba).toBeGreaterThanOrEqual(2);
+    expect(a.peso).toBeGreaterThan(b.peso);
+    expect(a.fondo).not.toBe(b.fondo);
+    await nota.click();
+    await expect(nota).toHaveAttribute("aria-pressed", "true");
+    await expect(responder).toHaveAttribute("aria-pressed", "false");
+    await responder.click();
+    await expect(responder).toHaveAttribute("aria-pressed", "true");
   });
 });

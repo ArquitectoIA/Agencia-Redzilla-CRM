@@ -206,6 +206,19 @@ export function useBiblioteca(activa: boolean) {
   return useQuery({ queryKey: ["inbox", acc, "library"], queryFn: inboxService.library, enabled: !!acc && activa });
 }
 
+/** La miniatura de una imagen de la biblioteca: una vez cargada no se vuelve a pedir. */
+export function useMiniaturaDeBiblioteca(id: string, activa: boolean) {
+  const acc = useAcc();
+  return useQuery({
+    queryKey: ["inbox", acc, "library-file", id],
+    queryFn: async () => comoDireccionDeDatos(await inboxService.libraryFile(id)),
+    enabled: !!acc && activa,
+    staleTime: Infinity,
+    gcTime: 10 * 60_000,
+    retry: false,
+  });
+}
+
 /** Guardar un archivo en la biblioteca sin enviarlo. */
 export function useSubirABiblioteca() {
   const acc = useAcc();

@@ -92,58 +92,72 @@ export function revisarArchivo(tipo: TemplateMediaKind, archivo: File): string |
 }
 
 /** Todo lo que impide enviarla a revisión, en español. `tieneArchivo`: hay uno nuevo o uno ya guardado. */
-export function revisarBorrador(b: Borrador, opciones: { nuevo: boolean; tieneArchivo: boolean }): string[] {
-  const errores: string[] = [];
+/** Campo del formulario al que pertenece un error: el aviso sale junto a él. */
+export type CampoBorrador = "wabaId" | "name" | "body" | `example:${number}` | "header" | "headerExample" | "file" | "footer" | "buttons" | `button:${number}`;
+export interface ErrorDeCampo {
+  campo: CampoBorrador;
+  texto: string;
+}
+
+/** Lo que le falta al borrador, cada cosa con el campo donde se arregla. */
+export function revisarCampos(b: Borrador, opciones: { nuevo: boolean; tieneArchivo: boolean }): ErrorDeCampo[] {
+  const errores: ErrorDeCampo[] = [];
+  const falta = (campo: CampoBorrador, texto: string) => errores.push({ campo, texto });
   if (opciones.nuevo) {
     const nombre = b.name.replace(/_+$/, "");
-    if (!nombre) errores.push("Escribe un nombre para la plantilla");
-    else if (!/^[a-z0-9_]+$/.test(nombre)) errores.push("El nombre solo admite minúsculas, números y guion bajo");
+    if (!nombre) falta("name", "Escribe un nombre para la plantilla");
+    else if (!/^[a-z0-9_]+$/.test(nombre)) falta("name", "El nombre solo admite minúsculas, números y guion bajo");
   }
   const cuerpo = b.body.trim();
-  if (!cuerpo) errores.push("Escribe el texto del mensaje");
-  if (cuerpo.length > LIMITES.cuerpo) errores.push(`El texto admite hasta ${LIMITES.cuerpo} caracteres`);
+  if (!cuerpo) falta("body", "Escribe el texto del mensaje");
+  if (cuerpo.length > LIMITES.cuerpo) falta("body", `El texto admite hasta ${LIMITES.cuerpo} caracteres`);
   const datos = datosDelCuerpo(cuerpo);
-  if (datos.error) errores.push(datos.error);
+  if (datos.error) falta("body", datos.error);
   else {
-    if (/^\{\{\s*\d+\s*\}\}/.test(cuerpo) || /\{\{\s*\d+\s*\}\}$/.test(cuerpo)) errores.push("El texto no puede empezar ni terminar con un dato: agrega alguna palabra antes y después");
-    for (let i = 0; i < datos.cuantos; i++) if (!b.examples[i]?.trim()) errores.push(`Falta el ejemplo del dato {{${i + 1}}}`);
+    if (/^\{\{\s*\d+\s*\}\}/.test(cuerpo) || /\{\{\s*\d+\s*\}\}$/.test(cuerpo)) falta("body", "El texto no puede empezar ni terminar con un dato: agrega alguna palabra antes y después");
+    for (let i = 0; i < datos.cuantos; i++) if (!b.examples[i]?.trim()) falta(`example:${i}`, `Falta el ejemplo del dato {{${i + 1}}}`);
   }
 
   if (b.headerType === "TEXT") {
     const texto = b.headerText.trim();
-    if (!texto) errores.push("El encabezado está vacío");
-    if (texto.length > LIMITES.encabezado) errores.push(`El encabezado admite hasta ${LIMITES.encabezado} caracteres`);
+    if (!texto) falta("header", "El encabezado está vacío");
+    if (texto.length > LIMITES.encabezado) falta("header", `El encabezado admite hasta ${LIMITES.encabezado} caracteres`);
     const h = huecos(texto);
-    if (h.length > 1 || (h.length === 1 && h[0] !== "1")) errores.push("El encabezado admite un solo dato, escrito {{1}}");
-    else if (h.length === 1 && !b.headerExample.trim()) errores.push("Falta el ejemplo del dato del encabezado");
+    if (h.length > 1 || (h.length === 1 && h[0] !== "1")) falta("header", "El encabezado admite un solo dato, escrito {{1}}");
+    else if (h.length === 1 && !b.headerExample.trim()) falta("headerExample", "Falta el ejemplo del dato del encabezado");
   } else if (b.headerType !== "NONE" && !opciones.tieneArchivo) {
-    errores.push(`Sube ${b.headerType === "IMAGE" ? "la imagen" : b.headerType === "VIDEO" ? "el video" : "el documento"} del encabezado`);
+    falta("file", `Sube ${b.headerType === "IMAGE" ? "la imagen" : b.headerType === "VIDEO" ? "el video" : "el documento"} del encabezado`);
   }
 
   const pie = b.footer.trim();
-  if (pie.length > LIMITES.pie) errores.push(`El pie admite hasta ${LIMITES.pie} caracteres`);
-  if (huecos(pie).length) errores.push("El pie no admite datos variables");
+  if (pie.length > LIMITES.pie) falta("footer", `El pie admite hasta ${LIMITES.pie} caracteres`);
+  if (huecos(pie).length) falta("footer", "El pie no admite datos variables");
 
-  if (b.buttons.length > LIMITES.botones) errores.push(`Se admiten hasta ${LIMITES.botones} botones`);
-  if (b.buttons.filter((x) => x.type === "URL").length > LIMITES.enlaces) errores.push(`Se admiten hasta ${LIMITES.enlaces} botones de enlace`);
-  if (b.buttons.filter((x) => x.type === "PHONE_NUMBER").length > LIMITES.llamadas) errores.push("Se admite un solo botón de llamada");
+  if (b.buttons.length > LIMITES.botones) falta("buttons", `Se admiten hasta ${LIMITES.botones} botones`);
+  if (b.buttons.filter((x) => x.type === "URL").length > LIMITES.enlaces) falta("buttons", `Se admiten hasta ${LIMITES.enlaces} botones de enlace`);
+  if (b.buttons.filter((x) => x.type === "PHONE_NUMBER").length > LIMITES.llamadas) falta("buttons", "Se admite un solo botón de llamada");
   const rapidas = b.buttons.map((x) => x.type === "QUICK_REPLY");
-  if (rapidas.filter((r, i) => i > 0 && r !== rapidas[i - 1]).length > 1) errores.push("Las respuestas rápidas deben ir juntas, todas antes o todas después de los demás botones");
+  if (rapidas.filter((r, i) => i > 0 && r !== rapidas[i - 1]).length > 1) falta("buttons", "Las respuestas rápidas deben ir juntas, todas antes o todas después de los demás botones");
   b.buttons.forEach((boton, i) => {
     const n = i + 1;
     const texto = boton.text.trim();
-    if (!texto) errores.push(`El botón ${n} no tiene texto`);
-    if (texto.length > LIMITES.boton) errores.push(`El texto del botón ${n} admite hasta ${LIMITES.boton} caracteres`);
+    if (!texto) falta(`button:${i}`, `El botón ${n} no tiene texto`);
+    if (texto.length > LIMITES.boton) falta(`button:${i}`, `El texto del botón ${n} admite hasta ${LIMITES.boton} caracteres`);
     if (boton.type === "URL") {
       const url = boton.url.trim();
-      if (!/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(url)) errores.push(`El enlace del botón ${n} debe empezar por https:// y ser una dirección completa`);
-      else if (url.includes("{{")) errores.push(`El enlace del botón ${n} debe ser fijo, sin datos variables`);
+      if (!/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(url)) falta(`button:${i}`, `El enlace del botón ${n} debe empezar por https:// y ser una dirección completa`);
+      else if (url.includes("{{")) falta(`button:${i}`, `El enlace del botón ${n} debe ser fijo, sin datos variables`);
     }
-    if (boton.type === "PHONE_NUMBER" && !/^\+?\d{7,15}$/.test(boton.phone.replace(/[\s()-]/g, ""))) errores.push(`El teléfono del botón ${n} va con indicativo de país y solo números, por ejemplo +573001234567`);
+    if (boton.type === "PHONE_NUMBER" && !/^\+?\d{7,15}$/.test(boton.phone.replace(/[\s()-]/g, ""))) falta(`button:${i}`, `El teléfono del botón ${n} va con indicativo de país y solo números, por ejemplo +573001234567`);
   });
   const textos = b.buttons.map((x) => x.text.trim().toLowerCase()).filter(Boolean);
-  if (new Set(textos).size !== textos.length) errores.push("Dos botones no pueden tener el mismo texto");
+  if (new Set(textos).size !== textos.length) falta("buttons", "Dos botones no pueden tener el mismo texto");
   return errores;
+}
+
+/** Solo los textos, en el orden del formulario. */
+export function revisarBorrador(b: Borrador, opciones: { nuevo: boolean; tieneArchivo: boolean }): string[] {
+  return revisarCampos(b, opciones).map((e) => e.texto);
 }
 
 /** Lo que se le envía al servidor. Nombre, idioma y cuenta solo viajan al crear. */
