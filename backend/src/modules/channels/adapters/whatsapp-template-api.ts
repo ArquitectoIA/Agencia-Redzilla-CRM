@@ -149,3 +149,22 @@ export async function uploadMedia(creds: MetaCredentials, phoneNumberId: string,
   if (!data.id) throw new MetaApiError('WhatsApp no recibió el archivo: la respuesta no trae su identificador');
   return String(data.id);
 }
+
+/**
+ * Límite de mensajes del negocio que informa Meta para el número (`whatsapp_business_manager_messaging_limit`), como texto
+ * (p. ej. `TIER_250`). Un dato de apoyo para el tope de una difusión: NUNCA lanza (sin credenciales, error de Meta, red,
+ * tiempo agotado o respuesta rara devuelven `undefined`) y no registra ni el token ni la respuesta.
+ */
+export async function messagingLimit(creds: MetaCredentials, phoneNumberId: string): Promise<string | undefined> {
+  try {
+    const url = new URL(graph(encodeURIComponent(phoneNumberId)));
+    url.searchParams.set('fields', 'whatsapp_business_manager_messaging_limit');
+    const res = await fetch(url.toString(), { headers: { authorization: `Bearer ${creds.accessToken}` }, signal: AbortSignal.timeout(5_000) });
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as { whatsapp_business_manager_messaging_limit?: unknown };
+    const value = data.whatsapp_business_manager_messaging_limit;
+    return typeof value === 'string' ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}

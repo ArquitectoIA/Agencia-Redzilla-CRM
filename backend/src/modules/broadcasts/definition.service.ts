@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { TenantContext, type TenantScope } from '../../common/context/tenant-context.js';
 import { ChannelsService } from '../channels/channels.service.js';
+import { MessagingLimitService } from '../channels/messaging-limit.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { PipelineService } from '../pipeline/pipeline.service.js';
 import { TagsService } from '../tags/tags.service.js';
@@ -9,7 +10,8 @@ import { AudienceService } from './audience.service.js';
 import type { Definition } from './definition.schema.js';
 import { audienceSpecOf } from './audience-spec.js';
 
-export type Missing = 'TEMPLATE' | 'VARIABLES' | 'MEDIA' | 'AUDIENCE';
+/** `AUDIENCE_TOO_LARGE`: a quien se puede enviar pasa el tope de destinatarios (R45); solo lo dicen `preview` y el reloj. */
+export type Missing = 'TEMPLATE' | 'VARIABLES' | 'MEDIA' | 'AUDIENCE' | 'AUDIENCE_TOO_LARGE';
 
 const unique = (ids: string[] | undefined) => [...new Set(ids ?? [])];
 
@@ -26,14 +28,20 @@ export class BroadcastDefinitionService {
     private readonly tags: TagsService,
     private readonly pipeline: PipelineService,
     private readonly users: UsersService,
+    private readonly limits: MessagingLimitService,
   ) {}
 
-  /** Vista previa: qué falta y cuántos recibirían o quedan fuera, con el alcance de quien pregunta (R2). */
+  /**
+   * Vista previa: qué falta y cuántos recibirían o quedan fuera, con el alcance de quien pregunta (R2). R45: dice el tope de
+   * destinatarios de ese canal y cuántos sobran (`over`); si sobra alguien, `missing` lleva `AUDIENCE_TOO_LARGE`.
+   */
   async preview(def: Definition) {
     const scope = TenantContext.current();
     const { missing } = await this.inspect(scope, def);
     const summary = await this.audience.preview(audienceSpecOf(def.audience), scope);
-    return { missing, ...summary };
+    const cap = await this.limits.recipientCap(scope.accountId, def.channelId);
+    const over = Math.max(0, summary.recipients - cap);
+    return { missing: over > 0 ? [...missing, 'AUDIENCE_TOO_LARGE' as const] : missing, ...summary, cap, over };
   }
 
   /**

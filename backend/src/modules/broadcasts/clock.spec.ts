@@ -62,6 +62,14 @@ describe('reloj: programadas que llegan a su hora', () => {
     expect(audit.logFor.mock.calls[0][5]).toMatchObject({ previousStatus: 'SCHEDULED', automatic: true, reason: reason ?? expect.any(String) });
   });
 
+  it('R45: una programada que al llegar su hora pasa el tope de destinatarios se cancela con AUDIENCE_TOO_LARGE en la auditoría (sin motivo del enum)', async () => {
+    const { clock, prisma, audit } = build({ due: [due()], launch: { state: 'not_ready', cause: 'OTHER', missing: ['AUDIENCE_TOO_LARGE'] } });
+    await clock.runDue(NOW);
+    expect(prisma.broadcast.updateMany).toHaveBeenCalledWith({ where: { id: 'b1', accountId: 'a1', status: 'SCHEDULED' }, data: { status: 'CANCELED', cancelReason: null } });
+    expect(audit.logFor.mock.calls[0].slice(0, 5)).toEqual(['a1', null, 'broadcast.canceled', 'Broadcast', 'b1']);
+    expect(audit.logFor.mock.calls[0][5]).toMatchObject({ previousStatus: 'SCHEDULED', automatic: true, reason: 'AUDIENCE_TOO_LARGE' });
+  });
+
   it('si otra persona (o el otro reloj) la cambió antes, la cancelación no cuenta y no se audita', async () => {
     const { clock, audit } = build({ due: [due()], launch: { state: 'no_permission' }, cancelCount: 0 });
     await clock.runDue(NOW);

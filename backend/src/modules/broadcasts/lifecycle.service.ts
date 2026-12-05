@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Inject, Injectable, Logger, Optional, UnprocessableEntityException } from '@nestjs/common';
 import { TenantContext, type TenantScope } from '../../common/context/tenant-context.js';
+import { MessagingLimitService } from '../channels/messaging-limit.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { Prisma, type Broadcast } from '../../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -61,6 +62,7 @@ export class BroadcastLifecycleService {
     private readonly audit: AuditService,
     private readonly engine: BroadcastEngineService,
     private readonly users: UsersService,
+    private readonly limits: MessagingLimitService,
     @Optional() @Inject(BROADCAST_NOTICE) private readonly notice?: BroadcastNotice,
   ) {}
 
@@ -87,6 +89,11 @@ export class BroadcastLifecycleService {
     // R39: la audiencia siempre con el alcance de quien crea.
     const { sendable, excluded } = await this.audience.classify(audienceSpecOf(def.audience), scope);
     if (!sendable.length) throw new UnprocessableEntityException({ message: 'La audiencia no tiene a nadie a quien enviar', code: 'AUDIENCE_EMPTY', excluded });
+    // R45: tope de destinatarios por difusión (el límite de mensajes de Meta del negocio, máximo 10 000; sin dato, 5 000).
+    const cap = await this.limits.recipientCap(scope.accountId, def.channelId);
+    if (sendable.length > cap) {
+      throw new UnprocessableEntityException({ message: `La audiencia tiene ${sendable.length} personas y el máximo para una difusión es ${cap}. Reduce la audiencia en ${sendable.length - cap} o divídela en dos difusiones.`, code: 'AUDIENCE_TOO_LARGE', cap, recipients: sendable.length, over: sendable.length - cap });
+    }
 
     const now = new Date();
     const base = {
@@ -179,6 +186,8 @@ export class BroadcastLifecycleService {
     const audience = row.audience as Definition['audience'];
     const { sendable, excluded } = await this.audience.classify(audienceSpecOf(audience), scope);
     if (!sendable.length) return { state: 'empty', excluded };
+    // R45: el mismo tope al llegar la hora (el límite de Meta pudo cambiar o la audiencia crecer desde que se programó).
+    if (sendable.length > (await this.limits.recipientCap(accountId, row.channelId))) return { state: 'not_ready', cause: 'OTHER', missing: ['AUDIENCE_TOO_LARGE'] };
     const rows = await this.buildRows(accountId, row.variables as Variables, audience.importId, sendable);
 
     const won = await this.prisma.$transaction(async (tx) => {

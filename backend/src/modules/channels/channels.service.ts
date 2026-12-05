@@ -139,6 +139,16 @@ export class ChannelsService {
     return adapter.uploadMedia(channel, file);
   }
 
+  /** Límite de mensajes del negocio según Meta (R45). Nunca lanza; los canales de prueba y los que no lo dan, `undefined`. */
+  async messagingLimit(channel: ChannelConnection): Promise<string | undefined> {
+    if (isSimulated(channel)) return undefined;
+    try {
+      return await this.adapters.get(channel.type)?.messagingLimit?.(channel);
+    } catch {
+      return undefined;
+    }
+  }
+
   async send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult> {
     if (isSimulated(channel)) return { externalId: `sim_${randomUUID()}` };
     return this.adapter(channel.type).send(channel, target, message);

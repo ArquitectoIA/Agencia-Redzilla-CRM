@@ -177,6 +177,16 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     return templateApi.uploadTemplateSample(this.credentials(channel), file);
   }
 
+  /** Límite de mensajes del negocio según Meta (texto, p. ej. `TIER_250`). Nunca lanza: sin dato, `undefined`. */
+  async messagingLimit(channel: ChannelConnection): Promise<string | undefined> {
+    if (!channel.credentials) return undefined;
+    try {
+      return await templateApi.messagingLimit(this.credentials(channel), channel.externalId);
+    } catch {
+      return undefined; // credenciales ilegibles
+    }
+  }
+
   uploadMedia(channel: ChannelConnection, file: RemoteFile) {
     return templateApi.uploadMedia(this.credentials(channel), channel.externalId, file);
   }

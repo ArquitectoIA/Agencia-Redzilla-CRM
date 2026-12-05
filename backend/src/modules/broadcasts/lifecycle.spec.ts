@@ -34,7 +34,7 @@ function savedFrom(over: Record<string, unknown> = {}) {
   };
 }
 
-function setup(opts: { sendable?: string[]; missing?: string[]; failOnBatch?: number; existing?: Record<string, unknown> | null; member?: { role: string; canSendBroadcasts: boolean } | null; row?: Record<string, unknown>; notReady?: Record<string, unknown> } = {}) {
+function setup(opts: { sendable?: string[]; missing?: string[]; failOnBatch?: number; existing?: Record<string, unknown> | null; member?: { role: string; canSendBroadcasts: boolean } | null; row?: Record<string, unknown>; notReady?: Record<string, unknown>; cap?: number } = {}) {
   const calls: string[] = [];
   const tx = {
     broadcast: {
@@ -81,10 +81,11 @@ function setup(opts: { sendable?: string[]; missing?: string[]; failOnBatch?: nu
   const audit = { log: vi.fn(async () => undefined) };
   const engine = { enqueue: vi.fn(async () => undefined) };
   const notice = { notify: vi.fn() };
+  const limits = { recipientCap: vi.fn(async (_accountId: string, _channelId: string) => opts.cap ?? 10_000) };
   const users = { memberOf: vi.fn(async () => (opts.member === undefined ? { role: 'ADVISOR', canSendBroadcasts: true } : opts.member)) };
-  const service = new BroadcastLifecycleService(prisma as never, broadcasts as never, definitions as never, audience as never, variables as never, audit as never, engine as never, users as never, notice as never);
+  const service = new BroadcastLifecycleService(prisma as never, broadcasts as never, definitions as never, audience as never, variables as never, audit as never, engine as never, users as never, limits as never, notice as never);
   const as = <T>(scope: TenantScope, fn: () => Promise<T>) => TenantContext.run(scope, fn);
-  return { service, prisma, tx, calls, audience, audit, definitions, as, broadcasts, engine, users, notice };
+  return { service, prisma, tx, calls, audience, audit, definitions, as, broadcasts, engine, users, notice, limits };
 }
 
 describe('create: casilla de responsabilidad (R7, M20)', () => {
@@ -575,5 +576,48 @@ describe('aviso en vivo (A2): crear, cancelar y arrancar una programada avisan a
     const t = setup();
     t.notice.notify.mockImplementation(() => { throw new Error('boom'); });
     await expect(t.as(owner, () => t.service.create(input()))).resolves.toMatchObject({ status: 'SENDING' });
+  });
+});
+
+describe('tope de destinatarios (R45)', () => {
+  it('create: tope + 1 responde 422 AUDIENCE_TOO_LARGE con el tope y cuántos sobran, y no escribe, ni encola, ni audita, ni avisa', async () => {
+    const { service, prisma, tx, as, engine, audit, notice, limits } = setup({ sendable: Array.from({ length: 251 }, (_, i) => `p${i}`), cap: 250 });
+    const err = await as(owner, () => service.create(input())).catch((e) => e);
+    expect(err).toBeInstanceOf(UnprocessableEntityException);
+    expect(err.response).toMatchObject({ code: 'AUDIENCE_TOO_LARGE', cap: 250, recipients: 251, over: 1 });
+    expect(limits.recipientCap).toHaveBeenCalledWith('acc-1', 'c1');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.broadcast.create).not.toHaveBeenCalled();
+    expect(tx.broadcast.create).not.toHaveBeenCalled();
+    expect(engine.enqueue).not.toHaveBeenCalled();
+    expect(audit.log).not.toHaveBeenCalled();
+    expect(notice.notify).not.toHaveBeenCalled();
+  });
+
+  it('create: justo en el tope pasa (también programada, que se mira otra vez al arrancar)', async () => {
+    const sendable = Array.from({ length: 250 }, (_, i) => `p${i}`);
+    const ahora = setup({ sendable, cap: 250 });
+    expect(await ahora.as(owner, () => ahora.service.create(input()))).toMatchObject({ status: 'SENDING', recipientsCount: 250 });
+    const programada = setup({ sendable, cap: 250 });
+    expect(await programada.as(owner, () => programada.service.create(input({ at: inFuture() })))).toMatchObject({ status: 'SCHEDULED' });
+  });
+
+  it('create: programar con una audiencia que ya pasa el tope también se rechaza (no se deja programada una que no podrá salir)', async () => {
+    const { service, prisma, as } = setup({ sendable: Array.from({ length: 11 }, (_, i) => `p${i}`), cap: 10 });
+    await expect(as(owner, () => service.create(input({ at: inFuture() })))).rejects.toMatchObject({ response: { code: 'AUDIENCE_TOO_LARGE' } });
+    expect(prisma.broadcast.create).not.toHaveBeenCalled();
+  });
+
+  it('launchScheduled: al llegar la hora con tope + 1 no arranca, no crea filas ni encola y lo dice como not_ready con AUDIENCE_TOO_LARGE', async () => {
+    const { service, prisma, engine, notice } = setup({ row: {}, sendable: Array.from({ length: 251 }, (_, i) => `p${i}`), cap: 250 });
+    expect(await service.launchScheduled('b1', 'acc-1')).toEqual({ state: 'not_ready', cause: 'OTHER', missing: ['AUDIENCE_TOO_LARGE'] });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(engine.enqueue).not.toHaveBeenCalled();
+    expect(notice.notify).not.toHaveBeenCalled();
+  });
+
+  it('launchScheduled: justo en el tope arranca', async () => {
+    const { service } = setup({ row: {}, sendable: Array.from({ length: 250 }, (_, i) => `p${i}`), cap: 250 });
+    expect(await service.launchScheduled('b1', 'acc-1')).toMatchObject({ state: 'started', recipients: 250 });
   });
 });

@@ -127,6 +127,8 @@ export interface ChannelAdapter {
   templateRejection?(channel: ChannelConnection, templateId: string): Promise<string | undefined>;
   /** Sube el archivo de muestra del encabezado y devuelve la referencia que pide la plataforma al crear o editar. */
   uploadTemplateSample?(channel: ChannelConnection, file: RemoteFile): Promise<string>;
+  /** Límite de mensajes del negocio según la plataforma, como texto (p. ej. `TIER_250`). Nunca falla: sin dato, `undefined`. */
+  messagingLimit?(channel: ChannelConnection): Promise<string | undefined>;
   /** Entrega un archivo al canal y devuelve su id, que se usa al enviar. */
   uploadMedia?(channel: ChannelConnection, file: RemoteFile): Promise<string>;
 }

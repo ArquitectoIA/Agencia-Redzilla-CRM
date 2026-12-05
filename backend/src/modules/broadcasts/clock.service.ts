@@ -149,7 +149,9 @@ export class BroadcastClockService {
       why = 'EMPTY_AUDIENCE';
       extra = { excluded: result.excluded };
     } else {
-      why = result.cause === 'OTHER' ? 'NOT_READY' : result.cause;
+      // R45: la audiencia pasó el tope de destinatarios al llegar la hora (el enum no tiene motivo para eso).
+      const tooLarge = result.cause === 'OTHER' && result.missing.includes('AUDIENCE_TOO_LARGE');
+      why = tooLarge ? 'AUDIENCE_TOO_LARGE' : result.cause === 'OTHER' ? 'NOT_READY' : result.cause;
       if (result.cause !== 'OTHER') cancelReason = result.cause;
       else extra = { missing: result.missing };
     }
