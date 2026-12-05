@@ -169,15 +169,49 @@ describe('Audiencia de difusiones (T06)', () => {
     expect(await audience.preview({ filters }, manager(f))).toEqual({ recipients: 4, excluded: { NO_IDENTIFIER: 3, OPTED_OUT: 4, BLOCKED: 6 } });
   });
 
+  it('un asesor con audiencia SOLO por canal y fecha, o SOLO por etapa, no alcanza contactos ajenos ni en los conteos', async () => {
+    const f = await makeAccount('adv');
+    const when = new Date('2026-06-10T12:00:00Z');
+    const mineChat = await person(f, { ownerId: ADV1, chat: { channelId: f.channelA, lastMessageAt: when }, stage: f.stageWon });
+    // Ajenos que cumplen exactamente el mismo filtro, incluso uno sin responsable y uno de baja.
+    await person(f, { ownerId: ADV2, chat: { channelId: f.channelA, lastMessageAt: when }, stage: f.stageWon });
+    await person(f, { chat: { channelId: f.channelA, lastMessageAt: when }, stage: f.stageWon, optedOut: true });
+    await person(f, { ownerId: ADV2, chat: { channelId: f.channelA, lastMessageAt: when }, stage: f.stageWon, phone: null });
+    const cut = new Date('2026-03-01T00:00:00Z');
+    const byChat = { filters: { channelIds: [f.channelA], lastMessage: { after: cut } } };
+    const byStage = { filters: { stageIds: [f.stageWon] } };
+    const none = { recipients: 0, excluded: { NO_IDENTIFIER: 0, OPTED_OUT: 0, BLOCKED: 0 } };
+    for (const spec of [byChat, byStage]) {
+      expect(await audience.resolve(spec, advisor(f, ADV1))).toEqual([mineChat]);
+      expect((await audience.preview(spec, advisor(f, ADV1))).recipients).toBe(1);
+      expect((await audience.preview(spec, advisor(f, ADV1))).excluded).toEqual(none.excluded);
+      // Otro asesor sin contactos en ese filtro no ve nada de lo ajeno.
+      expect(await audience.resolve(spec, advisor(f, `sin-contactos-${suffix}`))).toEqual([]);
+      expect(await audience.preview(spec, advisor(f, `sin-contactos-${suffix}`))).toEqual(none);
+    }
+    // El gerente sí cuenta a todos.
+    expect((await audience.preview(byStage, manager(f))).excluded).toEqual({ NO_IDENTIFIER: 1, OPTED_OUT: 1, BLOCKED: 0 });
+  });
+
+  it('sin criterio ni all: true no hay audiencia, ni siquiera con filtros vacíos', async () => {
+    const f = await makeAccount('vacia');
+    await person(f, { ownerId: ADV1 });
+    for (const spec of [{}, { filters: {} }, { filters: { tagIds: [] } }, { filters: { lastMessage: {} } }]) {
+      expect(await audience.resolve(spec, manager(f))).toEqual([]);
+      expect(await audience.resolve(spec, advisor(f, ADV1))).toEqual([]);
+    }
+  });
+
   it('R5: con dos cuentas y el mismo teléfono, nada cruza', async () => {
     const f1 = await makeAccount('x1');
     const f2 = await makeAccount('x2');
     const phone = `57311${suffix.slice(-7)}`;
     const p1 = await person(f1, { phone, tag: true, stage: f1.stageWon, chat: { channelId: f1.channelA, lastMessageAt: new Date() } });
     const p2 = await person(f2, { phone, tag: true, stage: f2.stageWon, chat: { channelId: f2.channelA, lastMessageAt: new Date() } });
-    for (const filters of [{ tagIds: [f1.tagVip] }, { stageIds: [f1.stageWon] }, { channelIds: [f1.channelA] }, { lastMessage: { after: new Date(Date.now() - 600_000) } }, {}]) {
+    for (const filters of [{ tagIds: [f1.tagVip] }, { stageIds: [f1.stageWon] }, { channelIds: [f1.channelA] }, { lastMessage: { after: new Date(Date.now() - 600_000) } }]) {
       expect(await audience.resolve({ filters }, manager(f1))).toEqual([p1]);
     }
+    expect(await audience.resolve({ all: true }, manager(f1))).toEqual([p1]);
     // Identificadores de la otra cuenta no devuelven nada, ni siquiera mezclados con los propios.
     expect(await audience.resolve({ filters: { tagIds: [f2.tagVip] } }, manager(f1))).toEqual([]);
     expect(await audience.resolve({ filters: { stageIds: [f2.stageWon] } }, manager(f1))).toEqual([]);

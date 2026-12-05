@@ -13,10 +13,15 @@ export interface AudienceFilters {
   lastMessage?: { before?: Date; after?: Date };
 }
 
-/** Al menos uno de los dos. Si van los dos, se suman. */
+/**
+ * Al menos uno de: filtros con algún criterio, `importId` o `all: true`. Si van filtros y archivo, se suman.
+ * «Todos los contactos» solo se obtiene con `all: true`, nunca por omisión: sin criterio la audiencia es vacía.
+ */
 export interface AudienceSpec {
   filters?: AudienceFilters;
   importId?: string;
+  /** Todos los contactos que quien pregunta puede ver. Debe ir solo (la validación de entrada lo exige). */
+  all?: boolean;
 }
 
 export type ExclusionReason = 'NO_IDENTIFIER' | 'OPTED_OUT' | 'BLOCKED';
@@ -27,6 +32,10 @@ export interface AudiencePreview {
 }
 
 const has = <T>(list: T[] | undefined): list is T[] => !!list?.length;
+
+/** ¿Los filtros traen algún criterio activo? Una lista vacía o `lastMessage: {}` no cuentan. */
+export const hasCriteria = (f: AudienceFilters) =>
+  has(f.tagIds) || has(f.stageIds) || has(f.ownerIds) || has(f.channelIds) || !!f.lastMessage?.before || !!f.lastMessage?.after;
 
 function intersect(sets: string[][]): string[] {
   const [first, ...rest] = sets.toSorted((a, b) => a.length - b.length);
@@ -48,7 +57,12 @@ export class AudienceService {
     private readonly inbox: InboxService,
   ) {}
 
-  /** Personas de la audiencia, sin repetidos y antes de quitar a quien queda fuera. */
+  /**
+   * Candidatos de la audiencia, sin repetidos y SIN filtrar: pueden venir fusionados, bloqueados, de baja o sin
+   * identificador. Quien cree las filas de destinatarios DEBE pasar estos ids por `identity.sendability` y quedarse solo
+   * con quien se puede enviar (lo exige T09); `preview` ya lo hace para contar.
+   * Sin criterio activo y sin `all: true` devuelve vacío.
+   */
   async resolve(spec: AudienceSpec, viewer: TenantScope): Promise<string[]> {
     const { accountId } = viewer;
     const restrictOwnerId = isAdvisorScoped(viewer) ? viewer.userId : undefined;
@@ -56,6 +70,7 @@ export class AudienceService {
     if (spec.importId) await this.requireImport(spec.importId, viewer);
 
     const audience = new Set<string>();
+    if (spec.all) return this.identity.findPersonIds(accountId, { restrictOwnerId });
     if (spec.filters) for (const id of await this.byFilters(accountId, spec.filters, restrictOwnerId)) audience.add(id);
     if (spec.importId) {
       let fromFile = await this.byImport(accountId, spec.importId);
@@ -82,7 +97,7 @@ export class AudienceService {
     return result;
   }
 
-  private async requireImport(importId: string, viewer: TenantScope) {
+  async requireImport(importId: string, viewer: TenantScope) {
     const found = await this.prisma.contactImport.findFirst({
       where: { id: importId, accountId: viewer.accountId, ...(isAdvisorScoped(viewer) ? { uploadedById: viewer.userId } : {}) },
       select: { id: true },
@@ -101,6 +116,8 @@ export class AudienceService {
   /** Los filtros se cruzan (Y). Varios valores del mismo filtro valen por cualquiera de ellos (O). */
   private async byFilters(accountId: string, f: AudienceFilters, restrictOwnerId?: string): Promise<string[]> {
     const sets: string[][] = [];
+    // Sin ningún criterio activo no hay audiencia: «todos» solo se pide con `all: true`.
+    if (!hasCriteria(f)) return [];
     // Para un asesor esta consulta siempre va: es la que lo limita a sus contactos.
     if (has(f.tagIds) || has(f.ownerIds) || restrictOwnerId) {
       sets.push(await this.identity.findPersonIds(accountId, { tagIds: f.tagIds, ownerIds: f.ownerIds, restrictOwnerId }));
@@ -109,8 +126,6 @@ export class AudienceService {
     if (has(f.channelIds) || f.lastMessage?.before || f.lastMessage?.after) {
       sets.push(await this.inbox.personIdsByConversation(accountId, { channelIds: f.channelIds, lastMessage: f.lastMessage }));
     }
-    // Sin ningún criterio, la audiencia son todos los contactos que quien pregunta puede ver.
-    if (!sets.length) return this.identity.findPersonIds(accountId, {});
     return sets.length === 1 ? sets[0] : intersect(sets);
   }
 }

@@ -47,9 +47,20 @@ describe('audience.resolve', () => {
     expect(ids).toEqual(['p3']);
   });
 
-  it('un filtro vacío no restringe nada: entran todos los contactos', async () => {
+  it('filtros sin criterio activo (vacíos) no son «todos»: la audiencia es vacía', async () => {
     const { service } = setup();
-    expect((await service.resolve({ filters: { tagIds: [] } }, manager)).sort()).toEqual(['a1', 'p1', 'p2', 'p3', 'p4']);
+    for (const filters of [{}, { tagIds: [] }, { lastMessage: {} }, { tagIds: [], stageIds: [], ownerIds: [], channelIds: [] }]) {
+      expect(await service.resolve({ filters }, manager)).toEqual([]);
+    }
+    expect(await service.resolve({ filters: {}, importId: undefined }, advisor)).toEqual([]);
+  });
+
+  it('«todos los contactos» solo con all: true, y un asesor recibe solo los suyos', async () => {
+    const { service, identity } = setup();
+    expect((await service.resolve({ all: true }, manager)).sort()).toEqual(['a1', 'p1', 'p2', 'p3', 'p4']);
+    expect(identity.findPersonIds).toHaveBeenLastCalledWith('acc-1', { restrictOwnerId: undefined });
+    expect((await service.resolve({ all: true }, advisor)).sort()).toEqual(['a1', 'a2', 'a3']);
+    expect(identity.findPersonIds).toHaveBeenLastCalledWith('acc-1', { restrictOwnerId: 'u-asesor' });
   });
 
   it('sin filtros ni archivo no hay audiencia', async () => {
@@ -109,18 +120,18 @@ describe('audience.preview', () => {
       { personId: 'p4', optedOut: true, blocked: false, hasIdentifier: true },
       { personId: 'a1', optedOut: false, blocked: true, hasIdentifier: true },
     ]);
-    expect(await service.preview({ filters: {} }, manager)).toEqual({ recipients: 1, excluded: { NO_IDENTIFIER: 2, OPTED_OUT: 1, BLOCKED: 1 } });
+    expect(await service.preview({ all: true }, manager)).toEqual({ recipients: 1, excluded: { NO_IDENTIFIER: 2, OPTED_OUT: 1, BLOCKED: 1 } });
   });
 
   it('una persona que ya no existe en la cuenta no cuenta como nada', async () => {
     const { service, identity } = setup();
     identity.sendability.mockResolvedValue([{ personId: 'p1', optedOut: false, blocked: false, hasIdentifier: true }]);
-    expect(await service.preview({ filters: {} }, manager)).toEqual({ recipients: 1, excluded: { NO_IDENTIFIER: 0, OPTED_OUT: 0, BLOCKED: 0 } });
+    expect(await service.preview({ all: true }, manager)).toEqual({ recipients: 1, excluded: { NO_IDENTIFIER: 0, OPTED_OUT: 0, BLOCKED: 0 } });
   });
 
   it('la consulta de envío usa la cuenta de quien pregunta y una sola llamada por lote, no una por persona', async () => {
     const { service, identity } = setup();
-    await service.preview({ filters: {} }, manager);
+    await service.preview({ all: true }, manager);
     expect(identity.sendability).toHaveBeenCalledTimes(1);
     expect(identity.sendability.mock.calls[0][0]).toBe('acc-1');
   });
