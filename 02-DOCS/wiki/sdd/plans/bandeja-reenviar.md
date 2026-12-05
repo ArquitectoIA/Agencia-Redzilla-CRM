@@ -86,5 +86,5 @@ branch: feat/bandeja-reenviar
 ## Ajustes tras usarlo (2026-12-05)
 - La barra «Reenviar» pasó abajo, en el lugar del campo de escribir (como WhatsApp), más grande y roja: arriba la tapaba la flecha de la ficha. El campo queda oculto, no desmontado, y lo escrito vuelve al cancelar.
 - Al pasar el mouse sobre un mensaje salen, además del menú de siempre, una carita (reaccionar) y una flecha (reenviar). En pantallas táctiles no salen.
-- Un video o audio de más de 16 MB (tope de Meta como video) se reenvía como archivo, hasta 100 MB, como hace WhatsApp. De más de 100 MB no sale y se explica. Causa asumida (sin ver el error real): Meta rechazaba el video pesado. Verificar con un video real.
+- ~~Un video o audio de más de 16 MB se reenvía como archivo (documento).~~ **No funcionó** (prueba real, 2026-12-05): Meta mide el tope al subir por el tipo del archivo (`video/mp4` = 16 MB) y mp4 no está entre sus tipos de documento. Sustituido por la compresión: ver [[bandeja-reenviar-comprimir-video]].
 - `devIndicators: false` en el frontend: el circulito «N» de Next (solo en desarrollo) tapaba «Cancelar» en el móvil.

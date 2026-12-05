@@ -155,6 +155,29 @@ test("reenviar dos mensajes a dos chats pide lo marcado al servidor y muestra qu
   await expect(app.getByRole("toolbar", { name: "Reenviar mensajes" })).toHaveCount(0);
 });
 
+test("mientras el envío tarda (video pesado), la ventana avisa que se está comprimiendo y que no hay que cerrarla", async ({ app }) => {
+  let soltar: () => void = () => undefined;
+  const espera = new Promise<void>((r) => (soltar = r));
+  await app.route(/\/forward$/, async (route) => {
+    await espera;
+    const cuerpo = route.request().postDataJSON();
+    await route.fulfill({ json: { results: cuerpo.destinationIds.map((id: string) => ({ conversationId: id, sent: 1, failed: [] })) } });
+  });
+  await abrirChat(app);
+  await reenviarDesde(app, MENSAJES[0]!.body);
+  await app.getByRole("button", { name: "Reenviar", exact: true }).last().click();
+  const dialogo = app.getByRole("dialog");
+  const chats = dialogo.getByRole("checkbox");
+  await expect(chats.first()).toBeVisible();
+  await expect(dialogo.getByRole("status")).toHaveCount(0);
+  await chats.nth(0).click();
+  await dialogo.getByRole("button", { name: "Reenviar a 1 chat" }).click();
+  await expect(dialogo.getByText(/se comprime antes de salir y puede tardar un par de minutos/)).toBeVisible();
+  soltar();
+  await expect(dialogo.getByText("Enviado (1 mensaje)")).toBeVisible();
+  await expect(dialogo.getByText(/se comprime antes de salir/)).toHaveCount(0);
+});
+
 /** Una lista de chats simulada para la búsqueda «zz»: así se controla cuántos hay y se puede colar el chat de origen. */
 const chatFalso = (id: string, nombre: string) => ({
   id,
