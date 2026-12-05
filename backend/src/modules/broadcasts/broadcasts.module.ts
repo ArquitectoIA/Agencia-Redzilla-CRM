@@ -14,6 +14,7 @@ import { BroadcastClockService } from './clock.service.js';
 import { BroadcastEngineProcessor } from './engine.processor.js';
 import { BroadcastEngineService } from './engine.service.js';
 import { BroadcastSenderService } from './sender.service.js';
+import { BroadcastsMemberGuard } from './member-guard.service.js';
 import { BroadcastsController } from './broadcasts.controller.js';
 import { BroadcastsService } from './broadcasts.service.js';
 import { BroadcastDefinitionService } from './definition.service.js';
@@ -24,7 +25,7 @@ import { VariablesService } from './variables.service.js';
 @Module({
   imports: [UsersModule, IdentityModule, PipelineModule, InboxModule, ChannelsModule, TagsModule, BullModule.registerQueue({ name: BROADCASTS_QUEUE })],
   controllers: [BroadcastsController],
-  providers: [BroadcastsService, BroadcastDefinitionService, BroadcastLifecycleService, BroadcastsAccessService, AudienceService, VariablesService, BroadcastEngineService, BroadcastSenderService, BroadcastEngineProcessor, BroadcastClockService, BroadcastCountersService, { provide: BROADCAST_ENGINE_OPTIONS, useValue: DEFAULT_ENGINE_OPTIONS }],
+  providers: [BroadcastsService, BroadcastDefinitionService, BroadcastLifecycleService, BroadcastsAccessService, AudienceService, VariablesService, BroadcastEngineService, BroadcastSenderService, BroadcastEngineProcessor, BroadcastClockService, BroadcastCountersService, BroadcastsMemberGuard, { provide: BROADCAST_ENGINE_OPTIONS, useValue: DEFAULT_ENGINE_OPTIONS }],
   exports: [AudienceService, VariablesService, BroadcastEngineService],
 })
 export class BroadcastsModule {}

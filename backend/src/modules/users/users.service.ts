@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
@@ -6,6 +6,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import type { AccountRole, Presence } from '../../generated/prisma/client.js';
 import { env } from '../../config/env.js';
+import { MemberChangeGuards } from './member-change-guards.js';
 
 @Injectable()
 export class UsersService {
@@ -14,6 +15,8 @@ export class UsersService {
     private readonly crypto: CryptoService,
     private readonly realtime: RealtimeService,
     private readonly audit: AuditService,
+    // Con valor por defecto: las pruebas que arman el servicio a mano no necesitan pasarlo; Nest inyecta el de la app.
+    private readonly guards: MemberChangeGuards = new MemberChangeGuards(),
   ) {}
 
   /** Cómo prefiere ver la Bandeja esta persona en esta cuenta; null = sin elegir (decide el ancho de la pantalla). */
@@ -96,6 +99,11 @@ export class UsersService {
     const member = await this.prisma.membership.findFirst({ where: { id: membershipId, accountId } });
     if (!member) throw new NotFoundException('Miembro no encontrado');
     if (member.role === 'OWNER') throw new BadRequestException('No se puede cambiar al propietario');
+    // R43: otros módulos pueden oponerse al cambio de cargo (hoy, difusiones programadas o en curso de esa persona).
+    if (input.role !== undefined && input.role !== member.role) {
+      const blocker = await this.guards.roleChangeBlocker(accountId, member.userId);
+      if (blocker) throw new ConflictException(blocker);
+    }
     const data = { ...input };
     const role = data.role ?? member.role;
     // El permiso de plantillas es para quien atiende: el observador no escribe y el administrador ya lo tiene por su rol.
