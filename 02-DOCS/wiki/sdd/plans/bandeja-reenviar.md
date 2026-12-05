@@ -76,3 +76,9 @@ branch: feat/bandeja-reenviar
 | T6 | Diálogo de destinos con buscador y resumen por chat | buscar, origen oculto, resumen | 1 | prueba de pantalla, 5 tamaños | T5 |
 | T7 | «Reenviado» en la burbuja | marca interna | 0 | prueba de pantalla | T2, T5 |
 | T8 | Prueba real con Meta y cierre (verify + review) | todos | 1 | evidencia anotada en el documento | T1–T7 |
+
+## Avance (2026-12-05)
+- T1 a T3 hechas: servidor con 15 pruebas del servicio (fallaban todas antes), reglas y topes con 7 pruebas, endpoint con prueba del controlador. Servidor completo: 1299 pruebas, tipos y linter limpios.
+- T4 a T7 hechas: reglas de pantalla (10 pruebas puras), modo selección, diálogo de destinos con buscador y tope, resumen por chat y «Reenviado». 9 pruebas de pantalla en los 5 tamaños. La vieja «sin menú con la ventana cerrada» cambió a propósito: ahora hay menú con solo «Reenviar».
+- T8 pendiente: prueba real con Meta (texto, imagen y audio a otro chat) y cierre.
+- Nota: una vez falló «quitar la cita» en 1024 px dentro de la corrida larga y pasó 3 de 3 sola (borradores compartidos de la base de pruebas, ya conocido).

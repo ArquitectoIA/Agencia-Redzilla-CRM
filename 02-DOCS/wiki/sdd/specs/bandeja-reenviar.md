@@ -6,13 +6,13 @@ tags: [sdd, spec]
 timestamp: 2026-12-05T15:00:00Z
 topic: sdd
 slug: bandeja-reenviar
-status: draft
+status: clarified
 branch: feat/bandeja-reenviar
 ---
 
 # Spec — Reenviar mensajes en la bandeja
 
-> Slug: `bandeja-reenviar` · Status: draft · Created: 2026-12-05
+> Slug: `bandeja-reenviar` · Status: clarified (plan aprobado por la persona responsable el 2026-12-05) · Created: 2026-12-05
 > Inherits: [constitution](../constitution.md)
 
 ## Problem & why
@@ -82,9 +82,9 @@ Asesoras y asesores del equipo en la bandeja, trabajando varios chats a la vez. 
 - Given que sale del modo de selección sin confirmar, When vuelve al chat, Then no se envió nada.
 
 ## Points to clarify
-- **pregunta abierta** — ¿Cuántos mensajes como máximo en un reenvío, y a cuántos chats a la vez? WhatsApp usa 5 chats; aquí no hay un tope decidido.
-- **pregunta abierta** — ¿Qué se hace con un mensaje de entrada (del cliente) cuyo archivo no se guardó en el servidor? ¿Se reenvía igual o se marca como no disponible?
-- **pregunta abierta** — ¿Quién ve que fue reenviado? ¿Se agrega una marca visible solo para el equipo en el chat de destino, aunque el cliente no la vea?
+- **suposición tomada** — Tope de 20 mensajes y 5 chats por reenvío. *Base:* WhatsApp usa 5 chats; 20 mensajes cubre un uso normal sin que la petición tarde de más. *Riesgo:* si la prueba real tarda demasiado con archivos grandes, se baja el tope. (Aprobada con el plan el 2026-12-05.)
+- **suposición tomada** — Un archivo del cliente que ya no se puede obtener de WhatsApp sale como «no se envió» con su motivo y no frena los demás mensajes. *Base:* es lo que ya pasa al abrirlo en pantalla. *Riesgo:* ninguno visible para el cliente.
+- **suposición tomada** — En el chat de destino, lo reenviado lleva un «Reenviado» pequeño solo para el equipo; el cliente lo recibe como mensaje normal. *Base:* la persona responsable lo pidió «como en WhatsApp» y no hay forma confirmada de mandar la etiqueta real. *Riesgo:* si Meta permite la etiqueta real, se cambia el aviso interno por ella.
 - **suposición tomada** — El chat de origen no aparece en la lista de destinos. *Base:* WhatsApp tampoco lo ofrece. *Riesgo:* si alguien quiere duplicar un mensaje en el mismo chat, no podrá.
 - **suposición tomada** — Los mensajes se reenvían respetando el orden y sin pie de foto nuevo. *Base:* es lo que hace WhatsApp. *Riesgo:* si piden agregar un texto al reenviar, es una mejora aparte.
 - **decisión diferida** — Eliminar mensajes de verdad: se estudia en otro ciclo, solo si Meta lo permite.

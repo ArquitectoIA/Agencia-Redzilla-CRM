@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
-import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Loader2, Paperclip, Star, Tag, UserPlus } from "lucide-react";
+import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Forward, Loader2, Paperclip, Star, Tag, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { botAtiende } from "../lib/resumen";
@@ -26,7 +26,9 @@ import { Composer, type ManejoDeComposer } from "./composer";
 import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
 import { MessageBubble, type AccionesDeMensaje } from "./message-bubble";
+import { MAX_MENSAJES_REENVIO } from "../lib/reenviar";
 import { NextActionBar } from "./next-action-bar";
+import { ReenviarDialogo } from "./reenviar-dialogo";
 import { WindowCountdown } from "./window-countdown";
 
 /** Los plazos que corren en el chat, cada uno con su nombre (primera respuesta, siguiente respuesta, resolución). */
@@ -65,6 +67,27 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const composer = useRef<ManejoDeComposer>(null);
   const [arrastrando, setArrastrando] = useState(false);
   const guardarSticker = useGuardarStickerDeMensaje();
+  // Reenviar: los mensajes que se van marcando (solo valen en el chat donde se eligieron) y, al pulsar «Reenviar», los que van al diálogo de destinos.
+  const [marcados, setMarcados] = useState<{ conversationId: string; ids: string[] } | null>(null);
+  const [reenviando, setReenviando] = useState<{ conversationId: string; ids: string[] } | null>(null);
+  const idsMarcados = marcados?.conversationId === conversationId ? marcados.ids : null;
+  const salirDeSeleccion = () => setMarcados(null);
+  useEffect(() => {
+    if (!idsMarcados) return;
+    const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && !reenviando && setMarcados(null);
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, [idsMarcados, reenviando]);
+  const alternarMarca = (id: string) =>
+    setMarcados((actual) => {
+      const ids = actual?.conversationId === conversationId ? actual.ids : [];
+      if (ids.includes(id)) return { conversationId, ids: ids.filter((x) => x !== id) };
+      if (ids.length >= MAX_MENSAJES_REENVIO) {
+        toast.error(`Máximo ${MAX_MENSAJES_REENVIO} mensajes por reenvío`);
+        return { conversationId, ids };
+      }
+      return { conversationId, ids: [...ids, id] };
+    });
   const verNotas = useVista((s) => s.verNotas);
   const verNotasDelSistema = useVista((s) => s.verNotasDelSistema);
   const otrosEnElChat = usePresenciaDeConversacion(conversationId);
@@ -190,6 +213,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         puedeReaccionar: conversation.channel.type === "WHATSAPP",
         onCitar: (m) => setCitaElegida({ conversationId, m }),
         onReaccionar: (m, emoji) => reaccionar.mutate({ messageId: m.id, emoji }),
+        onReenviar: (m) => setMarcados({ conversationId, ids: [m.id] }),
         onGuardarSticker: (m) =>
           guardarSticker.mutate(
             { conversationId, messageId: m.id },
@@ -354,6 +378,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           ) : null}
         </header>
         <EtiquetasDialogo persona={conversation.person} open={etiquetando} onOpenChange={setEtiquetando} />
+        {reenviando?.conversationId === conversationId ? <ReenviarDialogo conversationId={conversationId} messageIds={reenviando.ids} open onOpenChange={(v) => !v && setReenviando(null)} onTerminado={salirDeSeleccion} /> : null}
 
         {/* En pantallas medianas el estado (SLA, IA, ventana) baja a su propia franja */}
         <div className="flex items-center gap-2 border-b border-border bg-surface px-4 py-1.5 min-[1700px]:hidden empty:hidden">
@@ -366,6 +391,19 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           <WindowCountdown window={conversation.window} />
         </div>
         {!readOnly ? <NextActionBar conversationId={conversation.id} personId={conversation.personId} /> : null}
+        {idsMarcados ? (
+          <div role="toolbar" aria-label="Reenviar mensajes" className="flex items-center gap-2 border-b border-border bg-brand-soft px-4 py-2">
+            <Button size="sm" variant="ghost" aria-label="Cancelar selección" title="Cancelar" onClick={salirDeSeleccion}>
+              <X />
+            </Button>
+            <p role="status" className="min-w-0 flex-1 truncate text-sm font-semibold">
+              {idsMarcados.length === 0 ? "Elige los mensajes" : idsMarcados.length === 1 ? "1 seleccionado" : `${idsMarcados.length} seleccionados`}
+            </p>
+            <Button size="sm" variant="primary" disabled={idsMarcados.length === 0} onClick={() => setReenviando({ conversationId, ids: idsMarcados })}>
+              <Forward /> Reenviar
+            </Button>
+          </div>
+        ) : null}
 
         <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={scrollRef} onScroll={alDesplazar} className="chat-pattern scroll-thin flex-1 space-y-1.5 overflow-y-auto px-4 py-4 md:px-8">
@@ -398,7 +436,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
                     <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted capitalize shadow-card backdrop-blur">{dayLabel(m.createdAt)}</span>
                   </div>
                 ) : null}
-                <MessageBubble m={m} contactName={conversation.person.name ?? undefined} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} />
+                <MessageBubble m={m} contactName={conversation.person.name ?? undefined} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} seleccion={idsMarcados ? { marcado: idsMarcados.includes(m.id), onAlternar: () => alternarMarca(m.id) } : undefined} />
               </Fragment>
             );
           })}

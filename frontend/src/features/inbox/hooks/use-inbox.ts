@@ -267,6 +267,13 @@ export function useSubirSticker() {
 }
 
 /** «Añadir a mis stickers»: guarda el sticker de un mensaje del chat para reusarlo desde el selector. */
+/** Reenviar mensajes de este chat a otros. El resultado dice, por cada chat, qué salió; lo nuevo aparece en cada chat de destino por el tiempo real. */
+export function useReenviar(conversationId: string) {
+  return useMutation({
+    mutationFn: (vars: { messageIds: string[]; destinationIds: string[]; clientId: string }) => inboxService.forward(conversationId, vars),
+  });
+}
+
 export function useGuardarStickerDeMensaje() {
   const acc = useAcc();
   const qc = useQueryClient();
