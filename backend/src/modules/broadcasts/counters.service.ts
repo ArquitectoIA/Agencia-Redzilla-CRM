@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { Cron } from '@nestjs/schedule';
+import { env } from '../../config/env.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { Prisma } from '../../generated/prisma/client.js';
@@ -53,6 +54,8 @@ export class BroadcastCountersService implements OnModuleDestroy {
   private readonly logger = new Logger(BroadcastCountersService.name);
   private readonly notices = new Map<string, { lastAt: number; timer?: NodeJS.Timeout }>();
   private closed = false;
+  /** Igual que el reloj: `BROADCASTS_CLOCK_ENABLED` apaga el recuento automático de cada hora. */
+  enabled: () => boolean = () => env().BROADCASTS_CLOCK_ENABLED;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -193,6 +196,7 @@ export class BroadcastCountersService implements OnModuleDestroy {
   /** Cada hora: recuenta las difusiones terminadas (o canceladas) en los últimos 7 días. Idempotente: varios procesos no estorban. */
   @Cron('0 * * * *')
   async recountHourly(): Promise<void> {
+    if (!this.enabled()) return;
     await this.recountRecent();
   }
 

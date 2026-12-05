@@ -39,6 +39,15 @@ const envSchema = z.object({
   DB_POOL_MAX: z.coerce.number().int().min(12).max(100).default(20),
   /** Nombre de la cola del motor de difusiones. Solo se cambia en pruebas, para no compartir cola con otro proceso. */
   BROADCASTS_QUEUE_NAME: z.string().trim().regex(/^[a-z0-9-]+$/, 'solo minúsculas, números y guiones').default('broadcasts'),
+  /**
+   * Si el programador automático de difusiones (el reloj de cada minuto y el recuento de cada hora) corre en este proceso.
+   * Por defecto sí. Las pruebas e2e lo apagan: así ninguna `AppModule` recorre las cuentas de la base compartida, y el reloj
+   * solo corre cuando la prueba llama a `runDue`. Solo vale `true` o `false`: otro texto se rechaza al arrancar.
+   */
+  BROADCASTS_CLOCK_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
   /** Tope de peticiones por minuto de cada llave de la API pública. */
   API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(120),
   // Avisos push de la PWA (Web Push, VAPID). Sin las tres variables los avisos quedan apagados.

@@ -6,5 +6,7 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    // El reloj de difusiones no corre solo en ninguna prueba: solo cuando la prueba llama a `runDue`.
+    env: { BROADCASTS_CLOCK_ENABLED: 'false' },
   },
 });

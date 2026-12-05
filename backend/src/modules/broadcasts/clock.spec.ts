@@ -169,6 +169,23 @@ describe('reloj: difusiones SENDING (R16, R15)', () => {
   });
 });
 
+describe('reloj: apagado por configuración (BROADCASTS_CLOCK_ENABLED)', () => {
+  it('apagado, el programador automático (`tick`) no hace nada; `runDue` sigue funcionando para quien lo llama', async () => {
+    const { clock, prisma } = build();
+    (clock as unknown as { enabled: () => boolean }).enabled = () => false;
+    await clock.tick();
+    expect(prisma.broadcast.findMany).not.toHaveBeenCalled();
+    await clock.runDue(NOW);
+    expect(prisma.broadcast.findMany).toHaveBeenCalled();
+  });
+
+  it('activado (por defecto), `tick` hace la vuelta', async () => {
+    const { clock, prisma } = build();
+    await clock.tick();
+    expect(prisma.broadcast.findMany).toHaveBeenCalled();
+  });
+});
+
 describe('reloj: una vuelta a la vez por proceso', () => {
   it('si la vuelta anterior sigue en curso, `tick` no empieza otra', async () => {
     const { clock, prisma } = build();

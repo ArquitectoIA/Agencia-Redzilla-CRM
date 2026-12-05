@@ -7,6 +7,20 @@ const base = {
   ENCRYPTION_KEY: Buffer.alloc(32, 1).toString('base64'),
 };
 
+describe('parseEnv: reloj de difusiones (BROADCASTS_CLOCK_ENABLED)', () => {
+  it('por defecto está activado', () => {
+    expect(parseEnv(base).BROADCASTS_CLOCK_ENABLED).toBe(true);
+  });
+  it('solo `false` lo apaga y `true` lo activa', () => {
+    expect(parseEnv({ ...base, BROADCASTS_CLOCK_ENABLED: 'false' }).BROADCASTS_CLOCK_ENABLED).toBe(false);
+    expect(parseEnv({ ...base, BROADCASTS_CLOCK_ENABLED: 'true' }).BROADCASTS_CLOCK_ENABLED).toBe(true);
+  });
+  it('un valor que no es true ni false se rechaza con su nombre (no se apaga por un error de escritura)', () => {
+    expect(() => parseEnv({ ...base, BROADCASTS_CLOCK_ENABLED: 'no' })).toThrow(/BROADCASTS_CLOCK_ENABLED/);
+    expect(() => parseEnv({ ...base, BROADCASTS_CLOCK_ENABLED: '0' })).toThrow(/BROADCASTS_CLOCK_ENABLED/);
+  });
+});
+
 describe('parseEnv: secreto de firma de Meta (A4, A5)', () => {
   it('A4: en producción sin META_APP_SECRET se niega a arrancar con un mensaje claro', () => {
     expect(() => parseEnv({ ...base, NODE_ENV: 'production' })).toThrow(/META_APP_SECRET/);

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { env } from '../../config/env.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import type { BroadcastCancelReason } from '../../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -35,6 +36,8 @@ type Row = { id: string; accountId: string; broadcastId: string; claimToken: str
 export class BroadcastClockService {
   private readonly logger = new Logger(BroadcastClockService.name);
   private running = false;
+  /** ¿Corre el programador automático en este proceso? (`BROADCASTS_CLOCK_ENABLED`). `runDue` no lo mira: lo llama quien quiere. */
+  enabled: () => boolean = () => env().BROADCASTS_CLOCK_ENABLED;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -47,6 +50,7 @@ export class BroadcastClockService {
 
   @Cron('* * * * *')
   async tick() {
+    if (!this.enabled()) return;
     if (this.running) return; // la vuelta anterior sigue en curso en este proceso
     this.running = true;
     try {
