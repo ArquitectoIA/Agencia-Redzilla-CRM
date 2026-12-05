@@ -108,3 +108,5 @@ slug: difusiones
 ## Entrega 2 — revisión y controles — 2026-12-04
 - review ronda 1 (corrección, seguridad, pruebas): sin bloqueos; 2 mejoras incorporadas (días abiertos según el plan; inicio antes de abrir probado) y endurecimientos menores (cupo con dato faltante, mensaje muy largo, precio como texto)
 - controls: `pnpm lint` sin avisos en los archivos nuevos ✅ · `pnpm build` ✅ · `pnpm test` ✅ · e2e no se corrió: la entrega no toca base de datos ni rutas
+- review ronda 2: sin bloqueos; incorporado: un contador de cupo vacío, negativo o no numérico da 0 disponible; el tope de largo de una baja se mide sin los espacios de relleno; el precio solo acepta un decimal corriente; pruebas para cupo sin número en los días estimados
+- queda anotado, sin cambio: el día de inicio cuenta como día completo aunque le queden minutos (es una estimación); una tarifa 0 se toma como gratis
