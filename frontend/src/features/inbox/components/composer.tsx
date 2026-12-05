@@ -389,7 +389,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
           <div className={cn("flex items-end gap-2 rounded-xl border px-3 py-2 transition focus-within:ring-4", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>
             {mode === "reply" ? (
               <div className="flex shrink-0 items-center">
-                <EmojiPicker alElegir={insertar} />
+                <EmojiPicker alElegir={insertar} stickers={{ conversationId: conversation.id, puedeEnviar: conversation.send.canSend && !windowClosed }} />
                 <DropdownMenu>
                   <Tip content="Adjuntar">
                     <DropdownTrigger asChild>
@@ -416,11 +416,6 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
                 <Tip content="Biblioteca de archivos">
                   <Button size="icon-sm" variant="ghost" onClick={() => setBiblioteca(true)} disabled={Boolean(adjunto)} aria-label="Biblioteca de archivos">
                     <FolderOpen />
-                  </Button>
-                </Tip>
-                <Tip content="Grabar una nota de voz">
-                  <Button size="icon-sm" variant="ghost" onClick={() => void grabadora.empezar()} disabled={Boolean(adjunto) || grabadora.estado !== "inactiva"} aria-label="Grabar una nota de voz">
-                    <Mic />
                   </Button>
                 </Tip>
                 <RespuestasRapidas
@@ -460,9 +455,18 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
               placeholder={mode === "note" ? "Nota visible solo para el equipo…" : "Escribe un mensaje · «/» para respuestas rápidas"}
               className="max-h-44 min-h-6 flex-1 resize-none bg-transparent text-[14px] leading-6 outline-none placeholder:text-muted"
             />
-            <Button size="icon-sm" variant={mode === "note" ? "secondary" : "primary"} onClick={submit} disabled={Boolean(adjunto?.enviando) || (!text.trim() && !(adjunto && mode === "reply"))} aria-label="Enviar">
-              <SendHorizontal />
-            </Button>
+            {/* Como en WhatsApp: sin nada escrito (ni archivo elegido) el botón de la derecha es el micrófono; al escribir se cambia por «Enviar». */}
+            {mode === "reply" && !text.trim() && !adjunto ? (
+              <Tip content="Grabar una nota de voz">
+                <Button size="icon-sm" variant="ghost" onClick={() => void grabadora.empezar()} disabled={grabadora.estado !== "inactiva"} aria-label="Grabar una nota de voz">
+                  <Mic />
+                </Button>
+              </Tip>
+            ) : (
+              <Button size="icon-sm" variant={mode === "note" ? "secondary" : "primary"} onClick={submit} disabled={Boolean(adjunto?.enviando) || (!text.trim() && !(adjunto && mode === "reply"))} aria-label="Enviar">
+                <SendHorizontal />
+              </Button>
+            )}
           </div>
           )}
           <p className="mt-1.5 px-1 text-[11px] text-muted">Enter para enviar · Shift + Enter para nueva línea</p>

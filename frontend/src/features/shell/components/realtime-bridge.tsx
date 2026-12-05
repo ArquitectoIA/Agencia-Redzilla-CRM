@@ -8,6 +8,7 @@ import { connectRealtime } from "@/lib/realtime/socket";
 import { useSession } from "@/features/auth/store/session.store";
 import { inboxKeys } from "@/features/inbox/hooks/use-inbox";
 import { inboxService } from "@/features/inbox/api/inbox.service";
+import { combinarMensaje } from "@/features/inbox/lib/mensajes";
 import { debeSonar, prepararSonido, sonarMensaje } from "@/features/inbox/lib/sonido";
 import { pushService } from "@/features/push/api/push.service";
 import type { ConversationListItem, Message } from "@/features/inbox/types";
@@ -36,7 +37,8 @@ export function RealtimeBridge() {
     const onMessage = (m: Message) => {
       qc.setQueryData<Message[]>(inboxKeys.messages(acc, m.conversationId), (old) => {
         if (!old) return old;
-        if (old.some((x) => x.id === m.id)) return old.map((x) => (x.id === m.id ? m : x));
+        // Se junta con lo que ya había: un aviso de estado no trae el archivo ni el nombre y no debe borrarlos.
+        if (old.some((x) => x.id === m.id)) return old.map((x) => (x.id === m.id ? combinarMensaje(x, m) : x));
         // Reemplaza el optimista equivalente si existe.
         const withoutTemp = old.filter((x) => !(x.optimistic && x.body === m.body && m.senderType === "USER"));
         return [...withoutTemp, m];

@@ -61,21 +61,17 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const otrosEnElChat = usePresenciaDeConversacion(conversationId);
 
   // La ficha: columna fija en pantallas anchas, panel sobre el chat en las medianas y pantalla completa en el celular.
-  // Siempre arranca cerrada al abrir un chat; la persona la abre con la flecha del borde y, al cambiar de chat, vuelve a cerrarse.
+  // En pantallas anchas se queda como la dejó la persona (abierta o cerrada) al cambiar de contacto, hasta que pulse la flecha
+  // otra vez; al recargar la página arranca cerrada. En medianas y celular se abre solo para el chat donde se pulsó.
   const hayColumna = useMediaQuery(ANCHO.columna);
   const hayEscritorio = useMediaQuery(ANCHO.escritorio);
+  const fichaEnColumna = useVista((s) => s.ficha) ?? false;
+  const setFichaEnColumna = useVista((s) => s.setFicha);
   const [fichaAbiertaDe, setFichaAbiertaDe] = useState<string | null>(null);
-  const fichaAbierta = fichaAbiertaDe === conversationId;
-  const setFichaTemporal = (abrir: boolean | ((v: boolean) => boolean)) => setFichaAbiertaDe((actual) => ((typeof abrir === "function" ? abrir(actual === conversationId) : abrir) ? conversationId : null));
+  const fichaAbierta = hayColumna ? fichaEnColumna : fichaAbiertaDe === conversationId;
   const modoFicha: ModoFicha = hayColumna ? "columna" : hayEscritorio ? "superpuesta" : "pantalla";
-  const alternarFicha = () => setFichaTemporal((v) => !v);
-  const cerrarFicha = () => setFichaTemporal(false);
-  // El menú lateral se hace pequeño cuando la ficha está abierta en pantallas medianas; no se guarda, solo avisa.
-  const avisarFicha = useVista((s) => s.setFicha);
-  useEffect(() => {
-    avisarFicha(fichaAbierta);
-    return () => avisarFicha(false);
-  }, [fichaAbierta, avisarFicha]);
+  const alternarFicha = () => (hayColumna ? setFichaEnColumna(!fichaEnColumna) : setFichaAbiertaDe((actual) => (actual === conversationId ? null : conversationId)));
+  const cerrarFicha = () => (hayColumna ? setFichaEnColumna(false) : setFichaAbiertaDe(null));
   useEffect(() => {
     if (!fichaAbierta || hayColumna) return;
     const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && setFichaAbiertaDe(null);
@@ -361,7 +357,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
                     <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted capitalize shadow-card backdrop-blur">{dayLabel(m.createdAt)}</span>
                   </div>
                 ) : null}
-                <MessageBubble m={m} authorName={m.senderUserId ? members.get(m.senderUserId)?.name : undefined} acciones={m.type === "NOTE" ? undefined : acciones} />
+                <MessageBubble m={m} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} />
               </Fragment>
             );
           })}

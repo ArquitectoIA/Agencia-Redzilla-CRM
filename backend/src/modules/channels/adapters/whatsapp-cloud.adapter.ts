@@ -210,6 +210,15 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     if (message.type === 'REACTION' && message.reaction) {
       return { ...base, type: 'reaction', reaction: { message_id: message.reaction.targetExternalId, emoji: message.reaction.emoji ?? '' } };
     }
+    // Un sticker (WebP ya subido a WhatsApp): sin texto de pie, que WhatsApp no admite en los stickers.
+    if (message.media && message.type === 'STICKER') {
+      return {
+        ...base,
+        type: 'sticker',
+        sticker: { id: message.media.providerMediaId },
+        ...(message.replyToExternalId ? { context: { message_id: message.replyToExternalId } } : {}),
+      };
+    }
     if (message.media && (message.type === 'IMAGE' || message.type === 'VIDEO' || message.type === 'AUDIO' || message.type === 'DOCUMENT')) {
       const clave = message.type.toLowerCase();
       const pie = message.body?.trim();

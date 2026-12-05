@@ -1,9 +1,7 @@
 ---
 author: RedzyMaster
 branch: feat/bandeja-nombre-del-asesor
-status: done
-merged: 2026-12-04
-pr: #102
+status: in-progress
 ---
 
 # Bandeja: el nombre de quien escribe sale sobre cada mensaje enviado
@@ -31,4 +29,4 @@ Cuando escribe el agente de IA, la burbuja dice «Agente de IA». Cuando escribe
 - Riesgo: `rsc risk` → nivel 1 (un revisor).
 
 ## Next
-Fusionado en desarrollo el 2026-12-04 (9db9a24).
+PR abierto con base `desarrollo`; la persona lo fusiona y avisa. Después: actualizar `desarrollo` y borrar la rama.

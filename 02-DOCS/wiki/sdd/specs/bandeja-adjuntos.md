@@ -182,6 +182,38 @@ Pedidas por la persona responsable al probar la bandeja.
 - La nota de voz grabada en un teléfono real de WhatsApp (con su onda), y la pausa en Safari/iOS y Firefox.
 - Las pruebas de pantalla pasaron a la primera: no se vio ninguna fallar antes de implementar.
 
+### La caja de respuesta como WhatsApp — 2026-12-04
+- **Orden de los botones**: a la izquierda emoji, clip (con su menú de Foto o video, Audio y Documento), biblioteca y respuestas rápidas; a la derecha, **el micrófono, que se cambia por «Enviar» en cuanto hay texto o un archivo elegido**, y vuelve al borrar. En una nota interna siempre es «Enviar».
+- **Emojis, GIF y stickers**: el selector de emojis ganó una pestaña de stickers (ver el bloque «Stickers en el selector de emojis», más abajo; cambia la D2). Los GIF no se hacen, por decisión de la persona responsable.
+- Verificado: pantalla: 216 de 230 pruebas pasaron en la primera corrida de 20 min; las 14 que fallaron eran todas del último tamaño (móvil 360) y de la cola de la corrida, cuando la sesión de prueba (15 min) ya había caducado; esas pruebas pasaron 26/26 al repetirlas en móvil 360 y 390. tsc y eslint sin errores. El backend no cambió.
+
+## Stickers en el selector de emojis (2026-12-04)
+
+**Qué se pidió.** Poder enviar stickers desde el mismo botón de emojis, con una pestaña propia, y dejar muy claro que hay que subirlos en formato **WebP**. Los GIF **no se hacen**, por decisión de la persona responsable.
+
+**Decisión que cambia.** La D2 del 2026-12-02 decía que los stickers solo se reciben. El 2026-12-04 la persona responsable pidió enviarlos. Queda así: **se pueden enviar, pero solo los que el equipo sube** (WebP). El panel de stickers de WhatsApp no se puede usar desde la API oficial.
+
+**Qué se hace.**
+- El botón de emojis ahora abre un panel con dos pestañas: **Emojis** y **Stickers**. En una nota interna solo hay emojis.
+- La pestaña Stickers tiene siempre a la vista un recuadro que dice: sube tus stickers en WebP, pesan hasta 100 KB (500 KB si son animados), tamaño recomendado 512 × 512 px, y si tu imagen es PNG o JPG hay que convertirla antes.
+- Subir un archivo que no es WebP se rechaza en pantalla con ese mismo mensaje, sin llegar a subirse. El servidor lo vuelve a comprobar mirando el contenido del archivo, no solo el nombre.
+- Tocar un sticker lo envía al instante, sin texto. Quien gestiona el equipo (propietario, administrador, gerente) puede borrarlos; el asesor los usa; el observador no ve la caja.
+- Un sticker enviado queda en el chat como los que llegan de clientes (mensaje de imagen marcado como sticker).
+- Los stickers viven aparte de la biblioteca de documentos: la biblioteca no los muestra y los stickers no aparecen como archivos para adjuntar.
+
+**Datos y despliegue.** Sin migración: un sticker es un archivo de imagen de la cuenta con tipo WebP. Cuenta para el mismo límite de 1 GB por cuenta.
+
+**Límites (fuente: documentación de Meta).** Sticker estático hasta 100 KB, animado hasta 500 KB, solo WebP. Meta no confirma que deba ser 512 × 512; por eso la pantalla dice «recomendado».
+
+**Fuera de alcance, a propósito.** GIF (WhatsApp no tiene mensaje GIF; haría falta una clave de GIPHY propia y su atribución). Conversión automática de PNG/JPG a WebP. Packs de stickers.
+
+**Verificado (2026-12-04).** Pruebas del servidor: 1166 pasan, tipos y linter sin errores. Pruebas de pantalla: 10 nuevas en los 5 tamaños (100/100 junto al compositor). API real contra la base de pruebas: PNG y un «.webp» falso se rechazan con 400, un WebP válido se guarda (201), aparece en la lista de stickers y no en la biblioteca, el observador recibe 403 al subir y borrar, el gerente borra (200).
+
+**No verificado.**
+- Envío real a un teléfono con el número de pruebas de Meta (queda pendiente probar un sticker estático y uno animado).
+- Si WhatsApp exige 512 × 512 para mostrarlo bien.
+- La fase roja de las pruebas: pasaron en la primera ejecución, no vi el fallo antes de escribir el código.
+
 ## Points to clarify
 - **suposición tomada** — los archivos van al disco del servidor, en un volumen respaldado. *Base:* decisión D3 de la persona responsable, 2026-12-04. *Riesgo:* si el servidor se pierde sin respaldo, se pierden los archivos; el almacenamiento se puede migrar después.
 - **suposición tomada** — se instala ffmpeg en el contenedor del servidor (D7). *Base:* decisión de la persona responsable. *Riesgo:* aumenta el tamaño de la imagen y es una pieza más que actualizar.
