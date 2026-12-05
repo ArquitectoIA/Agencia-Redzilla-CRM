@@ -262,6 +262,17 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     if (message.type === 'REACTION' && message.reaction) {
       return { ...base, type: 'reaction', reaction: { message_id: message.reaction.targetExternalId, emoji: message.reaction.emoji ?? '' } };
     }
+    if (message.type === 'LOCATION' && message.location) {
+      const { latitude, longitude } = message.location;
+      const nombre = message.location.name?.trim();
+      const direccion = message.location.address?.trim();
+      return {
+        ...base,
+        type: 'location',
+        location: { latitude, longitude, ...(nombre ? { name: nombre } : {}), ...(direccion ? { address: direccion } : {}) },
+        ...(message.replyToExternalId ? { context: { message_id: message.replyToExternalId } } : {}),
+      };
+    }
     // Un sticker (WebP ya subido a WhatsApp): sin texto de pie, que WhatsApp no admite en los stickers.
     if (message.media && message.type === 'STICKER') {
       return {

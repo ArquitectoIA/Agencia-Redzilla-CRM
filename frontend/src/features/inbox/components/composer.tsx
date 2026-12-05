@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import { Clock, FileText, Film, FolderOpen, Image as ImageIcon, Lock, Mic, Music, Paperclip, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
+import { Clock, FileText, Film, FolderOpen, Image as ImageIcon, Lock, MapPin, Mic, Music, Paperclip, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
 import { toast } from "sonner";
 import { ChannelIcon } from "./channel-icon";
 import { OcultarNotas } from "./filtro-de-notas";
@@ -21,6 +21,7 @@ import type { ConversationDetail, Message } from "../types";
 import { anunciarEscribiendo } from "../hooks/use-presencia";
 import { EmojiPicker } from "./emoji-picker";
 import { RespuestasRapidas } from "./respuestas-rapidas";
+import { EnviarUbicacion } from "./enviar-ubicacion";
 import { SelectorPlantillas } from "./selector-plantillas";
 import { useVentanaCerrada } from "./window-countdown";
 
@@ -100,6 +101,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   const { data: quickReplies } = useQuickReplies();
   const [plantillas, setPlantillas] = useState(false);
   const [biblioteca, setBiblioteca] = useState(false);
+  const [ubicacion, setUbicacion] = useState(false);
   const windowClosed = useVentanaCerrada(conversation.window);
   const firstName = conversation.person.name?.split(" ")[0] ?? "";
 
@@ -459,6 +461,15 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
                         </DropdownItem>
                       );
                     })}
+                    <DropdownItem onSelect={() => setUbicacion(true)} className="gap-3 rounded-xl py-2">
+                      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                        <MapPin className="!size-5 !text-current" />
+                      </span>
+                      <span className="flex flex-col">
+                        <span className="text-[14px] font-semibold">Ubicación</span>
+                        <span className="text-[11.5px] text-muted">Tu ubicación o un lugar del mapa</span>
+                      </span>
+                    </DropdownItem>
                   </DropdownContent>
                 </DropdownMenu>
                 <Tip content="Biblioteca de archivos">
@@ -531,6 +542,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
           onQuitarCita?.();
         }}
       />
+      <EnviarUbicacion conversationId={conversation.id} open={ubicacion} onOpenChange={setUbicacion} puedeEnviar={conversation.send.canSend && !windowClosed} />
       <SelectorPlantillas conversationId={conversation.id} firstName={firstName} open={plantillas} onOpenChange={setPlantillas} />
     </div>
   );

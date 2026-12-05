@@ -16,6 +16,8 @@ function formulario(datos: unknown, archivo?: File | null) {
 export type SendInput =
   | { type: "TEXT"; body: string; clientId?: string; replyToMessageId?: string }
   | { type: "NOTE"; body: string; clientId?: string }
+  /** Un lugar en el mapa: coordenadas y, si se escribieron, el nombre y la dirección que se muestran en el mensaje. */
+  | { type: "LOCATION"; latitude: number; longitude: number; name?: string; address?: string; clientId?: string }
   /** `name` y `body` solo sirven para pintar el mensaje al instante: no se envían al servidor. */
   | { type: "TEMPLATE"; templateId: string; values: Record<string, string>; name: string; body: string; buttons?: string[]; clientId?: string; /** Archivo del encabezado elegido para este envío. */ archivo?: File | null };
 

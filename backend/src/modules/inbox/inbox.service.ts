@@ -664,7 +664,7 @@ export class InboxService {
 
   async sendFromUser(
     conversationId: string,
-    input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE'; body?: string; templateId?: string; values?: Record<string, string>; clientId?: string; replyToMessageId?: string },
+    input: { type: 'TEXT' | 'NOTE' | 'TEMPLATE' | 'LOCATION'; body?: string; templateId?: string; values?: Record<string, string>; clientId?: string; replyToMessageId?: string; latitude?: number; longitude?: number; name?: string; address?: string },
     /** Archivo del encabezado elegido para este envío de plantilla. */
     templateFile?: UploadedMedia,
   ) {
@@ -702,11 +702,18 @@ export class InboxService {
       const reason = conversation.send.reason as SendBlock;
       throw new UnprocessableEntityException({ message: SEND_BLOCK_MESSAGES[reason], code: reason });
     }
-    if (input.type === 'TEXT' && !conversation.window.isOpen) {
+    // Una ubicación es un mensaje libre, como el texto: solo se puede enviar con la ventana de 24 h abierta.
+    if ((input.type === 'TEXT' || input.type === 'LOCATION') && !conversation.window.isOpen) {
       throw new UnprocessableEntityException({
         message: 'No se envió porque la ventana de 24 h cerró. Envía una plantilla.',
         code: 'WINDOW_CLOSED',
       });
+    }
+    // Una ubicación no lleva texto propio: sus coordenadas son el mensaje. `deliver` arma el texto con el nombre y la dirección.
+    if (input.type === 'LOCATION') {
+      if (typeof input.latitude !== 'number' || typeof input.longitude !== 'number') throw new BadRequestException('Faltan las coordenadas de la ubicación');
+      const message = await this.entregarUbicacion(scope, conversationId, input as typeof input & { latitude: number; longitude: number });
+      return this.registrarRespuestaHumana(conversationId, conversation, message, scope);
     }
 
     let body = input.body?.trim();
@@ -757,6 +764,29 @@ export class InboxService {
     }
 
     return this.registrarRespuestaHumana(conversationId, conversation, message, scope);
+  }
+
+  /** Entrega la ubicación del asesor por el canal. Dos peticiones iguales a la vez devuelven el mismo mensaje. */
+  private async entregarUbicacion(
+    scope: ReturnType<typeof TenantContext.current>,
+    conversationId: string,
+    input: { latitude: number; longitude: number; name?: string; address?: string; clientId?: string },
+  ): Promise<Message> {
+    try {
+      return await this.deliver(scope.accountId, conversationId, {
+        senderType: 'USER',
+        senderUserId: scope.userId,
+        type: 'LOCATION',
+        location: { latitude: input.latitude, longitude: input.longitude, name: input.name, address: input.address },
+        clientId: input.clientId,
+      });
+    } catch (e) {
+      if (input.clientId && (e as { code?: string }).code === 'P2002') {
+        const ya = await this.prisma.message.findFirst({ where: { accountId: scope.accountId, conversationId, clientId: input.clientId } });
+        if (ya) return ya;
+      }
+      throw e;
+    }
   }
 
   /**
@@ -1624,7 +1654,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | ClaseDeArchivo; body?: string; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; /** Un mensaje reenviado desde otro chat: se guarda con la marca `forwarded` (solo la ve el equipo). */ forwarded?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | 'LOCATION' | ClaseDeArchivo; body?: string; /** Un lugar en el mapa (tipo `LOCATION`): se guarda como las ubicaciones que llegan y sale por el canal con su mapa. */ location?: { latitude: number; longitude: number; name?: string; address?: string }; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; /** Un mensaje reenviado desde otro chat: se guarda con la marca `forwarded` (solo la ve el equipo). */ forwarded?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -1636,7 +1666,14 @@ export class InboxService {
 
     // Los envíos con archivo (el del asesor o el del encabezado de una plantilla) piden el adjunto de vuelta: así la pantalla lo recibe con el mensaje.
     const withAttachment: { include?: { attachment: typeof ADJUNTO_VISIBLE } } = input.media || input.templateMedia ? { include: { attachment: ADJUNTO_VISIBLE } } : {};
-    const payloadBase: Prisma.InputJsonObject | undefined = input.sticker
+    // Una ubicación se guarda igual que las que llegan (lat, lng, nombre, dirección): la burbuja las dibuja con el mismo código.
+    const lugar = input.location
+      ? { latitude: input.location.latitude, longitude: input.location.longitude, name: input.location.name?.trim() || undefined, address: input.location.address?.trim() || undefined }
+      : undefined;
+    const textoDelMensaje = input.body ?? (lugar ? [lugar.name, lugar.address].filter(Boolean).join(' · ') || undefined : undefined);
+    const payloadBase: Prisma.InputJsonObject | undefined = lugar
+      ? { lat: lugar.latitude, lng: lugar.longitude, ...(lugar.name ? { name: lugar.name } : {}), ...(lugar.address ? { address: lugar.address } : {}) }
+      : input.sticker
       ? { kind: 'sticker', ...(input.forwarded ? { forwarded: true } : {}) }
       : input.forwarded
       ? { forwarded: true }
@@ -1655,7 +1692,7 @@ export class InboxService {
         senderType: input.senderType,
         senderUserId: input.senderUserId,
         type: input.type,
-        body: input.body,
+        body: textoDelMensaje,
         templateName: input.templateName,
         aiModel: input.aiModel,
         clientId: input.clientId,
@@ -1707,7 +1744,8 @@ export class InboxService {
       }
       const result = await this.channels.send(conversation.channel, { recipient: identifier.value }, {
         type: input.sticker ? 'STICKER' : input.type,
-        body: input.body,
+        body: textoDelMensaje,
+        location: lugar,
         media,
         templateName: input.templateName,
         templateLanguage: input.templateLanguage,
@@ -1727,7 +1765,7 @@ export class InboxService {
     this.avisarEstadoDeDifusion(message, message.status === 'FAILED' ? 'FAILED' : 'SENT', message.status === 'FAILED' ? (message.errorCode ?? undefined) : undefined, message.status === 'FAILED' ? (message.error ?? undefined) : undefined);
     await this.prisma.conversation.update({
       where: { id: conversationId },
-      data: { lastMessageAt: new Date(), lastMessagePreview: (input.body ?? vistaPreviaDelTipo(input.type, input.sticker ? { kind: 'sticker' } : undefined)).slice(0, 140) },
+      data: { lastMessageAt: new Date(), lastMessagePreview: (textoDelMensaje ?? vistaPreviaDelTipo(input.type, input.sticker ? { kind: 'sticker' } : undefined)).slice(0, 140) },
     });
     if (!silencioso) this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([message]))[0]);
     return message;
