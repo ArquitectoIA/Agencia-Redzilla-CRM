@@ -26,6 +26,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { env } from '../../config/env.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { WhatsAppCloudAdapter, type WhatsAppWebhook } from '../channels/adapters/whatsapp-cloud.adapter.js';
+import { avisosDeMeta } from './avisos-de-meta.js';
 import { INBOUND_QUEUE } from '../inbox/inbox.types.js';
 import type { InboundJob } from '../inbox/inbound.processor.js';
 import type { InboundMessage } from '../channels/channel-adapter.js';
@@ -74,6 +75,13 @@ export class WebhooksController {
     }
     const phoneIds = (body.entry ?? []).flatMap((e) => (e.changes ?? []).map((c) => c.value?.metadata?.phone_number_id)).filter(Boolean) as string[];
     const map = await this.channels.mapByExternalIds('WHATSAPP', phoneIds);
+    // Lo que Meta manda y no llega como mensaje normal queda en el registro (solo el aviso, sin datos personales).
+    // El registro nunca puede tumbar el webhook: si algo falla aquí, se sigue procesando igual.
+    try {
+      for (const aviso of avisosDeMeta(body, (id) => map.has(id))) this.logger.warn(`WhatsApp: ${aviso}`);
+    } catch {
+      /* solo es diagnóstico */
+    }
     const { messages, statuses } = WhatsAppCloudAdapter.parseWebhook(body, (id) => map.get(id));
     await this.inbound.addBulk([
       ...messages.map((message) => ({ name: 'message', data: { kind: 'message' as const, message }, opts: { ...jobOpts, jobId: message.externalMessageId } })),
