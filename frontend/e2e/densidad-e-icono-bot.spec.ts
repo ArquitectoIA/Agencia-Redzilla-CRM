@@ -40,7 +40,7 @@ test.describe("Icono del bot en la fila", () => {
     });
     await abrir(app, "/bandeja?vista=todas");
     const icono = (i: number) => filas(app).nth(i).locator('[aria-label^="Bot "]');
-    await expect(icono(0)).toHaveAttribute("aria-label", "Bot activado");
+    await expect(icono(0)).toHaveAttribute("aria-label", /^Bot activado/);
     await expect(icono(1)).toHaveAttribute("aria-label", /^Bot desactivado/);
     await expect(icono(2)).toHaveAttribute("aria-label", /^Bot desactivado/);
     await expect(icono(3)).toHaveAttribute("aria-label", /^Bot desactivado/);
@@ -85,8 +85,49 @@ test.describe("Icono del bot en la fila", () => {
     expect(enviados[0]!.body).toEqual({ enabled: true });
     // No se abrió el chat.
     expect(app.url()).toBe(url);
-    // Con el bot ya activo el icono no es un botón: no manda nada.
+    // Con el bot ya activo el botón es el de desactivar, no el de activar.
     await expect(filas(app).nth(1).getByRole("button", { name: /Pulsa para activarlo/ })).toHaveCount(0);
+    await expect(filas(app).nth(1).getByRole("button", { name: /Pulsa para desactivarlo/ })).toHaveCount(1);
+  });
+
+  test("pulsar el icono del bot activado lo desactiva en ese chat sin abrir la conversación", async ({ app }) => {
+    const enviados: { body: unknown }[] = [];
+    await app.route((url) => url.pathname.endsWith("/api/conversations") && url.search.length > 0, async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      json.items = json.items.map((c: Record<string, unknown>, i: number) => (i === 0 ? { ...c, aiEnabled: true, aiState: "ATTENDING" } : c));
+      await route.fulfill({ response: res, json });
+    });
+    await app.route((url) => /[/]api[/]conversations[/][a-z0-9]+[/]ai$/.test(url.pathname), async (route) => {
+      enviados.push({ body: route.request().postDataJSON() });
+      await route.fulfill({ status: 500, json: { message: "simulado" } });
+    });
+    await abrir(app, "/bandeja?vista=todas");
+    const url = app.url();
+    await expect(filas(app).first().locator('[aria-label^="Bot activado"]')).toBeVisible();
+    await filas(app).first().getByRole("button", { name: /Pulsa para desactivarlo/ }).click();
+    await expect.poll(() => enviados.length).toBe(1);
+    expect(enviados[0]!.body).toEqual({ enabled: false });
+    // No se abrió el chat.
+    expect(app.url()).toBe(url);
+    // El servidor falló (simulado): se avisa y el icono sigue como estaba.
+    await expect(app.getByText("simulado")).toBeVisible();
+    await expect(filas(app).first().locator('[aria-label^="Bot activado"]')).toBeVisible();
+  });
+
+  test.describe("sin permiso para cambiarlo", () => {
+    test.use({ rol: "observador" });
+    test("el observador ve el estado del bot pero no puede pulsarlo", async ({ app }) => {
+      await app.route((url) => url.pathname.endsWith("/api/conversations") && url.search.length > 0, async (route) => {
+        const res = await route.fetch();
+        const json = await res.json();
+        json.items = json.items.map((c: Record<string, unknown>, i: number) => (i === 0 ? { ...c, aiEnabled: true, aiState: "ATTENDING" } : c));
+        await route.fulfill({ response: res, json });
+      });
+      await abrir(app, "/bandeja?vista=todas");
+      await expect(filas(app).first().locator('[aria-label="Bot activado"]')).toBeVisible();
+      await expect(filas(app).first().getByRole("button", { name: /Pulsa para/ })).toHaveCount(0);
+    });
   });
 
   test("el icono de la fila y el panel de la derecha dicen lo mismo", async ({ app }) => {

@@ -189,8 +189,30 @@ export function ConversationItem({
                   {recordatorios.failed > 0 ? <AlertTriangle className="size-4" strokeWidth={2.25} /> : <AlarmClock className="size-4" strokeWidth={2.25} />}
                 </span>
               ) : null}
-              {/* ¿El bot atiende este chat? Se distingue por forma y por color, en modo claro y oscuro. */}
-              {botActivo || !puedeBloquear ? (
+              {/* ¿El bot atiende este chat? Se distingue por forma y por color, en modo claro y oscuro.
+                  Quien puede cambiarlo lo pulsa para encender o apagar el bot en este chat sin abrir la conversación;
+                  el observador solo ve el icono. */}
+              {puedeBloquear ? (
+                <button
+                  type="button"
+                  aria-label={botActivo ? "Bot activado. Pulsa para desactivarlo en este chat" : "Bot desactivado. Pulsa para activarlo en este chat"}
+                  title={botActivo ? "Bot activado: pulsa para desactivarlo en este chat" : "Bot desactivado: pulsa para activarlo en este chat"}
+                  disabled={activarBot.isPending}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    activarBot.mutate(!botActivo);
+                  }}
+                  className={cn(
+                    "grid size-6 cursor-pointer place-items-center rounded-md ring-1 ring-inset transition disabled:opacity-50",
+                    botActivo
+                      ? "bg-success/15 text-success ring-success/40 hover:bg-surface-2 hover:text-muted hover:ring-border"
+                      : "bg-surface-2 text-muted ring-border hover:bg-success/15 hover:text-success hover:ring-success/40",
+                  )}
+                >
+                  {botActivo ? <Bot className="size-4" strokeWidth={2.25} /> : <BotOff className="size-4" strokeWidth={2.25} />}
+                </button>
+              ) : (
                 <span
                   role="img"
                   aria-label={botActivo ? "Bot activado" : "Bot desactivado"}
@@ -202,22 +224,6 @@ export function ConversationItem({
                 >
                   {botActivo ? <Bot className="size-4" strokeWidth={2.25} /> : <BotOff className="size-4" strokeWidth={2.25} />}
                 </span>
-              ) : (
-                // Bot desactivado: pulsarlo lo activa en este chat sin abrir la conversación.
-                <button
-                  type="button"
-                  aria-label="Bot desactivado. Pulsa para activarlo en este chat"
-                  title="Bot desactivado: pulsa para activarlo en este chat"
-                  disabled={activarBot.isPending}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    activarBot.mutate(true);
-                  }}
-                  className="grid size-6 cursor-pointer place-items-center rounded-md bg-surface-2 text-muted ring-1 ring-border ring-inset transition hover:bg-success/15 hover:text-success hover:ring-success/40 disabled:opacity-50"
-                >
-                  <BotOff className="size-4" strokeWidth={2.25} />
-                </button>
               )}
               <span className={cn("text-[11px] tabular", sinLeer ? "font-semibold text-brand" : "text-muted")}>{chatTime(c.lastMessageAt)}</span>
             </span>
