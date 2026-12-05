@@ -251,3 +251,20 @@ Lo que sigue es el registro de la versión 1. Sus tareas T001 a T007 se construy
 - [review-after] V19 — Una programada que se cancela sola por audiencia vacía o datos que ya no sirven queda sin motivo en `cancelReason`; el motivo está en la auditoría. La pantalla (entrega 4) debe distinguirla de una cancelación manual.
 - [review-after] V20 — La etapa «Ganado» como filtro incluye oportunidades cerradas hace tiempo (el tablero solo muestra 30 días).
 - [review-after] V21 — Si un humano escribe en un chat silencioso, ese chat pasa a contar en informes y API pública.
+
+### Entrega 3 — cierre — 2026-12-05
+- Decisiones de la persona responsable durante el cierre: una difusión en curso termina de salir aunque se desactive a quien la creó (R44); tope de destinatarios = límite de Meta con máximo 10 000, o 5 000 si no se puede leer (R45); el bloqueo del cambio de cargo vale solo para difusiones (R43).
+- Revisión de cierre, tres lentes sobre toda la rama (393e263): corrección 0 bloqueos, seguridad 0 bloqueos, pruebas 0 bloqueos. La lente de pruebas ejecutó 185 pruebas y 20 mutantes en una copia: 2 sobrevivían (relectura del estado antes de cada fila; mensaje aceptado por Meta tras un corte). Mejoras aplicadas en b068c53, b013d2d y 66eeaac.
+- R45 construido en 0c02889 (`channels/messaging-limit.ts`).
+- Revisión del tramo final (393e263..2db162c): **1 bloqueo** — el tope «sin avance» contaba el reclamo como avance y una fila que falla siempre impedía cerrar la difusión. Arreglado en eb627a2 y a031a62 (el avance es solo un envío o un fallo real; el cierre por rendición no cuenta). 5 mejoras aplicadas en eb627a2.
+- Unión con `desarrollo` (21 commits de la bandeja) en 2e7fed6; choque de imports en `inbox.service.ts` resuelto conservando ambos.
+- Controles finales verificados por el coordinador sobre a031a62: `pnpm build` ✅ · `pnpm lint` 0 errores ✅ · `pnpm test` 148 archivos, 1 762 pruebas ✅ · `pnpm test:e2e` 356 de 359; no pasan, ajenos: `notification-preferences` (2) y `templates` A2/A15.
+- Inestables vistos en corridas intermedias, cada uno una vez y verde al repetir solo: `inbox-search`, `inbox-personal-state`, `push-subscriptions`, `identity-lists`. Causa sin demostrar; sospecha: la cuenta de demo compartida.
+- Sin verificar: la llamada real a Graph para el límite de mensajes y los nombres de nivel distintos de `TIER_250`; el disparo real del `@Cron`; el aviso en vivo en un navegador; el coste del filtro de chat silencioso en cuentas con millones de mensajes; el ritmo de 80/s por número de Meta.
+- Nada desplegado: las dos migraciones de difusiones v2 no están aplicadas en el servidor de desarrollo.
+
+### Decision queue (cierre de la entrega 3)
+- [resuelta 2026-12-05] Alcance del asesor: solo sus contactos. · [resuelta] V16 tope de 24 h: ahora por falta de avance. · [resuelta] tope de destinatarios (R45).
+- [fuera de esta entrega] Seguridad en `auth.acceptInvitation`: con un usuario que ya existe emite sesión sin comprobar identidad y puede bajar el cargo de un propietario. Leído en el código, sin reproducir. Propuesta una tarea aparte.
+- [para la entrega 4] La pantalla aún no conoce `cap`, `over`, `AUDIENCE_TOO_LARGE`, `REQUEST_KEY_REUSED` ni la cancelación automática sin motivo (V19).
+- [review-after] V22 — Un operador de plataforma o de agencia sin membresía puede crear una difusión, pero su programada se cancela como `PERMISSION` y no recibe el aviso en vivo.
