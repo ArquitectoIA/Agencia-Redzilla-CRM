@@ -6,8 +6,48 @@ import { ChannelSendError, codigoDeError } from '../channel-adapter.js';
 import type { ChannelAdapter, InboundMessage, MessageStatusUpdate, OutboundMessage, OutboundTarget, RemoteFile, RemoteTemplate, SendResult, TemplateDefinition } from '../channel-adapter.js';
 import * as templateApi from './whatsapp-template-api.js';
 
-/** WhatsApp admite hasta 16 MB en video y audio; con margen, nada pasa de 25 MB por nuestro servidor. */
-export const MAX_ARCHIVO_BYTES = 25 * 1024 * 1024;
+/**
+ * Lo máximo que se descarga de Meta para mostrarlo: 100 MB, que es también lo máximo que Meta entrega a una app.
+ * Un video de un cliente puede pesar bastante más de los 16 MB que WhatsApp admite al enviar. Lo que pasa de 100 MB
+ * ni siquiera llega: Meta no avisa.
+ */
+export const MAX_ARCHIVO_BYTES = 100 * 1024 * 1024;
+/** Tiempo para bajar el archivo entero. Un video grande no cabe en los 30 s que bastan para una foto. */
+const MAX_DESCARGA_MS = 120_000;
+
+/**
+ * Lee el cuerpo por trozos y corta en cuanto pasa del tope. Así un archivo que no declara su tamaño (o lo declara mal)
+ * no se baja entero a la memoria antes de rechazarlo.
+ */
+async function leerConTope(res: Response, demasiadoGrande: () => Error): Promise<Uint8Array> {
+  if (!res.body) {
+    const todo = new Uint8Array(await res.arrayBuffer());
+    if (todo.byteLength > MAX_ARCHIVO_BYTES) throw demasiadoGrande();
+    return todo;
+  }
+  const reader = res.body.getReader();
+  const trozos: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_ARCHIVO_BYTES) throw demasiadoGrande();
+      trozos.push(value);
+    }
+  } catch (err) {
+    await reader.cancel().catch(() => undefined);
+    throw err;
+  }
+  const data = new Uint8Array(total);
+  let pos = 0;
+  for (const t of trozos) {
+    data.set(t, pos);
+    pos += t.byteLength;
+  }
+  return data;
+}
 
 interface WhatsAppCredentials {
   accessToken: string;
@@ -196,13 +236,12 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     if (!info.ok || !meta.url) throw noDisponible();
     if (!esEnlaceDeMeta(meta.url)) throw new Error('Meta devolvió un enlace de descarga que no es suyo');
 
-    const res = await fetch(meta.url, { headers, signal: AbortSignal.timeout(30_000) });
+    const res = await fetch(meta.url, { headers, signal: AbortSignal.timeout(MAX_DESCARGA_MS) });
     if (!res.ok) throw noDisponible();
     const demasiadoGrande = () => new Error('El archivo es demasiado grande para mostrarlo aquí');
     // Se avisa por el tamaño declarado antes de leerlo entero, y se comprueba otra vez con lo leído.
     if (Number(res.headers.get('content-length') ?? 0) > MAX_ARCHIVO_BYTES) throw demasiadoGrande();
-    const data = new Uint8Array(await res.arrayBuffer());
-    if (data.byteLength > MAX_ARCHIVO_BYTES) throw demasiadoGrande();
+    const data = await leerConTope(res, demasiadoGrande);
     return { data, mimeType: meta.mime_type ?? res.headers.get('content-type') ?? 'application/octet-stream' };
   }
 
