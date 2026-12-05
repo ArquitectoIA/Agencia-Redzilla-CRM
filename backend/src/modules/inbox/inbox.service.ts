@@ -556,6 +556,17 @@ export class InboxService {
     };
   }
 
+  /**
+   * Pone en cada mensaje de una persona el nombre de quien lo escribió (`senderName`), leído de su usuario. Así el nombre sale aunque
+   * esa persona no esté en la lista del equipo de la cuenta (administradores de plataforma o de agencia entran sin ser miembros).
+   */
+  private async conNombreDeAutor<T extends { senderUserId: string | null }>(rows: T[]): Promise<(T & { senderName: string | null })[]> {
+    const ids = [...new Set(rows.map((r) => r.senderUserId).filter((id): id is string => !!id))];
+    const users = ids.length ? await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : [];
+    const nombres = new Map(users.map((u) => [u.id, u.name]));
+    return rows.map((r) => ({ ...r, senderName: r.senderUserId ? (nombres.get(r.senderUserId) ?? null) : null }));
+  }
+
   async messages(conversationId: string, before?: string) {
     await this.get(conversationId);
     const items = await this.prisma.message.findMany({
@@ -564,7 +575,7 @@ export class InboxService {
       take: 60,
       include: { reactions: { select: { emoji: true, actor: true } }, attachment: ADJUNTO_VISIBLE },
     });
-    return items.reverse();
+    return this.conNombreDeAutor(items.reverse());
   }
 
   /**
@@ -637,8 +648,9 @@ export class InboxService {
           status: 'SENT',
         },
       });
-      this.realtime.toAccount(scope.accountId, 'message.created', note);
-      return note;
+      const [conNombre] = await this.conNombreDeAutor([note]);
+      this.realtime.toAccount(scope.accountId, 'message.created', conNombre);
+      return conNombre;
     }
 
     // Se avisa antes de crear el mensaje, en vez de dejarlo fallido.
@@ -1364,7 +1376,7 @@ export class InboxService {
       },
       ...withAttachment,
     });
-    this.realtime.toAccount(accountId, 'message.created', message);
+    this.realtime.toAccount(accountId, 'message.created', (await this.conNombreDeAutor([message]))[0]);
 
     try {
       if (conversation.person.blockedAt) throw new Error('El contacto está bloqueado: no se le envían mensajes');
@@ -1396,7 +1408,7 @@ export class InboxService {
       where: { id: conversationId },
       data: { lastMessageAt: new Date(), lastMessagePreview: (input.body ?? vistaPreviaDelTipo(input.type, input.sticker ? { kind: 'sticker' } : undefined)).slice(0, 140) },
     });
-    this.realtime.toAccount(accountId, 'message.updated', message);
+    this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([message]))[0]);
     return message;
   }
 

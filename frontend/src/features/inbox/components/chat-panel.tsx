@@ -357,7 +357,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
                     <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted capitalize shadow-card backdrop-blur">{dayLabel(m.createdAt)}</span>
                   </div>
                 ) : null}
-                <MessageBubble m={m} authorName={m.senderUserId ? members.get(m.senderUserId)?.name : undefined} acciones={m.type === "NOTE" ? undefined : acciones} />
+                <MessageBubble m={m} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} />
               </Fragment>
             );
           })}
