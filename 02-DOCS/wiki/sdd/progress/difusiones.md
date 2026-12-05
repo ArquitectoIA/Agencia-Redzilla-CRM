@@ -16,6 +16,7 @@ slug: difusiones
 - 2026-12-05 — La persona responsable pidió dejar la versión 1 («nos estamos enredando») y dio un requerimiento nuevo: envío masivo sencillo, sin horarios ni restricciones puestas por Redzy.
 - 2026-12-05 — Spec versión 2 escrita, con cuatro preguntas respondidas (acepta las cuatro recomendaciones), informe reducido a un resumen por fila y sin motivos de fallo en pantalla. Aprobada: «Sí, apruebo».
 - 2026-12-05 — Plan versión 2 escrito (T01–T19, seis entregas). Espera aprobación.
+- 2026-12-05 — Lectura cruzada independiente del plan contra la spec y el código: 3 bloqueos y 9 mejoras, todos incorporados. Bloqueos: el interruptor del permiso no existía en el frontend (va en T13); la reapertura del chat silencioso se saltaba la oportunidad, el reparto y los avisos (T04 la trata como chat nuevo); una fila colgada con mensaje a medias no tenía estado final (queda fallida «sin confirmar», nunca se reenvía; T11). Mejoras: idempotencia propia en el envío, código de error de Meta que nadie guardaba, archivo subido una vez, avisos y estados que no atascan la bandeja, recuento de contadores.
 
 ### Decision queue
 - [review-after] V1 — El chat silencioso de quien nunca escribió: confirmar al ver las capturas, T04 y T14.
