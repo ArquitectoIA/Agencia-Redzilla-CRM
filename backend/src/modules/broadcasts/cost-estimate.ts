@@ -27,7 +27,8 @@ const key = (countryCode: string, category: RateCategory) => `${countryCode.toUp
 export function costFor(recipients: { countryCode?: string | null }[], category: RateCategory, rates: Rate[]): CostEstimate {
   const micros = new Map<string, number>();
   for (const rate of rates) {
-    const value = Math.round(Number(String(rate.price)) * MICROS);
+    const text = String(rate.price).trim();
+    const value = text === '' ? Number.NaN : Math.round(Number(text) * MICROS);
     if (rate.currency === CURRENCY && Number.isFinite(value) && value >= 0) micros.set(key(rate.countryCode, rate.category), value);
   }
   let total = 0;

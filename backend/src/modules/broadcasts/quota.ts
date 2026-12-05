@@ -15,5 +15,7 @@ export function broadcastDailyAllowance(limit: number): number {
 export function available(input: { limit: number; broadcastRecipients24h: number; allTemplateRecipients24h: number }): number {
   const fromAllowance = broadcastDailyAllowance(input.limit) - input.broadcastRecipients24h;
   const fromLimit = input.limit - input.allTemplateRecipients24h;
-  return Math.max(0, Math.min(fromAllowance, fromLimit));
+  const free = Math.floor(Math.min(fromAllowance, fromLimit));
+  // Un dato que falta o no es número no abre cupo.
+  return Number.isFinite(free) ? Math.max(0, free) : 0;
 }

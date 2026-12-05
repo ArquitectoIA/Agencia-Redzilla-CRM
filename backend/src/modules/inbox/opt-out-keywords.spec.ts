@@ -39,4 +39,14 @@ describe('palabras de baja', () => {
   it('otras palabras parecidas no cuentan', () => {
     for (const text of ['bajas', 'stopp', 'nomas', 'no', 'mas', 'alto', 'salir']) expect(match(text, recent), text).toBe(false);
   });
+
+  it('un emoji o signo pegado a la palabra no impide la baja', () => {
+    expect(match('baja 👍', none)).toBe(true);
+    expect(match('stop 🙏', none)).toBe(true);
+  });
+
+  it('un mensaje muy largo no es una baja y no se analiza', () => {
+    expect(match(`baja${' '.repeat(100)}`, none)).toBe(false);
+    expect(match(`a${' '.repeat(200_000)}a`, recent)).toBe(false);
+  });
 });

@@ -36,6 +36,15 @@ describe('costo estimado', () => {
     expect(costFor([...co(2), { countryCode: 'BR' }], 'MARKETING', mixed)).toEqual({ total: 0.025, currency: 'USD', withoutRate: 1 });
   });
 
+  it('acepta el precio como texto o decimal de la base, y un precio vacío o inválido es «sin tarifa»', () => {
+    const as = (price: Rate['price']): Rate[] => [{ countryCode: 'CO', category: 'MARKETING', price, currency: 'USD' }];
+    expect(costFor(co(88), 'MARKETING', as('0.0125')).total).toBe(1.1);
+    expect(costFor(co(88), 'MARKETING', as({ toString: () => '0.012500' })).total).toBe(1.1);
+    expect(costFor(co(5), 'MARKETING', as(''))).toEqual({ total: 0, currency: 'USD', withoutRate: 5 });
+    expect(costFor(co(5), 'MARKETING', as('abc')).withoutRate).toBe(5);
+    expect(costFor(co(5), 'MARKETING', as(-1)).withoutRate).toBe(5);
+  });
+
   it('el país se compara sin importar mayúsculas', () => {
     expect(costFor([{ countryCode: 'co' }], 'MARKETING', rates).total).toBe(0.0125);
   });

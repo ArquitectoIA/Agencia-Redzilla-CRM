@@ -31,4 +31,11 @@ describe('cupo disponible para difusiones', () => {
     expect(available({ limit: 255, broadcastRecipients24h: 0, allTemplateRecipients24h: 0 })).toBe(229);
     expect(available({ limit: 5, broadcastRecipients24h: 0, allTemplateRecipients24h: 0 })).toBe(4);
   });
+
+  it('un dato que falta no abre cupo', () => {
+    const missing = undefined as unknown as number;
+    expect(available({ limit: missing, broadcastRecipients24h: 0, allTemplateRecipients24h: 0 })).toBe(0);
+    expect(available({ limit: 250, broadcastRecipients24h: missing, allTemplateRecipients24h: 0 })).toBe(0);
+    expect(available({ limit: 250, broadcastRecipients24h: 0, allTemplateRecipients24h: Number.NaN })).toBe(0);
+  });
 });

@@ -19,16 +19,24 @@ describe('días que tomará una difusión', () => {
     expect(days({ recipients: 0, limit: 250, startAt: bogota('2026-12-14T09:00'), holidays })).toBe(1);
   });
 
-  it('cuenta los días del calendario: domingo y festivo alargan la espera', () => {
-    // Viernes 4, sábado 5, (domingo 6 cerrado), lunes 7: tres días de envío en cuatro del calendario.
-    expect(days({ recipients: 600, limit: 250, startAt: bogota('2026-12-04T09:00'), holidays })).toBe(4);
-    // Lunes 7, (martes 8 festivo), miércoles 9: dos días de envío en tres del calendario.
-    expect(days({ recipients: 450, limit: 250, startAt: bogota('2026-12-07T09:00'), holidays })).toBe(3);
+  it('cuenta solo los días con horario abierto: domingo y festivo no suman', () => {
+    // Viernes 4, sábado 5, (domingo 6 cerrado), lunes 7: tres días de envío.
+    expect(days({ recipients: 600, limit: 250, startAt: bogota('2026-12-04T09:00'), holidays })).toBe(3);
+    // Lunes 7, (martes 8 festivo), miércoles 9: dos días de envío.
+    expect(days({ recipients: 450, limit: 250, startAt: bogota('2026-12-07T09:00'), holidays })).toBe(2);
   });
 
-  it('si se empieza con el día ya cerrado, ese día no envía pero sí cuenta', () => {
-    expect(days({ recipients: 225, limit: 250, startAt: bogota('2026-12-14T19:00'), holidays })).toBe(2);
-    expect(days({ recipients: 225, limit: 250, startAt: bogota('2026-12-12T15:00'), holidays })).toBe(3); // sábado tarde → lunes
+  it('el día de inicio cuenta si todavía le queda horario, aunque no haya abierto', () => {
+    expect(days({ recipients: 225, limit: 250, startAt: bogota('2026-12-14T06:00'), holidays })).toBe(1);
+    expect(days({ recipients: 226, limit: 250, startAt: bogota('2026-12-14T06:00'), holidays })).toBe(2);
+  });
+
+  it('si se empieza con el día ya cerrado, ese día no cuenta y el calendario limita igual', () => {
+    expect(days({ recipients: 225, limit: 250, startAt: bogota('2026-12-14T19:00'), holidays })).toBe(1);
+    // Calendario hasta el martes 15: empezando el lunes ya cerrado solo queda un día de envío.
+    const short: HolidayCalendar = { dates: new Set(), coveredThrough: '2026-12-15' };
+    expect(days({ recipients: 2250, limit: 250, startAt: bogota('2026-12-14T19:00'), holidays: short })).toBe(1);
+    expect(days({ recipients: 2250, limit: 250, startAt: bogota('2026-12-14T09:00'), holidays: short })).toBe(2);
   });
 
   it('con un cupo mínimo no se queda dando vueltas', () => {
