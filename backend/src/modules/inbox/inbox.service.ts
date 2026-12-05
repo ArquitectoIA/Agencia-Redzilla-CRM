@@ -1518,8 +1518,9 @@ export class InboxService {
     if (!msg) return;
     const order = { PENDING: 0, SENT: 1, DELIVERED: 2, READ: 3, FAILED: 4, RECEIVED: 0 };
     if (status !== 'FAILED' && order[status] <= order[msg.status]) return;
-    const updated = await this.prisma.message.update({ where: { id: msg.id }, data: { status, error } });
-    this.realtime.toAccount(accountId, 'message.updated', updated);
+    // El aviso lleva el mensaje completo (con su archivo y el nombre de quien lo escribió): si no, la pantalla pierde el audio o la imagen al llegar los ticks.
+    const updated = await this.prisma.message.update({ where: { id: msg.id }, data: { status, error }, include: { attachment: ADJUNTO_VISIBLE } });
+    this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([updated]))[0]);
   }
 
   findForSystem(accountId: string, conversationId: string) {
