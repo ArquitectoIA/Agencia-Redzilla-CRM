@@ -907,16 +907,20 @@ export class InboxService {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     if (mensajes.length !== messageIds.length) throw new NotFoundException('Alguno de los mensajes ya no existe en este chat');
-    if (mensajes.some((m) => !esReenviable(m))) throw new UnprocessableEntityException('Las notas internas, las plantillas y los mensajes que no se enviaron no se pueden reenviar');
+    if (mensajes.some((m) => !esReenviable(m))) throw new UnprocessableEntityException('Alguno de los mensajes no se puede reenviar: las notas internas, las plantillas, los mensajes que no se enviaron y los archivos que ya no están disponibles quedan fuera');
 
     // Cada archivo se obtiene una sola vez, aunque vaya a varios chats: el del equipo ya está en el disco; el del cliente se pide a WhatsApp y se guarda.
+    // Lo que se guarda de nuevo se anota para soltar su espacio reservado y borrarlo si ningún mensaje llegó a usarlo.
     const archivos = new Map<string, Promise<MediaParaEnviar | { error: string }>>();
+    const guardadosNuevos: { storageRef: string; bytes: number }[] = [];
     const archivoDe = (m: (typeof mensajes)[number]) => {
       let promesa = archivos.get(m.id);
       if (!promesa) {
-        promesa = this.archivoParaReenviar(scope.accountId, originId, m.attachment!).catch((err: Error) => ({
-          error: err instanceof PayloadTooLargeException ? err.message : `El archivo ya no está disponible: ${err.message}`,
-        }));
+        promesa = this.archivoParaReenviar(scope.accountId, originId, m.attachment!, guardadosNuevos).catch((err: Error) => {
+          // El detalle (rutas, errores de red) queda en el registro; a la persona le llega solo el motivo en sencillo.
+          this.logger.warn(`No se pudo obtener el archivo del mensaje ${m.id} para reenviarlo: ${err.message}`);
+          return { error: err instanceof PayloadTooLargeException ? err.message : 'El archivo ya no está disponible' };
+        });
         archivos.set(m.id, promesa);
       }
       return promesa;
@@ -942,9 +946,12 @@ export class InboxService {
       for (const m of mensajes) {
         const clientId = clientIdDeReenvio(input.clientId, m.id);
         try {
-          const ya = await this.prisma.message.findFirst({ where: { accountId: scope.accountId, conversationId: destinoId, clientId }, select: { id: true } });
+          // Si esta misma copia ya existe (la petición se repitió), no se vuelve a mandar; se cuenta según cómo quedó.
+          const ya = await this.prisma.message.findFirst({ where: { accountId: scope.accountId, conversationId: destinoId, clientId }, select: { id: true, status: true, error: true } });
           if (ya) {
-            sent++;
+            if (ya.status === 'FAILED') failed.push({ messageId: m.id, reason: ya.error ?? 'WhatsApp no aceptó el mensaje' });
+            else if (ya.status === 'PENDING') failed.push({ messageId: m.id, reason: 'Todavía se está enviando: revisa el chat en unos segundos' });
+            else sent++;
             continue;
           }
           const sticker = esSticker(m);
@@ -975,6 +982,11 @@ export class InboxService {
             ultimo = enviado;
           }
         } catch (err) {
+          // Una petición igual, a la vez, ya creó este mismo mensaje: no es un fallo.
+          if ((err as { code?: string }).code === 'P2002') {
+            sent++;
+            continue;
+          }
           this.logger.warn(`No se pudo reenviar el mensaje ${m.id} al chat ${destinoId}: ${(err as Error).message}`);
           failed.push({ messageId: m.id, reason: 'No se pudo enviar este mensaje' });
         }
@@ -984,11 +996,20 @@ export class InboxService {
       return { conversationId: destinoId, sent, failed };
     };
 
-    return { results: await Promise.all(destinationIds.map(aUnChat)) };
+    try {
+      return { results: await Promise.all(destinationIds.map(aUnChat)) };
+    } finally {
+      // Igual que al enviar un archivo nuevo: el espacio reservado se suelta (lo usado ya cuenta en la base) y el archivo que ningún mensaje usó no se queda en el disco.
+      for (const { storageRef, bytes } of guardadosNuevos) {
+        this.liberarEspacio(scope.accountId, bytes);
+        const enUso = await this.prisma.messageAttachment.findFirst({ where: { accountId: scope.accountId, storageRef }, select: { id: true } }).catch(() => 'error' as const);
+        if (enUso === null) await this.storage.remove(scope.accountId, storageRef).catch(() => undefined);
+      }
+    }
   }
 
-  /** El archivo de un mensaje listo para enviarlo de nuevo. */
-  private async archivoParaReenviar(accountId: string, originId: string, adjunto: { storageRef: string | null; providerMediaId: string | null; mimeType: string; fileName: string | null; sizeBytes: number | null }): Promise<MediaParaEnviar> {
+  /** El archivo de un mensaje listo para enviarlo de nuevo. Si lo guarda de nuevo en el disco, lo anota en `guardados`. */
+  private async archivoParaReenviar(accountId: string, originId: string, adjunto: { storageRef: string | null; providerMediaId: string | null; mimeType: string; fileName: string | null; sizeBytes: number | null }, guardados: { storageRef: string; bytes: number }[]): Promise<MediaParaEnviar> {
     if (adjunto.storageRef) {
       const data = await this.storage.read(accountId, adjunto.storageRef);
       return { storageRef: adjunto.storageRef, mimeType: adjunto.mimeType, fileName: adjunto.fileName ?? 'archivo', sizeBytes: adjunto.sizeBytes ?? data.byteLength, data };
@@ -999,6 +1020,7 @@ export class InboxService {
     if (!adapter.fetchMedia) throw new Error('este canal no entrega archivos');
     const archivo = await adapter.fetchMedia(conversation.channel, adjunto.providerMediaId);
     const storageRef = await this.reservarEspacioYGuardar(accountId, archivo.data);
+    guardados.push({ storageRef, bytes: archivo.data.byteLength });
     return { storageRef, mimeType: archivo.mimeType.split(';')[0].trim().toLowerCase() || adjunto.mimeType, fileName: adjunto.fileName ?? 'archivo', sizeBytes: archivo.data.byteLength, data: archivo.data };
   }
 

@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { InboxService } from './inbox.service.js';
@@ -8,17 +8,19 @@ const DATOS = new Uint8Array([1, 2, 3, 4]);
 const adjunto = (extra: object = {}) => ({ kind: 'IMAGE', mimeType: 'image/jpeg', fileName: 'foto.jpg', sizeBytes: 4, storageRef: 'acc-1/foto', providerMediaId: 'wa-foto', status: 'READY', ...extra });
 const msg = (id: string, extra: object = {}) => ({ id, type: 'TEXT', body: `texto ${id}`, status: 'SENT', direction: 'OUTBOUND', payload: null, attachment: null, createdAt: new Date(`2026-12-05T10:0${id.slice(-1)}:00Z`), ...extra });
 
-function setup(opts: { mensajes?: unknown[]; destinos?: Record<string, { canSend?: boolean; windowOpen?: boolean; falla?: boolean }>; yaEnviado?: unknown; fetchMedia?: () => Promise<unknown> } = {}) {
+function setup(opts: { mensajes?: unknown[]; destinos?: Record<string, { canSend?: boolean; windowOpen?: boolean; falla?: boolean }>; yaEnviado?: unknown; adjuntoCreado?: unknown; falloAlCrear?: boolean; fetchMedia?: () => Promise<unknown> } = {}) {
   const mensajes = opts.mensajes ?? [msg('m1'), msg('m2')];
   const prisma = {
     message: { findMany: vi.fn().mockResolvedValue(mensajes), findFirst: vi.fn().mockResolvedValue(opts.yaEnviado ?? null) },
     conversation: { update: vi.fn().mockResolvedValue({}), findFirstOrThrow: vi.fn().mockResolvedValue({ channel: { type: 'WHATSAPP_CLOUD' } }) },
+    // Por defecto el archivo guardado ya lo usa algún mensaje (se creó el adjunto); con `null`, quedó suelto en el disco.
+    messageAttachment: { findFirst: vi.fn().mockResolvedValue(opts.adjuntoCreado === undefined ? { id: 'adj' } : opts.adjuntoCreado) },
     conversationUserState: { upsert: vi.fn().mockResolvedValue({}) },
     membership: { findFirst: vi.fn().mockResolvedValue({ createdAt: new Date() }) },
   };
   const fetchMedia = vi.fn(opts.fetchMedia ?? (async () => ({ data: DATOS, mimeType: 'image/jpeg' })));
   const channels = { adapter: vi.fn().mockReturnValue({ fetchMedia }) };
-  const storage = { save: vi.fn(), remove: vi.fn(), read: vi.fn().mockResolvedValue(DATOS) };
+  const storage = { save: vi.fn(), remove: vi.fn().mockResolvedValue(undefined), read: vi.fn().mockResolvedValue(DATOS) };
   const service = new InboxService(prisma as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, { publish: vi.fn() } as never, channels as never, {} as never, storage as never);
   const destinos = opts.destinos ?? { c2: {}, c3: {} };
   vi.spyOn(service, 'get').mockImplementation((async (id: string) => {
@@ -27,7 +29,9 @@ function setup(opts: { mensajes?: unknown[]; destinos?: Record<string, { canSend
     if (!d) throw new NotFoundException('Conversación no encontrada');
     return { send: { canSend: d.canSend ?? true, reason: d.canSend === false ? 'CHANNEL_DISCONNECTED' : null }, window: { isOpen: d.windowOpen ?? true }, awaitingSince: null, firstResponseAt: null, aiState: 'PAUSED', assigneeId: 'u1' };
   }) as never);
+  const liberar = vi.spyOn(service, 'liberarEspacio');
   const deliver = vi.spyOn(service, 'deliver').mockImplementation((async (_acc: string, conv: string, input: { clientId?: string }) => {
+    if (opts.falloAlCrear) throw new Error('no se pudo crear el mensaje');
     const falla = destinos[conv]?.falla;
     return { id: `${conv}-${input.clientId}`, status: falla ? 'FAILED' : 'SENT', error: falla ? 'Media upload error' : null };
   }) as never);
@@ -35,7 +39,7 @@ function setup(opts: { mensajes?: unknown[]; destinos?: Record<string, { canSend
   const run = <T>(fn: () => Promise<T>, role: 'ADVISOR' | 'VIEWER' = 'ADVISOR') => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role, isPlatformAdmin: false }, fn);
   const reenviar = (input: { messageIds?: string[]; destinationIds?: string[]; clientId?: string } = {}, role: 'ADVISOR' | 'VIEWER' = 'ADVISOR') =>
     run(() => service.forwardMessages('c1', { messageIds: input.messageIds ?? ['m1', 'm2'], destinationIds: input.destinationIds ?? ['c2', 'c3'], clientId: input.clientId ?? 'cli-12345' }), role);
-  return { service, prisma, storage, deliver, guardar, fetchMedia, reenviar };
+  return { service, prisma, storage, deliver, guardar, liberar, fetchMedia, reenviar };
 }
 
 describe('Reenviar mensajes', () => {
@@ -83,12 +87,58 @@ describe('Reenviar mensajes', () => {
     expect(deliver.mock.calls.every((c) => c[2].media?.storageRef === 'acc-1/nuevo')).toBe(true);
   });
 
+  it('el espacio que se reservó al guardar el archivo del cliente se libera al terminar, y el archivo en uso se queda', async () => {
+    const delCliente = msg('m1', { type: 'IMAGE', direction: 'INBOUND', body: null, attachment: adjunto({ storageRef: null }) });
+    const { storage, liberar, reenviar } = setup({ mensajes: [delCliente] });
+    await reenviar({ messageIds: ['m1'], destinationIds: ['c2', 'c3'] });
+    expect(liberar).toHaveBeenCalledTimes(1);
+    expect(liberar).toHaveBeenCalledWith('acc-1', DATOS.byteLength);
+    expect(storage.remove).not.toHaveBeenCalled();
+  });
+
+  it('si no llegó a crearse ningún mensaje con ese archivo, se libera el espacio y se borra del disco', async () => {
+    const delCliente = msg('m1', { type: 'IMAGE', direction: 'INBOUND', body: null, attachment: adjunto({ storageRef: null }) });
+    const { storage, liberar, reenviar } = setup({ mensajes: [delCliente], adjuntoCreado: null, falloAlCrear: true });
+    const { results } = await reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+    expect(results[0]).toMatchObject({ sent: 0, failed: [{ messageId: 'm1' }] });
+    expect(liberar).toHaveBeenCalledWith('acc-1', DATOS.byteLength);
+    expect(storage.remove).toHaveBeenCalledWith('acc-1', 'acc-1/nuevo');
+  });
+
+  it('el archivo propio del equipo no reserva espacio ni se borra', async () => {
+    const { storage, liberar, reenviar } = setup({ mensajes: [msg('m1', { type: 'IMAGE', body: null, attachment: adjunto() })], adjuntoCreado: null, falloAlCrear: true });
+    await reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+    expect(liberar).not.toHaveBeenCalled();
+    expect(storage.remove).not.toHaveBeenCalled();
+  });
+
   it('si el archivo ya no se puede obtener, ese mensaje no sale con su motivo y los demás sí', async () => {
     const roto = msg('m1', { type: 'IMAGE', direction: 'INBOUND', body: null, attachment: adjunto({ storageRef: null }) });
     const { deliver, reenviar } = setup({ mensajes: [roto, msg('m2')], fetchMedia: async () => { throw new Error('Media expired'); } });
     const { results } = await reenviar({ messageIds: ['m1', 'm2'], destinationIds: ['c2'] });
     expect(deliver).toHaveBeenCalledTimes(1);
-    expect(results[0]).toEqual({ conversationId: 'c2', sent: 1, failed: [{ messageId: 'm1', reason: 'El archivo ya no está disponible: Media expired' }] });
+    // El detalle técnico no le llega a la persona; solo el motivo en sencillo.
+    expect(results[0]).toEqual({ conversationId: 'c2', sent: 1, failed: [{ messageId: 'm1', reason: 'El archivo ya no está disponible' }] });
+  });
+
+  it('si la cuenta no tiene espacio para guardar el archivo del cliente, se dice tal cual y los demás mensajes salen', async () => {
+    const delCliente = msg('m1', { type: 'IMAGE', direction: 'INBOUND', body: null, attachment: adjunto({ storageRef: null }) });
+    const { guardar, reenviar } = setup({ mensajes: [delCliente, msg('m2')] });
+    guardar.mockRejectedValue(new PayloadTooLargeException('La cuenta llegó al límite de espacio para archivos.'));
+    const { results } = await reenviar({ messageIds: ['m1', 'm2'], destinationIds: ['c2'] });
+    expect(results[0]).toEqual({ conversationId: 'c2', sent: 1, failed: [{ messageId: 'm1', reason: 'La cuenta llegó al límite de espacio para archivos.' }] });
+  });
+
+  it('un documento y un video llevan su texto de pie; un sticker y un audio, nunca', async () => {
+    const doc = msg('m1', { type: 'DOCUMENT', body: 'Contrato', attachment: adjunto({ kind: 'DOCUMENT', mimeType: 'application/pdf', fileName: 'c.pdf' }) });
+    const video = msg('m2', { type: 'VIDEO', body: 'Mira el local', attachment: adjunto({ kind: 'VIDEO', mimeType: 'video/mp4', fileName: 'v.mp4' }) });
+    const sticker = msg('m3', { type: 'IMAGE', body: 'texto que no debe ir', payload: { kind: 'sticker' }, attachment: adjunto({ mimeType: 'image/webp', fileName: 's.webp' }) });
+    const { deliver, reenviar } = setup({ mensajes: [doc, video, sticker] });
+    await reenviar({ messageIds: ['m1', 'm2', 'm3'], destinationIds: ['c2'] });
+    expect(deliver.mock.calls[0]?.[2]).toMatchObject({ type: 'DOCUMENT', body: 'Contrato' });
+    expect(deliver.mock.calls[1]?.[2]).toMatchObject({ type: 'VIDEO', body: 'Mira el local' });
+    expect(deliver.mock.calls[2]?.[2]).toMatchObject({ type: 'IMAGE', sticker: true });
+    expect(deliver.mock.calls[2]?.[2].body).toBeUndefined();
   });
 
   it('un chat con la ventana de 24 h cerrada no recibe nada y se avisa; el otro sí recibe', async () => {
@@ -113,10 +163,48 @@ describe('Reenviar mensajes', () => {
   });
 
   it('repetir el mismo reenvío no duplica: lo que ya salió se cuenta como enviado sin volver a mandarlo', async () => {
-    const { deliver, reenviar } = setup({ yaEnviado: { id: 'ya', status: 'SENT' } });
+    const { deliver, prisma, reenviar } = setup({ yaEnviado: { id: 'ya', status: 'SENT' } });
     const { results } = await reenviar();
     expect(deliver).not.toHaveBeenCalled();
     expect(results.map((r) => r.sent)).toEqual([2, 2]);
+    // Se busca por chat de destino y por el identificador de cada copia, no uno solo para todos.
+    expect(prisma.message.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { accountId: 'acc-1', conversationId: 'c2', clientId: 'cli-12345:m1' } }));
+    expect(prisma.message.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { accountId: 'acc-1', conversationId: 'c3', clientId: 'cli-12345:m2' } }));
+  });
+
+  it('si la copia anterior había fallado, o sigue enviándose, no se cuenta como enviada ni se manda otra vez', async () => {
+    const fallida = setup({ mensajes: [msg('m1')], yaEnviado: { id: 'ya', status: 'FAILED', error: 'Media upload error' } });
+    const r1 = await fallida.reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+    expect(r1.results[0]).toEqual({ conversationId: 'c2', sent: 0, failed: [{ messageId: 'm1', reason: 'Media upload error' }] });
+    const enCurso = setup({ mensajes: [msg('m1')], yaEnviado: { id: 'ya', status: 'PENDING' } });
+    const r2 = await enCurso.reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+    expect(r2.results[0]?.sent).toBe(0);
+    expect(r2.results[0]?.failed[0]?.reason).toMatch(/Todavía se está enviando/);
+    expect(fallida.deliver).not.toHaveBeenCalled();
+    expect(enCurso.deliver).not.toHaveBeenCalled();
+  });
+
+  it('si una petición igual, a la vez, ya creó el mismo mensaje, se cuenta como enviado y no como fallo', async () => {
+    const { deliver, reenviar } = setup({ mensajes: [msg('m1')] });
+    deliver.mockRejectedValue(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
+    const { results } = await reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+    expect(results[0]).toEqual({ conversationId: 'c2', sent: 1, failed: [] });
+  });
+
+  it('si el envío lanza un error inesperado, ese mensaje queda fallido con un motivo genérico y no sale el detalle interno', async () => {
+    const { prisma, reenviar } = setup({ mensajes: [msg('m1')], falloAlCrear: true });
+    const { results } = await reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+    expect(results[0]).toEqual({ conversationId: 'c2', sent: 0, failed: [{ messageId: 'm1', reason: 'No se pudo enviar este mensaje' }] });
+    // Si nada salió, no cuenta como respuesta del equipo en ese chat.
+    expect(prisma.conversation.update).not.toHaveBeenCalled();
+  });
+
+  it('acepta justo el máximo: 20 mensajes y 5 chats', async () => {
+    const mensajes = Array.from({ length: 20 }, (_, i) => msg(`m${i % 10}`, { id: `x${i}` }));
+    const destinos = Object.fromEntries(['c2', 'c3', 'c4', 'c5', 'c6'].map((c) => [c, {}]));
+    const { deliver, reenviar } = setup({ mensajes, destinos });
+    await reenviar({ messageIds: mensajes.map((m) => (m as { id: string }).id), destinationIds: Object.keys(destinos) });
+    expect(deliver).toHaveBeenCalledTimes(100);
   });
 
   it('cuenta como respuesta del equipo en cada chat al que sí salió algo', async () => {
