@@ -245,7 +245,7 @@ describe('reloj: filas SENDING colgadas (R10, R12, R32)', () => {
     expect(avanza.sender.releaseStalled).toHaveBeenCalledTimes(1);
     expect(avanza.sender.closeStalled).not.toHaveBeenCalled();
     const since = new Date(NOW.getTime() - GIVE_UP_AFTER_MS);
-    expect(avanza.prisma.broadcastRecipient.count).toHaveBeenCalledWith({ where: { accountId: 'a1', broadcastId: 'b1', OR: [{ sentAt: { gte: since } }, { failedAt: { gte: since } }] } });
+    expect(avanza.prisma.broadcastRecipient.count).toHaveBeenCalledWith({ where: { accountId: 'a1', broadcastId: 'b1', OR: [{ sentAt: { gte: since } }, { failedAt: { gte: since }, OR: [{ reason: { not: REASON.SEND_FAILED } }, { reason: null }, { messageId: { not: null } }] }] } });
     const parada = build({ stalled: [stalled()], message: null, startedAt: viejo, progress: 0 });
     await parada.clock.runDue(NOW);
     expect(parada.sender.releaseStalled).not.toHaveBeenCalled();
@@ -259,6 +259,14 @@ describe('reloj: filas SENDING colgadas (R10, R12, R32)', () => {
     const expiredWhere = prisma.broadcast.findMany.mock.calls.find((c) => 'startedAt' in c[0].where)![0].where;
     expect(JSON.stringify(advancingWhere)).not.toContain('claimedAt');
     expect(JSON.stringify(expiredWhere)).not.toContain('claimedAt');
+  });
+
+  it('A1: el cierre por rendición (FAILED «no se pudo enviar», sin mensaje) no cuenta como avance: no frena el cierre de las demás filas envenenadas', async () => {
+    const { clock, prisma } = build({ stalled: [stalled()], message: null, startedAt: new Date(NOW.getTime() - GIVE_UP_AFTER_MS - 6 * 3_600_000) });
+    await clock.runDue(NOW);
+    const where = (prisma.broadcastRecipient.count.mock.calls as unknown as [{ where: { OR: { failedAt?: unknown; OR?: unknown[] }[] } }][])[0][0].where;
+    const failed = where.OR.find((c) => 'failedAt' in c)!;
+    expect(failed.OR).toEqual([{ reason: { not: REASON.SEND_FAILED } }, { reason: null }, { messageId: { not: null } }]);
   });
 
   it('A1: una difusión joven (menos de 24 h desde que empezó) ni siquiera consulta el avance', async () => {
@@ -324,7 +332,7 @@ describe('reloj: difusiones SENDING que no avanzan en 24 h', () => {
     expect(call.orderBy).toEqual([{ startedAt: 'asc' }, { id: 'asc' }]);
     // A1: «sin avance» = ninguna fila enviada o fallida en las últimas 24 h (reclamar y devolver una fila no es avanzar) (no solo la edad desde que empezó).
     const since = new Date(NOW.getTime() - GIVE_UP_AFTER_MS);
-    expect(call.where.recipients.none).toEqual({ OR: [{ sentAt: { gte: since } }, { failedAt: { gte: since } }] });
+    expect(call.where.recipients.none).toEqual({ OR: [{ sentAt: { gte: since } }, { failedAt: { gte: since }, OR: [{ reason: { not: REASON.SEND_FAILED } }, { reason: null }, { messageId: { not: null } }] }] });
     expect(engine.failPending).toHaveBeenCalledWith('a1', 'b1', REASON.SEND_FAILED);
     expect(engine.finishIfDone).toHaveBeenCalledWith('b1', 'a1');
   });

@@ -434,6 +434,40 @@ describe('Reloj de difusiones (T11, e2e)', () => {
     await prisma.broadcastRecipient.updateMany({ where: { broadcastId: sana, status: { in: ['PENDING', 'SENDING'] } }, data: { status: 'CANCELED' } });
   });
 
+  it('A1: varias filas envenenadas (2 colgadas sin mensaje + 1 pendiente) en una difusión de 30 h se cierran TODAS en una sola vuelta, con contadores correctos', async () => {
+    const { ids } = await people(A, 3);
+    const id = await sendingBroadcast(A, ids, { startedAt: new Date(Date.now() - 30 * 60 * MIN) });
+    await stall(id, ids[0], new Date(Date.now() - 11 * MIN));
+    await stall(id, ids[1], new Date(Date.now() - 12 * MIN));
+    const spy = vi.spyOn(engine, 'enqueue').mockResolvedValue(undefined as never);
+    try {
+      await tick(new Date(), [A]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await statusCounts(id)).toEqual({ FAILED: 3 });
+    expect(await row(id)).toMatchObject({ status: 'FINISHED', pendingCount: 0, failedCount: 3, sentCount: 0 });
+    expect((await prisma.broadcastRecipient.findMany({ where: { broadcastId: id } })).every((r) => r.reason === REASON.SEND_FAILED && r.failedAt)).toBe(true);
+  });
+
+  it('A1: con una fila SENDING reciente (menos de 10 min, puede haber un envío en vuelo) la difusión se cierra en la vuelta siguiente al pasar los 10 min, no 24 h después', async () => {
+    const { ids } = await people(A, 3);
+    const id = await sendingBroadcast(A, ids, { startedAt: new Date(Date.now() - 30 * 60 * MIN) });
+    await stall(id, ids[0], new Date(Date.now() - 11 * MIN));
+    const reciente = await stall(id, ids[1], new Date(Date.now() - 2 * MIN), 'reciente');
+    const spy = vi.spyOn(engine, 'enqueue').mockResolvedValue(undefined as never);
+    try {
+      await tick(new Date(), [A]);
+      expect(await prisma.broadcastRecipient.findUniqueOrThrow({ where: { id: reciente } })).toMatchObject({ status: 'SENDING', claimToken: 'reciente' }); // no se toca
+      expect(await row(id)).toMatchObject({ status: 'SENDING', pendingCount: 1, failedCount: 2 });
+      await tick(new Date(Date.now() + 10 * MIN), [A]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await statusCounts(id)).toEqual({ FAILED: 3 });
+    expect(await row(id)).toMatchObject({ status: 'FINISHED', pendingCount: 0, failedCount: 3 });
+  });
+
   it('varios procesos: dos relojes a la vez arrancan una sola vez (unas filas, un solo arranque auditado)', async () => {
     await people(A, 30);
     const at = FAR();

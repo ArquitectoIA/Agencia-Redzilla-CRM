@@ -23,11 +23,18 @@ export interface ClockOptions {
 }
 
 /**
- * Una fila que avanzó desde ese instante: se envió o falló. Reclamar NO es avanzar: una fila «envenenada» que falla siempre antes
+ * Una fila que avanzó desde ese instante: se envió o falló (con un fallo real). Reclamar NO es avanzar: una fila «envenenada» que falla siempre antes
  * de crear el mensaje se reclama y se devuelve cada 10 minutos, así que su `claimedAt` siempre es reciente y la difusión no se
  * cerraría nunca.
  */
-const progressSince = (since: Date) => ({ OR: [{ sentAt: { gte: since } }, { failedAt: { gte: since } }] });
+const progressSince = (since: Date) => ({
+  OR: [
+    { sentAt: { gte: since } },
+    // Un fallo cuenta salvo el cierre por rendición: motivo «no se pudo enviar» y sin mensaje. Si contara, la primera fila cerrada
+    // por rendición haría que la difusión «avance» otras 24 h y las demás filas envenenadas se cerrarían de una en una.
+    { failedAt: { gte: since }, OR: [{ reason: { not: REASON.SEND_FAILED } }, { reason: null }, { messageId: { not: null } }] },
+  ],
+});
 
 type Scoped = { id: string; accountId: string };
 type Row = { id: string; accountId: string; broadcastId: string; claimToken: string | null };
