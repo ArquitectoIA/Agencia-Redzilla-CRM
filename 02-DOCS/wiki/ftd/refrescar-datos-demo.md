@@ -1,7 +1,9 @@
 ---
 author: RedzyMaster
 branch: test/refrescar-datos-demo
-status: in-progress
+status: done
+merged: 2026-12-04
+pr: #108
 ---
 
 # Refrescar los datos de demo cuando envejecen (`pnpm db:refrescar-demo`)
@@ -33,4 +35,4 @@ Los datos de demo guardan «el cliente escribió hace N minutos» al momento de 
 - Riesgo: `rsc risk` → nivel 1 (un revisor).
 
 ## Next
-PR abierto con base `desarrollo`; la persona lo fusiona y avisa. Después: actualizar `desarrollo` y borrar la rama.
+Fusionado en desarrollo el 2026-12-04 (e4833d8).
