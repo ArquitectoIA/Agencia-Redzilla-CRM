@@ -26,13 +26,17 @@ export interface RunResult {
 
 /**
  * ¿La subida del archivo de la cabecera falló de un modo que repetirla no arregla? Definitivo: el archivo ya no está (o no es
- * válido) y Meta lo rechazó con un 4xx (salvo 408 y 429, que piden esperar). Pasajero: red, 5xx, 429 o algo desconocido.
+ * válido) y Meta lo rechazó con 400, 404, 413 o 415. Pasajero: todo lo demás, también 401 y 403 (un token o permiso del
+ * momento, que se arregla solo o al reconectar), 408, 422, 429, 5xx, red o algo desconocido.
  * El almacenamiento convierte cualquier fallo de lectura en `NotFoundException`; `ENOENT` se admite por si llega sin convertir.
  */
+/** Rechazos de Meta que repetir no arregla: petición mal formada, archivo inexistente, demasiado grande o de tipo no admitido. */
+const DEFINITIVE_UPLOAD_STATUSES: ReadonlySet<number> = new Set([400, 404, 413, 415]);
+
 export function isDefinitiveUploadFailure(e: unknown): boolean {
   if (e instanceof NotFoundException || e instanceof UnprocessableEntityException) return true;
   if ((e as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return true;
-  if (e instanceof MetaApiError && e.status !== undefined) return e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+  if (e instanceof MetaApiError && e.status !== undefined) return DEFINITIVE_UPLOAD_STATUSES.has(e.status);
   return false;
 }
 
@@ -202,13 +206,17 @@ export class BroadcastEngineService implements OnModuleDestroy {
     }
   }
 
-  /** Mismo orden de bloqueo que `cancel`: primero la difusión (`Broadcast`), después sus filas. */
-  private async failPending(accountId: string, broadcastId: string, reason: string) {
-    await this.prisma.$transaction(async (tx) => {
+  /**
+   * Pasa a `FAILED` (con un motivo fijo) las filas `PENDING` de una difusión `SENDING` y devuelve cuántas. Mismo orden de
+   * bloqueo que `cancel`: primero la difusión (`Broadcast`), después sus filas.
+   */
+  async failPending(accountId: string, broadcastId: string, reason: string): Promise<number> {
+    return this.prisma.$transaction(async (tx) => {
       const locked = await tx.broadcast.updateMany({ where: { id: broadcastId, accountId, status: 'SENDING' }, data: { updatedAt: new Date() } });
-      if (!locked.count) return;
+      if (!locked.count) return 0;
       const moved = await tx.broadcastRecipient.updateMany({ where: { broadcastId, accountId, status: 'PENDING' }, data: { status: 'FAILED', failedAt: new Date(), reason } });
       if (moved.count) await tx.broadcast.updateMany({ where: { id: broadcastId, accountId }, data: { pendingCount: { decrement: moved.count }, failedCount: { increment: moved.count } } });
+      return moved.count;
     }, TX_OPTIONS);
   }
 }

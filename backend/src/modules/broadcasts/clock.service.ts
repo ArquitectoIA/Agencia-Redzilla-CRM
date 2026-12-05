@@ -5,12 +5,15 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import type { BroadcastCancelReason } from '../../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
 import { InboxService } from '../inbox/inbox.service.js';
+import { GIVE_UP_AFTER_MS, SCHEDULED_GIVE_UP_AFTER_MS } from './engine.constants.js';
 import { BroadcastEngineService } from './engine.service.js';
 import { BroadcastLifecycleService, type LaunchResult } from './lifecycle.service.js';
 import { BroadcastSenderService, REASON, type Closing } from './sender.service.js';
 
 /** Una fila `SENDING` reclamada hace más que esto se da por colgada (el trabajo que la tenía murió o se reinició). */
 export const STALLED_AFTER_MS = 10 * 60_000;
+/** Una vuelta del reloj no puede tardar más que esto: pasado el plazo se libera el candado del proceso (la siguiente vuelta empieza). */
+export const TICK_LIMIT_MS = 50_000;
 /** Cuántas difusiones o filas se atienden por vuelta; lo que sobre se atiende en la siguiente. */
 const PER_ROUND = 200;
 
@@ -53,9 +56,17 @@ export class BroadcastClockService {
     if (!this.enabled()) return;
     if (this.running) return; // la vuelta anterior sigue en curso en este proceso
     this.running = true;
+    let timer: NodeJS.Timeout | undefined;
     try {
-      await this.runDue();
+      // Si una fase se cuelga (la base o la cola no responden), el candado no se queda cerrado para siempre. La vuelta colgada
+      // no se puede cancelar, pero todo lo que escribe es condicionado, así que dos vueltas a la vez no se estorban.
+      const limit = new Promise<'late'>((resolve) => {
+        timer = setTimeout(() => resolve('late'), TICK_LIMIT_MS);
+      });
+      const result = await Promise.race([this.runDue().then(() => 'done' as const), limit]);
+      if (result === 'late') this.logger.warn(`Una vuelta del reloj de difusiones pasó de ${TICK_LIMIT_MS / 1000} s; se libera el candado.`);
     } finally {
+      if (timer) clearTimeout(timer);
       this.running = false;
     }
   }
@@ -65,7 +76,7 @@ export class BroadcastClockService {
     const scope = opts.accountIds ? { accountId: { in: opts.accountIds } } : {};
     await this.guarded('arranque de programadas', () => this.launchDue(now, scope));
     await this.guarded('filas colgadas', () => this.recoverStalled(now, scope));
-    await this.guarded('difusiones sin trabajo', () => this.requeueAndFinish(scope));
+    await this.guarded('difusiones sin trabajo', () => this.requeueAndFinish(now, scope));
   }
 
   private async guarded(what: string, fn: () => Promise<void>) {
@@ -83,7 +94,7 @@ export class BroadcastClockService {
     const due = await this.prisma.broadcast.findMany({
       where: { status: 'SCHEDULED', scheduledAt: { lte: now }, consentById: { not: null }, consentAt: { not: null }, ...scope },
       select: { id: true, accountId: true, createdById: true, scheduledAt: true },
-      orderBy: { scheduledAt: 'asc' },
+      orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
       take: PER_ROUND,
     });
     for (const b of due) {
@@ -91,7 +102,23 @@ export class BroadcastClockService {
         await this.settle(b, await this.lifecycle.launchScheduled(b.id, b.accountId));
       } catch (e) {
         this.logger.error(`No se pudo arrancar la difusión ${b.id}: ${(e as Error).name}`);
+        await this.giveUpScheduled(b, now);
       }
+    }
+  }
+
+  /**
+   * Una programada cuyo arranque lanza una excepción inesperada se reintenta cada minuto, pero no para siempre: pasada 1 h
+   * desde su hora se cancela (motivo `NOT_READY` en la auditoría; el enum no tiene uno propio). Condicionado a `SCHEDULED`.
+   */
+  private async giveUpScheduled(b: { id: string; accountId: string; createdById: string; scheduledAt: Date | null }, now: Date) {
+    if (!b.scheduledAt || now.getTime() - b.scheduledAt.getTime() <= SCHEDULED_GIVE_UP_AFTER_MS) return;
+    try {
+      const moved = await this.prisma.broadcast.updateMany({ where: { id: b.id, accountId: b.accountId, status: 'SCHEDULED' }, data: { status: 'CANCELED', cancelReason: null } });
+      if (!moved.count) return;
+      await this.audit.logFor(b.accountId, null, 'broadcast.canceled', 'Broadcast', b.id, { previousStatus: 'SCHEDULED', automatic: true, reason: 'NOT_READY', createdById: b.createdById });
+    } catch (e) {
+      this.logger.error(`No se pudo cancelar la difusión ${b.id} que no arranca: ${(e as Error).name}`);
     }
   }
 
@@ -134,19 +161,19 @@ export class BroadcastClockService {
     const rows = await this.prisma.broadcastRecipient.findMany({
       where: { status: 'SENDING', claimedAt: { lt: new Date(now.getTime() - STALLED_AFTER_MS) }, ...scope },
       select: { id: true, accountId: true, broadcastId: true, claimToken: true },
-      orderBy: { claimedAt: 'asc' },
+      orderBy: [{ claimedAt: 'asc' }, { id: 'asc' }],
       take: PER_ROUND,
     });
     for (const row of rows) {
       try {
-        await this.recoverRow(row);
+        await this.recoverRow(row, now);
       } catch (e) {
         this.logger.error(`No se pudo retomar la fila ${row.id} de la difusión ${row.broadcastId}: ${(e as Error).name}`);
       }
     }
   }
 
-  private async recoverRow(row: Row) {
+  private async recoverRow(row: Row, now: Date) {
     const { accountId, broadcastId } = row;
     const key = { id: row.id, claimToken: row.claimToken };
     const close = (closing: Closing) => this.sender.closeStalled(accountId, broadcastId, key, closing);
@@ -154,32 +181,72 @@ export class BroadcastClockService {
 
     if (!message) {
       // Nunca se creó el mensaje: si la difusión sigue en curso la fila sale una sola vez; si ya no, se cierra cancelada.
-      const broadcast = await this.prisma.broadcast.findFirst({ where: { id: broadcastId, accountId }, select: { status: true } });
-      if (broadcast?.status === 'SENDING') await this.sender.releaseStalled(accountId, broadcastId, key);
-      else await close({ status: 'CANCELED' });
+      // Pasadas 24 h desde que empezó ya no se reintenta: se cierra fallida con un motivo fijo (no hay contador de intentos).
+      const broadcast = await this.prisma.broadcast.findFirst({ where: { id: broadcastId, accountId }, select: { status: true, startedAt: true } });
+      if (broadcast?.status !== 'SENDING') await close({ status: 'CANCELED' });
+      else if (broadcast.startedAt && now.getTime() - broadcast.startedAt.getTime() > GIVE_UP_AFTER_MS) await close({ status: 'FAILED', reason: REASON.SEND_FAILED });
+      else await this.sender.releaseStalled(accountId, broadcastId, key);
       return;
     }
+    if (await this.closeByMessage(accountId, message, close)) return;
+    // `PENDING` sin identificador de Meta: no se sabe si salió. No se reenvía (podría llegar dos veces): R32.
+    if (await this.inbox.failUnconfirmedBroadcastMessage(accountId, message.id, REASON.UNCONFIRMED)) {
+      await close({ status: 'FAILED', reason: REASON.UNCONFIRMED, messageId: message.id });
+      return;
+    }
+    // El cambio condicionado no tocó nada: el mensaje avanzó mientras tanto (Meta lo aceptó o lo rechazó). Se lee de nuevo y la
+    // fila se cierra según el estado nuevo; si sigue sin saberse, se cierra «sin confirmar» igual (nunca se reenvía).
+    const again = await this.inbox.broadcastMessageState(accountId, row.id);
+    if (again && (await this.closeByMessage(accountId, again, close))) return;
+    await close({ status: 'FAILED', reason: REASON.UNCONFIRMED, messageId: again?.id ?? message.id });
+  }
+
+  /** Cierra la fila según el estado del mensaje si ya está decidido (aceptado o fallido). `false`: sigue a medias. */
+  private async closeByMessage(_accountId: string, message: NonNullable<Awaited<ReturnType<InboxService['broadcastMessageState']>>>, close: (c: Closing) => Promise<boolean>): Promise<boolean> {
     if (message.status === 'SENT' || message.status === 'DELIVERED' || message.status === 'READ' || (message.status === 'PENDING' && message.externalId)) {
       await close({ status: 'SENT', messageId: message.id });
-      return;
+      return true;
     }
     if (message.status === 'FAILED') {
       const reason = message.error === REASON.UNCONFIRMED ? REASON.UNCONFIRMED : message.errorCode !== null ? REASON.REJECTED_BY_WHATSAPP : REASON.SEND_FAILED;
       await close({ status: 'FAILED', reason, ...(message.errorCode !== null && reason !== REASON.UNCONFIRMED ? { metaCode: message.errorCode } : {}), messageId: message.id });
-      return;
+      return true;
     }
-    // `PENDING` sin identificador de Meta: no se sabe si salió. No se reenvía (podría llegar dos veces): R32.
-    await this.inbox.failUnconfirmedBroadcastMessage(accountId, message.id, REASON.UNCONFIRMED);
-    await close({ status: 'FAILED', reason: REASON.UNCONFIRMED, messageId: message.id });
+    return false;
   }
 
   // ───────────── 3 y 4. Volver a encolar y cerrar ─────────────
 
-  private async requeueAndFinish(scope: object) {
-    const sending = await this.prisma.broadcast.findMany({ where: { status: 'SENDING', recipients: { some: { status: 'PENDING' } }, ...scope }, select: { id: true, accountId: true }, take: PER_ROUND });
+  private async requeueAndFinish(now: Date, scope: object) {
+    // Una difusión que lleva más de 24 h sin terminar y aún tiene filas por salir no avanza (p. ej. la subida del archivo falla
+    // siempre de forma pasajera): sus filas pendientes pasan a fallidas con un motivo fijo y se cierra. Antes de reencolar.
+    const expired = await this.prisma.broadcast.findMany({
+      where: { status: 'SENDING', startedAt: { lt: new Date(now.getTime() - GIVE_UP_AFTER_MS) }, recipients: { some: { status: 'PENDING' } }, ...scope },
+      select: { id: true, accountId: true },
+      orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
+      take: PER_ROUND,
+    });
+    for (const b of expired) {
+      await this.each(b, 'vencer', async () => {
+        await this.engine.failPending(b.accountId, b.id, REASON.SEND_FAILED);
+        await this.engine.finishIfDone(b.id, b.accountId);
+      });
+    }
+
+    const sending = await this.prisma.broadcast.findMany({
+      where: { status: 'SENDING', recipients: { some: { status: 'PENDING' } }, ...scope },
+      select: { id: true, accountId: true },
+      orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
+      take: PER_ROUND,
+    });
     for (const b of sending) await this.each(b, 'encolar', () => this.engine.enqueue(b.id, b.accountId));
 
-    const finishable = await this.prisma.broadcast.findMany({ where: { status: 'SENDING', recipients: { none: { status: { in: ['PENDING', 'SENDING'] } } }, ...scope }, select: { id: true, accountId: true }, take: PER_ROUND });
+    const finishable = await this.prisma.broadcast.findMany({
+      where: { status: 'SENDING', recipients: { none: { status: { in: ['PENDING', 'SENDING'] } } }, ...scope },
+      select: { id: true, accountId: true },
+      orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
+      take: PER_ROUND,
+    });
     for (const b of finishable) await this.each(b, 'cerrar', async () => { await this.engine.finishIfDone(b.id, b.accountId); });
   }
 

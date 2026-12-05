@@ -4,16 +4,16 @@ import { BroadcastEngineService, isDefinitiveUploadFailure } from './engine.serv
 
 /** Cómo falla la subida del archivo de la cabecera (R34): definitivo → la difusión termina; pasajero → la cola reintenta. */
 describe('isDefinitiveUploadFailure', () => {
-  it('es definitivo: archivo ausente (NotFound), no válido (Unprocessable), ENOENT y rechazo 4xx de Meta salvo 408 y 429', () => {
+  it('es definitivo: archivo ausente (NotFound), no válido (Unprocessable), ENOENT y solo estos rechazos de Meta: 400, 404, 413 y 415', () => {
     expect(isDefinitiveUploadFailure(new NotFoundException('x'))).toBe(true);
     expect(isDefinitiveUploadFailure(new UnprocessableEntityException('x'))).toBe(true);
     expect(isDefinitiveUploadFailure(Object.assign(new Error('x'), { code: 'ENOENT' }))).toBe(true);
-    for (const status of [400, 401, 403, 404, 413, 415, 422]) expect(isDefinitiveUploadFailure(new MetaApiError('x', status)), String(status)).toBe(true);
+    for (const status of [400, 404, 413, 415]) expect(isDefinitiveUploadFailure(new MetaApiError('x', status)), String(status)).toBe(true);
   });
 
-  it('es pasajero: red (sin respuesta), 5xx, 429, 408 y cualquier error desconocido', () => {
+  it('es pasajero: red (sin respuesta), 401 y 403 (token o permiso del momento), 5xx, 429, 408 y cualquier error desconocido', () => {
     expect(isDefinitiveUploadFailure(new MetaApiError('Meta no respondió'))).toBe(false);
-    for (const status of [408, 429, 500, 502, 503, 504]) expect(isDefinitiveUploadFailure(new MetaApiError('x', status)), String(status)).toBe(false);
+    for (const status of [401, 403, 408, 422, 429, 500, 502, 503, 504]) expect(isDefinitiveUploadFailure(new MetaApiError('x', status)), String(status)).toBe(false);
     expect(isDefinitiveUploadFailure(new Error('ECONNRESET'))).toBe(false);
     expect(isDefinitiveUploadFailure(Object.assign(new Error('x'), { code: 'EACCES' }))).toBe(false);
     expect(isDefinitiveUploadFailure('texto')).toBe(false);

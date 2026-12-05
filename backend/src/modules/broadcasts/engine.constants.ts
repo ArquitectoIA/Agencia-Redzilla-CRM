@@ -40,3 +40,12 @@ export const DEFAULT_ENGINE_OPTIONS: EngineOptions = {
   sendConcurrency: 6,
   sendsPerSecond: META_DOCUMENTED_MESSAGES_PER_SECOND / 4,
 };
+
+/**
+ * Topes por edad para que nada quede atascado para siempre (no hay contador de intentos: no se guarda ninguno, se usa la edad).
+ * Una difusión que lleva más de 24 h desde `startedAt` ya no reintenta: sus filas que volverían a salir o que no avanzan pasan
+ * a `FAILED` con el motivo fijo «no se pudo enviar», y la difusión se cierra. Una programada que lleva más de 1 h desde su hora
+ * lanzando una excepción al arrancar se cancela (motivo `NOT_READY` en la auditoría).
+ */
+export const GIVE_UP_AFTER_MS = 24 * 3_600_000;
+export const SCHEDULED_GIVE_UP_AFTER_MS = 3_600_000;

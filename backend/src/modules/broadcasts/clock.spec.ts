@@ -1,4 +1,6 @@
-import { BroadcastClockService, STALLED_AFTER_MS } from './clock.service.js';
+import 'reflect-metadata';
+import { BroadcastClockService, STALLED_AFTER_MS, TICK_LIMIT_MS } from './clock.service.js';
+import { GIVE_UP_AFTER_MS, SCHEDULED_GIVE_UP_AFTER_MS } from './engine.constants.js';
 import { REASON } from './sender.service.js';
 
 /**
@@ -9,23 +11,24 @@ const NOW = new Date('2026-12-10T15:00:00.000Z');
 const due = (over: Record<string, unknown> = {}) => ({ id: 'b1', accountId: 'a1', createdById: 'u1', scheduledAt: new Date('2026-12-10T14:59:00.000Z'), ...over });
 const stalled = (over: Record<string, unknown> = {}) => ({ id: 'r1', accountId: 'a1', broadcastId: 'b1', claimToken: 'tok', ...over });
 
-function build(o: { due?: unknown[]; stalled?: unknown[]; launch?: unknown; message?: unknown; broadcastStatus?: string; sending?: unknown[]; finishable?: unknown[]; cancelCount?: number } = {}) {
+function build(o: { due?: unknown[]; stalled?: unknown[]; launch?: unknown; message?: unknown; broadcastStatus?: string; startedAt?: Date | null; sending?: unknown[]; finishable?: unknown[]; expired?: unknown[]; cancelCount?: number } = {}) {
   const prisma = {
     broadcast: {
       findMany: vi.fn(async (a: { where: Record<string, unknown> }) => {
         if (a.where.status === 'SCHEDULED') return o.due ?? [];
+        if ('startedAt' in a.where) return o.expired ?? [];
         if ('recipients' in a.where && JSON.stringify(a.where.recipients).includes('some')) return o.sending ?? [];
         return o.finishable ?? [];
       }),
       updateMany: vi.fn(async (_a: unknown) => ({ count: o.cancelCount ?? 1 })),
-      findFirst: vi.fn(async () => ({ status: o.broadcastStatus ?? 'SENDING' })),
+      findFirst: vi.fn(async () => ({ status: o.broadcastStatus ?? 'SENDING', startedAt: 'startedAt' in o ? o.startedAt : new Date(NOW.getTime() - 60_000) })),
     },
     broadcastRecipient: { findMany: vi.fn(async () => o.stalled ?? []) },
   };
   const lifecycle = { launchScheduled: vi.fn(async () => o.launch ?? { state: 'lost' }) };
   const sender = { closeStalled: vi.fn(async () => true), releaseStalled: vi.fn(async () => true) };
   const inbox = { broadcastMessageState: vi.fn(async () => ('message' in o ? o.message : null)), failUnconfirmedBroadcastMessage: vi.fn(async () => true) };
-  const engine = { enqueue: vi.fn(async () => undefined), finishIfDone: vi.fn(async () => true) };
+  const engine = { enqueue: vi.fn(async () => undefined), finishIfDone: vi.fn(async () => true), failPending: vi.fn(async () => 0) };
   const audit = { logFor: vi.fn(async () => undefined) };
   const clock = new BroadcastClockService(prisma as never, lifecycle as never, sender as never, inbox as never, engine as never, audit as never);
   return { clock, prisma, lifecycle, sender, inbox, engine, audit };
@@ -82,10 +85,58 @@ describe('reloj: programadas que llegan a su hora', () => {
     expect(log.mock.calls.map((c) => String(c[0])).join('\n')).not.toContain('573001112233');
   });
 
-  it('acota a las cuentas pedidas cuando se le indican', async () => {
+  it('acota a las cuentas pedidas cuando se le indican, en las tres fases (programadas, filas colgadas y difusiones en curso)', async () => {
     const { clock, prisma } = build();
     await clock.runDue(NOW, { accountIds: ['a1'] });
-    expect(prisma.broadcast.findMany.mock.calls[0][0]).toMatchObject({ where: { accountId: { in: ['a1'] } } });
+    const scoped = { accountId: { in: ['a1'] } };
+    expect(prisma.broadcast.findMany.mock.calls.length).toBeGreaterThanOrEqual(4); // programadas, vencidas, por encolar, por cerrar
+    for (const call of prisma.broadcast.findMany.mock.calls) expect(call[0], JSON.stringify(call[0].where)).toMatchObject({ where: scoped });
+    expect(prisma.broadcastRecipient.findMany).toHaveBeenCalled();
+    for (const call of prisma.broadcastRecipient.findMany.mock.calls) expect(call[0]).toMatchObject({ where: scoped });
+  });
+
+  it('sin cuentas pedidas no se acota a ninguna', async () => {
+    const { clock, prisma } = build();
+    await clock.runDue(NOW);
+    for (const call of prisma.broadcast.findMany.mock.calls) expect(call[0].where).not.toHaveProperty('accountId');
+  });
+
+  it('una programada cuyo arranque lanza una excepción SIGUE reintentándose antes de la hora tope (1 h)', async () => {
+    const { clock, lifecycle, prisma, audit } = build({ due: [due({ scheduledAt: new Date(NOW.getTime() - SCHEDULED_GIVE_UP_AFTER_MS + 1000) })] });
+    lifecycle.launchScheduled.mockRejectedValueOnce(new TypeError('boom') as never);
+    vi.spyOn((clock as unknown as { logger: { error: (m: string) => void } }).logger, 'error').mockImplementation(() => undefined);
+    await clock.runDue(NOW);
+    expect(prisma.broadcast.updateMany).not.toHaveBeenCalled();
+    expect(audit.logFor).not.toHaveBeenCalled();
+  });
+
+  it('pasada la hora tope (1 h desde su hora), una programada cuyo arranque lanza una excepción se CANCELA, condicionada a SCHEDULED y auditada como NOT_READY', async () => {
+    const { clock, lifecycle, prisma, audit } = build({ due: [due({ scheduledAt: new Date(NOW.getTime() - SCHEDULED_GIVE_UP_AFTER_MS - 1000) })] });
+    lifecycle.launchScheduled.mockRejectedValueOnce(new TypeError('dato de +573001112233') as never);
+    vi.spyOn((clock as unknown as { logger: { error: (m: string) => void } }).logger, 'error').mockImplementation(() => undefined);
+    await clock.runDue(NOW);
+    expect(prisma.broadcast.updateMany).toHaveBeenCalledWith({ where: { id: 'b1', accountId: 'a1', status: 'SCHEDULED' }, data: { status: 'CANCELED', cancelReason: null } });
+    expect(audit.logFor).toHaveBeenCalledTimes(1);
+    expect(audit.logFor.mock.calls[0].slice(0, 5)).toEqual(['a1', null, 'broadcast.canceled', 'Broadcast', 'b1']);
+    expect(audit.logFor.mock.calls[0][5]).toMatchObject({ previousStatus: 'SCHEDULED', automatic: true, reason: 'NOT_READY' });
+    expect(JSON.stringify(audit.logFor.mock.calls)).not.toContain('573001112233');
+  });
+
+  it('si la cancelación por tope no gana (otro reloj ya la cambió), no se audita', async () => {
+    const { clock, lifecycle, audit } = build({ due: [due({ scheduledAt: new Date(NOW.getTime() - 2 * SCHEDULED_GIVE_UP_AFTER_MS) })], cancelCount: 0 });
+    lifecycle.launchScheduled.mockRejectedValueOnce(new TypeError('x') as never);
+    vi.spyOn((clock as unknown as { logger: { error: (m: string) => void } }).logger, 'error').mockImplementation(() => undefined);
+    await clock.runDue(NOW);
+    expect(audit.logFor).not.toHaveBeenCalled();
+  });
+
+  it('las consultas con cupo tienen un orden estable (el cupo no deja siempre fuera a las mismas)', async () => {
+    const { clock, prisma } = build();
+    await clock.runDue(NOW);
+    const order = (pred: (w: Record<string, unknown>) => boolean) => prisma.broadcast.findMany.mock.calls.find((c) => pred(c[0].where))?.[0].orderBy;
+    expect(order((w) => w.status === 'SCHEDULED')).toEqual([{ scheduledAt: 'asc' }, { id: 'asc' }]);
+    expect(order((w) => 'recipients' in w && JSON.stringify(w.recipients).includes('some'))).toEqual([{ startedAt: 'asc' }, { id: 'asc' }]);
+    expect(prisma.broadcastRecipient.findMany.mock.calls[0][0].orderBy).toEqual([{ claimedAt: 'asc' }, { id: 'asc' }]);
   });
 });
 
@@ -138,6 +189,37 @@ describe('reloj: filas SENDING colgadas (R10, R12, R32)', () => {
     expect(sender.releaseStalled).not.toHaveBeenCalled();
   });
 
+  it('si el mensaje avanzó mientras tanto (el cambio a FAILED no lo tocó), se vuelve a leer y la fila se cierra según el estado nuevo: SENT', async () => {
+    const { clock, sender, inbox } = build({ stalled: [stalled()], message: { id: 'm1', status: 'PENDING', externalId: null, errorCode: null, error: null } });
+    inbox.failUnconfirmedBroadcastMessage.mockResolvedValueOnce(false as never);
+    inbox.broadcastMessageState.mockResolvedValueOnce({ id: 'm1', status: 'PENDING', externalId: null, errorCode: null, error: null } as never).mockResolvedValueOnce({ id: 'm1', status: 'DELIVERED', externalId: 'wamid.9', errorCode: null, error: null } as never);
+    await clock.runDue(NOW);
+    expect(inbox.broadcastMessageState).toHaveBeenCalledTimes(2);
+    expect(sender.closeStalled).toHaveBeenCalledTimes(1);
+    expect(sender.closeStalled).toHaveBeenCalledWith('a1', 'b1', { id: 'r1', claimToken: 'tok' }, { status: 'SENT', messageId: 'm1' });
+  });
+
+  it('si el mensaje avanzó a FAILED con su código, la fila queda FAILED con ese código y no «sin confirmar»', async () => {
+    const { clock, sender, inbox } = build({ stalled: [stalled()] });
+    inbox.broadcastMessageState.mockResolvedValueOnce({ id: 'm1', status: 'PENDING', externalId: null, errorCode: null, error: null } as never).mockResolvedValueOnce({ id: 'm1', status: 'FAILED', externalId: null, errorCode: 131026, error: 'texto +573001112233' } as never);
+    inbox.failUnconfirmedBroadcastMessage.mockResolvedValueOnce(false as never);
+    await clock.runDue(NOW);
+    expect(sender.closeStalled).toHaveBeenCalledTimes(1);
+    expect(sender.closeStalled).toHaveBeenCalledWith('a1', 'b1', { id: 'r1', claimToken: 'tok' }, { status: 'FAILED', reason: REASON.REJECTED_BY_WHATSAPP, metaCode: 131026, messageId: 'm1' });
+  });
+
+  it('antes del tope de 24 h, una fila colgada sin mensaje vuelve a PENDING; pasado el tope se cierra FAILED con motivo fijo y no vuelve a salir', async () => {
+    const antes = build({ stalled: [stalled()], message: null, startedAt: new Date(NOW.getTime() - GIVE_UP_AFTER_MS + 1000) });
+    await antes.clock.runDue(NOW);
+    expect(antes.sender.releaseStalled).toHaveBeenCalledTimes(1);
+    expect(antes.sender.closeStalled).not.toHaveBeenCalled();
+    const despues = build({ stalled: [stalled()], message: null, startedAt: new Date(NOW.getTime() - GIVE_UP_AFTER_MS - 1000) });
+    await despues.clock.runDue(NOW);
+    expect(despues.sender.releaseStalled).not.toHaveBeenCalled();
+    expect(despues.sender.closeStalled).toHaveBeenCalledWith('a1', 'b1', { id: 'r1', claimToken: 'tok' }, { status: 'FAILED', reason: REASON.SEND_FAILED });
+    expect(REASON.SEND_FAILED).toBe('no se pudo enviar');
+  });
+
   it('todas las consultas llevan la cuenta de la fila', async () => {
     const { clock, inbox, prisma } = build({ stalled: [stalled()], message: null });
     await clock.runDue(NOW);
@@ -183,6 +265,74 @@ describe('reloj: apagado por configuración (BROADCASTS_CLOCK_ENABLED)', () => {
     const { clock, prisma } = build();
     await clock.tick();
     expect(prisma.broadcast.findMany).toHaveBeenCalled();
+  });
+});
+
+describe('reloj: difusiones SENDING que no avanzan en 24 h', () => {
+  it('antes del tope no se toca; pasado el tope sus filas PENDING pasan a FAILED con motivo fijo y la difusión se cierra', async () => {
+    const { clock, prisma, engine } = build({ expired: [{ id: 'b1', accountId: 'a1' }] });
+    await clock.runDue(NOW);
+    const call = prisma.broadcast.findMany.mock.calls.find((c) => 'startedAt' in c[0].where)![0];
+    expect(call.where).toMatchObject({ status: 'SENDING', startedAt: { lt: new Date(NOW.getTime() - GIVE_UP_AFTER_MS) }, recipients: { some: { status: 'PENDING' } }, ...{} });
+    expect(call.orderBy).toEqual([{ startedAt: 'asc' }, { id: 'asc' }]);
+    expect(engine.failPending).toHaveBeenCalledWith('a1', 'b1', REASON.SEND_FAILED);
+    expect(engine.finishIfDone).toHaveBeenCalledWith('b1', 'a1');
+  });
+
+  it('sin difusiones vencidas no se falla ninguna fila', async () => {
+    const { clock, engine } = build();
+    await clock.runDue(NOW);
+    expect(engine.failPending).not.toHaveBeenCalled();
+  });
+
+  it('las vencidas no se vuelven a encolar', async () => {
+    const { clock, engine } = build({ expired: [{ id: 'b1', accountId: 'a1' }] });
+    await clock.runDue(NOW);
+    expect(engine.failPending.mock.invocationCallOrder[0]).toBeLessThan(engine.finishIfDone.mock.invocationCallOrder[0]);
+  });
+});
+
+describe('reloj: el programador automático', () => {
+  it('`tick` tiene su `@Cron` de cada minuto (si alguien lo quita, el reloj deja de correr solo)', () => {
+    const options = Reflect.getMetadata('SCHEDULE_CRON_OPTIONS', BroadcastClockService.prototype.tick) as { cronTime?: string } | undefined;
+    expect(options?.cronTime).toBe('* * * * *');
+    expect(Reflect.getMetadata('SCHEDULER_TYPE', BroadcastClockService.prototype.tick)).toBeDefined();
+  });
+
+  it('una vuelta que no termina no deja el candado para siempre: a los 50 s se libera, con un aviso sin datos, y la siguiente empieza', async () => {
+    vi.useFakeTimers();
+    try {
+      expect(TICK_LIMIT_MS).toBe(50_000);
+      const { clock, prisma } = build();
+      prisma.broadcast.findMany.mockImplementationOnce((() => new Promise(() => undefined)) as never);
+      const warn = vi.spyOn((clock as unknown as { logger: { warn: (m: string) => void } }).logger, 'warn').mockImplementation(() => undefined);
+      const stuck = clock.tick();
+      await vi.advanceTimersByTimeAsync(TICK_LIMIT_MS - 1);
+      let finished = false;
+      void stuck.then(() => { finished = true; });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(finished).toBe(false);
+      await vi.advanceTimersByTimeAsync(2);
+      await stuck;
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toMatch(/50 s/);
+      const calls = prisma.broadcast.findMany.mock.calls.length;
+      await clock.tick();
+      expect(prisma.broadcast.findMany.mock.calls.length).toBeGreaterThan(calls);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('una vuelta normal no deja ningún temporizador pendiente', async () => {
+    vi.useFakeTimers();
+    try {
+      const { clock } = build();
+      await clock.tick();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

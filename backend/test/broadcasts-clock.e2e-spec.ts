@@ -136,7 +136,8 @@ describe('Reloj de difusiones (T11, e2e)', () => {
   }
   /** Una vuelta del reloj solo sobre las cuentas de la prueba. */
   const tick = (now: Date, fx: Fx[] = [A, B]) => clock.runDue(now, { accountIds: fx.map((f) => f.accountId) });
-  const FAR = () => new Date(Date.now() + 30 * 24 * 60 * MIN);
+  // 12 h: lejos de la hora real (ningún reloj del servidor la alcanza) pero a menos de 24 h, el tope de edad de las difusiones en curso.
+  const FAR = () => new Date(Date.now() + 12 * 60 * MIN);
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(BROADCAST_ENGINE_OPTIONS).useValue(OPTIONS).compile();
@@ -311,6 +312,24 @@ describe('Reloj de difusiones (T11, e2e)', () => {
     await tick(at, [B]);
     expect(await row(id)).toMatchObject({ status: 'CANCELED', cancelReason: null, recipientsCount: 0 });
     expect(await audits(id)).toMatchObject([{ action: 'broadcast.canceled', diff: { reason: 'EMPTY_AUDIENCE', automatic: true } }]);
+  });
+
+  it('tope de edad: una difusión SENDING con filas PENDING que lleva más de 24 h pasa sus pendientes a FAILED con motivo fijo y se cierra; antes de las 24 h se vuelve a encolar', async () => {
+    const { ids } = await people(A, 3);
+    const young = await sendingBroadcast(A, ids, { startedAt: new Date(Date.now() - 23 * 60 * MIN) });
+    const old = await sendingBroadcast(A, ids, { startedAt: new Date(Date.now() - 25 * 60 * MIN) });
+    const spy = vi.spyOn(engine, 'enqueue').mockResolvedValue(undefined as never);
+    try {
+      await tick(new Date(), [A]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await row(young)).toMatchObject({ status: 'SENDING', pendingCount: 3, failedCount: 0 });
+    expect(await statusCounts(young)).toEqual({ PENDING: 3 });
+    expect(await row(old)).toMatchObject({ status: 'FINISHED', pendingCount: 0, failedCount: 3, sentCount: 0 });
+    expect(await statusCounts(old)).toEqual({ FAILED: 3 });
+    expect((await prisma.broadcastRecipient.findMany({ where: { broadcastId: old } })).every((r) => r.reason === REASON.SEND_FAILED && r.failedAt)).toBe(true);
+    await prisma.broadcast.update({ where: { id: young }, data: { status: 'CANCELED', cancelReason: 'MANUAL' } });
   });
 
   it('varios procesos: dos relojes a la vez arrancan una sola vez (unas filas, un solo arranque auditado)', async () => {
