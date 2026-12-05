@@ -182,7 +182,8 @@ export class InboxService {
     private readonly channels: ChannelsService,
     private readonly templates: TemplatesService,
     private readonly storage: MediaStorageService,
-    private readonly emitter: EventEmitter2,
+    // Con valor por defecto: las pruebas que arman el servicio a mano no necesitan pasarlo; Nest inyecta el de la app.
+    private readonly emitter: EventEmitter2 = new EventEmitter2(),
   ) {}
 
   /** Aviso interno del estado de un mensaje de difusión (no pasa por el outbox). Los demás mensajes no avisan. */
