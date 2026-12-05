@@ -20,6 +20,7 @@ import { inboxService } from "../api/inbox.service";
 import { inboxKeys, useConversationActions } from "../hooks/use-inbox";
 import type { ConversationDetail } from "../types";
 import { ChannelIcon } from "./channel-icon";
+import { OcultarNotas } from "./filtro-de-notas";
 
 /** Cada bloque en su propia tarjeta (región común); los vacíos no se muestran. */
 function Block({ icon, title, action, children, defaultOpen = true }: { icon: ReactNode; title: string; action?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
@@ -355,6 +356,7 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
             </div>
           ) : null}
         </div>
+        <OcultarNotas />
       </Block>
 
       {closing && opportunity ? (

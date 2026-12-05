@@ -57,27 +57,37 @@ test.describe("Colores de las burbujas, nombres y notas", () => {
     expect(await fondo(interna)).not.toBe(await fondo(sistema));
   });
 
-  test("hay interruptores visibles para ocultar y mostrar las notas de asesores y las del sistema", async ({ app }) => {
+  test("en la ficha, bajo las notas, «Ocultar notas» despliega dos casillas que se pueden marcar a la vez", async ({ app }) => {
     await abrirChat(app);
-    const grupo = app.getByRole("group", { name: "Notas del chat" });
-    await expect(grupo).toBeVisible();
+    await app.getByRole("button", { name: /^Ver ficha$/ }).click();
+    const ficha = app.getByRole("complementary", { name: "Ficha del contacto" });
+    await expect(ficha).toBeVisible();
+    await expect(app.getByRole("group", { name: "Notas del chat" })).toHaveCount(0);
     await expect(app.getByText("Cliente interesado en el plan alto")).toBeVisible();
     await expect(app.getByText("desactivó el bot en este chat")).toBeVisible();
 
-    await grupo.getByRole("switch", { name: /notas de asesores/i }).click();
+    await ficha.getByRole("button", { name: "Ocultar notas" }).click();
+    const asesores = ficha.getByRole("checkbox", { name: "Ocultar notas de asesores" });
+    const sistema = ficha.getByRole("checkbox", { name: "Ocultar notas del sistema" });
+    await asesores.click();
     await expect(app.getByText("Cliente interesado en el plan alto")).toHaveCount(0);
     await expect(app.getByText("desactivó el bot en este chat")).toBeVisible();
     await expect(burbuja(app, "Yo te ayudo con el pago")).toBeVisible();
 
-    await grupo.getByRole("switch", { name: /notas del sistema/i }).click();
+    // Las dos a la vez.
+    await sistema.click();
+    await expect(asesores).toHaveAttribute("aria-checked", "true");
+    await expect(sistema).toHaveAttribute("aria-checked", "true");
     await expect(app.getByText("desactivó el bot en este chat")).toHaveCount(0);
 
-    // Se recuerda al recargar y se vuelven a mostrar.
+    // Se recuerda al recargar y se vuelven a mostrar al desmarcar.
     await app.reload();
     await expect(app.getByText("Hola, quiero precios")).toBeVisible();
     await expect(app.getByText("Cliente interesado en el plan alto")).toHaveCount(0);
-    await grupo.getByRole("switch", { name: /notas de asesores/i }).click();
-    await grupo.getByRole("switch", { name: /notas del sistema/i }).click();
+    await app.getByRole("button", { name: /^Ver ficha$/ }).click();
+    await ficha.getByRole("button", { name: "Ocultar notas" }).click();
+    await asesores.click();
+    await sistema.click();
     await expect(app.getByText("Cliente interesado en el plan alto")).toBeVisible();
     await expect(app.getByText("desactivó el bot en este chat")).toBeVisible();
   });
