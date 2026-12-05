@@ -39,3 +39,16 @@ export function broadcastMark(message: { payload?: unknown; clientId?: string | 
   const recipientId = typeof marca.recipientId === 'string' ? marca.recipientId : message.clientId?.startsWith('bc:') ? message.clientId.slice(3) : undefined;
   return typeof broadcastId === 'string' && broadcastId && recipientId ? { broadcastId, recipientId } : null;
 }
+
+/**
+ * Cuánto tiempo después de un mensaje de difusión una respuesta todavía cuenta como respuesta a ella (y reabre su chat).
+ * Se cuenta desde la creación del mensaje de difusión (`Message.createdAt`) hasta la hora del mensaje que responde; con
+ * exactamente 7 días ya no cuenta.
+ */
+export const DIFUSION_VENTANA_MS = 7 * 24 * 3_600_000;
+
+/** Estados de un mensaje de difusión que la persona sí pudo recibir (un fallido o uno sin enviar no cuenta). */
+export const DIFUSION_ENTREGABLE = ['SENT', 'DELIVERED', 'READ'] as const;
+
+/** Candado de la base para el chat de una persona en un canal: lo toman quien lo prepara y quien lo reabre al responder. */
+export const claveChatSilencioso = (accountId: string, personId: string, channelId: string) => `quiet-chat:${accountId}:${personId}:${channelId}`;

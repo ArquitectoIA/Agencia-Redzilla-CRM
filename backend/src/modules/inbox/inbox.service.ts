@@ -12,7 +12,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { AccountRole, AiState, ChannelType, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
 import type { InboundMessage } from '../channels/channel-adapter.js';
 import { resolutionDueAt } from './sla-policy.js';
-import { INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, broadcastMark, type InboxView, type MessageStatusEvent } from './inbox.types.js';
+import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, broadcastMark, claveChatSilencioso, type InboxView, type MessageStatusEvent } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
@@ -1248,27 +1248,37 @@ export class InboxService {
     }
     const now = new Date(msg.timestamp);
     const blocked = Boolean((await this.prisma.person.findUnique({ where: { id: personId }, select: { blockedAt: true } }))?.blockedAt);
-    let conversation = await this.prisma.conversation.findFirst({
-      where: { accountId: msg.accountId, personId, channelId: msg.channelId, status: { not: 'RESOLVED' } },
-      orderBy: { lastMessageAt: 'desc' },
-    });
+    const sinResolver = (db: Pick<Prisma.TransactionClient, 'conversation'>) =>
+      db.conversation.findFirst({ where: { accountId: msg.accountId, personId, channelId: msg.channelId, status: { not: 'RESOLVED' } }, orderBy: { lastMessageAt: 'desc' } });
+    let conversation = await sinResolver(this.prisma);
     let isNew = !conversation;
     let broadcastId: string | undefined;
     if (!conversation) {
-      // Si la persona ya tenía asesor dueño en otra conversación, sigue con él.
-      const previous = await this.prisma.conversation.findFirst({
-        where: { accountId: msg.accountId, personId, assigneeId: { not: null } },
-        orderBy: { lastMessageAt: 'desc' },
-        select: { assigneeId: true },
-      });
-      // Responde a una difusión reciente: se reabre el chat silencioso donde se le envió, en vez de crear otro.
-      const reabrible = await this.chatDeDifusionParaReabrir(msg.accountId, personId, msg.channelId, now);
-      if (reabrible) {
-        broadcastId = reabrible.broadcastId;
+      // Sin chat abierto: crear o reabrir se hace bajo el mismo candado con el que se prepara el chat silencioso de una
+      // difusión (`ensureQuietConversation`), para que una reapertura y un envío a la vez no dejen la difusión en un chat equivocado.
+      const resultado = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${claveChatSilencioso(msg.accountId, personId, msg.channelId)}))`;
+        // Otro mensaje pudo crear o abrir el chat mientras esperaba el candado.
+        const ahora = await sinResolver(tx);
+        if (ahora) return { conversation: ahora, isNew: false, broadcastId: undefined as string | undefined };
+        // Si la persona ya tenía asesor dueño en otra conversación, sigue con él.
+        const previous = await tx.conversation.findFirst({
+          where: { accountId: msg.accountId, personId, assigneeId: { not: null } },
+          orderBy: { lastMessageAt: 'desc' },
+          select: { assigneeId: true },
+        });
+        // Responde a una difusión reciente: se reabre el chat silencioso donde se le envió, en vez de crear otro.
+        const reabrible = await this.chatDeDifusionParaReabrir(tx, msg.accountId, personId, msg.channelId, now);
+        if (!reabrible) {
+          const creado = await tx.conversation.create({
+            data: { accountId: msg.accountId, personId, channelId: msg.channelId, referral: msg.referral as Prisma.InputJsonValue | undefined, assigneeId: previous?.assigneeId ?? null },
+          });
+          return { conversation: creado, isNew: true, broadcastId: undefined as string | undefined };
+        }
         // Condicional: si otra respuesta lo reabrió antes, esta ya no lo cuenta como nuevo (un solo `conversation.created`).
-        const { count } = await this.prisma.conversation.updateMany({
+        const { count } = await tx.conversation.updateMany({
           where: { id: reabrible.conversationId, accountId: msg.accountId, status: 'RESOLVED' },
-          // Mismo punto de partida que una conversación nueva.
+          // Mismo punto de partida que una conversación nueva. Solo se reabren chats silenciosos (sin historia): `referral` solo se escribe si el mensaje trae uno.
           data: {
             status: 'BOT',
             assigneeId: previous?.assigneeId ?? null,
@@ -1280,22 +1290,15 @@ export class InboxService {
             firstResponseAt: null,
             hiddenAt: null,
             createdAt: now,
-            referral: msg.referral ? (msg.referral as Prisma.InputJsonValue) : Prisma.DbNull,
+            ...(msg.referral ? { referral: msg.referral as Prisma.InputJsonValue } : {}),
           },
         });
-        conversation = await this.prisma.conversation.findFirstOrThrow({ where: { id: reabrible.conversationId, accountId: msg.accountId } });
-        isNew = count > 0;
-      } else {
-        conversation = await this.prisma.conversation.create({
-          data: {
-            accountId: msg.accountId,
-            personId,
-            channelId: msg.channelId,
-            referral: msg.referral as Prisma.InputJsonValue | undefined,
-            assigneeId: previous?.assigneeId ?? null,
-          },
-        });
-      }
+        const reabierto = await tx.conversation.findFirstOrThrow({ where: { id: reabrible.conversationId, accountId: msg.accountId } });
+        return { conversation: reabierto, isNew: count > 0, broadcastId: reabrible.broadcastId };
+      });
+      conversation = resultado.conversation;
+      isNew = resultado.isNew;
+      broadcastId = resultado.broadcastId;
     }
 
     const message = await this.prisma.message.create({
@@ -1362,6 +1365,8 @@ export class InboxService {
         isNewContact,
       });
     }
+    // Un chat que ya existía (abierto) puede tener una difusión reciente: una sola consulta acotada a este chat y a esta cuenta.
+    if (!isNew && !broadcastId) broadcastId = (await this.ultimaDifusion(this.prisma, msg.accountId, { id: conversation.id, accountId: msg.accountId }, now))?.broadcastId;
     await this.events.publish(msg.accountId, 'message.received', {
       conversationId: conversation.id,
       messageId: message.id,
@@ -1385,12 +1390,13 @@ export class InboxService {
    */
   async ensureQuietConversation(accountId: string, personId: string, channelId: string): Promise<string> {
     return this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`quiet-chat:${accountId}:${personId}:${channelId}`}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${claveChatSilencioso(accountId, personId, channelId)}))`;
       if (!(await tx.person.findFirst({ where: { id: personId, accountId }, select: { id: true } }))) throw new NotFoundException('Contacto no encontrado');
       if (!(await tx.channelConnection.findFirst({ where: { id: channelId, accountId }, select: { id: true } }))) throw new NotFoundException('Canal no encontrado');
       const abierto = await tx.conversation.findFirst({ where: { accountId, personId, channelId, status: { not: 'RESOLVED' } }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
       if (abierto) return abierto.id;
-      const ultimo = await tx.conversation.findFirst({ where: { accountId, personId, channelId }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
+      // Solo se reutiliza un chat resuelto sin ningún mensaje entrante: al reabrirlo no se pierde ninguna historia.
+      const ultimo = await tx.conversation.findFirst({ where: { accountId, personId, channelId, status: 'RESOLVED', lastInboundAt: null }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
       if (ultimo) return ultimo.id;
       const creado = await tx.conversation.create({ data: { accountId, personId, channelId, status: 'RESOLVED', unreadCount: 0, assigneeId: null }, select: { id: true } });
       return creado.id;
@@ -1398,24 +1404,39 @@ export class InboxService {
   }
 
   /**
-   * El chat que se reabre cuando alguien responde: el del último mensaje de difusión que se le envió en ese canal hace
-   * menos de 7 días, siempre que ese mensaje siga siendo lo último que el equipo le escribió en ese chat (R21).
+   * La última difusión que la persona pudo recibir (enviada, entregada o vista) en los chats que pide `conversation`, de menos
+   * de 7 días (desde la creación del mensaje, medida en `now`). Exige la marca completa: un mensaje con prefijo `bc:` pero sin
+   * `payload.broadcast` no cuenta ni tapa a la difusión real. Se leen unas pocas candidatas y se filtran con `broadcastMark`.
    */
-  private async chatDeDifusionParaReabrir(accountId: string, personId: string, channelId: string, now: Date) {
-    const desde = new Date(now.getTime() - 7 * 24 * 3_600_000);
-    const ultima = await this.prisma.message.findFirst({
-      where: { accountId, direction: 'OUTBOUND', clientId: { startsWith: 'bc:' }, createdAt: { gt: desde, lte: now }, conversation: { accountId, personId, channelId } },
+  private async ultimaDifusion(db: Pick<Prisma.TransactionClient, 'message'>, accountId: string, conversation: Prisma.ConversationWhereInput, now: Date) {
+    const desde = new Date(now.getTime() - DIFUSION_VENTANA_MS);
+    const candidatas = await db.message.findMany({
+      where: { accountId, direction: 'OUTBOUND', status: { in: [...DIFUSION_ENTREGABLE] }, clientId: { startsWith: 'bc:' }, createdAt: { gt: desde, lte: now }, conversation },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 10,
       select: { id: true, conversationId: true, clientId: true, payload: true },
     });
-    const marca = ultima ? broadcastMark(ultima) : null;
-    if (!ultima || !marca) return null;
-    const ultimoSaliente = await this.prisma.message.findFirst({
-      where: { accountId, conversationId: ultima.conversationId, direction: 'OUTBOUND', type: { not: 'NOTE' } },
+    for (const candidata of candidatas) {
+      const marca = broadcastMark(candidata);
+      if (marca) return { id: candidata.id, conversationId: candidata.conversationId, broadcastId: marca.broadcastId };
+    }
+    return null;
+  }
+
+  /**
+   * El chat que se reabre cuando alguien responde: el del último mensaje de difusión que se le envió en ese canal hace
+   * menos de 7 días, siempre que ese mensaje siga siendo lo último que el equipo le escribió en ese chat (R21). Un saliente
+   * fallido o sin enviar no cuenta como «el equipo escribió». Solo se reabren chats sin historia (sin mensajes entrantes).
+   */
+  private async chatDeDifusionParaReabrir(db: Pick<Prisma.TransactionClient, 'message'>, accountId: string, personId: string, channelId: string, now: Date) {
+    const ultima = await this.ultimaDifusion(db, accountId, { accountId, personId, channelId, lastInboundAt: null }, now);
+    if (!ultima) return null;
+    const ultimoSaliente = await db.message.findFirst({
+      where: { accountId, conversationId: ultima.conversationId, direction: 'OUTBOUND', type: { not: 'NOTE' }, status: { notIn: ['FAILED', 'PENDING'] } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: { id: true },
     });
-    return ultimoSaliente?.id === ultima.id ? { conversationId: ultima.conversationId, broadcastId: marca.broadcastId } : null;
+    return ultimoSaliente?.id === ultima.id ? { conversationId: ultima.conversationId, broadcastId: ultima.broadcastId } : null;
   }
 
   /** Envía por el canal y guarda el mensaje (usado por asesor, IA y automatizaciones). */

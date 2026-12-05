@@ -16,6 +16,9 @@ const hace = (dias: number) => new Date(AHORA.getTime() - dias * DIA);
 
 type Fila = Record<string, any>;
 
+/** Operadores de filtro que sabe evaluar el doble. Cualquier otro lanza: un filtro mal escrito no debe pasar en silencio. */
+const OPERADORES = new Set(['not', 'startsWith', 'gt', 'gte', 'lt', 'lte', 'in', 'notIn']);
+
 /** Evalúa el subconjunto de filtros de Prisma que usan estas consultas. */
 function coincide(fila: Fila, where: Fila, db: { conversaciones: Fila[] }): boolean {
   return Object.entries(where).every(([clave, valor]) => {
@@ -24,12 +27,17 @@ function coincide(fila: Fila, where: Fila, db: { conversaciones: Fila[] }): bool
       return !!chat && coincide(chat, valor, db);
     }
     if (valor !== null && typeof valor === 'object' && !(valor instanceof Date)) {
+      const desconocidos = Object.keys(valor).filter((o) => !OPERADORES.has(o));
+      if (desconocidos.length) throw new Error(`El doble no conoce el operador de filtro «${desconocidos.join(', ')}» (en ${clave})`);
       const v = fila[clave];
-      if ('not' in valor) return v !== valor.not;
-      if ('startsWith' in valor) return typeof v === 'string' && v.startsWith(valor.startsWith);
+      if ('not' in valor && !(v !== valor.not)) return false;
+      if ('startsWith' in valor && !(typeof v === 'string' && v.startsWith(valor.startsWith))) return false;
       if ('gt' in valor && !(v > valor.gt)) return false;
+      if ('gte' in valor && !(v >= valor.gte)) return false;
+      if ('lt' in valor && !(v < valor.lt)) return false;
       if ('lte' in valor && !(v <= valor.lte)) return false;
-      if ('in' in valor) return valor.in.includes(v);
+      if ('in' in valor && !valor.in.includes(v)) return false;
+      if ('notIn' in valor && valor.notIn.includes(v)) return false;
       return true;
     }
     return fila[clave] === valor;
@@ -50,6 +58,8 @@ function montar(inicial: { conversaciones?: Fila[]; mensajes?: Fila[] } = {}) {
     mensajes: [...(inicial.mensajes ?? [])],
     candados: [] as string[],
     consultasDeMensajes: 0,
+    consultasDeDifusion: 0,
+    transacciones: 0,
   };
   let secuencia = 100;
   const colas = new Map<string, Promise<void>>();
@@ -93,6 +103,13 @@ function montar(inicial: { conversaciones?: Fila[]; mensajes?: Fila[] } = {}) {
       const filas = db.mensajes.filter((m) => coincide(m, where, db));
       return orderBy ? masReciente(filas, 'createdAt') : (filas[0] ?? null);
     }),
+    /** Las difusiones se buscan con `findMany` (varias candidatas) y se cuentan aparte de `findFirst`. */
+    findMany: vi.fn(async ({ where, orderBy, take }: Fila) => {
+      db.consultasDeDifusion++;
+      await cede();
+      const filas = db.mensajes.filter((m) => coincide(m, where, db)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || String(b.id).localeCompare(String(a.id)));
+      return orderBy ? filas.slice(0, take ?? filas.length) : filas;
+    }),
     create: vi.fn(async ({ data }: Fila) => {
       await cede();
       const fila = { id: `m${++secuencia}`, createdAt: new Date(AHORA), ...data };
@@ -112,6 +129,7 @@ function montar(inicial: { conversaciones?: Fila[]; mensajes?: Fila[] } = {}) {
   const prisma = {
     ...raiz,
     $transaction: async (cb: (tx: unknown) => Promise<unknown>) => {
+      db.transacciones++;
       const tomados: (() => void)[] = [];
       const tx = {
         ...raiz,
@@ -168,6 +186,7 @@ const difusion = (id: string, conversationId: string, dias: number, extra: Fila 
   senderType: 'SYSTEM',
   type: 'TEMPLATE',
   clientId: `bc:r-${id}`,
+  status: 'READ',
   payload: { broadcast: { id: `bc-${id}`, name: 'Promo', recipientId: `r-${id}` } },
   createdAt: hace(dias),
   ...extra,
@@ -373,5 +392,185 @@ describe('Responder a una difusión reabre el chat silencioso', () => {
     const { service, events } = montar({ conversaciones: [chat('c1')], mensajes: [difusion('m1', 'c1', 1)] });
     await Promise.all([service.ingestInbound(respuesta(), 'p1'), service.ingestInbound(respuesta({ externalMessageId: 'wamid.R2' }), 'p1')]);
     expect(events.publish.mock.calls.filter((c) => c[1] === 'conversation.created')).toHaveLength(1);
+  });
+});
+
+describe('Qué difusiones y qué salientes cuentan al reabrir (T04, revisión)', () => {
+  const saliente = (id: string, conversationId: string, dias: number, extra: Fila = {}): Fila => ({ id, accountId: 'acc-1', conversationId, direction: 'OUTBOUND', senderType: 'USER', type: 'TEXT', clientId: null, payload: null, status: 'SENT', createdAt: hace(dias), ...extra });
+
+  it('difusión 1 entregada y difusión 2 fallida (más reciente) en el mismo chat: se reabre con el broadcastId de la 1', async () => {
+    const { service, db, events } = montar({ conversaciones: [chat('c1')], mensajes: [difusion('m1', 'c1', 3), difusion('m2', 'c1', 1, { status: 'FAILED' })] });
+    const r = await service.ingestInbound(respuesta(), 'p1');
+    expect(r?.conversation.id).toBe('c1');
+    expect(db.conversaciones).toHaveLength(1);
+    expect(events.publish).toHaveBeenCalledWith('acc-1', 'message.received', expect.objectContaining({ broadcastId: 'bc-m1' }));
+  });
+
+  it.each(['FAILED', 'PENDING'])('una única difusión %s (que la persona nunca recibió) no reabre nada: la respuesta abre un chat nuevo, sin broadcastId', async (estado) => {
+    const { service, db, events } = montar({ conversaciones: [chat('c1')], mensajes: [difusion('m1', 'c1', 1, { status: estado })] });
+    const r = await service.ingestInbound(respuesta(), 'p1');
+    expect(r?.conversation.id).not.toBe('c1');
+    expect(db.conversaciones.find((c) => c.id === 'c1')!.status).toBe('RESOLVED');
+    expect(events.publish.mock.calls.find((c) => c[1] === 'message.received')![2]).not.toHaveProperty('broadcastId');
+  });
+
+  it.each(['SENT', 'DELIVERED', 'READ'])('una difusión %s sí cuenta', async (estado) => {
+    const { service } = montar({ conversaciones: [chat('c1')], mensajes: [difusion('m1', 'c1', 1, { status: estado })] });
+    expect((await service.ingestInbound(respuesta(), 'p1'))?.conversation.id).toBe('c1');
+  });
+
+  it.each(['FAILED', 'PENDING'])('un saliente %s del equipo posterior a la difusión no cuenta como «el equipo escribió»: se reabre', async (estado) => {
+    const { service } = montar({ conversaciones: [chat('c1')], mensajes: [difusion('m1', 'c1', 3), saliente('m-asesor', 'c1', 2, { status: estado })] });
+    expect((await service.ingestInbound(respuesta(), 'p1'))?.conversation.id).toBe('c1');
+  });
+
+  it('un saliente enviado del equipo posterior sigue impidiendo reabrir', async () => {
+    const { service } = montar({ conversaciones: [chat('c1')], mensajes: [difusion('m1', 'c1', 3), saliente('m-asesor', 'c1', 2)] });
+    expect((await service.ingestInbound(respuesta(), 'p1'))?.conversation.id).not.toBe('c1');
+  });
+
+  it('un mensaje con prefijo bc: pero sin marca completa no cuenta como difusión ni tapa la difusión real', async () => {
+    // El falso es el más reciente de la persona (en otro chat suyo): antes se elegía él y no se reabría nada.
+    const { service, events } = montar({
+      conversaciones: [chat('c-real'), chat('c-otro')],
+      mensajes: [difusion('m1', 'c-real', 3), saliente('m-falso', 'c-otro', 1, { clientId: 'bc:r-falso', payload: null }), saliente('m-falso2', 'c-otro', 0.5, { clientId: 'bc:r-falso2', payload: { broadcast: { name: 'sin id' } } })],
+    });
+    const r = await service.ingestInbound(respuesta(), 'p1');
+    expect(r?.conversation.id).toBe('c-real');
+    expect(events.publish).toHaveBeenCalledWith('acc-1', 'message.received', expect.objectContaining({ broadcastId: 'bc-m1' }));
+  });
+
+  it('un operador de filtro desconocido hace fallar al doble (un filtro mal escrito no pasa en silencio)', () => {
+    expect(() => coincide({ a: 1 }, { a: { contains: 1 } }, { conversaciones: [] })).toThrow(/operador/);
+  });
+});
+
+describe('Ventana de 7 días (se cuenta desde la creación del mensaje de difusión, medida en la hora del mensaje que responde)', () => {
+  it('7 días justos ya abre un chat nuevo; un milisegundo menos reabre', async () => {
+    const justo = montar({ conversaciones: [chat('c1')], mensajes: [difusion('m1', 'c1', 7)] });
+    expect((await justo.service.ingestInbound(respuesta(), 'p1'))?.conversation.id).not.toBe('c1');
+    const casi = montar({ conversaciones: [chat('c1')], mensajes: [difusion('m1', 'c1', 7, { createdAt: new Date(hace(7).getTime() + 1) })] });
+    expect((await casi.service.ingestInbound(respuesta(), 'p1'))?.conversation.id).toBe('c1');
+  });
+});
+
+describe('Respuesta con el chat abierto: broadcastId (contrato message.received)', () => {
+  const abierto = (extra: Fila = {}) => chat('c-abierto', { status: 'OPEN', assigneeId: 'u1', ...extra });
+  const recibido = (events: { publish: { mock: { calls: unknown[][] } } }) => events.publish.mock.calls.find((c) => c[1] === 'message.received')![2] as Fila;
+
+  it('con una difusión entregada de los últimos 7 días en ese chat, el evento lleva su broadcastId', async () => {
+    const { service, events } = montar({ conversaciones: [abierto()], mensajes: [difusion('m1', 'c-abierto', 2)] });
+    const r = await service.ingestInbound(respuesta(), 'p1');
+    expect(r?.isNew).toBe(false);
+    expect(recibido(events)).toMatchObject({ conversationId: 'c-abierto', isNewConversation: false, broadcastId: 'bc-m1' });
+    expect(events.publish.mock.calls.map((c) => c[1])).toEqual(['message.received']);
+  });
+
+  it('con dos difusiones, la más reciente; con una fallida más reciente, la última entregada', async () => {
+    const { service, events } = montar({ conversaciones: [abierto()], mensajes: [difusion('m1', 'c-abierto', 5), difusion('m2', 'c-abierto', 2), difusion('m3', 'c-abierto', 1, { status: 'FAILED' })] });
+    await service.ingestInbound(respuesta(), 'p1');
+    expect(recibido(events).broadcastId).toBe('bc-m2');
+  });
+
+  it.each([
+    ['sin difusión', []],
+    ['difusión de hace 8 días', [difusion('m1', 'c-abierto', 8)]],
+    ['difusión fallida', [difusion('m1', 'c-abierto', 1, { status: 'FAILED' })]],
+    ['prefijo bc: sin marca', [{ ...difusion('m1', 'c-abierto', 1), payload: null }]],
+    ['difusión de otro chat', [difusion('m1', 'c-otro', 1)]],
+  ])('%s: el evento no lleva broadcastId', async (_nombre, mensajes) => {
+    const { service, events } = montar({ conversaciones: [abierto(), chat('c-otro', { personId: 'p2' })], mensajes: mensajes as Fila[] });
+    await service.ingestInbound(respuesta(), 'p1');
+    expect(recibido(events)).not.toHaveProperty('broadcastId');
+  });
+
+  it('cuesta una sola consulta acotada por cuenta y chat, y solo cuando el chat ya existía', async () => {
+    const { service, db, message } = montar({ conversaciones: [abierto()], mensajes: [difusion('m1', 'c-abierto', 1)] });
+    await service.ingestInbound(respuesta(), 'p1');
+    expect(message.findMany).toHaveBeenCalledTimes(1);
+    expect(message.findMany.mock.calls[0]![0].where).toMatchObject({ accountId: 'acc-1', conversation: { accountId: 'acc-1', id: 'c-abierto' } });
+    expect(db.consultasDeMensajes).toBe(0);
+    // Chat que se crea con este mensaje: no hay mensajes previos que buscar más allá de la reapertura.
+    const nuevo = montar();
+    await nuevo.service.ingestInbound(respuesta(), 'p1');
+    expect(nuevo.message.findMany).toHaveBeenCalledTimes(1); // solo la búsqueda de un chat reabrible, bajo el candado
+  });
+});
+
+describe('Candado compartido entre responder y preparar el chat silencioso (T04, revisión)', () => {
+  const CLAVE = 'quiet-chat:acc-1:p1:ch1';
+
+  it('sin chat abierto, ingestInbound toma el mismo candado que ensureQuietConversation, en una transacción', async () => {
+    const { service, db } = montar({ conversaciones: [chat('c1')], mensajes: [difusion('m1', 'c1', 1)] });
+    await service.ingestInbound(respuesta(), 'p1');
+    expect(db.candados).toEqual([CLAVE]);
+    expect(db.transacciones).toBe(1);
+  });
+
+  it('con un chat abierto no hay transacción ni candado (el camino de siempre)', async () => {
+    const { service, db } = montar({ conversaciones: [chat('c-abierto', { status: 'OPEN' })] });
+    await service.ingestInbound(respuesta(), 'p1');
+    expect(db.candados).toEqual([]);
+    expect(db.transacciones).toBe(0);
+  });
+
+  it('responder y preparar el chat a la vez no parten el chat: uno solo, y los dos usan el mismo candado', async () => {
+    const { service, db } = montar({ conversaciones: [chat('c1')], mensajes: [difusion('m1', 'c1', 1)] });
+    const [, silencioso] = await Promise.all([service.ingestInbound(respuesta(), 'p1'), service.ensureQuietConversation('acc-1', 'p1', 'ch1')]);
+    expect(silencioso).toBe('c1');
+    expect(db.conversaciones).toHaveLength(1);
+    expect(db.candados).toEqual([CLAVE, CLAVE]);
+  });
+
+  it('dos mensajes de alguien sin chat a la vez crean un solo chat (la comprobación se repite bajo el candado)', async () => {
+    const { service, db, events } = montar();
+    const [a, b] = await Promise.all([service.ingestInbound(respuesta(), 'p1'), service.ingestInbound(respuesta({ externalMessageId: 'wamid.R2' }), 'p1')]);
+    expect(db.conversaciones).toHaveLength(1);
+    expect(a?.conversation.id).toBe(b?.conversation.id);
+    expect(events.publish.mock.calls.filter((c) => c[1] === 'conversation.created')).toHaveLength(1);
+  });
+});
+
+describe('Chats con historia no se reutilizan ni se tocan (T04, revisión)', () => {
+  const conHistoria = (extra: Fila = {}) => chat('c-hist', { lastInboundAt: hace(40), lastMessageAt: hace(39), createdAt: hace(60), firstResponseAt: hace(59), referral: { source: 'anuncio' }, ...extra });
+
+  it('un chat resuelto con mensajes entrantes no se reutiliza: se crea uno silencioso nuevo', async () => {
+    const { service, db } = montar({ conversaciones: [conHistoria()] });
+    const id = await service.ensureQuietConversation('acc-1', 'p1', 'ch1');
+    expect(id).not.toBe('c-hist');
+    expect(db.conversaciones).toHaveLength(2);
+    expect(db.conversaciones.find((c) => c.id === id)).toMatchObject({ status: 'RESOLVED', lastInboundAt: null });
+  });
+
+  it('un chat resuelto silencioso (sin entrantes) sí se reutiliza, aunque haya otro con historia más reciente', async () => {
+    const { service } = montar({ conversaciones: [chat('c-silencioso', { lastMessageAt: hace(20) }), conHistoria({ lastMessageAt: hace(2) })] });
+    expect(await service.ensureQuietConversation('acc-1', 'p1', 'ch1')).toBe('c-silencioso');
+  });
+
+  it('difusión + respuesta no cambian el chat con historia: createdAt, firstResponseAt y referral quedan como estaban', async () => {
+    const { service, db, events } = montar({ conversaciones: [conHistoria()] });
+    const antes = structuredClone(db.conversaciones[0]);
+    const silencioso = await service.ensureQuietConversation('acc-1', 'p1', 'ch1');
+    db.mensajes.push(difusion('m1', silencioso, 1));
+    const r = await service.ingestInbound(respuesta(), 'p1');
+    expect(r?.conversation.id).toBe(silencioso);
+    expect(db.conversaciones.find((c) => c.id === 'c-hist')).toEqual(antes);
+    expect(events.publish).toHaveBeenCalledWith('acc-1', 'message.received', expect.objectContaining({ conversationId: silencioso, broadcastId: 'bc-m1' }));
+  });
+
+  it('una difusión que quedó en un chat con historia no lo reabre (no se le restablece nada): la respuesta abre uno nuevo', async () => {
+    const { service, db } = montar({ conversaciones: [conHistoria()], mensajes: [difusion('m1', 'c-hist', 1)] });
+    const r = await service.ingestInbound(respuesta(), 'p1');
+    expect(r?.conversation.id).not.toBe('c-hist');
+    expect(db.conversaciones.find((c) => c.id === 'c-hist')).toMatchObject({ status: 'RESOLVED', referral: { source: 'anuncio' }, firstResponseAt: hace(59), createdAt: hace(60) });
+  });
+
+  it('al reabrir, referral solo se escribe si el mensaje entrante trae uno', async () => {
+    const sin = montar({ conversaciones: [chat('c1', { referral: { source: 'previo' } })], mensajes: [difusion('m1', 'c1', 1)] });
+    await sin.service.ingestInbound(respuesta(), 'p1');
+    expect(sin.db.conversaciones[0]!.referral).toEqual({ source: 'previo' });
+    const con = montar({ conversaciones: [chat('c1', { referral: { source: 'previo' } })], mensajes: [difusion('m1', 'c1', 1)] });
+    await con.service.ingestInbound(respuesta({ referral: { source: 'nuevo' } as never }), 'p1');
+    expect(con.db.conversaciones[0]!.referral).toEqual({ source: 'nuevo' });
   });
 });
