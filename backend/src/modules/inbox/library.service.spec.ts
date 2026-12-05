@@ -34,7 +34,7 @@ describe('Listar la biblioteca', () => {
     const r = await run(() => service.list());
     expect(r).toEqual([{ id: 'f1', kind: 'DOCUMENT', mimeType: 'application/pdf', fileName: 'precios.pdf', sizeBytes: 12, createdAt: FECHA }]);
     expect(prisma.messageAttachment.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { accountId: 'acc-1', messageId: null, storageRef: { not: null }, status: 'READY', kind: 'DOCUMENT' }, orderBy: { createdAt: 'desc' }, take: 200 }),
+      expect.objectContaining({ where: { accountId: 'acc-1', messageId: null, storageRef: { not: null }, status: 'READY', mimeType: { not: 'image/webp' } }, orderBy: { createdAt: 'desc' }, take: 200 }),
     );
     const select = prisma.messageAttachment.findMany.mock.calls[0][0].select;
     expect(select).toEqual({ id: true, kind: true, mimeType: true, fileName: true, sizeBytes: true, createdAt: true });
@@ -54,10 +54,12 @@ describe('Subir un archivo a la biblioteca', () => {
     expect(inbox.liberarEspacio).toHaveBeenCalledWith('acc-1', PDF.byteLength);
   });
 
-  it('una foto, un video o un audio no entran: la biblioteca es solo de documentos', async () => {
-    const { service, inbox, run } = setup();
-    await expect(run(() => service.upload({ data: PNG, mimeType: 'image/png', fileName: 'foto.png' }))).rejects.toThrow(/solo para documentos/);
-    expect(inbox.reservarEspacioYGuardar).not.toHaveBeenCalled();
+  it('una foto también se guarda (la biblioteca es de cualquier archivo que WhatsApp acepte)', async () => {
+    const { service, prisma, inbox, run } = setup();
+    const r = await run(() => service.upload({ data: PNG, mimeType: 'image/png', fileName: 'foto.png' }));
+    expect(inbox.reservarEspacioYGuardar).toHaveBeenCalledWith('acc-1', PNG);
+    expect(prisma.messageAttachment.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ kind: 'IMAGE', mimeType: 'image/png', fileName: 'foto.png' }) }));
+    expect(r).toMatchObject({ kind: 'IMAGE' });
   });
 
   it('el observador no sube nada y no se guarda nada', async () => {
@@ -118,5 +120,22 @@ describe('Borrar un archivo de la biblioteca', () => {
     expect(prisma.messageAttachment.findFirst).toHaveBeenCalledWith({ where: { id: 'de-otra-cuenta', accountId: 'acc-1', messageId: null } });
     expect(prisma.messageAttachment.delete).not.toHaveBeenCalled();
     expect(storage.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('Miniatura de la biblioteca', () => {
+  it('solo sirve imágenes de esta cuenta sin mensaje (ni stickers) y las lee del disco de la cuenta', async () => {
+    const { service, prisma, storage, run } = setup({ fila: { id: 'f1', storageRef: 'acc-1/abc', mimeType: 'image/png' } });
+    (storage as Record<string, unknown>).read = vi.fn().mockResolvedValue(PNG);
+    const r = await run(() => service.file('f1'));
+    expect(r).toEqual({ data: PNG, mimeType: 'image/png' });
+    expect(prisma.messageAttachment.findFirst).toHaveBeenCalledWith({
+      where: { id: 'f1', accountId: 'acc-1', messageId: null, kind: 'IMAGE', mimeType: { not: 'image/webp' }, storageRef: { not: null }, status: 'READY' },
+    });
+  });
+
+  it('un archivo que no es imagen, ajeno o que ya no existe da «no existe»', async () => {
+    const { service, run } = setup({ fila: null });
+    await expect(run(() => service.file('x'))).rejects.toBeInstanceOf(NotFoundException);
   });
 });

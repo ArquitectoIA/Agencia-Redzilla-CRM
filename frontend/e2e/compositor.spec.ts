@@ -90,12 +90,12 @@ test.describe("Compositor", () => {
     await app.getByRole("button", { name: "Nota interna" }).click();
     await expect(caja(app)).toHaveValue("");
     await caja(app).fill("borrador de nota");
-    await app.getByRole("button", { name: "Responder", exact: true }).click();
+    await app.getByRole("button", { name: "Mensaje", exact: true }).click();
     await expect(caja(app)).toHaveValue("borrador de respuesta");
     await app.getByRole("button", { name: "Nota interna" }).click();
     await expect(caja(app)).toHaveValue("borrador de nota");
     await caja(app).fill("");
-    await app.getByRole("button", { name: "Responder", exact: true }).click();
+    await app.getByRole("button", { name: "Mensaje", exact: true }).click();
     await caja(app).fill("");
   });
 
@@ -115,10 +115,10 @@ test.describe("Compositor como asesor", () => {
 });
 
 test.describe("Pestañas del compositor", () => {
-  test("«Responder» y «Nota interna» se ven como pestañas: la elegida se une al cuadro y la otra queda hundida", async ({ app }) => {
+  test("«Mensaje» y «Nota interna» se ven como pestañas: la elegida se une al cuadro y la otra queda hundida", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés/ }).click();
-    const responder = app.getByRole("button", { name: "Responder", exact: true });
+    const responder = app.getByRole("button", { name: "Mensaje", exact: true });
     const nota = app.getByRole("button", { name: "Nota interna" });
     await expect(responder).toHaveAttribute("aria-pressed", "true");
     await expect(nota).toHaveAttribute("aria-pressed", "false");

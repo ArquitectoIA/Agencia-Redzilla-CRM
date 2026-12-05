@@ -25,6 +25,11 @@ import { useVentanaCerrada } from "./window-countdown";
 type Mode = "reply" | "note";
 
 const ICONO_DE_GRUPO: Record<GrupoDeAdjunto, typeof FileText> = { MULTIMEDIA: ImageIcon, AUDIO: Music, DOCUMENTO: FileText };
+const COLOR_DE_GRUPO: Record<GrupoDeAdjunto, string> = {
+  MULTIMEDIA: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
+  AUDIO: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
+  DOCUMENTO: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+};
 
 /** Archivo elegido que todavía no se envió, o que se está enviando. */
 interface Adjunto {
@@ -278,7 +283,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
             )}
           >
             {m === "reply" ? <SendHorizontal className="size-3.5" /> : <StickyNote className="size-3.5" />}
-            {m === "reply" ? "Responder" : "Nota interna"}
+            {m === "reply" ? "Mensaje" : "Nota interna"}
           </button>
         ))}
         <div className="mb-1 ml-auto flex items-center gap-1">
@@ -407,14 +412,17 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita }: { conve
                       </Button>
                     </DropdownTrigger>
                   </Tip>
-                  <DropdownContent align="start" side="top" className="min-w-56">
+                  <DropdownContent align="start" side="top" className="min-w-64 p-1.5">
                     {(Object.keys(GRUPOS_DE_ADJUNTO) as GrupoDeAdjunto[]).map((g) => {
                       const Icono = ICONO_DE_GRUPO[g];
                       return (
-                        <DropdownItem key={g} onSelect={() => elegirDe(g)}>
-                          <Icono />
+                        <DropdownItem key={g} onSelect={() => elegirDe(g)} className="gap-3 rounded-xl py-2">
+                          {/* Un icono de color por tipo, como en WhatsApp. */}
+                          <span aria-hidden className={cn("grid size-10 shrink-0 place-items-center rounded-full", COLOR_DE_GRUPO[g])}>
+                            <Icono className="!size-5 !text-current" />
+                          </span>
                           <span className="flex flex-col">
-                            <span className="font-medium">{GRUPOS_DE_ADJUNTO[g].etiqueta}</span>
+                            <span className="text-[14px] font-semibold">{GRUPOS_DE_ADJUNTO[g].etiqueta}</span>
                             <span className="text-[11.5px] text-muted">{GRUPOS_DE_ADJUNTO[g].ayuda}</span>
                           </span>
                         </DropdownItem>
