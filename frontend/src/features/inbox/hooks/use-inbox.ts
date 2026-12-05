@@ -303,6 +303,7 @@ export function useConversationActions(conversationId: string) {
         refresh();
         toast.success(enabled ? "El agente de IA atiende esta conversación" : "Agente de IA en pausa en esta conversación");
       },
+      onError: (e) => toast.error(e.message),
     }),
     assign: useMutation({
       mutationFn: (userId: string | null) => inboxService.assign(conversationId, userId),
