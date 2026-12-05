@@ -1636,6 +1636,23 @@ export class InboxService {
     return { messageId: message.id, status: 'SENT' };
   }
 
+  /**
+   * El mensaje de difusión de una fila por su llave `bc:<fila>` (el reloj de difusiones, T11): qué le pasó. `null`: nunca
+   * se creó. Solo lectura.
+   */
+  async broadcastMessageState(accountId: string, recipientId: string) {
+    return this.prisma.message.findFirst({ where: { accountId, clientId: `bc:${recipientId}` }, select: { id: true, status: true, externalId: true, errorCode: true, error: true } });
+  }
+
+  /**
+   * Un mensaje de difusión que quedó `PENDING` sin identificador de Meta tras un corte pasa a `FAILED`, con un cambio
+   * condicionado a ese estado (R32): si entre tanto avanzó, no se toca. `error` es un texto fijo, nunca el de Meta.
+   */
+  async failUnconfirmedBroadcastMessage(accountId: string, messageId: string, error: string): Promise<boolean> {
+    const moved = await this.prisma.message.updateMany({ where: { id: messageId, accountId, status: 'PENDING', externalId: null }, data: { status: 'FAILED', error } });
+    return moved.count > 0;
+  }
+
   /** Estado y estructura de una plantilla en un canal de la cuenta (huecos, archivo que pide). `null`: no existe. */
   broadcastTemplate(accountId: string, channelId: string, name: string, language: string) {
     return this.templates.inspect(accountId, channelId, name, language);

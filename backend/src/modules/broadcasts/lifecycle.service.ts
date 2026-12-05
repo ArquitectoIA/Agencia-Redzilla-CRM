@@ -7,7 +7,7 @@ import { UsersService } from '../users/users.service.js';
 import { AudienceService, type ExclusionReason } from './audience.service.js';
 import { audienceSpecOf } from './audience-spec.js';
 import { memberCanSend } from './broadcasts-access.service.js';
-import { BroadcastDefinitionService } from './definition.service.js';
+import { BroadcastDefinitionService, type Missing } from './definition.service.js';
 import { BroadcastEngineService } from './engine.service.js';
 import { BroadcastsService } from './broadcasts.service.js';
 import type { CreateInput, Definition, Variables } from './definition.schema.js';
@@ -28,7 +28,9 @@ export type LaunchResult =
   /** Quien la creó ya no es miembro activo o perdió el permiso: no se tocó nada; el reloj decide (T11). */
   | { state: 'no_permission' }
   /** Al llegar la hora no queda a quién enviar: no se tocó nada; el reloj decide (T11). */
-  | { state: 'empty'; excluded: Excluded };
+  | { state: 'empty'; excluded: Excluded }
+  /** Lo que la difusión usa ya no sirve (plantilla retirada, canal desconectado, archivo o carga borrados): no se tocó nada; el reloj decide. */
+  | { state: 'not_ready'; cause: 'TEMPLATE' | 'CHANNEL' | 'OTHER'; missing: Missing[] };
 
 /**
  * Crear (enviar ahora o programar, sin borradores: R37), vista previa y cancelar. No envía ningún mensaje: deja la
@@ -139,7 +141,21 @@ export class BroadcastLifecycleService {
 
     const member = await this.users.memberOf(accountId, row.createdById);
     if (!member || !memberCanSend(member)) return { state: 'no_permission' };
+    // R39: el alcance se rehace con el cargo ACTUAL de quien la creó (`member.role`). Si la persona responsable decide otra
+    // regla (p. ej. conservar el cargo con el que se programó), es esta línea y la anterior.
     const scope: TenantScope = { accountId, userId: row.createdById, role: member.role, isPlatformAdmin: false };
+
+    // Al llegar la hora, la plantilla, el canal, el archivo y la carga pueden haber cambiado desde que se programó.
+    const stored = row.media as { fileId?: string } | null;
+    const ready = await this.definitions.revalidate(scope, {
+      name: row.name,
+      channelId: row.channelId,
+      template: { name: row.templateName, language: row.templateLanguage },
+      variables: row.variables as Variables,
+      audience: row.audience as Definition['audience'],
+      ...(stored?.fileId ? { mediaFileId: stored.fileId } : {}),
+    });
+    if (!ready.ok) return { state: 'not_ready', cause: ready.cause, missing: ready.missing };
 
     const audience = row.audience as Definition['audience'];
     const { sendable, excluded } = await this.audience.classify(audienceSpecOf(audience), scope);

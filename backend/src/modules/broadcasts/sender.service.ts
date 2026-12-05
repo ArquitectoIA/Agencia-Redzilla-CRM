@@ -17,6 +17,8 @@ export const REASON = {
   REJECTED_BY_WHATSAPP: 'rechazado por WhatsApp',
   /** Fallo sin código de Meta (no llegó a Meta): también un motivo fijo, sin el texto del error. */
   SEND_FAILED: 'no se pudo enviar',
+  /** Fila colgada tras un corte cuyo mensaje quedó a medias: no se sabe si Meta lo recibió y no se reenvía (R32). */
+  UNCONFIRMED: 'sin confirmar tras un corte',
 } as const;
 
 /** Una fila ya reclamada: solo quien tiene su `claimToken` puede cerrarla (R12). */
@@ -44,7 +46,7 @@ export interface SendContext {
  */
 export type SendOutcome = 'SENT' | 'FAILED' | 'CANCELED' | 'PENDING' | 'RELEASED' | 'LOST' | 'ERROR';
 
-type Closing =
+export type Closing =
   | { status: 'SENT'; messageId: string }
   | { status: 'FAILED'; reason: string; metaCode?: number; messageId?: string }
   | { status: 'CANCELED' };
@@ -124,7 +126,7 @@ export class BroadcastSenderService {
    * Cierre atómico y condicionado: «si sigue `SENDING` y con mi marca». Si cierra, el contador `pending` baja una vez, y
    * `sent` o `failed` suben solo si la fecha estaba vacía (R18b: un estado de Meta pudo ponerla y sumarla antes).
    */
-  private async close(accountId: string, broadcastId: string, row: ClaimedRow, closing: Closing): Promise<boolean> {
+  private async close(accountId: string, broadcastId: string, row: Pick<ClaimedRow, 'id'> & { claimToken: string | null }, closing: Closing): Promise<boolean> {
     const where = { id: row.id, accountId, broadcastId, status: 'SENDING' as const, claimToken: row.claimToken };
     return this.prisma.$transaction(async (tx) => {
       const now = new Date();
@@ -155,8 +157,18 @@ export class BroadcastSenderService {
     }, TX_OPTIONS);
   }
 
+  /** Para el reloj (T11): cierra una fila colgada con la misma condición y los mismos contadores que el cierre del envío. */
+  closeStalled(accountId: string, broadcastId: string, row: Pick<ClaimedRow, 'id'> & { claimToken: string | null }, closing: Closing): Promise<boolean> {
+    return this.close(accountId, broadcastId, row, closing);
+  }
+
+  /** Para el reloj (T11): una fila colgada sin mensaje vuelve a `PENDING` (solo si sigue `SENDING` con esa marca). */
+  releaseStalled(accountId: string, broadcastId: string, row: Pick<ClaimedRow, 'id'> & { claimToken: string | null }): Promise<boolean> {
+    return this.release(accountId, broadcastId, row);
+  }
+
   /** Devuelve una fila reclamada que no llegó a enviarse. */
-  private async release(accountId: string, broadcastId: string, row: ClaimedRow): Promise<boolean> {
+  private async release(accountId: string, broadcastId: string, row: Pick<ClaimedRow, 'id'> & { claimToken: string | null }): Promise<boolean> {
     const released = await this.prisma.broadcastRecipient.updateMany({
       where: { id: row.id, accountId, broadcastId, status: 'SENDING', claimToken: row.claimToken },
       data: { status: 'PENDING', claimToken: null, claimedAt: null },

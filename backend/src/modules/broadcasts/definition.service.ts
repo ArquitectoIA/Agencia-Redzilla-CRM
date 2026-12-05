@@ -87,6 +87,27 @@ export class BroadcastDefinitionService {
     return { missing };
   }
 
+  /**
+   * Lo mismo que `inspect`, pero para el momento de arrancar una programada: nunca lanza por «ya no existe» o «ya no es
+   * válido», dice qué pasó. `TEMPLATE`: plantilla retirada o no aprobada. `CHANNEL`: el canal ya no existe o no está
+   * conectado. `OTHER`: cualquier otra cosa que ya no sirve (archivo o carga borrados, etiqueta o etapa que ya no existen,
+   * huecos sin origen) — `missing` lleva la lista cuando la hay.
+   */
+  async revalidate(scope: TenantScope, def: Definition): Promise<{ ok: true } | { ok: false; cause: 'TEMPLATE' | 'CHANNEL' | 'OTHER'; missing: Missing[] }> {
+    const { accountId } = scope;
+    const channel = await this.channels.findById(accountId, def.channelId);
+    if (!channel || channel.status !== 'CONNECTED') return { ok: false, cause: 'CHANNEL', missing: [] };
+    const template = await this.inbox.broadcastTemplate(accountId, def.channelId, def.template.name, def.template.language);
+    if (!template || template.status !== 'APPROVED' || template.structure.unsupported) return { ok: false, cause: 'TEMPLATE', missing: [] };
+    try {
+      const { missing } = await this.inspect(scope, def);
+      return missing.length ? { ok: false, cause: 'OTHER', missing } : { ok: true };
+    } catch (e) {
+      if (e instanceof NotFoundException || e instanceof UnprocessableEntityException) return { ok: false, cause: 'OTHER', missing: [] };
+      throw e;
+    }
+  }
+
   private async allExist(ids: string[], found: (ids: string[]) => Promise<string[]>, message: string) {
     if (!ids.length) return;
     if ((await found(ids)).length !== ids.length) throw new NotFoundException(message);

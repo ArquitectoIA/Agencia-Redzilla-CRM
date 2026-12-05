@@ -23,10 +23,10 @@ const definition = {
 const input = (over: Record<string, unknown> = {}) => ({ ...definition, requestKey: 'k-1', consent: true, ...over }) as never;
 
 function stored(over: Record<string, unknown> = {}) {
-  return { id: 'b1', accountId: 'acc-1', status: 'SCHEDULED', createdById: 'u-owner', variables: definition.variables, audience: definition.audience, ...over };
+  return { id: 'b1', accountId: 'acc-1', status: 'SCHEDULED', createdById: 'u-owner', name: 'Promo Secreta Ana', channelId: 'c1', templateName: 'saludo', templateLanguage: 'es', media: null, variables: definition.variables, audience: definition.audience, ...over };
 }
 
-function setup(opts: { sendable?: string[]; missing?: string[]; failOnBatch?: number; existing?: Record<string, unknown> | null; member?: { role: string; canSendBroadcasts: boolean } | null; row?: Record<string, unknown> } = {}) {
+function setup(opts: { sendable?: string[]; missing?: string[]; failOnBatch?: number; existing?: Record<string, unknown> | null; member?: { role: string; canSendBroadcasts: boolean } | null; row?: Record<string, unknown>; notReady?: Record<string, unknown> } = {}) {
   const calls: string[] = [];
   const tx = {
     broadcast: {
@@ -59,6 +59,7 @@ function setup(opts: { sendable?: string[]; missing?: string[]; failOnBatch?: nu
     }),
   };
   const definitions = {
+    revalidate: vi.fn(async () => (opts.notReady ?? { ok: true }) as unknown),
     inspect: vi.fn(async () => ({ missing: opts.missing ?? [] })),
     preview: vi.fn(async () => ({ missing: opts.missing ?? [], recipients: 2500, excluded: EXCLUDED })),
   };
@@ -373,6 +374,26 @@ describe('launchScheduled: lo que usará el reloj (R39)', () => {
     const { service, prisma } = launch({ sendable: [] });
     expect(await service.launchScheduled('b1', 'acc-1')).toEqual({ state: 'empty', excluded: EXCLUDED });
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('al llegar la hora vuelve a validar la definición con el alcance rehecho del creador; si ya no sirve no arranca y dice por qué', async () => {
+    const ok = launch();
+    await ok.service.launchScheduled('b1', 'acc-1');
+    expect(ok.definitions.revalidate.mock.calls[0][0]).toMatchObject({ accountId: 'acc-1', userId: 'u-owner' });
+    expect(ok.definitions.revalidate.mock.calls[0][1]).toMatchObject({ channelId: 'c1', template: { name: 'saludo', language: 'es' } });
+    for (const cause of ['TEMPLATE', 'CHANNEL', 'OTHER']) {
+      const { service, prisma, audience, engine } = launch({ notReady: { ok: false, cause, missing: [] } });
+      expect(await service.launchScheduled('b1', 'acc-1')).toEqual({ state: 'not_ready', cause, missing: [] });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(audience.classify).not.toHaveBeenCalled();
+      expect(engine.enqueue).not.toHaveBeenCalled();
+    }
+  });
+
+  it('el archivo de la cabecera guardado en la difusión viaja en la definición que se revalida', async () => {
+    const { service, definitions } = launch({ row: { media: { fileId: 'f9' } } });
+    await service.launchScheduled('b1', 'acc-1');
+    expect(definitions.revalidate.mock.calls[0][1]).toMatchObject({ mediaFileId: 'f9' });
   });
 
   it('la búsqueda de la difusión lleva la cuenta', async () => {

@@ -9,6 +9,7 @@ import { UsersModule } from '../users/users.module.js';
 import { AudienceService } from './audience.service.js';
 import { BroadcastsAccessService } from './broadcasts-access.service.js';
 import { BROADCASTS_QUEUE, BROADCAST_ENGINE_OPTIONS, DEFAULT_ENGINE_OPTIONS } from './engine.constants.js';
+import { BroadcastClockService } from './clock.service.js';
 import { BroadcastEngineProcessor } from './engine.processor.js';
 import { BroadcastEngineService } from './engine.service.js';
 import { BroadcastSenderService } from './sender.service.js';
@@ -22,7 +23,7 @@ import { VariablesService } from './variables.service.js';
 @Module({
   imports: [UsersModule, IdentityModule, PipelineModule, InboxModule, ChannelsModule, TagsModule, BullModule.registerQueue({ name: BROADCASTS_QUEUE })],
   controllers: [BroadcastsController],
-  providers: [BroadcastsService, BroadcastDefinitionService, BroadcastLifecycleService, BroadcastsAccessService, AudienceService, VariablesService, BroadcastEngineService, BroadcastSenderService, BroadcastEngineProcessor, { provide: BROADCAST_ENGINE_OPTIONS, useValue: DEFAULT_ENGINE_OPTIONS }],
+  providers: [BroadcastsService, BroadcastDefinitionService, BroadcastLifecycleService, BroadcastsAccessService, AudienceService, VariablesService, BroadcastEngineService, BroadcastSenderService, BroadcastEngineProcessor, BroadcastClockService, { provide: BROADCAST_ENGINE_OPTIONS, useValue: DEFAULT_ENGINE_OPTIONS }],
   exports: [AudienceService, VariablesService, BroadcastEngineService],
 })
 export class BroadcastsModule {}
