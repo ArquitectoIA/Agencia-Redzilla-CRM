@@ -169,3 +169,45 @@ describe('WebhooksController.receive: firma obligatoria (A1-A5, A30)', () => {
     expect(logged).not.toContain('573001112233');
   });
 });
+
+describe('WebhooksController.receive: línea de registro de lo que llega de Meta', () => {
+  let log: { mock: { calls: unknown[][] } };
+
+  beforeEach(() => {
+    envState.values = { NODE_ENV: 'test', META_APP_SECRET: secret, ALLOW_UNSIGNED_WEBHOOKS: false, WHATSAPP_VERIFY_TOKEN: 'verify' };
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const llamar = (cuerpo: unknown, addBulk: ReturnType<typeof vi.fn>) => {
+    const raw = Buffer.from(JSON.stringify(cuerpo));
+    const controller = new WebhooksController(
+      { addBulk } as never,
+      { mapByExternalIds: vi.fn().mockResolvedValue(new Map([['pn1', { accountId: 'acc1', channelId: 'ch1' }]])) } as never,
+      {} as never,
+    );
+    return controller.receive({ rawBody: raw, headers: { 'x-hub-signature-256': hmac(secret, raw) } } as never, cuerpo as never);
+  };
+  const cambio = (value: Record<string, unknown>) => ({ entry: [{ id: 'w', changes: [{ field: 'messages', value: { metadata: { phone_number_id: 'pn1' }, ...value } }] }] });
+
+  it('con un video recibido escribe una línea con el tipo y cuántos va a encolar', async () => {
+    const addBulk = vi.fn().mockResolvedValue([]);
+    await llamar(cambio({ messages: [{ id: 'm1', from: '573001112233', timestamp: '1764600000', type: 'video', video: { id: 'f1', mime_type: 'video/mp4' } }] }), addBulk);
+    const lineas: string[] = log.mock.calls.map((c) => String(c[0]));
+    expect(lineas.some((l: string) => l.includes('video×1') && l.includes('a encolar: 1'))).toBe(true);
+    expect(lineas.join('\n')).not.toContain('573001112233');
+  });
+
+  it('si la cola falla, la línea ya quedó escrita (justo cuando más importa saber que Meta sí lo mandó)', async () => {
+    const addBulk = vi.fn().mockRejectedValue(new Error('redis caído'));
+    await expect(llamar(cambio({ messages: [{ id: 'm1', from: '1', timestamp: '1764600000', type: 'video', video: { id: 'f1' } }] }), addBulk)).rejects.toThrow('redis caído');
+    expect(log.mock.calls.some((c) => String(c[0]).includes('video×1'))).toBe(true);
+  });
+
+  it('un webhook solo de estados no escribe la línea', async () => {
+    const addBulk = vi.fn().mockResolvedValue([]);
+    await llamar(cambio({ statuses: [{ id: 's1', status: 'read', timestamp: '1764600000', recipient_id: '1' }] }), addBulk);
+    expect(log.mock.calls.some((c) => String(c[0]).includes('Meta mandó'))).toBe(false);
+  });
+});
