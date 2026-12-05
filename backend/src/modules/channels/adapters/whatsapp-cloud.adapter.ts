@@ -35,7 +35,7 @@ interface MetaError {
  * viene en `error_user_msg` y `error_data.details`. Va en una línea, con el código y sin el token, y acotado para que quepa en el mensaje fallido.
  */
 export function motivoDeRechazo(status: number, error: MetaError | undefined, token: string): string {
-  const limpiar = (texto: string) => texto.replaceAll(token, '***').replace(/\s+/g, ' ').trim();
+  const limpiar = (texto: string) => (token ? texto.replaceAll(token, '***') : texto).replace(/\s+/g, ' ').trim();
   const partes = [error?.message, error?.error_user_title, error?.error_user_msg, error?.error_data?.details].filter((p): p is string => typeof p === 'string' && p.trim() !== '').map(limpiar);
   const detalle = [...new Set(partes)].join(' · ').slice(0, 440);
   const codigo = [error?.code, error?.error_subcode].filter(Boolean).join('/');
@@ -313,7 +313,10 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
         for (const st of value.statuses ?? []) {
           const status = ({ sent: 'SENT', delivered: 'DELIVERED', read: 'READ', failed: 'FAILED' } as const)[st.status];
           if (!status) continue;
-          statuses.push({ accountId: channel.accountId, externalMessageId: st.id, status, error: st.errors?.[0]?.title });
+          // El aviso de fallo trae título, código, explicación y detalle: se guarda todo (el aviso no lleva el token).
+          const fallo = st.errors?.[0];
+          const error = fallo && (fallo.title || fallo.message) ? motivoDeRechazo(0, { message: fallo.title, code: fallo.code, error_user_msg: fallo.message, error_data: fallo.error_data }, '') : undefined;
+          statuses.push({ accountId: channel.accountId, externalMessageId: st.id, status, error });
         }
       }
     }
@@ -400,7 +403,7 @@ export interface WhatsAppWebhook {
           referral?: unknown;
           errors?: { code?: number; title?: string }[];
         }[];
-        statuses?: { id: string; status: 'sent' | 'delivered' | 'read' | 'failed'; errors?: { title: string }[] }[];
+        statuses?: { id: string; status: 'sent' | 'delivered' | 'read' | 'failed'; errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[] }[];
       };
     }[];
   }[];
