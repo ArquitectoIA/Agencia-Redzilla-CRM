@@ -156,9 +156,17 @@ export function useSendMessage(conversationId: string) {
         senderType: "USER",
         senderUserId: useSession.getState().user?.id ?? null,
         type: input.type,
-        body: input.body,
+        body: input.type === "LOCATION" ? ([input.name, input.address].filter(Boolean).join(" · ") || null) : input.body,
         mediaUrl: null,
-        payload: input.cita ? { replyTo: input.cita } : input.type === "TEMPLATE" && input.buttons?.length ? { buttons: input.buttons } : null,
+        // Una ubicación se dibuja desde sus coordenadas, igual que las que llegan.
+        payload:
+          input.type === "LOCATION"
+            ? { lat: input.latitude, lng: input.longitude, ...(input.name ? { name: input.name } : {}), ...(input.address ? { address: input.address } : {}) }
+            : input.cita
+              ? { replyTo: input.cita }
+              : input.type === "TEMPLATE" && input.buttons?.length
+                ? { buttons: input.buttons }
+                : null,
         templateName: input.type === "TEMPLATE" ? input.name : null,
         status: "PENDING",
         error: null,
@@ -267,6 +275,13 @@ export function useSubirSticker() {
 }
 
 /** «Añadir a mis stickers»: guarda el sticker de un mensaje del chat para reusarlo desde el selector. */
+/** Reenviar mensajes de este chat a otros. El resultado dice, por cada chat, qué salió; lo nuevo aparece en cada chat de destino por el tiempo real. */
+export function useReenviar(conversationId: string) {
+  return useMutation({
+    mutationFn: (vars: { messageIds: string[]; destinationIds: string[]; clientId: string }) => inboxService.forward(conversationId, vars),
+  });
+}
+
 export function useGuardarStickerDeMensaje() {
   const acc = useAcc();
   const qc = useQueryClient();

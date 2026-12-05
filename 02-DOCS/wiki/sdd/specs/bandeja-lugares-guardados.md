@@ -6,7 +6,7 @@ tags: [sdd, spec, bandeja, ubicacion]
 timestamp: 2026-12-05T21:30:00Z
 topic: sdd
 slug: bandeja-lugares-guardados
-status: approved
+status: draft
 branch: feat/bandeja-lugares-guardados
 ---
 

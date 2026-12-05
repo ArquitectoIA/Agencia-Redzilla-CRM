@@ -63,6 +63,18 @@ export function limiteDeSubida(mimeType: string): number | null {
   return clase ? LIMITES[clase] : null;
 }
 
+/** Lo que Meta deja pasar de una clase de archivo, en bytes (para revisar los archivos que se reenvían). */
+export const limiteDeClase = (kind: ClaseDeArchivo) => LIMITES[kind];
+
+/** Lo más que se acepta comprimir: un video de más de 16 MB y hasta 100 MB se comprime para que quepa; más no. */
+export const MAX_VIDEO_A_COMPRIMIR = 100 * MB;
+
+/** Bytes a megas para decirlo en los avisos. */
+export const enMB = (bytes: number) => Math.floor(bytes / MB);
+
+/** Lo más que pueden pesar, juntos, los archivos de un mismo reenvío: se leen a memoria y van a varios chats a la vez. */
+export const MAX_PESO_POR_REENVIO = 300 * MB;
+
 const empieza = (data: Uint8Array, firma: number[], desde = 0) => firma.every((b, i) => data[desde + i] === b);
 const ascii = (s: string) => Array.from(Buffer.from(s, 'ascii'));
 

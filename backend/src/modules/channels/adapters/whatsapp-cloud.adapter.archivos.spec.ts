@@ -99,6 +99,68 @@ describe('WhatsApp: pedir un archivo a Meta', () => {
     await expect(new WhatsAppCloudAdapter(crypto).fetchMedia(canal, 'MEDIA-G')).rejects.toThrow(/demasiado grande/i);
   });
 
+  it('un video de 60 MB (más de lo que antes se aceptaba) se descarga y se entrega', async () => {
+    const sesenta = String(60 * 1024 * 1024);
+    const fetchSim = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ url: 'https://lookaside.fbsbx.com/video', mime_type: 'video/mp4' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-length': sesenta } }));
+    vi.stubGlobal('fetch', fetchSim);
+    const r = await new WhatsAppCloudAdapter(crypto).fetchMedia(canal, 'MEDIA-V');
+    expect(r.mimeType).toBe('video/mp4');
+    expect([...r.data]).toEqual([1, 2, 3]);
+  });
+
+  it('el tope es 100 MB, lo máximo que Meta entrega: justo en el tope pasa, un byte más no', async () => {
+    const con = (bytes: number) =>
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(JSON.stringify({ url: 'https://lookaside.fbsbx.com/v', mime_type: 'video/mp4' }), { status: 200 }))
+        .mockResolvedValueOnce(new Response(new Uint8Array([1]), { status: 200, headers: { 'content-length': String(bytes) } }));
+    const tope = 100 * 1024 * 1024;
+    vi.stubGlobal('fetch', con(tope));
+    await expect(new WhatsAppCloudAdapter(crypto).fetchMedia(canal, 'M1')).resolves.toBeDefined();
+    vi.stubGlobal('fetch', con(tope + 1));
+    await expect(new WhatsAppCloudAdapter(crypto).fetchMedia(canal, 'M2')).rejects.toThrow(/demasiado grande/i);
+  });
+
+  it('sin tamaño declarado, deja de leer en cuanto pasa del tope en vez de bajarlo entero', async () => {
+    const MB = 1024 * 1024;
+    const trozo = new Uint8Array(MB);
+    let leidos = 0;
+    // Un cuerpo «infinito» sin content-length: si se leyera entero, la prueba nunca terminaría.
+    const cuerpo = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        leidos += 1;
+        controller.enqueue(trozo);
+      },
+    });
+    const fetchSim = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ url: 'https://lookaside.fbsbx.com/v', mime_type: 'video/mp4' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(cuerpo, { status: 200 }));
+    vi.stubGlobal('fetch', fetchSim);
+    await expect(new WhatsAppCloudAdapter(crypto).fetchMedia(canal, 'MEDIA-INF')).rejects.toThrow(/demasiado grande/i);
+    expect(leidos).toBeLessThan(110);
+  });
+
+  it('un archivo que llega en varios trozos se entrega completo y en orden', async () => {
+    const partes = [new Uint8Array([1, 2]), new Uint8Array([3]), new Uint8Array([4, 5, 6])];
+    const cuerpo = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const p of partes) controller.enqueue(p);
+        controller.close();
+      },
+    });
+    const fetchSim = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ url: 'https://lookaside.fbsbx.com/v', mime_type: 'video/mp4' }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(cuerpo, { status: 200 }));
+    vi.stubGlobal('fetch', fetchSim);
+    const r = await new WhatsAppCloudAdapter(crypto).fetchMedia(canal, 'MEDIA-TROZOS');
+    expect([...r.data]).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
   it('no descarga archivos de un enlace que no sea de Meta', async () => {
     const fetchSim = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ url: 'http://127.0.0.1:5432/secreto', mime_type: 'image/png' }), { status: 200 }));
     vi.stubGlobal('fetch', fetchSim);
