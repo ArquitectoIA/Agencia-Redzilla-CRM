@@ -16,6 +16,8 @@ import { AppModule } from '../src/app.module.js';
 import { env } from '../src/config/env.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { BroadcastEngineService } from '../src/modules/broadcasts/engine.service.js';
+import { BroadcastLifecycleService } from '../src/modules/broadcasts/lifecycle.service.js';
+import { BroadcastsService } from '../src/modules/broadcasts/broadcasts.service.js';
 
 type Who = 'owner' | 'manager' | 'adv1' | 'adv2' | 'noperm' | 'observer';
 interface Fx {
@@ -373,5 +375,76 @@ describe('Crear una difusión sin borradores (T07 y T09b, e2e)', () => {
     expect(res.body.excluded).toEqual({ NO_IDENTIFIER: 0, OPTED_OUT: 1, BLOCKED: 0 });
     expect((await prisma.broadcast.findUniqueOrThrow({ where: { id: res.body.id } })).excluded).toEqual({ NO_IDENTIFIER: 0, OPTED_OUT: 1, BLOCKED: 0 });
     expect((await get(A, 'owner', res.body.id).expect(200)).body.excluded).toEqual({ NO_IDENTIFIER: 0, OPTED_OUT: 1, BLOCKED: 0 });
+  });
+
+  it('R40: la misma llave con el mismo cuerpo devuelve la misma difusión; con otro cuerpo (canal, definición u hora) responde 409 REQUEST_KEY_REUSED y no crea nada', async () => {
+    const requestKey = `reuso-${suffix}`;
+    const at = inFuture();
+    const first = await create(A, 'owner', draft(A, { requestKey, at })).expect(201);
+    const before = await countOf(A);
+    const again = await create(A, 'owner', draft(A, { requestKey, at })).expect(201);
+    expect(again.body.id).toBe(first.body.id);
+    for (const other of [{ channelId: A.otherChannelId }, { name: 'Otro nombre' }, { audience: { all: true } }, { variables: {} }, { at: inFuture(7_200_000) }]) {
+      const res = await create(A, 'owner', draft(A, { requestKey, at, ...other }));
+      expect(res.status, JSON.stringify(other)).toBe(409);
+      expect(res.body.code).toBe('REQUEST_KEY_REUSED');
+    }
+    expect(await countOf(A)).toBe(before);
+  });
+
+  it('R40: repetir una llave de una difusión que sigue SENDING vuelve a encolarla (el trabajo es único), sin crear otra', async () => {
+    const enqueue = vi.spyOn(app.get(BroadcastEngineService), 'enqueue').mockResolvedValue(undefined);
+    try {
+      const requestKey = `reencola-${suffix}`;
+      const body = draft(A, { requestKey, at: undefined });
+      const first = await request(server()).post('/api/broadcasts').set(as(A, 'owner')).send({ consent: true, ...body }).expect(201);
+      expect(first.body.status).toBe('SENDING');
+      expect(enqueue).toHaveBeenCalledTimes(1);
+      const before = await countOf(A);
+      const again = await request(server()).post('/api/broadcasts').set(as(A, 'owner')).send({ consent: true, ...body }).expect(201);
+      expect(again.body.id).toBe(first.body.id);
+      expect(enqueue).toHaveBeenCalledTimes(2);
+      expect(enqueue).toHaveBeenLastCalledWith(first.body.id, A.accountId);
+      expect(await countOf(A)).toBe(before);
+    } finally {
+      enqueue.mockRestore();
+    }
+  });
+
+  it('una hora a más de un año se rechaza (422 SCHEDULE_TOO_FAR) y no crea nada; un año menos un rato sí', async () => {
+    const before = await countOf(A);
+    const year = new Date();
+    year.setFullYear(year.getFullYear() + 1);
+    const far = await create(A, 'owner', draft(A, { at: new Date(year.getTime() + 3_600_000).toISOString() }));
+    expect(far.status).toBe(422);
+    expect(far.body.code).toBe('SCHEDULE_TOO_FAR');
+    expect(await countOf(A)).toBe(before);
+    await create(A, 'owner', draft(A, { at: new Date(year.getTime() - 3_600_000).toISOString() })).expect(201);
+  });
+
+  it('cancelar justo cuando el reloj la pasó de SCHEDULED a SENDING: relee, reintenta y cancela (no 409); los pendientes quedan CANCELED', async () => {
+    const created = await create(A, 'owner', draft(A)).expect(201);
+    const id = created.body.id as string;
+    const broadcasts = app.get(BroadcastsService);
+    const real = broadcasts.findVisible.bind(broadcasts);
+    const espia = vi.spyOn(broadcasts, 'findVisible').mockImplementationOnce(async (...args) => {
+      const stale = await real(...args); // lo que `cancel` leyó: SCHEDULED
+      expect((await app.get(BroadcastLifecycleService).launchScheduled(id, A.accountId)).state).toBe('started'); // el reloj arranca
+      return stale;
+    });
+    // El motor real no debe tomar las filas mientras se comprueba.
+    const enqueue = vi.spyOn(app.get(BroadcastEngineService), 'enqueue').mockResolvedValue(undefined);
+    try {
+      const res = await request(server()).post(`/api/broadcasts/${id}/cancel`).set(as(A, 'owner'));
+      expect(res.status).toBe(201);
+    } finally {
+      espia.mockRestore();
+      enqueue.mockRestore();
+    }
+    const row = await prisma.broadcast.findUniqueOrThrow({ where: { id } });
+    expect(row).toMatchObject({ status: 'CANCELED', cancelReason: 'MANUAL', pendingCount: 0 });
+    expect(await prisma.broadcastRecipient.count({ where: { broadcastId: id, status: { not: 'CANCELED' } } })).toBe(0);
+    expect(await prisma.broadcastRecipient.count({ where: { broadcastId: id } })).toBeGreaterThan(0);
+    await request(server()).post(`/api/broadcasts/${id}/cancel`).set(as(A, 'owner')).expect(409);
   });
 });

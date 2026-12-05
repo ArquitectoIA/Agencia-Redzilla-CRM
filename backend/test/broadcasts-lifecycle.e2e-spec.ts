@@ -351,7 +351,9 @@ describe('Ciclo de vida de la difusión sin borradores (T09b, e2e)', () => {
       expect(again.body.id).toBe(first.body.id);
       expect(await prisma.broadcast.count({ where: { accountId: A.accountId, requestKey: key } })).toBe(1);
       expect(await prisma.broadcastRecipient.count({ where: { broadcastId: first.body.id } })).toBe(40);
-      expect(enqueue).toHaveBeenCalledTimes(1);
+      // Desde la revisión de T09b la repetición de una que sigue SENDING vuelve a encolar; el trabajo es uno solo (llave fija).
+      expect(enqueue.mock.calls.length).toBeGreaterThanOrEqual(1);
+      expect(new Set(enqueue.mock.calls.map((c) => c[0]))).toEqual(new Set([first.body.id]));
 
       enqueue.mockClear();
       const race = nextKey();
@@ -360,7 +362,8 @@ describe('Ciclo de vida de la difusión sin borradores (T09b, e2e)', () => {
       expect(new Set(results.map((r) => r.body.id)).size).toBe(1);
       expect(await prisma.broadcast.count({ where: { accountId: A.accountId, requestKey: race } })).toBe(1);
       expect(await prisma.broadcastRecipient.count({ where: { broadcastId: results[0].body.id } })).toBe(40);
-      expect(enqueue).toHaveBeenCalledTimes(1);
+      expect(enqueue.mock.calls.length).toBeGreaterThanOrEqual(1);
+      expect(new Set(enqueue.mock.calls.map((c) => c[0]))).toEqual(new Set([results[0].body.id]));
       expect(await prisma.auditLog.count({ where: { accountId: A.accountId, entityId: results[0].body.id, action: 'broadcast.created' } })).toBe(1);
 
       // Programadas a la vez: igual.

@@ -26,6 +26,14 @@ function stored(over: Record<string, unknown> = {}) {
   return { id: 'b1', accountId: 'acc-1', status: 'SCHEDULED', createdById: 'u-owner', name: 'Promo Secreta Ana', channelId: 'c1', templateName: 'saludo', templateLanguage: 'es', media: null, variables: definition.variables, audience: definition.audience, ...over };
 }
 
+/** La difusión que dejó guardada una llamada con `definition` (y `at`, si lo hubo): lo que el reuso de llave compara. */
+function savedFrom(over: Record<string, unknown> = {}) {
+  return {
+    id: 'b9', createdById: 'u-owner', status: 'SENDING', name: definition.name, channelId: definition.channelId, templateName: definition.template.name, templateLanguage: definition.template.language,
+    variables: definition.variables, audience: definition.audience, media: null, scheduledAt: null, ...over,
+  };
+}
+
 function setup(opts: { sendable?: string[]; missing?: string[]; failOnBatch?: number; existing?: Record<string, unknown> | null; member?: { role: string; canSendBroadcasts: boolean } | null; row?: Record<string, unknown>; notReady?: Record<string, unknown> } = {}) {
   const calls: string[] = [];
   const tx = {
@@ -186,7 +194,50 @@ describe('create sin `at`: nace SENDING con sus filas', () => {
   });
 });
 
+describe('create: encola antes de auditar y una auditoría caída no deshace lo confirmado', () => {
+  it('encola ANTES de auditar', async () => {
+    const { service, audit, engine, as } = setup();
+    const order: string[] = [];
+    engine.enqueue.mockImplementation(async () => { order.push('enqueue'); });
+    audit.log.mockImplementation(async () => { order.push('audit'); });
+    await as(owner, () => service.create(input()));
+    expect(order).toEqual(['enqueue', 'audit']);
+  });
+
+  it('si la auditoría falla, la difusión ya creada se encola igual, la respuesta es la difusión y el registro lleva solo el tipo del error', async () => {
+    const { service, audit, engine, as } = setup();
+    audit.log.mockRejectedValueOnce(new TypeError('texto con +573001112233') as never);
+    const log = vi.spyOn((service as unknown as { logger: { error: (m: string) => void } }).logger, 'error').mockImplementation(() => undefined);
+    const res = await as(owner, () => service.create(input()));
+    expect(res).toMatchObject({ id: 'b1', status: 'SENDING' });
+    expect(engine.enqueue).toHaveBeenCalledWith('b1', 'acc-1');
+    const texto = log.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(texto).toContain('TypeError');
+    expect(texto).not.toContain('573001112233');
+  });
+
+  it('lo mismo al programar: la auditoría caída no tumba la creación', async () => {
+    const { service, audit, as } = setup();
+    audit.log.mockRejectedValueOnce(new Error('x') as never);
+    vi.spyOn((service as unknown as { logger: { error: (m: string) => void } }).logger, 'error').mockImplementation(() => undefined);
+    expect(await as(owner, () => service.create(input({ at: AT })))).toMatchObject({ status: 'SCHEDULED' });
+  });
+});
+
 describe('create con `at`: nace SCHEDULED sin filas (M24)', () => {
+  it('rechaza una hora a más de un año desde ahora (422 SCHEDULE_TOO_FAR) sin escribir; un año menos un rato sí', async () => {
+    const { service, prisma, as } = setup();
+    const year = new Date();
+    year.setFullYear(year.getFullYear() + 1);
+    const far = new Date(year.getTime() + 3_600_000).toISOString();
+    await expect(as(owner, () => service.create(input({ at: far })))).rejects.toMatchObject({ response: { code: 'SCHEDULE_TOO_FAR' } });
+    await expect(as(owner, () => service.create(input({ at: '2099-01-01T00:00:00Z' })))).rejects.toBeInstanceOf(UnprocessableEntityException);
+    expect(prisma.broadcast.create).not.toHaveBeenCalled();
+    const ok = new Date(year.getTime() - 3_600_000).toISOString();
+    await as(owner, () => service.create(input({ at: ok })));
+    expect(prisma.broadcast.create).toHaveBeenCalledTimes(1);
+  });
+
   it('rechaza un instante pasado o ahora mismo sin escribir', async () => {
     const { service, prisma, as } = setup();
     for (const at of [new Date(Date.now() - 60_000).toISOString(), new Date().toISOString()]) {
@@ -217,11 +268,13 @@ describe('create con `at`: nace SCHEDULED sin filas (M24)', () => {
   });
 });
 
+const AT = inFuture();
+
 describe('requestKey (R40)', () => {
   const p2002 = () => new Prisma.PrismaClientKnownRequestError('Unique constraint', { code: 'P2002', clientVersion: 'x' });
 
   it('si la llave ya existe en la cuenta devuelve esa difusión y no crea, audita ni encola nada', async () => {
-    const existing = { id: 'b9', createdById: 'u-owner', status: 'SENDING' };
+    const existing = savedFrom({ status: 'FINISHED' });
     const { service, prisma, audit, engine, as, audience } = setup({ existing });
     const res = await as(owner, () => service.create(input()));
     expect(res).toBe(existing);
@@ -234,27 +287,87 @@ describe('requestKey (R40)', () => {
   });
 
   it('una llave que usó otra persona de la cuenta responde conflicto y no entrega esa difusión', async () => {
-    const { service, as } = setup({ existing: { id: 'b9', createdById: 'u-owner' } });
+    const { service, as } = setup({ existing: savedFrom() });
     await expect(as(advisor, () => service.create(input()))).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('si dos llegan a la vez y la base rechaza la segunda por la llave, devuelve la ganadora sin auditar ni encolar', async () => {
-    const winner = { id: 'b9', createdById: 'u-owner', status: 'SENDING' };
+  it('si dos llegan a la vez y la base rechaza la segunda por la llave, devuelve la ganadora sin crear ni auditar nada (solo vuelve a encolar la suya, que es seguro)', async () => {
+    const winner = savedFrom();
     const { service, prisma, tx, audit, engine, as } = setup();
     prisma.broadcast.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(winner as never);
     tx.broadcast.create.mockRejectedValueOnce(p2002());
     expect(await as(owner, () => service.create(input()))).toBe(winner);
     expect(audit.log).not.toHaveBeenCalled();
-    expect(engine.enqueue).not.toHaveBeenCalled();
+    expect(engine.enqueue.mock.calls).toEqual([['b9', 'acc-1']]);
   });
 
   it('lo mismo al programar', async () => {
-    const winner = { id: 'b9', createdById: 'u-owner', status: 'SCHEDULED' };
+    const winner = savedFrom({ status: 'SCHEDULED', scheduledAt: new Date(AT) });
     const { service, prisma, audit, as } = setup();
     prisma.broadcast.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(winner as never);
     prisma.broadcast.create.mockRejectedValueOnce(p2002());
-    expect(await as(owner, () => service.create(input({ at: inFuture() })))).toBe(winner);
+    expect(await as(owner, () => service.create(input({ at: AT })))).toBe(winner);
     expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('R40: la misma llave con un cuerpo distinto (definición, canal, nombre, plantilla, archivo, audiencia o `at`) responde 409 REQUEST_KEY_REUSED, no la primera en silencio', async () => {
+    const changed: [string, Record<string, unknown>][] = [
+      ['canal', { channelId: 'otro-canal' }],
+      ['nombre', { name: 'Otro nombre' }],
+      ['plantilla', { template: { name: 'otra', language: 'es' } }],
+      ['idioma', { template: { name: 'saludo', language: 'en' } }],
+      ['variables', { variables: { 'body.1': { kind: 'TEXT' as const, text: 'distinto' } } }],
+      ['audiencia', { audience: { all: true as const } }],
+      ['archivo', { mediaFileId: 'f1' }],
+      ['hora', { at: AT }],
+    ];
+    for (const [what, over] of changed) {
+      const { service, prisma, audit, engine, as } = setup({ existing: savedFrom() });
+      await expect(as(owner, () => service.create(input(over)))).rejects.toMatchObject({ response: { code: 'REQUEST_KEY_REUSED' } });
+      expect(prisma.broadcast.create, what).not.toHaveBeenCalled();
+      expect(audit.log, what).not.toHaveBeenCalled();
+      expect(engine.enqueue, what).not.toHaveBeenCalled();
+    }
+  });
+
+  it('R40: lo mismo con otra hora cuando la guardada era programada, y se quita la hora cuando la guardada la tenía', async () => {
+    const programada = savedFrom({ status: 'SCHEDULED', scheduledAt: new Date(AT) });
+    const a = setup({ existing: programada });
+    await expect(a.as(owner, () => a.service.create(input({ at: new Date(Date.now() + 2 * 3_600_000).toISOString() })))).rejects.toMatchObject({ response: { code: 'REQUEST_KEY_REUSED' } });
+    const b = setup({ existing: programada });
+    await expect(b.as(owner, () => b.service.create(input()))).rejects.toMatchObject({ response: { code: 'REQUEST_KEY_REUSED' } });
+  });
+
+  it('R40: el mismo cuerpo con las llaves en otro orden y con el archivo guardado ya subido sigue siendo la misma llamada', async () => {
+    const existing = savedFrom({ audience: { filters: { lastMessage: { before: '2026-01-01T00:00:00.000Z' }, tagIds: ['t1'] } }, media: { fileId: 'f1', handle: 'H', kind: 'IMAGE' } });
+    const { service, as } = setup({ existing });
+    expect(await as(owner, () => service.create(input({ mediaFileId: 'f1' })))).toBe(existing);
+  });
+
+  it('R40: si dos llegan a la vez con la misma llave y cuerpo distinto, la que pierde la carrera también recibe 409', async () => {
+    const { service, prisma, tx, as } = setup();
+    prisma.broadcast.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(savedFrom({ name: 'La de la otra' }) as never);
+    tx.broadcast.create.mockRejectedValueOnce(p2002());
+    await expect(as(owner, () => service.create(input()))).rejects.toMatchObject({ response: { code: 'REQUEST_KEY_REUSED' } });
+  });
+
+  it('en la repetición de una difusión que sigue SENDING vuelve a encolar (el trabajo tiene llave fija, es seguro); en otro estado no', async () => {
+    const a = setup({ existing: savedFrom({ status: 'SENDING' }) });
+    await a.as(owner, () => a.service.create(input()));
+    expect(a.engine.enqueue).toHaveBeenCalledWith('b9', 'acc-1');
+    for (const status of ['SCHEDULED', 'FINISHED', 'CANCELED']) {
+      const b = setup({ existing: savedFrom({ status, ...(status === 'SCHEDULED' ? { scheduledAt: new Date(AT) } : {}) }) });
+      await b.as(owner, () => b.service.create(input(status === 'SCHEDULED' ? { at: AT } : {})));
+      expect(b.engine.enqueue, status).not.toHaveBeenCalled();
+    }
+  });
+
+  it('el reintento tras perder la carrera (la ganadora SENDING) también encola', async () => {
+    const { service, prisma, tx, engine, as } = setup();
+    prisma.broadcast.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce(savedFrom() as never);
+    tx.broadcast.create.mockRejectedValueOnce(p2002());
+    await as(owner, () => service.create(input()));
+    expect(engine.enqueue).toHaveBeenCalledWith('b9', 'acc-1');
   });
 
   it('un error de la base que no es de la llave sale tal cual', async () => {
@@ -300,11 +413,33 @@ describe('cancel: solo SCHEDULED y SENDING', () => {
     }
   });
 
-  it('si otra acción cambió el estado entre la lectura y la escritura: 409', async () => {
+  it('si el estado sigue cambiando (dos intentos seguidos sin ganar): 409', async () => {
     const { service, tx, as } = setup({ row: { status: 'SENDING' } });
-    tx.broadcast.updateMany.mockResolvedValueOnce({ count: 0 } as never);
+    tx.broadcast.updateMany.mockResolvedValue({ count: 0 } as never);
     await expect(as(owner, () => service.cancel('b1'))).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.broadcast.updateMany).toHaveBeenCalledTimes(2); // un intento y UN reintento, no más
     expect(tx.broadcastRecipient.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('si el reloj la pasó de SCHEDULED a SENDING entre la lectura y la escritura, relee, reintenta con el estado nuevo y cancela (no 409)', async () => {
+    const { service, tx, broadcasts, as, audit } = setup({ row: { status: 'SCHEDULED' } });
+    broadcasts.findVisible.mockResolvedValueOnce(stored({ status: 'SCHEDULED' }) as never).mockResolvedValueOnce(stored({ status: 'SENDING' }) as never).mockResolvedValue(stored({ status: 'CANCELED' }) as never);
+    tx.broadcast.updateMany.mockResolvedValueOnce({ count: 0 } as never); // el reloj ya la había pasado a SENDING
+    await as(owner, () => service.cancel('b1'));
+    expect(tx.broadcast.updateMany.mock.calls[0][0]).toMatchObject({ where: { status: 'SCHEDULED' } });
+    expect(tx.broadcast.updateMany.mock.calls[1][0]).toMatchObject({ where: { id: 'b1', accountId: 'acc-1', status: 'SENDING' }, data: { status: 'CANCELED', cancelReason: 'MANUAL' } });
+    expect(tx.broadcastRecipient.updateMany.mock.calls[0][0]).toMatchObject({ where: { status: 'PENDING' }, data: { status: 'CANCELED' } });
+    expect(audit.log.mock.calls[0]).toMatchObject(['broadcast.canceled', 'Broadcast', 'b1', { previousStatus: 'SENDING' }]);
+  });
+
+  it('si al releer ya terminó o ya estaba cancelada: 409, sin segundo intento', async () => {
+    for (const status of ['FINISHED', 'CANCELED']) {
+      const { service, tx, broadcasts, as } = setup({ row: { status: 'SCHEDULED' } });
+      broadcasts.findVisible.mockResolvedValueOnce(stored({ status: 'SCHEDULED' }) as never).mockResolvedValueOnce(stored({ status }) as never);
+      tx.broadcast.updateMany.mockResolvedValue({ count: 0 } as never);
+      await expect(as(owner, () => service.cancel('b1')), status).rejects.toBeInstanceOf(ConflictException);
+      expect(tx.broadcast.updateMany).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('un asesor no cancela la difusión de otro (responde «no existe»)', async () => {

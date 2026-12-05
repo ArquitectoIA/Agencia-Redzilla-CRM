@@ -18,6 +18,16 @@ const ROWS_PER_INSERT = 1000;
 /** Margen para la transacción que crea las filas; el valor de Prisma por defecto (5 s) se queda corto con miles. */
 const TX_OPTIONS = { maxWait: 10_000, timeout: 120_000 };
 
+/** Un año hacia adelante: más lejos no se programa. */
+const maxScheduleDate = () => {
+  const limit = new Date();
+  limit.setFullYear(limit.getFullYear() + 1);
+  return limit;
+};
+
+/** JSON con las llaves ordenadas: la base (jsonb) no conserva el orden en que se guardaron. */
+const canonical = (v: unknown): string => JSON.stringify(v, (_k, val: unknown) => (val && typeof val === 'object' && !Array.isArray(val) ? Object.fromEntries(Object.entries(val).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : val));
+
 type Excluded = Record<ExclusionReason, number>;
 type Rows = Prisma.BroadcastRecipientCreateManyInput[];
 
@@ -62,12 +72,13 @@ export class BroadcastLifecycleService {
     this.requireConsent(input.consent);
     const { consent: _consent, requestKey, at: atText, ...def } = input;
 
-    // R40: la misma llave en la misma cuenta es la misma difusión.
-    const replay = await this.byKey(scope, requestKey);
+    const at = atText ? new Date(atText) : null;
+    // R40: la misma llave en la misma cuenta es la misma difusión, si la petición dice lo mismo; si dice otra cosa, es un error.
+    const replay = await this.byKey(scope, requestKey, { def, at });
     if (replay) return replay;
 
-    const at = atText ? new Date(atText) : null;
     if (at && at.getTime() <= Date.now()) throw new UnprocessableEntityException({ message: 'La hora elegida ya pasó', code: 'SCHEDULE_IN_PAST' });
+    if (at && at.getTime() > maxScheduleDate().getTime()) throw new UnprocessableEntityException({ message: 'La hora elegida está a más de un año', code: 'SCHEDULE_TOO_FAR' });
 
     const { missing } = await this.definitions.inspect(scope, def);
     if (missing.length) throw new UnprocessableEntityException({ message: 'A la difusión le falta algo para poder enviarse', code: 'NOT_READY', missing });
@@ -110,23 +121,28 @@ export class BroadcastLifecycleService {
     } catch (e) {
       // Dos llamadas a la vez con la misma llave: la base deja pasar a una sola; la otra devuelve a la ganadora.
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        const winner = await this.byKey(scope, requestKey);
+        const winner = await this.byKey(scope, requestKey, { def, at });
         if (winner) return winner;
       }
       throw e;
     }
 
-    // R6: solo identificadores y cantidades.
-    await this.audit.log('broadcast.created', 'Broadcast', created.id, {
-      status: created.status,
-      recipients: sendable.length,
-      excluded,
-      channelId: def.channelId,
-      templateName: def.template.name,
-      templateLanguage: def.template.language,
-      ...(at ? { scheduledAt: at.toISOString() } : {}),
-    });
+    // Encolar va ANTES de auditar: la difusión ya está confirmada y lo que la pone a salir no depende del registro.
     if (!at) await this.enqueue(created.id, scope.accountId);
+    try {
+      // R6: solo identificadores y cantidades.
+      await this.audit.log('broadcast.created', 'Broadcast', created.id, {
+        status: created.status,
+        recipients: sendable.length,
+        excluded,
+        channelId: def.channelId,
+        templateName: def.template.name,
+        templateLanguage: def.template.language,
+        ...(at ? { scheduledAt: at.toISOString() } : {}),
+      });
+    } catch (e) {
+      this.logger.error(`No se pudo auditar la creación de la difusión ${created.id}: ${(e as Error).name}`);
+    }
     return this.broadcasts.view(created);
   }
 
@@ -179,29 +195,61 @@ export class BroadcastLifecycleService {
 
   async cancel(id: string) {
     const scope = TenantContext.current();
-    const row = await this.broadcasts.findVisible(id, scope);
-    if (row.status !== 'SCHEDULED' && row.status !== 'SENDING') throw new ConflictException('La difusión ya terminó o ya estaba cancelada');
-    const canceled = await this.prisma.$transaction(async (tx) => {
-      const moved = await tx.broadcast.updateMany({
-        where: { id, accountId: scope.accountId, status: row.status },
-        data: { status: 'CANCELED', cancelReason: 'MANUAL' },
-      });
-      if (!moved.count) throw new ConflictException('La difusión cambió de estado mientras la cancelabas');
-      // Los enviados no se tocan: solo lo que aún no salió.
-      const rows = await tx.broadcastRecipient.updateMany({ where: { broadcastId: id, accountId: scope.accountId, status: 'PENDING' }, data: { status: 'CANCELED' } });
-      if (rows.count) await tx.broadcast.updateMany({ where: { id, accountId: scope.accountId }, data: { pendingCount: { decrement: rows.count } } });
-      return rows.count;
-    }, TX_OPTIONS);
-    await this.audit.log('broadcast.canceled', 'Broadcast', id, { previousStatus: row.status, canceledRecipients: canceled });
-    return this.broadcasts.view(await this.broadcasts.findVisible(id, scope));
+    let row = await this.broadcasts.findVisible(id, scope);
+    // Dos intentos: si el reloj la pasó de `SCHEDULED` a `SENDING` entre la lectura y la escritura, se relee y se reintenta
+    // UNA vez con el estado nuevo, para que cancelar no responda 409 mientras la difusión sigue saliendo.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (row.status !== 'SCHEDULED' && row.status !== 'SENDING') throw new ConflictException('La difusión ya terminó o ya estaba cancelada');
+      const expected = row.status;
+      const canceled = await this.prisma.$transaction(async (tx) => {
+        const moved = await tx.broadcast.updateMany({
+          where: { id, accountId: scope.accountId, status: expected },
+          data: { status: 'CANCELED', cancelReason: 'MANUAL' },
+        });
+        if (!moved.count) return null;
+        // Los enviados no se tocan: solo lo que aún no salió.
+        const rows = await tx.broadcastRecipient.updateMany({ where: { broadcastId: id, accountId: scope.accountId, status: 'PENDING' }, data: { status: 'CANCELED' } });
+        if (rows.count) await tx.broadcast.updateMany({ where: { id, accountId: scope.accountId }, data: { pendingCount: { decrement: rows.count } } });
+        return rows.count;
+      }, TX_OPTIONS);
+      if (canceled !== null) {
+        await this.audit.log('broadcast.canceled', 'Broadcast', id, { previousStatus: expected, canceledRecipients: canceled });
+        return this.broadcasts.view(await this.broadcasts.findVisible(id, scope));
+      }
+      if (attempt === 1) break;
+      row = await this.broadcasts.findVisible(id, scope);
+    }
+    throw new ConflictException('La difusión cambió de estado mientras la cancelabas');
   }
 
-  /** La difusión ya creada con esa llave. Si la creó otra persona de la cuenta no se entrega: responde conflicto. */
-  private async byKey(scope: TenantScope, requestKey: string) {
+  /**
+   * La difusión ya creada con esa llave. Si la creó otra persona de la cuenta no se entrega: responde conflicto. Si la
+   * petición dice otra cosa que lo guardado (definición, canal u hora) tampoco: es una llave reutilizada, no una repetición.
+   * Si la repetición es de una que sigue `SENDING`, se vuelve a encolar (el trabajo tiene llave fija: no se duplica), por si
+   * la primera llamada confirmó la difusión y se cayó antes de encolarla.
+   */
+  private async byKey(scope: TenantScope, requestKey: string, request: { def: Definition; at: Date | null }) {
     const found = await this.prisma.broadcast.findFirst({ where: { accountId: scope.accountId, requestKey } });
     if (!found) return null;
     if (found.createdById !== scope.userId) throw new ConflictException({ message: 'Esa llave de envío ya la usó otra persona', code: 'REQUEST_KEY_TAKEN' });
+    if (!this.sameRequest(found, request)) throw new ConflictException({ message: 'Esa llave de envío ya se usó con otros datos', code: 'REQUEST_KEY_REUSED' });
+    if (found.status === 'SENDING') await this.enqueue(found.id, scope.accountId);
     return this.broadcasts.view(found);
+  }
+
+  /** ¿Lo guardado en la difusión coincide con lo que dice la petición? Sin columna extra: se compara con lo que ya se guardó. */
+  private sameRequest(found: Broadcast, { def, at }: { def: Definition; at: Date | null }): boolean {
+    const media = found.media as { fileId?: string } | null;
+    return (
+      found.name === def.name &&
+      found.channelId === def.channelId &&
+      found.templateName === def.template.name &&
+      found.templateLanguage === def.template.language &&
+      canonical(found.variables) === canonical(def.variables) &&
+      canonical(found.audience) === canonical(def.audience) &&
+      (media?.fileId ?? null) === (def.mediaFileId ?? null) &&
+      (found.scheduledAt?.getTime() ?? null) === (at?.getTime() ?? null)
+    );
   }
 
   private async buildRows(accountId: string, variables: Variables, importId: string | undefined, sendable: string[]): Promise<Rows> {
