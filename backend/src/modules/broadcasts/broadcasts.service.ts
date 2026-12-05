@@ -12,7 +12,7 @@ export class BroadcastsService {
     const broadcasts = await this.prisma.broadcast.findMany({
       where: { accountId },
       orderBy: { createdAt: 'desc' },
-      select: { id: true, name: true, status: true, pauseReason: true, scheduledAt: true, startedAt: true, finishedAt: true, createdAt: true },
+      select: { id: true, name: true, status: true, cancelReason: true, scheduledAt: true, startedAt: true, finishedAt: true, createdAt: true },
     });
     return { broadcasts };
   }
