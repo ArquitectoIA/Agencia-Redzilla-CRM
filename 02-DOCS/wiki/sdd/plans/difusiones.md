@@ -6,12 +6,12 @@ tags: [sdd, plan, whatsapp, difusiones]
 timestamp: 2026-12-05T22:00:00Z
 topic: sdd
 slug: difusiones
-status: draft
+status: approved
 ---
 
 # Plan — Difusiones por WhatsApp (versión 2, envío masivo sencillo)
 
-> Spec: [../specs/difusiones.md](../specs/difusiones.md) (versión 2, aprobada el 2026-12-05) · Constitution: [../constitution.md](../constitution.md) · Status: draft (espera aprobación de la persona responsable)
+> Spec: [../specs/difusiones.md](../specs/difusiones.md) (versión 2, aprobada el 2026-12-05) · Constitution: [../constitution.md](../constitution.md) · Status: approved (aprobado por la persona responsable el 2026-12-05: «Sí, apruebo»)
 > Last updated: 2026-12-05 · Reemplaza al plan de la versión 1 (T001–T037), que queda en el historial de git.
 
 ## 0. Global Constraints
