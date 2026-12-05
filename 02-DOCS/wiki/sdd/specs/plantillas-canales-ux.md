@@ -7,7 +7,7 @@ timestamp: 2026-12-04T21:00:00Z
 topic: sdd
 slug: plantillas-canales-ux
 status: clarified
-branch: feat/ux-canales
+branch: feat/ux-plantillas-ajustes
 ---
 
 # Spec — Plantillas y canales más fáciles de usar
@@ -74,7 +74,10 @@ Asesores, que envían plantillas desde un chat, muchas veces en el celular. Prop
 - **Estado del canal.** «Conectado», «Desconectado» o «Con error»; los números del simulador llevan además «De prueba».
 - **Activar y desactivar.** Desactivar pide confirmación; activar va directo. Si falla, se dice y la ventana de confirmación sigue abierta. Quien no es propietario ni administrador ve el interruptor apagado y no ve los botones de conectar ni de editar.
 - **Cambiar el nombre.** En cualquier canal. La cuenta de mensajes y el token solo se editan en números reales de WhatsApp.
-- **Plantillas en Ajustes.** Se detalla al empezar la entrega 3, con los criterios C30–C35.
+- **Lista de plantillas.** El buscador y el filtro por estado (Todas, Aprobadas, En revisión, Rechazadas) se combinan; el contador dice cuántas se ven. Con un filtro puesto siempre hay un botón «Quitar filtros». Las pausadas o desactivadas se ven en «Todas».
+- **Fila.** Nombre en palabras normales, dos etiquetas (estado y categoría) y una línea con el nombre de Meta, el idioma y, si lleva archivo, cómo se envía. El motivo de un rechazo sigue a la vista. La explicación del archivo, lo que Redzy aún no maneja y los números que la usan se leen al abrir la fila.
+- **Formulario.** Lo que se envía al servidor no cambia. La vista previa usa el mismo componente que la Bandeja. Los avisos por campo salen después del primer intento; el resumen «Qué falta» se conserva.
+- **Cambios sin guardar.** Hay cambios cuando lo escrito difiere de lo que había al abrir o se eligió un archivo. Mientras se guarda no se puede cerrar.
 
 ## Acceptance criteria
 
@@ -116,4 +119,5 @@ Ninguno abierto. Decidido el 2026-12-04: rediseño ordenado, Plantillas dentro d
 
 ## Revisions
 - 2026-12-04 — creada y aprobada con el plan.
+- 2026-12-04 — entrega 3: se detalla el comportamiento de Plantillas en Ajustes.
 - 2026-12-04 — entrega 2: se detalla el comportamiento de Canales; C25 vale para cualquier canal (antes los números de prueba y el chat web no se podían editar).

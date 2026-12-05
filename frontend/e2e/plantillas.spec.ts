@@ -198,6 +198,8 @@ test.describe("Plantillas en Ajustes (propietario)", () => {
     await app.getByRole("main").getByRole("button", { name: "Canales", exact: true }).click();
     const fila = app.getByRole("listitem").filter({ hasText: "oferta_con_imagen" });
     await expect(fila).toContainText("Aún no disponible");
+    // El motivo se lee al abrir la fila.
+    await fila.getByRole("button", { name: "Ver oferta_con_imagen" }).click();
     await expect(fila).toContainText("Encabezado con imagen");
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });

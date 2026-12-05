@@ -31,6 +31,8 @@ slug: difusiones
 - [review-after] Q11 — Tarifas de Meta para Colombia sembradas en dólares (promoción 0,0125; utilidad 0,0008 hasta el 2026-12-31 y 0,002 desde el 2027-01-01), tomadas de la hoja de tarifas oficial el 2026-12-04. Si la cuenta paga en pesos el costo estimado se verá en dólares. Confirmar la moneda, T022.
 - [review-after] Q12 — Los festivos sembrados terminan en 2027. El horario legal (T005) debe negar o avisar una fecha posterior al último año sembrado, en vez de tratarla como día hábil.
 - [review-after] Q13 — El plan dice «otra cuenta 404» en cada ruta. El control de acceso existente responde 403 («No tienes acceso a esta cuenta») cuando alguien pide una cuenta ajena, y 404 cuando pide un dato ajeno dentro de su cuenta. Las pruebas afirman ese comportamiento real; conviene corregir la frase del plan.
+- [review-after] Q14 — «Baja.», «¡Baja!» o «baja 👍» cuentan como baja: se ignoran signos y emojis pegados a la palabra. La spec dice «exactamente»; se eligió no perder una baja por un punto. Letras de ancho completo o caracteres invisibles en medio de la palabra no se reconocen.
+- [review-after] Q15 — `legalHours.nextOpen` devuelve vacío (no un instante) cuando ya no quedan días dentro de los festivos cargados (hoy, fin de 2027). Quien lo use en T016/T017 debe tratar ese caso como «no se puede programar» (ver Q12).
 
 ## T001 — 2026-12-04
 - status: complete
@@ -74,3 +76,38 @@ slug: difusiones
 - no pasa, ajeno a este cambio: `test/notification-preferences.e2e-spec.ts` (2 pruebas) espera cuatro y cinco avisos y el catálogo ya trae «silencio»; al correr todos los archivos e2e a la vez varios se quedan sin tiempo al arrancar
 - security: `pnpm audit --prod` informa 21 avisos en dependencias ya existentes; este cambio no añade dependencias
 - frontend: no se tocó; `pnpm lint` y `pnpm build` del frontend no se corrieron
+
+## T005 — 2026-12-04
+- status: complete
+- red: `pnpm vitest run src/modules/broadcasts/legal-hours.spec.ts` falló por afirmación con el módulo vacío
+- green: 30 pruebas (06:59, 07:00, 18:59, 19:00, sábado 07:59/08:00/14:59/15:00, domingo, festivo, viernes→sábado 08:00, sábado→lunes 07:00, lunes festivo→martes)
+- triangulation: fecha leída en hora de Bogotá y no del servidor; festivo en sábado; fuera de los festivos cargados está cerrado
+- files: `backend/src/modules/broadcasts/legal-hours.ts`, `legal-hours.spec.ts`
+- risk: tier 1 (`rsc risk --base af6b033`) — se pasaron las tres lentes porque la rama lleva la entrega 1
+- controls: tests ✅ build ✅ security ✅ traceability ✅ (D22, D24)
+- decision: los festivos llegan como dato con «cubierto hasta»; pasado ese día no se da por abierto y `nextOpen` devuelve vacío (Q15)
+
+## T006 — 2026-12-04
+- status: complete
+- red: `quota.spec.ts`, `batch-health.spec.ts` y `schedule-estimate.spec.ts` fallaron por afirmación
+- green: 250→225; reserva gastada por el chat→0; 5/50 OK, 6/50 PAUSE; 20/200 OK, 21/200 PAUSE; 20 fallos + 10 de 131049 sobre 200 → PAUSE; 10 sin resultado a los 15 min → OK, antes → WAIT; 600 con cupo 250 → 3 días
+- files: `backend/src/modules/broadcasts/quota.ts`, `batch-health.ts`, `schedule-estimate.ts` y sus pruebas
+- risk: tier 1
+- controls: tests ✅ build ✅ security ✅ traceability ✅ (D19, D25, D26, D27, D45, D51)
+- decision: `scheduleEstimate.days` cuenta días con horario abierto, como dice el plan §3 (la primera versión contaba días del calendario; corregido en la ronda 1). Un dato de cupo que falta da 0 disponible. D26 (dos difusiones a la vez) depende de cómo T026 lea y reserve los contadores: esta función sola no lo garantiza
+
+## T007 — 2026-12-04
+- status: complete
+- red: `opt-out-keywords.spec.ts` y `cost-estimate.spec.ts` fallaron por afirmación
+- green: «baja», «STOP», «Bája»; «cancelar» con y sin difusión reciente; frase larga no cuenta; 88 destinatarios × tarifa; país sin tarifa cuenta en `withoutRate`
+- files: `backend/src/modules/inbox/opt-out-keywords.ts`, `backend/src/modules/broadcasts/cost-estimate.ts` y sus pruebas
+- risk: tier 1
+- controls: tests ✅ build ✅ security ✅ traceability ✅ (D11, D12, D41, D19, D20)
+- decision: el costo se suma en millonésimas de dólar; una tarifa en otra moneda, vacía o inválida cuenta como «sin tarifa»; se añadió `currentRates` (tarifa vigente por fecha) porque la tabla de tarifas tiene vigencias; mensajes de más de 64 caracteres no se analizan como baja (Q14)
+
+## Entrega 2 — revisión y controles — 2026-12-04
+- review ronda 1 (corrección, seguridad, pruebas): sin bloqueos; 2 mejoras incorporadas (días abiertos según el plan; inicio antes de abrir probado) y endurecimientos menores (cupo con dato faltante, mensaje muy largo, precio como texto)
+- controls: `pnpm lint` sin avisos en los archivos nuevos ✅ · `pnpm build` ✅ · `pnpm test` ✅ · e2e no se corrió: la entrega no toca base de datos ni rutas
+- review ronda 2: sin bloqueos; incorporado: un contador de cupo vacío, negativo o no numérico da 0 disponible; el tope de largo de una baja se mide sin los espacios de relleno; el precio solo acepta un decimal corriente; pruebas para cupo sin número en los días estimados
+- queda anotado, sin cambio: el día de inicio cuenta como día completo aunque le queden minutos (es una estimación); una tarifa 0 se toma como gratis
+- review ronda 3: corrección y seguridad sin hallazgos que corregir; la lente de pruebas pidió tres comprobaciones más (relleno delante de la palabra, el tope exacto de 64 caracteres, precio con espacios); añadidas como pruebas, sin cambiar el código

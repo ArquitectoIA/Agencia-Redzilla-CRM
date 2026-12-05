@@ -6,7 +6,7 @@ tags: [sdd, progress, ux, plantillas, canales, bandeja]
 timestamp: 2026-12-04T23:00:00Z
 topic: sdd
 slug: plantillas-canales-ux
-branch: feat/ux-canales
+branch: feat/ux-plantillas-ajustes
 ---
 
 # Avance — plantillas-canales-ux
@@ -18,7 +18,7 @@ branch: feat/ux-canales
 | T3 selector: datos, lo que falta, foco, avisos y móvil (C5–C9) | hecho |
 | T4 aviso de 24 h y nombre legible en el chat (C11–C13) | hecho |
 | T5 Canales (C20–C27) | hecho |
-| T6–T7 Plantillas en Ajustes (C30–C35) | pendiente (entrega 3) |
+| T6–T7 Plantillas en Ajustes (C30–C35) | hecho |
 
 ## Entrega 1 — evidencia (2026-12-04)
 - `rsc risk --base origin/desarrollo`: nivel 1, un revisor, sin aprobación humana obligatoria.
@@ -41,7 +41,16 @@ branch: feat/ux-canales
 - Segunda ronda del panel, solo sobre lo nuevo (correcciones y unión con `desarrollo`): tres lentes sin bloqueos. Se añadió el caso de chat web conectado directamente y una espera en C25. Tras unir `desarrollo` (chocaba el globo de mensaje: se conservan el nombre del asesor y el nombre legible de la plantilla): `canales-ux`, `canales` y `plantillas-selector-ux` 72 de 72 en 1440 y 360 px; lint y build bien.
 - No se corrió la batería completa de Playwright (Q1).
 
+## Entrega 3 — evidencia (2026-12-04)
+- Rama `feat/ux-plantillas-ajustes`, apilada sobre la entrega 2 (PR #105).
+- Pruebas C30–C35 añadidas a `e2e/plantillas-gestion.spec.ts`: contra el código anterior fallaban las 7 iniciales.
+- Panel de tres lentes. Seguridad: sin hallazgos. Corrección: sin bloqueos; corregido que se pudiera descartar con un guardado en curso (se perdía el aviso), que «Quitar filtros» solo saliera sin resultados, y que un fallo al recargar tapara la lista ya cargada. Pruebas: sin bloqueos; reforzadas C31 (solo dos etiquetas), C33 (texto propio del componente compartido), C34 (encabezado, archivo, pie y botones) y C35 (solo un archivo; escribir y deshacer).
+- Corrida final de `plantillas-gestion`, `plantillas`, `plantillas-selector-ux`, `canales-ux` y `canales` en los cinco anchos: 343 de 365; con sesión fresca en el tramo de 360 px que cayó por sesión caducada, solo falla A7 (Q1). C35 repetida 4 veces por ancho: 20 de 20 tras corregir una carrera (el aviso de cambios se actualiza antes de pintar). `pnpm lint` sin errores y `pnpm build` bien.
+- Cambiaron tres pruebas ya aprobadas: el nombre visible pasa a «Seguimiento general»; en B8/B9/B31 y A17 el detalle se lee tras abrir la fila.
+- Anotado sin cambiar: el contador se anuncia en cada tecla; los errores de botones en conjunto y de la cuenta no mueven el foco (sí salen en «Qué falta»); el formulario se comprobó con pruebas automáticas, no a la vista (la demo local no tiene permiso de gestión con número real).
+
 ## Cola de decisiones
 - [review-after] Q1 — Los datos de demostración locales envejecen: con la base sembrada hace días, las pruebas que escriben en el chat de Carlos (compositor, adjuntos y otras) fallan porque su ventana de 24 h ya cerró, y `plantillas.spec.ts` A7 no encuentra `aviso_horario`. Se arregla con `pnpm db:reset` en `backend/`, que borra la base local: lo decide la persona responsable. T2–T4.
 - [review-after] Q2 — La entrega 1 suma unas 550 líneas de código y pruebas, por encima de las 400 del presupuesto; la mitad son pruebas. T1–T4.
 - [review-after] Q3 — Los números de prueba y el chat web ahora muestran el lápiz de editar (solo para el nombre); antes no se podían editar y una prueba aprobada lo afirmaba. Registrado en la evidencia de la entrega 2. T5.
+- [review-after] Q4 — En la lista de plantillas, la explicación del archivo, lo que Redzy aún no maneja y los números que la usan pasan a leerse al abrir la fila; dos pruebas aprobadas se ajustaron para abrirla antes. T6.
