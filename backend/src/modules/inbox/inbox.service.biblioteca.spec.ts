@@ -45,7 +45,7 @@ describe('Enviar un archivo de la biblioteca', () => {
   it('lo lee del disco y lo envía con su texto de pie, sin guardar otra copia ni contar espacio nuevo', async () => {
     const { service, prisma, storage, deliver, run } = setup();
     await run(() => service.sendFromLibrary('c1', 'f1', { caption: '  Mira  ', clientId: 'cli-12345' }));
-    expect(prisma.messageAttachment.findFirst).toHaveBeenCalledWith({ where: { id: 'f1', accountId: 'acc-1', messageId: null, storageRef: { not: null }, status: 'READY' } });
+    expect(prisma.messageAttachment.findFirst).toHaveBeenCalledWith({ where: { id: 'f1', accountId: 'acc-1', messageId: null, storageRef: { not: null }, status: 'READY', mimeType: { not: 'image/webp' } } });
     expect(storage.read).toHaveBeenCalledWith('acc-1', 'acc-1/abc');
     expect(storage.save).not.toHaveBeenCalled();
     expect(deliver).toHaveBeenCalledWith(
