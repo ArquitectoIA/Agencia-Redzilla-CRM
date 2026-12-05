@@ -58,8 +58,12 @@ test("al pasar el mouse, la carita junto al mensaje deja reaccionar sin abrir el
     await route.fulfill({ json: body.emoji ? [{ emoji: body.emoji, actor: "USER" }] : [] });
   });
   await abrirChat(app);
+  const carita = app.getByRole("button", { name: "Reaccionar a este mensaje" });
+  const grupo = carita.locator("xpath=ancestor::div[contains(@class,'group-hover/burbuja:opacity-100')][1]");
+  await expect(grupo).toHaveCSS("opacity", "0");
   await burbuja(app).hover();
-  await app.getByRole("button", { name: "Reaccionar a este mensaje" }).click();
+  await expect(grupo).toHaveCSS("opacity", "1");
+  await carita.click();
   await app.getByRole("button", { name: "Reaccionar con 👍" }).click();
   await expect(app.getByRole("img", { name: "Tu equipo reaccionó con 👍" })).toBeVisible();
   expect(pedidos).toEqual([{ emoji: "👍" }]);

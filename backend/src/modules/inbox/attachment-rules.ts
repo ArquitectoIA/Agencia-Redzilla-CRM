@@ -73,8 +73,11 @@ export function claseParaEnviar(kind: ClaseDeArchivo, bytes: number): ClaseDeArc
   return null;
 }
 
-/** El tope de un archivo en MB, para decirlo en los avisos. */
-export const TOPE_DE_ARCHIVO_MB = LIMITES.DOCUMENT / MB;
+/** El tope en MB de un archivo que se reenvía, para decirlo en los avisos: un video o audio puede ir hasta el de los documentos. */
+export const topeDeReenvioMB = (kind: ClaseDeArchivo) => (kind === 'VIDEO' || kind === 'AUDIO' ? LIMITES.DOCUMENT : LIMITES[kind]) / MB;
+
+/** Lo más que pueden pesar, juntos, los archivos de un mismo reenvío: se leen a memoria y van a varios chats a la vez. */
+export const MAX_PESO_POR_REENVIO = 300 * MB;
 
 const empieza = (data: Uint8Array, firma: number[], desde = 0) => firma.every((b, i) => data[desde + i] === b);
 const ascii = (s: string) => Array.from(Buffer.from(s, 'ascii'));

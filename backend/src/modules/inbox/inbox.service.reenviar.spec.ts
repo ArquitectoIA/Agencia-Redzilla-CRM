@@ -171,13 +171,42 @@ describe('Reenviar mensajes', () => {
       expect(t.deliver.mock.calls[0]?.[2]?.media?.fileName).toBe('archivo.mp4');
     });
 
+    it('un audio pesado también sale como archivo, y sin texto', async () => {
+      const t = setup({ mensajes: [msg('m1', { type: 'AUDIO', body: 'no va', attachment: adjunto({ kind: 'AUDIO', mimeType: 'audio/mp4', fileName: 'charla.m4a', sizeBytes: 20 * MB }) })] });
+      t.storage.read.mockResolvedValue(new Uint8Array(20 * MB));
+      await t.reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+      expect(t.deliver.mock.calls[0]?.[2]).toMatchObject({ type: 'DOCUMENT', media: { fileName: 'charla.m4a' } });
+      expect(t.deliver.mock.calls[0]?.[2]?.body).toBeUndefined();
+    });
+
+    it('justo 100 MB todavía sale como archivo', async () => {
+      const { deliver, reenviar } = conPeso(100);
+      await reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+      expect(deliver.mock.calls[0]?.[2]).toMatchObject({ type: 'DOCUMENT' });
+    });
+
+    it('una imagen de más de 5 MB no sale y el aviso dice su tope real (5 MB), no el de los videos', async () => {
+      const t = setup({ mensajes: [msg('m1', { type: 'IMAGE', body: null, attachment: adjunto({ sizeBytes: 6 * MB }) })] });
+      t.storage.read.mockResolvedValue(new Uint8Array(6 * MB));
+      const { results } = await t.reenviar({ messageIds: ['m1'], destinationIds: ['c2'] });
+      expect(t.deliver).not.toHaveBeenCalled();
+      expect(results[0]?.failed[0]?.reason).toContain('es 5 MB');
+    });
+
+    it('si los archivos elegidos pesan juntos más de 300 MB, se pide reenviar en tandas y no se lee ninguno', async () => {
+      const t = setup({ mensajes: [pesado(100), { ...pesado(100), id: 'm2' }, { ...pesado(100), id: 'm3' }, { ...pesado(1), id: 'm4' }] });
+      await expect(t.reenviar({ messageIds: ['m1', 'm2', 'm3', 'm4'], destinationIds: ['c2'] })).rejects.toBeInstanceOf(PayloadTooLargeException);
+      expect(t.storage.read).not.toHaveBeenCalled();
+      expect(t.deliver).not.toHaveBeenCalled();
+    });
+
     it('de más de 100 MB no sale (ni como archivo) y se explica en sencillo; los demás mensajes sí salen', async () => {
       const t = setup({ mensajes: [pesado(120), msg('m2')] });
       t.storage.read.mockResolvedValue(new Uint8Array(120 * MB));
       const { results } = await t.reenviar({ messageIds: ['m1', 'm2'], destinationIds: ['c2'] });
       expect(t.deliver).toHaveBeenCalledTimes(1);
       expect(results[0]?.sent).toBe(1);
-      expect(results[0]?.failed).toEqual([{ messageId: 'm1', reason: expect.stringContaining('100 MB') }]);
+      expect(results[0]?.failed).toEqual([{ messageId: 'm1', reason: expect.stringContaining('máximo para este tipo es 100 MB') }]);
     });
   });
 

@@ -78,8 +78,13 @@ test("en la selección la barra de «Reenviar» va abajo, llamativa, sin chocar 
 test("al pasar el mouse, la flecha junto al mensaje entra en la selección con ese mensaje marcado", async ({ app }, testInfo) => {
   test.skip(testInfo.project.name.startsWith("movil"), "En el móvil no hay mouse: ahí se usa el menú del mensaje");
   await abrirChat(app, true);
+  const atajo = burbuja(app, MENSAJES[0]!.body).getByRole("button", { name: "Reenviar este mensaje" });
+  const grupo = atajo.locator("xpath=ancestor::div[contains(@class,'group-hover/burbuja:opacity-100')][1]");
+  // Escondido hasta que se pasa el mouse, y visible de verdad (no solo «presente») al pasarlo.
+  await expect(grupo).toHaveCSS("opacity", "0");
   await burbuja(app, MENSAJES[0]!.body).hover();
-  await burbuja(app, MENSAJES[0]!.body).getByRole("button", { name: "Reenviar este mensaje" }).click();
+  await expect(grupo).toHaveCSS("opacity", "1");
+  await atajo.click();
   await expect(app.getByRole("toolbar", { name: "Reenviar mensajes" })).toBeVisible();
   await expect(app.getByRole("status").filter({ hasText: "1 seleccionado" })).toBeVisible();
 });
