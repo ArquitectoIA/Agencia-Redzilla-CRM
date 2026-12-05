@@ -22,8 +22,12 @@ export interface ClockOptions {
   accountIds?: string[];
 }
 
-/** Una fila que avanzó desde ese instante: se reclamó, se envió o falló. */
-const progressSince = (since: Date) => ({ OR: [{ claimedAt: { gte: since } }, { sentAt: { gte: since } }, { failedAt: { gte: since } }] });
+/**
+ * Una fila que avanzó desde ese instante: se envió o falló. Reclamar NO es avanzar: una fila «envenenada» que falla siempre antes
+ * de crear el mensaje se reclama y se devuelve cada 10 minutos, así que su `claimedAt` siempre es reciente y la difusión no se
+ * cerraría nunca.
+ */
+const progressSince = (since: Date) => ({ OR: [{ sentAt: { gte: since } }, { failedAt: { gte: since } }] });
 
 type Scoped = { id: string; accountId: string };
 type Row = { id: string; accountId: string; broadcastId: string; claimToken: string | null };
@@ -186,9 +190,8 @@ export class BroadcastClockService {
 
     if (!message) {
       // Nunca se creó el mensaje: si la difusión sigue en curso la fila sale una sola vez; si ya no, se cierra cancelada.
-      // Ya no se reintenta cuando la difusión lleva más de 24 h y NO avanza (ninguna fila reclamada, enviada o fallida en las
-      // últimas 24 h): se cierra fallida con un motivo fijo. La fila no guarda su primer reclamo (`claimedAt` se reescribe en
-      // cada reclamo y se borra al devolverla), así que la regla es la misma que la de la difusión entera (A1).
+      // Ya no se reintenta cuando la difusión lleva más de 24 h y NO avanza (ninguna fila enviada o fallida en las últimas
+      // 24 h; los reclamos no cuentan): se cierra fallida con un motivo fijo. La regla es la misma que la de la difusión entera (A1).
       const broadcast = await this.prisma.broadcast.findFirst({ where: { id: broadcastId, accountId }, select: { status: true, startedAt: true } });
       if (broadcast?.status !== 'SENDING') await close({ status: 'CANCELED' });
       else if (broadcast.startedAt && now.getTime() - broadcast.startedAt.getTime() > GIVE_UP_AFTER_MS && !(await this.advancing(accountId, broadcastId, now))) await close({ status: 'FAILED', reason: REASON.SEND_FAILED });
@@ -208,7 +211,7 @@ export class BroadcastClockService {
     await close({ status: 'FAILED', reason: REASON.UNCONFIRMED, messageId: again?.id ?? message.id });
   }
 
-  /** ¿Alguna fila de la difusión se reclamó, se envió o falló en las últimas 24 h? */
+  /** ¿Alguna fila de la difusión se envió o falló en las últimas 24 h? (reclamar no cuenta) */
   private async advancing(accountId: string, broadcastId: string, now: Date): Promise<boolean> {
     return (await this.prisma.broadcastRecipient.count({ where: { accountId, broadcastId, ...progressSince(new Date(now.getTime() - GIVE_UP_AFTER_MS)) } })) > 0;
   }
@@ -230,8 +233,8 @@ export class BroadcastClockService {
   // ───────────── 3 y 4. Volver a encolar y cerrar ─────────────
 
   private async requeueAndFinish(now: Date, scope: object) {
-    // Una difusión que empezó hace más de 24 h, aún tiene filas por salir y en las últimas 24 h NO reclamó, envió ni falló ninguna
-    // fila no avanza (p. ej. la subida del archivo falla siempre de forma pasajera): sus filas pendientes pasan a fallidas con
+    // Una difusión que empezó hace más de 24 h, aún tiene filas por salir y en las últimas 24 h NO envió ni falló ninguna fila
+    // (reclamar y devolver no cuenta) no avanza (p. ej. la subida del archivo falla siempre de forma pasajera): sus filas pendientes pasan a fallidas con
     // un motivo fijo y se cierra. Una difusión sana que solo espera turno (otras salen antes) sigue avanzando y no se toca.
     const cutoff = new Date(now.getTime() - GIVE_UP_AFTER_MS);
     const expired = await this.prisma.broadcast.findMany({

@@ -12,11 +12,15 @@ const FAILED_READ_CACHE_MS = 60_000;
 
 /**
  * Niveles de `whatsapp_business_manager_messaging_limit` y su tope. NOMBRES SIN VERIFICAR salvo `TIER_250` (la documentación de
- * Meta, leída el 2026-12-05, solo muestra ese valor; los demás niveles —2 000, 10 000, 100 000 e ilimitado— se aceptan con las
- * variantes de nombre más probables). Cualquier otro valor da el tope por defecto.
+ * Meta, leída el 2026-12-05, lista los niveles 250, 2 000, 10 000, 100 000 e ilimitado y el campo en el nodo del número, pero
+ * solo muestra `TIER_250` como valor; los demás nombres —incluidos `TIER_50` y `TIER_1K`/`TIER_1000`— se aceptan con las
+ * variantes más probables). Cualquier otro valor da el tope por defecto.
  */
 const TIERS: Record<string, number> = {
+  TIER_50: 50,
   TIER_250: 250,
+  TIER_1K: 1_000,
+  TIER_1000: 1_000,
   TIER_2K: 2_000,
   TIER_2000: 2_000,
   TIER_10K: 10_000,
@@ -39,6 +43,8 @@ export function recipientCapFromTier(raw: unknown): number {
 @Injectable()
 export class MessagingLimitService {
   private readonly cache = new Map<string, { cap: number; until: number }>();
+  /** El último tope bueno leído de Meta por cuenta y canal; no caduca: si Meta falla, vale más que el valor por defecto. */
+  private readonly lastGood = new Map<string, number>();
   private readonly inFlight = new Map<string, Promise<number>>();
   /** El reloj (las pruebas lo mueven). */
   now: () => number = () => Date.now();
@@ -65,7 +71,11 @@ export class MessagingLimitService {
     } catch {
       raw = undefined;
     }
-    const cap = recipientCapFromTier(raw);
+    const known = typeof raw === 'string' && TIERS[raw.trim().toUpperCase()] !== undefined;
+    // Sin lectura (error, tiempo agotado, sin dato): el último valor bueno de esta cuenta y canal, aunque haya caducado; los 5 000
+    // solo si nunca hubo una lectura buena.
+    const cap = raw === undefined ? (this.lastGood.get(key) ?? DEFAULT_RECIPIENT_CAP) : recipientCapFromTier(raw);
+    if (known) this.lastGood.set(key, cap);
     if (this.cache.size > 1_000) for (const [k, v] of this.cache) if (v.until <= this.now()) this.cache.delete(k);
     this.cache.set(key, { cap, until: this.now() + (raw === undefined ? FAILED_READ_CACHE_MS : MESSAGING_LIMIT_CACHE_MS) });
     return cap;

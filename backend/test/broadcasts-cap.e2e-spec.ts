@@ -122,12 +122,29 @@ describe('Tope de destinatarios por difusión (R45, e2e)', () => {
     ['TIER_100K', 10_000],
     ['TIER_UNLIMITED', 10_000],
     ['TIER_NUNCA_VISTO', 5_000],
-    [undefined, 5_000], // sin dato: error de Meta, tiempo agotado o canal sin credenciales
-    [new Error('Meta caído'), 5_000],
   ])('Meta dice %s → el tope que muestra la vista previa es %s', async (says, cap) => {
     expireCache();
     metaSays.set(A.channelId, says as never);
     expect(await preview(A)).toMatchObject({ cap, over: 0, recipients: 3, missing: [] });
+  });
+
+  // Estas dos van con la cuenta B, que aún no tuvo ninguna lectura buena (más abajo sí): sin lectura buena previa, 5 000.
+  it.each([
+    [undefined], // sin dato: error de Meta, tiempo agotado o canal sin credenciales
+    [new Error('Meta caído')],
+  ])('Meta dice %s y nunca hubo una lectura buena → el tope que muestra la vista previa es 5000', async (says) => {
+    expireCache();
+    metaSays.set(B.channelId, says as never);
+    expect(await preview(B)).toMatchObject({ cap: 5_000, over: 0, recipients: 3, missing: [] });
+  });
+
+  it('si Meta falla después de una lectura buena (aunque caducó), la vista previa conserva ese último tope y no baja a 5000', async () => {
+    expireCache();
+    metaSays.set(A.channelId, 'TIER_250');
+    expect((await preview(A)).cap).toBe(250);
+    expireCache();
+    metaSays.set(A.channelId, new Error('Meta caído') as never);
+    expect((await preview(A)).cap).toBe(250);
   });
 
   it('caché: dos vistas previas seguidas hacen una sola llamada a Meta; pasados 10 minutos, otra', async () => {

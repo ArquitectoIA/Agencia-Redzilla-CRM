@@ -242,6 +242,8 @@ export class BroadcastCountersService implements OnModuleDestroy {
           done++;
         } catch (e) {
           this.logger.error(`No se pudo recontar la difusión ${b.id}: ${(e as Error).name}`);
+          // Si no, seguiría siendo la más antigua por `updatedAt` y saldría siempre la primera, quitando el turno a las demás.
+          await this.prisma.broadcast.updateMany({ where: { id: b.id, accountId: b.accountId }, data: { updatedAt: new Date() } }).catch(() => undefined);
         }
       }
       return done;

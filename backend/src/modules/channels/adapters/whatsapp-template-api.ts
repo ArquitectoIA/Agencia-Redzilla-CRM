@@ -157,7 +157,8 @@ export async function uploadMedia(creds: MetaCredentials, phoneNumberId: string,
  */
 export async function messagingLimit(creds: MetaCredentials, phoneNumberId: string): Promise<string | undefined> {
   try {
-    const url = new URL(graph(encodeURIComponent(phoneNumberId)));
+    // Como en las demás llamadas: un id que no sea numérico (p. ej. `..`) no llega a la dirección.
+    const url = new URL(graph(numericId(phoneNumberId, 'el identificador del número')));
     url.searchParams.set('fields', 'whatsapp_business_manager_messaging_limit');
     const res = await fetch(url.toString(), { headers: { authorization: `Bearer ${creds.accessToken}` }, signal: AbortSignal.timeout(5_000) });
     if (!res.ok) return undefined;

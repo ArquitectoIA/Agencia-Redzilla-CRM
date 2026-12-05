@@ -402,6 +402,38 @@ describe('Reloj de difusiones (T11, e2e)', () => {
     await prisma.broadcastRecipient.updateMany({ where: { broadcastId: avanza, status: 'PENDING' }, data: { status: 'CANCELED' } });
   });
 
+  it('A1: reclamar no es avanzar: una difusión de 30 h cuya única actividad son reclamos recientes de filas que no salen se cierra (FAILED «no se pudo enviar», FINISHED); con un envío de hace 1 h no se toca', async () => {
+    const { ids } = await people(A, 3);
+    const HORA = 60 * MIN;
+    const antes = (h: number) => new Date(Date.now() - h * HORA);
+    // Envenenada (a): una sola fila colgada sin mensaje, reclamada hace 11 min (se reclama y se devuelve sin parar).
+    const colgadaSola = await sendingBroadcast(A, ids.slice(0, 1), { startedAt: antes(30) });
+    const colgada = await stall(colgadaSola, ids[0], new Date(Date.now() - 11 * MIN));
+    // Envenenada (b): dos filas pendientes con reclamo reciente y nada enviado ni fallido.
+    const pendientes = await sendingBroadcast(A, ids.slice(0, 2), { startedAt: antes(30) });
+    await prisma.broadcastRecipient.updateMany({ where: { broadcastId: pendientes }, data: { claimedAt: new Date(Date.now() - 2 * MIN) } });
+    // Sana: igual que (a) pero con un envío de hace 1 h.
+    const sana = await sendingBroadcast(A, ids, { startedAt: antes(30) });
+    await stall(sana, ids[0], new Date(Date.now() - 11 * MIN));
+    await prisma.broadcastRecipient.updateMany({ where: { broadcastId: sana, personId: ids[1] }, data: { claimedAt: new Date(Date.now() - 2 * MIN) } });
+    await prisma.broadcastRecipient.updateMany({ where: { broadcastId: sana, personId: ids[2] }, data: { status: 'SENT', sentAt: antes(1) } });
+    const spy = vi.spyOn(engine, 'enqueue').mockResolvedValue(undefined as never);
+    try {
+      await tick(new Date(), [A]);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await row(colgadaSola)).toMatchObject({ status: 'FINISHED', pendingCount: 0, failedCount: 1 });
+    expect(await prisma.broadcastRecipient.findUniqueOrThrow({ where: { id: colgada } })).toMatchObject({ status: 'FAILED', reason: REASON.SEND_FAILED });
+    expect(await row(pendientes)).toMatchObject({ status: 'FINISHED', pendingCount: 0, failedCount: 2 });
+    expect(await statusCounts(pendientes)).toEqual({ FAILED: 2 });
+    expect((await prisma.broadcastRecipient.findMany({ where: { broadcastId: pendientes } })).every((r) => r.reason === REASON.SEND_FAILED)).toBe(true);
+    expect(await row(sana)).toMatchObject({ status: 'SENDING', failedCount: 0 });
+    expect(await statusCounts(sana)).toEqual({ SENT: 1, PENDING: 2 });
+    await prisma.broadcast.update({ where: { id: sana }, data: { status: 'CANCELED', cancelReason: 'MANUAL' } });
+    await prisma.broadcastRecipient.updateMany({ where: { broadcastId: sana, status: { in: ['PENDING', 'SENDING'] } }, data: { status: 'CANCELED' } });
+  });
+
   it('varios procesos: dos relojes a la vez arrancan una sola vez (unas filas, un solo arranque auditado)', async () => {
     await people(A, 30);
     const at = FAR();

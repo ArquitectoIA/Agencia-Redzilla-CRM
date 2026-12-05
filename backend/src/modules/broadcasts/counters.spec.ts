@@ -154,6 +154,7 @@ describe('recuento de cada hora (A6): cursor por `updatedAt`, sin repasar lo ya 
   function buildRecount(found: { id: string; accountId: string }[] = []) {
     const t = build();
     (t.prisma as unknown as { broadcast: Record<string, unknown> }).broadcast.findMany = vi.fn(async (_a: unknown) => found);
+    (t.prisma as unknown as { broadcast: Record<string, unknown> }).broadcast.updateMany = vi.fn(async (_a: unknown) => ({ count: 1 }));
     const recount = vi.spyOn(t.service, 'recount').mockResolvedValue(undefined);
     return { ...t, recount, findMany: (t.prisma as unknown as { broadcast: { findMany: ReturnType<typeof vi.fn> } }).broadcast.findMany };
   }
@@ -184,6 +185,24 @@ describe('recuento de cada hora (A6): cursor por `updatedAt`, sin repasar lo ya 
     vi.spyOn((service as unknown as { logger: { error: () => void } }).logger, 'error').mockImplementation(() => undefined);
     expect(await service.recountRecent(NOW)).toBe(2);
     expect(recount.mock.calls).toEqual([['a1', 'b1'], ['a1', 'b2'], ['a2', 'b3']]);
+  });
+
+  it('si el recuento de una difusión lanza, se adelanta su updatedAt (acotado por cuenta e id) para que no vuelva a salir siempre la primera', async () => {
+    const { service, recount, prisma } = buildRecount([{ id: 'b1', accountId: 'a1' }, { id: 'b2', accountId: 'a2' }]);
+    recount.mockRejectedValueOnce(new Error('x'));
+    vi.spyOn((service as unknown as { logger: { error: () => void } }).logger, 'error').mockImplementation(() => undefined);
+    expect(await service.recountRecent(NOW)).toBe(1);
+    const updateMany = (prisma as unknown as { broadcast: { updateMany: ReturnType<typeof vi.fn> } }).broadcast.updateMany;
+    expect(updateMany.mock.calls).toEqual([[{ where: { id: 'b1', accountId: 'a1' }, data: { updatedAt: expect.any(Date) } }]]);
+  });
+
+  it('si ni siquiera se puede adelantar el updatedAt, sigue con las demás sin lanzar', async () => {
+    const { service, recount, prisma } = buildRecount([{ id: 'b1', accountId: 'a1' }, { id: 'b2', accountId: 'a1' }]);
+    recount.mockRejectedValueOnce(new Error('x'));
+    (prisma as unknown as { broadcast: { updateMany: ReturnType<typeof vi.fn> } }).broadcast.updateMany.mockRejectedValueOnce(new Error('base caída'));
+    vi.spyOn((service as unknown as { logger: { error: () => void } }).logger, 'error').mockImplementation(() => undefined);
+    expect(await service.recountRecent(NOW)).toBe(1);
+    expect(recount).toHaveBeenCalledTimes(2);
   });
 
   it('un segundo recuento mientras otro corre en este proceso no hace nada', async () => {

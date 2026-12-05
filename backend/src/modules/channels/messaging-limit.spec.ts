@@ -9,7 +9,10 @@ describe('recipientCapFromTier', () => {
   });
 
   it.each([
+    ['TIER_50', 50],
     ['TIER_250', 250],
+    ['TIER_1K', 1_000],
+    ['TIER_1000', 1_000],
     ['TIER_2K', 2_000],
     ['TIER_2000', 2_000],
     ['TIER_10K', 10_000],
@@ -20,7 +23,7 @@ describe('recipientCapFromTier', () => {
     expect(recipientCapFromTier(raw)).toBe(cap);
   });
 
-  it.each([['TIER_50'], ['TIER_RARO'], [''], ['250'], [undefined], [null], [250], [{}]])('valor desconocido %j → 5 000', (raw) => {
+  it.each([['TIER_RARO'], [''], ['250'], [undefined], [null], [250], [{}]])('valor desconocido %j → 5 000', (raw) => {
     expect(recipientCapFromTier(raw as never)).toBe(5_000);
   });
 });
@@ -82,6 +85,32 @@ describe('MessagingLimitService', () => {
     fail = false;
     advance(61_000);
     expect(await service.recipientCap('A', 'c1')).toBe(250);
+  });
+
+  it('si la lectura falla y hubo una buena antes (aunque ya caducó), se usa ese último valor bueno, no los 5 000', async () => {
+    let fail = false;
+    const { service, channels, advance } = build(() => { if (fail) throw new Error('Meta caído'); return 'TIER_250'; });
+    expect(await service.recipientCap('A', 'c1')).toBe(250);
+    advance(MESSAGING_LIMIT_CACHE_MS + 1); // caducó
+    fail = true;
+    expect(await service.recipientCap('A', 'c1')).toBe(250);
+    expect(await service.recipientCap('A', 'c1')).toBe(250); // y el fallo se guarda poco: el siguiente intento es pronto
+    expect(channels.messagingLimit).toHaveBeenCalledTimes(2);
+    advance(61_000);
+    fail = false;
+    expect(await service.recipientCap('A', 'c1')).toBe(250);
+    expect(channels.messagingLimit).toHaveBeenCalledTimes(3);
+  });
+
+  it('el último valor bueno es por cuenta y canal: el fallo de otro canal sigue dando 5 000; un valor desconocido de Meta no cuenta como lectura buena', async () => {
+    let fail = false;
+    const { service, advance } = build((id) => { if (fail) throw new Error('x'); return id === 'c1' ? 'TIER_250' : 'TIER_RARO'; });
+    expect(await service.recipientCap('A', 'c1')).toBe(250);
+    expect(await service.recipientCap('B', 'c2')).toBe(5_000); // desconocido
+    advance(MESSAGING_LIMIT_CACHE_MS + 1);
+    fail = true;
+    expect(await service.recipientCap('A', 'c1')).toBe(250);
+    expect(await service.recipientCap('B', 'c2')).toBe(5_000);
   });
 
   it('si ni siquiera se puede leer el canal de la base, devuelve 5 000 y no lanza', async () => {
