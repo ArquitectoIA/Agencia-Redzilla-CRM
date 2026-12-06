@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException, PayloadTooLargeException, UnprocessableEntityException } from '@nestjs/common';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
@@ -13,15 +13,17 @@ import type { AccountRole, AiState, ChannelType, ConversationStatus, Message, Se
 import { codigoDeError, type InboundMessage } from '../channels/channel-adapter.js';
 import { resolutionDueAt } from './sla-policy.js';
 import { acceptMediaFile } from '../channels/template-draft.js';
-import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, type BroadcastMedia, type BroadcastSendResult, type InboxView, type MessageStatusEvent } from './inbox.types.js';
+import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, TX_CON_CANDADO, type BroadcastMedia, type BroadcastSendResult, type InboxView, type MessageStatusEvent } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
-import { claseParaEnviar, MAX_PESO_POR_REENVIO, nombreSeguro, topeDeReenvioMB, validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
+import { enMB, limiteDeClase, MAX_PESO_POR_REENVIO, MAX_VIDEO_A_COMPRIMIR, nombreSeguro, validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
 import { aNotaDeVoz } from './audio-converter.js';
+import { comprimirVideo } from './video-converter.js';
 import { MediaStorageService } from './media-storage.service.js';
 import { UploadGate } from './upload-gate.js';
+import { noEsChatSilencioso } from './silent-chat.js';
 import { clientIdDeReenvio, esReenviable, esSticker, MAX_CHATS_REENVIO, MAX_MENSAJES_REENVIO } from './forward-rules.js';
 
 /** Espacio máximo de archivos guardados por cuenta (1 GB). Al llegar, hay que borrar para seguir enviando archivos. */
@@ -206,6 +208,21 @@ export class InboxService {
     } catch (e) {
       this.logger.warn(`No se pudo avisar el estado ${status} de un mensaje de difusión (cuenta ${message.accountId}): ${(e as Error).message}`);
     }
+  }
+
+  /**
+   * Personas de la cuenta con chat en alguno de esos canales cuyo último mensaje (el más reciente entre sus chats de
+   * esos canales) es posterior a `after` y anterior a `before`. Es una consulta de solo lectura para audiencias.
+   */
+  async personIdsByConversation(accountId: string, f: { channelIds?: string[]; lastMessage?: { before?: Date; after?: Date } }): Promise<string[]> {
+    const { before, after } = f.lastMessage ?? {};
+    const rows = await this.prisma.conversation.groupBy({
+      by: ['personId'],
+      where: { accountId, ...(f.channelIds?.length ? { channelId: { in: f.channelIds } } : {}) },
+      _max: { lastMessageAt: true },
+      ...(before || after ? { having: { lastMessageAt: { _max: { ...(after ? { gt: after } : {}), ...(before ? { lt: before } : {}) } } } } : {}),
+    });
+    return rows.map((r) => r.personId);
   }
 
   // ───────────── Lectura (bandeja) ─────────────
@@ -461,7 +478,7 @@ export class InboxService {
   async listPage(params: { status?: ConversationStatus; personId?: string; cursor?: string; take?: number }) {
     const scope = TenantContext.current();
     const take = Math.min(params.take ?? 50, 100);
-    const where: Prisma.ConversationWhereInput = { ...this.baseWhere(scope) };
+    const where: Prisma.ConversationWhereInput = { ...this.baseWhere(scope), ...noEsChatSilencioso };
     if (params.status) where.status = params.status;
     if (params.personId) where.personId = params.personId;
     const rows = await this.prisma.conversation.findMany({
@@ -480,7 +497,7 @@ export class InboxService {
   async findOne(conversationId: string) {
     const scope = TenantContext.current();
     const conversation = await this.prisma.conversation.findFirst({
-      where: { id: conversationId, ...this.baseWhere(scope) },
+      where: { id: conversationId, ...this.baseWhere(scope), ...noEsChatSilencioso },
       select: publicConversationSelect,
     });
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
@@ -495,7 +512,7 @@ export class InboxService {
   async messagesPage(conversationId: string, params: { cursor?: string; take?: number }) {
     const scope = TenantContext.current();
     const conversation = await this.prisma.conversation.findFirst({
-      where: { id: conversationId, ...this.baseWhere(scope) },
+      where: { id: conversationId, ...this.baseWhere(scope), ...noEsChatSilencioso },
       select: { id: true },
     });
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
@@ -951,10 +968,13 @@ export class InboxService {
     const archivoDe = (m: (typeof mensajes)[number]) => {
       let promesa = archivos.get(m.id);
       if (!promesa) {
-        promesa = this.archivoParaReenviar(scope.accountId, originId, m.attachment!, guardadosNuevos).catch((err: Error) => {
+        promesa = this.archivoParaReenviar(scope.accountId, originId, m.attachment!, guardadosNuevos)
+          .then((media) => this.ajustarAlTopeDeMeta(scope.accountId, m.type as ClaseDeArchivo, esSticker(m), media, guardadosNuevos))
+          .catch((err: Error) => {
           // El detalle (rutas, errores de red) queda en el registro; a la persona le llega solo el motivo en sencillo.
           this.logger.warn(`No se pudo obtener el archivo del mensaje ${m.id} para reenviarlo: ${err.message}`);
-          return { error: err instanceof PayloadTooLargeException ? err.message : 'El archivo ya no está disponible' };
+          // Los avisos propios (pesa demasiado, no se pudo comprimir, sin espacio) se dicen tal cual; lo demás, en genérico.
+          return { error: err instanceof HttpException ? err.message : 'El archivo ya no está disponible' };
         });
         archivos.set(m.id, promesa);
       }
@@ -999,25 +1019,12 @@ export class InboxService {
             }
             media = archivo;
           }
-          // Meta solo deja pasar 16 MB como video o audio: uno más pesado sale como archivo (hasta 100 MB), como en WhatsApp.
-          let tipo = m.type as 'TEXT' | ClaseDeArchivo;
-          if (media && tipo !== 'TEXT' && !sticker) {
-            const clase = claseParaEnviar(tipo, media.data.byteLength);
-            if (!clase) {
-              failed.push({ messageId: m.id, reason: `El archivo pesa demasiado: el máximo para este tipo es ${topeDeReenvioMB(tipo)} MB` });
-              continue;
-            }
-            if (clase !== tipo) {
-              tipo = clase;
-              media = { ...media, fileName: nombreSeguro(media.fileName === 'archivo' ? undefined : media.fileName, media.mimeType) };
-            }
-          }
-          // Los audios y los stickers no llevan texto: WhatsApp no lo admite. Si un audio pesado sale como archivo, tampoco lo lleva.
+          // Los audios y los stickers no llevan texto: WhatsApp no lo admite.
           const conTexto = m.type !== 'AUDIO' && !sticker;
           const enviado = await this.deliver(scope.accountId, destinoId, {
             senderType: 'USER',
             senderUserId: scope.userId,
-            type: tipo,
+            type: m.type as 'TEXT' | ClaseDeArchivo,
             body: conTexto ? m.body?.trim() || undefined : undefined,
             clientId,
             forwarded: true,
@@ -1054,6 +1061,23 @@ export class InboxService {
         if (enUso === null) await this.storage.remove(scope.accountId, storageRef).catch(() => undefined);
       }
     }
+  }
+
+  /**
+   * Meta pone tope por clase (imagen 5 MB, audio y video 16 MB, documento 100 MB) y lo mide al subir el archivo. Un archivo que lo pasa
+   * no se puede enviar tal cual: un video de hasta 100 MB se comprime para que quepa (una sola vez, aunque vaya a varios chats); lo demás
+   * se rechaza con su tope. Un mp4 no se puede mandar como documento: Meta no lo admite entre sus tipos de documento.
+   */
+  private async ajustarAlTopeDeMeta(accountId: string, kind: ClaseDeArchivo, sticker: boolean, media: MediaParaEnviar, guardados: { storageRef: string; bytes: number }[]): Promise<MediaParaEnviar> {
+    const bytes = media.data.byteLength;
+    if (sticker || bytes <= limiteDeClase(kind)) return media;
+    if (kind !== 'VIDEO') throw new PayloadTooLargeException(`El archivo pesa demasiado: el máximo para este tipo es ${enMB(limiteDeClase(kind))} MB`);
+    if (bytes > MAX_VIDEO_A_COMPRIMIR) throw new PayloadTooLargeException(`El video pesa demasiado para reenviarlo: el máximo es ${enMB(MAX_VIDEO_A_COMPRIMIR)} MB`);
+    const data = await comprimirVideo(media.data, limiteDeClase('VIDEO'));
+    const storageRef = await this.reservarEspacioYGuardar(accountId, data);
+    guardados.push({ storageRef, bytes: data.byteLength });
+    const sinExtension = media.fileName.replace(/\.[^./\\]+$/, '');
+    return { ...media, storageRef, data, sizeBytes: data.byteLength, mimeType: 'video/mp4', fileName: nombreSeguro(`${sinExtension}.mp4`, 'video/mp4') };
   }
 
   /** El archivo de un mensaje listo para enviarlo de nuevo. Si lo guarda de nuevo en el disco, lo anota en `guardados`. */
@@ -1506,7 +1530,7 @@ export class InboxService {
         });
         const reabierto = await tx.conversation.findFirstOrThrow({ where: { id: reabrible.conversationId, accountId: msg.accountId } });
         return { conversation: reabierto, isNew: count > 0, broadcastId: reabrible.broadcastId };
-      });
+      }, TX_CON_CANDADO);
       conversation = resultado.conversation;
       isNew = resultado.isNew;
       broadcastId = resultado.broadcastId;
@@ -1611,7 +1635,7 @@ export class InboxService {
       if (ultimo) return ultimo.id;
       const creado = await tx.conversation.create({ data: { accountId, personId, channelId, status: 'RESOLVED', unreadCount: 0, assigneeId: null }, select: { id: true } });
       return creado.id;
-    });
+    }, TX_CON_CANDADO);
   }
 
   /**
@@ -1725,7 +1749,7 @@ export class InboxService {
         }
         const actual = await tx.conversation.findFirst({ where: { id: conversationId, accountId }, select: { status: true } });
         return { message: await crearMensaje(tx), silencioso: actual?.status === 'RESOLVED', duplicado: false };
-      });
+      }, TX_CON_CANDADO);
       if (resultado.duplicado) return resultado.message;
       ({ message, silencioso } = resultado);
     } else {
@@ -1822,6 +1846,55 @@ export class InboxService {
     if (message.status === 'FAILED') return { messageId: message.id, status: 'FAILED', reason: message.error ?? 'No se pudo entregar', ...(message.errorCode !== null && message.errorCode !== undefined ? { errorCode: message.errorCode } : {}) };
     if (message.status === 'PENDING') return { messageId: message.id, status: 'PENDING' };
     return { messageId: message.id, status: 'SENT' };
+  }
+
+  /**
+   * El mensaje de difusión de una fila por su llave `bc:<fila>` (el reloj de difusiones, T11): qué le pasó. `null`: nunca
+   * se creó. Solo lectura.
+   */
+  async broadcastMessageState(accountId: string, recipientId: string) {
+    return this.prisma.message.findFirst({ where: { accountId, clientId: `bc:${recipientId}` }, select: { id: true, status: true, externalId: true, errorCode: true, error: true } });
+  }
+
+  /**
+   * El estado actual de los mensajes de difusión de varias filas, por su llave `bc:<fila>` (el recuento de contadores, R19).
+   * Solo lectura, acotada por cuenta. No devuelve el texto del error de Meta (R6): solo su código.
+   */
+  async messageStatuses(accountId: string, recipientIds: string[]): Promise<{ recipientId: string; messageId: string; status: Message['status']; externalId: string | null; errorCode: number | null; createdAt: Date }[]> {
+    if (!recipientIds.length) return [];
+    const rows = await this.prisma.message.findMany({
+      where: { accountId, clientId: { in: recipientIds.map((id) => `bc:${id}`) } },
+      select: { id: true, clientId: true, status: true, externalId: true, errorCode: true, createdAt: true },
+    });
+    return rows.flatMap((m) => (m.clientId ? [{ recipientId: m.clientId.slice(3), messageId: m.id, status: m.status, externalId: m.externalId, errorCode: m.errorCode, createdAt: m.createdAt }] : []));
+  }
+
+  /** Cuándo se creó un mensaje de la cuenta (la hora de una respuesta, para la ventana de 7 días). `null`: no existe en esa cuenta. */
+  async messageCreatedAt(accountId: string, messageId: string): Promise<Date | null> {
+    return (await this.prisma.message.findFirst({ where: { id: messageId, accountId }, select: { createdAt: true } }))?.createdAt ?? null;
+  }
+
+  /**
+   * Un mensaje de difusión que quedó `PENDING` sin identificador de Meta tras un corte pasa a `FAILED`, con un cambio
+   * condicionado a ese estado (R32): si entre tanto avanzó, no se toca. `error` es un texto fijo, nunca el de Meta.
+   */
+  async failUnconfirmedBroadcastMessage(accountId: string, messageId: string, error: string): Promise<boolean> {
+    const moved = await this.prisma.message.updateMany({ where: { id: messageId, accountId, status: 'PENDING', externalId: null }, data: { status: 'FAILED', error } });
+    return moved.count > 0;
+  }
+
+  /** Estado y estructura de una plantilla en un canal de la cuenta (huecos, archivo que pide). `null`: no existe. */
+  broadcastTemplate(accountId: string, channelId: string, name: string, language: string) {
+    return this.templates.inspect(accountId, channelId, name, language);
+  }
+
+  /** El tipo de un archivo de la biblioteca de la cuenta que puede ir en la cabecera de una plantilla. `null`: no existe o no sirve. */
+  async libraryFileKind(accountId: string, fileId: string): Promise<'IMAGE' | 'VIDEO' | 'DOCUMENT' | null> {
+    const archivo = await this.prisma.messageAttachment.findFirst({
+      where: { id: fileId, accountId, messageId: null, storageRef: { not: null }, status: 'READY', mimeType: { not: 'image/webp' } },
+      select: { kind: true },
+    });
+    return archivo && (archivo.kind === 'IMAGE' || archivo.kind === 'VIDEO' || archivo.kind === 'DOCUMENT') ? archivo.kind : null;
   }
 
   /**

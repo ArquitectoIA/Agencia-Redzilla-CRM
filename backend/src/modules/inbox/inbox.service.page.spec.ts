@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { InboxService } from './inbox.service.js';
+import { noEsChatSilencioso } from './silent-chat.js';
 
 function setup(rows: { id: string }[] = [], messageRows: { id: string }[] = []) {
   const findMany = vi.fn(async (_args: Record<string, unknown>) => rows);
@@ -69,7 +70,7 @@ describe('InboxService.listPage (E5, E6, E9)', () => {
   it('E6: filtra por estado y por persona, sin perder el filtro de cuenta', async () => {
     const { service, findMany, as } = setup();
     await as('acc-1', () => service.listPage({ status: 'RESOLVED', personId: 'p9' }));
-    expect(argsOf(findMany).where).toEqual({ accountId: 'acc-1', status: 'RESOLVED', personId: 'p9' });
+    expect(argsOf(findMany).where).toEqual({ accountId: 'acc-1', status: 'RESOLVED', personId: 'p9', ...noEsChatSilencioso });
   });
 
   it('un asesor sigue viendo solo lo asignado a él', async () => {
@@ -91,7 +92,7 @@ describe('InboxService.findOne (E7, E9)', () => {
   it('E7/E9: busca por id dentro de la cuenta del contexto', async () => {
     const { service, findFirst, as } = setup(rowsOf(1));
     await as('acc-1', () => service.findOne('c1'));
-    expect(argsOf(findFirst).where).toEqual({ id: 'c1', accountId: 'acc-1' });
+    expect(argsOf(findFirst).where).toEqual({ id: 'c1', accountId: 'acc-1', ...noEsChatSilencioso });
   });
 
   it('E7: si no existe en esa cuenta responde 404', async () => {
@@ -102,7 +103,7 @@ describe('InboxService.findOne (E7, E9)', () => {
   it('un asesor no ve conversaciones ajenas', async () => {
     const { service, findFirst, as } = setup(rowsOf(1));
     await as('acc-1', () => service.findOne('c1'), 'ADVISOR');
-    expect(argsOf(findFirst).where).toEqual({ id: 'c1', accountId: 'acc-1', assigneeId: 'user-1' });
+    expect(argsOf(findFirst).where).toEqual({ id: 'c1', accountId: 'acc-1', assigneeId: 'user-1', ...noEsChatSilencioso });
   });
 });
 
@@ -116,7 +117,7 @@ describe('InboxService.messagesPage (E14–E17)', () => {
   it('E17: comprueba la conversación dentro de la cuenta del contexto', async () => {
     const { service, findFirst, as } = setup(rowsOf(1));
     await as('acc-1', () => service.messagesPage('c1', {}));
-    expect(argsOf(findFirst).where).toEqual({ id: 'c1', accountId: 'acc-1' });
+    expect(argsOf(findFirst).where).toEqual({ id: 'c1', accountId: 'acc-1', ...noEsChatSilencioso });
   });
 
   it('E9/E17: los mensajes se piden por conversación y por cuenta', async () => {
@@ -171,7 +172,7 @@ describe('InboxService.messagesPage (E14–E17)', () => {
   it('un asesor no lee los mensajes de conversaciones que no son suyas', async () => {
     const { service, findFirst, as } = setup(rowsOf(1));
     await as('acc-1', () => service.messagesPage('c1', {}), 'ADVISOR');
-    expect(argsOf(findFirst).where).toEqual({ id: 'c1', accountId: 'acc-1', assigneeId: 'user-1' });
+    expect(argsOf(findFirst).where).toEqual({ id: 'c1', accountId: 'acc-1', assigneeId: 'user-1', ...noEsChatSilencioso });
   });
 });
 

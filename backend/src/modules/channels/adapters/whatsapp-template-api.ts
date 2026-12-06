@@ -34,8 +34,16 @@ export function metaErrorMessage(prefix: string, status: number, error: MetaErro
   return cleanMetaText(`${prefix}: ${detail || `respondió ${status}`}${code ? ` (código ${code})` : ''}`, token);
 }
 
-/** Un fallo ya redactado para mostrarse a la persona: en español y sin el token. */
-export class MetaApiError extends Error {}
+/**
+ * Un fallo ya redactado para mostrarse a la persona: en español y sin el token. `status` es el código HTTP de la respuesta de
+ * Meta; sin él, Meta no llegó a responder (red, tiempo agotado): un fallo pasajero.
+ */
+export class MetaApiError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+    this.name = 'MetaApiError';
+  }
+}
 
 /** Una llamada a Meta. Devuelve el cuerpo ya leído o lanza el motivo, sin el token. */
 async function call<T>(creds: MetaCredentials, prefix: string, url: string, init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string>; timeoutMs?: number; scheme?: 'Bearer' | 'OAuth' } = {}): Promise<T> {
@@ -49,7 +57,7 @@ async function call<T>(creds: MetaCredentials, prefix: string, url: string, init
     const message = metaErrorMessage(prefix, res.status, data.error, creds.accessToken);
     const code = [data.error?.code, data.error?.error_subcode].filter(Boolean).join('/') || '-';
     logger.warn(`${prefix} (HTTP ${res.status}, código ${code}). ${message}`);
-    throw new MetaApiError(message);
+    throw new MetaApiError(message, res.status);
   }
   return data;
 }
@@ -140,4 +148,24 @@ export async function uploadMedia(creds: MetaCredentials, phoneNumberId: string,
   const data = await call<{ id?: string }>(creds, 'WhatsApp no recibió el archivo', graph(`${encodeURIComponent(phoneNumberId)}/media`), { method: 'POST', body: form, timeoutMs: 120_000 });
   if (!data.id) throw new MetaApiError('WhatsApp no recibió el archivo: la respuesta no trae su identificador');
   return String(data.id);
+}
+
+/**
+ * Límite de mensajes del negocio que informa Meta para el número (`whatsapp_business_manager_messaging_limit`), como texto
+ * (p. ej. `TIER_250`). Un dato de apoyo para el tope de una difusión: NUNCA lanza (sin credenciales, error de Meta, red,
+ * tiempo agotado o respuesta rara devuelven `undefined`) y no registra ni el token ni la respuesta.
+ */
+export async function messagingLimit(creds: MetaCredentials, phoneNumberId: string): Promise<string | undefined> {
+  try {
+    // Como en las demás llamadas: un id que no sea numérico (p. ej. `..`) no llega a la dirección.
+    const url = new URL(graph(numericId(phoneNumberId, 'el identificador del número')));
+    url.searchParams.set('fields', 'whatsapp_business_manager_messaging_limit');
+    const res = await fetch(url.toString(), { headers: { authorization: `Bearer ${creds.accessToken}` }, signal: AbortSignal.timeout(5_000) });
+    if (!res.ok) return undefined;
+    const data = (await res.json()) as { whatsapp_business_manager_messaging_limit?: unknown };
+    const value = data.whatsapp_business_manager_messaging_limit;
+    return typeof value === 'string' ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }

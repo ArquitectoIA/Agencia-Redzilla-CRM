@@ -3,6 +3,7 @@
 // identificadores sin relación: este módulo no toca tablas ajenas, las consulta por el servicio de su dueño.
 
 enum BroadcastStatus {
+  /// Sin uso desde R37 (no hay borradores); el valor se queda en el tipo para no reescribirlo
   DRAFT
   SCHEDULED
   SENDING
@@ -42,7 +43,12 @@ model Broadcast {
   media            Json?
   /// Audiencia elegida: { filters?, importId? }
   audience         Json
-  status           BroadcastStatus        @default(DRAFT)
+  /// Sin valor por defecto: una difusión nace SENDING (con sus filas) o SCHEDULED, nunca en borrador (R37).
+  status           BroadcastStatus
+  /// Llave que manda la pantalla en cada envío; una segunda llamada con la misma llave devuelve esta difusión (R40)
+  requestKey       String?
+  /// Cuántos quedaron fuera al crearla, por motivo: { NO_IDENTIFIER, OPTED_OUT, BLOCKED } (R42)
+  excluded         Json                   @default("{}")
   cancelReason     BroadcastCancelReason?
   scheduledAt      DateTime?
   startedAt        DateTime?
@@ -66,6 +72,7 @@ model Broadcast {
   account    Account              @relation(fields: [accountId], references: [id], onDelete: Cascade)
   recipients BroadcastRecipient[]
 
+  @@unique([accountId, requestKey])
   @@index([accountId, createdAt])
   @@index([status, scheduledAt])
 }

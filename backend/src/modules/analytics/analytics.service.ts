@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
+import { noEsChatSilencioso, noEsChatSilenciosoSql } from '../inbox/silent-chat.js';
 
 const DAY = 86_400_000;
 
@@ -29,8 +30,8 @@ export class AnalyticsService {
     const [contacts, prevContacts, conversations, prevConversations] = await Promise.all([
       this.prisma.person.count({ where: { accountId, createdAt: period(from, now), mergedIntoId: null } }),
       this.prisma.person.count({ where: { accountId, createdAt: period(prevFrom, from), mergedIntoId: null } }),
-      this.prisma.conversation.count({ where: { accountId, createdAt: period(from, now) } }),
-      this.prisma.conversation.count({ where: { accountId, createdAt: period(prevFrom, from) } }),
+      this.prisma.conversation.count({ where: { accountId, createdAt: period(from, now), ...noEsChatSilencioso } }),
+      this.prisma.conversation.count({ where: { accountId, createdAt: period(prevFrom, from), ...noEsChatSilencioso } }),
     ]);
 
     const frt = async (gte: Date, lt: Date) => {
@@ -72,11 +73,12 @@ export class AnalyticsService {
         COUNT(*) FILTER (WHERE direction = 'INBOUND') AS inbound,
         COUNT(*) FILTER (WHERE direction = 'OUTBOUND' AND type <> 'NOTE') AS outbound
       FROM "Message" WHERE "accountId" = ${accountId} AND "createdAt" >= ${from}
+        AND EXISTS (SELECT 1 FROM "Conversation" WHERE "Conversation"."id" = "Message"."conversationId" AND "Conversation"."accountId" = ${accountId} AND ${noEsChatSilenciosoSql})
       GROUP BY 1 ORDER BY 1`;
 
     const [botResolved, handedOff, aiCost] = await Promise.all([
-      this.prisma.conversation.count({ where: { accountId, createdAt: { gte: from }, aiState: { not: 'HANDED_OFF' }, assigneeId: null } }),
-      this.prisma.conversation.count({ where: { accountId, createdAt: { gte: from }, aiState: 'HANDED_OFF' } }),
+      this.prisma.conversation.count({ where: { accountId, createdAt: { gte: from }, aiState: { not: 'HANDED_OFF' }, assigneeId: null, ...noEsChatSilencioso } }),
+      this.prisma.conversation.count({ where: { accountId, createdAt: { gte: from }, aiState: 'HANDED_OFF', ...noEsChatSilencioso } }),
       this.prisma.aiUsage.aggregate({ where: { accountId, createdAt: { gte: from } }, _sum: { costUsd: true } }),
     ]);
 
@@ -84,6 +86,7 @@ export class AnalyticsService {
       SELECT COALESCE(referral->>'headline', CASE WHEN referral IS NULL THEN 'Directo / orgánico' ELSE 'Anuncio' END) AS source,
              COUNT(*) AS conversations
       FROM "Conversation" WHERE "accountId" = ${accountId} AND "createdAt" >= ${from}
+        AND ${noEsChatSilenciosoSql}
       GROUP BY 1 ORDER BY 2 DESC LIMIT 8`;
 
     return {

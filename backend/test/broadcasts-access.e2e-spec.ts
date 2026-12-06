@@ -151,12 +151,12 @@ describe('Difusiones: permiso por persona (e2e)', () => {
   it('aislamiento: la lista solo trae difusiones de la cuenta activa', async () => {
     const channel = await prisma.channelConnection.findFirstOrThrow({ where: { accountId: owner.accountId } });
     const mine = await prisma.broadcast.create({
-      data: { accountId: owner.accountId, name: `Acceso e2e ${Date.now()}`, channelId: channel.id, templateName: 'aviso_horario', templateLanguage: 'es', audience: {}, createdById: owner.userId },
+      data: { accountId: owner.accountId, name: `Acceso e2e ${Date.now()}`, channelId: channel.id, templateName: 'aviso_horario', templateLanguage: 'es', audience: {}, createdById: owner.userId, status: 'SCHEDULED' },
     });
     try {
       const own = (await list(owner).expect(200)).body.broadcasts as { id: string; name: string; status: string }[];
       expect(own.map((b) => b.id)).toContain(mine.id);
-      expect(own.find((b) => b.id === mine.id)).toMatchObject({ name: mine.name, status: 'DRAFT' });
+      expect(own.find((b) => b.id === mine.id)).toMatchObject({ name: mine.name, status: 'SCHEDULED' });
       const foreign = (await list(other).expect(200)).body.broadcasts as { id: string }[];
       expect(foreign.map((b) => b.id)).not.toContain(mine.id);
     } finally {

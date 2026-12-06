@@ -10,7 +10,9 @@ import { env } from '../../config/env.js';
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
-    super({ adapter: new PrismaPg({ connectionString: env().DATABASE_URL }) });
+    // R35: tamaño del grupo de conexiones y esperas explícitos. Sin ellos, el grupo de `pg` (10 conexiones, espera sin fin)
+    // deja al chat esperando detrás del motor de difusiones; con tope de espera falla rápido en vez de colgarse.
+    super({ adapter: new PrismaPg({ connectionString: env().DATABASE_URL, max: env().DB_POOL_MAX, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 30_000 }) });
   }
 
   async onModuleInit() {

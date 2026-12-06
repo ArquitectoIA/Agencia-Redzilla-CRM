@@ -8,6 +8,8 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   // El circulito "N" de Next que solo sale al desarrollar se pone abajo a la izquierda y, en el móvil, tapa botones de esa esquina (p. ej. «Cancelar» al reenviar).
   devIndicators: false,
+  // Reenviar un video pesado lo comprime en el servidor y puede tardar minutos: por defecto Next corta la espera a los 30 s y la persona vería un error aunque el envío siga.
+  experimental: { proxyTimeout: 12 * 60 * 1000 },
   turbopack: {
     rules: {
       "*.css": {

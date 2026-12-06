@@ -24,6 +24,8 @@ const envSchema = z.object({
   MEDIA_DIR: z.string().default('./data/media'),
   /** Programa ffmpeg con el que se convierten las grabaciones del navegador en notas de voz de WhatsApp. */
   FFMPEG_PATH: z.string().trim().min(1).default('ffmpeg'),
+  /** Programa ffprobe (viene con ffmpeg): mide la duración de un video antes de comprimirlo para reenviarlo. */
+  FFPROBE_PATH: z.string().trim().min(1).default('ffprobe'),
   /** Opcional: el App ID de Meta, para subir archivos de muestra de plantillas. Sin él, se le pregunta a Meta con el token. No es secreto. */
   META_APP_ID: z
     .string()
@@ -35,6 +37,19 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => v?.trim().toLowerCase() !== 'false'),
+  /** Conexiones que el servidor abre a la base como máximo (R35). Mínimo 12: el motor de difusiones usa hasta ~10 y el chat necesita las demás. */
+  DB_POOL_MAX: z.coerce.number().int().min(12).max(100).default(20),
+  /** Nombre de la cola del motor de difusiones. Solo se cambia en pruebas, para no compartir cola con otro proceso. */
+  BROADCASTS_QUEUE_NAME: z.string().trim().regex(/^[a-z0-9-]+$/, 'solo minúsculas, números y guiones').default('broadcasts'),
+  /**
+   * Si el programador automático de difusiones (el reloj de cada minuto y el recuento de cada hora) corre en este proceso.
+   * Por defecto sí. Las pruebas e2e lo apagan: así ninguna `AppModule` recorre las cuentas de la base compartida, y el reloj
+   * solo corre cuando la prueba llama a `runDue`. Solo vale `true` o `false`: otro texto se rechaza al arrancar.
+   */
+  BROADCASTS_CLOCK_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
   /** Tope de peticiones por minuto de cada llave de la API pública. */
   API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(120),
   // Avisos push de la PWA (Web Push, VAPID). Sin las tres variables los avisos quedan apagados.
@@ -62,6 +77,10 @@ const envSchema = z.object({
       path: ['META_APP_SECRET'],
       message: 'META_APP_SECRET es obligatorio en producción: sin él no se puede verificar la firma de los webhooks de Meta',
     });
+  }
+  // M31: el chat y las difusiones nunca comparten cola.
+  if (value.BROADCASTS_QUEUE_NAME === 'inbound-messages') {
+    ctx.addIssue({ code: 'custom', path: ['BROADCASTS_QUEUE_NAME'], message: 'BROADCASTS_QUEUE_NAME no puede ser la cola de entrada de mensajes (inbound-messages)' });
   }
   // Un par VAPID a medias haría fallar cada envío: o están las tres variables o ninguna.
   const vapid = [value.VAPID_PUBLIC_KEY, value.VAPID_PRIVATE_KEY, value.VAPID_SUBJECT];

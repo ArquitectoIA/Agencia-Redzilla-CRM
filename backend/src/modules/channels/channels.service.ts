@@ -115,6 +115,12 @@ export class ChannelsService {
 
   // ───────────── API para otros módulos ─────────────
 
+  /** De esos ids, los que son canales de la cuenta. */
+  async idsInAccount(accountId: string, ids: string[]): Promise<string[]> {
+    if (!ids.length) return [];
+    return (await this.prisma.channelConnection.findMany({ where: { accountId, id: { in: ids } }, select: { id: true } })).map((c) => c.id);
+  }
+
   findById(accountId: string, id: string) {
     return this.prisma.channelConnection.findFirst({ where: { id, accountId } });
   }
@@ -131,6 +137,16 @@ export class ChannelsService {
     const adapter = this.adapter(channel.type);
     if (!adapter.uploadMedia) throw new Error('Este canal todavía no admite el envío de archivos');
     return adapter.uploadMedia(channel, file);
+  }
+
+  /** Límite de mensajes del negocio según Meta (R45). Nunca lanza; los canales de prueba y los que no lo dan, `undefined`. */
+  async messagingLimit(channel: ChannelConnection): Promise<string | undefined> {
+    if (isSimulated(channel)) return undefined;
+    try {
+      return await this.adapters.get(channel.type)?.messagingLimit?.(channel);
+    } catch {
+      return undefined;
+    }
   }
 
   async send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult> {
