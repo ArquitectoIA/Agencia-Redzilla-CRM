@@ -9,7 +9,8 @@ import { AudienceService } from './audience.service.js';
 const manager: TenantScope = { userId: 'u-gerente', accountId: 'acc-1', role: 'MANAGER', isPlatformAdmin: false };
 const advisor: TenantScope = { userId: 'u-asesor', accountId: 'acc-1', role: 'ADVISOR', isPlatformAdmin: false };
 
-function setup(opts: { importRow?: { uploadedById: string; accountId: string } | null; importPersons?: string[] } = {}) {
+function setup(opts: { importRows?: number;
+  importRow?: { uploadedById: string; accountId: string } | null; importPersons?: string[] } = {}) {
   const identity = {
     findPersonIds: vi.fn(async (_acc: string, f: { tagIds?: string[]; ownerIds?: string[]; restrictOwnerId?: string }) => {
       if (f.restrictOwnerId && !f.tagIds?.length) return ['a1', 'a2', 'a3'];
@@ -28,7 +29,10 @@ function setup(opts: { importRow?: { uploadedById: string; accountId: string } |
       if (args.where.uploadedById && args.where.uploadedById !== row.uploadedById) return null;
       return { id: args.where.id };
     }) },
-    contactImportRow: { findMany: vi.fn(async () => (opts.importPersons ?? ['p1', 'x1', 'a1']).map((personId) => ({ personId }))) },
+    contactImportRow: {
+      findMany: vi.fn(async () => (opts.importPersons ?? ['p1', 'x1', 'a1']).map((personId) => ({ personId }))),
+      count: vi.fn(async () => (opts.importRows === undefined ? 3 : opts.importRows)),
+    },
   };
   const service = new AudienceService(prisma as never, identity as never, pipeline as never, inbox as never);
   return { service, identity, pipeline, inbox, prisma };
@@ -134,5 +138,22 @@ describe('audience.preview', () => {
     await service.preview({ all: true }, manager);
     expect(identity.sendability).toHaveBeenCalledTimes(1);
     expect(identity.sendability.mock.calls[0][0]).toBe('acc-1');
+  });
+});
+
+describe('audience.requireImport (carga utilizable)', () => {
+  it('una carga con filas se entrega', async () => {
+    const { service } = setup();
+    await expect(service.requireImport('imp-1', manager)).resolves.toMatchObject({ id: 'imp-1' });
+  });
+
+  it('una carga que no existe o es de otra cuenta responde «no existe»', async () => {
+    const { service } = setup({ importRow: null });
+    await expect(service.requireImport('imp-1', manager)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('una carga cuyas filas ya se borraron se rechaza con IMPORT_EXPIRED', async () => {
+    const { service } = setup({ importRows: 0 });
+    await expect(service.requireImport('imp-1', manager)).rejects.toMatchObject({ response: { code: 'IMPORT_EXPIRED' } });
   });
 });

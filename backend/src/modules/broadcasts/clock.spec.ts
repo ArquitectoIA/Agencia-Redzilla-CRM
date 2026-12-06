@@ -30,8 +30,9 @@ function build(o: { due?: unknown[]; stalled?: unknown[]; launch?: unknown; mess
   const inbox = { broadcastMessageState: vi.fn(async () => ('message' in o ? o.message : null)), failUnconfirmedBroadcastMessage: vi.fn(async () => true) };
   const engine = { enqueue: vi.fn(async () => undefined), finishIfDone: vi.fn(async () => true), failPending: vi.fn(async () => 0) };
   const audit = { logFor: vi.fn(async () => undefined) };
-  const clock = new BroadcastClockService(prisma as never, lifecycle as never, sender as never, inbox as never, engine as never, audit as never, { purgeOldRows: vi.fn(async () => 0) } as never);
-  return { clock, prisma, lifecycle, sender, inbox, engine, audit };
+  const imports = { purgeOldRows: vi.fn(async () => 0) };
+  const clock = new BroadcastClockService(prisma as never, lifecycle as never, sender as never, inbox as never, engine as never, audit as never, imports as never);
+  return { clock, prisma, lifecycle, sender, inbox, engine, audit, imports };
 }
 
 describe('reloj: programadas que llegan a su hora', () => {
@@ -320,6 +321,33 @@ describe('reloj: apagado por configuración (BROADCASTS_CLOCK_ENABLED)', () => {
     const { clock, prisma } = build();
     await clock.tick();
     expect(prisma.broadcast.findMany).toHaveBeenCalled();
+  });
+});
+
+describe('reloj: limpieza de cargas de archivo (R24, R41)', () => {
+  it('el barrido no corre en la vuelta de cada minuto', async () => {
+    const { clock, imports } = build();
+    await clock.runDue(NOW);
+    await clock.tick();
+    expect(imports.purgeOldRows).not.toHaveBeenCalled();
+  });
+
+  it('corre en el reloj de cada hora; apagado por configuración no hace nada', async () => {
+    const { clock, imports } = build();
+    (clock as unknown as { enabled: () => boolean }).enabled = () => false;
+    await clock.purgeImportsHourly();
+    expect(imports.purgeOldRows).not.toHaveBeenCalled();
+    (clock as unknown as { enabled: () => boolean }).enabled = () => true;
+    await clock.purgeImportsHourly();
+    expect(imports.purgeOldRows).toHaveBeenCalledTimes(1);
+  });
+
+  it('un fallo de la limpieza no tumba nada', async () => {
+    const { clock, imports } = build();
+    imports.purgeOldRows.mockRejectedValueOnce(new Error('base caída') as never);
+    const log = vi.spyOn((clock as unknown as { logger: { error: (m: string) => void } }).logger, 'error').mockImplementation(() => undefined);
+    await expect(clock.purgeImportsHourly()).resolves.toBeUndefined();
+    expect(log).toHaveBeenCalled();
   });
 });
 

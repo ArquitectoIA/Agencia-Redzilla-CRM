@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { IdentityService } from '../identity/identity.service.js';
@@ -118,6 +118,10 @@ export class AudienceService {
   async requireImport(importId: string, viewer: TenantScope) {
     const found = await this.findImport(importId, viewer);
     if (!found) throw new NotFoundException('Carga no encontrada');
+    // Una carga cuyas filas ya se borraron (R24) no sirve: no tiene a quién enviar ni valores para los huecos.
+    if (!(await this.prisma.contactImportRow.count({ where: { accountId: viewer.accountId, importId } }))) {
+      throw new UnprocessableEntityException({ message: 'Esta carga venció; sube el archivo otra vez.', code: 'IMPORT_EXPIRED' });
+    }
     return found;
   }
 

@@ -4,6 +4,7 @@ import type { Response } from 'express';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { BroadcastsAccessService } from './broadcasts-access.service.js';
 import { IMPORT_LIMITS, ImportReadError } from './import-reader.js';
+import { ImportConfirmGuard, ImportReadGuard } from './import-rate.js';
 import { confirmSchema, ImportsService, type ConfirmInput, type IncomingImportFile } from './imports.service.js';
 
 /** El permiso de difusiones se mira ANTES de recibir el archivo: quien no puede usarlas no hace cargar nada al servidor. */
@@ -33,8 +34,8 @@ export class FileTooLargeFilter implements ExceptionFilter {
 export class ImportsController {
   constructor(private readonly imports: ImportsService) {}
 
-  // Orden de los guardas: primero la cuenta (AccountScoped, el de abajo se evalúa antes), después el permiso.
-  @UseGuards(CanSendBroadcastsGuard)
+  // Orden de los guardas: la cuenta (AccountScoped, el de abajo se evalúa antes), el permiso y el ritmo; todos antes de recibir el archivo.
+  @UseGuards(CanSendBroadcastsGuard, ImportReadGuard)
   @AccountScoped()
   @UseFilters(FileTooLargeFilter)
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: IMPORT_LIMITS.maxBytes, files: 1, fields: 0, parts: 2 } }))
@@ -44,7 +45,7 @@ export class ImportsController {
     return this.imports.read(file);
   }
 
-  @UseGuards(CanSendBroadcastsGuard)
+  @UseGuards(CanSendBroadcastsGuard, ImportConfirmGuard)
   @AccountScoped()
   @HttpCode(200)
   @Post(':id/confirm')

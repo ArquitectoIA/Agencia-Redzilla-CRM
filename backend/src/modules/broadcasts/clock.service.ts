@@ -41,14 +41,14 @@ type Scoped = { id: string; accountId: string };
 type Row = { id: string; accountId: string; broadcastId: string; claimToken: string | null };
 
 /**
- * El reloj de las difusiones (T11). Cada minuto, en cada proceso, hace cinco cosas, todas con cambios condicionados al
+ * El reloj de las difusiones (T11). Cada minuto, en cada proceso, hace cuatro cosas, todas con cambios condicionados al
  * estado anterior, así que dos relojes a la vez (varios procesos) nunca arrancan, cancelan ni cierran dos veces:
  *  1. Arranca las programadas cuya hora llegó, o las cancela sola con su motivo (R9, R10).
  *  2. Retoma las filas `SENDING` colgadas: aceptada → `SENT`, fallida → `FAILED`, a medias → `FAILED` sin reenviar (R32),
  *     sin mensaje → de nuevo `PENDING` para salir una sola vez (R12).
  *  3. Vuelve a encolar toda difusión `SENDING` con filas `PENDING` (un trabajo por difusión: la llave es fija) (R16).
  *  4. Cierra a `FINISHED` la difusión `SENDING` que ya no tiene filas por salir ni saliendo (R15).
- *  5. Borra las filas de las cargas de archivo de más de 30 días que ninguna difusión programada usa (R24, R41).
+ * Aparte, cada hora, limpia las cargas de archivo vencidas (`purgeImportsHourly`, R24, R41).
  * R6: los registros y la auditoría llevan identificadores y cantidades, nunca teléfonos ni el texto de error de Meta.
  */
 @Injectable()
@@ -94,7 +94,6 @@ export class BroadcastClockService {
     await this.guarded('arranque de programadas', () => this.launchDue(now, scope));
     await this.guarded('filas colgadas', () => this.recoverStalled(now, scope));
     await this.guarded('difusiones sin trabajo', () => this.requeueAndFinish(now, scope));
-    await this.guarded('limpieza de cargas', () => this.purgeImports(now, opts));
   }
 
   private async guarded(what: string, fn: () => Promise<void>) {
@@ -105,8 +104,15 @@ export class BroadcastClockService {
     }
   }
 
-  /** R24 con R41: las filas de las cargas de más de 30 días se borran, salvo las que una difusión programada todavía usa. */
-  private async purgeImports(now: Date, opts: ClockOptions) {
+  /** Cada hora (no cada minuto: es un barrido de toda la tabla): limpia las cargas de archivo vencidas. */
+  @Cron('30 * * * *')
+  async purgeImportsHourly(): Promise<void> {
+    if (!this.enabled()) return;
+    await this.guarded('limpieza de cargas', () => this.purgeImports());
+  }
+
+  /** R24 con R41: las filas de las cargas de más de 30 días se borran, salvo las de una carga que una difusión programada usa; las cargas nunca confirmadas de más de 30 días se borran enteras. */
+  async purgeImports(now = new Date(), opts: ClockOptions = {}): Promise<void> {
     await this.imports.purgeOldRows(now, opts);
   }
 

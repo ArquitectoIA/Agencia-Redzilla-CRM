@@ -23,7 +23,7 @@ import { BROADCAST_NOTICE } from './live-notice.js';
 import { VariablesService } from './variables.service.js';
 import { env } from '../../config/env.js';
 import { RedisWindowStore } from '../public-api/rate-limiter.js';
-import { IMPORT_RATE_STORE, ImportRateLimiter } from './import-rate.js';
+import { IMPORT_RATE_STORE, ImportConfirmGuard, ImportRateLimiter, ImportReadGuard } from './import-rate.js';
 import { CanSendBroadcastsGuard, ImportsController } from './imports.controller.js';
 import { ImportsService } from './imports.service.js';
 
@@ -31,7 +31,7 @@ import { ImportsService } from './imports.service.js';
 @Module({
   imports: [UsersModule, IdentityModule, PipelineModule, InboxModule, ChannelsModule, TagsModule, BullModule.registerQueue({ name: BROADCASTS_QUEUE })],
   controllers: [BroadcastsController, ImportsController],
-  providers: [BroadcastsService, BroadcastDefinitionService, BroadcastLifecycleService, BroadcastsAccessService, AudienceService, VariablesService, BroadcastEngineService, BroadcastSenderService, BroadcastEngineProcessor, BroadcastClockService, BroadcastCountersService, BroadcastsMemberGuard, ImportsService, ImportRateLimiter, CanSendBroadcastsGuard, { provide: IMPORT_RATE_STORE, useFactory: () => new RedisWindowStore(env().REDIS_URL) }, { provide: BROADCAST_ENGINE_OPTIONS, useValue: DEFAULT_ENGINE_OPTIONS }, { provide: BROADCAST_NOTICE, useExisting: BroadcastCountersService }],
+  providers: [BroadcastsService, BroadcastDefinitionService, BroadcastLifecycleService, BroadcastsAccessService, AudienceService, VariablesService, BroadcastEngineService, BroadcastSenderService, BroadcastEngineProcessor, BroadcastClockService, BroadcastCountersService, BroadcastsMemberGuard, ImportsService, ImportRateLimiter, ImportReadGuard, ImportConfirmGuard, CanSendBroadcastsGuard, { provide: IMPORT_RATE_STORE, useFactory: () => new RedisWindowStore(env().REDIS_URL) }, { provide: BROADCAST_ENGINE_OPTIONS, useValue: DEFAULT_ENGINE_OPTIONS }, { provide: BROADCAST_NOTICE, useExisting: BroadcastCountersService }],
   exports: [AudienceService, VariablesService, BroadcastEngineService],
 })
 export class BroadcastsModule {}
