@@ -268,3 +268,37 @@ Lo que sigue es el registro de la versión 1. Sus tareas T001 a T007 se construy
 - [fuera de esta entrega] Seguridad en `auth.acceptInvitation`: con un usuario que ya existe emite sesión sin comprobar identidad y puede bajar el cargo de un propietario. Leído en el código, sin reproducir. Propuesta una tarea aparte.
 - [para la entrega 4] La pantalla aún no conoce `cap`, `over`, `AUDIENCE_TOO_LARGE`, `REQUEST_KEY_REUSED` ni la cancelación automática sin motivo (V19).
 - [review-after] V22 — Un operador de plataforma o de agencia sin membresía puede crear una difusión, pero su programada se cancela como `PERMISSION` y no recibe el aviso en vivo.
+
+## Entrega 4 — pantallas (rama `feat/difusiones-v2-pantallas`) — 2026-12-05/06
+
+### Ledger
+- La persona responsable pidió arrancar la entrega 4 tras unir la PR 137.
+- La persona responsable pidió añadir el acceso a Difusiones desde el menú del celular («Sí, añádela»).
+- Con «sin borradores» (R37) la lista muestra cuatro estados, no los cinco de la fila T13 del plan.
+
+### Tareas
+- **T13 permiso en Equipo, sección y lista** — complete. Interruptor «Difusiones» para gerente y asesor; sección en el menú por permiso (`/broadcasts/access`); lista con estado, seis números, cancelar y aviso en vivo `broadcast.updated`. Commits 2946a0e, a88299b.
+- **Acceso en el celular** — complete. Difusiones en el menú «Perfil», solo con permiso. Commit 8a15bbc.
+- **T14 asistente de cuatro pasos y marca en el chat** — complete. Plantilla, datos (dato del contacto o texto fijo; sin «columna del archivo»), audiencia por filtros o «todos» (`all: true` solo), revisar con excluidos, tope y casilla; enviar ahora o programar en hora de Colombia; `requestKey` por definición exacta; marca «Difusión: nombre» en la burbuja. Commits 8bd283c, fcfdfee, 4f51f4a, 4e3520d.
+- Sin cambios en el servidor ni migraciones.
+
+### Revisión por tarea
+- T13 (corrección): 0 bloqueos, 4 mejoras importantes («La cancelaste» era falso para quien no la canceló; fallo al leer el permiso mostrado como «sin permiso»; respuesta vieja de la lista que pisaba el aviso en vivo; permiso retirado con la pantalla abierta). Aplicadas en fcfdfee.
+- T14 (corrección): 0 bloqueos, 3 mejoras importantes (fecha de filtro inválida descartada en silencio; el resumen no decía a quién va; filtro borrado que atascaba el asistente). Aplicadas en 4e3520d.
+- T14 (pruebas): 0 bloqueos; red de seguridad contra envíos reales en el borde de su umbral, fechas fijas que caducan, falta de barrido, y mutantes sin detectar (firma de la llave, `REQUEST_KEY_TAKEN`, `field: name`, topes, imagen fija, doble pulsación). Aplicadas en 4e3520d.
+
+### Controles (verificados por el coordinador sobre 4e3520d, en `frontend/`)
+- `pnpm lint` 0 errores (3 avisos que ya existían) ✅ · `pnpm exec tsc --noEmit` ✅ · `pnpm build` ✅.
+- `difusiones-enviar`, `difusiones-lista`, `difusiones-menu-celular` y `humo`, un ancho por corrida: 1440, 1366 y 1024 → 96 pasan y 2 se saltan (las del menú del celular); 390 y 360 → 98 pasan. Al terminar no queda ninguna difusión `SCHEDULED` en la base local.
+- Una corrida anterior tuvo 5 fallos en 1440 mientras la API local se reiniciaba; no se repitieron.
+- No se corrió la suite completa de pantallas (65 archivos). De las de plantillas fallan 2 ajenas (`plantillas-selector-ux` C11 y `plantillas` A13/A16): buscan el chat de «Jorge Ramírez», resuelto en la demo, y desde 7845da8 la vista «todas» excluye los resueltos. Causa leída en el código, no comprobada con una corrida sobre el commit anterior.
+- Real contra el servidor: permiso, conteo por filtros, programar y cancelar, alcance del asesor, aviso en vivo al cancelar. Fingido en el navegador: todo «Enviar ahora», estados Enviando y Terminada con sus números, plantilla con imagen y biblioteca, mensajes de chat con marca.
+- No comprobado: un envío real con Meta; la subida real de un archivo a la biblioteca; el modo oscuro; el contraste AA medido; el reinicio del asistente al cambiar de cuenta (haría falta un usuario con dos cuentas); la aprobación visual de las capturas por la persona responsable.
+
+### Decision queue (entrega 4)
+- [resuelta 2026-12-05] Acceso a Difusiones en el celular: sí, desde «Perfil».
+- [review-after] V23 — Informes, Automatizaciones y Ajustes siguen sin acceso desde el celular (limitación anterior del menú).
+- [review-after] V24 — Salir del asistente por un enlace del menú no avisa (Next solo frena `<Link>`); avisan «Cancelar» y cerrar o recargar. No se pierde nada guardado porque no hay borradores.
+- [review-after] V25 — «Destinatarios» va sin porcentaje; una programada no muestra números hasta que empieza.
+- [review-after] V26 — Dos pruebas ajenas de plantillas fallan por la vista «todas» sin resueltos; corregirlas en un trabajo aparte.
+- [resuelta] V19 — Una cancelación automática sin motivo se muestra solo como «Cancelada».
