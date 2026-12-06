@@ -7,7 +7,7 @@ import { ImportsService } from './imports.service.js';
 export const IMPORT_RATE_STORE = Symbol('IMPORT_RATE_STORE');
 /** Cuántas veces por minuto puede cada persona leer un archivo y, aparte, confirmar una carga (R25). */
 export const IMPORT_RATE_PER_MINUTE = 10;
-/** Cuántas cargas sin confirmar puede tener viva cada persona a la vez (viven 30 días). */
+/** Cuántas cargas sin confirmar puede tener viva cada persona a la vez (las abandonadas se borran a las 24 horas). */
 export const MAX_PENDING_IMPORTS = 20;
 const WINDOW_MS = 60_000;
 

@@ -32,7 +32,7 @@ export const TEXTO_DE_ARCHIVO: Record<string, string> = {
   FILE_NO_DATA: "El archivo no tiene filas con datos debajo de la fila de títulos.",
   FILE_TOO_MUCH_CONTENT: "El archivo tiene demasiado contenido (demasiadas celdas con datos o textos muy largos). Quita columnas o textos que no necesitas e inténtalo de nuevo.",
   IMPORT_TOO_MUCH_CONTENT: "El archivo tiene demasiado contenido. Quita columnas o filas que no necesites e inténtalo de nuevo.",
-  IMPORT_TOO_MANY_PENDING: "Tienes muchas cargas sin terminar. Espera unos minutos e inténtalo de nuevo; si sigue igual, avisa a soporte.",
+  IMPORT_TOO_MANY_PENDING: "Tienes muchos archivos subidos sin terminar. Se liberan solos en un día; si necesitas subir ya, avisa a soporte.",
   IMPORT_RATE_UNAVAILABLE: "No se pueden cargar archivos en este momento. Inténtalo de nuevo en un minuto.",
   IMPORT_BUSY: "Hay muchas cargas confirmándose. Inténtalo en un momento.",
   IMPORT_ALREADY_CONFIRMED: "Esta carga ya se confirmó y no se puede descartar.",

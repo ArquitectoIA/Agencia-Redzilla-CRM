@@ -111,7 +111,7 @@ export class BroadcastClockService {
     await this.guarded('limpieza de cargas', () => this.purgeImports());
   }
 
-  /** R24 con R41: las filas de las cargas de más de 30 días se borran, salvo las de una carga que una difusión programada usa; las cargas nunca confirmadas de más de 30 días se borran enteras. */
+  /** R24 con R41: las filas de las cargas de más de 30 días se borran, salvo las de una carga que una difusión programada usa; las cargas nunca confirmadas de más de 24 horas se borran enteras. */
   async purgeImports(now = new Date(), opts: ClockOptions = {}): Promise<void> {
     await this.imports.purgeOldRows(now, opts);
   }

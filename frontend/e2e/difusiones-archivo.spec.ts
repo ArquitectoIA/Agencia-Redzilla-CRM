@@ -356,7 +356,7 @@ const ERRORES_DE_LECTURA: { code: string; status: number; texto: RegExp; extra?:
   { code: "FILE_TOO_MUCH_CONTENT", status: 422, texto: /demasiado contenido/ },
   { code: "IMPORT_TOO_MUCH_CONTENT", status: 422, texto: /demasiado contenido/ },
   { code: "IMPORT_RATE_LIMITED", status: 429, texto: /Hiciste muchas cargas seguidas\. Espera 42 segundos/, extra: { retryAfterSeconds: 42 } },
-  { code: "IMPORT_TOO_MANY_PENDING", status: 429, texto: /Tienes muchas cargas sin terminar/ },
+  { code: "IMPORT_TOO_MANY_PENDING", status: 429, texto: /Tienes muchos archivos subidos sin terminar\. Se liberan solos en un día; si necesitas subir ya, avisa a soporte\./ },
   { code: "IMPORT_RATE_UNAVAILABLE", status: 503, texto: /No se pueden cargar archivos en este momento/ },
 ];
 
@@ -1198,7 +1198,7 @@ test.describe("Errores generales de la subida", () => {
     const respuestas: [number, Record<string, unknown>, RegExp][] = [
       [503, { code: "IMPORT_BUSY", message: "x" }, /Hay muchas cargas confirmándose\. Inténtalo en un momento\./],
       [409, { code: "IMPORT_ALREADY_CONFIRMED", message: "x" }, /ya se confirmó y no se puede descartar/],
-      [429, { code: "IMPORT_TOO_MANY_PENDING", message: "x" }, /Espera unos minutos e inténtalo de nuevo; si sigue igual, avisa a soporte\./],
+      [429, { code: "IMPORT_TOO_MANY_PENDING", message: "x" }, /Tienes muchos archivos subidos sin terminar\. Se liberan solos en un día; si necesitas subir ya, avisa a soporte\./],
     ];
     let i = 0;
     await app.route(/\/api\/broadcasts\/imports\/read$/, (route) => route.fulfill({ status: respuestas[i][0], json: respuestas[i][1] }));

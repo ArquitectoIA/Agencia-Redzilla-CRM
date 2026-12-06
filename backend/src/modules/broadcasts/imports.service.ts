@@ -14,6 +14,8 @@ import { ImportQueue } from './import-queue.js';
 export const REJECTED_LIST_CAP = 500;
 /** Cuánto tiempo se guardan las filas de una carga (R24). */
 export const IMPORT_ROWS_TTL_DAYS = 30;
+/** Cuánto vive una carga que NUNCA se confirmó (abandonada): pasadas 24 horas se borra entera. */
+export const UNCONFIRMED_IMPORT_TTL_HOURS = 24;
 /** Largo máximo de un título de columna al guardarlo. */
 export const COLUMN_TITLE_MAX = 120;
 /** Tope del tamaño total (en caracteres, como texto JSON) de lo que se guarda de una carga. */
@@ -133,7 +135,7 @@ export class ImportsService {
     const { accountId, userId } = TenantContext.current();
     const pending = await this.prisma.contactImport.count({ where: { accountId, uploadedById: userId, confirmedAt: null } });
     if (pending >= MAX_PENDING_IMPORTS_PER_USER) {
-      throw new HttpException({ message: 'Tienes muchas cargas sin terminar. Confirma las que ya subiste, o espera a que venzan (a los 30 días), antes de subir otra.', code: 'IMPORT_TOO_MANY_PENDING' }, HttpStatus.TOO_MANY_REQUESTS);
+      throw new HttpException({ message: 'Tienes muchos archivos subidos sin terminar. Se liberan solos en un día; si necesitas subir ya, avisa a soporte.', code: 'IMPORT_TOO_MANY_PENDING' }, HttpStatus.TOO_MANY_REQUESTS);
     }
   }
 
@@ -185,7 +187,7 @@ export class ImportsService {
     // contactos y la etiqueta se crean FUERA de ella (con otras conexiones): si algo cae a medias, la carga no queda confirmada, lo
     // ya creado se queda, y repetir la confirmación es seguro (los contactos existentes se reconocen y no se duplican).
     // Como cada confirmación retiene una conexión y pide otras, solo corren unas pocas a la vez en este proceso; el resto espera.
-    return this.queue.run(() => this.confirmLocked(importId, input, scope));
+    return this.queue.run(accountId, () => this.confirmLocked(importId, input, scope));
   }
 
   /** Descarta una carga que nunca se confirmó (ficha y filas). Una confirmada no se borra: sus contactos y etiqueta ya existen. */
@@ -193,10 +195,12 @@ export class ImportsService {
     const { accountId, userId } = TenantContext.current();
     const visible = await this.prisma.contactImport.findFirst({ where: this.visibleWhere(importId), select: { id: true } });
     if (!visible) throw new NotFoundException('Carga no encontrada');
-    // El mismo candado por carga que la confirmación: no se cruzan.
+    // El mismo candado por carga que la confirmación, pero SIN esperarlo: si la carga se está confirmando, se responde 409 al
+    // momento (esperar retendría una conexión hasta el final de la confirmación, que puede tardar minutos).
     await this.prisma.$transaction(
       async (tx) => {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOCK_NAMESPACE}::int, hashtext(${importId}))`;
+        const [lock] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(${LOCK_NAMESPACE}::int, hashtext(${importId})) AS locked`;
+        if (!lock?.locked) throw new HttpException({ message: 'Esta carga se está confirmando ahora. Espera a que termine.', code: 'IMPORT_BUSY_CONFIRMING' }, HttpStatus.CONFLICT);
         const imp = await tx.contactImport.findFirst({ where: this.visibleWhere(importId), select: { id: true, confirmedAt: true } });
         if (!imp) throw new NotFoundException('Carga no encontrada');
         if (imp.confirmedAt) throw new HttpException({ message: 'Esta carga ya se confirmó y no se puede descartar.', code: 'IMPORT_ALREADY_CONFIRMED' }, HttpStatus.CONFLICT);
@@ -331,7 +335,7 @@ export class ImportsService {
   }
 
   /**
-   * R24 con R41: lo que ya venció. Las cargas que nunca se confirmaron y tienen más de 30 días se borran enteras (ficha y filas);
+   * R24 con R41: lo que ya venció. Las cargas que nunca se confirmaron y tienen más de 24 horas se borran enteras (ficha y filas);
    * de las confirmadas se borran las filas de más de 30 días y se conserva la ficha (cantidades y etiqueta). Ni una ni otra se
    * toca si una difusión programada todavía usa la carga. Devuelve cuántas filas borró.
    */
@@ -344,12 +348,15 @@ export class ImportsService {
     });
     const cutoff = new Date(now.getTime() - IMPORT_ROWS_TTL_DAYS * 86_400_000);
     const free = inUse.length ? { notIn: inUse } : undefined;
+    const abandonedCutoff = new Date(now.getTime() - UNCONFIRMED_IMPORT_TTL_HOURS * 3_600_000);
 
-    // Cargas nunca confirmadas: se van enteras (las filas caen con la ficha).
+    // Cargas nunca confirmadas: se van enteras (las filas caen con la ficha). `confirmedAt: null` se repite al borrar: si una
+    // confirmación terminó entre buscar y borrar, esa carga ya no es abandonada y no se toca.
     for (;;) {
-      const ids = await this.prisma.contactImport.findMany({ where: { confirmedAt: null, createdAt: { lt: cutoff }, ...(free ? { id: free } : {}), ...accountScope }, select: { id: true }, take: 500 });
+      const ids = await this.prisma.contactImport.findMany({ where: { confirmedAt: null, createdAt: { lt: abandonedCutoff }, ...(free ? { id: free } : {}), ...accountScope }, select: { id: true }, take: 500 });
       if (!ids.length) break;
-      await this.prisma.contactImport.deleteMany({ where: { id: { in: ids.map((i) => i.id) } } });
+      const { count } = await this.prisma.contactImport.deleteMany({ where: { id: { in: ids.map((i) => i.id) }, confirmedAt: null } });
+      if (!count) break; // todas se confirmaron justo ahora: no volver a verlas en un ciclo
     }
 
     const where: Prisma.ContactImportRowWhereInput = { createdAt: { lt: cutoff }, ...(free ? { importId: free } : {}), ...accountScope };

@@ -53,8 +53,8 @@ export class ImportsController {
     return this.imports.confirm(id, body);
   }
 
-  /** Descartar una carga que no se confirmó (la persona la quitó de la pantalla). Una confirmada responde 409. */
-  @UseGuards(CanSendBroadcastsGuard)
+  /** Descartar una carga que no se confirmó (la persona la quitó de la pantalla). Una confirmada responde 409. Mismo ritmo que confirmar. */
+  @UseGuards(CanSendBroadcastsGuard, ImportConfirmGuard)
   @AccountScoped()
   @HttpCode(204)
   @Delete(':id')
