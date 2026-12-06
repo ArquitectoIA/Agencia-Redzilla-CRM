@@ -19,7 +19,7 @@ La persona responsable vio la pantalla en uso y pidió: (1) que las pestañas se
 - [x] Regla pura `motivoDeFalloDeGps` (roja sin la función, 6 de 6 con ella).
 - [x] Diálogo con tres pestañas; contorno de lo elegido neutro (el rojo parecía un error).
 - [x] Revisión visual con capturas en escritorio y celular.
-- [ ] Revisión de un revisor independiente (nivel 1).
+- [x] Revisión de un revisor independiente (nivel 1). Aceptado y corregido con prueba en rojo primero: cambiar de pestaña cancelaba en silencio la búsqueda o el aviso de permiso del GPS; la posición vieja se conservaba al volver; el nombre de «Lugar nuevo» se borraba. Añadidas pruebas de GPS lento y de error 2. Resultado final: 77 de 78 en escritorio-1440 y movil-360; la que cayó (`enviar-lugares`, «elegir un lugar y enviar») falla al cargar la página de prueba (`main` no aparece en 30 s) y pasó 2 de 3 al repetirla.
 
 ## Evidence
 `tsc` y `eslint` limpios en los archivos tocados. Las pruebas de pantalla se escribieron antes que el cambio pero no se corrieron contra el diálogo anterior: solo la regla pura se vio en rojo.
