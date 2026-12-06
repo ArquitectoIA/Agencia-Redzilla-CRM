@@ -67,6 +67,7 @@ async function abrirDialogo(page: Page) {
   await clip(page).click();
   await page.getByRole("menuitem", { name: /Ubicación/ }).click();
   await expect(dialogo(page)).toBeVisible();
+  await dialogo(page).getByRole("tab", { name: "Lugares guardados" }).click();
 }
 
 /** Pasa a «Lugar nuevo» y busca la dirección simulada, para tener un resultado que guardar. */
@@ -202,6 +203,7 @@ test.describe("Lugares guardados: zona aproximada y reinicio", () => {
     await dialogo(app).getByRole("button", { name: "Cancelar" }).click();
     await clip(app).click();
     await app.getByRole("menuitem", { name: /Ubicación/ }).click();
+    await dialogo(app).getByRole("tab", { name: "Lugares guardados" }).click();
     await expect(dialogo(app).getByRole("button", { name: "Enviar ubicación" })).toBeDisabled();
     await expect(dialogo(app).getByRole("button", { name: "Usar el lugar Oficina" })).toHaveAttribute("aria-pressed", "false");
   });

@@ -1,22 +1,23 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { BookmarkPlus, ExternalLink, MapPin, Search, SendHorizontal, Trash2 } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
+import { BookmarkPlus, ExternalLink, LocateFixed, MapPin, Search, SendHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Field, Input } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useBuscarDireccion, useGestionarLugares, useLugaresGuardados, useSendMessage } from "../hooks/use-inbox";
 import type { CandidatoDeDireccion, LugarGuardado } from "../types";
-import { enlaceDeMapa, ubicacionParaEnviar } from "../lib/ubicacion";
+import { enlaceDeMapa, motivoDeFalloDeGps, ubicacionParaEnviar, type Coordenadas } from "../lib/ubicacion";
 
-type Camino = "guardados" | "nuevo";
+type Camino = "ubicacion" | "guardados" | "nuevo";
 
 const SIN_RESULTADOS = "No encontré esa dirección. Revisa que tenga calle, número y ciudad.";
 
 /**
- * Enviar un lugar del mapa por dos caminos claros: «Lugares guardados» (se elige uno de la cuenta) y «Lugar nuevo» (se escribe
- * dirección y ciudad y el servidor calcula el punto con Google Maps). Nadie escribe ni ve coordenadas. Si el mapa solo ubicó
+ * Enviar un lugar del mapa por tres caminos claros: «Mi ubicación» (el GPS del navegador, la primera opción), «Lugares guardados»
+ * (se elige uno de la cuenta) y «Lugar nuevo» (se escribe dirección y ciudad y el servidor calcula el punto con Google Maps).
+ * Nadie escribe ni ve coordenadas. Si el mapa solo ubicó
  * la zona, se avisa y el envío pide confirmar. Dueño, administrador y gerente también guardan el lugar encontrado y borran
  * los guardados; los demás solo los usan.
  */
@@ -28,7 +29,10 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
   const gestionar = useGestionarLugares();
   const buscar = useBuscarDireccion();
 
-  const [camino, setCamino] = useState<Camino>("guardados");
+  const [camino, setCamino] = useState<Camino>("ubicacion");
+  const [gps, setGps] = useState<Coordenadas | null>(null);
+  const [buscandoGps, setBuscandoGps] = useState(false);
+  const [avisoDeGps, setAvisoDeGps] = useState<string | null>(null);
   const [lugarId, setLugarId] = useState<string | null>(null);
   const [direccion, setDireccion] = useState("");
   const [ciudad, setCiudad] = useState("");
@@ -49,7 +53,10 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
   };
   const limpiar = () => {
     olvidarResultado();
-    setCamino("guardados");
+    setCamino("ubicacion");
+    setGps(null);
+    setBuscandoGps(false);
+    setAvisoDeGps(null);
     setLugarId(null);
     setDireccion("");
     setCiudad("");
@@ -63,7 +70,36 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
   const lugar = lugares?.find((l) => l.id === lugarId) ?? null;
   const candidato = candidatos && indice !== null ? candidatos[indice] : null;
   const aproximado = camino === "nuevo" && !!candidato && !candidato.exact;
-  const puedeMandar = puedeEnviar && (camino === "guardados" ? !!lugar : !!candidato && (!aproximado || confirmado));
+  const puedeMandar = puedeEnviar && (camino === "ubicacion" ? !!gps : camino === "guardados" ? !!lugar : !!candidato && (!aproximado || confirmado));
+
+  const elegirCamino = (c: Camino) => {
+    if (c === camino) return;
+    busqueda.current += 1;
+    setBuscandoGps(false);
+    setNombre("");
+    setCamino(c);
+  };
+
+  const usarMiUbicacion = () => {
+    setAvisoDeGps(null);
+    setGps(null);
+    if (!navigator.geolocation) return setAvisoDeGps(motivoDeFalloDeGps(undefined));
+    setBuscandoGps(true);
+    const mia = ++busqueda.current;
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        if (mia !== busqueda.current) return;
+        setBuscandoGps(false);
+        setGps({ latitude: p.coords.latitude, longitude: p.coords.longitude });
+      },
+      (e) => {
+        if (mia !== busqueda.current) return;
+        setBuscandoGps(false);
+        setAvisoDeGps(motivoDeFalloDeGps(e.code));
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
+    );
+  };
 
   const buscarEnElMapa = () => {
     const address = direccion.trim();
@@ -85,7 +121,14 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
 
   const mandar = () => {
     if (!puedeMandar) return;
-    const datos = camino === "guardados" && lugar ? ubicacionParaEnviar(lugar, lugar.name, lugar.address ?? "") : candidato ? ubicacionParaEnviar(candidato, nombre, candidato.address) : null;
+    const datos =
+      camino === "ubicacion" && gps
+        ? ubicacionParaEnviar(gps, nombre, "")
+        : camino === "guardados" && lugar
+          ? ubicacionParaEnviar(lugar, lugar.name, lugar.address ?? "")
+          : camino === "nuevo" && candidato
+            ? ubicacionParaEnviar(candidato, nombre, candidato.address)
+            : null;
     if (!datos) return;
     enviar.mutate({ type: "LOCATION", ...datos, clientId: crypto.randomUUID() }, { onSuccess: () => cambiarApertura(false) });
   };
@@ -96,16 +139,17 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
   };
 
   const puedeBuscar = direccion.trim().length >= 3 && ciudad.trim().length >= 2 && !buscar.isPending;
-  const tab = (id: Camino, texto: string) => (
+  const tab = (id: Camino, texto: string, icono: ReactNode) => (
     <button
       type="button"
       role="tab"
       id={`tab-ubicacion-${id}`}
       aria-selected={camino === id}
       aria-controls={`panel-ubicacion-${id}`}
-      onClick={() => setCamino(id)}
-      className={`flex-1 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors ${camino === id ? "bg-surface text-foreground shadow-sm" : "text-muted hover:text-foreground"}`}
+      onClick={() => elegirCamino(id)}
+      className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 py-2 text-center text-[12px] font-semibold leading-tight transition-colors sm:flex-row sm:gap-1.5 sm:text-[13px] ${camino === id ? "bg-brand text-brand-foreground shadow-sm" : "text-foreground hover:bg-surface"}`}
     >
+      {icono}
       {texto}
     </button>
   );
@@ -116,7 +160,7 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
       onOpenChange={cambiarApertura}
       className="max-w-md"
       title="Enviar ubicación"
-      description="Elige un lugar guardado o busca uno nuevo escribiendo su dirección y ciudad."
+      description="Comparte dónde estás, elige un lugar guardado o busca uno nuevo escribiendo su dirección y ciudad."
       footer={
         <div className="flex w-full items-center justify-end gap-3">
           <Button variant="ghost" onClick={() => cambiarApertura(false)} disabled={enviar.isPending}>
@@ -130,12 +174,40 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
     >
       <div className="space-y-3">
         {!puedeEnviar ? <p className="rounded-lg bg-warning/10 px-3 py-2 text-[13px] text-foreground">Ahora no se puede enviar a este chat: la ventana de 24 h cerró o el canal no está disponible.</p> : null}
-        <div role="tablist" aria-label="Qué lugar enviar" className="flex gap-1 rounded-lg bg-surface-2 p-1">
-          {tab("guardados", "Lugares guardados")}
-          {tab("nuevo", "Lugar nuevo")}
+        <div role="tablist" aria-label="Qué lugar enviar" className="flex gap-1 rounded-xl border border-border bg-surface-2 p-1">
+          {tab("ubicacion", "Mi ubicación", <LocateFixed className="size-4 shrink-0" />)}
+          {tab("guardados", "Lugares guardados", <MapPin className="size-4 shrink-0" />)}
+          {tab("nuevo", "Lugar nuevo", <Search className="size-4 shrink-0" />)}
         </div>
 
-        {camino === "guardados" ? (
+        {camino === "ubicacion" ? (
+          <div role="tabpanel" id="panel-ubicacion-ubicacion" aria-labelledby="tab-ubicacion-ubicacion" className="space-y-3">
+            <p className="text-[13px] text-muted">Comparte el lugar donde estás ahora. El navegador te pedirá permiso para ver tu ubicación.</p>
+            <Button type="button" variant="secondary" onClick={usarMiUbicacion} disabled={buscandoGps} loading={buscandoGps} className="w-full">
+              {!buscandoGps ? <LocateFixed /> : null} {buscandoGps ? "Buscando tu ubicación…" : "Usar mi ubicación actual"}
+            </Button>
+            {avisoDeGps ? (
+              <p role="alert" className="text-[13px] text-danger">
+                {avisoDeGps}
+              </p>
+            ) : null}
+            {gps ? (
+              <div className="space-y-3">
+                <div className="rounded-lg border border-foreground/30 bg-surface-2 px-3 py-2">
+                  <p className="text-[13px] font-medium">Encontré tu ubicación</p>
+                  <a href={enlaceDeMapa(gps)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1.5 text-[13px] text-info hover:underline">
+                    <ExternalLink className="size-3.5" /> Ver en el mapa
+                  </a>
+                </div>
+                <Field label="Nombre del lugar (opcional)">
+                  <Input aria-label="Nombre del lugar (opcional)" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} placeholder="Estoy aquí" autoComplete="off" />
+                </Field>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {camino === "ubicacion" ? null : camino === "guardados" ? (
           <div role="tabpanel" id="panel-ubicacion-guardados" aria-labelledby="tab-ubicacion-guardados" className="space-y-1.5">
             {lugares && !lugares.length ? <p className="text-[13px] text-muted">Aún no hay lugares guardados{puedeGestionar ? ": busca uno en «Lugar nuevo» y toca «Guardar este lugar»." : "."}</p> : null}
             {lugares?.length ? (
@@ -147,7 +219,7 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
                       onClick={() => setLugarId(l.id)}
                       aria-pressed={lugarId === l.id}
                       aria-label={`Usar el lugar ${l.name}`}
-                      className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2 ${lugarId === l.id ? "bg-surface-2 ring-1 ring-primary" : ""}`}
+                      className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2 ${lugarId === l.id ? "bg-surface-2 ring-1 ring-foreground/40" : ""}`}
                     >
                       <MapPin className="size-4 shrink-0 text-muted" />
                       <span className="min-w-0">
@@ -200,7 +272,7 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
             {candidatos?.length ? (
               <ul className="space-y-1.5" aria-label="Lo que encontró el mapa">
                 {candidatos.map((c, i) => (
-                  <li key={`${c.latitude},${c.longitude},${i}`} className={`rounded-lg border px-3 py-2 ${indice === i ? "border-primary bg-surface-2" : "border-border"}`}>
+                  <li key={`${c.latitude},${c.longitude},${i}`} className={`rounded-lg border px-3 py-2 ${indice === i ? "border-foreground/40 bg-surface-2" : "border-border"}`}>
                     <button type="button" onClick={() => { setIndice(i); setConfirmado(false); }} aria-pressed={indice === i} aria-label={`Elegir ${c.address}`} className="block w-full text-left text-[13px] font-medium">
                       {c.address}
                     </button>

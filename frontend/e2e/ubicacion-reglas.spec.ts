@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { enlaceDeMapa, ubicacionParaEnviar } from "../src/features/inbox/lib/ubicacion";
+import { enlaceDeMapa, motivoDeFalloDeGps, ubicacionParaEnviar } from "../src/features/inbox/lib/ubicacion";
 
 /** Reglas puras de «Enviar ubicación»: el enlace del mapa y el armado del envío. No abre el navegador. */
 test.describe("El enlace del mapa", () => {
@@ -13,6 +13,15 @@ test.describe("El enlace del mapa", () => {
 
   test("el cero y los negativos se escriben normales", () => {
     expect(enlaceDeMapa({ latitude: 0, longitude: -74 })).toBe("https://www.google.com/maps?q=0,-74");
+  });
+});
+
+test.describe("Los errores del GPS", () => {
+  test("cada fallo se explica en palabras simples y manda a los otros caminos", () => {
+    expect(motivoDeFalloDeGps(1)).toMatch(/permiso/i);
+    expect(motivoDeFalloDeGps(2)).toMatch(/no se pudo/i);
+    expect(motivoDeFalloDeGps(3)).toMatch(/tard/i);
+    for (const codigo of [1, 2, 3, undefined, 99]) expect(motivoDeFalloDeGps(codigo)).toMatch(/Lugar nuevo|Lugares guardados/);
   });
 });
 
