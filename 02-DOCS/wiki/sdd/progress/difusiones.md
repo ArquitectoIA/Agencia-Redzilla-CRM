@@ -345,3 +345,27 @@ Commits: `f750161` (producto P1 a P4), `d9d96ea` (pruebas de tiempo del lector y
 - Backend: `pnpm lint` 0 errores, 22 avisos (ya existían; ninguno nuevo de mis archivos). `tsc --noEmit`: 36 errores, todos en archivos que no toqué (los de `pg`, `JobType`, tuplas de `mock.calls` en `clock.spec`, `lifecycle.spec`, `sender.spec`, `variables.spec`, `engine.media.spec` e `import-rate.spec` línea 30, que ya estaba). `pnpm test` dos veces: 156 archivos, 2 017 pruebas, todas pasan, 46,4 s y 45,9 s.
 - Pantalla: `pnpm lint` 0 errores (3 avisos que ya existían), `tsc --noEmit` limpio. Playwright (difusiones-archivo, difusiones-enviar, difusiones-lista, difusiones-menu-celular, humo): 1440, 1366 y 1024 → 170 pasan y 2 se saltan; 390 y 360 → 172 pasan.
 - `pnpm test:e2e` del servidor, dos corridas completas: 420 pruebas en 30 archivos; 417 pasan y 3 fallan en cada una. Siempre las 2 ajenas de `notification-preferences` (A1/A2). La tercera cambió: la primera vez `saved-places` (tope de 30, un 403 al crear) y la segunda `broadcasts-engine` («300 pendientes», 180 de 300 reclamados al momento de mirar); cada una pasa sola (8 de 8 y 27 de 27), así que son carreras de tiempo con la suite entera en paralelo, en módulos que esta ronda no toca. `templates` A2/A15 no aparecieron. `broadcasts-import` sola: 45 de 45.
+
+### Entrega 5 — cierre — 2026-12-06
+
+**Controles (verificados por el coordinador sobre a3fa7dc, máquina libre):**
+- Backend `pnpm lint`: 0 errores. `pnpm test`: 2 017 de 2 017, dos corridas seguidas (más 2 pruebas añadidas después: fila y comas finales, 121 de 121 en sus archivos). `pnpm test:e2e`: 418 de 420; fallan solo las 2 conocidas y ajenas de `notification-preferences` (A1/A2). `pnpm build`: bien.
+- Frontend `pnpm lint`: 0 errores (3 avisos previos). `tsc --noEmit`: limpio. `pnpm build`: bien. Playwright (difusiones-archivo, difusiones-enviar, difusiones-lista, difusiones-menu-celular, humo): 1440, 1366 y 1024 → 170 pasan, 2 se saltan; 390 y 360 → 172 pasan. 0 fallos.
+- `origin/desarrollo` no traía nada nuevo: la rama está al día.
+
+**Panel de cierre (tier 2, hay migración):** corrección APRUEBA; seguridad APRUEBA; pruebas NO APROBÓ en la primera pasada y APRUEBA en la segunda, tras la ronda final. Su hueco principal (la regla «entra el de otra cuenta que sí cabe» de la fila) quedó con prueba y mutante muerto (a3fa7dc).
+
+**Fragilidades anotadas, sin causa demostrada:**
+- 3 fallos de pantalla en 1440 en una sola corrida, con tres revisores usando la máquina. No reaparecieron en 4 corridas posteriores. No se sabe cuáles eran.
+- En una corrida completa de e2e del servidor fallaron además `broadcasts-engine` «300 pendientes» y 2 de `inbox-search`; pasan solas y en la corrida siguiente. Carrera de la suite entera en paralelo sobre la misma base; el revisor no halló estado compartido de esta entrega que la cause.
+
+**No comprobado:** un archivo hecho con Excel de verdad (no hay Excel en la máquina); un envío real por Meta; Redis caído de verdad; el candado y la fila con varios procesos del servidor (la fila es por proceso); 20 confirmaciones simultáneas; modo oscuro; lector de pantalla; un archivo de 5 000 filas por HTTP desde la pantalla; el barrido horario real (solo se llamó a la función).
+
+**Mutantes que siguen vivos en el lector (pruebas de una línea, no son riesgo):** `maxTotalChars` ×2, `maxXmlTokens` ×2, `maxNumberChars` 40→80, CDATA literal, `t="str"`, exponente 400→4000.
+
+**Notas menores de seguridad sin tocar:** un archivo de 87 KB puede costar ~4 s de CPU; un CSV de líneas en blanco pausa el bucle ~330 ms; el nombre del archivo se vuelve nombre de etiqueta visible para la cuenta; la ficha de una carga confirmada se guarda sin vencimiento.
+
+### Decision queue (cierre de la entrega 5)
+- M18: la persona responsable eligió «dejarlo como está» (2026-12-06).
+- Tomadas por el coordinador como recomendadas y reversibles, pendientes de confirmar: vencimiento de 24 h de cargas sin confirmar; «Quitar archivo» borra la carga en el servidor; el rol se mira al confirmar, no al subir; un gerente puede confirmar o descartar la carga de otra persona de su cuenta.
+- Sin respuesta: si usan automatizaciones disparadas por etiqueta (las cargas no emiten `lead.tagged`); un Excel real de muestra con teléfonos inventados; si se aprieta el coste de CPU de 4 s.
