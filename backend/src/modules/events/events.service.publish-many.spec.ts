@@ -34,4 +34,43 @@ describe('EventsService.publishMany', () => {
     expect(await service.publishMany('acc-1', 'contact.created', [])).toEqual([]);
     expect(prisma.domainEvent.createManyAndReturn).not.toHaveBeenCalled();
   });
+
+  it('guarda cada evento con su cuenta, su tipo y su contenido, y lo emite con el nombre «domain.<tipo>» y el mismo sobre que devuelve', async () => {
+    const { service, prisma, emitter } = setup(0);
+    const out = await service.publishMany('acc-1', 'contact.created', [{ personId: 'a' }, { personId: 'b' }]);
+    expect(prisma.domainEvent.createManyAndReturn).toHaveBeenCalledWith({
+      data: [
+        { accountId: 'acc-1', type: 'contact.created', payload: { personId: 'a' } },
+        { accountId: 'acc-1', type: 'contact.created', payload: { personId: 'b' } },
+      ],
+      select: { id: true, occurredAt: true },
+    });
+    expect(out).toEqual([
+      { eventId: 'e0', accountId: 'acc-1', type: 'contact.created', occurredAt: '2026-12-05T10:00:00.000Z', payload: { personId: 'a' } },
+      { eventId: 'e1', accountId: 'acc-1', type: 'contact.created', occurredAt: '2026-12-05T10:00:00.000Z', payload: { personId: 'b' } },
+    ]);
+    expect(emitter.emit.mock.calls).toEqual([
+      ['domain.contact.created', out[0]],
+      ['domain.contact.created', out[1]],
+    ]);
+  });
+
+  it('cuenta los webhooks de ESTA cuenta, activos y suscritos a ese tipo (ni de otras cuentas, ni apagados, ni de otros eventos)', async () => {
+    const { service, prisma } = setup(0);
+    await service.publishMany('acc-9', 'contact.created', [{ personId: 'a' }]);
+    expect(prisma.webhookSubscription.count).toHaveBeenCalledWith({ where: { accountId: 'acc-9', isActive: true, events: { has: 'contact.created' } } });
+  });
+
+  it('cada webhook se encola como «deliver» con el sobre y 5 intentos con espera exponencial de 5 s', async () => {
+    const { service, queue } = setup(2);
+    const out = await service.publishMany('acc-1', 'contact.created', [{ personId: 'a' }, { personId: 'b' }]);
+    expect(queue.addBulk).toHaveBeenCalledWith(out.map((envelope) => ({ name: 'deliver', data: envelope, opts: { attempts: 5, backoff: { type: 'exponential', delay: 5000 } } })));
+  });
+
+  it('con webhooks suscritos igual emite dentro del monolito, y el orden de los sobres es el de los datos', async () => {
+    const { service, emitter } = setup(3);
+    const out = await service.publishMany('acc-1', 'contact.created', [{ n: 1 }, { n: 2 }, { n: 3 }]);
+    expect(out.map((e) => e.payload)).toEqual([{ n: 1 }, { n: 2 }, { n: 3 }]);
+    expect(emitter.emit).toHaveBeenCalledTimes(3);
+  });
 });

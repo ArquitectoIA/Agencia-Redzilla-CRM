@@ -916,3 +916,50 @@ describe('acumulación de una celda en un CSV', () => {
     expect(r.rows[1]![2]).toBe('z'.repeat(999));
   });
 });
+
+// ---------- valores de contrato fijados con literales (T3) ----------
+
+describe('valores de contrato del lector (con literales, no con las constantes)', () => {
+  it('5 MB, 5 000 filas, 200 columnas, 1 000 entradas, profundidad 64 y celda de 1 000 caracteres', () => {
+    expect(IMPORT_LIMITS).toMatchObject({ maxBytes: 5_242_880, maxRows: 5000, maxColumns: 200, maxEntries: 1000, maxXmlDepth: 64, maxCellChars: 1000 });
+  });
+
+  it('5 242 880 bytes pasan y 5 242 881 se rechazan', async () => {
+    const head = 'Nombre,Teléfono\nAna,573001112222\n';
+    const at = Buffer.from(head + 'x'.repeat(5_242_880 - Buffer.byteLength(head)));
+    expect(at.length).toBe(5_242_880);
+    await expect(readImportFile(at)).resolves.toBeDefined();
+    expect((await failure(Buffer.concat([at, Buffer.from('x')]))).code).toBe('FILE_TOO_LARGE');
+  });
+
+  it('200 columnas pasan y 201 se rechazan', async () => {
+    const titles = (n: number) => Array.from({ length: n }, (_, i) => `c${i}`).join(',');
+    expect((await readImportFile(csv(`${titles(200)}\n${titles(200)}\n`))).columns).toHaveLength(200);
+    expect((await failure(csv(`${titles(201)}\n${titles(201)}\n`))).code).toBe('FILE_TOO_MANY_COLUMNS');
+  });
+
+  it('1 000 entradas en el .xlsx pasan y 1 001 se rechazan', async () => {
+    const fill = (n: number): ZipEntry[] => Array.from({ length: n }, (_, i) => ({ name: `relleno/${i}.txt`, data: Buffer.from('x'), stored: true }));
+    const withEntries = (total: number) => xlsx({ sheets: [{ name: 'H', rows: PEOPLE }], extra: fill(total - 4) }); // 4 entradas son del propio libro
+    expect((await readImportFile(withEntries(1000))).rows).toHaveLength(2);
+    expect((await failure(withEntries(1001))).code).toBe('FILE_TOO_MANY_ENTRIES');
+  });
+
+  it('profundidad de XML 64 pasa y 65 se rechaza', async () => {
+    const rowXml = '<row><c r="A1" t="inlineStr"><is><t>Nombre</t></is></c></row><row><c r="A2" t="inlineStr"><is><t>Ana</t></is></c></row>';
+    // <worksheet> y <sheetData> ya son 2 niveles; los `<a>` suman el resto.
+    const nested = (levels: number) => `<worksheet ${NS}><sheetData>${'<a>'.repeat(levels - 2)}${'</a>'.repeat(levels - 2)}${rowXml}</sheetData></worksheet>`;
+    const file = (levels: number) => xlsx({ sheets: [{ name: 'H', rows: [] }], sheetXmlOverride: nested(levels) });
+    expect((await readImportFile(file(64))).rows).toEqual([['Ana']]);
+    expect((await failure(file(65))).code).toBe('FILE_UNSAFE');
+  });
+
+  it('una celda de 1 000 caracteres se conserva y una de 1 001 se recorta a 1 000 (CSV y .xlsx)', async () => {
+    const csvCell = async (n: number) => (await readImportFile(csv(`Nombre,Teléfono\n${'a'.repeat(n)},573001112222\n`))).rows[0]![0]!;
+    expect(await csvCell(1000)).toHaveLength(1000);
+    expect(await csvCell(1001)).toHaveLength(1000);
+    const xlsxCell = async (n: number) => (await readImportFile(xlsx([['Nombre', 'Teléfono'], ['a'.repeat(n), '573001112222']]))).rows[0]![0]!;
+    expect(await xlsxCell(1000)).toHaveLength(1000);
+    expect(await xlsxCell(1001)).toHaveLength(1000);
+  });
+});

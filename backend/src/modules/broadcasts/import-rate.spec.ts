@@ -2,17 +2,24 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { GUARDS_METADATA, INTERCEPTORS_METADATA } from '@nestjs/common/constants.js';
 import { AccountGuard } from '../../common/guards/account.guard.js';
 import { CanSendBroadcastsGuard, ImportsController } from './imports.controller.js';
-import { ImportRateLimiter, ImportReadGuard, IMPORT_RATE_PER_MINUTE } from './import-rate.js';
+import { ImportRateLimiter, ImportReadGuard, IMPORT_RATE_PER_MINUTE, MAX_PENDING_IMPORTS } from './import-rate.js';
 
 const scope = { userId: 'u1', accountId: 'acc-1', role: 'MANAGER' as const, isPlatformAdmin: false };
 const as = <T>(fn: () => Promise<T>) => TenantContext.run(scope, fn);
+
+describe('valores de contrato del ritmo y de las cargas pendientes (con literales)', () => {
+  it('10 peticiones por minuto por persona y 20 cargas sin confirmar por persona', () => {
+    expect(IMPORT_RATE_PER_MINUTE).toBe(10);
+    expect(MAX_PENDING_IMPORTS).toBe(20);
+  });
+});
 
 describe('ImportRateLimiter', () => {
   it('deja pasar hasta el tope y rechaza la siguiente con 429 y cuánto esperar', async () => {
     const store = { take: vi.fn(async () => ({ allowed: false, count: IMPORT_RATE_PER_MINUTE, resetMs: 12_300 })) };
     const rate = new ImportRateLimiter(store);
     await expect(as(() => rate.hit('read'))).rejects.toMatchObject({ status: 429, response: { code: 'IMPORT_RATE_LIMITED', retryAfterSeconds: 13 } });
-    expect(store.take).toHaveBeenCalledWith('redzy:ratelimit:import:read:acc-1:u1', IMPORT_RATE_PER_MINUTE, 60_000);
+    expect(store.take).toHaveBeenCalledWith('redzy:ratelimit:import:read:acc-1:u1', 10, 60_000); // contrato: 10 por minuto por persona
   });
 
   it('lectura y confirmación llevan llaves distintas (cuentan aparte)', async () => {

@@ -12,29 +12,30 @@ interface FakePerson {
   mergedIntoId?: string | null;
 }
 
-function setup(seed: { phone: string; ownerId: string | null; accountId?: string; mergedIntoId?: string }[] = []) {
+function setup(seed: { phone: string; ownerId: string | null; accountId?: string; mergedIntoId?: string; type?: string; scope?: string }[] = []) {
   const people: FakePerson[] = [];
-  const identifiers: { accountId: string; value: string; personId: string }[] = [];
+  const identifiers: { accountId: string; value: string; personId: string; type: string; scope: string }[] = [];
   const tags: { personId: string; tagId: string; accountId: string }[] = [];
   let n = 0;
   for (const s of seed) {
     const id = `seed-${++n}`;
     people.push({ id, accountId: s.accountId ?? 'acc-1', ownerId: s.ownerId, mergedIntoId: s.mergedIntoId ?? null });
-    identifiers.push({ accountId: s.accountId ?? 'acc-1', value: s.phone, personId: id });
+    identifiers.push({ accountId: s.accountId ?? 'acc-1', value: s.phone, personId: id, type: s.type ?? 'PHONE', scope: s.scope ?? '' });
   }
   const prisma = {
     tag: { findFirst: vi.fn(async ({ where }: { where: { id: string; accountId: string } }) => (where.id === 'tag-1' && where.accountId === 'acc-1' ? { id: 'tag-1' } : null)) },
     personIdentifier: {
-      createMany: vi.fn(async ({ data }: { data: { accountId: string; value: string; personId: string }[] }) => {
+      createMany: vi.fn(async ({ data }: { data: { accountId: string; value: string; personId: string; type: string; scope: string }[] }) => {
         for (const d of data) {
-          if (identifiers.some((i) => i.accountId === d.accountId && i.value === d.value)) throw Object.assign(new Error('Unique'), { code: 'P2002' });
-          identifiers.push({ accountId: d.accountId, value: d.value, personId: d.personId });
+          if (identifiers.some((i) => i.accountId === d.accountId && i.type === d.type && i.scope === d.scope && i.value === d.value)) throw Object.assign(new Error('Unique'), { code: 'P2002' });
+          identifiers.push({ accountId: d.accountId, value: d.value, personId: d.personId, type: d.type, scope: d.scope });
         }
         return { count: data.length };
       }),
-      findMany: vi.fn(async ({ where }: { where: { accountId: string; value: { in: string[] } } }) =>
+      // Respeta los filtros que de verdad pide el servicio: cuenta, tipo, ámbito y valores.
+      findMany: vi.fn(async ({ where }: { where: { accountId: string; type: string; scope: string; value: { in: string[] } } }) =>
         identifiers
-          .filter((i) => i.accountId === where.accountId && where.value.in.includes(i.value))
+          .filter((i) => i.accountId === where.accountId && i.type === where.type && i.scope === where.scope && where.value.in.includes(i.value))
           .map((i) => ({ value: i.value, person: people.find((p) => p.id === i.personId)! })),
       ),
     },
@@ -44,11 +45,11 @@ function setup(seed: { phone: string; ownerId: string | null; accountId?: string
         for (const d of data) people.push({ id: d.id, accountId: d.accountId, ownerId: d.ownerId, name: d.name });
         return { count: data.length };
       }),
-      create: vi.fn(async ({ data }: { data: { accountId: string; name?: string; ownerId: string; identifiers: { create: { value: string }[] } } }) => {
-        if (data.identifiers.create.some((c) => identifiers.some((i) => i.accountId === data.accountId && i.value === c.value))) throw Object.assign(new Error('Unique'), { code: 'P2002' });
+      create: vi.fn(async ({ data }: { data: { accountId: string; name?: string; ownerId: string; identifiers: { create: { value: string; type: string; scope: string }[] } } }) => {
+        if (data.identifiers.create.some((c) => identifiers.some((i) => i.accountId === data.accountId && i.type === c.type && i.scope === c.scope && i.value === c.value))) throw Object.assign(new Error('Unique'), { code: 'P2002' });
         const id = `new-${++n}`;
         people.push({ id, accountId: data.accountId, ownerId: data.ownerId, name: data.name });
-        for (const i of data.identifiers.create) identifiers.push({ accountId: data.accountId, value: i.value, personId: id });
+        for (const i of data.identifiers.create) identifiers.push({ accountId: data.accountId, value: i.value, personId: id, type: i.type, scope: i.scope });
         return { id };
       }),
     },
@@ -63,9 +64,18 @@ function setup(seed: { phone: string; ownerId: string | null; accountId?: string
       }
     }),
     personTag: {
-      createMany: vi.fn(async ({ data }: { data: { personId: string; tagId: string; accountId: string }[] }) => {
-        for (const d of data) if (!tags.some((t) => t.personId === d.personId && t.tagId === d.tagId)) tags.push(d);
-        return { count: data.length };
+      // Como la base real: una pareja (persona, etiqueta) repetida es un error P2002, salvo con `skipDuplicates: true`.
+      createMany: vi.fn(async ({ data, skipDuplicates }: { data: { personId: string; tagId: string; accountId: string }[]; skipDuplicates?: boolean }) => {
+        let count = 0;
+        for (const d of data) {
+          if (tags.some((t) => t.personId === d.personId && t.tagId === d.tagId)) {
+            if (skipDuplicates) continue;
+            throw Object.assign(new Error('Unique'), { code: 'P2002' });
+          }
+          tags.push(d);
+          count++;
+        }
+        return { count };
       }),
     },
   };
@@ -182,7 +192,7 @@ describe('IdentityService.importContacts', () => {
     const { service, prisma, people, identifiers } = setup();
     prisma.$transaction.mockImplementationOnce(async () => {
       people.push({ id: 'carrera', accountId: 'acc-1', ownerId: 'uploader' });
-      identifiers.push({ accountId: 'acc-1', value: '573001112233', personId: 'carrera' });
+      identifiers.push({ accountId: 'acc-1', value: '573001112233', personId: 'carrera', type: 'PHONE', scope: '' });
       throw Object.assign(new Error('Unique'), { code: 'P2002' });
     });
     const { results } = await service.importContacts('acc-1', [{ phone: '3001112233' }, { phone: '3002223344' }], OPTS);
@@ -235,5 +245,33 @@ describe('IdentityService.importContacts', () => {
     );
     expect(results.map((r) => [r.personId, r.reason])).toEqual([['seed-1', undefined], [undefined, 'NOT_LOADED'], [undefined, 'DUPLICATE'], [undefined, 'DUPLICATE'], [undefined, 'NOT_LOADED']]);
     expect(people).toHaveLength(1);
+  });
+  describe('el doble respeta lo que la base real respeta', () => {
+    it('una etiqueta repetida sin skipDuplicates lanza P2002 (el doble ya no la ignora en silencio)', async () => {
+      const { prisma } = setup();
+      const row = { accountId: 'acc-1', personId: 'p1', tagId: 'tag-1' };
+      await prisma.personTag.createMany({ data: [row] });
+      await expect(prisma.personTag.createMany({ data: [row] })).rejects.toMatchObject({ code: 'P2002' });
+      await expect(prisma.personTag.createMany({ data: [row], skipDuplicates: true })).resolves.toEqual({ count: 0 });
+    });
+
+    it('importContacts pide skipDuplicates al etiquetar: repetir las mismas filas con la misma etiqueta no lanza ni duplica', async () => {
+      const { service, prisma, tags } = setup();
+      const rows = [{ phone: '3001112233' }, { phone: '3002223344' }];
+      await service.importContacts('acc-1', rows, OPTS);
+      await expect(service.importContacts('acc-1', rows, OPTS)).resolves.toBeDefined();
+      expect(tags).toHaveLength(2);
+      for (const call of prisma.personTag.createMany.mock.calls as unknown as [{ skipDuplicates?: boolean }][]) expect(call[0].skipDuplicates).toBe(true);
+    });
+
+    it('un identificador de otro tipo (correo) o de otro ámbito con el mismo valor no cuenta como el teléfono existente', async () => {
+      const { service, people } = setup([
+        { phone: '573001112233', ownerId: 'x', type: 'EMAIL' },
+        { phone: '573002223344', ownerId: 'x', scope: 'otro-canal' },
+      ]);
+      const { results } = await service.importContacts('acc-1', [{ phone: '3001112233' }, { phone: '3002223344' }], OPTS);
+      expect(results.map((r) => r.created)).toEqual([true, true]);
+      expect(people).toHaveLength(4);
+    });
   });
 });

@@ -17,6 +17,7 @@ import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 import { BroadcastClockService } from '../src/modules/broadcasts/clock.service.js';
 import { IMPORT_RATE_PER_MINUTE, MAX_PENDING_IMPORTS } from '../src/modules/broadcasts/import-rate.js';
 import { importTagName } from '../src/modules/broadcasts/imports.service.js';
+import { IdentityService } from '../src/modules/identity/identity.service.js';
 
 type Who = 'owner' | 'manager' | 'adv1' | 'adv2' | 'noperm' | 'observer';
 interface Fx {
@@ -170,6 +171,57 @@ describe('Carga de contactos desde un archivo (T16, e2e)', () => {
     expect(await prisma.auditLog.count({ where: { accountId: A.accountId, entity: 'ContactImport', entityId: importId } })).toBe(1);
   });
 
+  it('T2: importContacts se puede repetir contra la base real: las mismas filas y la misma etiqueta dos veces no lanzan ni duplican contactos ni etiquetas de contacto', async () => {
+    const identity = app.get(IdentityService);
+    const tag = await prisma.tag.create({ data: { accountId: A.accountId, name: `Repetible ${suffix}-${++counter}` } });
+    const [p1, p2] = [phone(), phone()];
+    const rows = [{ phone: p1, name: 'Uno' }, { phone: p2, name: 'Dos' }, { phone: '' }];
+    const opts = { ownerId: A.users.owner.id, tagId: tag.id };
+    const first = await identity.importContacts(A.accountId, rows, opts);
+    const afterFirst = { persons: await persons(A), tagged: await prisma.personTag.count({ where: { tagId: tag.id } }) };
+    const second = await identity.importContacts(A.accountId, rows, opts); // no lanza P2002
+    expect(afterFirst.tagged).toBe(2);
+    expect({ persons: await persons(A), tagged: await prisma.personTag.count({ where: { tagId: tag.id } }) }).toEqual(afterFirst);
+    expect(first.results.map((r) => [r.created, r.reason])).toEqual([[true, undefined], [true, undefined], [false, 'NO_PHONE']]);
+    expect(second.results.map((r) => [r.created, r.reason])).toEqual([[false, undefined], [false, undefined], [false, 'NO_PHONE']]);
+    expect(second.results.map((r) => r.personId)).toEqual(first.results.map((r) => r.personId));
+  });
+
+  it('T2: si confirmar cae DESPUÉS de importContacts, la carga no queda confirmada; al reintentar termina bien sin duplicar contactos, etiqueta ni auditoría', async () => {
+    const S = await solo(A);
+    const [p1, p2] = [phone(), phone()];
+    const { importId } = await upload(S, 'owner', [['Ana', p1, '1'], ['Beto', p2, '2']]);
+    const before = await persons(A);
+    const identity = app.get(IdentityService);
+    const real = identity.importContacts.bind(identity);
+    const spy = vi.spyOn(identity, 'importContacts').mockImplementationOnce(async (...args) => {
+      await real(...args); // los contactos y su etiqueta ya quedaron escritos (fuera de la transacción de la carga)...
+      throw new Error('cae justo después de importar');
+    });
+    try {
+      await confirm(S, 'owner', importId).expect(500);
+    } finally {
+      spy.mockRestore();
+    }
+    // ...pero la carga no quedó confirmada ni auditada, y sus filas no apuntan a nadie.
+    expect(await persons(A)).toBe(before + 2);
+    const mid = await prisma.contactImport.findFirstOrThrow({ where: { id: importId } });
+    expect([mid.confirmedAt, mid.accepted]).toEqual([null, 0]);
+    expect(await prisma.contactImportRow.count({ where: { importId, personId: { not: null } } })).toBe(0);
+    expect(await prisma.auditLog.count({ where: { accountId: A.accountId, entity: 'ContactImport', entityId: importId } })).toBe(0);
+    const tagsMid = await prisma.tag.count({ where: { accountId: A.accountId, name: { contains: `#${importId.slice(-5)}` } } });
+    // Reintento: termina bien.
+    const res = (await confirm(S, 'owner', importId).expect(200)).body;
+    expect(res).toMatchObject({ accepted: 2, rejectedCount: 0 });
+    expect(await persons(A)).toBe(before + 2); // ningún contacto de más
+    expect(tagsMid).toBeLessThanOrEqual(1);
+    expect(await prisma.tag.count({ where: { accountId: A.accountId, name: { contains: `#${importId.slice(-5)}` } } })).toBe(1);
+    expect(await prisma.personTag.count({ where: { accountId: A.accountId, tagId: res.tag.id } })).toBe(2);
+    expect(await prisma.auditLog.count({ where: { accountId: A.accountId, entity: 'ContactImport', entityId: importId } })).toBe(1);
+    expect(await prisma.contactImportRow.count({ where: { importId, personId: { not: null } } })).toBe(2);
+    expect((await prisma.contactImport.findFirstOrThrow({ where: { id: importId } })).confirmedAt).not.toBeNull();
+  });
+
   it('dos confirmaciones a la vez con columnas distintas: gana una sola, la otra devuelve lo guardado y no se mezclan personas', async () => {
     const S = await solo(A);
     const [a1, a2, b1, b2] = [phone(), phone(), phone(), phone()];
@@ -293,7 +345,7 @@ describe('Carga de contactos desde un archivo (T16, e2e)', () => {
   it('el 429 por ritmo se decide antes de recibir el cuerpo, y con muchas cargas sin terminar también', async () => {
     const heavy = await makeUser(A.accountId, 'ritmo3', 'MANAGER', true);
     const fx: Fx = { accountId: A.accountId, users: { ...A.users, owner: heavy } };
-    for (let i = 0; i < IMPORT_RATE_PER_MINUTE; i++) await read(fx, 'owner', 'Nombre,Teléfono\nAna,3001112233').expect(200);
+    for (let i = 0; i < 10; i++) await read(fx, 'owner', 'Nombre,Teléfono\nAna,3001112233').expect(200);
     // Un cuerpo de 6 MB tras agotar el cupo: gana el 429 (no el 413 del tope de tamaño): el guarda corre antes de recibirlo.
     // El servidor contesta sin leer el cuerpo: según el momento, el cliente recibe el 429 o ve la conexión cerrada.
     const refused = await read(fx, 'owner', Buffer.alloc(6 * 1024 * 1024, 'a')).then((r) => r, (e: { code?: string }) => e);
@@ -301,8 +353,10 @@ describe('Carga de contactos desde un archivo (T16, e2e)', () => {
     else expect(refused.code).toBe('ECONNRESET');
 
     const pending = await makeUser(A.accountId, 'pendientes', 'MANAGER', true);
-    await prisma.contactImport.createMany({ data: Array.from({ length: MAX_PENDING_IMPORTS }, (_, i) => ({ accountId: A.accountId, fileName: `p${i}.csv`, uploadedById: pending.id, columns: ['Teléfono'] })) });
+    expect(MAX_PENDING_IMPORTS).toBe(20); // contrato: 20 cargas sin confirmar por persona
+    await prisma.contactImport.createMany({ data: Array.from({ length: 19 }, (_, i) => ({ accountId: A.accountId, fileName: `p${i}.csv`, uploadedById: pending.id, columns: ['Teléfono'] })) });
     const fp: Fx = { accountId: A.accountId, users: { ...A.users, owner: pending } };
+    await read(fp, 'owner', 'Nombre,Teléfono\nAna,3001112233').expect(200); // la número 20 todavía entra
     const res = (await read(fp, 'owner', 'Nombre,Teléfono\nAna,3001112233').expect(429)).body;
     expect(res).toMatchObject({ code: 'IMPORT_TOO_MANY_PENDING' });
     expect(res.message).toBe('Tienes muchos archivos subidos sin terminar. Se liberan solos en un día; si necesitas subir ya, avisa a soporte.');
@@ -500,6 +554,32 @@ describe('Carga de contactos desde un archivo (T16, e2e)', () => {
     });
   });
 
+  describe('orden de los guardas: cuenta, permiso y ritmo se deciden antes del servicio (leer, confirmar y descartar)', () => {
+    const ghost = 'cmnoexiste000000000000000';
+    const routes: [string, (fx: Fx, who: Who, headers?: Record<string, string>) => request.Test][] = [
+      ['leer', (fx, who, h) => request(server()).post('/api/broadcasts/imports/read').set({ ...as(fx, who), ...h }).attach('file', Buffer.from('Nombre,Teléfono\nAna,3001112233'), { filename: 'x.csv', contentType: 'text/csv' })],
+      ['confirmar', (fx, who, h) => request(server()).post(`/api/broadcasts/imports/${ghost}/confirm`).set({ ...as(fx, who), ...h }).send({ phoneColumn: 'Teléfono' })],
+      ['descartar', (fx, who, h) => request(server()).delete(`/api/broadcasts/imports/${ghost}`).set({ ...as(fx, who), ...h })],
+    ];
+
+    it.each(routes)('%s: sin permiso responde 403 siempre, nunca 429 (el permiso se mira antes que el ritmo)', async (_name, call) => {
+      for (let i = 0; i < IMPORT_RATE_PER_MINUTE + 2; i++) await call(A, 'noperm').expect(403);
+      for (let i = 0; i < IMPORT_RATE_PER_MINUTE + 2; i++) await call(A, 'observer').expect(403);
+    });
+
+    it.each(routes)('%s: pedir otra cuenta responde 403 siempre, nunca 429 (la cuenta se mira antes que el ritmo)', async (_name, call) => {
+      const fx = await solo(A);
+      for (let i = 0; i < IMPORT_RATE_PER_MINUTE + 2; i++) await call(fx, 'owner', { 'x-account-id': B.accountId }).expect(403);
+    });
+
+    it.each([routes[1], routes[2]])('%s: con el cupo gastado el 429 llega antes que el 404 del servicio', async (_name, call) => {
+      const heavy = await makeUser(A.accountId, 'orden', 'MANAGER', true);
+      const fx: Fx = { accountId: A.accountId, users: { ...A.users, owner: heavy } };
+      for (let i = 0; i < IMPORT_RATE_PER_MINUTE; i++) await call(fx, 'owner').expect(404);
+      expect((await call(fx, 'owner').expect(429)).body.code).toBe('IMPORT_RATE_LIMITED');
+    });
+  });
+
   it('M17: la ruta corta en 5 MB al recibir: responde 413 con el código del lector y no guarda nada', async () => {
     const before = await prisma.contactImport.count({ where: { accountId: A.accountId } });
     const big = Buffer.alloc(5 * 1024 * 1024 + 1, 'a');
@@ -534,7 +614,7 @@ describe('Carga de contactos desde un archivo (T16, e2e)', () => {
   it('R25: la lectura número N+1 en un minuto se rechaza por ritmo, y no afecta a otra persona', async () => {
     const heavy = await makeUser(A.accountId, 'ritmo', 'MANAGER', true);
     const fx: Fx = { accountId: A.accountId, users: { ...A.users, owner: heavy } };
-    for (let i = 0; i < IMPORT_RATE_PER_MINUTE; i++) await read(fx, 'owner', 'Nombre,Teléfono\nAna,3001112233').expect(200);
+    for (let i = 0; i < 10; i++) await read(fx, 'owner', 'Nombre,Teléfono\nAna,3001112233').expect(200);
     const res = await read(fx, 'owner', 'Nombre,Teléfono\nAna,3001112233').expect(429);
     expect(res.body).toMatchObject({ code: 'IMPORT_RATE_LIMITED' });
     expect(res.body.retryAfterSeconds).toBeGreaterThanOrEqual(1);
@@ -545,7 +625,7 @@ describe('Carga de contactos desde un archivo (T16, e2e)', () => {
     const heavy = await makeUser(A.accountId, 'ritmo2', 'MANAGER', true);
     const fx: Fx = { accountId: A.accountId, users: { ...A.users, owner: heavy } };
     const { importId } = await upload(fx, 'owner', [['Ana', phone(), '1']]);
-    for (let i = 0; i < IMPORT_RATE_PER_MINUTE; i++) await confirm(fx, 'owner', importId).expect(200);
+    for (let i = 0; i < 10; i++) await confirm(fx, 'owner', importId).expect(200);
     expect((await confirm(fx, 'owner', importId).expect(429)).body).toMatchObject({ code: 'IMPORT_RATE_LIMITED' });
   });
 
@@ -618,6 +698,36 @@ describe('Carga de contactos desde un archivo (T16, e2e)', () => {
     await prisma.broadcast.updateMany({ where: { accountId: A.accountId, status: 'SCHEDULED', audience: { path: ['importId'], equals: oldUsed } }, data: { status: 'CANCELED' } });
     await clock.purgeImports(new Date(), { accountIds: [A.accountId] });
     expect(await rowsOf(oldUsed)).toBe(0);
+  });
+
+  it('T5: la limpieza con alcance solo toca esa cuenta; la global (sin cuentas) no toca lo reciente de NINGUNA cuenta y sí borra lo viejo de TODAS', async () => {
+    // Fechas inventadas (año 2001-2002) y un «ahora» inventado: así la limpieza global no puede tocar datos reales de nadie.
+    const now = new Date('2002-01-01T00:00:00Z');
+    const at = (iso: string) => new Date(iso);
+    const mk = async (fx: Fx, label: string, createdAt: Date, confirmed: boolean) => {
+      const imp = await prisma.contactImport.create({ data: { accountId: fx.accountId, fileName: `${label}.csv`, uploadedById: fx.users.owner.id, columns: ['Teléfono'], confirmedAt: confirmed ? createdAt : null, createdAt } });
+      await prisma.contactImportRow.createMany({ data: [1, 2].map((rowNumber) => ({ accountId: fx.accountId, importId: imp.id, rowNumber, data: [`${rowNumber}`], createdAt })) });
+      return imp.id;
+    };
+    const seed = async (fx: Fx) => ({
+      oldConfirmed: await mk(fx, 'conf-vieja', at('2001-10-01T00:00:00Z'), true), // 92 días: sus filas se van, la ficha se queda
+      recentConfirmed: await mk(fx, 'conf-reciente', at('2001-12-20T00:00:00Z'), true), // 12 días: intacta
+      oldUnconfirmed: await mk(fx, 'sin-conf-vieja', at('2001-12-30T00:00:00Z'), false), // 36 h: se va entera
+      recentUnconfirmed: await mk(fx, 'sin-conf-reciente', at('2001-12-31T12:00:00Z'), false), // 12 h: se queda
+    });
+    const state = async (ids: Record<string, string>) =>
+      Object.fromEntries(await Promise.all(Object.entries(ids).map(async ([k, id]) => [k, [await prisma.contactImportRow.count({ where: { importId: id } }), await prisma.contactImport.count({ where: { id } })]] as const)));
+    const sa = await seed(A);
+    const sb = await seed(B);
+    const clock = app.get(BroadcastClockService);
+
+    await clock.purgeImports(now, { accountIds: [A.accountId] });
+    expect(await state(sa)).toEqual({ oldConfirmed: [0, 1], recentConfirmed: [2, 1], oldUnconfirmed: [0, 0], recentUnconfirmed: [2, 1] });
+    expect(await state(sb)).toEqual({ oldConfirmed: [2, 1], recentConfirmed: [2, 1], oldUnconfirmed: [2, 1], recentUnconfirmed: [2, 1] }); // la otra cuenta, intacta
+
+    await clock.purgeImports(now); // global
+    expect(await state(sb)).toEqual({ oldConfirmed: [0, 1], recentConfirmed: [2, 1], oldUnconfirmed: [0, 0], recentUnconfirmed: [2, 1] });
+    expect(await state(sa)).toEqual({ oldConfirmed: [0, 1], recentConfirmed: [2, 1], oldUnconfirmed: [0, 0], recentUnconfirmed: [2, 1] }); // lo reciente de A sigue
   });
 
   it('el barrido de limpieza corre en el reloj de cada hora y respeta BROADCASTS_CLOCK_ENABLED (apagado en las pruebas)', async () => {

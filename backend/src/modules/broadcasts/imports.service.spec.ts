@@ -1,4 +1,5 @@
-import { COLUMN_TITLE_MAX, IMPORT_STORED_MAX_CHARS, assertStorable, capTitles, importTagName } from './imports.service.js';
+import { COLUMN_TITLE_MAX, IMPORT_ROWS_TTL_DAYS, IMPORT_STORED_MAX_CHARS, ImportsService, MAX_PENDING_IMPORTS_PER_USER, UNCONFIRMED_IMPORT_TTL_HOURS, assertStorable, capTitles, importTagName } from './imports.service.js';
+import { TenantContext } from '../../common/context/tenant-context.js';
 
 describe('capTitles', () => {
   it('recorta a 120 caracteres y los que quedan iguales llevan « (2)», « (3)»…', () => {
@@ -45,5 +46,30 @@ describe('importTagName', () => {
     expect(importTagName(a)).toBe(importTagName({ ...a }));
     expect(importTagName(a)).toBe('Carga clientes 2026-12-05 #12345');
     expect(importTagName({ ...a, id: 'otra-carga-67890' })).not.toBe(importTagName(a));
+  });
+});
+
+describe('valores de contrato de la carga (con literales)', () => {
+  it('título de columna 120, 20 sin confirmar por persona, 20 MB guardados, filas a 30 días y cargas abandonadas a 24 horas', () => {
+    expect(COLUMN_TITLE_MAX).toBe(120);
+    expect(MAX_PENDING_IMPORTS_PER_USER).toBe(20);
+    expect(IMPORT_STORED_MAX_CHARS).toBe(20 * 1024 * 1024);
+    expect(IMPORT_ROWS_TTL_DAYS).toBe(30);
+    expect(UNCONFIRMED_IMPORT_TTL_HOURS).toBe(24);
+  });
+
+  it('un título de 120 caracteres se queda igual y uno de 121 se recorta a 120', () => {
+    expect(capTitles(['t'.repeat(120)])[0]).toHaveLength(120);
+    expect(capTitles(['t'.repeat(121)])[0]).toBe('t'.repeat(120));
+  });
+
+  it('con 19 cargas sin confirmar todavía se puede subir otra; con 20, no (429 IMPORT_TOO_MANY_PENDING con el texto de «se liberan solos en un día»)', async () => {
+    const run = (pending: number) => {
+      const prisma = { contactImport: { count: vi.fn(async () => pending) } };
+      const service = new ImportsService(prisma as never, {} as never, {} as never, {} as never);
+      return TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'MANAGER', isPlatformAdmin: false }, () => service.assertRoomForNew());
+    };
+    await expect(run(19)).resolves.toBeUndefined();
+    await expect(run(20)).rejects.toMatchObject({ status: 429, response: { code: 'IMPORT_TOO_MANY_PENDING', message: 'Tienes muchos archivos subidos sin terminar. Se liberan solos en un día; si necesitas subir ya, avisa a soporte.' } });
   });
 });
