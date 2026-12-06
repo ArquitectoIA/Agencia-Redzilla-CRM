@@ -36,12 +36,19 @@ describe('classifyImportedPhone (cargas de archivo)', () => {
     ['3.001234567e+9', '573001234567'],
     ['573001234567', '573001234567'],
     ['0057 300 123 4567', '573001234567'],
+    ['(+57) 300 123 4567', '573001234567'], // el + dentro del paréntesis
+    ['(+57)3001234567', '573001234567'],
     ['6012345678', '6012345678'], // fijo de 10 dígitos que empieza por 6: no recibe el 57
   ])('%s → %s', (raw, phone) => expect(ok(raw)).toEqual({ kind: 'ok', phone }));
 
   it.each([
     ['3.0012345678E9'], // perdería un dígito
     ['3.0E30'], // enorme
+    ['5.73001E+11'], // Excel ya redondeó: rellenar con ceros inventaría un teléfono
+    ['5.73E+11'],
+    ['3e9'],
+    ['5.7300123456E11'],
+    ['(300)+1234567'],
     ['300 123 4567 ext 12'],
     ['300abc4567'],
     ['3001234567-'.repeat(3) + 'x'],

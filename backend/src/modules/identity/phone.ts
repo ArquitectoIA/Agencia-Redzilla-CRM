@@ -42,10 +42,11 @@ export function classifyImportedPhone(raw: string | null | undefined): ImportedP
   else if (scientific) {
     const [, int, frac = '', exp] = scientific;
     const shift = Number(exp) - frac.length;
-    if (shift < 0 || shift > 20) return { kind: 'invalid' }; // perdería dígitos, o es enorme
-    value = int + frac + '0'.repeat(shift);
+    // Solo si la mantisa trae TODOS los dígitos. Con menos, Excel ya redondeó: rellenar con ceros inventaría el teléfono de otra persona.
+    if (shift !== 0) return { kind: 'invalid' };
+    value = int + frac;
   }
-  const digits = value.replace(/^\+/, '').replace(/[-.()]/g, '');
+  const digits = value.replace(/[-.()]/g, '').replace(/^\+/, ''); // primero los separadores: «(+57) 300…» lleva el + tras el paréntesis
   if (!/^\d+$/.test(digits)) return { kind: 'invalid' };
   const phone = normalizePhone(digits);
   return phone ? { kind: 'ok', phone } : { kind: 'invalid' };
