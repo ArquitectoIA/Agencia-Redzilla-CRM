@@ -6,7 +6,7 @@ import type { ArchivoDeBiblioteca } from "@/features/inbox/lib/biblioteca";
 import { nombreLegible } from "@/features/inbox/lib/plantillas";
 import type { MessageTemplate } from "@/features/inbox/types";
 import { useOpcionesDeAudiencia } from "../hooks/use-opciones-audiencia";
-import { audienciaEnPalabras, hoyEnColombia, notasDeVista, valoresDeVista, type Borrador } from "../lib/borrador";
+import { destinoEnPalabras, hoyEnColombia, notasDeVista, valoresDeVista, type Borrador } from "../lib/borrador";
 import { textoDeTope } from "../lib/errores";
 import { MOTIVO_DE_EXCLUSION, type FaltaDeDifusion, type MotivoDeExclusion, type VistaPreviaDeDifusion } from "../types";
 import { VistaMensaje } from "./vista-mensaje";
@@ -59,7 +59,7 @@ interface Props {
 export function PasoRevisar(p: Props) {
   const { vista } = p;
   const { opciones } = useOpcionesDeAudiencia();
-  const audiencia = audienciaEnPalabras(p.borrador, opciones);
+  const destino = destinoEnPalabras(p.borrador, opciones);
   const aTodos = p.borrador.modo === "TODOS";
   const bloqueo = vista ? impedimento(vista) : null;
   const sePuede = !!vista && !bloqueo && !p.calculando && !p.enviando;
@@ -86,7 +86,7 @@ export function PasoRevisar(p: Props) {
             <div>
               <dt className="text-[12px] text-muted">Va a</dt>
               <dd data-testid="audiencia" className={aTodos ? "rounded-lg bg-warning/15 px-2 py-1 font-semibold break-words" : "font-semibold break-words"}>
-                {aTodos ? "Todos los contactos" : `Contactos con ${audiencia}`}
+                {destino}
               </dd>
             </div>
           </dl>

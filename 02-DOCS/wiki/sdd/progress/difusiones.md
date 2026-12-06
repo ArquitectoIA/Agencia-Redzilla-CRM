@@ -302,3 +302,12 @@ Lo que sigue es el registro de la versión 1. Sus tareas T001 a T007 se construy
 - [review-after] V25 — «Destinatarios» va sin porcentaje; una programada no muestra números hasta que empieza.
 - [review-after] V26 — Dos pruebas ajenas de plantillas fallan por la vista «todas» sin resueltos; corregirlas en un trabajo aparte.
 - [resuelta] V19 — Una cancelación automática sin motivo se muestra solo como «Cancelada».
+
+## Entrega 5 — archivo como audiencia (rama `feat/difusiones-v2-archivo`) — 2026-12-06
+
+### T18 — frontend de la carga de archivo — complete
+- red: `e2e/difusiones-archivo.spec.ts` (47 pruebas) falló antes de escribir la pantalla (no existía la sección de archivo).
+- green: `difusiones-archivo` + `difusiones-enviar` + `difusiones-lista`: 138 pasan en cada uno de los cinco anchos (1440, 1366, 1024, 390, 360). `pnpm lint` 0 errores (3 avisos ya existentes), `pnpm exec tsc --noEmit` limpio.
+- files: `frontend/src/features/broadcasts/` (`components/carga-archivo.tsx`, `hooks/use-archivo.ts`, `lib/archivo.ts`, y cambios en tipos, borrador, errores, pasos de audiencia, datos y revisar) y `frontend/e2e/difusiones-archivo.spec.ts`.
+- decisions: (1) El archivo se suma a los filtros; «todos» va solo: con «todos» el archivo (ya confirmado) queda guardado pero no entra ni ofrece columnas, y reaparece al volver a «con filtros». (2) «Columna del archivo» solo existe con un archivo confirmado (no con uno solo leído); al quitar el archivo, los huecos de columna vuelven a «sin elegir». (3) Las columnas se identifican por su título exacto, tal como las manda el servidor. (4) Tipo, tamaño (5 MB) y archivo vacío se revisan en pantalla antes de subir, para no gastar el límite de 10 subidas por minuto. (5) Tres motivos de rechazo en palabras sencillas; un motivo desconocido se dice como «No se pudo cargar este contacto». (6) Una carga vencida, de otra persona o inexistente se descarta de la pantalla para subir el archivo otra vez.
+- límite conocido: no hay ruta para borrar una carga leída y abandonada (por ejemplo, quitar el archivo antes de confirmar); cuenta en las 20 sin confirmar por persona hasta que venza (30 días).

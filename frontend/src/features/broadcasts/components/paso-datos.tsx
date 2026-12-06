@@ -10,17 +10,18 @@ import { ARCHIVOS, revisarArchivo } from "@/features/inbox/lib/plantilla-borrado
 import { slotLabel } from "@/features/inbox/lib/plantillas";
 import type { MessageTemplate } from "@/features/inbox/types";
 import { cn } from "@/lib/utils";
-import { NOMBRE_ARCHIVO, notasDeVista, valoresDeVista, type Borrador, type OrigenEditable, type TipoDeOrigen } from "../lib/borrador";
+import { columnasDelArchivo, NOMBRE_ARCHIVO, notasDeVista, valoresDeVista, type Borrador, type OrigenEditable, type TipoDeOrigen } from "../lib/borrador";
 import { VistaMensaje } from "./vista-mensaje";
 
-// «Columna del archivo» no se ofrece: la carga de archivo es otra entrega.
+// «Columna del archivo» no está aquí: solo se ofrece cuando hay un archivo confirmado (ver `COLUMNA`).
 const OPCIONES: { valor: TipoDeOrigen; texto: string }[] = [
   { valor: "FIELD:firstName", texto: "Dato del contacto: nombre de pila" },
   { valor: "FIELD:name", texto: "Dato del contacto: nombre completo" },
   { valor: "TEXT", texto: "Texto fijo" },
 ];
 
-const SIN_ORIGEN: OrigenEditable = { tipo: "", reserva: "", texto: "" };
+const COLUMNA: { valor: TipoDeOrigen; texto: string } = { valor: "COLUMN", texto: "Columna del archivo" };
+const SIN_ORIGEN: OrigenEditable = { tipo: "", reserva: "", texto: "", columna: "" };
 const ICONO = { IMAGE: ImageIcon, VIDEO: Film, DOCUMENT: FileText } as const;
 
 function Miniatura({ archivo }: { archivo: ArchivoDeBiblioteca }) {
@@ -118,13 +119,16 @@ export function PasoDatos({ plantilla, borrador, onCambio }: { plantilla: Messag
   const { structure } = plantilla;
   const biblioteca = useBiblioteca(!!structure.headerMedia);
   const elegido = biblioteca.data?.find((a) => a.id === borrador.archivoId) ?? null;
+  const columnas = columnasDelArchivo(borrador);
   const cambiar = (clave: string, cambios: Partial<OrigenEditable>) => onCambio({ origenes: { ...borrador.origenes, [clave]: { ...(borrador.origenes[clave] ?? SIN_ORIGEN), ...cambios } } });
 
   return (
     <div className="grid gap-6 md:grid-cols-2 md:items-start">
       <div className="min-w-0 space-y-5">
         {structure.slots.map((slot) => {
-          const e = borrador.origenes[slot.key] ?? SIN_ORIGEN;
+          const guardado = borrador.origenes[slot.key] ?? SIN_ORIGEN;
+          // Sin archivo confirmado una columna ya no existe: el hueco se ve como «sin elegir».
+          const e = guardado.tipo === "COLUMN" && !columnas ? SIN_ORIGEN : guardado;
           const etiqueta = slotLabel(slot);
           return (
             <fieldset key={slot.key} className="min-w-0 space-y-3 rounded-xl border border-border p-3">
@@ -132,13 +136,30 @@ export function PasoDatos({ plantilla, borrador, onCambio }: { plantilla: Messag
               <Field label="¿De dónde sale?">
                 <Select aria-label={`${etiqueta}: de dónde sale`} value={e.tipo} onChange={(ev) => cambiar(slot.key, { tipo: ev.target.value as TipoDeOrigen })}>
                   <option value="">Elige de dónde sale</option>
-                  {OPCIONES.map((o) => (
+                  {(columnas ? [...OPCIONES, COLUMNA] : OPCIONES).map((o) => (
                     <option key={o.valor} value={o.valor}>
                       {o.texto}
                     </option>
                   ))}
                 </Select>
               </Field>
+              {e.tipo === "COLUMN" && columnas ? (
+                <>
+                  <Field label="Columna del archivo" hint="Cada contacto recibe lo que dice su fila en esa columna.">
+                    <Select aria-label={`${etiqueta}: columna del archivo`} value={columnas.includes(e.columna) ? e.columna : ""} onChange={(ev) => cambiar(slot.key, { columna: ev.target.value })}>
+                      <option value="">Elige la columna</option>
+                      {columnas.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Texto de respaldo (obligatorio)" hint="Se usa en las filas donde esa celda esté vacía. Por ejemplo: «cliente».">
+                    <Input aria-label={`${etiqueta}: texto de respaldo`} value={e.reserva} maxLength={200} onChange={(ev) => cambiar(slot.key, { reserva: ev.target.value })} />
+                  </Field>
+                </>
+              ) : null}
               {e.tipo.startsWith("FIELD") ? (
                 <Field label="Texto de reserva (obligatorio)" hint="Se usa con quien no tenga ese dato. Por ejemplo: «cliente».">
                   <Input aria-label={`${etiqueta}: texto de reserva`} value={e.reserva} maxLength={200} onChange={(ev) => cambiar(slot.key, { reserva: ev.target.value })} />

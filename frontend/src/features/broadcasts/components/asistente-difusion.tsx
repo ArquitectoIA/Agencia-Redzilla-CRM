@@ -103,7 +103,7 @@ function Asistente() {
   const faltas1 = [...(b.name.trim() ? [] : ["el nombre de la difusión"]), ...(b.channelId ? [] : ["el número de WhatsApp"]), ...(plantilla ? [] : ["la plantilla"])];
   const faltas2 = plantilla ? faltasDeDatos(plantilla, b) : [];
   const tieneAudiencia = !!audienciaDe(b);
-  const faltas3 = hayFechaInvalida(b) ? ["revisar la fecha del filtro"] : !tieneAudiencia ? ["elegir al menos un filtro o «Todos los contactos»"] : !vistaPrevia.listo || !vistaPrevia.data ? ["contar los contactos"] : [];
+  const faltas3 = hayFechaInvalida(b) ? ["revisar la fecha del filtro"] : b.modo === "FILTROS" && b.lectura ? ["confirmar el archivo (o quitarlo)"] : !tieneAudiencia ? ["elegir al menos un filtro, subir un archivo o elegir «Todos los contactos»"] : !vistaPrevia.listo || !vistaPrevia.data ? ["contar los contactos"] : [];
   const faltas = [faltas1, faltas2, faltas3][paso] ?? [];
   const puedeSeguir = faltas.length === 0 && (paso !== 0 || !!plantilla);
 

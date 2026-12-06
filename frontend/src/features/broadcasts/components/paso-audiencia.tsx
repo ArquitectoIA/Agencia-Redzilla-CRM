@@ -4,6 +4,7 @@ import { Aviso, Field, Input, Segmented, Skeleton } from "@/components/ui/primit
 import { cn } from "@/lib/utils";
 import { useOpcionesDeAudiencia } from "../hooks/use-opciones-audiencia";
 import { DIA_MAXIMO, DIA_MINIMO, errorDeFecha, type Borrador } from "../lib/borrador";
+import { CargaDeArchivo } from "./carga-archivo";
 import { MOTIVO_DE_EXCLUSION, type MotivoDeExclusion, type VistaPreviaDeDifusion } from "../types";
 
 interface Opcion {
@@ -98,7 +99,7 @@ export function PasoAudiencia({ borrador, onCambio, vista, calculando, error, on
 
       {filtros ? (
         <div className="space-y-5">
-          <p className="text-[13px] text-muted">Los filtros se cruzan: cada contacto debe cumplir todos los que marques. Dentro de un mismo filtro, basta con una de las opciones.</p>
+          <p className="text-[13px] text-muted">Los filtros se cruzan: cada contacto debe cumplir todos los que marques. Dentro de un mismo filtro, basta con una de las opciones. Si además subes un archivo, se suman sus contactos.</p>
           <Opciones titulo="Etiquetas" opciones={opciones.etiquetas} marcadas={borrador.tagIds} onCambio={(tagIds) => onCambio({ tagIds })} vacio="Aún no hay etiquetas." />
           <Opciones titulo="Etapa del embudo" opciones={opciones.etapas} marcadas={borrador.stageIds} onCambio={(stageIds) => onCambio({ stageIds })} vacio="Aún no hay etapas." />
           <Opciones titulo="Responsable" opciones={opciones.responsables} marcadas={borrador.ownerIds} onCambio={(ownerIds) => onCambio({ ownerIds })} vacio="No hay personas del equipo." />
@@ -113,12 +114,13 @@ export function PasoAudiencia({ borrador, onCambio, vista, calculando, error, on
               <ErrorDeFecha texto={errorDeFecha(borrador.despues)} />
             </Field>
           </div>
+          <CargaDeArchivo borrador={borrador} onCambio={onCambio} />
         </div>
       ) : (
         <p className="rounded-xl bg-warning/10 px-3 py-2 text-[13px] break-words text-foreground">Se le escribirá a todos los contactos que puedas ver, sin filtrar. Si no es lo que quieres, vuelve a «Con filtros».</p>
       )}
 
-      {!hayFiltros ? <p className="text-[13px] text-muted">Elige al menos un filtro, o «Todos los contactos», para ver cuántos van.</p> : null}
+      {!hayFiltros ? <p className="text-[13px] text-muted">Elige al menos un filtro, sube un archivo, o elige «Todos los contactos», para ver cuántos van.</p> : null}
       {hayFiltros ? <Conteo vista={vista} calculando={calculando} error={error} onReintentar={onReintentar} /> : null}
     </div>
   );
