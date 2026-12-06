@@ -106,5 +106,36 @@ export async function aNotaDeVoz(data: Uint8Array, deps: DepsConversion = {}): P
   if (salida.byteLength < 4 || salida[0] !== 0x4f || salida[1] !== 0x67 || salida[2] !== 0x67 || salida[3] !== 0x53) {
     throw new BadRequestException('No se pudo procesar la grabación. Vuelve a grabarla.');
   }
+  // ffmpeg da por buena una grabación sin audio (micrófono mudo, corte al empezar) y devuelve un OGG válido de milésimas de
+  // segundo; WhatsApp lo rechaza con «Media file scrutiny failed» (131053). Se corta aquí, antes de gastar el envío.
+  const duracion = duracionDeOgg(salida);
+  if (duracion === null || duracion < MIN_NOTA_DE_VOZ_S) throw new BadRequestException(MENSAJE_GRABACION_VACIA);
   return salida;
+}
+
+/** Lo menos que dura una nota de voz que vale la pena mandar: por debajo no hay voz, solo el arranque del micrófono. */
+export const MIN_NOTA_DE_VOZ_S = 0.5;
+export const MENSAJE_GRABACION_VACIA = 'La grabación quedó vacía o muy corta. Revisa que el micrófono funcione, habla un poco más y vuelve a grabarla.';
+
+/**
+ * Lo que dura un OGG/Opus, en segundos: se recorren sus páginas y se lee la posición de la última (en Opus siempre cuenta
+ * muestras a 48 kHz). Nulo si el archivo está truncado o no trae ninguna posición válida.
+ */
+export function duracionDeOgg(data: Uint8Array): number | null {
+  const vista = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  let pos = 0;
+  let ultima: number | null = null;
+  while (pos + 27 <= data.byteLength) {
+    if (data[pos] !== 0x4f || data[pos + 1] !== 0x67 || data[pos + 2] !== 0x67 || data[pos + 3] !== 0x53) break;
+    const segmentos = data[pos + 26];
+    if (pos + 27 + segmentos > data.byteLength) break;
+    let cuerpo = 0;
+    for (let i = 0; i < segmentos; i++) cuerpo += data[pos + 27 + i];
+    const bajo = vista.getUint32(pos + 6, true);
+    const alto = vista.getUint32(pos + 10, true);
+    // Todo en unos significa «esta página no cierra ningún paquete»: no cuenta.
+    if (!(bajo === 0xffffffff && alto === 0xffffffff)) ultima = alto * 2 ** 32 + bajo;
+    pos += 27 + segmentos + cuerpo;
+  }
+  return ultima === null ? null : ultima / 48_000;
 }

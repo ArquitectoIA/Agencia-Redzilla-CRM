@@ -13,7 +13,7 @@ export const MAX_STICKER_ANIMADO = 500 * 1024;
 /** Lo que se le explica a quien sube un sticker, siempre a la vista: WhatsApp solo acepta WebP. */
 export const AYUDA_STICKERS = {
   titulo: "Sube tus stickers en formato WebP (.webp)",
-  detalle: "Pesan hasta 100 KB (500 KB si son animados). Recomendado: 512 × 512 px.",
+  detalle: "Pesan hasta 100 KB (500 KB si son animados). Deben medir exactamente 512 × 512 px: con otro tamaño WhatsApp los rechaza.",
   conversion: "Si tu imagen es PNG o JPG, conviértela a WebP antes de subirla.",
 } as const;
 

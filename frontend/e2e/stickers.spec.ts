@@ -85,6 +85,7 @@ test.describe("Stickers en el selector de emojis", () => {
     const ayuda = app.getByTestId("ayuda-stickers");
     await expect(ayuda).toContainText("WebP (.webp)");
     await expect(ayuda).toContainText("100 KB");
+    await expect(ayuda).toContainText("512 × 512");
     await expect(ayuda).toContainText("500 KB");
     await expect(ayuda).toContainText("PNG o JPG");
     await expect(app.getByRole("button", { name: "Subir un sticker WebP" })).toBeVisible();

@@ -20,6 +20,7 @@ import { vistaPreviaDelTipo } from './message-preview.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
 import { enMB, limiteDeClase, MAX_PESO_POR_REENVIO, MAX_VIDEO_A_COMPRIMIR, nombreSeguro, validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
 import { aNotaDeVoz } from './audio-converter.js';
+import { avisoDeTamano, dimensionesWebp, LADO_STICKER } from './sticker-rules.js';
 import { comprimirVideo } from './video-converter.js';
 import { MediaStorageService } from './media-storage.service.js';
 import { UploadGate } from './upload-gate.js';
@@ -924,6 +925,11 @@ export class InboxService {
     const sticker = await this.prisma.messageAttachment.findFirst({ where: { id: stickerId, accountId: scope.accountId, messageId: null, kind: 'IMAGE', mimeType: 'image/webp', storageRef: { not: null }, status: 'READY' } });
     if (!sticker?.storageRef) throw new NotFoundException('Ese sticker ya no existe');
     const data = await this.storage.read(scope.accountId, sticker.storageRef);
+    // Un sticker guardado antes de que se pidiera el tamaño puede no medir 512×512: Meta lo rechazaría delante del cliente. Se avisa antes de enviar.
+    const medidas = dimensionesWebp(data);
+    if (medidas && (medidas.ancho !== LADO_STICKER || medidas.alto !== LADO_STICKER)) {
+      throw new UnprocessableEntityException({ message: avisoDeTamano(medidas.ancho, medidas.alto), code: 'STICKER_SIZE' });
+    }
     const message = await this.deliver(scope.accountId, conversationId, {
       senderType: 'USER',
       senderUserId: scope.userId,
