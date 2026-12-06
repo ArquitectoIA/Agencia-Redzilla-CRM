@@ -35,4 +35,21 @@ export class EventsService {
     }
     return envelope;
   }
+
+  /**
+   * Lo mismo que `publish` para muchos eventos del mismo tipo (una carga de contactos): un solo guardado, una sola consulta de
+   * webhooks y un solo encolado. Cada evento se emite dentro del monolito igual que con `publish`.
+   */
+  async publishMany<T extends Record<string, unknown>>(accountId: string, type: DomainEventType, payloads: T[]) {
+    if (!payloads.length) return [];
+    const events = await this.prisma.domainEvent.createManyAndReturn({
+      data: payloads.map((payload) => ({ accountId, type, payload: payload as Prisma.InputJsonValue })),
+      select: { id: true, occurredAt: true },
+    });
+    const envelopes = events.map((event, i) => ({ eventId: event.id, accountId, type, occurredAt: event.occurredAt.toISOString(), payload: payloads[i] }));
+    for (const envelope of envelopes) this.emitter.emit(`${DOMAIN_EVENT_PREFIX}${type}`, envelope);
+    const subs = await this.prisma.webhookSubscription.count({ where: { accountId, isActive: true, events: { has: type } } });
+    if (subs > 0) await this.webhooksQueue.addBulk(envelopes.map((envelope) => ({ name: 'deliver', data: envelope, opts: { attempts: 5, backoff: { type: 'exponential' as const, delay: 5000 } } })));
+    return envelopes;
+  }
 }

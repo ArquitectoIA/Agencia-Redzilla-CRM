@@ -25,6 +25,13 @@ function setup(seed: { phone: string; ownerId: string | null; accountId?: string
   const prisma = {
     tag: { findFirst: vi.fn(async ({ where }: { where: { id: string; accountId: string } }) => (where.id === 'tag-1' && where.accountId === 'acc-1' ? { id: 'tag-1' } : null)) },
     personIdentifier: {
+      createMany: vi.fn(async ({ data }: { data: { accountId: string; value: string; personId: string }[] }) => {
+        for (const d of data) {
+          if (identifiers.some((i) => i.accountId === d.accountId && i.value === d.value)) throw Object.assign(new Error('Unique'), { code: 'P2002' });
+          identifiers.push({ accountId: d.accountId, value: d.value, personId: d.personId });
+        }
+        return { count: data.length };
+      }),
       findMany: vi.fn(async ({ where }: { where: { accountId: string; value: { in: string[] } } }) =>
         identifiers
           .filter((i) => i.accountId === where.accountId && where.value.in.includes(i.value))
@@ -33,13 +40,28 @@ function setup(seed: { phone: string; ownerId: string | null; accountId?: string
     },
     person: {
       findMany: vi.fn(async ({ where }: { where: { accountId: string; id: { in: string[] } } }) => people.filter((p) => p.accountId === where.accountId && where.id.in.includes(p.id))),
+      createMany: vi.fn(async ({ data }: { data: { id: string; accountId: string; name?: string; ownerId: string }[] }) => {
+        for (const d of data) people.push({ id: d.id, accountId: d.accountId, ownerId: d.ownerId, name: d.name });
+        return { count: data.length };
+      }),
       create: vi.fn(async ({ data }: { data: { accountId: string; name?: string; ownerId: string; identifiers: { create: { value: string }[] } } }) => {
+        if (data.identifiers.create.some((c) => identifiers.some((i) => i.accountId === data.accountId && i.value === c.value))) throw Object.assign(new Error('Unique'), { code: 'P2002' });
         const id = `new-${++n}`;
         people.push({ id, accountId: data.accountId, ownerId: data.ownerId, name: data.name });
         for (const i of data.identifiers.create) identifiers.push({ accountId: data.accountId, value: i.value, personId: id });
         return { id };
       }),
     },
+    $transaction: vi.fn(async (fn: (tx: unknown) => Promise<void>) => {
+      const snapshot = { people: [...people], identifiers: [...identifiers] };
+      try {
+        await fn(prisma);
+      } catch (e) {
+        people.splice(0, people.length, ...snapshot.people);
+        identifiers.splice(0, identifiers.length, ...snapshot.identifiers);
+        throw e;
+      }
+    }),
     personTag: {
       createMany: vi.fn(async ({ data }: { data: { personId: string; tagId: string; accountId: string }[] }) => {
         for (const d of data) if (!tags.some((t) => t.personId === d.personId && t.tagId === d.tagId)) tags.push(d);
@@ -47,7 +69,7 @@ function setup(seed: { phone: string; ownerId: string | null; accountId?: string
       }),
     },
   };
-  const events = { publish: vi.fn(async () => undefined) };
+  const events = { publish: vi.fn(async () => undefined), publishMany: vi.fn(async () => []) };
   const service = new IdentityService(prisma as never, events as never, {} as never, {} as never);
   return { service, prisma, people, identifiers, tags, events };
 }
@@ -158,12 +180,60 @@ describe('IdentityService.importContacts', () => {
 
   it('si otro proceso crea el mismo teléfono a la vez, no falla: usa a esa persona', async () => {
     const { service, prisma, people, identifiers } = setup();
-    prisma.person.create.mockImplementationOnce(async () => {
+    prisma.$transaction.mockImplementationOnce(async () => {
       people.push({ id: 'carrera', accountId: 'acc-1', ownerId: 'uploader' });
       identifiers.push({ accountId: 'acc-1', value: '573001112233', personId: 'carrera' });
       throw Object.assign(new Error('Unique'), { code: 'P2002' });
     });
-    const { results } = await service.importContacts('acc-1', [{ phone: '3001112233' }], OPTS);
+    const { results } = await service.importContacts('acc-1', [{ phone: '3001112233' }, { phone: '3002223344' }], OPTS);
     expect(results[0]).toMatchObject({ personId: 'carrera', created: false });
+    expect(results[1]).toMatchObject({ created: true });
+    expect(people.filter((p) => p.accountId === 'acc-1')).toHaveLength(2);
+  });
+
+  it('1 000 filas nuevas: pocas consultas (por lotes, no por fila) y un solo evento por lote', async () => {
+    const { service, prisma, events } = setup();
+    const rows = Array.from({ length: 1000 }, (_, i) => ({ phone: `3${String(100000000 + i)}`, name: `P${i}` }));
+    const { results } = await service.importContacts('acc-1', rows, OPTS);
+    expect(results.every((r) => r.created && r.personId)).toBe(true);
+    expect(prisma.person.create).not.toHaveBeenCalled();
+    expect(prisma.person.createMany.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(prisma.personIdentifier.findMany.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(events.publish).not.toHaveBeenCalled();
+    expect(events.publishMany).toHaveBeenCalledTimes(1);
+    expect((events.publishMany.mock.calls[0] as unknown as [string, string, unknown[]])[2]).toHaveLength(1000);
+  });
+
+  it('no emite lead.tagged por cada persona (una carga no debe lanzar automatizaciones por fila)', async () => {
+    const { service, events } = setup();
+    await service.importContacts('acc-1', [{ phone: '3001112233' }], OPTS);
+    const types = [...events.publish.mock.calls, ...events.publishMany.mock.calls].map((c) => (c as unknown as [string, string])[1]);
+    expect(types).toEqual(['contact.created']);
+  });
+
+  it('sigue la cadena de fusiones hasta la persona que quedó', async () => {
+    const s = setup([{ phone: '573001112233', ownerId: 'x', mergedIntoId: 'hop-1' }]);
+    s.people.push({ id: 'hop-1', accountId: 'acc-1', ownerId: 'x', mergedIntoId: 'hop-2' });
+    s.people.push({ id: 'hop-2', accountId: 'acc-1', ownerId: 'uploader', mergedIntoId: null });
+    const { results } = await s.service.importContacts('acc-1', [{ phone: '3001112233' }], OPTS);
+    expect(results[0]).toMatchObject({ personId: 'hop-2', created: false });
+  });
+
+  it('una cadena de fusiones que no termina (o es demasiado larga) no se carga y no se cuelga', async () => {
+    const s = setup([{ phone: '573001112233', ownerId: 'x', mergedIntoId: 'a' }]);
+    s.people.push({ id: 'a', accountId: 'acc-1', ownerId: 'x', mergedIntoId: 'b' }, { id: 'b', accountId: 'acc-1', ownerId: 'x', mergedIntoId: 'a' });
+    const { results } = await s.service.importContacts('acc-1', [{ phone: '3001112233' }], OPTS);
+    expect(results[0]).toEqual({ row: 1, created: false, reason: 'NOT_LOADED' });
+  });
+
+  it('teléfonos mal leídos: 3001234567.0 casa con el contacto 573001234567; con letras es NOT_LOADED; repetido tras limpiar es DUPLICATE', async () => {
+    const { service, people } = setup([{ phone: '573001234567', ownerId: 'otro' }]);
+    const { results } = await service.importContacts(
+      'acc-1',
+      [{ phone: '3001234567.0' }, { phone: '300 123 4567 ext 12' }, { phone: '3.001234567E9' }, { phone: '+57 300 123 4567' }, { phone: '3001234567.5' }],
+      OPTS,
+    );
+    expect(results.map((r) => [r.personId, r.reason])).toEqual([['seed-1', undefined], [undefined, 'NOT_LOADED'], [undefined, 'DUPLICATE'], [undefined, 'DUPLICATE'], [undefined, 'NOT_LOADED']]);
+    expect(people).toHaveLength(1);
   });
 });
