@@ -195,15 +195,21 @@ test.describe("Lugar nuevo: buscar y enviar", () => {
     expect(pedidos).toHaveLength(1);
   });
 
-  test("si se cambia la ciudad mientras busca, la respuesta vieja no se muestra", async ({ app }) => {
-    await simularBusqueda(app, [EXACTA], 1500);
-    await abrirDialogo(app);
-    await buscarDireccion(app);
-    await ciudad(app).fill("Medellín");
-    await app.waitForTimeout(2200);
-    await expect(dialogo(app).getByText(EXACTA.address)).toHaveCount(0);
-    await expect(enviar(app)).toBeDisabled();
-  });
+  for (const campo of ["Ciudad", "Dirección"] as const) {
+    test(`si se cambia ${campo === "Ciudad" ? "la ciudad" : "la dirección"} mientras busca, la respuesta vieja no se muestra`, async ({ app }) => {
+      const pedidos = await simularBusqueda(app, [EXACTA], 800);
+      await abrirDialogo(app);
+      const respuesta = app.waitForResponse(rutaDeBusqueda);
+      await buscarDireccion(app);
+      await expect.poll(() => pedidos.length).toBe(1);
+      await (campo === "Ciudad" ? ciudad(app) : direccion(app)).fill("Otro texto");
+      await respuesta;
+      // La respuesta ya llegó al navegador: se deja un instante para que la pantalla la procese antes de afirmar que no aparece.
+      await app.evaluate(() => new Promise((r) => setTimeout(r, 100)));
+      await expect(dialogo(app).getByText(EXACTA.address)).toHaveCount(0);
+      await expect(enviar(app)).toBeDisabled();
+    });
+  }
 
   test("una nueva búsqueda borra el resultado anterior", async ({ app }) => {
     await simularBusqueda(app, [EXACTA]);
