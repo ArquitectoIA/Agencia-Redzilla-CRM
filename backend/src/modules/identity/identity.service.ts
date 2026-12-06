@@ -44,6 +44,21 @@ export interface ApplyChangeResult {
   personId?: string;
 }
 
+export interface ImportContactRow {
+  /** Número con el que quien llama reconoce la fila; si falta, su posición (desde 1). */
+  row?: number;
+  phone?: string | null;
+  name?: string;
+}
+export type ImportRejection = 'NO_PHONE' | 'DUPLICATE' | 'NOT_LOADED';
+export interface ImportContactResult {
+  row: number;
+  personId?: string;
+  created: boolean;
+  /** Solo en las rechazadas (sin `personId`). */
+  reason?: ImportRejection;
+}
+
 /** Evento síncrono que cada módulo escucha para mover sus filas al fusionar personas. */
 export const IDENTITY_MERGING = 'identity.merging';
 export interface IdentityMergingEvent {
@@ -316,6 +331,89 @@ export class IdentityService {
     for (const ids of chunk(personIds, 5000)) {
       const rows = await this.prisma.person.findMany({ where: { accountId, id: { in: ids } }, select: { id: true, name: true, firstName: true } });
       for (const r of rows) out.push({ personId: r.id, name: r.name, firstName: r.firstName });
+    }
+    return out;
+  }
+
+  /**
+   * Carga de contactos desde un archivo (T16). Cada fila pasa por la misma identificación que el resto: la llave es la persona,
+   * no el teléfono (los distintos modos de escribir un número son el mismo). Por fila:
+   *  - sin teléfono → `NO_PHONE`; teléfono que no se puede leer → `NOT_LOADED`;
+   *  - ya salió antes en el archivo → `DUPLICATE` (vale la primera);
+   *  - ya es contacto → se usa ese y conserva su responsable; si `restrictOwnerId` (un asesor) y no es suyo → `NOT_LOADED`, el
+   *    mismo motivo que un teléfono inválido, para no revelar que existe (M18);
+   *  - nuevo → se crea a nombre de `ownerId`.
+   * Todos los aceptados reciben la etiqueta `tagId`. Se puede repetir sin crear de más. Todo va acotado por `accountId`.
+   * `row` es el número que trae la fila (1, 2, 3… si no lo trae).
+   */
+  async importContacts(
+    accountId: string,
+    rows: ImportContactRow[],
+    opts: { ownerId: string; tagId: string; restrictOwnerId?: string },
+  ): Promise<{ results: ImportContactResult[] }> {
+    if (!(await this.prisma.tag.findFirst({ where: { id: opts.tagId, accountId }, select: { id: true } }))) throw new NotFoundException('Etiqueta no encontrada');
+
+    const results: ImportContactResult[] = [];
+    const todo: { at: number; phone: string; name?: string }[] = [];
+    const seen = new Set<string>();
+    rows.forEach((r, i) => {
+      const row = r.row ?? i + 1;
+      const raw = r.phone?.trim();
+      if (!raw) return void results.push({ row, created: false, reason: 'NO_PHONE' });
+      const phone = normalizePhone(raw);
+      if (!phone) return void results.push({ row, created: false, reason: 'NOT_LOADED' });
+      if (seen.has(phone)) return void results.push({ row, created: false, reason: 'DUPLICATE' });
+      seen.add(phone);
+      results.push({ row, created: false }); // se completa abajo
+      todo.push({ at: results.length - 1, phone, name: r.name?.trim().slice(0, 200) || undefined });
+    });
+
+    const existing = await this.existingByPhone(accountId, todo.map((t) => t.phone));
+    const visible = (ownerId: string | null) => !opts.restrictOwnerId || ownerId === opts.restrictOwnerId;
+    for (const t of todo) {
+      const row = results[t.at].row;
+      let found = existing.get(t.phone);
+      let created = false;
+      if (!found) {
+        try {
+          const person = await this.prisma.person.create({
+            data: { accountId, name: t.name, ownerId: opts.ownerId, identifiers: { create: [{ accountId, type: 'PHONE', value: t.phone, scope: '', method: 'MANUAL' }] } },
+            select: { id: true },
+          });
+          await this.events.publish(accountId, 'contact.created', { personId: person.id, identifiers: [{ type: 'PHONE', value: t.phone }] });
+          found = { id: person.id, ownerId: opts.ownerId };
+          created = true;
+        } catch (e) {
+          if ((e as { code?: string }).code !== 'P2002') throw e;
+          // Otra carga o un mensaje entrante creó ese teléfono justo ahora: se usa esa persona.
+          found = (await this.existingByPhone(accountId, [t.phone])).get(t.phone);
+          if (!found) throw e;
+        }
+      }
+      results[t.at] = visible(found.ownerId) ? { row, personId: found.id, created } : { row, created: false, reason: 'NOT_LOADED' };
+    }
+
+    const personIds = [...new Set(results.flatMap((r) => (r.personId ? [r.personId] : [])))];
+    for (const ids of chunk(personIds, 1000)) {
+      await this.prisma.personTag.createMany({ data: ids.map((personId) => ({ accountId, personId, tagId: opts.tagId, source: 'MANUAL' as const, addedById: opts.ownerId })), skipDuplicates: true });
+    }
+    return { results };
+  }
+
+  /** Teléfono → persona vigente (si el contacto fue fusionado, la que quedó) con su responsable. Solo de la cuenta. */
+  private async existingByPhone(accountId: string, phones: string[]): Promise<Map<string, { id: string; ownerId: string | null }>> {
+    const out = new Map<string, { id: string; ownerId: string | null }>();
+    for (const values of chunk(phones, 1000)) {
+      const found = await this.prisma.personIdentifier.findMany({
+        where: { accountId, type: 'PHONE', scope: '', value: { in: values } },
+        select: { value: true, person: { select: { id: true, ownerId: true, mergedIntoId: true } } },
+      });
+      const mergedTargets = [...new Set(found.flatMap((f) => (f.person.mergedIntoId ? [f.person.mergedIntoId] : [])))];
+      const targets = mergedTargets.length ? new Map((await this.prisma.person.findMany({ where: { accountId, id: { in: mergedTargets } }, select: { id: true, ownerId: true } })).map((p) => [p.id, p])) : new Map<string, { id: string; ownerId: string | null }>();
+      for (const f of found) {
+        const person = f.person.mergedIntoId ? targets.get(f.person.mergedIntoId) : f.person;
+        if (person) out.set(f.value, { id: person.id, ownerId: person.ownerId });
+      }
     }
     return out;
   }

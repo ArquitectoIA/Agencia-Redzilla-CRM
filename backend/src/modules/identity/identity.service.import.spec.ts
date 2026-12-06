@@ -1,0 +1,169 @@
+import { IdentityService } from './identity.service.js';
+
+/**
+ * `importContacts` (plan difusiones T16; M15, M18): cada fila del archivo pasa por la misma identificación que el resto
+ * de contactos (la llave es la persona, no el teléfono). Base en memoria: lo que se comprueba es la regla.
+ */
+interface FakePerson {
+  id: string;
+  accountId: string;
+  ownerId: string | null;
+  name?: string;
+  mergedIntoId?: string | null;
+}
+
+function setup(seed: { phone: string; ownerId: string | null; accountId?: string; mergedIntoId?: string }[] = []) {
+  const people: FakePerson[] = [];
+  const identifiers: { accountId: string; value: string; personId: string }[] = [];
+  const tags: { personId: string; tagId: string; accountId: string }[] = [];
+  let n = 0;
+  for (const s of seed) {
+    const id = `seed-${++n}`;
+    people.push({ id, accountId: s.accountId ?? 'acc-1', ownerId: s.ownerId, mergedIntoId: s.mergedIntoId ?? null });
+    identifiers.push({ accountId: s.accountId ?? 'acc-1', value: s.phone, personId: id });
+  }
+  const prisma = {
+    tag: { findFirst: vi.fn(async ({ where }: { where: { id: string; accountId: string } }) => (where.id === 'tag-1' && where.accountId === 'acc-1' ? { id: 'tag-1' } : null)) },
+    personIdentifier: {
+      findMany: vi.fn(async ({ where }: { where: { accountId: string; value: { in: string[] } } }) =>
+        identifiers
+          .filter((i) => i.accountId === where.accountId && where.value.in.includes(i.value))
+          .map((i) => ({ value: i.value, person: people.find((p) => p.id === i.personId)! })),
+      ),
+    },
+    person: {
+      findMany: vi.fn(async ({ where }: { where: { accountId: string; id: { in: string[] } } }) => people.filter((p) => p.accountId === where.accountId && where.id.in.includes(p.id))),
+      create: vi.fn(async ({ data }: { data: { accountId: string; name?: string; ownerId: string; identifiers: { create: { value: string }[] } } }) => {
+        const id = `new-${++n}`;
+        people.push({ id, accountId: data.accountId, ownerId: data.ownerId, name: data.name });
+        for (const i of data.identifiers.create) identifiers.push({ accountId: data.accountId, value: i.value, personId: id });
+        return { id };
+      }),
+    },
+    personTag: {
+      createMany: vi.fn(async ({ data }: { data: { personId: string; tagId: string; accountId: string }[] }) => {
+        for (const d of data) if (!tags.some((t) => t.personId === d.personId && t.tagId === d.tagId)) tags.push(d);
+        return { count: data.length };
+      }),
+    },
+  };
+  const events = { publish: vi.fn(async () => undefined) };
+  const service = new IdentityService(prisma as never, events as never, {} as never, {} as never);
+  return { service, prisma, people, identifiers, tags, events };
+}
+
+const OPTS = { ownerId: 'uploader', tagId: 'tag-1' };
+
+describe('IdentityService.importContacts', () => {
+  it('3 buenas, 1 sin teléfono y 1 repetida: 3 aceptadas y 2 rechazadas con su motivo', async () => {
+    const { service } = setup();
+    const { results } = await service.importContacts(
+      'acc-1',
+      [
+        { phone: '3001112233', name: 'Ana' },
+        { phone: '' },
+        { phone: '+57 300 111 2233' }, // el mismo número escrito distinto
+        { phone: '3002223344' },
+        { phone: '300-333-4455' },
+      ],
+      OPTS,
+    );
+    expect(results.map((r) => [r.row, !!r.personId, r.reason])).toEqual([
+      [1, true, undefined],
+      [2, false, 'NO_PHONE'],
+      [3, false, 'DUPLICATE'],
+      [4, true, undefined],
+      [5, true, undefined],
+    ]);
+  });
+
+  it('un teléfono inválido sale NOT_LOADED', async () => {
+    const { service } = setup();
+    const { results } = await service.importContacts('acc-1', [{ phone: 'abc' }, { phone: '123' }, { phone: null }, { phone: '   ' }], OPTS);
+    expect(results.map((r) => r.reason)).toEqual(['NOT_LOADED', 'NOT_LOADED', 'NO_PHONE', 'NO_PHONE']);
+  });
+
+  it('el nuevo queda a nombre de quien sube y el existente conserva su responsable, sin duplicar', async () => {
+    const { service, people, identifiers } = setup([{ phone: '573001112233', ownerId: 'otro-responsable' }]);
+    const { results } = await service.importContacts('acc-1', [{ phone: '300 111 2233' }, { phone: '3009998877', name: 'Nuevo' }], OPTS);
+    expect(results[0]).toMatchObject({ personId: 'seed-1', created: false });
+    expect(results[1]).toMatchObject({ created: true });
+    expect(people.find((p) => p.id === 'seed-1')!.ownerId).toBe('otro-responsable');
+    expect(people.find((p) => p.id === results[1].personId)).toMatchObject({ ownerId: 'uploader', name: 'Nuevo' });
+    expect(people).toHaveLength(2);
+    expect(identifiers.filter((i) => i.value === '573001112233')).toHaveLength(1);
+  });
+
+  it('todos los aceptados, nuevos y existentes, reciben la etiqueta de la carga', async () => {
+    const { service, tags } = setup([{ phone: '573001112233', ownerId: null }]);
+    const { results } = await service.importContacts('acc-1', [{ phone: '3001112233' }, { phone: '3005556677' }, { phone: 'x' }], OPTS);
+    const accepted = results.filter((r) => r.personId).map((r) => r.personId);
+    expect(accepted).toHaveLength(2);
+    expect(tags.map((t) => t.personId).toSorted()).toEqual(accepted.toSorted());
+    expect(tags.every((t) => t.tagId === 'tag-1' && t.accountId === 'acc-1')).toBe(true);
+  });
+
+  it('un asesor no puede cargar un contacto que no ve: sale NOT_LOADED, igual que un teléfono inválido, y no se toca', async () => {
+    const { service, tags, people } = setup([
+      { phone: '573001112233', ownerId: 'otro-asesor' },
+      { phone: '573004445566', ownerId: null },
+      { phone: '573007778899', ownerId: 'asesor' },
+    ]);
+    const { results } = await service.importContacts('acc-1', [{ phone: '3001112233' }, { phone: 'abc' }, { phone: '3004445566' }, { phone: '3007778899' }], { ...OPTS, ownerId: 'asesor', restrictOwnerId: 'asesor' });
+    expect(results[0]).toEqual({ row: 1, created: false, reason: 'NOT_LOADED' });
+    expect(results[1]).toEqual({ row: 2, created: false, reason: 'NOT_LOADED' });
+    expect(results[2]).toEqual({ row: 3, created: false, reason: 'NOT_LOADED' }); // sin responsable: el asesor tampoco lo ve
+    expect(results[3]).toMatchObject({ personId: 'seed-3', created: false });
+    expect(tags.map((t) => t.personId)).toEqual(['seed-3']);
+    expect(people.find((p) => p.id === 'seed-1')!.ownerId).toBe('otro-asesor');
+  });
+
+  it('nada cruza entre cuentas: el teléfono de otra cuenta no cuenta como existente', async () => {
+    const { service, people } = setup([{ phone: '573001112233', ownerId: 'x', accountId: 'acc-2' }]);
+    const { results } = await service.importContacts('acc-1', [{ phone: '3001112233' }], OPTS);
+    expect(results[0]).toMatchObject({ created: true });
+    expect(people.filter((p) => p.accountId === 'acc-1')).toHaveLength(1);
+  });
+
+  it('confirmar dos veces no crea de más', async () => {
+    const { service, people, tags } = setup();
+    const rows = [{ phone: '3001112233' }, { phone: '3002223344' }];
+    const first = await service.importContacts('acc-1', rows, OPTS);
+    const second = await service.importContacts('acc-1', rows, OPTS);
+    expect(people).toHaveLength(2);
+    expect(tags).toHaveLength(2);
+    expect(second.results.map((r) => r.personId)).toEqual(first.results.map((r) => r.personId));
+    expect(second.results.every((r) => r.created === false)).toBe(true);
+  });
+
+  it('usa el número de fila que trae cada fila', async () => {
+    const { service } = setup();
+    const { results } = await service.importContacts('acc-1', [{ row: 7, phone: '3001112233' }, { row: 9, phone: '' }], OPTS);
+    expect(results.map((r) => r.row)).toEqual([7, 9]);
+  });
+
+  it('una etiqueta que no es de la cuenta se rechaza antes de crear nada', async () => {
+    const { service, people } = setup();
+    await expect(service.importContacts('acc-1', [{ phone: '3001112233' }], { ...OPTS, tagId: 'tag-ajena' })).rejects.toThrow();
+    expect(people).toHaveLength(0);
+  });
+
+  it('un contacto fusionado en otro se resuelve a la persona que quedó', async () => {
+    // el identificador todavía apunta a la persona absorbida (seed-1); la que quedó es seed-2
+    const s = setup([{ phone: '573001112233', ownerId: 'x', mergedIntoId: 'seed-2' }]);
+    s.people.push({ id: 'seed-2', accountId: 'acc-1', ownerId: 'uploader', mergedIntoId: null });
+    const { results } = await s.service.importContacts('acc-1', [{ phone: '3001112233' }], OPTS);
+    expect(results[0]).toMatchObject({ personId: 'seed-2', created: false });
+  });
+
+  it('si otro proceso crea el mismo teléfono a la vez, no falla: usa a esa persona', async () => {
+    const { service, prisma, people, identifiers } = setup();
+    prisma.person.create.mockImplementationOnce(async () => {
+      people.push({ id: 'carrera', accountId: 'acc-1', ownerId: 'uploader' });
+      identifiers.push({ accountId: 'acc-1', value: '573001112233', personId: 'carrera' });
+      throw Object.assign(new Error('Unique'), { code: 'P2002' });
+    });
+    const { results } = await service.importContacts('acc-1', [{ phone: '3001112233' }], OPTS);
+    expect(results[0]).toMatchObject({ personId: 'carrera', created: false });
+  });
+});
