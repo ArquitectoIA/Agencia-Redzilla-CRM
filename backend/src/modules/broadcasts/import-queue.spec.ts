@@ -34,6 +34,30 @@ describe('ImportQueue (fila de espera de confirmaciones)', () => {
     expect(queue.waiting).toBe(0);
   });
 
+  it('quien espera con su cuenta al tope no estorba: al liberarse un lugar entra el siguiente de OTRA cuenta que sí cabe', async () => {
+    const queue = new ImportQueue(3, 2, 60_000);
+    const order: string[] = [];
+    const gates = { a1: gate(), a2: gate(), b1: gate(), a3: gate(), c1: gate() };
+    const run = (account: string, name: keyof typeof gates) =>
+      queue.run(account, async () => {
+        order.push(name);
+        await gates[name].wait;
+      });
+    const all = [run('A', 'a1'), run('A', 'a2'), run('B', 'b1'), run('A', 'a3'), run('C', 'c1')];
+    await vi.waitFor(() => expect(order).toEqual(['a1', 'a2', 'b1']));
+    expect(queue.waiting).toBe(2);
+    gates.b1.open(); // se libera un lugar: a3 llegó antes, pero A ya tiene 2; entra c1
+    await vi.waitFor(() => expect(order).toEqual(['a1', 'a2', 'b1', 'c1']));
+    expect(queue.waiting).toBe(1);
+    gates.a1.open(); // ahora A baja a 1 y a3 puede entrar
+    await vi.waitFor(() => expect(order).toEqual(['a1', 'a2', 'b1', 'c1', 'a3']));
+    gates.a2.open();
+    gates.a3.open();
+    gates.c1.open();
+    await Promise.all(all);
+    expect(queue.running).toBe(0);
+  });
+
   it('libera el lugar aunque la tarea falle: la siguiente entra y el error llega a quien lo causó', async () => {
     const queue = new ImportQueue(1, 1, 60_000);
     const first = queue.run('A', async () => {

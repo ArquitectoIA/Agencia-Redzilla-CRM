@@ -859,6 +859,12 @@ describe('delimitador del CSV', () => {
     expect((await readImportFile(csv('a,b,c;d\n1,2,3;4\n'))).columns).toEqual(['a', 'b', 'c;d']);
   });
 
+  it('las comas sobrantes al final de la fila de títulos (típico de Excel) no crean columnas fantasma', async () => {
+    const r = await readImportFile(csv('a,b,,,\n1,2,,,\n'));
+    expect(r.columns).toEqual(['a', 'b']);
+    expect(r.rows).toEqual([['1', '2']]);
+  });
+
   it('las comas entre comillas no cuentan, y solo se mira la primera línea', async () => {
     expect((await readImportFile(csv('"x,y,z";b\n1;2\n'))).columns).toEqual(['x,y,z', 'b']);
     expect((await readImportFile(csv('a,b\n1;2;3;4;5\n'))).columns).toEqual(['a', 'b']);
