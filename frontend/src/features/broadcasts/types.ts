@@ -63,8 +63,8 @@ export const CANCEL_REASON_LABEL: Record<CancelReason, string> = {
 
 // ───────────── Crear una difusión (asistente de nueva difusión) ─────────────
 
-/** De dónde sale el valor de un hueco. «Columna del archivo» no está: la carga de archivo es otra entrega. */
-export type OrigenDeHueco = { kind: "FIELD"; field: "firstName" | "name"; fallback: string } | { kind: "TEXT"; text: string };
+/** De dónde sale el valor de un hueco. `column` es el título exacto de la columna del archivo confirmado. */
+export type OrigenDeHueco = { kind: "FIELD"; field: "firstName" | "name"; fallback: string } | { kind: "TEXT"; text: string } | { kind: "COLUMN"; column: string; fallback: string };
 
 export interface FiltrosDeAudiencia {
   tagIds?: string[];
@@ -74,7 +74,8 @@ export interface FiltrosDeAudiencia {
   lastMessage?: { before?: string; after?: string };
 }
 
-export type AudienciaDeDifusion = { filters: FiltrosDeAudiencia } | { all: true };
+/** «Todos» va solo; los filtros y el archivo confirmado (`importId`) se suman sin repetir personas. */
+export type AudienciaDeDifusion = { filters?: FiltrosDeAudiencia; importId?: string } | { all: true };
 
 /** Lo que mandan `POST /api/broadcasts/preview` y `POST /api/broadcasts` (este, además, con `consent`, `requestKey` y `at`). */
 export interface DefinicionDeDifusion {
@@ -109,3 +110,38 @@ export const MOTIVO_DE_EXCLUSION: Record<MotivoDeExclusion, (n: number) => strin
   OPTED_OUT: (n) => `${n} ${n === 1 ? "dado" : "dados"} de baja`,
   BLOCKED: (n) => `${n} ${n === 1 ? "bloqueado" : "bloqueados"}`,
 };
+
+// ───────────── Contactos desde un archivo (.xlsx o .csv) ─────────────
+
+/** `POST /api/broadcasts/imports/read`. Las columnas se identifican por su título (únicos dentro del archivo). */
+export interface LecturaDeArchivo {
+  importId: string;
+  fileName: string;
+  columns: string[];
+  sample: string[][];
+  rows: number;
+  suggested: { phoneColumn?: string; nameColumn?: string };
+}
+
+export type MotivoDeRechazo = "NO_PHONE" | "DUPLICATE" | "NOT_LOADED";
+
+/** `POST /api/broadcasts/imports/:id/confirm`. */
+export interface ConfirmacionDeArchivo {
+  importId: string;
+  accepted: number;
+  rejectedCount: number;
+  rejected: { row: number; reason: string }[];
+  truncated: boolean;
+  phoneColumn: string;
+  nameColumn: string | null;
+  tag: { id: string; name: string };
+}
+
+/** Tres motivos, en palabras sencillas. Lo que esta versión no conoce se dice igual que «no se pudo cargar». */
+const NO_SE_PUDO = "No se pudo cargar este contacto.";
+export const MOTIVO_DE_RECHAZO: Record<MotivoDeRechazo, string> = {
+  NO_PHONE: "No tiene teléfono: la celda del teléfono está vacía.",
+  DUPLICATE: "Repetido: ese teléfono ya estaba antes en el archivo.",
+  NOT_LOADED: NO_SE_PUDO,
+};
+export const motivoDeRechazo = (reason: string) => (MOTIVO_DE_RECHAZO as Record<string, string>)[reason] ?? NO_SE_PUDO;

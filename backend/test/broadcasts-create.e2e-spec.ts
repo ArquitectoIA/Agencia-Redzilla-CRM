@@ -113,7 +113,12 @@ describe('Crear una difusión sin borradores (T07 y T09b, e2e)', () => {
     await person({ ownerId: users.adv1.id });
     await person({});
     await person({ optedOutAt: new Date() });
-    const imp = (confirmedAt: Date | null) => prisma.contactImport.create({ data: { accountId, fileName: 'a.csv', uploadedById: users.adv1.id, columns: ['telefono', 'saldo'], confirmedAt } });
+    const imp = async (confirmedAt: Date | null) => {
+      const created = await prisma.contactImport.create({ data: { accountId, fileName: 'a.csv', uploadedById: users.adv1.id, columns: ['telefono', 'saldo'], confirmedAt } });
+      // Una carga sin filas está vencida (R24) y no se puede usar: cada una trae la suya.
+      await prisma.contactImportRow.create({ data: { accountId, importId: created.id, rowNumber: 1, data: ['573001112233', '10'] } });
+      return created;
+    };
     return {
       accountId,
       users,

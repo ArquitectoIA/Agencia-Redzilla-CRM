@@ -302,3 +302,70 @@ Lo que sigue es el registro de la versión 1. Sus tareas T001 a T007 se construy
 - [review-after] V25 — «Destinatarios» va sin porcentaje; una programada no muestra números hasta que empieza.
 - [review-after] V26 — Dos pruebas ajenas de plantillas fallan por la vista «todas» sin resueltos; corregirlas en un trabajo aparte.
 - [resuelta] V19 — Una cancelación automática sin motivo se muestra solo como «Cancelada».
+
+## Entrega 5 — archivo como audiencia (rama `feat/difusiones-v2-archivo`) — 2026-12-06
+
+### T18 — frontend de la carga de archivo — complete
+- red: `e2e/difusiones-archivo.spec.ts` (47 pruebas) falló antes de escribir la pantalla (no existía la sección de archivo).
+- green: `difusiones-archivo` + `difusiones-enviar` + `difusiones-lista`: 138 pasan en cada uno de los cinco anchos (1440, 1366, 1024, 390, 360). `pnpm lint` 0 errores (3 avisos ya existentes), `pnpm exec tsc --noEmit` limpio.
+- files: `frontend/src/features/broadcasts/` (`components/carga-archivo.tsx`, `hooks/use-archivo.ts`, `lib/archivo.ts`, y cambios en tipos, borrador, errores, pasos de audiencia, datos y revisar) y `frontend/e2e/difusiones-archivo.spec.ts`.
+- decisions: (1) El archivo se suma a los filtros; «todos» va solo: con «todos» el archivo (ya confirmado) queda guardado pero no entra ni ofrece columnas, y reaparece al volver a «con filtros». (2) «Columna del archivo» solo existe con un archivo confirmado (no con uno solo leído); al quitar el archivo, los huecos de columna vuelven a «sin elegir». (3) Las columnas se identifican por su título exacto, tal como las manda el servidor. (4) Tipo, tamaño (5 MB) y archivo vacío se revisan en pantalla antes de subir, para no gastar el límite de 10 subidas por minuto. (5) Tres motivos de rechazo en palabras sencillas; un motivo desconocido se dice como «No se pudo cargar este contacto». (6) Una carga vencida, de otra persona o inexistente se descarta de la pantalla para subir el archivo otra vez.
+- límite conocido: no hay ruta para borrar una carga leída y abandonada (por ejemplo, quitar el archivo antes de confirmar); cuenta en las 20 sin confirmar por persona hasta que venza (30 días).
+
+### T18 ronda 2 — arreglos tras la revisión independiente — complete
+
+- Backend (`a831f34`): `DELETE /api/broadcasts/imports/:id` y fila de espera de 3 confirmaciones.
+- Frontend: puntos 1 a 8 de la revisión; el paso de audiencia exige también los datos pendientes.
+- Pruebas: `frontend/e2e/difusiones-archivo.spec.ts` (mutantes a-g); los tres specs pasan en los cinco anchos (161 cada uno).
+
+### T18 ronda final — cierre de la entrega 5 — complete
+
+Commits: `f750161` (producto P1 a P4), `d9d96ea` (pruebas de tiempo del lector y mutantes), `96d5202` (T2, T3, T5 del servidor), `324bb67` (red de seguridad y cargas fijas en pantalla).
+
+**Producto (backend)**
+- P1. Las cargas que NUNCA se confirmaron se borran enteras a las 24 horas (constante `UNCONFIRMED_IMPORT_TTL_HOURS`); las filas de las confirmadas siguen a 30 días. El borrado vuelve a exigir `confirmedAt: null`. Prueba con fechas: 23 h se queda, 25 h se va, una confirmada de 25 h no se toca. Texto de `IMPORT_TOO_MANY_PENDING` cambiado en servidor y pantalla: «Tienes muchos archivos subidos sin terminar. Se liberan solos en un día; si necesitas subir ya, avisa a soporte.»
+- P2. `ImportQueue.run(accountId, tarea)`: 3 en total y 2 por cuenta; quien espera de otra cuenta adelanta a una cuenta que ya llenó sus 2 lugares. Pruebas de unidad: A con 5 en cola y B con 1 (B entra en el tercer hueco), nunca más de 2 por cuenta ni de 3 en total, 503 por espera, falla de la tarea y sin temporizadores vivos.
+- P3. `DELETE /api/broadcasts/imports/:id` pasa por el guarda de ritmo de «confirmar» (10 por minuto por persona) antes de abrir la transacción: el 11.º da 429 `IMPORT_RATE_LIMITED`. La prueba de pantalla que ya existía («si descartar falla en el servidor, igual se quita en pantalla y no se muestra ningún error») pasa en los cinco anchos.
+- P4. El descarte usa `pg_try_advisory_xact_lock`: si la carga se está confirmando, responde 409 `IMPORT_BUSY_CONFIRMING` al momento (prueba que toma el candado desde otra conexión y mide que no espera).
+- Rojo comprobado por mutación: sin el guarda, con 30 días y con el candado que espera, las pruebas P3, P4 y R24 fallan.
+
+**Pruebas (backend)**
+- T1. `import-reader.spec.ts`: sin umbrales absolutos de 1 000 ms. Cada ataque se mide a un tamaño y a otro 10 veces mayor (mejor de 3) y se exige menos de 40 veces; techo de 10 s solo como red; tiempos medidos en esta máquina: B3 ×10,8 (lineal), una regresión cuadrática puesta a propósito en una copia del lector (fuera del repositorio) dio ×206 y falló. Una prueba de la propia comparación detecta un coste cuadrático (×104) y deja pasar uno lineal. Las dos pruebas de bomba tenían el límite de 5 s por defecto y ahora 120 s; la de «cede el control» exige una respiración por cada 32 ms de trabajo. Con 24 procesos quemando CPU en 12 núcleos (8,5 s pasó a 87 s) las 87 pruebas del lector pasan. `import-reader.ts` no se tocó.
+- T2. Contra la base real: `importContacts` repetido con las mismas filas y la misma etiqueta no lanza ni duplica; y «confirmar cae después de importContacts» deja la carga sin confirmar ni auditar, y el reintento termina sin duplicar contactos, etiqueta ni auditoría. El doble de `identity.service.import.spec.ts` ahora lanza P2002 sin `skipDuplicates` y respeta `type` y `scope`. Quitar `skipDuplicates` del servicio hace fallar 2 pruebas de unidad y 2 de la base real.
+- T3. Con literales: ritmo 10, 20 cargas (19 entran, 21.ª no), 5 242 880 bytes (+1 falla), 5 000 filas, 200 columnas (201 falla), 1 000 entradas del zip (1 001 falla), profundidad 64 (65 falla), celda de 1 000 (1 001 se recorta), título de 120, 20 MB guardados, 30 días y 24 horas.
+- T4. 16 mutantes del lector que sobrevivían quedan muertos (probados uno por uno en una copia): umbral de teléfono 0,6 (55 % no, 60 % y 65 % sí), 50 filas mirando, 7 a 15 dígitos, `rPh` en cadenas compartidas, empate `a,b;c`, control 0x1F (y 0x08, 0x1E) en CSV, serie de fecha 59/60/61/62, serie menor que 1 y negativa, límite 2 958 465, acumulación de 2 000 por celda. Equivalente sin poder matarse: quitar el tope de acumulación dentro del CSV (`add`), porque `cleanValue` repite el mismo corte; solo cambiaría la memoria.
+- T5. `events.service.publish-many.spec.ts` fija el `where` del conteo de webhooks (cuenta, activo, tipo), el nombre `domain.<tipo>`, el guardado, y las opciones de reintento (5 intentos, exponencial 5 s). Orden de guardas (cuenta, permiso, ritmo, servicio) para leer, confirmar y descartar. La limpieza global (sin cuentas) no toca lo reciente de ninguna cuenta y borra lo viejo de todas; con fechas inventadas (2001-2002) para no tocar datos reales.
+
+**Pruebas de pantalla**
+- F1. Un solo ayudante `frontend/e2e/red-de-envios.ts` para `difusiones-archivo` y `difusiones-enviar` (acepta barra final y consulta; deja pasar con `fallback`, no `continue`). Una prueba por condición: prefijo sin `at` bloqueado; `at` lejana sin prefijo bloqueada; prefijo y 149 días bloqueada; prefijo y 151 días pasa hasta un doble en el contexto y nunca al servidor.
+- F2. La prueba REAL usa los teléfonos fijos 3000000101 y 3000000102 (rango reservado 57300000xxxx): las corridas reutilizan los mismos dos contactos. En `finally` se borran con `DELETE /api/tags/:id` las etiquetas «Carga e2e-…». NO se pueden borrar: los contactos (solo se crean la primera vez), la ficha de cada carga confirmada y sus filas (se van a los 30 días por el barrido). Las etiquetas «Carga e2e-…» se acumulaban porque cada corrida crea una nueva por carga y no había nada que las borrara.
+- F3. No se reprodujo. 1440 corrió 3 veces (170 pasan, 2 se saltan): dos con la máquina libre y una con 10 procesos quemando CPU (9,7 min en vez de 6,6): 0 fallos. Los 3 fallos de la corrida anterior quedan sin causa demostrada; sospecha, sin probar: la corrida de esa hora compartía API y cuenta de demostración con otro proceso.
+
+**Controles**
+- Backend: `pnpm lint` 0 errores, 22 avisos (ya existían; ninguno nuevo de mis archivos). `tsc --noEmit`: 36 errores, todos en archivos que no toqué (los de `pg`, `JobType`, tuplas de `mock.calls` en `clock.spec`, `lifecycle.spec`, `sender.spec`, `variables.spec`, `engine.media.spec` e `import-rate.spec` línea 30, que ya estaba). `pnpm test` dos veces: 156 archivos, 2 017 pruebas, todas pasan, 46,4 s y 45,9 s.
+- Pantalla: `pnpm lint` 0 errores (3 avisos que ya existían), `tsc --noEmit` limpio. Playwright (difusiones-archivo, difusiones-enviar, difusiones-lista, difusiones-menu-celular, humo): 1440, 1366 y 1024 → 170 pasan y 2 se saltan; 390 y 360 → 172 pasan.
+- `pnpm test:e2e` del servidor, dos corridas completas: 420 pruebas en 30 archivos; 417 pasan y 3 fallan en cada una. Siempre las 2 ajenas de `notification-preferences` (A1/A2). La tercera cambió: la primera vez `saved-places` (tope de 30, un 403 al crear) y la segunda `broadcasts-engine` («300 pendientes», 180 de 300 reclamados al momento de mirar); cada una pasa sola (8 de 8 y 27 de 27), así que son carreras de tiempo con la suite entera en paralelo, en módulos que esta ronda no toca. `templates` A2/A15 no aparecieron. `broadcasts-import` sola: 45 de 45.
+
+### Entrega 5 — cierre — 2026-12-06
+
+**Controles (verificados por el coordinador sobre a3fa7dc, máquina libre):**
+- Backend `pnpm lint`: 0 errores. `pnpm test`: 2 017 de 2 017, dos corridas seguidas (más 2 pruebas añadidas después: fila y comas finales, 121 de 121 en sus archivos). `pnpm test:e2e`: 418 de 420; fallan solo las 2 conocidas y ajenas de `notification-preferences` (A1/A2). `pnpm build`: bien.
+- Frontend `pnpm lint`: 0 errores (3 avisos previos). `tsc --noEmit`: limpio. `pnpm build`: bien. Playwright (difusiones-archivo, difusiones-enviar, difusiones-lista, difusiones-menu-celular, humo): 1440, 1366 y 1024 → 170 pasan, 2 se saltan; 390 y 360 → 172 pasan. 0 fallos.
+- `origin/desarrollo` no traía nada nuevo: la rama está al día.
+
+**Panel de cierre (tier 2, hay migración):** corrección APRUEBA; seguridad APRUEBA; pruebas NO APROBÓ en la primera pasada y APRUEBA en la segunda, tras la ronda final. Su hueco principal (la regla «entra el de otra cuenta que sí cabe» de la fila) quedó con prueba y mutante muerto (a3fa7dc).
+
+**Fragilidades anotadas, sin causa demostrada:**
+- 3 fallos de pantalla en 1440 en una sola corrida, con tres revisores usando la máquina. No reaparecieron en 4 corridas posteriores. No se sabe cuáles eran.
+- En una corrida completa de e2e del servidor fallaron además `broadcasts-engine` «300 pendientes» y 2 de `inbox-search`; pasan solas y en la corrida siguiente. Carrera de la suite entera en paralelo sobre la misma base; el revisor no halló estado compartido de esta entrega que la cause.
+
+**No comprobado:** un archivo hecho con Excel de verdad (no hay Excel en la máquina); un envío real por Meta; Redis caído de verdad; el candado y la fila con varios procesos del servidor (la fila es por proceso); 20 confirmaciones simultáneas; modo oscuro; lector de pantalla; un archivo de 5 000 filas por HTTP desde la pantalla; el barrido horario real (solo se llamó a la función).
+
+**Mutantes que siguen vivos en el lector (pruebas de una línea, no son riesgo):** `maxTotalChars` ×2, `maxXmlTokens` ×2, `maxNumberChars` 40→80, CDATA literal, `t="str"`, exponente 400→4000.
+
+**Notas menores de seguridad sin tocar:** un archivo de 87 KB puede costar ~4 s de CPU; un CSV de líneas en blanco pausa el bucle ~330 ms; el nombre del archivo se vuelve nombre de etiqueta visible para la cuenta; la ficha de una carga confirmada se guarda sin vencimiento.
+
+### Decision queue (cierre de la entrega 5)
+- M18: la persona responsable eligió «dejarlo como está» (2026-12-06).
+- Tomadas por el coordinador como recomendadas y reversibles, pendientes de confirmar: vencimiento de 24 h de cargas sin confirmar; «Quitar archivo» borra la carga en el servidor; el rol se mira al confirmar, no al subir; un gerente puede confirmar o descartar la carga de otra persona de su cuenta.
+- Sin respuesta: si usan automatizaciones disparadas por etiqueta (las cargas no emiten `lead.tagged`); un Excel real de muestra con teléfonos inventados; si se aprieta el coste de CPU de 4 s.

@@ -73,13 +73,24 @@ export class VariablesService {
     }
     const rows = new Map<string, Record<string, unknown>>();
     if (personIds.length && importId && sources.some((s) => s.kind === 'COLUMN')) {
+      // Cada fila guarda sus valores por posición: el título de cada posición está en la carga.
+      const imp = await this.prisma.contactImport.findFirst({ where: { id: importId, accountId }, select: { columns: true } });
+      const columns = Array.isArray(imp?.columns) ? (imp.columns as unknown[]).map(String) : [];
       const found = await this.prisma.contactImportRow.findMany({
         where: { accountId, importId, personId: { in: personIds } },
         orderBy: { rowNumber: 'desc' },
         select: { personId: true, data: true },
       });
       // Si una persona figura en varias filas, vale la primera del archivo (se recorre al revés).
-      for (const r of found) if (r.personId) rows.set(r.personId, r.data as Record<string, unknown>);
+      for (const r of found) {
+        if (!r.personId || !Array.isArray(r.data)) continue;
+        // Sin prototipo: un título como «__proto__» o «constructor» es una llave más y no toca nada.
+        const byColumn: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+        columns.forEach((title, i) => {
+          byColumn[title] = (r.data as unknown[])[i];
+        });
+        rows.set(r.personId, byColumn);
+      }
     }
     return new Map(personIds.map((id) => [id, resolveValues(variables, people.get(id), rows.get(id))]));
   }

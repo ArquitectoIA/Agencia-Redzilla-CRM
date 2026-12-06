@@ -6,8 +6,8 @@ import type { ArchivoDeBiblioteca } from "@/features/inbox/lib/biblioteca";
 import { nombreLegible } from "@/features/inbox/lib/plantillas";
 import type { MessageTemplate } from "@/features/inbox/types";
 import { useOpcionesDeAudiencia } from "../hooks/use-opciones-audiencia";
-import { audienciaEnPalabras, hoyEnColombia, notasDeVista, valoresDeVista, type Borrador } from "../lib/borrador";
-import { textoDeTope } from "../lib/errores";
+import { destinoDe, hoyEnColombia, notasDeVista, valoresDeVista, type ArchivoConfirmado, type Borrador } from "../lib/borrador";
+import { esCargaPerdida, TEXTO_CARGA_PERDIDA, textoDeTope } from "../lib/errores";
 import { MOTIVO_DE_EXCLUSION, type FaltaDeDifusion, type MotivoDeExclusion, type VistaPreviaDeDifusion } from "../types";
 import { VistaMensaje } from "./vista-mensaje";
 
@@ -49,18 +49,32 @@ interface Props {
   onFecha: (v: string) => void;
   onHora: (v: string) => void;
   errorDeEnvio: string | null;
+  /** El envío falló porque la carga del archivo ya no existe: se ofrece quitar el archivo ahí mismo. */
+  cargaPerdida: boolean;
+  onQuitarArchivo: () => void;
   errorDeHora: string | null;
   enviando: boolean;
   onEnviarAhora: () => void;
   onProgramar: () => void;
 }
 
+/** A quién va: los contactos aceptados del archivo (con el nombre aislado), los de los filtros, o los dos sumados. */
+function Destino({ filtros, archivo }: { filtros: string; archivo: ArchivoConfirmado | null }) {
+  if (!archivo) return <>Contactos con {filtros}</>;
+  const n = archivo.accepted;
+  return (
+    <>
+      {n === 1 ? "El contacto aceptado" : `Los ${entero(n)} contactos aceptados`} del archivo «<bdi>{archivo.fileName}</bdi>»{filtros ? ` y los contactos con ${filtros}, sin repetir personas` : ""}
+    </>
+  );
+}
+
 /** Paso 4: resumen, casilla de responsabilidad, y enviar ahora o programar. */
 export function PasoRevisar(p: Props) {
   const { vista } = p;
   const { opciones } = useOpcionesDeAudiencia();
-  const audiencia = audienciaEnPalabras(p.borrador, opciones);
-  const aTodos = p.borrador.modo === "TODOS";
+  const destino = destinoDe(p.borrador, opciones);
+  const aTodos = destino.todos;
   const bloqueo = vista ? impedimento(vista) : null;
   const sePuede = !!vista && !bloqueo && !p.calculando && !p.enviando;
   const excluidos = vista ? (Object.keys(MOTIVO_DE_EXCLUSION) as MotivoDeExclusion[]).filter((k) => vista.excluded[k] > 0) : [];
@@ -86,12 +100,14 @@ export function PasoRevisar(p: Props) {
             <div>
               <dt className="text-[12px] text-muted">Va a</dt>
               <dd data-testid="audiencia" className={aTodos ? "rounded-lg bg-warning/15 px-2 py-1 font-semibold break-words" : "font-semibold break-words"}>
-                {aTodos ? "Todos los contactos" : `Contactos con ${audiencia}`}
+                {aTodos ? "Todos los contactos" : <Destino filtros={destino.filtros} archivo={destino.archivo} />}
               </dd>
             </div>
           </dl>
 
-          {p.error ? (
+          {p.error && esCargaPerdida(p.error) ? (
+            <Aviso action={<button type="button" className="font-medium underline" onClick={p.onQuitarArchivo}>Quitar archivo</button>}>{TEXTO_CARGA_PERDIDA}</Aviso>
+          ) : p.error ? (
             <Aviso action={<button type="button" className="font-medium underline" onClick={p.onReintentar}>Reintentar</button>}>No pudimos contar a quién le llega. Inténtalo de nuevo en un momento.</Aviso>
           ) : !vista ? (
             <div role="status" aria-label="Contando"><Skeleton className="h-24 rounded-xl" /></div>
@@ -158,7 +174,7 @@ export function PasoRevisar(p: Props) {
         ) : null}
       </div>
 
-      {p.errorDeEnvio ? <Aviso>{p.errorDeEnvio}</Aviso> : null}
+      {p.errorDeEnvio ? <Aviso action={p.cargaPerdida ? <button type="button" className="font-medium underline" onClick={p.onQuitarArchivo}>Quitar archivo</button> : undefined}>{p.errorDeEnvio}</Aviso> : null}
 
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button type="button" variant="secondary" disabled={!sePuede} loading={false} onClick={p.onProgramar}>

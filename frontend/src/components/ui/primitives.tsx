@@ -157,7 +157,7 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted">{children}</kbd>;
 }
 
-export function Segmented<T extends string>({ value, onChange, options, className, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; className?: string; /** Nombre del grupo para quien usa lector de pantalla. */ label?: string }) {
+export function Segmented<T extends string>({ value, onChange, options, className, label, disabled }: { disabled?: boolean; value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; className?: string; /** Nombre del grupo para quien usa lector de pantalla. */ label?: string }) {
   return (
     <div role={label ? "group" : undefined} aria-label={label} className={cn("inline-flex rounded-lg border border-border bg-surface-2 p-0.5", className)}>
       {options.map((o) => (
@@ -165,8 +165,9 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
           key={o.value}
           type="button"
           aria-pressed={value === o.value}
+          disabled={disabled}
           onClick={() => onChange(o.value)}
-          className={cn("h-7 rounded-md px-3 text-[13px] font-medium text-muted transition", value === o.value && "bg-surface text-foreground shadow-card")}
+          className={cn("h-7 rounded-md px-3 text-[13px] font-medium text-muted transition disabled:opacity-60", value === o.value && "bg-surface text-foreground shadow-card")}
         >
           {o.label}
         </button>

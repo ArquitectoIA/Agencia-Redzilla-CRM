@@ -7,6 +7,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { GIVE_UP_AFTER_MS, SCHEDULED_GIVE_UP_AFTER_MS } from './engine.constants.js';
 import { BroadcastEngineService } from './engine.service.js';
+import { ImportsService } from './imports.service.js';
 import { BroadcastLifecycleService, type LaunchResult } from './lifecycle.service.js';
 import { BroadcastSenderService, REASON, type Closing } from './sender.service.js';
 
@@ -47,6 +48,7 @@ type Row = { id: string; accountId: string; broadcastId: string; claimToken: str
  *     sin mensaje → de nuevo `PENDING` para salir una sola vez (R12).
  *  3. Vuelve a encolar toda difusión `SENDING` con filas `PENDING` (un trabajo por difusión: la llave es fija) (R16).
  *  4. Cierra a `FINISHED` la difusión `SENDING` que ya no tiene filas por salir ni saliendo (R15).
+ * Aparte, cada hora, limpia las cargas de archivo vencidas (`purgeImportsHourly`, R24, R41).
  * R6: los registros y la auditoría llevan identificadores y cantidades, nunca teléfonos ni el texto de error de Meta.
  */
 @Injectable()
@@ -63,6 +65,7 @@ export class BroadcastClockService {
     private readonly inbox: InboxService,
     private readonly engine: BroadcastEngineService,
     private readonly audit: AuditService,
+    private readonly imports: ImportsService,
   ) {}
 
   @Cron('* * * * *')
@@ -99,6 +102,18 @@ export class BroadcastClockService {
     } catch (e) {
       this.logger.error(`El reloj de difusiones falló en «${what}»: ${(e as Error).name}`);
     }
+  }
+
+  /** Cada hora (no cada minuto: es un barrido de toda la tabla): limpia las cargas de archivo vencidas. */
+  @Cron('30 * * * *')
+  async purgeImportsHourly(): Promise<void> {
+    if (!this.enabled()) return;
+    await this.guarded('limpieza de cargas', () => this.purgeImports());
+  }
+
+  /** R24 con R41: las filas de las cargas de más de 30 días se borran, salvo las de una carga que una difusión programada usa; las cargas nunca confirmadas de más de 24 horas se borran enteras. */
+  async purgeImports(now = new Date(), opts: ClockOptions = {}): Promise<void> {
+    await this.imports.purgeOldRows(now, opts);
   }
 
   // ───────────── 1. Programadas que llegan a su hora ─────────────

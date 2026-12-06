@@ -94,8 +94,10 @@ interface ImportRow {
   importId: string;
   personId: string | null;
   rowNumber: number;
-  data: Record<string, string>;
+  /** Los valores por posición, en el orden de `COLS` (así los guarda la carga). */
+  data: string[];
 }
+const COLS = ['saldo', 'nombre', '__proto__'];
 
 /** El doble de las filas de carga respeta `where` completo (cuenta, carga, personas) y `orderBy`, como la base. */
 function setup(stored: ImportRow[] = []) {
@@ -108,6 +110,7 @@ function setup(stored: ImportRow[] = []) {
     fieldsFor: vi.fn(async (_acc: string, ids: string[]) => ids.filter((id) => people.has(id)).map((id) => ({ personId: id, ...people.get(id)! }))),
   };
   const prisma = {
+    contactImport: { findFirst: vi.fn(async (args: { where: { id: string; accountId: string } }) => (args.where.id === 'imp-1' && args.where.accountId === 'acc-1' ? { columns: COLS } : null)) },
     contactImportRow: {
       findMany: vi.fn(async (args: { where: { accountId: string; importId: string; personId: { in: string[] } }; orderBy?: { rowNumber: 'asc' | 'desc' } }) => {
         const found = stored.filter((r) => r.accountId === args.where.accountId && r.importId === args.where.importId && r.personId && args.where.personId.in.includes(r.personId));
@@ -119,7 +122,7 @@ function setup(stored: ImportRow[] = []) {
   return { service: new VariablesService(prisma as never, identity as never), identity, prisma };
 }
 
-const row = (personId: string, data: Record<string, string>, over: Partial<ImportRow> = {}): ImportRow => ({ accountId: 'acc-1', importId: 'imp-1', personId, rowNumber: 1, data, ...over });
+const row = (personId: string, data: Record<string, string>, over: Partial<ImportRow> = {}): ImportRow => ({ accountId: 'acc-1', importId: 'imp-1', personId, rowNumber: 1, data: COLS.map((c) => (Object.hasOwn(data, c) ? data[c] : '')), ...over });
 
 describe('VariablesService', () => {
   const col: Variables = { 'body.1': { kind: 'COLUMN', column: 'saldo', fallback: 'tu saldo' } };
@@ -140,6 +143,13 @@ describe('VariablesService', () => {
     expect(out.get('p1')).toEqual({ 'body.1': 'Ana' });
     expect(out.get('p2')).toEqual({ 'body.1': 'cliente' });
     expect(out.get('zz')).toEqual({ 'body.1': 'cliente' });
+  });
+
+  it('un título de columna como «__proto__» es una columna más: no toca ningún prototipo', async () => {
+    const { service } = setup([row('p1', { ['__proto__']: 'valor raro', saldo: '5' })]);
+    const out = await service.resolveBatch('acc-1', { 'body.1': { kind: 'COLUMN', column: '__proto__', fallback: 'r' }, 'body.2': { kind: 'COLUMN', column: 'constructor', fallback: 'sin' } }, ['p1'], 'imp-1');
+    expect(out.get('p1')).toEqual({ 'body.1': 'valor raro', 'body.2': 'sin' });
+    expect(({} as Record<string, unknown>).constructor).toBe(Object);
   });
 
   it('una persona de la cuenta con columna: su fila; quien entra solo por filtro, la reserva (R26)', async () => {

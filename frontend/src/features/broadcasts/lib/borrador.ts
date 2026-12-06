@@ -1,18 +1,33 @@
 import type { Channel } from "@/features/settings/api/settings.service";
 import type { MessageTemplate, TemplateSlot } from "@/features/inbox/types";
 import { slotLabel } from "@/features/inbox/lib/plantillas";
-import type { AudienciaDeDifusion, DefinicionDeDifusion, FiltrosDeAudiencia, OrigenDeHueco } from "../types";
+import type { AudienciaDeDifusion, ConfirmacionDeArchivo, DefinicionDeDifusion, FiltrosDeAudiencia, LecturaDeArchivo, OrigenDeHueco } from "../types";
 
 /**
  * Lo que la persona va poniendo en el asistente. Vive solo en la pantalla: nada se guarda (ni en el servidor ni en el
  * navegador) hasta que se envía o se programa.
  */
-export type TipoDeOrigen = "" | "FIELD:firstName" | "FIELD:name" | "TEXT";
+export type TipoDeOrigen = "" | "FIELD:firstName" | "FIELD:name" | "TEXT" | "COLUMN";
 
 export interface OrigenEditable {
   tipo: TipoDeOrigen;
   reserva: string;
   texto: string;
+  /** Título exacto de la columna del archivo confirmado (solo con `COLUMN`; el texto de respaldo va en `reserva`). */
+  columna: string;
+}
+
+/** Un archivo leído, a la espera de que se elijan las columnas y se confirme. */
+export interface ArchivoLeido extends LecturaDeArchivo {
+  /** Lo que está elegido ahora (vacío = sin elegir). */
+  telefono: string;
+  nombre: string;
+}
+
+/** Un archivo confirmado: sus contactos ya existen y entran en la audiencia. */
+export interface ArchivoConfirmado extends Pick<ConfirmacionDeArchivo, "importId" | "accepted" | "rejectedCount" | "rejected" | "truncated" | "phoneColumn" | "nameColumn"> {
+  fileName: string;
+  columns: string[];
 }
 
 export interface Borrador {
@@ -22,6 +37,9 @@ export interface Borrador {
   plantilla: string;
   origenes: Record<string, OrigenEditable>;
   archivoId: string | null;
+  /** El archivo de contactos: leído (por confirmar) y, después, confirmado. Solo uno a la vez. */
+  lectura: ArchivoLeido | null;
+  archivo: ArchivoConfirmado | null;
   modo: "FILTROS" | "TODOS";
   tagIds: string[];
   stageIds: string[];
@@ -32,7 +50,7 @@ export interface Borrador {
   despues: string;
 }
 
-export const BORRADOR_VACIO: Borrador = { name: "", channelId: "", plantilla: "", origenes: {}, archivoId: null, modo: "FILTROS", tagIds: [], stageIds: [], ownerIds: [], channelIds: [], antes: "", despues: "" };
+export const BORRADOR_VACIO: Borrador = { name: "", channelId: "", plantilla: "", origenes: {}, archivoId: null, lectura: null, archivo: null, modo: "FILTROS", tagIds: [], stageIds: [], ownerIds: [], channelIds: [], antes: "", despues: "" };
 
 export const claveDePlantilla = (t: Pick<MessageTemplate, "name" | "language">) => `${t.name}|${t.language}`;
 
@@ -60,10 +78,35 @@ export function plantillasDelCanal(plantillas: MessageTemplate[] | undefined, ca
   return plantillas.filter((t) => t.status === "APPROVED" && !t.structure.unsupported && (simulado ? t.wabaId === "" : Boolean(canal.wabaId) && t.wabaId === canal.wabaId));
 }
 
-/** El origen de un hueco ya listo para mandar; `null` si le falta algo. */
-export function origenListo(slot: TemplateSlot, e: OrigenEditable | undefined): OrigenDeHueco | null {
+/**
+ * El archivo que cuenta ahora: solo con filtros. «Todos los contactos» va solo, así que con él el archivo (que sigue
+ * guardado) ni entra en la audiencia ni ofrece sus columnas.
+ */
+export const archivoVigente = (b: Borrador): ArchivoConfirmado | null => (b.modo === "FILTROS" ? b.archivo : null);
+
+/** Los títulos de las columnas que se pueden usar como dato; `null` si no hay archivo confirmado. */
+export const columnasDelArchivo = (b: Borrador): string[] | null => archivoVigente(b)?.columns ?? null;
+
+/** Quita lo que ya no se puede cumplir: sin archivo, los huecos de columna vuelven a pedirse; con otro archivo, solo la columna que ya no existe. */
+export function reconciliarOrigenes(origenes: Record<string, OrigenEditable>, columnas: string[] | null): Record<string, OrigenEditable> {
+  const nuevos: Record<string, OrigenEditable> = {};
+  for (const [clave, e] of Object.entries(origenes)) {
+    if (e.tipo !== "COLUMN") nuevos[clave] = e;
+    else if (!columnas) nuevos[clave] = { tipo: "", reserva: "", texto: "", columna: "" };
+    else nuevos[clave] = columnas.includes(e.columna) ? e : { ...e, columna: "" };
+  }
+  return nuevos;
+}
+
+/** El origen de un hueco ya listo para mandar; `null` si le falta algo. `columnas`: las del archivo confirmado, si lo hay. */
+export function origenListo(slot: TemplateSlot, e: OrigenEditable | undefined, columnas: string[] | null = null): OrigenDeHueco | null {
   if (!e || !e.tipo) return null;
   const tope = TOPE_HUECO[slot.component];
+  if (e.tipo === "COLUMN") {
+    const fallback = limpiar(e.reserva);
+    if (!columnas || !columnas.includes(e.columna) || !fallback || fallback.length > Math.min(TOPE_RESERVA, tope)) return null;
+    return { kind: "COLUMN", column: e.columna, fallback };
+  }
   if (e.tipo === "TEXT") {
     const text = limpiar(e.texto);
     return text && text.length <= Math.min(TOPE_TEXTO, tope) ? { kind: "TEXT", text } : null;
@@ -74,7 +117,8 @@ export function origenListo(slot: TemplateSlot, e: OrigenEditable | undefined): 
 
 /** Qué falta en el paso 2, con el nombre que ve la persona. */
 export function faltasDeDatos(t: MessageTemplate, b: Borrador): string[] {
-  const faltas = t.structure.slots.filter((s) => !origenListo(s, b.origenes[s.key])).map(slotLabel);
+  const columnas = columnasDelArchivo(b);
+  const faltas = t.structure.slots.filter((s) => !origenListo(s, b.origenes[s.key], columnas)).map(slotLabel);
   if (t.structure.headerMedia && t.structure.needsMedia && !b.archivoId) faltas.push(`${t.structure.headerMedia === "IMAGE" ? "la" : "el"} ${NOMBRE_ARCHIVO[t.structure.headerMedia]}`);
   return faltas;
 }
@@ -140,7 +184,8 @@ export function audienciaDe(b: Borrador): AudienciaDeDifusion | null {
   if (b.modo === "TODOS") return { all: true };
   if (hayFechaInvalida(b)) return null;
   const filters = filtrosDe(b);
-  return filters ? { filters } : null;
+  const importId = archivoVigente(b)?.importId;
+  return filters || importId ? { ...(filters ? { filters } : {}), ...(importId ? { importId } : {}) } : null;
 }
 
 /** La definición completa, o `null` si algo de los pasos anteriores aún no está listo. */
@@ -149,8 +194,9 @@ export function definicionDe(b: Borrador, plantilla: MessageTemplate | undefined
   const audience = audienciaDe(b);
   if (!name || !b.channelId || !plantilla || !audience) return null;
   const variables: DefinicionDeDifusion["variables"] = {};
+  const columnas = columnasDelArchivo(b);
   for (const slot of plantilla.structure.slots) {
-    const origen = origenListo(slot, b.origenes[slot.key]);
+    const origen = origenListo(slot, b.origenes[slot.key], columnas);
     if (!origen) return null;
     variables[slot.key] = origen;
   }
@@ -171,6 +217,7 @@ export function valoresDeVista(t: MessageTemplate, b: Borrador): Record<string, 
   for (const slot of t.structure.slots) {
     const e = b.origenes[slot.key];
     if (e?.tipo === "TEXT" && limpiar(e.texto)) valores[slot.key] = limpiar(e.texto);
+    else if (e?.tipo === "COLUMN" && e.columna) valores[slot.key] = `‹${e.columna}›`;
     else if (e?.tipo === "FIELD:firstName") valores[slot.key] = "‹nombre›";
     else if (e?.tipo === "FIELD:name") valores[slot.key] = "‹nombre completo›";
   }
@@ -181,8 +228,9 @@ export function valoresDeVista(t: MessageTemplate, b: Borrador): Record<string, 
 export function notasDeVista(t: MessageTemplate, b: Borrador): string[] {
   return t.structure.slots.flatMap((slot) => {
     const e = b.origenes[slot.key];
-    const reserva = e && e.tipo.startsWith("FIELD") ? limpiar(e.reserva) : "";
+    const reserva = e && (e.tipo.startsWith("FIELD") || e.tipo === "COLUMN") ? limpiar(e.reserva) : "";
     if (!reserva) return [];
+    if (e!.tipo === "COLUMN") return e!.columna ? [`‹${e!.columna}› es el dato de la columna «${e!.columna}» del archivo. Si está vacía, recibe «${reserva}».`] : [];
     return [`${e!.tipo === "FIELD:name" ? "‹nombre completo›" : "‹nombre›"} es el dato de cada contacto. Si no lo tiene, recibe «${reserva}».`];
   });
 }
@@ -211,4 +259,15 @@ export function audienciaEnPalabras(b: Borrador, n: NombresDeFiltros): string {
   if (diaValido(b.antes)) partes.push(`último mensaje antes del ${diaEnPalabras(b.antes)}`);
   if (diaValido(b.despues)) partes.push(`último mensaje después del ${diaEnPalabras(b.despues)}`);
   return partes.join("; ");
+}
+
+/** A quién va, en piezas, para que el resumen pueda aislar el nombre del archivo: «todos», los filtros en palabras y el archivo. */
+export function destinoDe(b: Borrador, n: NombresDeFiltros): { todos: boolean; filtros: string; archivo: ArchivoConfirmado | null } {
+  if (b.modo === "TODOS") return { todos: true, filtros: "", archivo: null };
+  return { todos: false, filtros: audienciaEnPalabras(b, n), archivo: archivoVigente(b) };
+}
+
+/** Los datos de la plantilla que salen de una columna del archivo (se guarden o no ahora mismo: con «todos» el archivo no se usa). */
+export function huecosConColumna(t: MessageTemplate, b: Borrador): string[] {
+  return t.structure.slots.filter((s) => b.origenes[s.key]?.tipo === "COLUMN").map(slotLabel);
 }

@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
-import type { APIRequestContext, Browser, Locator, Page, Route } from "@playwright/test";
+import type { APIRequestContext, Browser, Locator, Page } from "@playwright/test";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
+import { DIA, PREFIJO_REAL, URL_CREAR, protegerEnvios, type Salida } from "./red-de-envios";
 
 /**
  * Difusiones, asistente de cuatro pasos (T14): plantilla, datos, audiencia, revisar y enviar o programar; y la marca
@@ -13,7 +14,7 @@ import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } fro
  *  - FINGIDO: `POST /api/broadcasts` de «Enviar ahora» y de los errores (el cuerpo que se manda se comprueba exacto);
  *    el resumen con excluidos, el tope y la audiencia vacía (la vista previa responde con la forma exacta del servidor);
  *    una plantilla con imagen y la biblioteca (la base de demostración no tiene ninguna); los mensajes del chat.
- *  - Red de seguridad: todo `POST /api/broadcasts` que no sea una programada a más de 150 días Y con un nombre que
+ *  - Red de seguridad (compartida: `e2e/red-de-envios.ts`): todo `POST /api/broadcasts` que no sea una programada a más de 150 días Y con un nombre que
  *    empiece por «E2E real » se corta en el navegador y la prueba falla si llegó a salir uno.
  */
 
@@ -21,7 +22,6 @@ const CAPTURAS = "e2e/capturas/difusiones-enviar";
 mkdirSync(CAPTURAS, { recursive: true });
 
 const CASILLA = "Confirmo que tengo permiso de estas personas para escribirles y que soy responsable de este envío";
-const DIA = 86_400_000;
 
 /** Un día de Colombia a `dias` días de hoy (`AAAA-MM-DD`): las fechas de las pruebas se calculan, no se escriben fijas. */
 const enDias = (dias: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date(Date.now() + dias * DIA));
@@ -29,8 +29,6 @@ const FECHA_FUTURA = enDias(30);
 const FECHA_LEJANA = enDias(500);
 const FECHA_PASADA = enDias(-30);
 
-/** Todo lo que programan las pruebas contra el servidor real lleva este comienzo, y es lo único que la red de seguridad deja pasar. */
-const PREFIJO_REAL = "E2E real ";
 const PREFIJOS_DE_PRUEBA = [PREFIJO_REAL, "E2E ", "Prueba T14 "];
 
 // ───────────── Ayudantes del servidor real ─────────────
@@ -85,38 +83,12 @@ async function barrerPruebas(request: APIRequestContext) {
 
 // ───────────── Red de seguridad y ayudantes del navegador ─────────────
 
-interface Salida {
-  /** Todo `POST /api/broadcasts` que la pantalla mandó (lo haya contestado un doble o el servidor). */
-  envios: { cuerpo: Record<string, unknown>; url: string }[];
-  /** Los que habrían llegado al servidor real sin ser una programada de prueba a futuro lejano: la prueba debe fallar. */
-  peligrosos: Record<string, unknown>[];
-}
-
-const esCrear = (url: string) => /\/api\/broadcasts(\?.*)?$/.test(url);
 const esVistaPrevia = (url: string) => /\/api\/broadcasts\/preview$/.test(url);
-
-/** Instala la red de seguridad. Se registra primero: lo que cada prueba registre después tiene prioridad. */
-async function protegerEnvios(page: Page): Promise<Salida> {
-  const salida: Salida = { envios: [], peligrosos: [] };
-  page.on("request", (r) => {
-    if (r.method() === "POST" && esCrear(r.url())) salida.envios.push({ cuerpo: r.postDataJSON() as Record<string, unknown>, url: r.url() });
-  });
-  await page.route(/\/api\/broadcasts(\?.*)?$/, async (route: Route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    const cuerpo = route.request().postDataJSON() as { at?: string; name?: string };
-    // Solo pasa lo que es de prueba (nombre propio) Y está a más de 150 días: ni un nombre cualquiera ni una fecha cercana.
-    const lejos = typeof cuerpo.at === "string" && new Date(cuerpo.at).getTime() - Date.now() > 150 * DIA;
-    if (lejos && typeof cuerpo.name === "string" && cuerpo.name.startsWith(PREFIJO_REAL)) return route.continue();
-    salida.peligrosos.push(cuerpo);
-    return route.fulfill({ status: 500, json: { message: "BLOQUEADO por la prueba: no se envía nada de verdad" } });
-  });
-  return salida;
-}
 
 /** Responde `POST /api/broadcasts` con lo que diga `responder` y apunta el cuerpo (el doble de «crear»). */
 async function crearFingido(page: Page, responder: (cuerpo: Record<string, unknown>, intento: number) => { status: number; json?: unknown } | "red") {
   let intento = 0;
-  await page.route(/\/api\/broadcasts(\?.*)?$/, async (route) => {
+  await page.route(URL_CREAR, async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     const r = responder(route.request().postDataJSON() as Record<string, unknown>, ++intento);
     if (r === "red") return route.abort("connectionreset");

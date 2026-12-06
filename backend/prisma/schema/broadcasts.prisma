@@ -142,7 +142,8 @@ model ContactImportRow {
   importId  String
   rowNumber Int
   personId  String?
-  /// { título de la columna: valor }, siempre como texto
+  /// Los valores de la fila como texto, por posición: el valor número N es el de la columna N de `ContactImport.columns`
+  /// (los títulos viven una sola vez, en la carga). Siempre un arreglo de texto con tantos valores como columnas.
   data      Json
   /// Para la limpieza por antigüedad (R24)
   createdAt DateTime @default(now())
@@ -152,4 +153,6 @@ model ContactImportRow {
   @@unique([importId, rowNumber])
   @@index([importId, personId])
   @@index([accountId])
+  /// Para la limpieza por antigüedad (R24)
+  @@index([createdAt])
 }
