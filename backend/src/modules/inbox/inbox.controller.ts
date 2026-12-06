@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { InboxService } from './inbox.service.js';
+import { SavedPlacesService } from './saved-places.service.js';
 import { SavedViewsService } from './saved-views.service.js';
 import { parseForm, toMedia, uploadedFile, type IncomingFile } from './upload-form.js';
 import { INBOX_VIEWS, esClientIdReservado, type InboxView } from './inbox.types.js';
@@ -306,12 +307,40 @@ export class InboxController {
   }
 }
 
+/** Un lugar guardado: nombre y coordenadas del mapa; la dirección es opcional. El servicio limpia los espacios y vuelve a validar. */
+export const savedPlaceSchema = z.object({
+  name: z.string().min(1).max(60),
+  latitude: z.number().finite().min(-90).max(90),
+  longitude: z.number().finite().min(-180).max(180),
+  address: z.string().max(500).optional(),
+});
+
 @Controller()
 export class InboxResourcesController {
   constructor(
     private readonly inbox: InboxService,
     private readonly savedViews: SavedViewsService,
+    private readonly savedPlaces: SavedPlacesService,
   ) {}
+
+  @AccountScoped()
+  @Get('saved-places')
+  listSavedPlaces() {
+    return this.savedPlaces.list();
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post('saved-places')
+  createSavedPlace(@Body({ schema: savedPlaceSchema }) body: z.infer<typeof savedPlaceSchema>) {
+    return this.savedPlaces.create(body.name, body.latitude, body.longitude, body.address);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Delete('saved-places/:id')
+  @HttpCode(204)
+  removeSavedPlace(@Param('id') id: string) {
+    return this.savedPlaces.remove(id);
+  }
 
   @AccountScoped()
   @Get('saved-views')

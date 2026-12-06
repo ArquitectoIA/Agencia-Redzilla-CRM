@@ -6,13 +6,13 @@ tags: [sdd, spec, bandeja, ubicacion]
 timestamp: 2026-12-05T21:30:00Z
 topic: sdd
 slug: bandeja-lugares-guardados
-status: draft
+status: approved
 branch: feat/bandeja-lugares-guardados
 ---
 
 # Spec — Lugares guardados para enviar ubicaciones
 
-> Slug: `bandeja-lugares-guardados` · Status: draft, pendiente de lectura y aprobación de la persona responsable · Created: 2026-12-05
+> Slug: `bandeja-lugares-guardados` · Status: approved (la persona responsable la aprobó en el chat el 2026-12-05) · Created: 2026-12-05
 > Inherits: [constitution](../constitution.md) · Continúa «Enviar una ubicación» (PR 134, ya fusionada), que dejó los lugares guardados como siguiente tanda.
 
 ## Problem & why

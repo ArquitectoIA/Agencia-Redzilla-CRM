@@ -38,6 +38,11 @@ function comoDecimal(n: number): string {
   return n.toFixed(10).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 }
 
+/** Las coordenadas escritas como se pegan en el campo («lat, lng»), siempre con decimales normales para poder volver a leerlas. */
+export function textoDeCoordenadas({ latitude, longitude }: Coordenadas): string {
+  return `${comoDecimal(latitude)}, ${comoDecimal(longitude)}`;
+}
+
 /** El enlace que abre esa posición en Google Maps. */
 export function enlaceDeMapa({ latitude, longitude }: Coordenadas): string {
   return `https://www.google.com/maps?q=${comoDecimal(latitude)},${comoDecimal(longitude)}`;

@@ -59,6 +59,7 @@ model Account {
   conversationStates      ConversationUserState[]
   viewPreferences         UserViewPreference[]
   savedViews              SavedView[]
+  savedPlaces             SavedPlace[]
   broadcasts              Broadcast[]
   contactImports          ContactImport[]
 

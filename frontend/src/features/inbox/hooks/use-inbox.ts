@@ -516,6 +516,24 @@ export function useGestionarRespuestasRapidas() {
   };
 }
 
+/** Lugares guardados de la cuenta, para mandarlos como ubicación. */
+export function useLugaresGuardados(enabled = true) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["saved-places", acc], queryFn: inboxService.savedPlaces, enabled: !!acc && enabled, staleTime: 5 * 60_000 });
+}
+
+/** Guardar y borrar lugares (solo dueño, administrador y gerente); refresca la lista al terminar. */
+export function useGestionarLugares() {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const refrescar = () => qc.invalidateQueries({ queryKey: ["saved-places", acc] });
+  const alFallar = (e: Error) => toast.error(e.message);
+  return {
+    guardar: useMutation({ mutationFn: inboxService.createSavedPlace, onSuccess: refrescar, onError: alFallar }),
+    borrar: useMutation({ mutationFn: inboxService.deleteSavedPlace, onSuccess: refrescar, onError: alFallar }),
+  };
+}
+
 /** Vistas guardadas de esta persona: ver, guardar la actual y borrar. */
 export function useVistasGuardadas() {
   const acc = useAcc();

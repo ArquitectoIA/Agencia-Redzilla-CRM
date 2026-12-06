@@ -102,6 +102,15 @@ export interface VistaGuardada {
   query: string;
 }
 
+/** Lugar guardado de la cuenta («Oficina», «Sucursal»): lo ve y lo manda todo el equipo. */
+export interface LugarGuardado {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  address: string | null;
+}
+
 export interface QuickReply {
   id: string;
   shortcut: string;
