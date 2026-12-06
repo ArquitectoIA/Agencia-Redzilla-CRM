@@ -510,7 +510,7 @@ describe('seguridad del .xlsx (R23)', () => {
     const e = await failure(xlsx({ sheets: [{ name: 'H', rows: PEOPLE }], extra: [{ name: 'xl/media/bomba.bin', data: zeros }] }), { onInflate: (n) => (inflated += n) });
     expect(e.code).toBe('FILE_TOO_BIG_UNPACKED');
     expect(inflated).toBe(0);
-  });
+  }, 120_000);
 
   it('bomba que MIENTE sobre su tamaño (en la hoja): se corta al pasar el tope, sin descomprimirla entera', async () => {
     const zeros = Buffer.alloc(IMPORT_LIMITS.maxInflatedBytes * 3);
@@ -531,7 +531,7 @@ describe('seguridad del .xlsx (R23)', () => {
     expect(inflated).toBeGreaterThan(IMPORT_LIMITS.maxInflatedBytes);
     // Se detuvo cerca del tope, muy lejos de los 3 tantos que tenía de verdad.
     expect(inflated).toBeLessThan(IMPORT_LIMITS.maxInflatedBytes + 4 * 1024 * 1024);
-  });
+  }, 120_000);
 
   it('una bomba en una entrada que no hace falta (declarada honesta) tampoco se lee', async () => {
     let inflated = 0;
@@ -571,7 +571,6 @@ describe('errores', () => {
 // ---------- ataques de denegación de servicio (revisión de seguridad de T15) ----------
 
 describe('denegación de servicio: cada ataque termina rápido y con un resultado seguro', () => {
-  const fast = 1000;
   const sheetOnly = (inner: string) => `<worksheet ${NS}><sheetData>${inner}</sheetData></worksheet>`;
   const headRow = '<row><c r="A1" t="inlineStr"><is><t>Nombre</t></is></c><c r="B1" t="inlineStr"><is><t>Teléfono</t></is></c></row>';
 
@@ -586,26 +585,65 @@ describe('denegación de servicio: cada ataque termina rápido y con un resultad
     }
     return { ms: performance.now() - t0, result, error };
   }
+  /** El mejor tiempo de varias lecturas del mismo archivo (descarta los picos de una máquina ocupada) y el último resultado. */
+  async function best(bytes: Uint8Array, runs = 3) {
+    let fastest = Infinity;
+    let last!: Awaited<ReturnType<typeof timed>>;
+    for (let i = 0; i < runs; i++) {
+      last = await timed(bytes);
+      fastest = Math.min(fastest, last.ms);
+    }
+    return { ...last, ms: fastest };
+  }
+
+  /**
+   * Comprueba que el coste NO crece más rápido que el tamaño. El mismo ataque a un tamaño `small` y a uno 10 veces mayor:
+   * si el trabajo es lineal el tiempo sube unas 10 veces; si es cuadrático, unas 100. Se exige menos de 40 veces. Como se
+   * compara la máquina consigo misma, una máquina cargada o lenta no lo rompe (el umbral absoluto de antes sí se rompía).
+   * `FLOOR_MS` evita dividir por un tiempo diminuto; `NET_MS` es una red holgada solo por si algo se cuelga.
+   */
+  const GROWTH = 10;
+  const MAX_TIME_RATIO = 40;
+  const FLOOR_MS = 5;
+  const NET_MS = 10_000;
+  async function expectBoundedGrowth(measure: (size: number) => Promise<number>, small: number) {
+    const a = await measure(small);
+    const b = await measure(small * GROWTH);
+    expect(b).toBeLessThan(NET_MS);
+    expect(b).toBeLessThan(Math.max(a, FLOOR_MS) * MAX_TIME_RATIO);
+  }
+  /** Lo mismo para un archivo que se fabrica según el tamaño; `verify` revisa el resultado de cada tamaño. */
+  const scales = (build: (size: number) => Uint8Array, small: number, verify: (r: Awaited<ReturnType<typeof timed>>) => void) =>
+    expectBoundedGrowth(async (size) => {
+      const r = await best(build(size));
+      verify(r);
+      return r.ms;
+    }, small);
+
+  it('la comparación relativa detecta un coste cuadrático y deja pasar uno lineal (así sabemos que no es una prueba que siempre pasa)', async () => {
+    const work = (quadratic: boolean) => async (n: number) => {
+      const t0 = performance.now();
+      let arr: number[] = [];
+      for (let i = 0; i < n; i++) arr = quadratic ? arr.concat([i]) : (arr.push(i), arr); // copiar todo cada vez: n² / empujar: n
+      return performance.now() - t0;
+    };
+    await expectBoundedGrowth(work(false), 50_000);
+    await expect(expectBoundedGrowth(work(true), 5_000)).rejects.toThrow();
+  }, 120_000);
 
   it('B1 · XML anidado a 100 000 niveles en la hoja se rechaza al pasar la profundidad máxima', async () => {
-    const evil = sheetOnly(`${'<a>'.repeat(100_000)}${'<t>x</t>'.repeat(100_000)}`);
-    const { ms, error } = await timed(xlsx({ sheets: [{ name: 'H', rows: [] }], sheetXmlOverride: evil }));
-    expect(error?.code).toBe('FILE_UNSAFE');
-    expect(ms).toBeLessThan(fast);
+    const evil = (n: number) => sheetOnly(`${'<a>'.repeat(n)}${'<t>x</t>'.repeat(n)}`);
+    await scales((n) => xlsx({ sheets: [{ name: 'H', rows: [] }], sheetXmlOverride: evil(n) }), 10_000, (r) => expect(r.error?.code).toBe('FILE_UNSAFE'));
   }, 120_000);
 
   it('B1 · lo mismo en las cadenas compartidas', async () => {
-    const evil = `<sst ${NS}><si>${'<a>'.repeat(100_000)}${'<t>x</t>'.repeat(100_000)}</si></sst>`;
-    const { ms, error } = await timed(xlsx({ sheets: [{ name: 'H', rows: PEOPLE }], extra: [{ name: 'xl/sharedStrings.xml', data: Buffer.from(evil) }] }));
-    expect(error?.code).toBe('FILE_UNSAFE');
-    expect(ms).toBeLessThan(fast);
+    const evil = (n: number) => `<sst ${NS}><si>${'<a>'.repeat(n)}${'<t>x</t>'.repeat(n)}</si></sst>`;
+    await scales((n) => xlsx({ sheets: [{ name: 'H', rows: PEOPLE }], extra: [{ name: 'xl/sharedStrings.xml', data: Buffer.from(evil(n)) }] }), 10_000, (r) => expect(r.error?.code).toBe('FILE_UNSAFE'));
   }, 120_000);
 
   it('B1 · lo mismo en los estilos', async () => {
-    const evil = `<styleSheet ${NS}><cellXfs>${'<a>'.repeat(100_000)}${'<xf numFmtId="14"/>'.repeat(100_000)}</cellXfs></styleSheet>`;
-    const { ms, error } = await timed(xlsx({ sheets: [{ name: 'H', rows: PEOPLE }], styles: evil }));
-    expect(error?.code).toBe('FILE_UNSAFE');
-    expect(ms).toBeLessThan(fast);
+    const evil = (n: number) => `<styleSheet ${NS}><cellXfs>${'<a>'.repeat(n)}${'<xf numFmtId="14"/>'.repeat(n)}</cellXfs></styleSheet>`;
+    await scales((n) => xlsx({ sheets: [{ name: 'H', rows: PEOPLE }], styles: evil(n) }), 10_000, (r) => expect(r.error?.code).toBe('FILE_UNSAFE'));
   }, 120_000);
 
   it('B1 · una profundidad normal (hasta el tope) sigue pasando', async () => {
@@ -614,25 +652,24 @@ describe('denegación de servicio: cada ataque termina rápido y con un resultad
   });
 
   it('B2a · un valor numérico de 80 000 dígitos no cuelga el lector: se trata como texto recortado', async () => {
-    const huge = { raw: `<c r="{ref}"><v>${'9'.repeat(80_000)}</v></c>` };
-    const { ms, result, error } = await timed(xlsx([['Nombre', 'Teléfono'], ['a', huge]]));
-    expect(error).toBeUndefined();
-    expect(result!.rows[0]![1]).toBe('9'.repeat(IMPORT_LIMITS.maxCellChars));
-    expect(ms).toBeLessThan(fast);
+    await scales(
+      (n) => xlsx([['Nombre', 'Teléfono'], ['a', { raw: `<c r="{ref}"><v>${'9'.repeat(n)}</v></c>` }]]),
+      8_000,
+      (r) => {
+        expect(r.error).toBeUndefined();
+        expect(r.result!.rows[0]![1]).toBe('9'.repeat(IMPORT_LIMITS.maxCellChars));
+      },
+    );
   }, 120_000);
 
   it('B2b · una etiqueta de 80 000 caracteres sin «=» se rechaza', async () => {
-    const evil = sheetOnly(`${headRow}<row><c r="A2" ${'x'.repeat(80_000)}><v>1</v></c></row>`);
-    const { ms, error } = await timed(xlsx({ sheets: [{ name: 'H', rows: [] }], sheetXmlOverride: evil }));
-    expect(error?.code).toBe('FILE_UNSAFE');
-    expect(ms).toBeLessThan(fast);
+    const evil = (n: number) => sheetOnly(`${headRow}<row><c r="A2" ${'x'.repeat(n)}><v>1</v></c></row>`);
+    await scales((n) => xlsx({ sheets: [{ name: 'H', rows: [] }], sheetXmlOverride: evil(n) }), 8_000, (r) => expect(r.error?.code).toBe('FILE_UNSAFE'));
   }, 120_000);
 
   it('B2c · un formatCode de 80 000 «[» se rechaza; uno largo pero permitido no cuenta como fecha', async () => {
-    const evil = `<styleSheet ${NS}><numFmts count="1"><numFmt numFmtId="164" formatCode="${'['.repeat(80_000)}"/></numFmts><cellXfs count="1"><xf numFmtId="164"/></cellXfs></styleSheet>`;
-    const a = await timed(xlsx({ sheets: [{ name: 'H', rows: PEOPLE }], styles: evil }));
-    expect(a.error?.code).toBe('FILE_UNSAFE');
-    expect(a.ms).toBeLessThan(fast);
+    const evil = (n: number) => `<styleSheet ${NS}><numFmts count="1"><numFmt numFmtId="164" formatCode="${'['.repeat(n)}"/></numFmts><cellXfs count="1"><xf numFmtId="164"/></cellXfs></styleSheet>`;
+    await scales((n) => xlsx({ sheets: [{ name: 'H', rows: PEOPLE }], styles: evil(n) }), 8_000, (r) => expect(r.error?.code).toBe('FILE_UNSAFE'));
 
     const longCode = `<styleSheet ${NS}><numFmts count="1"><numFmt numFmtId="164" formatCode="${'d'.repeat(300)}"/></numFmts><cellXfs count="1"><xf numFmtId="164"/></cellXfs></styleSheet>`;
     const cell = { raw: '<c r="{ref}" s="0"><v>45000</v></c>' };
@@ -641,39 +678,44 @@ describe('denegación de servicio: cada ataque termina rápido y con un resultad
   }, 120_000);
 
   it('B3 · 5 000 000 de «&amp;» en una celda en línea: no se acumula el texto y el resultado es el recortado', async () => {
-    const cell = { raw: `<c r="{ref}" t="inlineStr"><is><t>${'&amp;'.repeat(5_000_000)}</t></is></c>` };
-    const bytes = xlsx([['Nombre', 'Teléfono'], [cell, '573001112222']]);
+    const build = (n: number) => xlsx([['Nombre', 'Teléfono'], [{ raw: `<c r="{ref}" t="inlineStr"><is><t>${'&amp;'.repeat(n)}</t></is></c>` }, '573001112222']]);
+    const verify = (r: Awaited<ReturnType<typeof timed>>) => {
+      expect(r.error).toBeUndefined();
+      expect(r.result!.rows[0]![0]).toBe('&'.repeat(IMPORT_LIMITS.maxCellChars));
+    };
+    await scales(build, 500_000, verify);
+    const bytes = build(5_000_000);
     expect(bytes.length).toBeLessThan(200_000);
     const before = process.memoryUsage().heapUsed;
-    let peak = 0;
-    const { ms, result, error } = await timed(bytes, { onInflate: () => (peak = Math.max(peak, process.memoryUsage().heapUsed - before)) });
-    expect(error).toBeUndefined();
-    expect(result!.rows[0]![0]).toBe('&'.repeat(IMPORT_LIMITS.maxCellChars));
-    expect(ms).toBeLessThan(fast);
+    verify(await timed(bytes));
     expect(process.memoryUsage().heapUsed - before).toBeLessThan(150 * 1024 * 1024);
   }, 120_000);
 
   it('B3 · lo mismo en las cadenas compartidas', async () => {
-    const sst = `<sst ${NS}><si><t>${'&amp;'.repeat(5_000_000)}</t></si></sst>`;
     const cell = { raw: '<c r="{ref}" t="s"><v>0</v></c>' };
-    const bytes = xlsx({ sheets: [{ name: 'H', rows: [['Nombre', 'Teléfono'], [cell, '573001112222']] }], extra: [{ name: 'xl/sharedStrings.xml', data: Buffer.from(sst) }] });
+    const build = (n: number) => xlsx({ sheets: [{ name: 'H', rows: [['Nombre', 'Teléfono'], [cell, '573001112222']] }], extra: [{ name: 'xl/sharedStrings.xml', data: Buffer.from(`<sst ${NS}><si><t>${'&amp;'.repeat(n)}</t></si></sst>`) }] });
+    const verify = (r: Awaited<ReturnType<typeof timed>>) => {
+      expect(r.error).toBeUndefined();
+      expect(r.result!.rows[0]![0]).toBe('&'.repeat(IMPORT_LIMITS.maxCellChars));
+    };
+    await scales(build, 500_000, verify);
+    const bytes = build(5_000_000);
     const before = process.memoryUsage().heapUsed;
-    const { ms, result, error } = await timed(bytes);
-    expect(error).toBeUndefined();
-    expect(result!.rows[0]![0]).toBe('&'.repeat(IMPORT_LIMITS.maxCellChars));
-    expect(ms).toBeLessThan(fast);
+    verify(await timed(bytes));
     expect(process.memoryUsage().heapUsed - before).toBeLessThan(150 * 1024 * 1024);
   }, 120_000);
 
   it('I1 · pocas cadenas compartidas largas repetidas en muchas celdas: se rechaza por exceso de contenido', async () => {
     const strings = Array.from({ length: 400 }, (_, i) => `${i}`.padEnd(1200, 'a'));
     const sst = `<sst ${NS}>${strings.map((t) => `<si><t>${t}</t></si>`).join('')}</sst>`;
-    const rows = Array.from({ length: 5000 }, (_, r) => `<row>${Array.from({ length: 40 }, (_, c) => `<c r="${colName(c % 26)}${r + 1}" t="s"><v>${(r * 7 + c) % 400}</v></c>`).join('')}</row>`).join('');
-    const bytes = xlsx({ sheets: [{ name: 'H', rows: [] }], sheetXmlOverride: sheetOnly(rows), extra: [{ name: 'xl/sharedStrings.xml', data: Buffer.from(sst) }] });
-    const { ms, error } = await timed(bytes);
-    expect(error?.code).toBe('FILE_TOO_MUCH_CONTENT');
-    expect(error?.message).toMatch(/demasiado contenido/);
-    expect(ms).toBeLessThan(fast * 3);
+    const build = (rowCount: number) => {
+      const rows = Array.from({ length: rowCount }, (_, r) => `<row>${Array.from({ length: 40 }, (_, c) => `<c r="${colName(c % 26)}${r + 1}" t="s"><v>${(r * 7 + c) % 400}</v></c>`).join('')}</row>`).join('');
+      return xlsx({ sheets: [{ name: 'H', rows: [] }], sheetXmlOverride: sheetOnly(rows), extra: [{ name: 'xl/sharedStrings.xml', data: Buffer.from(sst) }] });
+    };
+    await scales(build, 500, (r) => {
+      expect(r.error?.code).toBe('FILE_TOO_MUCH_CONTENT');
+      expect(r.error?.message).toMatch(/demasiado contenido/);
+    });
   }, 120_000);
 
   it('I1 · más celdas con contenido que el tope se rechaza', async () => {
@@ -683,7 +725,11 @@ describe('denegación de servicio: cada ataque termina rápido y con un resultad
     expect(error?.code).toBe('FILE_TOO_MUCH_CONTENT');
   }, 120_000);
 
-  /** Cuenta cuántas veces respiró el bucle de eventos mientras corre `work` (si no cede el turno, serán casi cero). */
+  /**
+   * Cuenta cuántas veces respiró el bucle de eventos mientras corre `work` y cuánto tardó. El lector suelta el turno cada ~8 ms
+   * de trabajo, así que lo esperado depende del tiempo que tardó (no de un número fijo, que una máquina ocupada rompe): se
+   * exige al menos una respiración por cada 32 ms, y nunca menos de 2.
+   */
   async function breathingTurns(work: () => Promise<unknown>) {
     let turns = 0;
     let running = true;
@@ -692,27 +738,29 @@ describe('denegación de servicio: cada ataque termina rápido y con un resultad
       turns++;
       setImmediate(spin);
     };
+    const t0 = performance.now();
     setImmediate(spin);
     const out = await work();
     running = false;
-    return { turns, out };
+    const ms = performance.now() - t0;
+    return { turns, out, ms, expected: Math.max(2, Math.floor(ms / 32)) };
   }
 
   it('I2 · el lector cede el control al resto del servidor mientras trabaja (hoja grande)', async () => {
     const rows = Array.from({ length: 5000 }, (_, r) => `<row>${Array.from({ length: 15 }, (_, c) => `<c t="inlineStr"><is><t>${r ? `v${r}-${c}` : `c${c}`}</t></is></c>`).join('')}</row>`).join('');
     const bytes = xlsx({ sheets: [{ name: 'H', rows: [] }], sheetXmlOverride: sheetOnly(rows), storeSheet: true });
-    const { turns, out } = await breathingTurns(() => readImportFile(bytes));
+    const { turns, out, expected, ms } = await breathingTurns(() => readImportFile(bytes));
     expect((out as { rows: unknown[] }).rows).toHaveLength(4999);
-    expect(turns).toBeGreaterThan(12);
+    expect(turns).toBeGreaterThanOrEqual(expected);
   }, 120_000);
 
   it('I2 · el CSV también cede el control', async () => {
     const head = Array.from({ length: 200 }, (_, c) => `c${c}`).join(',');
     const body = Array.from({ length: 2000 }, (_, r) => Array.from({ length: 200 }, (_, c) => `v${r}-${c}`).join(',')).join('\n');
     const text = `${head}\n${body}`;
-    const { turns, out } = await breathingTurns(() => readImportFile(csv(text)));
+    const { turns, out, expected, ms } = await breathingTurns(() => readImportFile(csv(text)));
     expect((out as { rows: unknown[] }).rows).toHaveLength(2000);
-    expect(turns).toBeGreaterThan(12);
+    expect(turns).toBeGreaterThanOrEqual(expected);
   }, 120_000);
 });
 
@@ -751,5 +799,120 @@ describe('limpieza reforzada y referencias', () => {
   it('M4 · una referencia sin letras se rechaza como dañada', async () => {
     const sheet = `<worksheet ${NS}><sheetData><row><c r="1" t="inlineStr"><is><t>x</t></is></c></row></sheetData></worksheet>`;
     expect((await failure(xlsx({ sheets: [{ name: 'H', rows: [] }], sheetXmlOverride: sheet }))).code).toBe('FILE_CORRUPT');
+  });
+});
+
+// ---------- mutantes que sobrevivían (T4): cada prueba fija un valor que antes nadie vigilaba ----------
+
+describe('columna de teléfono sugerida por los valores: el umbral es 60 %', () => {
+  /** Dos columnas sin pistas en el título: «Nombre» (nunca teléfonos) y «Dato», con `phones` de `total` valores que parecen teléfono. */
+  const suggest = async (phones: number, total: number, phoneLike = '3001112233') => {
+    const lines = Array.from({ length: total }, (_, i) => `Ana,${i < phones ? phoneLike : 'abc'}`);
+    return (await readImportFile(csv(`Nombre,Dato\n${lines.join('\n')}\n`))).suggestedPhoneColumn;
+  };
+
+  it('55 % de teléfonos no se sugiere; 60 % justo y 65 % sí', async () => {
+    expect(await suggest(11, 20)).toBeNull();
+    expect(await suggest(12, 20)).toBe(1);
+    expect(await suggest(13, 20)).toBe(1);
+  });
+
+  it('solo se miran las primeras 50 filas', async () => {
+    // 32 de las primeras 50 (64 %) parecen teléfono; las 50 siguientes no: si se miraran todas, serían 32 %.
+    const lines = Array.from({ length: 100 }, (_, i) => `Ana,${i < 32 ? '3001112233' : 'abc'}`);
+    expect((await readImportFile(csv(`Nombre,Dato\n${lines.join('\n')}\n`))).suggestedPhoneColumn).toBe(1);
+  });
+
+  it('un teléfono tiene de 7 a 15 dígitos (6 y 16 no)', async () => {
+    expect(await suggest(20, 20, '123456')).toBeNull();
+    expect(await suggest(20, 20, '1234567')).toBe(1);
+    expect(await suggest(20, 20, '123456789012345')).toBe(1);
+    expect(await suggest(20, 20, '1234567890123456')).toBeNull();
+  });
+
+  it('las celdas vacías no cuentan en la proporción', async () => {
+    const lines = ['Ana,3001112233', 'Luis,', 'Sol,', 'Eva,', 'Pía,3002223344', 'Rex,'];
+    expect((await readImportFile(csv(`Nombre,Dato\n${lines.join('\n')}\n`))).suggestedPhoneColumn).toBe(1);
+  });
+});
+
+describe('texto fonético en cadenas compartidas', () => {
+  it('lo que va dentro de «rPh» no se mezcla con el texto de la celda (cadena compartida)', async () => {
+    const sst = `<sst ${NS}><si><r><t>Ma</t></r><r><t>ría</t></r><rPh sb="0" eb="2"><t>ruido</t></rPh></si><si><t>Teléfono</t></si></sst>`;
+    const sheet = `<worksheet ${NS}><sheetData><row><c r="A1" t="s"><v>1</v></c><c r="B1" t="inlineStr"><is><t>Nombre</t></is></c></row><row><c r="A2" t="inlineStr"><is><t>573001112222</t></is></c><c r="B2" t="s"><v>0</v></c></row></sheetData></worksheet>`;
+    const r = await readImportFile(xlsx({ sheets: [{ name: 'H', rows: [] }], sheetXmlOverride: sheet, extra: [{ name: 'xl/sharedStrings.xml', data: Buffer.from(sst) }] }));
+    expect(r.rows[0]![1]).toBe('María');
+  });
+});
+
+describe('delimitador del CSV', () => {
+  it('en empate de comas y puntos y coma gana la coma', async () => {
+    const a = await readImportFile(csv('a,b;c\n1,2;3\n'));
+    expect(a.columns).toEqual(['a', 'b;c']);
+    expect(a.rows).toEqual([['1', '2;3']]);
+    const b = await readImportFile(csv('a;b,c\n1;2,3\n'));
+    expect(b.columns).toEqual(['a;b', 'c']);
+  });
+
+  it('con más puntos y coma gana el punto y coma; con más comas, la coma', async () => {
+    expect((await readImportFile(csv('a;b;c,d\n1;2;3,4\n'))).columns).toEqual(['a', 'b', 'c,d']);
+    expect((await readImportFile(csv('a,b,c;d\n1,2,3;4\n'))).columns).toEqual(['a', 'b', 'c;d']);
+  });
+
+  it('las comas entre comillas no cuentan, y solo se mira la primera línea', async () => {
+    expect((await readImportFile(csv('"x,y,z";b\n1;2\n'))).columns).toEqual(['x,y,z', 'b']);
+    expect((await readImportFile(csv('a,b\n1;2;3;4;5\n'))).columns).toEqual(['a', 'b']);
+  });
+});
+
+describe('controles en un CSV', () => {
+  it('un byte de control como 0x1F (o 0x08, 0x1E) lo vuelve binario: se rechaza; el espacio (0x20), la tabulación y los saltos no', async () => {
+    for (const code of [0x08, 0x1e, 0x1f]) {
+      const bad = Buffer.from(`Nombre,Teléfono\nAna${String.fromCharCode(code)}Gómez,573001112222\n`);
+      expect((await failure(bad)).code).toBe('FILE_TYPE_NOT_SUPPORTED');
+    }
+    const r = await readImportFile(csv('Nombre,Teléfono\nAna Gómez\tR,573001112222\r\n'));
+    expect(r.rows[0]![0]).toBe('Ana Gómez R');
+  });
+});
+
+describe('fechas de Excel: casos de borde de la serie', () => {
+  const styles = `<styleSheet ${NS}><cellXfs count="1"><xf numFmtId="14"/></cellXfs></styleSheet>`;
+  const dates = async (serials: (number | string)[], workbookPr?: string) =>
+    (await readImportFile(xlsx({ sheets: [{ name: 'H', rows: [['N', 'F'], ...serials.map((v) => ['a', { raw: `<c r="{ref}" s="0"><v>${v}</v></c>` }] as Cell[])] }], styles, workbookPr }))).rows.map((x) => x[1]);
+
+  it('serie 1 es el 1 de enero de 1900; 59 es el 28 de febrero', async () => {
+    expect(await dates([1, 2, 59])).toEqual(['01/01/1900', '02/01/1900', '28/02/1900']);
+  });
+
+  it('el 29/02/1900 que Excel inventa (serie 60) cae en el 1 de marzo, igual que la 61; la 62 es el 2', async () => {
+    expect(await dates([60, 61, 62])).toEqual(['01/03/1900', '01/03/1900', '02/03/1900']);
+  });
+
+  it('una serie menor que 1 es solo una hora, y 1 ya es un día', async () => {
+    expect(await dates([0, 0.5, 0.75, 1, 1.5])).toEqual(['00:00', '12:00', '18:00', '01/01/1900', '01/01/1900 12:00']);
+  });
+
+  it('los límites: 2 958 465 es el 31/12/9999; 2 958 466, un negativo y un texto largo se dejan como están', async () => {
+    expect(await dates([2958465, 2958466, -1, 'x'.repeat(41)])).toEqual(['31/12/9999', '2958466', '-1', 'x'.repeat(41)]);
+  });
+
+  it('en el sistema 1904 la serie 0 es una hora y la 1 es el 2 de enero', async () => {
+    expect(await dates([0, 1], '<workbookPr date1904="1"/>')).toEqual(['00:00', '02/01/1904']);
+  });
+});
+
+describe('acumulación de una celda en un CSV', () => {
+  it('lo que pasa de 2 000 caracteres de una celda no se guarda (antes de recortar los espacios)', async () => {
+    // 1 990 espacios + 100 letras: solo caben 10 letras en los 2 000 que se acumulan.
+    const r = await readImportFile(csv(`Nombre,Teléfono\n${' '.repeat(1990)}${'a'.repeat(100)},573001112222\n`));
+    expect(r.rows[0]![0]).toBe('a'.repeat(10));
+  });
+
+  it('cada celda acumula por separado: una larga no deja sin sitio a la siguiente, y el valor final se recorta a 1 000', async () => {
+    const r = await readImportFile(csv(`Nombre,Teléfono,Nota\n${'x'.repeat(5000)},573001112222,hola\n"${'y'.repeat(1500)}",573003334444,"${'z'.repeat(999)}"\n`));
+    expect(r.rows[0]).toEqual(['x'.repeat(1000), '573001112222', 'hola']);
+    expect(r.rows[1]![0]).toHaveLength(1000);
+    expect(r.rows[1]![2]).toBe('z'.repeat(999));
   });
 });
