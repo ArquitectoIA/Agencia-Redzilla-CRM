@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { InboxService } from './inbox.service.js';
+import { GeocodingService } from './geocoding.service.js';
 import { SavedPlacesService } from './saved-places.service.js';
 import { SavedViewsService } from './saved-views.service.js';
 import { parseForm, toMedia, uploadedFile, type IncomingFile } from './upload-form.js';
@@ -315,13 +316,28 @@ export const savedPlaceSchema = z.object({
   address: z.string().max(500).optional(),
 });
 
+/** Dirección y ciudad escritas por quien atiende; solo eso viaja al servicio de mapas. */
+export const placeSearchSchema = z.object({
+  address: z.string().trim().min(3).max(200),
+  city: z.string().trim().min(2).max(80),
+});
+
 @Controller()
 export class InboxResourcesController {
   constructor(
     private readonly inbox: InboxService,
     private readonly savedViews: SavedViewsService,
     private readonly savedPlaces: SavedPlacesService,
+    private readonly geocoding: GeocodingService,
   ) {}
+
+  /** Convierte «dirección, ciudad» en coordenadas (hasta 3 coincidencias). Las coordenadas viajan al navegador solo para enviarse. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post('places/search')
+  @HttpCode(200)
+  searchPlaces(@Body({ schema: placeSearchSchema }) body: { address: string; city: string }) {
+    return this.geocoding.search(body.address, body.city);
+  }
 
   @AccountScoped()
   @Get('saved-places')

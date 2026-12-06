@@ -522,6 +522,11 @@ export function useLugaresGuardados(enabled = true) {
   return useQuery({ queryKey: ["saved-places", acc], queryFn: inboxService.savedPlaces, enabled: !!acc && enabled, staleTime: 5 * 60_000 });
 }
 
+/** Busca «dirección, ciudad» en el mapa (hasta 3 coincidencias). El error trae la frase del servidor para mostrarla en el diálogo. */
+export function useBuscarDireccion() {
+  return useMutation({ mutationFn: inboxService.searchPlaces });
+}
+
 /** Guardar y borrar lugares (solo dueño, administrador y gerente); refresca la lista al terminar. */
 export function useGestionarLugares() {
   const acc = useAcc();

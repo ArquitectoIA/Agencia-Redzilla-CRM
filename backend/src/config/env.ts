@@ -59,6 +59,8 @@ const envSchema = z.object({
   VAPID_SUBJECT: z.string().optional().default('').transform((v) => v.trim()),
   ANTHROPIC_API_KEY: z.string().optional().default(''),
   OPENAI_API_KEY: z.string().optional().default(''),
+  /** Llave de la API de geocodificación de Google (solo ese servicio). Sin ella, «Enviar ubicación» no busca direcciones nuevas. */
+  GOOGLE_MAPS_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
   AI_DEFAULT_PROVIDER: z.string().default('mock'),
   ENABLE_DEV_TOOLS: z
     .string()

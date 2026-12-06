@@ -2,19 +2,18 @@ import type { Page, Request } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
 
 /**
- * Lugares guardados dentro de «Enviar ubicación»: el equipo ve la lista y manda uno con un toque; dueño, administrador y
- * gerente además guardan y borran. El servidor se simula: no se guarda ni se manda nada de verdad.
+ * Lugares guardados dentro de «Enviar ubicación»: el equipo ve la lista y manda uno; dueño, administrador y gerente
+ * además guardan (desde «Lugar nuevo», tras buscar) y borran. Los servidores se simulan: no se llama a Google ni se manda nada.
  */
 type Lugar = { id: string; name: string; latitude: number; longitude: number; address: string | null };
 const OFICINA: Lugar = { id: "p1", name: "Oficina", latitude: 4.6533, longitude: -74.0836, address: "Calle 1 # 2-3, Bogotá" };
 const BODEGA: Lugar = { id: "p2", name: "Bodega", latitude: 4.7, longitude: -74.1, address: null };
+const ENCONTRADA = { address: "Cl. 80 #7-1, Bogotá, Colombia", latitude: 4.65, longitude: -74.08, exact: true };
 
 const clip = (page: Page) => page.getByRole("button", { name: "Adjuntar un archivo" });
 const dialogo = (page: Page) => page.getByRole("dialog", { name: "Enviar ubicación" });
-const coordenadas = (page: Page) => dialogo(page).getByLabel("Coordenadas");
-const nombre = (page: Page) => dialogo(page).getByLabel("Nombre del lugar (opcional)");
-const direccion = (page: Page) => dialogo(page).getByLabel("Dirección (opcional)");
 const guardar = (page: Page) => dialogo(page).getByRole("button", { name: "Guardar este lugar" });
+const nombreAGuardar = (page: Page) => dialogo(page).getByLabel("Nombre del lugar (opcional)");
 const rutaDeLugares = /\/api\/saved-places(\/[a-z0-9]+)?$/;
 const rutaDeEnvio = /\/api\/conversations\/[a-z0-9]+\/messages$/;
 
@@ -61,6 +60,7 @@ async function permitirEscribir(page: Page) {
 
 async function abrirDialogo(page: Page) {
   await permitirEscribir(page);
+  await page.route(/\/api\/places\/search$/, (route) => route.fulfill({ json: [ENCONTRADA] }));
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').first().click();
   await expect(page.getByPlaceholder(/Escribe un mensaje|Nota visible/)).toBeVisible();
@@ -69,33 +69,33 @@ async function abrirDialogo(page: Page) {
   await expect(dialogo(page)).toBeVisible();
 }
 
+/** Pasa a «Lugar nuevo» y busca la dirección simulada, para tener un resultado que guardar. */
+async function buscarLugarNuevo(page: Page) {
+  await dialogo(page).getByRole("tab", { name: "Lugar nuevo" }).click();
+  await dialogo(page).getByLabel("Dirección", { exact: true }).fill("Calle 80 # 7-1");
+  await dialogo(page).getByLabel("Ciudad", { exact: true }).fill("Bogotá");
+  await dialogo(page).getByRole("button", { name: "Buscar en el mapa" }).click();
+  await expect(dialogo(page).getByText(ENCONTRADA.address)).toBeVisible();
+}
+
 function ubicacionEnviada(payload: Record<string, unknown>, body: string | null) {
   return { id: "loc-1", conversationId: "x", direction: "OUTBOUND", senderType: "USER", senderUserId: "u", type: "LOCATION", body, mediaUrl: null, payload, templateName: null, status: "SENT", error: null, aiModel: null, createdAt: new Date().toISOString() };
 }
 
 test.describe("Lugares guardados: ver y mandar", () => {
-  test("la lista muestra los lugares y tocar uno llena coordenadas, nombre y dirección", async ({ app }) => {
+  test("la lista muestra los lugares; elegir uno habilita enviar, sin ver coordenadas", async ({ app }) => {
     await simularLugares(app, [OFICINA, BODEGA]);
     await abrirDialogo(app);
-    await expect(dialogo(app).getByText("Lugares guardados")).toBeVisible();
     await expect(dialogo(app).getByRole("button", { name: "Usar el lugar Oficina" })).toBeVisible();
     await expect(dialogo(app).getByRole("button", { name: "Usar el lugar Bodega" })).toBeVisible();
+    await expect(dialogo(app).getByRole("button", { name: "Enviar ubicación" })).toBeDisabled();
     await dialogo(app).getByRole("button", { name: "Usar el lugar Oficina" }).click();
-    await expect(coordenadas(app)).toHaveValue("4.6533, -74.0836");
-    await expect(nombre(app)).toHaveValue("Oficina");
-    await expect(direccion(app)).toHaveValue("Calle 1 # 2-3, Bogotá");
+    await expect(dialogo(app).getByRole("button", { name: "Usar el lugar Oficina" })).toHaveAttribute("aria-pressed", "true");
+    await expect(dialogo(app).getByRole("button", { name: "Enviar ubicación" })).toBeEnabled();
+    await expect(dialogo(app).getByText(/4\.6533/)).toHaveCount(0);
   });
 
-  test("un lugar sin dirección deja la dirección vacía", async ({ app }) => {
-    await simularLugares(app, [OFICINA, BODEGA]);
-    await abrirDialogo(app);
-    await dialogo(app).getByRole("button", { name: "Usar el lugar Oficina" }).click();
-    await dialogo(app).getByRole("button", { name: "Usar el lugar Bodega" }).click();
-    await expect(nombre(app)).toHaveValue("Bodega");
-    await expect(direccion(app)).toHaveValue("");
-  });
-
-  test("tocar un lugar y enviar manda una ubicación con sus datos", async ({ app }) => {
+  test("elegir un lugar y enviar manda una ubicación con su nombre y dirección", async ({ app }) => {
     let pedido: Request | undefined;
     await app.route(rutaDeEnvio, (route) => {
       if (route.request().method() !== "POST") return route.fallback();
@@ -110,6 +110,22 @@ test.describe("Lugares guardados: ver y mandar", () => {
     expect(pedido!.postDataJSON()).toMatchObject({ type: "LOCATION", latitude: 4.6533, longitude: -74.0836, name: "Oficina", address: "Calle 1 # 2-3, Bogotá" });
   });
 
+  test("un lugar sin dirección se envía solo con su nombre", async ({ app }) => {
+    let pedido: Request | undefined;
+    await app.route(rutaDeEnvio, (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      pedido = route.request();
+      return route.fulfill({ status: 201, json: ubicacionEnviada({ lat: 4.7, lng: -74.1, name: "Bodega" }, "Bodega") });
+    });
+    await simularLugares(app, [OFICINA, BODEGA]);
+    await abrirDialogo(app);
+    await dialogo(app).getByRole("button", { name: "Usar el lugar Bodega" }).click();
+    await dialogo(app).getByRole("button", { name: "Enviar ubicación" }).click();
+    await expect(dialogo(app)).toHaveCount(0);
+    expect(pedido!.postDataJSON()).toMatchObject({ latitude: 4.7, longitude: -74.1, name: "Bodega" });
+    expect(pedido!.postDataJSON().address).toBeUndefined();
+  });
+
   test("sin lugares guardados lo explica en una frase", async ({ app }) => {
     await simularLugares(app, []);
     await abrirDialogo(app);
@@ -118,28 +134,28 @@ test.describe("Lugares guardados: ver y mandar", () => {
 });
 
 test.describe("Lugares guardados: guardar y borrar (gerente)", () => {
-  test("«Guardar este lugar» manda nombre y coordenadas y el lugar aparece en la lista", async ({ app }) => {
+  test("tras buscar, «Guardar este lugar» manda nombre y coordenadas y el lugar aparece en la lista", async ({ app }) => {
     const pedidos = await simularLugares(app, []);
     await abrirDialogo(app);
-    await coordenadas(app).fill("4.65, -74.08");
-    await nombre(app).fill("  Sucursal Norte ");
-    await direccion(app).fill("Carrera 7 # 80-1");
+    await buscarLugarNuevo(app);
+    await nombreAGuardar(app).fill("  Sucursal Norte ");
     await guardar(app).click();
-    await expect(dialogo(app).getByRole("button", { name: "Usar el lugar Sucursal Norte" })).toBeVisible();
+    await expect.poll(() => pedidos.some((p) => p.metodo === "POST")).toBe(true);
     const alta = pedidos.find((p) => p.metodo === "POST");
-    expect(alta?.cuerpo).toEqual({ name: "Sucursal Norte", latitude: 4.65, longitude: -74.08, address: "Carrera 7 # 80-1" });
+    expect(alta?.cuerpo).toEqual({ name: "Sucursal Norte", latitude: 4.65, longitude: -74.08, address: ENCONTRADA.address });
+    await dialogo(app).getByRole("tab", { name: "Lugares guardados" }).click();
+    await expect(dialogo(app).getByRole("button", { name: "Usar el lugar Sucursal Norte" })).toBeVisible();
   });
 
-  test("sin nombre, o con coordenadas que no se entienden, no deja guardar", async ({ app }) => {
+  test("sin resultado o sin nombre no deja guardar", async ({ app }) => {
     await simularLugares(app, []);
     await abrirDialogo(app);
+    await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
+    await expect(guardar(app)).toHaveCount(0);
+    await buscarLugarNuevo(app);
     await expect(guardar(app)).toBeDisabled();
-    await coordenadas(app).fill("4.65, -74.08");
-    await expect(guardar(app)).toBeDisabled();
-    await nombre(app).fill("Oficina");
+    await nombreAGuardar(app).fill("Oficina");
     await expect(guardar(app)).toBeEnabled();
-    await coordenadas(app).fill("mi casa");
-    await expect(guardar(app)).toBeDisabled();
   });
 
   test("si el servidor rechaza el nombre repetido, se avisa y el diálogo sigue abierto", async ({ app }) => {
@@ -149,8 +165,8 @@ test.describe("Lugares guardados: guardar y borrar (gerente)", () => {
       return route.fulfill({ status: 409, json: { message: "Ya hay un lugar guardado con ese nombre" } });
     });
     await abrirDialogo(app);
-    await coordenadas(app).fill("4.65, -74.08");
-    await nombre(app).fill("Oficina");
+    await buscarLugarNuevo(app);
+    await nombreAGuardar(app).fill("Oficina");
     await guardar(app).click();
     await expect(app.getByText("Ya hay un lugar guardado con ese nombre")).toBeVisible();
     await expect(dialogo(app)).toBeVisible();
@@ -166,6 +182,31 @@ test.describe("Lugares guardados: guardar y borrar (gerente)", () => {
   });
 });
 
+test.describe("Lugares guardados: zona aproximada y reinicio", () => {
+  test("una zona aproximada no se guarda hasta confirmar", async ({ app }) => {
+    await simularLugares(app, []);
+    await abrirDialogo(app);
+    await app.route(/\/api\/places\/search$/, (route) => route.fulfill({ json: [{ ...ENCONTRADA, exact: false }] }));
+    await buscarLugarNuevo(app);
+    await nombreAGuardar(app).fill("Zona");
+    await expect(guardar(app)).toBeDisabled();
+    await dialogo(app).getByRole("checkbox", { name: /Entiendo.*enviar/ }).check();
+    await expect(guardar(app)).toBeEnabled();
+  });
+
+  test("al cancelar y reabrir no queda ningún lugar elegido", async ({ app }) => {
+    await simularLugares(app, [OFICINA]);
+    await abrirDialogo(app);
+    await dialogo(app).getByRole("button", { name: "Usar el lugar Oficina" }).click();
+    await expect(dialogo(app).getByRole("button", { name: "Enviar ubicación" })).toBeEnabled();
+    await dialogo(app).getByRole("button", { name: "Cancelar" }).click();
+    await clip(app).click();
+    await app.getByRole("menuitem", { name: /Ubicación/ }).click();
+    await expect(dialogo(app).getByRole("button", { name: "Enviar ubicación" })).toBeDisabled();
+    await expect(dialogo(app).getByRole("button", { name: "Usar el lugar Oficina" })).toHaveAttribute("aria-pressed", "false");
+  });
+});
+
 test.describe("Lugares guardados: el propietario también guarda y borra", () => {
   test.use({ rol: "propietario" });
 
@@ -173,8 +214,8 @@ test.describe("Lugares guardados: el propietario también guarda y borra", () =>
     await simularLugares(app, [OFICINA]);
     await abrirDialogo(app);
     await expect(dialogo(app).getByRole("button", { name: "Borrar el lugar Oficina" })).toBeVisible();
-    await coordenadas(app).fill("4.65, -74.08");
-    await nombre(app).fill("Nuevo");
+    await buscarLugarNuevo(app);
+    await nombreAGuardar(app).fill("Nuevo");
     await expect(guardar(app)).toBeEnabled();
   });
 });
@@ -182,13 +223,14 @@ test.describe("Lugares guardados: el propietario también guarda y borra", () =>
 test.describe("Lugares guardados: un asesor solo los usa", () => {
   test.use({ rol: "asesor" });
 
-  test("ve y usa la lista, pero no ve «Guardar este lugar» ni borrar", async ({ app }) => {
+  test("ve y usa la lista, busca y envía, pero no ve «Guardar este lugar» ni borrar", async ({ app }) => {
     await simularLugares(app, [OFICINA]);
     await abrirDialogo(app);
-    await expect(dialogo(app).getByRole("button", { name: "Usar el lugar Oficina" })).toBeVisible();
     await dialogo(app).getByRole("button", { name: "Usar el lugar Oficina" }).click();
-    await expect(nombre(app)).toHaveValue("Oficina");
-    await expect(guardar(app)).toHaveCount(0);
+    await expect(dialogo(app).getByRole("button", { name: "Enviar ubicación" })).toBeEnabled();
     await expect(dialogo(app).getByRole("button", { name: /Borrar el lugar/ })).toHaveCount(0);
+    await buscarLugarNuevo(app);
+    await expect(dialogo(app).getByRole("button", { name: "Enviar ubicación" })).toBeEnabled();
+    await expect(guardar(app)).toHaveCount(0);
   });
 });
