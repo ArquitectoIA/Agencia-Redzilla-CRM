@@ -181,3 +181,10 @@ La persona responsable pidió que la imagen, el video o el documento de una plan
 - El informe es un resumen general por fila (destinatarios, enviados, entregados, vistos, fallidos, respondieron). Sin lista por persona ni motivos en pantalla. Exportar la información de un masivo será una función aparte; el estado y el error de cada destinatario se guardan desde ya.
 - Del código de la versión 1 se recupera el permiso y las tablas base; lo demás se quita en vez de dejarlo apagado (plan difusiones, §1).
 
+## 2026-12-05 — Difusiones: asistente de cuatro pasos (T14)
+- Plantillas por número: no hay una ruta que las liste por canal fuera de un chat, así que la pantalla usa `GET /api/templates` y deja las aprobadas, sin `unsupported`, de la cuenta de WhatsApp del número elegido (simulados: las de ejemplo; reales: las de su `wabaId`), la misma regla del servidor. El servidor vuelve a comprobarlo al enviar.
+- El archivo de la cabecera sale de la biblioteca de la cuenta (`GET /api/library`, `POST /api/library` para subir uno nuevo), porque la difusión guarda un `mediaFileId`; el chat, en cambio, sube un archivo suelto.
+- Fechas de los filtros: «antes de» = antes de que empiece ese día en Colombia; «después de» = desde que termina ese día. Programar manda `AAAA-MM-DDTHH:mm:00-05:00` (Colombia no tiene horario de verano), sin importar la zona del navegador.
+- Sin borradores: el asistente solo guarda en memoria de la pantalla. Al salir con datos se avisa (botón Cancelar y `beforeunload`); los enlaces del menú no se interceptan.
+- Llave de envío (`requestKey`): una por definición exacta (definición + hora); se repite en reintentos iguales y cambia si algo cambia o si el servidor dijo que la llave ya se usó.
+- `ApiError` ahora trae el cuerpo de la respuesta (`body`) para leer cifras como el tope; nunca se muestra tal cual.

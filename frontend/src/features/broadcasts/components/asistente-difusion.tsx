@@ -9,6 +9,7 @@ import { Card, Skeleton } from "@/components/ui/primitives";
 import { useBiblioteca, useTemplates } from "@/features/inbox/hooks/use-inbox";
 import { enLista } from "@/features/inbox/lib/plantillas";
 import { useChannels } from "@/features/settings/hooks/use-settings";
+import { useAlRechazarPermiso } from "../hooks/use-broadcasts";
 import { useCrearDifusion, useVistaPrevia } from "../hooks/use-nueva-difusion";
 import { audienciaDe, BORRADOR_VACIO, canalesDeEnvio, claveDePlantilla, definicionDe, faltasDeDatos, hayDatos, instanteEnColombia, plantillasDelCanal, type Borrador } from "../lib/borrador";
 import { errorDeEnvio } from "../lib/errores";
@@ -53,6 +54,7 @@ export function AsistenteDifusion() {
   const archivo = biblioteca.data?.find((a) => a.id === b.archivoId) ?? null;
   const vistaPrevia = useVistaPrevia(definicion, paso >= 2);
   const crear = useCrearDifusion();
+  const alRechazar = useAlRechazarPermiso();
 
   // Una llave por definición enviada: la misma si se repite igual (red caída, doble pulsación), nueva si cambia algo.
   const llave = useRef<{ firma: string; key: string } | null>(null);
@@ -96,6 +98,7 @@ export function AsistenteDifusion() {
           router.push("/difusiones");
         },
         onError: (e) => {
+          alRechazar(e);
           const r = errorDeEnvio(e);
           setErrorDeEnvio(r.texto);
           setConfirmando(false);
