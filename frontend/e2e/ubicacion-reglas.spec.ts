@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { enlaceDeMapa, interpretarCoordenadas, motivoDeFalloDeGps, ubicacionParaEnviar } from "../src/features/inbox/lib/ubicacion";
+import { enlaceDeMapa, interpretarCoordenadas, motivoDeFalloDeGps, textoDeCoordenadas, ubicacionParaEnviar } from "../src/features/inbox/lib/ubicacion";
 
 /** Reglas puras de «Enviar ubicación»: leer las coordenadas que se pegan, el enlace del mapa y el armado del envío. No abre el navegador. */
 test.describe("Leer las coordenadas que se pegan", () => {
@@ -60,6 +60,13 @@ test.describe("El enlace del mapa y los errores del GPS", () => {
 
   test("un número muy pequeño no sale en notación científica", () => {
     expect(enlaceDeMapa({ latitude: 0.0000001, longitude: 5 })).toBe("https://www.google.com/maps?q=0.0000001,5");
+  });
+
+  test("las coordenadas de un lugar guardado se escriben de forma que se vuelvan a leer, también las muy pequeñas", () => {
+    expect(textoDeCoordenadas({ latitude: 4.6533, longitude: -74.0836 })).toBe("4.6533, -74.0836");
+    expect(textoDeCoordenadas({ latitude: 0.0000001, longitude: 0 })).toBe("0.0000001, 0");
+    const ida = textoDeCoordenadas({ latitude: 0.0000001, longitude: -0.0000005 });
+    expect(interpretarCoordenadas(ida)).toEqual({ latitude: 0.0000001, longitude: -0.0000005 });
   });
 
   test("cada fallo del GPS se explica en palabras simples", () => {

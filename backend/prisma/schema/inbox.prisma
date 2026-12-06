@@ -386,3 +386,19 @@ model SavedView {
   @@unique([accountId, userId, name])
   @@index([accountId, userId])
 }
+
+/// Lugar con nombre («Oficina», «Sucursal») que todo el equipo de la cuenta puede mandar como ubicación
+model SavedPlace {
+  id        String   @id @default(cuid())
+  accountId String
+  name      String
+  latitude  Float
+  longitude Float
+  address   String?
+  createdAt DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, name])
+  @@index([accountId])
+}

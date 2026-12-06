@@ -2,7 +2,7 @@ import { api } from "@/lib/api/client";
 import type { ArchivoDeBiblioteca } from "../lib/biblioteca";
 import type { ResultadoDeReenvio } from "../lib/reenviar";
 import type { StickerDeCuenta } from "../lib/stickers";
-import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, DuracionSilencio, InboxCounts, InboxFilters, Message, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult, VistaGuardada } from "../types";
+import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, DuracionSilencio, InboxCounts, InboxFilters, Message, LugarGuardado, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult, VistaGuardada } from "../types";
 
 /** Los datos de la plantilla viajan como texto junto al archivo (si lo hay). */
 function formulario(datos: unknown, archivo?: File | null) {
@@ -100,6 +100,9 @@ export const inboxService = {
   vistasGuardadas: () => api.get<VistaGuardada[]>("/saved-views"),
   guardarVista: (input: { name: string; query: string }) => api.post<VistaGuardada>("/saved-views", input),
   borrarVista: (id: string) => api.delete<void>(`/saved-views/${id}`),
+  savedPlaces: () => api.get<LugarGuardado[]>("/saved-places"),
+  createSavedPlace: (input: { name: string; latitude: number; longitude: number; address?: string }) => api.post<LugarGuardado>("/saved-places", input),
+  deleteSavedPlace: (id: string) => api.delete<void>(`/saved-places/${id}`),
   quickReplies: () => api.get<QuickReply[]>("/quick-replies"),
   createQuickReply: (input: { shortcut: string; content: string }) => api.post<QuickReply>("/quick-replies", input),
   updateQuickReply: (id: string, input: { shortcut?: string; content?: string }) => api.patch<QuickReply>(`/quick-replies/${id}`, input),

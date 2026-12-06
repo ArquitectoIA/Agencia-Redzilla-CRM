@@ -37,7 +37,81 @@ function setup(opts: { windowOpen?: boolean; canSend?: boolean; yaEnviado?: unkn
   return { service, prisma, storage, deliver, run };
 }
 
+/** Un WebP «VP8 » con su tamaño escrito en la cabecera, como lo lee WhatsApp. */
+const webpDe = (ancho: number, alto: number) => {
+  const d = new Uint8Array(64);
+  d.set([0x52, 0x49, 0x46, 0x46], 0);
+  d.set([0x57, 0x45, 0x42, 0x50], 8);
+  d.set([0x56, 0x50, 0x38, 0x20], 12);
+  d.set([0x9d, 0x01, 0x2a], 23);
+  d.set([ancho & 0xff, ancho >> 8, alto & 0xff, alto >> 8], 26);
+  return d;
+};
+
 describe('Enviar un sticker', () => {
+  it('un sticker guardado que no mide 512×512 no se manda a WhatsApp: se avisa cuánto mide, sin gastar el envío', async () => {
+    const { service, storage, deliver, run } = setup();
+    storage.read.mockResolvedValue(webpDe(165, 165));
+    const err = await run(() => service.sendSticker('c1', 's1', { clientId: 'cli-12345' })).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(UnprocessableEntityException);
+    expect((err as Error).message).toMatch(/165×165.*512×512/);
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it('si solo falla el ancho o solo el alto, tampoco sale; el aviso pone ancho y alto en su orden y trae el código', async () => {
+    for (const [ancho, alto] of [
+      [512, 300],
+      [300, 512],
+      [513, 512],
+      [512, 511],
+    ]) {
+      const { service, storage, deliver, run } = setup();
+      storage.read.mockResolvedValue(webpDe(ancho, alto));
+      await expect(run(() => service.sendSticker('c1', 's1', { clientId: 'cli-12345' }))).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(deliver).not.toHaveBeenCalled();
+    }
+    const { service, storage, run } = setup();
+    storage.read.mockResolvedValue(webpDe(165, 130));
+    const err = (await run(() => service.sendSticker('c1', 's1', { clientId: 'cli-12345' })).catch((e: unknown) => e)) as UnprocessableEntityException;
+    expect(err.getResponse()).toMatchObject({ code: 'STICKER_SIZE', message: expect.stringContaining('165×130') });
+  });
+
+  it('un sticker viejo del que no se puede leer el tamaño no se bloquea: sale como antes', async () => {
+    const { service, storage, deliver, run } = setup();
+    storage.read.mockResolvedValue(WEBP);
+    await run(() => service.sendSticker('c1', 's1', { clientId: 'cli-12345' }));
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it('uno sin pérdida o animado de 512×512 también sale', async () => {
+    const sinPerdida = new Uint8Array(64);
+    sinPerdida.set([0x52, 0x49, 0x46, 0x46], 0);
+    sinPerdida.set([0x57, 0x45, 0x42, 0x50], 8);
+    sinPerdida.set([0x56, 0x50, 0x38, 0x4c], 12);
+    sinPerdida[20] = 0x2f;
+    const bits = (511 | (511 << 14)) >>> 0;
+    sinPerdida.set([bits & 0xff, (bits >>> 8) & 0xff, (bits >>> 16) & 0xff, (bits >>> 24) & 0xff], 21);
+    const animado = new Uint8Array(64);
+    animado.set([0x52, 0x49, 0x46, 0x46], 0);
+    animado.set([0x57, 0x45, 0x42, 0x50], 8);
+    animado.set([0x56, 0x50, 0x38, 0x58], 12);
+    animado[20] = 0x02;
+    animado.set([0xff, 0x01, 0x00, 0xff, 0x01, 0x00], 24);
+    for (const data of [sinPerdida, animado]) {
+      const { service, storage, deliver, run } = setup();
+      storage.read.mockResolvedValue(data);
+      await run(() => service.sendSticker('c1', 's1', { clientId: 'cli-12345' }));
+      expect(deliver).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('uno de 512×512 sí sale', async () => {
+    const { service, storage, deliver, run } = setup();
+    storage.read.mockResolvedValue(webpDe(512, 512));
+    await run(() => service.sendSticker('c1', 's1', { clientId: 'cli-12345' }));
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
   it('lo lee del disco y lo entrega marcado como sticker, sin texto y sin guardar otra copia', async () => {
     const { service, prisma, storage, deliver, run } = setup();
     await run(() => service.sendSticker('c1', 's1', { clientId: 'cli-12345' }));
