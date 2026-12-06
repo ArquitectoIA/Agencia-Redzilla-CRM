@@ -1156,8 +1156,8 @@ test.describe("El asistente", () => {
     await vistaPreviaFingida(app, { recipients: 5 });
     await hastaRevisar(app, { todos: true });
     const audiencia = app.getByTestId("audiencia");
-    await expect(audiencia).toHaveText("Audiencia: todos los contactos");
-    await expect(app.getByRole("region", { name: "Resumen" })).toContainText("todos los contactos");
+    await expect(audiencia).toHaveText("Todos los contactos");
+    await expect(app.getByRole("region", { name: "Resumen" })).toContainText("Todos los contactos");
     await atras(app).click();
     await app.getByRole("button", { name: "Con filtros", exact: true }).click();
     await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
@@ -1170,7 +1170,7 @@ test.describe("El asistente", () => {
     await siguiente(app).click();
     const texto = (await audiencia.textContent()) ?? "";
     for (const parte of ["etiquetas Interesado", "etapa Calificado", "responsable Valentina Ruiz", "número WhatsApp Ventas", "último mensaje antes del 1 de diciembre de 2026", "último mensaje después del 30 de junio de 2026"]) expect(texto).toContain(parte);
-    expect(texto).not.toContain("todos los contactos");
+    expect(texto.toLowerCase()).not.toContain("todos los contactos");
     expect(await desplazamientoHorizontal(app)).toBe(0);
     await foto(app, "paso4-audiencia");
   });

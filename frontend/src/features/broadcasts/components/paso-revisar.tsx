@@ -84,9 +84,9 @@ export function PasoRevisar(p: Props) {
               <dd className="font-semibold break-words">{nombreLegible(p.plantilla.name)}</dd>
             </div>
             <div>
-              <dt className="text-[12px] text-muted">Audiencia</dt>
+              <dt className="text-[12px] text-muted">Va a</dt>
               <dd data-testid="audiencia" className={aTodos ? "rounded-lg bg-warning/15 px-2 py-1 font-semibold break-words" : "font-semibold break-words"}>
-                {aTodos ? "Audiencia: todos los contactos" : `Audiencia: ${audiencia}`}
+                {aTodos ? "Todos los contactos" : `Contactos con ${audiencia}`}
               </dd>
             </div>
           </dl>
