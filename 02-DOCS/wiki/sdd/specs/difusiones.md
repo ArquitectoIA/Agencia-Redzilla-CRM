@@ -201,7 +201,7 @@ Además puede:
 - M22 — Dada una difusión lista, cuando se pulsa «Enviar ahora» un domingo a las 11 de la noche, entonces sale.
 - M23 — Dada una difusión programada para una fecha y hora futuras, cuando llega esa hora, entonces sale sola; antes de esa hora no sale ningún mensaje.
 - M24 — Dada una fecha y hora pasadas, cuando se intenta programar, entonces se rechaza.
-- M25 — Dada una difusión programada, cuando se cancela antes de su hora, entonces no sale ningún mensaje; cuando se edita, sale con los cambios.
+- M25 — Dada una difusión programada, cuando se cancela antes de su hora, entonces no sale ningún mensaje. Una programada no se edita (decisión 2026-12-05): si hay que cambiarla, se cancela y se hace otra.
 - M26 — Dada una difusión programada cuya plantilla deja de estar aprobada antes de la hora, cuando llega la hora, entonces no sale y queda cancelada con el motivo.
 - M27 — Dada una difusión enviándose con 100 pendientes, cuando se cancela, entonces los pendientes no salen y quedan como cancelados; los ya enviados no cambian.
 
