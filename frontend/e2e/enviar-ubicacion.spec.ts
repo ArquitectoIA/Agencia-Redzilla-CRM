@@ -176,6 +176,49 @@ test.describe("Mi ubicación: compartir dónde estoy", () => {
   });
 });
 
+/** El navegador tarda en contestar (el aviso de permiso) o falla con un código: se simula el GPS a mano. */
+async function gpsLento(page: Page, ms: number, error?: number) {
+  await page.addInitScript(
+    ({ ms, error }) => {
+      navigator.geolocation.getCurrentPosition = (ok, ko) => {
+        setTimeout(() => (error ? ko?.({ code: error } as GeolocationPositionError) : ok({ coords: { latitude: 4.6533, longitude: -74.0836 } } as GeolocationPosition)), ms);
+      };
+    },
+    { ms, error },
+  );
+}
+
+test.describe("Mi ubicación: respuestas lentas y fallos", () => {
+  test("si se cambia de pestaña mientras el navegador contesta, la ubicación aparece al volver", async ({ app }) => {
+    await gpsLento(app, 900);
+    await abrirDialogo(app);
+    await miUbicacion(app).click();
+    await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
+    await app.evaluate(() => new Promise((r) => setTimeout(r, 1300)));
+    await dialogo(app).getByRole("tab", { name: "Mi ubicación" }).click();
+    await expect(dialogo(app).getByText("Encontré tu ubicación")).toBeVisible();
+    await expect(enviar(app)).toBeEnabled();
+  });
+
+  test("al salir de «Mi ubicación» y volver, la posición anterior no se conserva", async ({ app }) => {
+    await abrirDialogo(app);
+    await miUbicacion(app).click();
+    await expect(enviar(app)).toBeEnabled();
+    await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
+    await dialogo(app).getByRole("tab", { name: "Mi ubicación" }).click();
+    await expect(dialogo(app).getByText("Encontré tu ubicación")).toHaveCount(0);
+    await expect(enviar(app)).toBeDisabled();
+  });
+
+  test("cuando el navegador no logra ubicarte, lo explica y remite a los otros caminos", async ({ app }) => {
+    await gpsLento(app, 50, 2);
+    await abrirDialogo(app);
+    await miUbicacion(app).click();
+    await expect(dialogo(app).getByRole("alert").filter({ hasText: /No se pudo saber dónde estás/ })).toBeVisible();
+    await expect(enviar(app)).toBeDisabled();
+  });
+});
+
 test.describe("Mi ubicación: sin permiso del navegador", () => {
   test.use({ permissions: [] });
 
@@ -290,6 +333,27 @@ test.describe("Lugar nuevo: buscar y enviar", () => {
       await expect(enviar(app)).toBeDisabled();
     });
   }
+
+  test("si se mira otra pestaña mientras busca, el resultado aparece al volver", async ({ app }) => {
+    await simularBusqueda(app, [EXACTA], 900);
+    await abrirDialogo(app);
+    await buscarDireccion(app);
+    await dialogo(app).getByRole("tab", { name: "Lugares guardados" }).click();
+    await app.evaluate(() => new Promise((r) => setTimeout(r, 1300)));
+    await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
+    await expect(dialogo(app).getByText(EXACTA.address)).toBeVisible();
+    await expect(enviar(app)).toBeEnabled();
+  });
+
+  test("el nombre escrito en «Lugar nuevo» sigue ahí al mirar otra pestaña y volver", async ({ app }) => {
+    await simularBusqueda(app, [EXACTA]);
+    await abrirDialogo(app);
+    await buscarDireccion(app);
+    await dialogo(app).getByLabel("Nombre del lugar (opcional)").fill("Oficina");
+    await dialogo(app).getByRole("tab", { name: "Lugares guardados" }).click();
+    await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
+    await expect(dialogo(app).getByLabel("Nombre del lugar (opcional)")).toHaveValue("Oficina");
+  });
 
   test("una nueva búsqueda borra el resultado anterior", async ({ app }) => {
     await simularBusqueda(app, [EXACTA]);

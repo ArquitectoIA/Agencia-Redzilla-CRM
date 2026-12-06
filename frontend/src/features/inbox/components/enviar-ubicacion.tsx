@@ -37,6 +37,7 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
   const [direccion, setDireccion] = useState("");
   const [ciudad, setCiudad] = useState("");
   const [nombre, setNombre] = useState("");
+  const [nombreGps, setNombreGps] = useState("");
   const [candidatos, setCandidatos] = useState<CandidatoDeDireccion[] | null>(null);
   const [indice, setIndice] = useState<number | null>(null);
   const [confirmado, setConfirmado] = useState(false);
@@ -61,6 +62,7 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
     setDireccion("");
     setCiudad("");
     setNombre("");
+    setNombreGps("");
   };
   const cambiarApertura = (v: boolean) => {
     if (!v) limpiar();
@@ -74,9 +76,13 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
 
   const elegirCamino = (c: Camino) => {
     if (c === camino) return;
-    busqueda.current += 1;
-    setBuscandoGps(false);
-    setNombre("");
+    // Lo que sigue en camino (la búsqueda, el aviso de permiso del navegador) no se cancela al mirar otra pestaña: llega y se ve al volver.
+    // La posición ya tomada sí se descarta al salir: «actual» no puede ser la de hace media hora.
+    if (camino === "ubicacion") {
+      setGps(null);
+      setAvisoDeGps(null);
+      setNombreGps("");
+    }
     setCamino(c);
   };
 
@@ -97,7 +103,7 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
         setBuscandoGps(false);
         setAvisoDeGps(motivoDeFalloDeGps(e.code));
       },
-      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 },
     );
   };
 
@@ -123,7 +129,7 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
     if (!puedeMandar) return;
     const datos =
       camino === "ubicacion" && gps
-        ? ubicacionParaEnviar(gps, nombre, "")
+        ? ubicacionParaEnviar(gps, nombreGps, "")
         : camino === "guardados" && lugar
           ? ubicacionParaEnviar(lugar, lugar.name, lugar.address ?? "")
           : camino === "nuevo" && candidato
@@ -200,7 +206,7 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
                   </a>
                 </div>
                 <Field label="Nombre del lugar (opcional)">
-                  <Input aria-label="Nombre del lugar (opcional)" value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} placeholder="Estoy aquí" autoComplete="off" />
+                  <Input aria-label="Nombre del lugar (opcional)" value={nombreGps} onChange={(e) => setNombreGps(e.target.value)} maxLength={60} placeholder="Estoy aquí" autoComplete="off" />
                 </Field>
               </div>
             ) : null}
