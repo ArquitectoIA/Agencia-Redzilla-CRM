@@ -163,6 +163,9 @@ describe('Motor de difusiones (T10, e2e)', () => {
     const channels = nest.get(ChannelsService);
     const realSend = channels.send.bind(channels);
     vi.spyOn(channels, 'send').mockImplementation(async (channel, target, message) => {
+      // Las colas `ai-agent`, `automations`, `inbound-messages`, `sla` y `webhooks-out` tienen nombre compartido entre los
+      // archivos e2e: este proceso puede tomar un trabajo de OTRO archivo. Solo se cuentan los envíos de las cuentas de esta prueba.
+      if (!accountIds.includes(channel.accountId)) return realSend(channel, target, message);
       const phone = target.recipient;
       sent.push({ phone, at: Date.now() });
       inFlight++;
