@@ -69,6 +69,7 @@ services:
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
       AI_DEFAULT_PROVIDER: ${AI_DEFAULT_PROVIDER:-mock}
       # Solo lo lee la semilla (prisma db seed); obligatoria en producción para no usar la contraseña pública.
       SEED_PASSWORD: ${SEED_PASSWORD:-}

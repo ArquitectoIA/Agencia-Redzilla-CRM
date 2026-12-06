@@ -166,25 +166,25 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
             ) : null}
           </div>
         ) : (
-          <form
-            role="tabpanel"
-            id="panel-ubicacion-nuevo"
-            aria-labelledby="tab-ubicacion-nuevo"
-            className="space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (puedeBuscar) buscarEnElMapa();
-            }}
-          >
+          <div role="tabpanel" id="panel-ubicacion-nuevo" aria-labelledby="tab-ubicacion-nuevo" className="space-y-3">
+            {/* Solo los dos campos y el botón de buscar forman el formulario: Enter en el nombre no debe repetir la búsqueda. */}
+            <form
+              className="space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (puedeBuscar) buscarEnElMapa();
+              }}
+            >
             <Field label="Dirección">
-              <Input aria-label="Dirección" value={direccion} onChange={(e) => { setDireccion(e.target.value); if (candidatos || buscar.error) olvidarResultado(); }} maxLength={200} placeholder="Calle 9 # 22-57" autoComplete="off" />
+              <Input aria-label="Dirección" value={direccion} onChange={(e) => { setDireccion(e.target.value); olvidarResultado(); }} maxLength={200} placeholder="Calle 9 # 22-57" autoComplete="off" />
             </Field>
             <Field label="Ciudad">
-              <Input aria-label="Ciudad" value={ciudad} onChange={(e) => { setCiudad(e.target.value); if (candidatos || buscar.error) olvidarResultado(); }} maxLength={80} placeholder="Bogotá" autoComplete="off" />
+              <Input aria-label="Ciudad" value={ciudad} onChange={(e) => { setCiudad(e.target.value); olvidarResultado(); }} maxLength={80} placeholder="Bogotá" autoComplete="off" />
             </Field>
             <Button type="submit" variant="secondary" disabled={!puedeBuscar} loading={buscar.isPending} className="w-full">
               {!buscar.isPending ? <Search /> : null} Buscar en el mapa
             </Button>
+            </form>
 
             {buscar.error ? (
               <p role="alert" className="text-[13px] text-danger">
@@ -233,7 +233,7 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
                 ) : null}
               </>
             ) : null}
-          </form>
+          </div>
         )}
       </div>
     </Dialog>

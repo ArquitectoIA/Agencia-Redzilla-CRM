@@ -96,7 +96,7 @@ export default function PrivacyPage() {
             "Meta, para el envío y la recepción de mensajes.",
             "Proveedores de alojamiento e infraestructura que mantienen el servicio en funcionamiento.",
             "Proveedores de inteligencia artificial (como Anthropic, OpenAI, Google u OpenRouter), cuando las funciones de inteligencia artificial están en uso.",
-            "Google Maps, para convertir en un punto del mapa la dirección y la ciudad que un usuario escribe al enviar una ubicación. Solo la dirección y la ciudad escritas viajan a Google: ningún dato de la persona ni de la conversación.",
+            "Google Maps, para convertir en un punto del mapa la dirección y la ciudad que un usuario escribe al enviar una ubicación. Solo la dirección y la ciudad escritas viajan a Google: no se envía el nombre, el teléfono ni la conversación de la persona. Si lo que se escribe es el domicilio de alguien, ese texto sí llega a Google.",
             "Autoridades, cuando una norma o una orden válida lo exija.",
           ]}
         />

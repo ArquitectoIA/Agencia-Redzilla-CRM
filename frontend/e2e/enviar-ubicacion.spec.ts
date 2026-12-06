@@ -39,10 +39,11 @@ async function permitirEscribir(page: Page) {
 }
 
 /** Simula la búsqueda: responde con `candidatos` (o con el error dado) y anota lo que se pidió. */
-async function simularBusqueda(page: Page, respuesta: Candidato[] | { status: number; message: string }) {
+async function simularBusqueda(page: Page, respuesta: Candidato[] | { status: number; message: string }, demoraMs = 0) {
   const pedidos: unknown[] = [];
-  await page.route(rutaDeBusqueda, (route) => {
+  await page.route(rutaDeBusqueda, async (route) => {
     pedidos.push(route.request().postDataJSON());
+    if (demoraMs) await new Promise((r) => setTimeout(r, demoraMs));
     if (Array.isArray(respuesta)) return route.fulfill({ status: 200, json: respuesta });
     return route.fulfill({ status: respuesta.status, json: { message: respuesta.message } });
   });
@@ -103,6 +104,7 @@ test.describe("Los dos caminos", () => {
     await expect(dialogo(app).getByRole("tab", { name: "Lugares guardados" })).toHaveAttribute("aria-selected", "true");
     await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
     await expect(direccion(app)).toHaveValue("");
+    await expect(ciudad(app)).toHaveValue("");
     await expect(dialogo(app).getByText(EXACTA.address)).toHaveCount(0);
   });
 });
@@ -179,6 +181,28 @@ test.describe("Lugar nuevo: buscar y enviar", () => {
     await expect(enviar(app)).toBeDisabled();
     await dialogo(app).getByRole("checkbox", { name: /Entiendo.*enviar/ }).check();
     await expect(enviar(app)).toBeEnabled();
+  });
+
+  test("Enter en el nombre no vuelve a buscar ni borra lo elegido", async ({ app }) => {
+    const pedidos = await simularBusqueda(app, [EXACTA, OTRA]);
+    await abrirDialogo(app);
+    await buscarDireccion(app);
+    await dialogo(app).getByRole("button", { name: `Elegir ${OTRA.address}` }).click();
+    await dialogo(app).getByLabel("Nombre del lugar (opcional)").fill("Oficina");
+    await dialogo(app).getByLabel("Nombre del lugar (opcional)").press("Enter");
+    await expect(enviar(app)).toBeEnabled();
+    await expect(dialogo(app).getByRole("button", { name: `Elegir ${OTRA.address}` })).toHaveAttribute("aria-pressed", "true");
+    expect(pedidos).toHaveLength(1);
+  });
+
+  test("si se cambia la ciudad mientras busca, la respuesta vieja no se muestra", async ({ app }) => {
+    await simularBusqueda(app, [EXACTA], 1500);
+    await abrirDialogo(app);
+    await buscarDireccion(app);
+    await ciudad(app).fill("Medellín");
+    await app.waitForTimeout(2200);
+    await expect(dialogo(app).getByText(EXACTA.address)).toHaveCount(0);
+    await expect(enviar(app)).toBeDisabled();
   });
 
   test("una nueva búsqueda borra el resultado anterior", async ({ app }) => {

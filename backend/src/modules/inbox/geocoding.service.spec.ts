@@ -69,6 +69,16 @@ describe('Búsqueda de direcciones: el servicio', () => {
     await expect(como(() => service.search('Calle 9 # 22-57', 'Bogotá'))).resolves.toBeDefined();
   });
 
+  it('insistir con el cupo agotado no alarga la espera: al vencer las primeras, se puede buscar', async () => {
+    vi.useFakeTimers();
+    const service = new GeocodingService();
+    for (let i = 0; i < MAX_BUSQUEDAS_POR_MINUTO; i++) await como(() => service.search('Calle 9 # 22-57', 'Bogotá'));
+    vi.advanceTimersByTime(30_000);
+    for (let i = 0; i < MAX_BUSQUEDAS_POR_MINUTO; i++) await como(() => service.search('Calle 9 # 22-57', 'Bogotá')).catch(() => undefined);
+    vi.advanceTimersByTime(31_000);
+    await expect(como(() => service.search('Calle 9 # 22-57', 'Bogotá'))).resolves.toBeDefined();
+  });
+
   it('una búsqueda rechazada por el límite no cuenta como una nueva', async () => {
     const service = new GeocodingService();
     for (let i = 0; i < MAX_BUSQUEDAS_POR_MINUTO + 5; i++) await como(() => service.search('Calle 9 # 22-57', 'Bogotá')).catch(() => undefined);

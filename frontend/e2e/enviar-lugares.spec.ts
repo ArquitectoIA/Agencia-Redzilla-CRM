@@ -140,6 +140,7 @@ test.describe("Lugares guardados: guardar y borrar (gerente)", () => {
     await buscarLugarNuevo(app);
     await nombreAGuardar(app).fill("  Sucursal Norte ");
     await guardar(app).click();
+    await expect.poll(() => pedidos.some((p) => p.metodo === "POST")).toBe(true);
     const alta = pedidos.find((p) => p.metodo === "POST");
     expect(alta?.cuerpo).toEqual({ name: "Sucursal Norte", latitude: 4.65, longitude: -74.08, address: ENCONTRADA.address });
     await dialogo(app).getByRole("tab", { name: "Lugares guardados" }).click();
@@ -178,6 +179,31 @@ test.describe("Lugares guardados: guardar y borrar (gerente)", () => {
     await expect(dialogo(app).getByRole("button", { name: "Usar el lugar Bodega" })).toHaveCount(0);
     await expect(dialogo(app).getByRole("button", { name: "Usar el lugar Oficina" })).toBeVisible();
     expect(pedidos.some((p) => p.metodo === "DELETE")).toBe(true);
+  });
+});
+
+test.describe("Lugares guardados: zona aproximada y reinicio", () => {
+  test("una zona aproximada no se guarda hasta confirmar", async ({ app }) => {
+    await simularLugares(app, []);
+    await abrirDialogo(app);
+    await app.route(/\/api\/places\/search$/, (route) => route.fulfill({ json: [{ ...ENCONTRADA, exact: false }] }));
+    await buscarLugarNuevo(app);
+    await nombreAGuardar(app).fill("Zona");
+    await expect(guardar(app)).toBeDisabled();
+    await dialogo(app).getByRole("checkbox", { name: /Entiendo.*enviar/ }).check();
+    await expect(guardar(app)).toBeEnabled();
+  });
+
+  test("al cancelar y reabrir no queda ningún lugar elegido", async ({ app }) => {
+    await simularLugares(app, [OFICINA]);
+    await abrirDialogo(app);
+    await dialogo(app).getByRole("button", { name: "Usar el lugar Oficina" }).click();
+    await expect(dialogo(app).getByRole("button", { name: "Enviar ubicación" })).toBeEnabled();
+    await dialogo(app).getByRole("button", { name: "Cancelar" }).click();
+    await clip(app).click();
+    await app.getByRole("menuitem", { name: /Ubicación/ }).click();
+    await expect(dialogo(app).getByRole("button", { name: "Enviar ubicación" })).toBeDisabled();
+    await expect(dialogo(app).getByRole("button", { name: "Usar el lugar Oficina" })).toHaveAttribute("aria-pressed", "false");
   });
 });
 
