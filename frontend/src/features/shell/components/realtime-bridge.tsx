@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { connectRealtime } from "@/lib/realtime/socket";
 import { useSession } from "@/features/auth/store/session.store";
+import { aplicarAviso, broadcastsKeys, type BroadcastNotice } from "@/features/broadcasts";
 import { inboxKeys } from "@/features/inbox/hooks/use-inbox";
 import { inboxService } from "@/features/inbox/api/inbox.service";
 import { combinarMensaje } from "@/features/inbox/lib/mensajes";
@@ -96,6 +97,9 @@ export function RealtimeBridge() {
     };
     const onOpportunity = () => qc.invalidateQueries({ queryKey: ["pipeline", acc] });
     const onTask = () => qc.invalidateQueries({ queryKey: ["tasks", acc] });
+    // Los números de una difusión cambian en la lista sin recargar; al reconectar se piden de nuevo por si se perdió un aviso.
+    const onBroadcast = (n: BroadcastNotice) => void aplicarAviso(qc, acc, n);
+    const onBroadcastsResync = () => qc.invalidateQueries({ queryKey: broadcastsKeys.list(acc) });
     const onPresence = () => qc.invalidateQueries({ queryKey: ["members", acc] });
     const onNotification = (n: { title: string; body: string; conversationId?: string }) => {
       toast(n.title, {
@@ -106,6 +110,8 @@ export function RealtimeBridge() {
 
     // Al (re)conectar, la presencia cambia en el servidor: refrescamos el equipo.
     socket.on("connect", onPresence);
+    socket.on("connect", onBroadcastsResync);
+    socket.on("broadcast.updated", onBroadcast);
     socket.on("message.created", onMessageCreated);
     socket.on("message.updated", onMessage);
     socket.on("message.reaction", onReaction);
@@ -119,6 +125,8 @@ export function RealtimeBridge() {
       window.removeEventListener("pointerdown", prepararSonido);
       window.removeEventListener("keydown", prepararSonido);
       socket.off("connect", onPresence);
+      socket.off("connect", onBroadcastsResync);
+      socket.off("broadcast.updated", onBroadcast);
       socket.off("message.created", onMessageCreated);
       socket.off("message.updated", onMessage);
       socket.off("message.reaction", onReaction);

@@ -11,6 +11,7 @@ import { useSession } from "@/features/auth/store/session.store";
 import { PushSettingsDialog, detachDeviceFromServer } from "@/features/push";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useMembers, useTeamMutations, type Presence } from "@/features/team";
 import { disconnectRealtime } from "@/lib/realtime/socket";
+import type { NavItem } from "../navigation";
 
 /**
  * Menú de la persona (estado, tema, avisos y cerrar sesión). Lo comparten la barra lateral del escritorio y la
@@ -21,11 +22,14 @@ export function UserMenu({
   triggerClassName,
   align = "start",
   "aria-label": ariaLabel,
+  secciones = [],
 }: {
   children: (state: { presence: Presence }) => ReactNode;
   triggerClassName?: string;
   align?: "start" | "center" | "end";
   "aria-label"?: string;
+  /** Secciones que en esta pantalla no tienen otro acceso (en el celular no hay barra lateral). Ya filtradas por permiso. */
+  secciones?: NavItem[];
 }) {
   const user = useSession((s) => s.user);
   const clear = useSession((s) => s.clear);
@@ -56,6 +60,18 @@ export function UserMenu({
           {children({ presence: myPresence })}
         </DropdownTrigger>
         <DropdownContent align={align} side="top" className="w-60">
+          {secciones.length ? (
+            <>
+              <DropdownLabel>Secciones</DropdownLabel>
+              {secciones.map((item) => (
+                <DropdownItem key={item.href} onSelect={() => router.push(item.href)}>
+                  <item.icon />
+                  {item.label}
+                </DropdownItem>
+              ))}
+              <DropdownSeparator />
+            </>
+          ) : null}
           <DropdownLabel>Estado</DropdownLabel>
           {(["ONLINE", "BUSY", "OFFLINE"] as Presence[]).map((p) => (
             <DropdownItem key={p} onSelect={() => presence.mutate(p)}>

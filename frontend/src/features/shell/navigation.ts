@@ -8,6 +8,7 @@ import {
   Inbox,
   KanbanSquare,
   LineChart,
+  Megaphone,
   Settings,
   Workflow,
   type LucideIcon,
@@ -20,6 +21,17 @@ export interface NavItem {
   icon: LucideIcon;
   roles?: AccountRole[];
   badge?: "inbox" | "tasks";
+  /** Además del cargo, hace falta un permiso que se da en Equipo (no basta ser asesor o gerente). */
+  permiso?: "difusiones";
+}
+
+export interface PermisosDeMenu {
+  difusiones: boolean;
+}
+
+/** Las entradas que esta persona puede ver: por cargo y, donde se pide, por permiso. */
+export function entradasVisibles(items: NavItem[], role: AccountRole | undefined, permisos: PermisosDeMenu): NavItem[] {
+  return items.filter((i) => (!i.roles || (!!role && i.roles.includes(role))) && (!i.permiso || permisos[i.permiso]));
 }
 
 /** Menú corto (Hick-Hyman): cinco entradas principales; lo poco usado vive en «Más». */
@@ -34,6 +46,7 @@ export const PRIMARY_NAV: NavItem[] = [
 export const SECONDARY_NAV: NavItem[] = [
   { href: "/informes", label: "Informes", icon: LineChart, roles: ["OWNER", "ADMIN", "MANAGER", "VIEWER"] },
   { href: "/automatizaciones", label: "Automatizaciones", icon: Workflow, roles: ["OWNER", "ADMIN", "MANAGER"] },
+  { href: "/difusiones", label: "Difusiones", icon: Megaphone, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"], permiso: "difusiones" },
   { href: "/agente-ia", label: "Agente de IA", icon: Bot, roles: ["OWNER", "ADMIN", "MANAGER"] },
   { href: "/ajustes", label: "Ajustes", icon: Settings, roles: ["OWNER", "ADMIN"] },
 ];

@@ -181,3 +181,20 @@ La persona responsable pidió que la imagen, el video o el documento de una plan
 - El informe es un resumen general por fila (destinatarios, enviados, entregados, vistos, fallidos, respondieron). Sin lista por persona ni motivos en pantalla. Exportar la información de un masivo será una función aparte; el estado y el error de cada destinatario se guardan desde ya.
 - Del código de la versión 1 se recupera el permiso y las tablas base; lo demás se quita en vez de dejarlo apagado (plan difusiones, §1).
 
+## 2026-12-05 — Difusiones: asistente de cuatro pasos (T14)
+- Plantillas por número: no hay una ruta que las liste por canal fuera de un chat, así que la pantalla usa `GET /api/templates` y deja las aprobadas, sin `unsupported`, de la cuenta de WhatsApp del número elegido (simulados: las de ejemplo; reales: las de su `wabaId`), la misma regla del servidor. El servidor vuelve a comprobarlo al enviar.
+- El archivo de la cabecera sale de la biblioteca de la cuenta (`GET /api/library`, `POST /api/library` para subir uno nuevo), porque la difusión guarda un `mediaFileId`; el chat, en cambio, sube un archivo suelto.
+- Fechas de los filtros: «antes de» = antes de que empiece ese día en Colombia; «después de» = desde que termina ese día. Programar manda `AAAA-MM-DDTHH:mm:00-05:00` (Colombia no tiene horario de verano), sin importar la zona del navegador.
+- Sin borradores: el asistente solo guarda en memoria de la pantalla. Al salir con datos se avisa (botón Cancelar y `beforeunload`); los enlaces del menú no se interceptan.
+- Llave de envío (`requestKey`): una por definición exacta (definición + hora); se repite en reintentos iguales y cambia si algo cambia o si el servidor dijo que la llave ya se usó.
+- `ApiError` ahora trae el cuerpo de la respuesta (`body`) para leer cifras como el tope; nunca se muestra tal cual.
+
+## 2026-12-06 — Difusiones: ronda de arreglos de la T14
+- Una fecha de filtro escrita pero inválida (año de 5 cifras, antes de 2000, después de 2100, día que no existe) nunca se descarta en silencio: se avisa junto al campo («Revisa esta fecha») y el paso 3 no avanza. Los campos están acotados de 2000-01-01 a 2100-12-31.
+- El resumen del último paso dice a quién va: «Audiencia: todos los contactos» (resaltado) o los filtros en palabras.
+- Un filtro guardado que ya no existe (etiqueta borrada, responsable desactivado) se quita al ver la lista nueva y se avisa («Quitamos un filtro que ya no existe»). Al cambiar de cuenta activa el asistente empieza de cero (se remonta con la cuenta como clave).
+- La casilla de responsabilidad vale solo para la difusión que se tenía a la vista al marcarla: si cambia cualquier dato de la definición, se desmarca.
+- Errores: un 400 de validación nunca muestra el texto del servidor; un 404 o 422 de negocio sí, salvo que traiga claves internas (`body.2`, `header.x`, `variables`…), y entonces se usa una frase fija. Un 401 sin renovar dice «Tu sesión se cerró. Vuelve a entrar.».
+- Reintento del mismo envío programado: si la firma coincide con la llave guardada, la pantalla no dice «ya pasó» por su cuenta; decide el servidor. «No se enviará dos veces» solo se promete si no se cambia nada.
+- Cambiar de número reinicia siempre plantilla, datos y archivo.
+- NO se hizo: avisar al salir por un enlace del menú. Next 16 solo da `onNavigate` en `<Link>`; no alcanza a `router.push` (paleta Ctrl K), al botón Atrás del navegador ni a los enlaces del celular (`mobile-nav.tsx`, `user-menu.tsx`, archivos de otra entrega). Un aviso a medias sería peor que ninguno; se dejó como está (Cancelar y cerrar o recargar sí avisan).

@@ -15,6 +15,8 @@ export interface Member {
   isActive: boolean;
   /** Puede crear, editar y borrar plantillas de WhatsApp (propietario y administrador siempre pueden). */
   canManageTemplates: boolean;
+  /** Puede ver, crear y cancelar difusiones (propietario y administrador siempre pueden; el observador nunca). */
+  canSendBroadcasts: boolean;
   lastSeenAt: string | null;
 }
 

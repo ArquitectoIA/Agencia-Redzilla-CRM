@@ -26,6 +26,16 @@ import type { Pipeline } from "@/features/pipeline/types";
 const TABS = ["cuenta", "equipo", "canales", "etiquetas", "embudo"] as const;
 type Tab = (typeof TABS)[number];
 
+/** Un interruptor con su nombre a la vista, para que se sepa cuál es cuál. */
+function Permiso({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5 text-[12px] text-muted">
+      {titulo}
+      {children}
+    </span>
+  );
+}
+
 function AccountTab() {
   const { data } = useAccountSettings();
   if (!data) return null;
@@ -194,9 +204,21 @@ function TeamTab() {
               )}
               {/* Propietario y administrador ya gestionan plantillas por su rol; el observador no escribe. */}
               {m.role === "MANAGER" || m.role === "ADVISOR" ? (
-                <Switch checked={m.canManageTemplates} onCheckedChange={(v) => update.mutate({ id: m.id, canManageTemplates: v })} label="Puede gestionar plantillas" />
+                <Permiso titulo="Plantillas">
+                  <Switch checked={m.canManageTemplates} onCheckedChange={(v) => update.mutate({ id: m.id, canManageTemplates: v })} label="Puede gestionar plantillas" />
+                </Permiso>
               ) : null}
-              {m.role !== "OWNER" ? <Switch checked={m.isActive} onCheckedChange={(v) => update.mutate({ id: m.id, isActive: v })} label="Activo" /> : null}
+              {/* Igual con difusiones: propietario y administrador siempre pueden, el observador nunca. */}
+              {m.role === "MANAGER" || m.role === "ADVISOR" ? (
+                <Permiso titulo="Difusiones">
+                  <Switch checked={m.canSendBroadcasts} onCheckedChange={(v) => update.mutate({ id: m.id, canSendBroadcasts: v })} label="Puede enviar difusiones" />
+                </Permiso>
+              ) : null}
+              {m.role !== "OWNER" ? (
+                <Permiso titulo="Activo">
+                  <Switch checked={m.isActive} onCheckedChange={(v) => update.mutate({ id: m.id, isActive: v })} label="Activo" />
+                </Permiso>
+              ) : null}
             </li>
           ))}
           {data?.invitations.map((i) => (

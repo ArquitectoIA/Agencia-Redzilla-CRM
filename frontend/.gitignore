@@ -44,3 +44,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Capturas de pantalla de las pruebas (se generan al correrlas)
+/e2e/capturas/

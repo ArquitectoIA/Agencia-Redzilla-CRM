@@ -9,12 +9,13 @@ import { Avatar, Kbd } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { ROLE_LABEL } from "@/features/auth/types";
+import { useBroadcastsAccess } from "@/features/broadcasts";
 import { useInboxCounts } from "@/features/inbox/hooks/use-inbox";
 import { useTaskCounts } from "@/features/tasks";
 import { PRESENCE_COLOR, PRESENCE_LABEL } from "@/features/team";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
-import { PLATFORM_NAV, PRIMARY_NAV, SECONDARY_NAV, type NavItem } from "../navigation";
+import { PLATFORM_NAV, PRIMARY_NAV, SECONDARY_NAV, entradasVisibles, type NavItem } from "../navigation";
 import { useVista } from "../store/vista.store";
 import { estaEnUnChat } from "./mobile-nav";
 import { UserMenu } from "./user-menu";
@@ -60,6 +61,7 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const role = account?.role;
   const { data: counts } = useInboxCounts();
   const { data: taskCounts } = useTaskCounts();
+  const difusiones = useBroadcastsAccess().canSend;
   const router = useRouter();
   const pathname = usePathname();
   const qc = useQueryClient();
@@ -76,7 +78,7 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const compacto = preferido ?? (pathname.startsWith("/bandeja") && (!hayColumna || (fichaAbierta && !esAmplio)));
 
   const badges = { inbox: counts ? (role === "ADVISOR" ? counts.mine : counts.unanswered) : 0, tasks: taskCounts?.overdue ?? 0 };
-  const secondary = SECONDARY_NAV.filter((i) => !i.roles || (role && i.roles.includes(role)));
+  const secondary = entradasVisibles(SECONDARY_NAV, role, { difusiones });
   const productName = account?.agency.branding?.productName ?? "Redzy";
   const separador = <div className="mx-2 my-3 border-t border-white/10" role="separator" />;
 

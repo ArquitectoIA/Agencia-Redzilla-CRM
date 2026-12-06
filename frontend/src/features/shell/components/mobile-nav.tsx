@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Avatar } from "@/components/ui/primitives";
-import { useSession } from "@/features/auth/store/session.store";
+import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useInboxCounts } from "@/features/inbox/hooks/use-inbox";
 import { PRESENCE_COLOR } from "@/features/team";
 import { cn } from "@/lib/utils";
-import { PRIMARY_NAV } from "../navigation";
+import { useBroadcastsAccess } from "@/features/broadcasts";
+import { PRIMARY_NAV, SECONDARY_NAV, entradasVisibles } from "../navigation";
 import { UserMenu } from "./user-menu";
 
 /** ¿La ruta es una conversación abierta (`/bandeja/<id>`)? */
@@ -18,6 +19,10 @@ export function MobileNav() {
   const pathname = usePathname();
   const user = useSession((s) => s.user);
   const { data: counts } = useInboxCounts();
+  const role = useActiveAccount()?.role;
+  const difusiones = useBroadcastsAccess().canSend;
+  // La barra de abajo solo tiene las cinco principales: Difusiones se alcanza desde «Perfil», y solo con permiso.
+  const secciones = entradasVisibles(SECONDARY_NAV, role, { difusiones }).filter((i) => i.permiso === "difusiones");
   // Dentro de una conversación la barra inferior le quita espacio a la escritura; se vuelve con «Volver».
   if (estaEnUnChat(pathname)) return null;
   return (
@@ -39,6 +44,7 @@ export function MobileNav() {
         <UserMenu
           align="end"
           aria-label="Mi perfil"
+          secciones={secciones}
           triggerClassName="relative flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-muted"
         >
           {({ presence }) => (

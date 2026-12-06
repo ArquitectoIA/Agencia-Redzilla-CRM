@@ -407,6 +407,12 @@ export interface AccionesDeMensaje {
   onGuardarSticker?: (m: Message) => void;
 }
 
+/** El nombre de la difusión de la que viene el mensaje (`payload.broadcast.name`); `null` si no viene de una. */
+function nombreDeDifusion(m: Message): string | null {
+  const nombre = (m.payload as { broadcast?: { name?: unknown } } | null | undefined)?.broadcast?.name;
+  return typeof nombre === "string" && nombre.trim() ? nombre.trim() : null;
+}
+
 /** ¿El mensaje es un sticker con su archivo ya guardado (se puede guardar en «mis stickers»)? */
 export const esStickerGuardable = (m: Message) => m.type === "IMAGE" && (m.payload as { kind?: string } | null | undefined)?.kind === "sticker" && m.attachment?.kind === "IMAGE" && !m.optimistic && m.status !== "FAILED";
 
@@ -652,6 +658,8 @@ export function MessageBubble({ m, authorName, contactName, acciones, seleccion 
           </p>
         ) : null}
         {m.type === "TEMPLATE" ? <p className="mb-0.5 text-[11px] font-semibold text-muted">Plantilla · {nombreLegible(m.templateName ?? "")}</p> : null}
+        {/* Solo se ve dentro del CRM: el mensaje salió de una difusión. */}
+        {nombreDeDifusion(m) ? <p className="mb-0.5 text-[11px] font-semibold break-words text-muted">Difusión: {nombreDeDifusion(m)}</p> : null}
         {/* Solo se ve dentro del CRM: al cliente le llega como un mensaje normal. */}
         {esReenviado(m) ? (
           <p className="mb-0.5 flex items-center gap-1 text-[11px] font-medium text-muted italic">
