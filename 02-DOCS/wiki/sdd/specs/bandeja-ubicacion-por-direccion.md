@@ -6,13 +6,13 @@ tags: [sdd, spec, bandeja, ubicacion, google-maps]
 timestamp: 2026-12-06T01:30:00Z
 topic: sdd
 slug: bandeja-ubicacion-por-direccion
-status: draft
+status: approved
 branch: feat/bandeja-ubicacion-por-direccion
 ---
 
 # Spec — Enviar ubicación escribiendo dirección y ciudad
 
-> Slug: `bandeja-ubicacion-por-direccion` · Status: draft, pendiente de lectura y aprobación de la persona responsable · Created: 2026-12-06
+> Slug: `bandeja-ubicacion-por-direccion` · Status: approved (la persona responsable la aprobó en el chat el 2026-12-06) · Created: 2026-12-06
 > Inherits: [constitution](../constitution.md) · Rehace la pantalla de [bandeja-enviar-ubicacion](../../ftd/bandeja-enviar-ubicacion.md) y usa los [lugares guardados](./bandeja-lugares-guardados.md) (PR 136).
 
 ## Problem & why
@@ -36,6 +36,7 @@ Pegar en el chat el enlace de Google Maps del lugar (ya sirve hoy como texto) o 
 - Países distintos de Colombia, o elegir el país por cuenta.
 - Editar o renombrar lugares guardados; ubicación en vivo; otros canales distintos de WhatsApp.
 - Guardar el historial de direcciones buscadas.
+- «Usar mi ubicación actual» (GPS del navegador): sale del diálogo. Quien atiende casi nunca está en el lugar que hay que enviar. *Enmienda tomada al implementar, para revisar:* la spec aprobada no la mencionaba y el diálogo de dos caminos no la necesita.
 
 ## Users & context
 Asesores, gerentes y administradores que atienden la Bandeja, en computador y celular. Los observadores no envían ubicaciones. Las direcciones son colombianas («Calle 9 # 22-57, Bogotá»).
