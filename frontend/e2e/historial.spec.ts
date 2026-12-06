@@ -100,5 +100,9 @@ test.describe("Historial del chat", () => {
     const divisor = app.getByRole("separator").filter({ hasText: "3 mensajes nuevos" });
     await expect(divisor).toBeVisible();
     await expect(app.getByText("Mensaje número 75", { exact: true })).toBeVisible();
+    // El separador va justo antes del primer mensaje nuevo, no después.
+    const yDivisor = (await divisor.boundingBox())!.y;
+    const yPrimero = (await app.getByText("Mensaje número 75", { exact: true }).boundingBox())!.y;
+    expect(yDivisor).toBeLessThan(yPrimero);
   });
 });

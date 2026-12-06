@@ -8,6 +8,7 @@ import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, Chev
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { botAtiende } from "../lib/resumen";
+import { porDia } from "../lib/dias";
 import { plazosDelChat } from "../lib/plazos";
 import { useVista } from "@/features/shell/store/vista.store";
 import { cn } from "@/lib/utils";
@@ -406,27 +407,28 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               </Button>
             </div>
           ) : null}
-          {visibles?.map((m, i) => {
-            const prev = visibles[i - 1];
-            const newDay = !prev || new Date(prev.createdAt).toDateString() !== new Date(m.createdAt).toDateString();
-            return (
-              <Fragment key={m.id}>
-                {divisorEn === m.id && nuevosAlAbrir.cuantos > 0 ? (
-                  <div role="separator" className="my-3 flex items-center gap-3 text-[11px] font-semibold text-brand">
-                    <span className="h-px flex-1 bg-brand/30" />
-                    {etiquetaDeNuevos(nuevosAlAbrir.cuantos)}
-                    <span className="h-px flex-1 bg-brand/30" />
-                  </div>
-                ) : null}
-                {newDay ? (
-                  <div className="sticky top-0 z-10 my-3 flex justify-center">
-                    <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted capitalize shadow-card backdrop-blur">{dayLabel(m.createdAt)}</span>
-                  </div>
-                ) : null}
-                <MessageBubble m={m} contactName={conversation.person.name ?? undefined} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} seleccion={idsMarcados ? { marcado: idsMarcados.includes(m.id), onAlternar: () => alternarMarca(m.id) } : undefined} />
-              </Fragment>
-            );
-          })}
+          {/* Cada día va en su propio bloque: la etiqueta del día se queda pegada arriba solo mientras ese día está a la vista y la
+              siguiente la empuja (como en WhatsApp). Sueltas, todas se pegaban arriba y se amontonaban unas sobre otras. */}
+          {porDia(visibles ?? []).map((dia) => (
+            // La clave lleva también el primer mensaje: si la lista llega desordenada, un mismo día puede salir en dos bloques y la clave no se repite.
+            <div key={`${dia.clave}-${dia.mensajes[0].id}`} data-dia={dia.clave} className="space-y-1.5">
+              <div className="sticky top-0 z-10 my-3 flex justify-center">
+                <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted capitalize shadow-card backdrop-blur">{dayLabel(dia.mensajes[0].createdAt)}</span>
+              </div>
+              {dia.mensajes.map((m) => (
+                <Fragment key={m.id}>
+                  {divisorEn === m.id && nuevosAlAbrir.cuantos > 0 ? (
+                    <div role="separator" className="my-3 flex items-center gap-3 text-[11px] font-semibold text-brand">
+                      <span className="h-px flex-1 bg-brand/30" />
+                      {etiquetaDeNuevos(nuevosAlAbrir.cuantos)}
+                      <span className="h-px flex-1 bg-brand/30" />
+                    </div>
+                  ) : null}
+                  <MessageBubble m={m} contactName={conversation.person.name ?? undefined} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} seleccion={idsMarcados ? { marcado: idsMarcados.includes(m.id), onAlternar: () => alternarMarca(m.id) } : undefined} />
+                </Fragment>
+              ))}
+            </div>
+          ))}
         </div>
         {otrosEnElChat.length > 0 ? (
           <p role="status" className="pointer-events-none absolute bottom-2 left-3 z-10 max-w-[60%] truncate rounded-full bg-surface/95 px-3 py-1 text-[12px] font-medium text-brand shadow-card">
