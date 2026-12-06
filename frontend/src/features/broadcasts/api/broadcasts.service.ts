@@ -15,6 +15,8 @@ export const broadcastsService = {
   },
   /** Crea los contactos del archivo con las columnas elegidas (por título). */
   confirmarArchivo: (importId: string, columnas: { phoneColumn: string; nameColumn?: string }) => api.post<ConfirmacionDeArchivo>(`/broadcasts/imports/${encodeURIComponent(importId)}/confirm`, columnas),
+  /** Descarta una carga leída que no se confirmó (libera su lugar entre las 20 sin terminar). Una confirmada responde 409. */
+  descartarArchivo: (importId: string) => api.delete<void>(`/broadcasts/imports/${encodeURIComponent(importId)}`),
   /** Sin `at` envía ahora; con `at` programa. */
   create: (envio: EnvioDeDifusion) => api.post<Broadcast>("/broadcasts", envio),
 };

@@ -311,3 +311,9 @@ Lo que sigue es el registro de la versión 1. Sus tareas T001 a T007 se construy
 - files: `frontend/src/features/broadcasts/` (`components/carga-archivo.tsx`, `hooks/use-archivo.ts`, `lib/archivo.ts`, y cambios en tipos, borrador, errores, pasos de audiencia, datos y revisar) y `frontend/e2e/difusiones-archivo.spec.ts`.
 - decisions: (1) El archivo se suma a los filtros; «todos» va solo: con «todos» el archivo (ya confirmado) queda guardado pero no entra ni ofrece columnas, y reaparece al volver a «con filtros». (2) «Columna del archivo» solo existe con un archivo confirmado (no con uno solo leído); al quitar el archivo, los huecos de columna vuelven a «sin elegir». (3) Las columnas se identifican por su título exacto, tal como las manda el servidor. (4) Tipo, tamaño (5 MB) y archivo vacío se revisan en pantalla antes de subir, para no gastar el límite de 10 subidas por minuto. (5) Tres motivos de rechazo en palabras sencillas; un motivo desconocido se dice como «No se pudo cargar este contacto». (6) Una carga vencida, de otra persona o inexistente se descarta de la pantalla para subir el archivo otra vez.
 - límite conocido: no hay ruta para borrar una carga leída y abandonada (por ejemplo, quitar el archivo antes de confirmar); cuenta en las 20 sin confirmar por persona hasta que venza (30 días).
+
+### T18 ronda 2 — arreglos tras la revisión independiente — complete
+
+- Backend (`a831f34`): `DELETE /api/broadcasts/imports/:id` y fila de espera de 3 confirmaciones.
+- Frontend: puntos 1 a 8 de la revisión; el paso de audiencia exige también los datos pendientes.
+- Pruebas: `frontend/e2e/difusiones-archivo.spec.ts` (mutantes a-g); los tres specs pasan en los cinco anchos (161 cada uno).

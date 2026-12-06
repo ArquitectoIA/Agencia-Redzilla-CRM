@@ -5,7 +5,7 @@ import { FileSpreadsheet, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Aviso, Field, Select } from "@/components/ui/primitives";
 import { useAlRechazarPermiso } from "../hooks/use-broadcasts";
-import { useConfirmarArchivo, useLeerArchivo } from "../hooks/use-archivo";
+import { useConfirmarArchivo, useDescartarArchivo, useLeerArchivo } from "../hooks/use-archivo";
 import { revisarArchivoDeContactos } from "../lib/archivo";
 import { reconciliarOrigenes, type Borrador } from "../lib/borrador";
 import { errorDeArchivo } from "../lib/errores";
@@ -22,7 +22,7 @@ function Muestra({ columnas, filas }: { columnas: string[]; filas: string[][] })
           <tr>
             {columnas.map((c, i) => (
               <th key={`${i}-${c}`} scope="col" className="max-w-56 px-3 py-2 font-semibold break-words">
-                {c}
+                <bdi>{c}</bdi>
               </th>
             ))}
           </tr>
@@ -32,7 +32,7 @@ function Muestra({ columnas, filas }: { columnas: string[]; filas: string[][] })
             <tr key={i} className="border-t border-border">
               {columnas.map((_, j) => (
                 <td key={j} className="max-w-56 px-3 py-1.5 break-words text-muted">
-                  {fila[j] ?? ""}
+                  <bdi>{fila[j] ?? ""}</bdi>
                 </td>
               ))}
             </tr>
@@ -47,9 +47,10 @@ function Muestra({ columnas, filas }: { columnas: string[]; filas: string[][] })
  * Contactos desde un archivo (.xlsx o .csv): subir, ver títulos y muestra, elegir la columna del teléfono (y la del nombre),
  * confirmar, y ver cuántos entraron y cuántos no, con su motivo. El archivo se suma a los filtros; «todos» va solo.
  */
-export function CargaDeArchivo({ borrador, onCambio }: { borrador: Borrador; onCambio: (cambios: Partial<Borrador>) => void }) {
+export function CargaDeArchivo({ borrador, onCambio, onOcupado }: { borrador: Borrador; onCambio: (cambios: Partial<Borrador>) => void; /** Avisa cuando hay una subida o una confirmación en curso: mientras tanto el asistente no deja avanzar ni cambiar. */ onOcupado: (ocupado: boolean) => void }) {
   const leer = useLeerArchivo();
   const confirmar = useConfirmarArchivo();
+  const descartar = useDescartarArchivo();
   const alRechazar = useAlRechazarPermiso();
   const entrada = useRef<HTMLInputElement>(null);
   const botonElegir = useRef<HTMLButtonElement>(null);
@@ -62,14 +63,20 @@ export function CargaDeArchivo({ borrador, onCambio }: { borrador: Borrador; onC
   const trabajando = leer.isPending || confirmar.isPending;
 
   useEffect(() => {
+    onOcupado(trabajando);
+    return () => onOcupado(false);
+  }, [trabajando, onOcupado]);
+
+  useEffect(() => {
     if (foco.current === "elegir" && !lectura && !archivo) botonElegir.current?.focus();
     if (foco.current === "titulo" && (lectura || archivo)) titulo.current?.focus();
     foco.current = null;
   }, [lectura, archivo]);
 
   const elegido = (f: File | undefined) => {
+    // Un solo archivo a la vez: para cambiarlo primero se quita el actual (así se descarta la carga anterior).
+    if (!f || lectura || archivo || trabajando) return;
     setError(null);
-    if (!f) return;
     const problema = revisarArchivoDeContactos(f);
     if (problema) {
       setAnuncio("");
@@ -95,11 +102,13 @@ export function CargaDeArchivo({ borrador, onCambio }: { borrador: Borrador; onC
     setError(null);
     setAnuncio("");
     foco.current = "elegir";
+    // Una carga leída y sin confirmar se descarta en el servidor (libera su lugar); si falla se quita igual. Una confirmada no: sus contactos ya existen.
+    if (lectura) descartar.mutate(lectura.importId);
     onCambio({ lectura: null, archivo: null, origenes: reconciliarOrigenes(borrador.origenes, null) });
   };
 
   const confirmarColumnas = () => {
-    if (!lectura || !lectura.telefono) return;
+    if (!lectura || !lectura.telefono || confirmar.isPending) return;
     setError(null);
     setAnuncio("Confirmando las columnas…");
     confirmar.mutate(
@@ -120,7 +129,10 @@ export function CargaDeArchivo({ borrador, onCambio }: { borrador: Borrador; onC
           setAnuncio("");
           setError(r.texto);
           // Una carga vencida o que ya no existe no se puede confirmar: se descarta para subir el archivo otra vez.
-          if (r.reiniciar) onCambio({ lectura: null });
+          if (r.reiniciar) {
+            foco.current = "elegir";
+            onCambio({ lectura: null });
+          }
         },
       },
     );
@@ -171,7 +183,7 @@ export function CargaDeArchivo({ borrador, onCambio }: { borrador: Borrador; onC
               Elige las columnas
             </h4>
             <p className="text-[12.5px] break-words text-muted">
-              <span className="break-all">«{lectura.fileName}»</span> · {entero(lectura.rows)} {lectura.rows === 1 ? "fila" : "filas"} · mostramos las primeras {lectura.sample.length}
+              <bdi className="break-all">«{lectura.fileName}»</bdi> · {entero(lectura.rows)} {lectura.rows === 1 ? "fila" : "filas"} · mostramos las primeras {lectura.sample.length}
             </p>
           </div>
           <Muestra columnas={lectura.columns} filas={lectura.sample} />
@@ -215,10 +227,12 @@ export function CargaDeArchivo({ borrador, onCambio }: { borrador: Borrador; onC
             <h4 ref={titulo} tabIndex={-1} className="text-[13px] font-semibold outline-none">
               Archivo cargado
             </h4>
-            <p className="text-[12.5px] break-all text-muted">«{archivo.fileName}»</p>
+            <p className="text-[12.5px] break-all text-muted">
+              «<bdi>{archivo.fileName}</bdi>»
+            </p>
             <p className="text-[12.5px] break-words text-muted">
-              Teléfono: {archivo.phoneColumn}
-              {archivo.nameColumn ? ` · Nombre: ${archivo.nameColumn}` : ""}
+              Teléfono: <bdi>{archivo.phoneColumn}</bdi>
+              {archivo.nameColumn ? <> · Nombre: <bdi>{archivo.nameColumn}</bdi></> : null}
             </p>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">

@@ -13,7 +13,7 @@ import { useChannels } from "@/features/settings/hooks/use-settings";
 import { useAlRechazarPermiso } from "../hooks/use-broadcasts";
 import { useOpcionesDeAudiencia } from "../hooks/use-opciones-audiencia";
 import { useCrearDifusion, useVistaPrevia } from "../hooks/use-nueva-difusion";
-import { audienciaDe, BORRADOR_VACIO, canalesDeEnvio, claveDePlantilla, definicionDe, faltasDeDatos, hayDatos, hayFechaInvalida, instanteEnColombia, plantillasDelCanal, type Borrador } from "../lib/borrador";
+import { audienciaDe, BORRADOR_VACIO, canalesDeEnvio, claveDePlantilla, definicionDe, faltasDeDatos, hayDatos, hayFechaInvalida, huecosConColumna, instanteEnColombia, plantillasDelCanal, reconciliarOrigenes, type Borrador } from "../lib/borrador";
 import { errorDeEnvio } from "../lib/errores";
 import { PasoAudiencia } from "./paso-audiencia";
 import { PasoDatos } from "./paso-datos";
@@ -53,6 +53,10 @@ function Asistente() {
   const [errorDeEnvio_, setErrorDeEnvio] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState(false);
   const [saliendo, setSaliendo] = useState(false);
+  // Subida o confirmación del archivo en curso: mientras dura no se avanza, no se retrocede ni se cambia a «todos».
+  const [cargaOcupada, setCargaOcupada] = useState(false);
+  // El envío falló porque la carga del archivo ya no existe.
+  const [envioConCargaPerdida, setEnvioConCargaPerdida] = useState(false);
   const cambiar = useCallback((cambios: Partial<Borrador>) => setB((antes) => ({ ...antes, ...cambios })), []);
 
   const canales = useChannels();
@@ -103,9 +107,18 @@ function Asistente() {
   const faltas1 = [...(b.name.trim() ? [] : ["el nombre de la difusión"]), ...(b.channelId ? [] : ["el número de WhatsApp"]), ...(plantilla ? [] : ["la plantilla"])];
   const faltas2 = plantilla ? faltasDeDatos(plantilla, b) : [];
   const tieneAudiencia = !!audienciaDe(b);
-  const faltas3 = hayFechaInvalida(b) ? ["revisar la fecha del filtro"] : b.modo === "FILTROS" && b.lectura ? ["confirmar el archivo (o quitarlo)"] : !tieneAudiencia ? ["elegir al menos un filtro, subir un archivo o elegir «Todos los contactos»"] : !vistaPrevia.listo || !vistaPrevia.data ? ["contar los contactos"] : [];
+  const conColumna = plantilla && b.modo === "TODOS" ? huecosConColumna(plantilla, b) : [];
+  const faltas3 = hayFechaInvalida(b) ? ["revisar la fecha del filtro"] : cargaOcupada ? ["esperar a que termine de subir o confirmar el archivo"] : conColumna.length ? [`cambiar ${conColumna.length === 1 ? `el dato «${conColumna[0]}»` : `los datos ${conColumna.map((h) => `«${h}»`).join(", ")}`} (sale${conColumna.length === 1 ? "" : "n"} de una columna del archivo) o volver a «Con filtros»`] : faltas2.length ? faltas2 : b.modo === "FILTROS" && b.lectura ? ["confirmar el archivo (o quitarlo)"] : !tieneAudiencia ? ["elegir al menos un filtro, subir un archivo o elegir «Todos los contactos»"] : !vistaPrevia.listo || !vistaPrevia.data ? ["contar los contactos"] : [];
   const faltas = [faltas1, faltas2, faltas3][paso] ?? [];
   const puedeSeguir = faltas.length === 0 && (paso !== 0 || !!plantilla);
+
+  /** La carga del archivo ya no existe: se quita (sin llamar al servidor, ya no hay nada que descartar) y se vuelve a la audiencia para subirlo otra vez. */
+  const quitarArchivoPerdido = () => {
+    setB((antes) => ({ ...antes, lectura: null, archivo: null, origenes: reconciliarOrigenes(antes.origenes, null) }));
+    setErrorDeEnvio(null);
+    setEnvioConCargaPerdida(false);
+    setPaso(2);
+  };
 
   const salir = () => (conDatos ? setSaliendo(true) : router.push("/difusiones"));
 
@@ -115,6 +128,7 @@ function Asistente() {
     if (llave.current?.firma !== firma) llave.current = { firma, key: crypto.randomUUID() };
     enviando.current = true;
     setErrorDeEnvio(null);
+    setEnvioConCargaPerdida(false);
     crear.mutate(
       { ...definicion, consent: true, requestKey: llave.current.key, ...(at ? { at } : {}) },
       {
@@ -127,6 +141,7 @@ function Asistente() {
           alRechazar(e);
           const r = errorDeEnvio(e);
           setErrorDeEnvio(r.texto);
+          setEnvioConCargaPerdida(!!r.cargaPerdida);
           setConfirmando(false);
           if (r.nuevaLlave) llave.current = null;
         },
@@ -178,7 +193,7 @@ function Asistente() {
         <h2 className="font-display text-lg font-bold">{PASOS[paso].titulo}</h2>
         {paso === 0 ? <PasoPlantilla borrador={b} onCambio={cambiar} /> : null}
         {paso === 1 && plantilla ? <PasoDatos plantilla={plantilla} borrador={b} onCambio={cambiar} /> : null}
-        {paso === 2 ? <PasoAudiencia borrador={b} onCambio={cambiar} vista={vista} calculando={vistaPrevia.calculando} error={vistaPrevia.error} onReintentar={vistaPrevia.reintentar} hayFiltros={tieneAudiencia} /> : null}
+        {paso === 2 ? <PasoAudiencia borrador={b} onCambio={cambiar} vista={vista} calculando={vistaPrevia.calculando} error={vistaPrevia.error} onReintentar={vistaPrevia.reintentar} hayFiltros={tieneAudiencia} ocupado={cargaOcupada} onOcupado={setCargaOcupada} huecosConColumna={conColumna} onQuitarArchivo={quitarArchivoPerdido} /> : null}
         {paso === 3 && plantilla && canal ? (
           <PasoRevisar
             borrador={b}
@@ -206,6 +221,8 @@ function Asistente() {
               setErrorDeHora(null);
             }}
             errorDeEnvio={errorDeEnvio_}
+            cargaPerdida={envioConCargaPerdida}
+            onQuitarArchivo={quitarArchivoPerdido}
             errorDeHora={errorDeHora}
             enviando={crear.isPending}
             onEnviarAhora={alEnviarAhora}
@@ -224,7 +241,7 @@ function Asistente() {
               Falta: {enLista(faltas)}
             </p>
           ) : null}
-          <Button type="button" variant="secondary" disabled={paso === 0 || crear.isPending} onClick={() => setPaso(paso - 1)}>
+          <Button type="button" variant="secondary" disabled={paso === 0 || crear.isPending || cargaOcupada} onClick={() => setPaso(paso - 1)}>
             Atrás
           </Button>
           {paso < 3 ? (

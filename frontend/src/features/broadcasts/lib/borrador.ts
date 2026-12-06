@@ -261,14 +261,13 @@ export function audienciaEnPalabras(b: Borrador, n: NombresDeFiltros): string {
   return partes.join("; ");
 }
 
-const contactos = (n: number) => `${new Intl.NumberFormat("es-CO").format(n)} ${n === 1 ? "contacto" : "contactos"}`;
+/** A quién va, en piezas, para que el resumen pueda aislar el nombre del archivo: «todos», los filtros en palabras y el archivo. */
+export function destinoDe(b: Borrador, n: NombresDeFiltros): { todos: boolean; filtros: string; archivo: ArchivoConfirmado | null } {
+  if (b.modo === "TODOS") return { todos: true, filtros: "", archivo: null };
+  return { todos: false, filtros: audienciaEnPalabras(b, n), archivo: archivoVigente(b) };
+}
 
-/** A quién va, en palabras, para el resumen del último paso: «todos», los filtros, el archivo, o el archivo y los filtros sumados. */
-export function destinoEnPalabras(b: Borrador, n: NombresDeFiltros): string {
-  if (b.modo === "TODOS") return "Todos los contactos";
-  const filtros = audienciaEnPalabras(b, n);
-  const archivo = archivoVigente(b);
-  if (!archivo) return `Contactos con ${filtros}`;
-  const delArchivo = `Los contactos del archivo «${archivo.fileName}» (${contactos(archivo.accepted)})`;
-  return filtros ? `${delArchivo} y los contactos con ${filtros}, sin repetir personas` : delArchivo;
+/** Los datos de la plantilla que salen de una columna del archivo (se guarden o no ahora mismo: con «todos» el archivo no se usa). */
+export function huecosConColumna(t: MessageTemplate, b: Borrador): string[] {
+  return t.structure.slots.filter((s) => b.origenes[s.key]?.tipo === "COLUMN").map(slotLabel);
 }

@@ -50,7 +50,8 @@ async function etiqueta(request: APIRequestContext, nombre: string) {
 async function cancelarPruebas(request: APIRequestContext) {
   const { broadcasts } = await leer<{ broadcasts: { id: string; name: string; status: string }[] }>(request, "/broadcasts");
   for (const b of broadcasts.filter((x) => x.name.startsWith(PREFIJO_REAL) && (x.status === "SCHEDULED" || x.status === "SENDING"))) {
-    await request.post(`/api/broadcasts/${b.id}/cancel`, { headers: cabeceras("propietario") }).catch(() => undefined);
+    const res = await request.post(`/api/broadcasts/${b.id}/cancel`, { headers: cabeceras("propietario") });
+    if (!res.ok()) throw new Error(`No se pudo cancelar la difusión de prueba «${b.name}» (${res.status()}): quedó programada en la base local, cancélala a mano`);
   }
 }
 
@@ -61,14 +62,16 @@ interface Salida {
   peligrosos: Record<string, unknown>[];
 }
 
-const esCrear = (url: string) => /\/api\/broadcasts(\?.*)?$/.test(url);
+/** `/api/broadcasts` con o sin barra final y con o sin consulta: la red de seguridad cubre las dos formas. */
+const URL_CREAR = /\/api\/broadcasts\/?(\?.*)?$/;
+const esCrear = (url: string) => URL_CREAR.test(url);
 
 async function protegerEnvios(page: Page): Promise<Salida> {
   const salida: Salida = { envios: [], peligrosos: [] };
   page.on("request", (r) => {
     if (r.method() === "POST" && esCrear(r.url())) salida.envios.push({ cuerpo: r.postDataJSON() as Record<string, unknown> });
   });
-  await page.route(/\/api\/broadcasts(\?.*)?$/, async (route: Route) => {
+  await page.route(URL_CREAR, async (route: Route) => {
     if (route.request().method() !== "POST") return route.fallback();
     const cuerpo = route.request().postDataJSON() as { at?: string; name?: string };
     const lejos = typeof cuerpo.at === "string" && new Date(cuerpo.at).getTime() - Date.now() > 150 * DIA;
@@ -80,7 +83,7 @@ async function protegerEnvios(page: Page): Promise<Salida> {
 }
 
 async function crearFingido(page: Page, responder: (cuerpo: Record<string, unknown>) => { status: number; json?: unknown }) {
-  await page.route(/\/api\/broadcasts(\?.*)?$/, async (route) => {
+  await page.route(URL_CREAR, async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
     const r = responder(route.request().postDataJSON() as Record<string, unknown>);
     return route.fulfill({ status: r.status, json: r.json ?? {} });
@@ -137,12 +140,19 @@ const confirmacionDe = (l: Lectura, c: Confirmacion) => ({ importId: l.importId,
 
 interface Pedido {
   lecturas: number;
+  /** Cargas que la pantalla pidió descartar (DELETE). */
+  descartes: string[];
   confirmaciones: { id: string; cuerpo: Record<string, unknown> }[];
 }
 
 /** Dobles de `read` y `confirm`: cada uno responde lo que se le diga; apunta lo que le llega. */
-async function archivoFingido(page: Page, o: { lectura?: Lectura | (() => Lectura) | { status: number; json: unknown }; confirmacion?: Confirmacion | { status: number; json: unknown } } = {}): Promise<Pedido> {
-  const pedido: Pedido = { lecturas: 0, confirmaciones: [] };
+async function archivoFingido(page: Page, o: { lectura?: Lectura | (() => Lectura) | { status: number; json: unknown }; confirmacion?: Confirmacion | { status: number; json: unknown }; /** Qué contesta el DELETE (por defecto, 204). */ descartar?: { status: number; json?: unknown }; /** Retrasa la respuesta de la confirmación hasta que esta promesa se cumpla. */ retrasarConfirmacion?: Promise<void> } = {}): Promise<Pedido> {
+  const pedido: Pedido = { lecturas: 0, descartes: [], confirmaciones: [] };
+  await page.route(/\/api\/broadcasts\/imports\/[^/]+$/, (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    pedido.descartes.push(route.request().url().split("/").pop()!);
+    return route.fulfill({ status: o.descartar?.status ?? 204, json: o.descartar?.json });
+  });
   await page.route(/\/api\/broadcasts\/imports\/read$/, (route) => {
     pedido.lecturas++;
     const l = o.lectura ?? LECTURA;
@@ -150,8 +160,9 @@ async function archivoFingido(page: Page, o: { lectura?: Lectura | (() => Lectur
     if ("status" in l) return route.fulfill({ status: l.status, json: l.json });
     return route.fulfill({ json: l });
   });
-  await page.route(/\/api\/broadcasts\/imports\/[^/]+\/confirm$/, (route) => {
+  await page.route(/\/api\/broadcasts\/imports\/[^/]+\/confirm$/, async (route) => {
     pedido.confirmaciones.push({ id: route.request().url().split("/").slice(-2)[0], cuerpo: route.request().postDataJSON() as Record<string, unknown> });
+    if (o.retrasarConfirmacion) await o.retrasarConfirmacion;
     const c = o.confirmacion ?? { accepted: 3, rejectedCount: 0, rejected: [], truncated: false };
     if ("status" in c) return route.fulfill({ status: c.status, json: c.json });
     return route.fulfill({ json: { ...confirmacionDe(LECTURA, c), importId: pedido.confirmaciones[pedido.confirmaciones.length - 1].id } });
@@ -509,14 +520,23 @@ test.describe("Lo que pasó con cada fila", () => {
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
 
-  test("si no se aceptó a nadie, lo dice y no se puede seguir con solo ese archivo", async ({ app }) => {
-    const previas = await vistaPreviaFingida(app, { recipients: 0 });
+  test("si no se aceptó a nadie, lo dice; el paso deja seguir pero el último paso no deja enviar ni programar", async ({ app }) => {
+    await vistaPreviaFingida(app, { recipients: 0 });
     await archivoFingido(app, { confirmacion: { accepted: 0, rejectedCount: 2, rejected: [{ row: 1, reason: "NO_PHONE" }, { row: 2, reason: "NO_PHONE" }], truncated: false } });
     await hastaAudiencia(app);
     await subirYConfirmar(app);
     await expect(app.getByTestId("aceptados")).toHaveText("Ningún contacto aceptado");
     await expect(regionArchivo(app)).toContainText("Ninguna fila sirvió");
-    void previas;
+    // El servidor cuenta 0 destinatarios: se puede ver el resumen, pero no se puede enviar ni programar.
+    await siguiente(app).click();
+    await expect(app.getByTestId("destinatarios")).toContainText("0 personas");
+    await expect(app.getByRole("alert").filter({ hasText: "no tiene a nadie a quien enviar" })).toBeVisible();
+    await casilla(app).check();
+    await app.getByLabel("Fecha").fill(enDias(30));
+    await app.getByLabel("Hora (hora de Colombia)").fill("10:00");
+    await expect(programar(app)).toBeDisabled();
+    await expect(app.getByRole("button", { name: "Enviar ahora", exact: true })).toBeDisabled();
+    expect(salida.envios).toEqual([]);
   });
 });
 
@@ -530,7 +550,7 @@ test.describe("Quitar y cambiar el archivo", () => {
     await archivoFingido(app, { lectura: () => (++n === 1 ? LECTURA : segundo) });
     await hastaAudiencia(app);
     await subirYConfirmar(app);
-    await expect.poll(() => cuerpos.some((c) => (c.audience as { importId?: string }).importId === "imp-1")).toBe(true);
+    await expect.poll(() => cuerpos.at(-1)?.audience).toEqual({ importId: "imp-1" });
     await expect(regionArchivo(app)).toContainText("clientes.csv");
 
     await app.getByRole("button", { name: "Quitar archivo" }).click();
@@ -548,7 +568,7 @@ test.describe("Quitar y cambiar el archivo", () => {
     await app.getByRole("button", { name: "Confirmar columnas" }).click();
     await expect(regionArchivo(app)).toContainText("otro.csv");
     await expect(regionArchivo(app)).not.toContainText("clientes.csv");
-    await expect.poll(() => cuerpos.some((c) => (c.audience as { importId?: string }).importId === "imp-2")).toBe(true);
+    await expect.poll(() => cuerpos.at(-1)?.audience).toEqual({ importId: "imp-2" });
   });
 
   test("quitar un archivo que aún no se confirmó también deja subir otro", async ({ app }) => {
@@ -587,7 +607,7 @@ test.describe("Combinar el archivo con los filtros", () => {
     await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
     await expect(app.getByTestId("conteo")).toContainText("12 contactos");
     await subirYConfirmar(app);
-    await expect.poll(() => cuerpos.some((c) => JSON.stringify(c.audience) === JSON.stringify({ filters: { tagIds: [tag.id] }, importId: "imp-1" }))).toBe(true);
+    await expect.poll(() => cuerpos.at(-1)?.audience).toEqual({ filters: { tagIds: [tag.id] }, importId: "imp-1" });
     await expect(app.getByTestId("conteo")).toContainText("12 contactos");
     await siguiente(app).click();
     const audiencia = app.getByTestId("audiencia");
@@ -604,9 +624,10 @@ test.describe("Combinar el archivo con los filtros", () => {
     await archivoFingido(app);
     await hastaAudiencia(app);
     await subirYConfirmar(app);
-    await expect.poll(() => cuerpos.some((c) => JSON.stringify(c.audience) === JSON.stringify({ importId: "imp-1" }))).toBe(true);
+    await expect.poll(() => cuerpos.at(-1)?.audience).toEqual({ importId: "imp-1" });
     await siguiente(app).click();
-    await expect(app.getByTestId("audiencia")).toContainText("Los contactos del archivo «clientes.csv»");
+    await expect(app.getByTestId("audiencia")).toContainText("Los 3 contactos aceptados del archivo «clientes.csv»");
+    await expect(app.getByTestId("audiencia").locator("bdi")).toHaveText("clientes.csv");
     await expect(app.getByTestId("audiencia")).not.toContainText("etiquetas");
     await expect(app.getByTestId("audiencia")).not.toContainText("Todos los contactos");
   });
@@ -619,7 +640,7 @@ test.describe("Combinar el archivo con los filtros", () => {
     await app.getByRole("button", { name: "Todos los contactos", exact: true }).click();
     await expect(regionArchivo(app)).toHaveCount(0);
     await expect(app.getByTestId("conteo")).toContainText("40 contactos");
-    await expect.poll(() => cuerpos.some((c) => JSON.stringify(c.audience) === JSON.stringify({ all: true }))).toBe(true);
+    await expect.poll(() => cuerpos.at(-1)?.audience).toEqual({ all: true });
     await siguiente(app).click();
     await expect(app.getByTestId("audiencia")).toHaveText("Todos los contactos");
     // Volver a «Con filtros» recupera el archivo ya confirmado.
@@ -652,9 +673,10 @@ test.describe("Combinar el archivo con los filtros", () => {
     await programar(app).click();
     await expect(aviso).toContainText("columnas elegidas ya no está");
     await programar(app).click();
-    await expect(aviso).toContainText("Carga no encontrada");
+    await expect(aviso).toContainText("Esta carga venció o ya no existe. Quita el archivo y súbelo otra vez.");
+    await expect(app.getByRole("button", { name: "Quitar archivo" })).toBeVisible();
     await programar(app).click();
-    await expect(aviso).toContainText("Esta carga venció");
+    await expect(aviso).toContainText("Esta carga venció o ya no existe");
     await expect(aviso).not.toContainText(/IMPORT_|COLUMN_|AUDIENCE_/);
     expect(salida.envios[0].cuerpo).toMatchObject({ audience: { importId: "imp-1" }, consent: true });
     expect(Object.keys(salida.envios[0].cuerpo.audience as object)).toEqual(["importId"]);
@@ -733,7 +755,7 @@ test.describe("La columna del archivo como dato del mensaje", () => {
     await respaldo.fill("r".repeat(200));
     await expect(siguiente(app)).toBeEnabled();
     await siguiente(app).click();
-    await expect.poll(() => cuerpos.some((c) => JSON.stringify((c.variables as Record<string, unknown>)["body.1"]) === JSON.stringify({ kind: "COLUMN", column: "Nombre completo", fallback: "r".repeat(200) }))).toBe(true);
+    await expect.poll(() => (cuerpos.at(-1)?.variables as Record<string, unknown> | undefined)?.["body.1"]).toEqual({ kind: "COLUMN", column: "Nombre completo", fallback: "r".repeat(200) });
   });
 
   test("al quitar el archivo, los huecos que usaban una columna vuelven a pedirse", async ({ app }) => {
@@ -865,5 +887,432 @@ test.describe("Accesible y usable en todos los anchos", () => {
     await expect(regionArchivo(app)).toContainText("primera fila");
     expect(await desplazamientoHorizontal(app)).toBe(0);
     await foto(app, "00-audiencia-sin-archivo");
+  });
+});
+
+// ───────────── Tras la revisión independiente (T18, ronda 2) ─────────────
+
+/** La plantilla tal como la entrega `GET /api/templates`, solo con lo que estas pruebas necesitan. */
+const plantillaCon = (id: string, name: string, over: { headerSlot?: boolean; slots?: number } = {}) => {
+  const slots = [
+    ...(over.headerSlot ? [{ key: "header.1", component: "header", name: "1" }] : []),
+    ...Array.from({ length: over.slots ?? 0 }, (_, i) => ({ key: `body.${i + 1}`, component: "body", name: String(i + 1) })),
+  ];
+  return { id, name, language: "es", category: "MARKETING", body: "Hola", status: "APPROVED", wabaId: "", metaId: null, components: null, media: null, channels: [], structure: { body: "Hola", buttons: [], slots } };
+};
+
+async function conPlantillas(page: Page, extras: ReturnType<typeof plantillaCon>[]) {
+  await page.route(/\/api\/templates$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const reales = (await (await route.fetch()).json()) as unknown[];
+    return route.fulfill({ json: [...reales, ...extras] });
+  });
+}
+
+/** Paso 1 y 2 con el hueco «Dato 1» como texto fijo; se queda en el paso de audiencia. */
+async function hastaAudienciaConHueco(page: Page) {
+  await irANueva(page);
+  await paso1(page, "reactivacion");
+  await page.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+  await page.getByLabel("Dato 1: texto fijo").fill("hola");
+  await siguiente(page).click();
+  await expect(page.getByRole("heading", { name: "Audiencia", level: 2 })).toBeVisible();
+}
+
+/** Con el archivo ya confirmado, vuelve al paso de datos y deja «Dato 1» saliendo de una columna. */
+async function datoDesdeColumna(page: Page, columna = "Nombre") {
+  await atras(page).click();
+  await page.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Columna del archivo" });
+  await page.getByLabel("Dato 1: columna del archivo").selectOption({ label: columna });
+  await page.getByLabel("Dato 1: texto de respaldo").fill("cliente");
+  await siguiente(page).click();
+  await expect(page.getByRole("heading", { name: "Audiencia", level: 2 })).toBeVisible();
+}
+
+const todos = (page: Page) => page.getByRole("button", { name: "Todos los contactos", exact: true });
+const conFiltros = (page: Page) => page.getByRole("button", { name: "Con filtros", exact: true });
+
+test.describe("Un dato de columna con «Todos los contactos»", () => {
+  test("no deja la pantalla atascada sin explicación: avisa qué dato, lo dice en la barra, y todo vuelve al regresar a «Con filtros»", async ({ app }) => {
+    const cuerpos = await vistaPreviaFingida(app, { recipients: 3 });
+    await archivoFingido(app);
+    await hastaAudienciaConHueco(app);
+    await subirYConfirmar(app);
+    await datoDesdeColumna(app);
+    await expect(siguiente(app)).toBeEnabled();
+
+    await todos(app).click();
+    const aviso = app.getByRole("alert").filter({ hasText: "sale de una columna del archivo" });
+    await expect(aviso).toContainText("El dato «Dato 1» del mensaje sale de una columna del archivo. Con «Todos los contactos» el archivo no se usa: vuelve a «Con filtros» o cambia ese dato en el paso Datos.");
+    await expect(siguiente(app)).toBeDisabled();
+    await expect(app.getByText(/Falta: cambiar el dato «Dato 1» \(sale de una columna del archivo\) o volver a «Con filtros»/)).toBeVisible();
+    // El conteo no manda a «elegir un filtro» cuando se eligió «todos».
+    await expect(app.getByText("Elige al menos un filtro")).toHaveCount(0);
+    await expect(app.getByText("Resuelve el aviso de arriba")).toBeVisible();
+    await foto(app, "11-columna-con-todos");
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+    // Una definición con columna y «todos» no se manda a contar (no existe como tal).
+    const antes = cuerpos.length;
+    await app.waitForTimeout(700);
+    expect(cuerpos.length).toBe(antes);
+
+    // Salida 1: volver a «Con filtros».
+    await conFiltros(app).click();
+    await expect(aviso).toHaveCount(0);
+    await expect(app.getByTestId("aceptados")).toBeVisible();
+    await expect(siguiente(app)).toBeEnabled();
+    // Salida 2: cambiar el dato en el paso Datos.
+    await todos(app).click();
+    await expect(siguiente(app)).toBeDisabled();
+    await atras(app).click();
+    await expect(app.getByLabel("Dato 1: de dónde sale")).toHaveValue("");
+    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: texto fijo").fill("hola");
+    await siguiente(app).click();
+    await expect(aviso).toHaveCount(0);
+    await expect(app.getByTestId("conteo")).toContainText("3 contactos");
+    await expect(siguiente(app)).toBeEnabled();
+  });
+});
+
+test.describe("Mientras se sube o se confirma el archivo", () => {
+  test("no se puede avanzar, retroceder ni cambiar a «todos»; al terminar la respuesta no se pierde", async ({ app }) => {
+    await vistaPreviaFingida(app, { recipients: 3 });
+    let soltarLectura: () => void = () => undefined;
+    const lectura = new Promise<void>((r) => (soltarLectura = r));
+    await app.route(/\/api\/broadcasts\/imports\/read$/, async (route) => {
+      await lectura;
+      await route.fulfill({ json: LECTURA });
+    });
+    await hastaAudiencia(app);
+    await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
+    await expect(app.getByTestId("conteo")).toContainText("3 contactos");
+    await expect(siguiente(app)).toBeEnabled();
+    await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
+    await expect(regionArchivo(app).getByRole("status")).toContainText("Leyendo el archivo");
+    await expect(siguiente(app)).toBeDisabled();
+    await expect(atras(app)).toBeDisabled();
+    await expect(todos(app)).toBeDisabled();
+    await expect(app.getByText("Falta: esperar a que termine de subir o confirmar el archivo")).toBeVisible();
+    // Un clic forzado tampoco avanza.
+    await siguiente(app).click({ force: true, noWaitAfter: true, timeout: 1000 }).catch(() => undefined);
+    await expect(app.getByRole("heading", { name: "Audiencia", level: 2 })).toBeVisible();
+    soltarLectura();
+    // La respuesta llega a una pantalla que sigue ahí.
+    await expect(app.getByRole("heading", { name: "Elige las columnas" })).toBeVisible();
+    await expect(app.getByText("esperar a que termine de subir")).toHaveCount(0);
+    await expect(atras(app)).toBeEnabled();
+  });
+
+  test("durante la confirmación pasa lo mismo, y un doble clic en «Confirmar columnas» manda una sola confirmación", async ({ app }) => {
+    await vistaPreviaFingida(app, { recipients: 3 });
+    let soltar: () => void = () => undefined;
+    const espera = new Promise<void>((r) => (soltar = r));
+    const pedido = await archivoFingido(app, { retrasarConfirmacion: espera });
+    await hastaAudiencia(app);
+    await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
+    await app.getByRole("button", { name: "Confirmar columnas" }).dblclick();
+    await expect(regionArchivo(app).getByRole("status")).toContainText("Confirmando las columnas");
+    await expect(siguiente(app)).toBeDisabled();
+    await expect(atras(app)).toBeDisabled();
+    await expect(todos(app)).toBeDisabled();
+    await expect(app.getByText("Falta: esperar a que termine de subir o confirmar el archivo")).toBeVisible();
+    await expect.poll(() => pedido.confirmaciones.length).toBe(1);
+    soltar();
+    await expect(app.getByTestId("aceptados")).toBeVisible();
+    expect(pedido.confirmaciones.length).toBe(1);
+    await expect(siguiente(app)).toBeEnabled();
+  });
+});
+
+test.describe("Quitar y descartar", () => {
+  test("quitar una carga leída sin confirmar la descarta en el servidor; una confirmada no se descarta", async ({ app }) => {
+    await vistaPreviaFingida(app, { recipients: 3 });
+    const pedido = await archivoFingido(app);
+    await hastaAudiencia(app);
+    await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
+    await app.getByRole("button", { name: "Quitar archivo" }).click();
+    await expect.poll(() => pedido.descartes).toEqual(["imp-1"]);
+    await expect(app.getByRole("button", { name: "Elegir archivo", exact: true })).toBeFocused();
+    // Una confirmada: sus contactos ya existen, no se llama a descartar.
+    await subirYConfirmar(app);
+    await app.getByRole("button", { name: "Quitar archivo" }).click();
+    await expect(app.getByRole("button", { name: "Elegir archivo", exact: true })).toBeVisible();
+    await app.waitForTimeout(500);
+    expect(pedido.descartes).toEqual(["imp-1"]);
+  });
+
+  test("si descartar falla en el servidor, igual se quita en pantalla y no se muestra ningún error", async ({ app }) => {
+    const pedido = await archivoFingido(app, { descartar: { status: 500, json: { message: "boom" } } });
+    await hastaAudiencia(app);
+    await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
+    await app.getByRole("button", { name: "Quitar archivo" }).click();
+    await expect.poll(() => pedido.descartes.length).toBe(1);
+    await expect(app.getByRole("button", { name: "Elegir archivo", exact: true })).toBeVisible();
+    await expect(app.getByRole("heading", { name: "Elige las columnas" })).toHaveCount(0);
+    await expect(regionArchivo(app).getByRole("alert")).toHaveCount(0);
+  });
+
+  test("con un archivo ya leído o confirmado, elegir otro por el campo oculto se ignora: no hay dos cargas a la vez", async ({ app }) => {
+    await vistaPreviaFingida(app, { recipients: 3 });
+    const pedido = await archivoFingido(app);
+    await hastaAudiencia(app);
+    await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
+    await expect(app.getByRole("heading", { name: "Elige las columnas" })).toBeVisible();
+    await entradaDeArchivo(app).setInputFiles(csv("c,d\n3,4\n", "otro.csv"));
+    await app.waitForTimeout(400);
+    expect(pedido.lecturas).toBe(1);
+    await expect(regionArchivo(app)).toContainText("clientes.csv");
+    await app.getByRole("button", { name: "Confirmar columnas" }).click();
+    await expect(app.getByTestId("aceptados")).toBeVisible();
+    await entradaDeArchivo(app).setInputFiles(csv("c,d\n3,4\n", "otro.csv"));
+    await app.waitForTimeout(400);
+    expect(pedido.lecturas).toBe(1);
+    expect(pedido.descartes).toEqual([]);
+  });
+
+  test("tras un error que descarta la carga, el foco va a «Elegir archivo»", async ({ app }) => {
+    await archivoFingido(app, { confirmacion: { status: 422, json: { code: "IMPORT_EXPIRED", message: "x" } } });
+    await hastaAudiencia(app);
+    await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
+    await app.getByRole("button", { name: "Confirmar columnas" }).click();
+    await expect(regionArchivo(app).getByRole("alert")).toContainText("Esta carga venció");
+    await expect(app.getByRole("button", { name: "Elegir archivo", exact: true })).toBeFocused();
+  });
+
+  test("quitar el archivo y subir otro con una columna del MISMO título: el hueco se pide de nuevo", async ({ app }) => {
+    await vistaPreviaFingida(app, { recipients: 3 });
+    let n = 0;
+    const otro: Lectura = { ...LECTURA, importId: "imp-2", fileName: "otro.csv" };
+    await archivoFingido(app, { lectura: () => (++n === 1 ? LECTURA : otro) });
+    await hastaAudienciaConHueco(app);
+    await subirYConfirmar(app);
+    await datoDesdeColumna(app, "Ciudad");
+    await app.getByRole("button", { name: "Quitar archivo" }).click();
+    await entradaDeArchivo(app).setInputFiles(csv("Nombre,Celular,Ciudad\nAna,3001112233,Cali\n", "otro.csv"));
+    await app.getByRole("button", { name: "Confirmar columnas" }).click();
+    await expect(app.getByTestId("aceptados")).toBeVisible();
+    // Las columnas se llaman igual, pero el hueco no se queda con la elección del archivo anterior.
+    await expect(siguiente(app)).toBeDisabled();
+    await expect(app.getByText(/Falta:.*Dato 1/)).toBeVisible();
+    await atras(app).click();
+    await expect(app.getByLabel("Dato 1: de dónde sale")).toHaveValue("");
+  });
+
+  test("los nombres de archivo y de columnas van aislados para que un nombre raro no desordene el texto", async ({ app }) => {
+    await vistaPreviaFingida(app, { recipients: 3 });
+    await archivoFingido(app, { lectura: { ...LECTURA, fileName: "مرحبا-clientes.csv" } });
+    await hastaAudiencia(app);
+    await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
+    await expect(regionArchivo(app).locator("bdi", { hasText: "مرحبا-clientes.csv" })).toHaveCount(1);
+    await expect(app.getByRole("table", { name: "Muestra del archivo" }).locator("th bdi")).toHaveText(["Nombre", "Celular", "Ciudad"]);
+  });
+});
+
+test.describe("Carga vencida detectada al contar o al enviar", () => {
+  test("al contar: lo dice y ofrece «Quitar archivo» en lugar de un «Reintentar» inútil", async ({ app }) => {
+    let vencida = false;
+    await app.route(/\/api\/broadcasts\/preview$/, (route) => {
+      if (vencida) return route.fulfill({ status: 404, json: { statusCode: 404, message: "Carga no encontrada" } });
+      return route.fulfill({ json: { missing: [], recipients: 3, excluded: { NO_IDENTIFIER: 0, OPTED_OUT: 0, BLOCKED: 0 }, cap: 5000, over: 0 } });
+    });
+    await archivoFingido(app);
+    await hastaAudiencia(app);
+    await subirYConfirmar(app);
+    await expect(app.getByTestId("conteo")).toContainText("3 contactos");
+    vencida = true;
+    // Un filtro nuevo obliga a contar otra vez.
+    await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
+    const aviso = app.getByRole("alert").filter({ hasText: "Esta carga venció o ya no existe. Quita el archivo y súbelo otra vez." });
+    await expect(aviso).toBeVisible();
+    await expect(app.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
+    await foto(app, "12-carga-vencida-al-contar");
+    await aviso.getByRole("button", { name: "Quitar archivo" }).click();
+    await expect(aviso).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Elegir archivo", exact: true })).toBeVisible();
+  });
+
+  test("en el último paso: igual (también con IMPORT_EXPIRED), y «Quitar archivo» lleva de vuelta a la audiencia", async ({ app }) => {
+    await vistaPreviaFingida(app, { recipients: 3 });
+    await crearFingido(app, () => ({ status: 422, json: { code: "IMPORT_EXPIRED", message: "x" } }));
+    await archivoFingido(app);
+    await hastaAudiencia(app);
+    await subirYConfirmar(app);
+    await expect(app.getByTestId("conteo")).toContainText("3 contactos");
+    await siguiente(app).click();
+    await expect(app.getByRole("heading", { name: "Revisar y enviar", level: 2 })).toBeVisible();
+    await casilla(app).check();
+    await app.getByLabel("Fecha").fill(enDias(30));
+    await app.getByLabel("Hora (hora de Colombia)").fill("10:00");
+    await programar(app).click();
+    const aviso = app.getByRole("alert").filter({ hasText: "Esta carga venció o ya no existe" });
+    await expect(aviso).toBeVisible();
+    await expect(app.getByRole("button", { name: "Reintentar" })).toHaveCount(0);
+    await aviso.getByRole("button", { name: "Quitar archivo" }).click();
+    await expect(app.getByRole("heading", { name: "Audiencia", level: 2 })).toBeVisible();
+    await expect(app.getByRole("button", { name: "Elegir archivo", exact: true })).toBeVisible();
+  });
+});
+
+// ───────────── Los errores generales de la subida ─────────────
+
+test.describe("Errores generales de la subida", () => {
+  const CASOS: { nombre: string; status: number; json: unknown; texto: RegExp }[] = [
+    { nombre: "401", status: 401, json: { message: "Unauthorized" }, texto: /Tu sesión se cerró/ },
+    { nombre: "403", status: 403, json: { message: "Forbidden resource" }, texto: /Ya no tienes permiso para usar difusiones/ },
+    { nombre: "413 sin código", status: 413, json: { message: "Payload too large" }, texto: /pesa más de 5 MB/ },
+    { nombre: "500", status: 500, json: { message: "Internal server error" }, texto: /problema nuestro/ },
+  ];
+  for (const c of CASOS) {
+    test(`al leer, un ${c.nombre} da un mensaje propio, sin texto del servidor`, async ({ app }) => {
+      await archivoFingido(app, { lectura: { status: c.status, json: c.json } });
+      await hastaAudiencia(app);
+      await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
+      const alerta = regionArchivo(app).getByRole("alert");
+      await expect(alerta).toContainText(c.texto);
+      await expect(alerta).not.toContainText(/Unauthorized|Forbidden resource|Payload too large|Internal server error/);
+    });
+  }
+
+  test("al confirmar, un 404 sin mensaje claro descarta la carga y un 403 y un 401 se explican sin descartarla", async ({ app }) => {
+    let respuesta: { status: number; json: unknown } = { status: 404, json: { statusCode: 404, message: "Not Found" } };
+    await archivoFingido(app);
+    await app.route(/\/api\/broadcasts\/imports\/[^/]+\/confirm$/, (route) => route.fulfill(respuesta));
+    await hastaAudiencia(app);
+    await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
+    await app.getByRole("button", { name: "Confirmar columnas" }).click();
+    await expect(regionArchivo(app).getByRole("alert")).toContainText("Carga no encontrada: sube el archivo otra vez");
+    await expect(app.getByRole("button", { name: "Elegir archivo", exact: true })).toBeVisible();
+    for (const [status, texto] of [[403, /Ya no tienes permiso/], [401, /Tu sesión se cerró/]] as const) {
+      respuesta = { status, json: { message: "x" } };
+      await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
+      await app.getByRole("button", { name: "Confirmar columnas" }).click();
+      await expect(regionArchivo(app).getByRole("alert")).toContainText(texto);
+      // La carga no se descarta: se puede volver a intentar.
+      await expect(app.getByRole("button", { name: "Confirmar columnas" })).toBeEnabled();
+      await app.getByRole("button", { name: "Quitar archivo" }).click();
+    }
+  });
+
+  test("IMPORT_BUSY, IMPORT_ALREADY_CONFIRMED y el tope de cargas pendientes tienen su mensaje", async ({ app }) => {
+    const respuestas: [number, Record<string, unknown>, RegExp][] = [
+      [503, { code: "IMPORT_BUSY", message: "x" }, /Hay muchas cargas confirmándose\. Inténtalo en un momento\./],
+      [409, { code: "IMPORT_ALREADY_CONFIRMED", message: "x" }, /ya se confirmó y no se puede descartar/],
+      [429, { code: "IMPORT_TOO_MANY_PENDING", message: "x" }, /Espera unos minutos e inténtalo de nuevo; si sigue igual, avisa a soporte\./],
+    ];
+    let i = 0;
+    await app.route(/\/api\/broadcasts\/imports\/read$/, (route) => route.fulfill({ status: respuestas[i][0], json: respuestas[i][1] }));
+    await hastaAudiencia(app);
+    for (; i < respuestas.length; i++) {
+      await entradaDeArchivo(app).setInputFiles(csv("a,b\n1,2\n"));
+      await expect(regionArchivo(app).getByRole("alert")).toContainText(respuestas[i][2]);
+      await expect(regionArchivo(app).getByRole("alert")).not.toContainText(/IMPORT_/);
+    }
+  });
+});
+
+// ───────────── Recortes, tope del hueco de cabecera y cuerpo exacto ─────────────
+
+test.describe("Detalles que se vigilan", () => {
+  test("si la lista de rechazadas trae menos que el total aunque el servidor no diga «truncada», igual se avisa del recorte", async ({ app }) => {
+    await vistaPreviaFingida(app, { recipients: 3 });
+    await archivoFingido(app, { confirmacion: { accepted: 3, rejectedCount: 5, rejected: [{ row: 1, reason: "NO_PHONE" }, { row: 2, reason: "NO_PHONE" }, { row: 3, reason: "DUPLICATE" }], truncated: false } });
+    await hastaAudiencia(app);
+    await subirYConfirmar(app);
+    await expect(regionArchivo(app)).toContainText("Solo se muestran las primeras 3 de 5 filas rechazadas");
+  });
+
+  test("y si la lista está completa, no se avisa de ningún recorte", async ({ app }) => {
+    await vistaPreviaFingida(app, { recipients: 3 });
+    await archivoFingido(app, { confirmacion: { accepted: 3, rejectedCount: 1, rejected: [{ row: 1, reason: "NO_PHONE" }], truncated: false } });
+    await hastaAudiencia(app);
+    await subirYConfirmar(app);
+    await expect(app.getByTestId("rechazados")).toHaveText("1 fila rechazada");
+    await expect(regionArchivo(app)).not.toContainText("Solo se muestran");
+  });
+
+  test("el respaldo de un hueco de la CABECERA que sale de una columna admite 60 caracteres y no 61", async ({ app }) => {
+    await vistaPreviaFingida(app, { recipients: 3 });
+    await archivoFingido(app);
+    await conPlantillas(app, [plantillaCon("x-cab-col", "con_cabecera_variable", { headerSlot: true })]);
+    await irANueva(app);
+    await paso1(app, "con_cabecera_variable");
+    const origen = app.getByLabel("Encabezado · dato 1: de dónde sale");
+    await origen.selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Encabezado · dato 1: texto fijo").fill("hola");
+    await siguiente(app).click();
+    await subirYConfirmar(app);
+    await atras(app).click();
+    await origen.selectOption({ label: "Columna del archivo" });
+    await app.getByLabel("Encabezado · dato 1: columna del archivo").selectOption({ label: "Nombre" });
+    const respaldo = app.getByLabel("Encabezado · dato 1: texto de respaldo");
+    await respaldo.fill("r".repeat(60));
+    await expect(siguiente(app)).toBeEnabled();
+    await respaldo.evaluate((el, v) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, v);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    }, "r".repeat(61));
+    await expect(siguiente(app)).toBeDisabled();
+    await respaldo.fill("r".repeat(60));
+    await expect(siguiente(app)).toBeEnabled();
+  });
+
+  test("un envío con filtros y archivo manda exactamente: filtros, importId, variables, consent, requestKey y hora", async ({ app, request }) => {
+    const canal = await canalVentas(request);
+    const tag = await etiqueta(request, "Interesado");
+    await vistaPreviaFingida(app, { recipients: 5 });
+    await archivoFingido(app);
+    await crearFingido(app, (cuerpo) => ({ status: 201, json: { id: "nuevo", name: cuerpo.name, status: "SCHEDULED", cancelReason: null, scheduledAt: cuerpo.at, startedAt: null, finishedAt: null, createdAt: "2026-12-05T15:00:00.000Z", counters: { recipients: 5, sent: 0, delivered: 0, read: 0, failed: 0, replied: 0, pending: 5 }, percentages: { sent: 0, delivered: 0, read: 0, failed: 0, replied: 0 } } }));
+    await hastaAudienciaConHueco(app);
+    await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
+    await subirYConfirmar(app);
+    await datoDesdeColumna(app, "Nombre");
+    await siguiente(app).click();
+    await expect(app.getByRole("heading", { name: "Revisar y enviar", level: 2 })).toBeVisible();
+    await casilla(app).check();
+    const fecha = enDias(30);
+    await app.getByLabel("Fecha").fill(fecha);
+    await app.getByLabel("Hora (hora de Colombia)").fill("10:00");
+    await programar(app).click();
+    await expect(app).toHaveURL(/\/difusiones$/);
+    expect(salida.envios.length).toBe(1);
+    expect(salida.envios[0].cuerpo).toEqual({
+      name: "Difusión con archivo",
+      channelId: canal.id,
+      template: { name: "reactivacion", language: "es" },
+      variables: { "body.1": { kind: "COLUMN", column: "Nombre", fallback: "cliente" } },
+      audience: { filters: { tagIds: [tag.id] }, importId: "imp-1" },
+      consent: true,
+      requestKey: expect.any(String),
+      at: `${fecha}T10:00:00-05:00`,
+    });
+  });
+
+  test("la red de seguridad corta también la ruta con barra final", async ({ app }) => {
+    await abrir(app, "/inicio");
+    const res = await app.evaluate(async () => {
+      const r = await fetch("/api/broadcasts/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "E2E sin prefijo", at: null }) });
+      return r.status;
+    });
+    expect(res).toBe(500);
+    expect(salida.peligrosos.length).toBe(1);
+    salida.peligrosos.length = 0; // lo esperado: la red de seguridad lo cortó
+  });
+});
+
+// ───────────── Descartar de verdad, contra el servidor ─────────────
+
+test.describe("Descartar contra el servidor real", () => {
+  test("REAL: quitar una carga leída sin confirmar la borra de verdad (una segunda llamada da 404) y no deja contactos", async ({ app, request }) => {
+    await hastaAudiencia(app);
+    const respuesta = app.waitForResponse((r) => r.url().endsWith("/api/broadcasts/imports/read") && r.request().method() === "POST");
+    await entradaDeArchivo(app).setInputFiles(csv(`Nombre,Celular\nSin Confirmar ${Date.now()},3000000000\n`, `e2e-descartar-${Date.now()}.csv`));
+    const { importId } = (await (await respuesta).json()) as { importId: string };
+    await expect(app.getByRole("heading", { name: "Elige las columnas" })).toBeVisible();
+    const borrada = app.waitForResponse((r) => r.url().endsWith(`/api/broadcasts/imports/${importId}`) && r.request().method() === "DELETE");
+    await app.getByRole("button", { name: "Quitar archivo" }).click();
+    expect((await borrada).status()).toBe(204);
+    const otra = await request.delete(`/api/broadcasts/imports/${importId}`, { headers: cabeceras("propietario") });
+    expect(otra.status()).toBe(404);
   });
 });

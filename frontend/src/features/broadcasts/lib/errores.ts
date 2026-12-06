@@ -4,6 +4,8 @@ export interface ErrorDeEnvio {
   texto: string;
   /** La siguiente petición, aunque sea igual, debe llevar una llave nueva (esta ya la usó otra definición). */
   nuevaLlave: boolean;
+  /** La carga del archivo ya no sirve (venció o desapareció): lo que corresponde es quitar el archivo y subirlo otra vez. */
+  cargaPerdida?: boolean;
 }
 
 const FALTA: Record<string, string> = {
@@ -30,8 +32,10 @@ export const TEXTO_DE_ARCHIVO: Record<string, string> = {
   FILE_NO_DATA: "El archivo no tiene filas con datos debajo de la fila de títulos.",
   FILE_TOO_MUCH_CONTENT: "El archivo tiene demasiado contenido (demasiadas celdas con datos o textos muy largos). Quita columnas o textos que no necesitas e inténtalo de nuevo.",
   IMPORT_TOO_MUCH_CONTENT: "El archivo tiene demasiado contenido. Quita columnas o filas que no necesites e inténtalo de nuevo.",
-  IMPORT_TOO_MANY_PENDING: "Tienes muchas cargas sin terminar. Confirma las que ya subiste, o espera a que venzan (a los 30 días), antes de subir otra.",
+  IMPORT_TOO_MANY_PENDING: "Tienes muchas cargas sin terminar. Espera unos minutos e inténtalo de nuevo; si sigue igual, avisa a soporte.",
   IMPORT_RATE_UNAVAILABLE: "No se pueden cargar archivos en este momento. Inténtalo de nuevo en un minuto.",
+  IMPORT_BUSY: "Hay muchas cargas confirmándose. Inténtalo en un momento.",
+  IMPORT_ALREADY_CONFIRMED: "Esta carga ya se confirmó y no se puede descartar.",
   IMPORT_EXPIRED: "Esta carga venció. Sube el archivo otra vez.",
   IMPORT_UPLOADER_GONE: "Esta carga ya no se puede usar. Sube el archivo otra vez.",
   COLUMN_NOT_FOUND: "Una de las columnas elegidas ya no está en el archivo. Vuelve a elegirlas.",
@@ -42,6 +46,12 @@ export const TEXTO_DE_ARCHIVO: Record<string, string> = {
 const CARGA_PERDIDA = new Set(["IMPORT_EXPIRED", "IMPORT_UPLOADER_GONE"]);
 
 const NO_ENCONTRADA = "Carga no encontrada: sube el archivo otra vez.";
+
+/** Lo que se dice cuando el conteo o el envío descubren que la carga del archivo ya no existe. */
+export const TEXTO_CARGA_PERDIDA = "Esta carga venció o ya no existe. Quita el archivo y súbelo otra vez.";
+
+/** ¿El servidor dice que la carga del archivo venció, ya no se puede usar o no se encuentra? */
+export const esCargaPerdida = (e: unknown) => e instanceof ApiError && (CARGA_PERDIDA.has(e.code ?? "") || (e.status === 404 && /carga no encontrada/i.test(e.message)));
 
 function textoDeArchivo(e: ApiError): string | null {
   if (e.code === "IMPORT_RATE_LIMITED") {
@@ -101,9 +111,9 @@ export function errorDeEnvio(e: unknown): ErrorDeEnvio {
       return { texto: faltas.length ? (faltas.length === 1 ? FALTA[faltas[0]] : `A la difusión le falta algo. ${faltas.map((m) => FALTA[m]).join(" ")}`) : "A la difusión le falta algo para poder enviarse. Revisa los pasos.", nuevaLlave: false };
     }
   }
+  if (esCargaPerdida(e)) return { texto: TEXTO_CARGA_PERDIDA, nuevaLlave: false, cargaPerdida: true };
   const deArchivo = textoDeArchivo(e);
   if (deArchivo) return { texto: deArchivo, nuevaLlave: false };
-  if (e.status === 404 && /carga no encontrada/i.test(e.message)) return { texto: NO_ENCONTRADA, nuevaLlave: false };
   if (e.status === 403) return { texto: "Ya no tienes permiso para usar difusiones. Un propietario o administrador te lo puede dar en Ajustes, en la pestaña Equipo.", nuevaLlave: false };
   if (e.status === 401) return { texto: "Tu sesión se cerró. Vuelve a entrar.", nuevaLlave: false };
   // Un 400 es validación del servidor: su texto habla de campos internos, nunca se muestra. Un 404 o un 422 de negocio sí vienen en español claro.
