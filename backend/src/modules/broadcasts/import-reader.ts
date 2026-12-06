@@ -26,8 +26,25 @@ export const IMPORT_LIMITS = {
   maxColumns: 200,
   /** Entradas del zip de un `.xlsx` (uno normal tiene entre 8 y 20). */
   maxEntries: 1000,
-  /** Total descomprimido que se permite leer de un `.xlsx`. */
-  maxInflatedBytes: 50 * 1024 * 1024,
+  /**
+   * Total descomprimido que se permite leer de un `.xlsx`. Una celda de texto en línea ocupa unos 57 bytes de XML, así que
+   * 40 MB admiten hojas de 5 000 filas por 120 columnas llenas (medido: 5 000 × 100 con texto en línea son 28 MB de XML).
+   */
+  maxInflatedBytes: 40 * 1024 * 1024,
+  /** Celdas con contenido en toda la hoja (5 000 filas × 120 columnas). */
+  maxCells: 600_000,
+  /** Caracteres de salida en total, ya limpios (una cadena compartida usada en miles de celdas se cuenta cada vez). */
+  maxTotalChars: 8_000_000,
+  /** Etiquetas y marcas de XML que se procesan entre todas las partes del `.xlsx`. */
+  maxXmlTokens: 6_000_000,
+  /** Niveles de anidado que se admiten en el XML (uno real llega a unos 8). */
+  maxXmlDepth: 64,
+  /** Largo de una etiqueta XML con sus atributos. */
+  maxTagChars: 4096,
+  /** Largo de un número guardado; más largo se trata como texto. */
+  maxNumberChars: 40,
+  /** Largo de un formato de celda; más largo no se considera de fecha. */
+  maxFormatChars: 255,
   /** Largo máximo de un valor; lo que pasa se recorta. */
   maxCellChars: 1000,
   sampleRows: 5,
@@ -43,6 +60,7 @@ export type ImportReadErrorCode =
   | 'FILE_TOO_BIG_UNPACKED'
   | 'FILE_TOO_MANY_ROWS'
   | 'FILE_TOO_MANY_COLUMNS'
+  | 'FILE_TOO_MUCH_CONTENT'
   | 'FILE_NO_DATA';
 
 const MESSAGES: Record<ImportReadErrorCode, string> = {
@@ -55,6 +73,7 @@ const MESSAGES: Record<ImportReadErrorCode, string> = {
   FILE_TOO_BIG_UNPACKED: 'El archivo es demasiado grande por dentro. Guárdalo de nuevo desde Excel, o como .csv, con menos contenido.',
   FILE_TOO_MANY_ROWS: 'El archivo tiene más de 5 000 filas. Divídelo en partes de 5 000 filas o menos.',
   FILE_TOO_MANY_COLUMNS: 'El archivo tiene demasiadas columnas (el máximo es 200). Quita las que no necesitas.',
+  FILE_TOO_MUCH_CONTENT: 'El archivo tiene demasiado contenido (demasiadas celdas con datos o textos muy largos). Quita columnas o textos que no necesitas e inténtalo de nuevo.',
   FILE_NO_DATA: 'El archivo no tiene filas de datos debajo de la fila de títulos.',
 };
 
@@ -95,22 +114,26 @@ export async function readImportFile(input: Uint8Array, probe?: ImportReadProbe)
   return readCsv(bytes);
 }
 
-const SIGNATURES: number[][] = [
-  [0x25, 0x50, 0x44, 0x46], // %PDF
+/** Firmas que, por sí solas, ya dicen que no es texto (traen bytes que un CSV no tiene). */
+const BINARY_SIGNATURES: number[][] = [
   [0x89, 0x50, 0x4e, 0x47], // PNG
   [0xff, 0xd8, 0xff], // JPEG
-  [0x47, 0x49, 0x46, 0x38], // GIF
   [0x1f, 0x8b], // gzip
-  [0x52, 0x61, 0x72, 0x21], // Rar!
-  [0x37, 0x7a, 0xbc, 0xaf], // 7z
-  [0x4d, 0x5a], // ejecutable de Windows
+  [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c], // 7z
   [0x7f, 0x45, 0x4c, 0x46], // ejecutable de Linux
   [0xd0, 0xcf, 0x11, 0xe0], // Office antiguo (.xls, .doc)
-  [0x42, 0x5a, 0x68], // bzip2
 ];
 
+/** Firmas que empiezan con letras y podrían ser el título de un CSV: se piden más bytes de la firma real. */
+// eslint-disable-next-line no-control-regex
+const TEXTLIKE_SIGNATURES: RegExp[] = [/^%PDF-\d/, /^GIF8[79]a/, /^Rar!\x1a\x07/, /^BZh[1-9]1AY&SY/];
+
 function hasForeignSignature(b: Buffer): boolean {
-  return SIGNATURES.some((sig) => sig.every((v, i) => b[i] === v));
+  if (BINARY_SIGNATURES.some((sig) => sig.every((v, i) => b[i] === v))) return true;
+  const head = b.toString('latin1', 0, 16);
+  if (TEXTLIKE_SIGNATURES.some((re) => re.test(head))) return true;
+  // «MZ» son dos letras: solo es un ejecutable si además tiene indicios binarios (los .exe traen bytes nulos al inicio).
+  return b[0] === 0x4d && b[1] === 0x5a && b.subarray(0, 64).includes(0);
 }
 
 /** Un CSV es texto: sin bytes nulos (UTF-16, binarios) ni controles que no sean tabulación o saltos de línea. */
@@ -124,19 +147,53 @@ function looksBinary(b: Buffer): boolean {
 // ---------------------------------------------------------------------------------------------------------------------
 // Limpieza de valores
 
-// Controles C0 y C1, separadores de línea, dirección de texto, invisibles y la marca BOM.
+// Controles C0 y C1, separadores de línea, dirección de texto, invisibles, etiquetas U+E0000, no-caracteres, la marca BOM
+// y sustitutos sueltos (con la bandera `u`, un par válido es un solo carácter y no cae en D800-DFFF).
 // eslint-disable-next-line no-control-regex
-const INVISIBLE = new RegExp('[\\u0000-\\u001F\\u007F-\\u009F\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF]', 'g');
+const INVISIBLE = new RegExp(
+  '[\u0000-\u001F\u007F-\u009F\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uD800-\uDFFF\uFEFF\uFFF9-\uFFFB\uFFFE\uFFFF\u{E0000}-\u{E007F}]',
+  'gu',
+);
 const LINE_BREAKS = new RegExp('[\t\n\r\u2028\u2029]+', 'g');
+/** Lo que se junta de una celda antes de limpiarla: el doble del tope, para que los espacios de los bordes no coman texto útil. */
+const ACCUMULATE = IMPORT_LIMITS.maxCellChars * 2;
 
 export function cleanValue(raw: string): string {
-  return raw.replace(LINE_BREAKS, ' ').replace(INVISIBLE, '').trim().slice(0, IMPORT_LIMITS.maxCellChars);
+  return raw.slice(0, ACCUMULATE).replace(LINE_BREAKS, ' ').replace(INVISIBLE, '').trim().slice(0, IMPORT_LIMITS.maxCellChars);
+}
+
+/** Trabajo hecho en una lectura: topes de contenido y cesión del turno al resto del servidor. */
+class Work {
+  tokens = 0;
+  cells = 0;
+  chars = 0;
+  private last = performance.now();
+
+  /** Anota una celda con contenido ya limpio. */
+  cell(value: string): void {
+    this.cells++;
+    this.chars += value.length;
+    if (this.cells > IMPORT_LIMITS.maxCells || this.chars > IMPORT_LIMITS.maxTotalChars) throw new ImportReadError('FILE_TOO_MUCH_CONTENT');
+  }
+
+  /** Anota una unidad de XML y, cada tanto, deja respirar al servidor. */
+  async token(): Promise<void> {
+    if (++this.tokens > IMPORT_LIMITS.maxXmlTokens) throw new ImportReadError('FILE_TOO_MUCH_CONTENT');
+    if ((this.tokens & 255) === 0) await this.yield();
+  }
+
+  /** Si lleva más de unos milisegundos sin soltar el turno, lo suelta. */
+  async yield(): Promise<void> {
+    if (performance.now() - this.last < 8) return;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    this.last = performance.now();
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // CSV
 
-function readCsv(bytes: Buffer): ImportReadResult {
+async function readCsv(bytes: Buffer): Promise<ImportReadResult> {
   let text: string;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -144,7 +201,7 @@ function readCsv(bytes: Buffer): ImportReadResult {
     text = new TextDecoder('windows-1252').decode(bytes);
   }
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
-  return buildResult('csv', parseCsv(text));
+  return buildResult('csv', await parseCsv(text, new Work()));
 }
 
 function detectDelimiter(text: string): string {
@@ -161,7 +218,7 @@ function detectDelimiter(text: string): string {
   return semis > commas ? ';' : ',';
 }
 
-function parseCsv(text: string): string[][] {
+async function parseCsv(text: string, work: Work): Promise<string[][]> {
   const delimiter = detectDelimiter(text);
   const rows: string[][] = [];
   let row: string[] = [];
@@ -170,7 +227,9 @@ function parseCsv(text: string): string[][] {
   let nonEmpty = 0;
 
   const endField = () => {
-    row.push(cleanValue(field));
+    const value = cleanValue(field);
+    if (value !== '') work.cell(value);
+    row.push(value);
     field = '';
     if (row.length > IMPORT_LIMITS.maxColumns * 5) throw new ImportReadError('FILE_TOO_MANY_COLUMNS');
   };
@@ -182,22 +241,27 @@ function parseCsv(text: string): string[][] {
     }
     row = [];
   };
+  // Lo que pasa del tope de una celda no se guarda: una celda de 5 MB no arma una cadena de 5 MB.
+  const add = (c: string) => {
+    if (field.length < ACCUMULATE) field += c;
+  };
 
   for (let i = 0; i < text.length; i++) {
+    if ((i & 0xffff) === 0xffff) await work.yield();
     const c = text[i]!;
     if (quoted) {
       if (c === '"') {
         if (text[i + 1] === '"') {
-          field += '"';
+          add('"');
           i++;
         } else quoted = false;
-      } else field += c;
+      } else add(c);
     } else if (c === '"') quoted = true;
     else if (c === delimiter) endField();
     else if (c === '\n' || c === '\r') {
       if (c === '\r' && text[i + 1] === '\n') i++;
       endRow();
-    } else field += c;
+    } else add(c);
   }
   if (field !== '' || row.length > 0) endRow();
   return rows;
@@ -363,36 +427,118 @@ class ZipReader {
 interface XmlHandler {
   open?(name: string, attrs: Record<string, string>, stack: string[]): void;
   close?(name: string, stack: string[]): void;
-  text?(text: string, stack: string[]): void;
+  /** Texto sin decodificar. `raw` es verdadero si venía en CDATA (ya es literal). Quien lo recibe lo junta con `appendText`. */
+  text?(text: string, raw: boolean, stack: string[]): void;
 }
 
-const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const NAMED = new Map([
+  ['amp', '&'],
+  ['lt', '<'],
+  ['gt', '>'],
+  ['quot', '"'],
+  ['apos', "'"],
+]);
 
-function decodeText(s: string): string {
-  if (!s.includes('&') && !s.includes('_x')) return s;
-  return s
-    .replace(/&(#x[0-9a-fA-F]{1,6}|#\d{1,7}|amp|lt|gt|quot|apos);/g, (m, ref: string) => {
-      if (ref[0] !== '#') return NAMED[ref]!;
-      const cp = ref[1] === 'x' ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
-      return cp > 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : '';
-    })
-    .replace(/_x([0-9A-Fa-f]{4})_/g, (_m, h: string) => String.fromCharCode(parseInt(h, 16)));
+/**
+ * Decodifica en un solo recorrido y se detiene al juntar `room` caracteres: lo que sobra no se mira. Solo conoce las cinco
+ * entidades de XML, las referencias numéricas y `_xHHHH_`; cualquier otra entidad queda como texto literal.
+ */
+function decodeBounded(s: string, room: number): string {
+  let out = '';
+  let i = 0;
+  while (i < s.length && out.length < room) {
+    let j = i;
+    while (j < s.length && s.charCodeAt(j) !== 38 && s.charCodeAt(j) !== 95) j++; // «&» o «_»
+    if (j > i) {
+      out += s.slice(i, Math.min(j, i + room - out.length));
+      i = j;
+      continue;
+    }
+    if (s.charCodeAt(i) === 38) {
+      const semi = s.slice(i + 1, i + 11).indexOf(';');
+      const body = semi < 0 ? '' : s.slice(i + 1, i + 1 + semi);
+      let decoded: string | undefined = NAMED.get(body);
+      if (decoded === undefined && body.length > 1 && body[0] === '#') {
+        const hex = body[1] === 'x';
+        const digits = body.slice(hex ? 2 : 1);
+        if (digits.length > 0 && (hex ? /^[0-9a-fA-F]{1,6}$/ : /^\d{1,7}$/).test(digits)) {
+          const cp = parseInt(digits, hex ? 16 : 10);
+          decoded = cp > 0 && cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) ? String.fromCodePoint(cp) : '';
+        }
+      }
+      if (decoded === undefined) {
+        out += '&';
+        i++;
+      } else {
+        out += decoded;
+        i += semi + 2;
+      }
+    } else if (s.charCodeAt(i + 1) === 120 && /^_x[0-9A-Fa-f]{4}_$/.test(s.slice(i, i + 7))) {
+      out += String.fromCharCode(parseInt(s.slice(i + 2, i + 6), 16));
+      i += 7;
+    } else {
+      out += '_';
+      i++;
+    }
+  }
+  return out;
+}
+
+/** Junta texto a lo ya acumulado sin pasar del tope: lo que sobra se descarta sin construirlo. */
+function appendText(acc: string, text: string, raw: boolean): string {
+  const room = ACCUMULATE - acc.length;
+  if (room <= 0) return acc;
+  return acc + (raw ? text.slice(0, room) : decodeBounded(text, room));
 }
 
 const local = (name: string) => name.slice(name.indexOf(':') + 1);
 
-/** Escáner mínimo. Un `<!DOCTYPE` o `<!ENTITY` corta el archivo: sin DTD no hay entidades externas ni expansión. */
-function scanXml(xml: string, h: XmlHandler): void {
+function isSpace(c: number): boolean {
+  return c === 32 || c === 9 || c === 10 || c === 13;
+}
+
+/** Atributos de una etiqueta (ya acotada a `maxTagChars`), con un recorrido lineal y sin expresiones regulares. */
+function parseAttributes(body: string, from: number): Record<string, string> {
+  const attrs: Record<string, string> = {};
+  let i = from;
+  const n = body.length;
+  while (i < n) {
+    while (i < n && isSpace(body.charCodeAt(i))) i++;
+    if (i >= n) break;
+    const keyStart = i;
+    while (i < n && body[i] !== '=' && !isSpace(body.charCodeAt(i))) i++;
+    const key = body.slice(keyStart, i);
+    while (i < n && isSpace(body.charCodeAt(i))) i++;
+    if (body[i] !== '=') throw new ImportReadError('FILE_UNSAFE');
+    i++;
+    while (i < n && isSpace(body.charCodeAt(i))) i++;
+    const quote = body[i];
+    if (quote !== '"' && quote !== "'") throw new ImportReadError('FILE_UNSAFE');
+    const end = body.indexOf(quote, i + 1);
+    if (end < 0) throw new ImportReadError('FILE_UNSAFE');
+    attrs[local(key)] = decodeBounded(body.slice(i + 1, end), IMPORT_LIMITS.maxTagChars);
+    i = end + 1;
+  }
+  return attrs;
+}
+
+/**
+ * Escáner mínimo y acotado: un `<!DOCTYPE` o `<!ENTITY` corta el archivo (sin DTD no hay entidades externas ni expansión),
+ * el anidado pasa de `maxXmlDepth` o una etiqueta de `maxTagChars` también lo cortan, y cada marca cuenta contra el
+ * presupuesto de trabajo, que además cede el turno al resto del servidor.
+ */
+async function scanXml(xml: string, h: XmlHandler, work: Work): Promise<void> {
   if (xml.charCodeAt(0) === 0xfeff) xml = xml.slice(1);
   const stack: string[] = [];
   let i = 0;
   while (i < xml.length) {
     const lt = xml.indexOf('<', i);
     if (lt < 0) {
-      h.text?.(decodeText(xml.slice(i)), stack);
+      h.text?.(xml.slice(i), false, stack);
       break;
     }
-    if (lt > i) h.text?.(decodeText(xml.slice(i, lt)), stack);
+    if (lt > i) h.text?.(xml.slice(i, lt), false, stack);
+    await work.token();
     if (xml.startsWith('<!--', lt)) {
       const end = xml.indexOf('-->', lt + 4);
       if (end < 0) throw new ImportReadError('FILE_CORRUPT');
@@ -400,7 +546,7 @@ function scanXml(xml: string, h: XmlHandler): void {
     } else if (xml.startsWith('<![CDATA[', lt)) {
       const end = xml.indexOf(']]>', lt + 9);
       if (end < 0) throw new ImportReadError('FILE_CORRUPT');
-      h.text?.(xml.slice(lt + 9, end), stack);
+      h.text?.(xml.slice(lt + 9, end), true, stack);
       i = end + 3;
     } else if (xml.startsWith('<?', lt)) {
       const end = xml.indexOf('?>', lt + 2);
@@ -409,34 +555,32 @@ function scanXml(xml: string, h: XmlHandler): void {
     } else if (xml.startsWith('<!', lt)) {
       throw new ImportReadError('FILE_UNSAFE');
     } else {
+      const limit = Math.min(xml.length, lt + 1 + IMPORT_LIMITS.maxTagChars);
       let j = lt + 1;
       let quote = '';
-      for (; j < xml.length; j++) {
+      for (; j < limit; j++) {
         const c = xml[j]!;
         if (quote) {
           if (c === quote) quote = '';
         } else if (c === '"' || c === "'") quote = c;
         else if (c === '>') break;
       }
-      if (j >= xml.length) throw new ImportReadError('FILE_CORRUPT');
+      if (j >= limit) throw new ImportReadError(limit < xml.length ? 'FILE_UNSAFE' : 'FILE_CORRUPT');
       const tag = xml.slice(lt + 1, j);
       i = j + 1;
       if (tag[0] === '/') {
-        const name = local(tag.slice(1).trim());
-        h.close?.(name, stack);
+        h.close?.(local(tag.slice(1).trim()), stack);
         stack.pop();
         continue;
       }
       const selfClosing = tag.endsWith('/');
       const body = selfClosing ? tag.slice(0, -1) : tag;
-      const nameEnd = body.search(/[\s]/);
-      const name = local(nameEnd < 0 ? body : body.slice(0, nameEnd));
-      const attrs: Record<string, string> = {};
-      if (nameEnd >= 0) {
-        for (const m of body.slice(nameEnd).matchAll(/([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) attrs[local(m[1]!)] = decodeText(m[2] ?? m[3] ?? '');
-      }
+      let nameEnd = 0;
+      while (nameEnd < body.length && !isSpace(body.charCodeAt(nameEnd))) nameEnd++;
+      const name = local(body.slice(0, nameEnd));
+      if (stack.length >= IMPORT_LIMITS.maxXmlDepth) throw new ImportReadError('FILE_UNSAFE');
       stack.push(name);
-      h.open?.(name, attrs, stack);
+      h.open?.(name, parseAttributes(body, nameEnd), stack);
       if (selfClosing) {
         h.close?.(name, stack);
         stack.pop();
@@ -450,17 +594,22 @@ function scanXml(xml: string, h: XmlHandler): void {
 
 async function readXlsx(bytes: Buffer, probe?: ImportReadProbe): Promise<ImportReadResult> {
   const zip = new ZipReader(bytes, readZipDirectory(bytes), probe);
+  const work = new Work();
   if (!zip.has('[Content_Types].xml') || !zip.has('xl/workbook.xml')) throw new ImportReadError('FILE_TYPE_NOT_SUPPORTED');
 
   const workbook = (await zip.read('xl/workbook.xml'))!;
   let date1904 = false;
   const sheets: { rid: string; state: string }[] = [];
-  scanXml(workbook, {
-    open(name, a) {
-      if (name === 'workbookPr') date1904 = a.date1904 === '1' || a.date1904 === 'true';
-      if (name === 'sheet') sheets.push({ rid: a.id ?? '', state: a.state ?? 'visible' });
+  await scanXml(
+    workbook,
+    {
+      open(name, a) {
+        if (name === 'workbookPr') date1904 = a.date1904 === '1' || a.date1904 === 'true';
+        if (name === 'sheet') sheets.push({ rid: a.id ?? '', state: a.state ?? 'visible' });
+      },
     },
-  });
+    work,
+  );
   if (!sheets.length) throw new ImportReadError('FILE_CORRUPT');
   const first = sheets.find((s) => s.state === 'visible');
   if (!first) throw new ImportReadError('FILE_NO_DATA');
@@ -468,11 +617,15 @@ async function readXlsx(bytes: Buffer, probe?: ImportReadProbe): Promise<ImportR
   const targets = new Map<string, string>();
   const rels = await zip.read('xl/_rels/workbook.xml.rels');
   if (!rels) throw new ImportReadError('FILE_CORRUPT');
-  scanXml(rels, {
-    open(name, a) {
-      if (name === 'Relationship' && a.Id && a.Target) targets.set(a.Id, a.Target);
+  await scanXml(
+    rels,
+    {
+      open(name, a) {
+        if (name === 'Relationship' && a.Id && a.Target) targets.set(a.Id, a.Target);
+      },
     },
-  });
+    work,
+  );
   const target = targets.get(first.rid);
   if (!target) throw new ImportReadError('FILE_CORRUPT');
   const sheetPath = posix.normalize(target.startsWith('/') ? target.slice(1) : `xl/${target}`);
@@ -481,45 +634,54 @@ async function readXlsx(bytes: Buffer, probe?: ImportReadProbe): Promise<ImportR
 
   const sharedXml = await zip.read('xl/sharedStrings.xml');
   const stylesXml = await zip.read('xl/styles.xml');
-  const shared = sharedXml === null ? [] : parseSharedStrings(sharedXml);
-  const dateStyles = stylesXml === null ? new Set<number>() : parseDateStyles(stylesXml);
-  return buildResult('xlsx', parseSheet(sheetXml, shared, dateStyles, date1904));
+  const shared = sharedXml === null ? [] : await parseSharedStrings(sharedXml, work);
+  const dateStyles = stylesXml === null ? new Set<number>() : await parseDateStyles(stylesXml, work);
+  return buildResult('xlsx', await parseSheet(sheetXml, shared, dateStyles, date1904, work));
 }
 
-function parseSharedStrings(xml: string): string[] {
+async function parseSharedStrings(xml: string, work: Work): Promise<string[]> {
   const out: string[] = [];
   let cur = '';
-  scanXml(xml, {
-    open(name) {
-      if (name === 'si') cur = '';
+  await scanXml(
+    xml,
+    {
+      open(name) {
+        if (name === 'si') cur = '';
+      },
+      text(t, raw, stack) {
+        if (stack.at(-1) === 't' && stack.includes('si') && !stack.includes('rPh')) cur = appendText(cur, t, raw);
+      },
+      close(name) {
+        if (name === 'si') out.push(cleanValue(cur));
+      },
     },
-    text(t, stack) {
-      if (stack.at(-1) === 't' && stack.includes('si') && !stack.includes('rPh')) cur += t;
-    },
-    close(name) {
-      if (name === 'si') out.push(cur);
-    },
-  });
+    work,
+  );
   return out;
 }
 
 const BUILTIN_DATE_IDS = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47, 50, 51, 52, 53, 54, 55, 56, 57, 58]);
 
 function isDateFormat(code: string): boolean {
+  if (code.length > IMPORT_LIMITS.maxFormatChars) return false;
   const bare = code.replace(/"[^"]*"/g, '').replace(/\[[^\]]*\]/g, '').replace(/\\./g, '');
   return /[ymdhs]/i.test(bare);
 }
 
 /** Posiciones de estilo (`s=`) cuyo formato es de fecha u hora. */
-function parseDateStyles(xml: string): Set<number> {
+async function parseDateStyles(xml: string, work: Work): Promise<Set<number>> {
   const custom = new Map<number, boolean>();
   const xfs: number[] = [];
-  scanXml(xml, {
-    open(name, a, stack) {
-      if (name === 'numFmt') custom.set(Number(a.numFmtId), isDateFormat(a.formatCode ?? ''));
-      if (name === 'xf' && stack.includes('cellXfs')) xfs.push(Number(a.numFmtId ?? 0));
+  await scanXml(
+    xml,
+    {
+      open(name, a, stack) {
+        if (name === 'numFmt') custom.set(Number(a.numFmtId), isDateFormat(a.formatCode ?? ''));
+        if (name === 'xf' && stack.includes('cellXfs')) xfs.push(Number(a.numFmtId ?? 0));
+      },
     },
-  });
+    work,
+  );
   const out = new Set<number>();
   xfs.forEach((id, i) => {
     if (custom.has(id) ? custom.get(id) : BUILTIN_DATE_IDS.has(id)) out.add(i);
@@ -527,19 +689,23 @@ function parseDateStyles(xml: string): Set<number> {
   return out;
 }
 
+/** Columna (desde 0) de una referencia como «B7» o «b7»; sin letras no hay columna. */
 function colIndex(ref: string): number {
   let n = 0;
+  let letters = 0;
   for (const ch of ref) {
-    const c = ch.charCodeAt(0);
-    if (c < 65 || c > 90) break;
+    const c = ch.toUpperCase().charCodeAt(0);
+    if (c < 65 || c > 90 || ++letters > 3) break;
     n = n * 26 + (c - 64);
   }
+  if (letters === 0) throw new ImportReadError('FILE_CORRUPT');
   return n - 1;
 }
 
 /** Número tal como lo guardó Excel; si viene en notación científica, se escribe con todos sus dígitos. */
 function plainNumber(raw: string): string {
   const v = raw.trim();
+  if (v.length > IMPORT_LIMITS.maxNumberChars) return v;
   const m = /^([+-]?)(\d*)\.?(\d*)[eE]([+-]?\d+)$/.exec(v);
   if (!m) return v;
   const exp = Number(m[4]);
@@ -555,7 +721,7 @@ function plainNumber(raw: string): string {
 }
 
 function dateText(raw: string, date1904: boolean): string {
-  const serial = Number(raw);
+  const serial = raw.length > IMPORT_LIMITS.maxNumberChars ? NaN : Number(raw);
   if (!Number.isFinite(serial) || serial < 0 || serial > 2958465) return plainNumber(raw);
   const base = date1904 ? Date.UTC(1904, 0, 1) : serial >= 61 ? Date.UTC(1899, 11, 30) : Date.UTC(1899, 11, 31);
   const d = new Date(Math.round((base + serial * 86400000) / 60000) * 60000);
@@ -566,7 +732,7 @@ function dateText(raw: string, date1904: boolean): string {
   return Number.isInteger(serial) ? day : `${day} ${time}`;
 }
 
-function parseSheet(xml: string, shared: string[], dateStyles: Set<number>, date1904: boolean): string[][] {
+async function parseSheet(xml: string, shared: string[], dateStyles: Set<number>, date1904: boolean, work: Work): Promise<string[][]> {
   const rows: string[][] = [];
   let row: string[] = [];
   let cursor = 0;
@@ -576,40 +742,45 @@ function parseSheet(xml: string, shared: string[], dateStyles: Set<number>, date
   let v = '';
   let inline = '';
 
-  scanXml(xml, {
-    open(name, a) {
-      if (name === 'row') {
-        row = [];
-        cursor = 0;
-      } else if (name === 'c') {
-        col = a.r ? colIndex(a.r) : cursor;
-        cursor = col + 1;
-        type = a.t ?? '';
-        style = a.s === undefined ? -1 : Number(a.s);
-        v = '';
-        inline = '';
-      }
-    },
-    text(t, stack) {
-      const top = stack.at(-1);
-      if (top === 'v' && stack.at(-2) === 'c') v += t;
-      else if (top === 't' && stack.includes('is') && !stack.includes('rPh')) inline += t;
-    },
-    close(name) {
-      if (name === 'c') {
-        const value = cleanValue(cellText(type, style, v, inline, shared, dateStyles, date1904));
-        if (value === '') return;
-        if (col < 0 || col >= IMPORT_LIMITS.maxColumns) throw new ImportReadError('FILE_TOO_MANY_COLUMNS');
-        while (row.length < col) row.push('');
-        row[col] = value;
-      } else if (name === 'row') {
-        if (row.some((x) => x !== '')) {
-          rows.push(row);
-          if (rows.length > IMPORT_LIMITS.maxRows + 1) throw new ImportReadError('FILE_TOO_MANY_ROWS');
+  await scanXml(
+    xml,
+    {
+      open(name, a) {
+        if (name === 'row') {
+          row = [];
+          cursor = 0;
+        } else if (name === 'c') {
+          col = a.r ? colIndex(a.r) : cursor;
+          cursor = col + 1;
+          type = a.t ?? '';
+          style = a.s === undefined ? -1 : Number(a.s);
+          v = '';
+          inline = '';
         }
-      }
+      },
+      text(t, raw, stack) {
+        const top = stack.at(-1);
+        if (top === 'v' && stack.at(-2) === 'c') v = appendText(v, t, raw);
+        else if (top === 't' && stack.includes('is') && !stack.includes('rPh')) inline = appendText(inline, t, raw);
+      },
+      close(name) {
+        if (name === 'c') {
+          const value = cleanValue(cellText(type, style, v, inline, shared, dateStyles, date1904));
+          if (value === '') return;
+          if (col < 0 || col >= IMPORT_LIMITS.maxColumns) throw new ImportReadError('FILE_TOO_MANY_COLUMNS');
+          work.cell(value);
+          while (row.length < col) row.push('');
+          row[col] = value;
+        } else if (name === 'row') {
+          if (row.some((x) => x !== '')) {
+            rows.push(row);
+            if (rows.length > IMPORT_LIMITS.maxRows + 1) throw new ImportReadError('FILE_TOO_MANY_ROWS');
+          }
+        }
+      },
     },
-  });
+    work,
+  );
   return rows;
 }
 
