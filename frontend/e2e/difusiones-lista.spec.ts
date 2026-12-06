@@ -265,7 +265,7 @@ test.describe("Lista de difusiones", () => {
     await expect(terminada).toContainText("Terminada");
     await expect(terminada.getByRole("button", { name: /Cancelar/ })).toHaveCount(0);
 
-    await expect(fila(app, "Cancelada a mano")).toContainText(/Cancelada[\s\S]*La cancelaste/);
+    await expect(fila(app, "Cancelada a mano")).toContainText(/Cancelada[\s\S]*Se canceló a mano/);
     await expect(fila(app, "Cancelada por plantilla")).toContainText(/Cancelada[\s\S]*plantilla/);
     await expect(fila(app, "Cancelada por canal")).toContainText(/Cancelada[\s\S]*canal/);
     await expect(fila(app, "Cancelada por permiso")).toContainText(/Cancelada[\s\S]*permiso/);
@@ -287,14 +287,14 @@ test.describe("Lista de difusiones", () => {
     await app.screenshot({ path: `${CAPTURAS}/${test.info().project.name}-vacia.png`, fullPage: true });
   });
 
-  test("«Nueva difusión» lleva a /difusiones/nueva, que por ahora avisa que está en construcción", async ({ app }) => {
+  test("«Nueva difusión» lleva al asistente de /difusiones/nueva", async ({ app }) => {
     await listaFingida(app, []);
     await abrir(app, "/difusiones");
     await app.getByRole("link", { name: /Nueva difusión/ }).first().click();
     await expect(app).toHaveURL(/\/difusiones\/nueva$/);
     await expect(app.getByRole("heading", { name: "Nueva difusión" })).toBeVisible();
-    await expect(app.getByText("Estamos terminando esta pantalla")).toBeVisible();
-    await expect(app.getByRole("link", { name: "Volver a difusiones" })).toBeVisible();
+    await expect(app.getByRole("heading", { name: "Plantilla", level: 2 })).toBeVisible();
+    await expect(app.getByLabel("Nombre de la difusión")).toBeVisible();
   });
 
   test("Cancelar pide confirmación; «No» no manda nada y «Sí» cancela la que se eligió", async ({ app }) => {
@@ -358,12 +358,14 @@ async function socketSimulado(page: Page) {
   let ws: WebSocketRoute | null = null;
   let listo!: () => void;
   const conectado = new Promise<void>((resolve) => (listo = resolve));
+  const saludos = { n: 0 };
   await page.routeWebSocket(/socket\.io/, (ruta) => {
     ws = ruta;
     ruta.send(JSON.stringify({ sid: "sim", upgrades: [], pingInterval: 300_000, pingTimeout: 300_000, maxPayload: 1_000_000 }).replace(/^/, "0"));
     ruta.onMessage((m) => {
       if (typeof m === "string" && m.startsWith("40")) {
         ruta.send('40{"sid":"sim-socket"}');
+        saludos.n++;
         listo();
       }
       if (m === "2") ruta.send("3");
@@ -371,7 +373,10 @@ async function socketSimulado(page: Page) {
   });
   return {
     conectado,
+    saludos,
     avisar: (datos: unknown) => ws!.send(`42${JSON.stringify(["broadcast.updated", datos])}`),
+    /** El servidor cierra la conexión: la web debe reconectarse sola. */
+    cortar: () => ws!.close(),
   };
 }
 
@@ -382,7 +387,7 @@ async function socketSimulado(page: Page) {
  */
 const API_REAL = process.env.E2E_API_URL;
 async function socketReal(page: Page) {
-  const estado = { abiertos: 0 };
+  const estado = { abiertos: 0, conectados: 0 };
   await page.routeWebSocket(/\/socket\.io\//, (ruta) => {
     const destino = new URL(ruta.url());
     const api = new URL(API_REAL!);
@@ -394,7 +399,11 @@ async function socketReal(page: Page) {
       estado.abiertos++;
       pendientes.splice(0).forEach((m) => real.send(m));
     };
-    real.onmessage = (e) => ruta.send(String(e.data));
+    real.onmessage = (e) => {
+      // «40{...}»: el servidor aceptó la conexión de Socket.IO; desde aquí los avisos le llegan a esta pestaña.
+      if (typeof e.data === "string" && e.data.startsWith("40")) estado.conectados++;
+      ruta.send(String(e.data));
+    };
     real.onclose = () => void ruta.close().catch(() => undefined);
     ruta.onMessage((m) => (real.readyState === WebSocket.OPEN ? real.send(String(m)) : pendientes.push(String(m))));
     ruta.onClose(() => real.close());
@@ -417,7 +426,7 @@ test.describe("Difusiones reales (programadas a futuro lejano, canceladas al ter
       await expect(f).toContainText("hora de Colombia");
       await f.getByRole("button", { name: /Cancelar/ }).click();
       await app.getByRole("dialog").getByRole("button", { name: "Sí, cancelar" }).click();
-      await expect(f).toContainText(/Cancelada[\s\S]*La cancelaste/);
+      await expect(f).toContainText(/Cancelada[\s\S]*Se canceló a mano/);
       await expect(f.getByRole("button", { name: /Cancelar/ })).toHaveCount(0);
       const guardada = (await (await request.get(`/api/broadcasts/${id}`, { headers: cabeceras("propietario") })).json()) as { status: string; cancelReason: string };
       expect(guardada).toMatchObject({ status: "CANCELED", cancelReason: "MANUAL" });
@@ -435,12 +444,14 @@ test.describe("Difusiones reales (programadas a futuro lejano, canceladas al ter
       await abrir(app, "/difusiones");
       const f = fila(app, nombre);
       await expect(f).toContainText("Programada");
-      // Espera a que la web esté conectada al servidor por Socket.IO: el aviso llega a la persona, no a la pestaña.
-      await expect.poll(() => socket.abiertos, { timeout: 10_000 }).toBeGreaterThan(0);
+      // Espera a que la web esté de verdad conectada por Socket.IO (el servidor ya aceptó la conexión) y a que termine de
+      // pedir la lista que pide al conectarse: así la fila cambia por el aviso en vivo y no por ese repaso.
+      await expect.poll(() => socket.conectados, { timeout: 10_000 }).toBeGreaterThan(0);
+      await app.waitForLoadState("networkidle");
       let navegaciones = 0;
       app.on("framenavigated", () => navegaciones++);
       await cancelar(request, "propietario", id);
-      await expect(f).toContainText(/Cancelada[\s\S]*La cancelaste/, { timeout: 10_000 });
+      await expect(f).toContainText(/Cancelada[\s\S]*Se canceló a mano/, { timeout: 10_000 });
       expect(navegaciones).toBe(0);
     } finally {
       await cancelar(request, "propietario", id);
@@ -468,5 +479,199 @@ test.describe("Difusiones reales (programadas a futuro lejano, canceladas al ter
       for (const d of ids) await cancelar(request, d.rol, d.id);
       await fijarPermiso(request, USUARIOS.asesor, false);
     }
+  });
+});
+
+// ───────────── Arreglos de la revisión de la T13 ─────────────
+
+/** Una lista que se puede retener: mientras `retener` esté activo, cada GET queda esperando hasta que se libere. */
+async function listaRetenible(page: Page, filas: () => Fila[]) {
+  const estado = { gets: 0, retener: false, retenidas: [] as (() => Promise<void>)[] };
+  await page.route("**/api/broadcasts", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    estado.gets++;
+    if (!estado.retener) return route.fulfill({ json: { broadcasts: filas() } });
+    // Se contesta con lo que había al hacer la petición (una respuesta vieja), cuando alguien la libere.
+    const viejas = structuredClone(filas());
+    estado.retenidas.push(() => route.fulfill({ json: { broadcasts: viejas } }));
+  });
+  return estado;
+}
+
+test.describe("Lista: arreglos de la revisión", () => {
+  test.use({ rol: "propietario" });
+
+  test("una cancelada que nunca llegó a enviar dice «No llegó a enviarse.» y no muestra seis ceros; una que sí envió conserva sus números", async ({ app }) => {
+    await listaFingida(app, [
+      difusion("c1", "Cancelada antes de salir", "CANCELED", { cancelReason: "MANUAL" }),
+      difusion("c2", "Cancelada a medias", "CANCELED", { cancelReason: "MANUAL", numeros: { recipients: 10, sent: 4, delivered: 3, read: 1, failed: 0, replied: 0 } }),
+    ]);
+    await abrir(app, "/difusiones");
+    const nunca = fila(app, "Cancelada antes de salir");
+    await expect(nunca).toContainText("No llegó a enviarse.");
+    await expect(nunca.locator("[data-stat]")).toHaveCount(0);
+    const amedias = fila(app, "Cancelada a medias");
+    await expect(amedias).not.toContainText("No llegó a enviarse.");
+    await expect(dato(amedias, "sent")).toContainText(/4[\s\S]*40 %/);
+  });
+
+  test("el motivo «a mano» no dice quién la canceló: un propietario ve las de otros", async ({ app }) => {
+    await listaFingida(app, [difusion("c1", "Cancelada por alguien", "CANCELED", { cancelReason: "MANUAL" })]);
+    await abrir(app, "/difusiones");
+    await expect(fila(app, "Cancelada por alguien").getByTestId("motivo")).toHaveText("Se canceló a mano");
+    await expect(app.getByText("La cancelaste")).toHaveCount(0);
+  });
+
+  test("un estado desconocido o DRAFT del servidor no pinta una insignia vacía: DRAFT no se muestra y el desconocido tiene etiqueta", async ({ app }) => {
+    await listaFingida(app, [difusion("d1", "Un borrador viejo", "DRAFT" as never), difusion("x1", "Con estado raro", "PAUSED" as never), difusion("ok", "Normal", "FINISHED")]);
+    await abrir(app, "/difusiones");
+    await expect(fila(app, "Normal")).toBeVisible();
+    await expect(fila(app, "Un borrador viejo")).toHaveCount(0);
+    const rara = fila(app, "Con estado raro");
+    await expect(rara).toContainText("Estado desconocido");
+    await expect(rara.getByRole("button", { name: /Cancelar/ })).toHaveCount(0);
+  });
+
+  test("el diálogo de cancelar lee la fila viva: si pasa de programada a enviando mientras está abierto, el texto cambia", async ({ app }) => {
+    let filas = [difusion("p1", "Cambia de estado", "SCHEDULED", { scheduledAt: "2027-08-15T20:30:00.000Z" })];
+    await app.route("**/api/broadcasts", (route) => (route.request().method() === "GET" ? route.fulfill({ json: { broadcasts: filas } }) : route.fallback()));
+    const socket = await socketSimulado(app);
+    await abrir(app, "/difusiones");
+    await socket.conectado;
+    await fila(app, "Cambia de estado").getByRole("button", { name: /Cancelar/ }).click();
+    const dialogo = app.getByRole("dialog");
+    await expect(dialogo).toContainText("No se envía ningún mensaje");
+    const numeros = { recipients: 10, sent: 2, delivered: 1, read: 0, failed: 0, replied: 0 };
+    filas = [difusion("p1", "Cambia de estado", "SENDING", { numeros })];
+    socket.avisar({ id: "p1", status: "SENDING", ...resumen(numeros) });
+    await expect(dialogo).toContainText("ya salieron no se pueden recoger");
+    // Si termina mientras el diálogo está abierto, ya no hay nada que cancelar y se cierra.
+    filas = [difusion("p1", "Cambia de estado", "FINISHED", { numeros: { ...numeros, sent: 10 } })];
+    socket.avisar({ id: "p1", status: "FINISHED", ...resumen({ ...numeros, sent: 10 }) });
+    await expect(dialogo).toHaveCount(0);
+  });
+
+  test("a) la fecha programada se ve en hora de Colombia aunque el navegador esté en otra zona", async ({ browser }) => {
+    const contexto = await browser.newContext({ timezoneId: "Asia/Tokyo", locale: "es-CO" });
+    const pagina = await contexto.newPage();
+    try {
+      await pagina.addInitScript(() => {
+        window.localStorage.setItem("redzy.pwa.install-guide-seen", "1");
+        window.localStorage.setItem("redzy.pwa.push-prompt-seen", "1");
+      });
+      await pagina.route("**/api/auth/refresh", (route) => route.fulfill({ status: 200, contentType: "application/json", body: sesionDe("propietario") }));
+      // En Tokio (UTC+9) 20:30 UTC ya es el 16 de agosto, 5:30 a. m.: en Colombia sigue siendo el 15, 3:30 p. m.
+      expect(await pagina.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe("Asia/Tokyo");
+      await listaFingida(pagina, [difusion("p1", "Programada para agosto", "SCHEDULED", { scheduledAt: "2027-08-15T20:30:00.000Z" })]);
+      await abrir(pagina, "/difusiones");
+      const f = fila(pagina, "Programada para agosto");
+      await expect(f).toContainText(/15 de agosto de 2027/);
+      await expect(f).toContainText(/3:30\s*p\.\s*m\./);
+      await expect(f).not.toContainText(/16 de agosto/);
+    } finally {
+      await contexto.close();
+    }
+  });
+
+  test("b) un aviso en vivo de una difusión que no está en la lista hace que se vuelva a pedir la lista", async ({ app }) => {
+    let filas = [difusion("e1", "Ya estaba", "SENDING", { numeros: { recipients: 4, sent: 1, delivered: 0, read: 0, failed: 0, replied: 0 } })];
+    const lista = await listaRetenible(app, () => filas);
+    const socket = await socketSimulado(app);
+    await abrir(app, "/difusiones");
+    await socket.conectado;
+    await app.waitForLoadState("networkidle");
+    const antes = lista.gets;
+    const nueva = { recipients: 3, sent: 0, delivered: 0, read: 0, failed: 0, replied: 0 };
+    filas = [difusion("n1", "Recién creada por otra persona", "SENDING", { numeros: nueva }), ...filas];
+    socket.avisar({ id: "n1", status: "SENDING", ...resumen(nueva) });
+    await expect(fila(app, "Recién creada por otra persona")).toBeVisible();
+    expect(lista.gets).toBeGreaterThan(antes);
+  });
+
+  test("c) al reconectarse el socket se vuelve a pedir la lista, por si se perdió un aviso", async ({ app }) => {
+    const filas = [difusion("e1", "En curso", "SENDING", { numeros: { recipients: 4, sent: 1, delivered: 0, read: 0, failed: 0, replied: 0 } })];
+    const lista = await listaRetenible(app, () => filas);
+    const socket = await socketSimulado(app);
+    await abrir(app, "/difusiones");
+    await socket.conectado;
+    await app.waitForLoadState("networkidle");
+    const antes = lista.gets;
+    const saludos = socket.saludos.n;
+    socket.cortar();
+    await expect.poll(() => socket.saludos.n, { timeout: 15_000 }).toBeGreaterThan(saludos);
+    await expect.poll(() => lista.gets, { timeout: 8_000 }).toBeGreaterThan(antes);
+  });
+
+  test("una respuesta vieja de la lista que llega después de un aviso no hace retroceder los números", async ({ app }) => {
+    const viejo = { recipients: 10, sent: 3, delivered: 2, read: 1, failed: 0, replied: 0 };
+    const filas = [difusion("e1", "Saliendo ahora", "SENDING", { numeros: viejo })];
+    const lista = await listaRetenible(app, () => filas);
+    const socket = await socketSimulado(app);
+    await abrir(app, "/difusiones");
+    await socket.conectado;
+    await app.waitForLoadState("networkidle");
+    await expect(dato(fila(app, "Saliendo ahora"), "sent")).toContainText(/3[\s\S]*30 %/);
+
+    // Una petición de la lista sale y queda esperando (con los números viejos)…
+    lista.retener = true;
+    socket.avisar({ id: "otra", status: "SENDING", ...resumen(SIN_NUMEROS) });
+    await expect.poll(() => lista.retenidas.length).toBe(1);
+    // …llega un aviso con números más nuevos…
+    socket.avisar({ id: "e1", status: "SENDING", ...resumen({ recipients: 10, sent: 9, delivered: 8, read: 5, failed: 0, replied: 0 }) });
+    await expect(dato(fila(app, "Saliendo ahora"), "sent")).toContainText(/9[\s\S]*90 %/);
+    // …y recién entonces llega la respuesta vieja: no debe pisar lo nuevo.
+    await lista.retenidas[0]();
+    await app.waitForTimeout(500);
+    await expect(dato(fila(app, "Saliendo ahora"), "sent")).toContainText(/9[\s\S]*90 %/);
+  });
+});
+
+test.describe("Permiso: fallas y permiso retirado", () => {
+  test.use({ rol: "asesor" });
+
+  test("si no se puede comprobar el permiso (500), no se muestra la lista ni «No tienes permiso»: dice que no se pudo comprobar y deja reintentar", async ({ app }) => {
+    let falla = true;
+    await app.route("**/api/broadcasts/access", (route) => (falla ? route.fulfill({ status: 500, json: { message: "Internal server error" } }) : route.fulfill({ json: { canSend: true, canConfigure: false } })));
+    const peticiones: string[] = [];
+    app.on("request", (r) => /\/api\/broadcasts(\?|$)/.test(r.url()) && peticiones.push(r.url()));
+    await listaFingida(app, [difusion("b1", "Una de las mías", "FINISHED")]);
+    await abrir(app, "/difusiones");
+    await expect(app.getByText("No pudimos comprobar tu permiso")).toBeVisible();
+    await expect(app.getByText("No tienes permiso para usar difusiones")).toHaveCount(0);
+    await expect(app.getByRole("list", { name: "Difusiones" })).toHaveCount(0);
+    expect(peticiones).toEqual([]);
+    falla = false;
+    await app.getByRole("button", { name: "Reintentar" }).click();
+    await expect(app.getByText("Una de las mías")).toBeVisible();
+    await expect(app.getByText("No pudimos comprobar tu permiso")).toHaveCount(0);
+  });
+
+  test("un canSend:false real sigue mostrando «No tienes permiso»", async ({ app }) => {
+    await app.route("**/api/broadcasts/access", (route) => route.fulfill({ json: { canSend: false, canConfigure: false } }));
+    await abrir(app, "/difusiones");
+    await expect(app.getByText("No tienes permiso para usar difusiones")).toBeVisible();
+    await expect(app.getByText("No pudimos comprobar tu permiso")).toHaveCount(0);
+  });
+
+  test("si le quitan el permiso con la sesión abierta, un 403 en la lista corrige el menú y la página, sin «No pudimos cargar»", async ({ app }) => {
+    let permiso = true;
+    // El estado del permiso solo cambia en el servidor: la web no lo vuelve a preguntar si nada se lo pide.
+    await app.route("**/api/broadcasts/access", (route) => route.fulfill({ json: { canSend: permiso, canConfigure: false } }));
+    await app.route("**/api/broadcasts", (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      if (permiso) return route.fulfill({ json: { broadcasts: [] } });
+      return route.fulfill({ status: 403, json: { message: "Forbidden resource", statusCode: 403 } });
+    });
+    const socket = await socketSimulado(app);
+    await abrir(app, "/difusiones");
+    await socket.conectado;
+    await expect(app.getByText("Aún no hay difusiones")).toBeVisible();
+    await expect(app.locator(ENLACE)).toHaveCount(1);
+    // Le quitan el permiso; un aviso en vivo hace que la web vuelva a pedir la lista y el servidor la rechaza.
+    permiso = false;
+    socket.avisar({ id: "otra", status: "SENDING", ...resumen(SIN_NUMEROS) });
+    await expect(app.getByText("No tienes permiso para usar difusiones")).toBeVisible();
+    await expect(app.getByText(/No pudimos cargar|Forbidden|403/)).toHaveCount(0);
+    await expect(app.locator(ENLACE)).toHaveCount(0);
   });
 });

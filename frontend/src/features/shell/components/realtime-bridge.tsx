@@ -98,7 +98,7 @@ export function RealtimeBridge() {
     const onOpportunity = () => qc.invalidateQueries({ queryKey: ["pipeline", acc] });
     const onTask = () => qc.invalidateQueries({ queryKey: ["tasks", acc] });
     // Los números de una difusión cambian en la lista sin recargar; al reconectar se piden de nuevo por si se perdió un aviso.
-    const onBroadcast = (n: BroadcastNotice) => aplicarAviso(qc, acc, n);
+    const onBroadcast = (n: BroadcastNotice) => void aplicarAviso(qc, acc, n);
     const onBroadcastsResync = () => qc.invalidateQueries({ queryKey: broadcastsKeys.list(acc) });
     const onPresence = () => qc.invalidateQueries({ queryKey: ["members", acc] });
     const onNotification = (n: { title: string; body: string; conversationId?: string }) => {

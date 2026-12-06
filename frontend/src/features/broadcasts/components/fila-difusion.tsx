@@ -49,6 +49,8 @@ export function FilaDifusion({ difusion: b, onCancel }: { difusion: Broadcast; o
 
         {b.status === "SCHEDULED" ? (
           <p className="text-[13px] text-muted">Los números aparecen cuando empiece el envío.</p>
+        ) : b.status === "CANCELED" && b.counters.recipients === 0 ? (
+          <p className="text-[13px] text-muted">No llegó a enviarse.</p>
         ) : (
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6">
             <div data-stat="recipients">

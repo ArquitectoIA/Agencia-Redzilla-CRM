@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { STATUS_LABEL, type BroadcastStatus } from "../types";
+import { etiquetaDeEstado, type BroadcastStatus } from "../types";
 
 /** Colores con contraste AA sobre fondo claro y oscuro (los de `Badge` quedan por debajo en texto pequeño). */
 const TONO: Record<BroadcastStatus, string> = {
@@ -10,5 +10,5 @@ const TONO: Record<BroadcastStatus, string> = {
 };
 
 export function EstadoDifusion({ status }: { status: BroadcastStatus }) {
-  return <span className={cn("inline-flex h-6 items-center rounded-full border px-2.5 text-[12px] font-semibold whitespace-nowrap", TONO[status])}>{STATUS_LABEL[status]}</span>;
+  return <span className={cn("inline-flex h-6 items-center rounded-full border px-2.5 text-[12px] font-semibold whitespace-nowrap", TONO[status] ?? TONO.CANCELED)}>{etiquetaDeEstado(status)}</span>;
 }

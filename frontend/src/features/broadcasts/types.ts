@@ -51,8 +51,11 @@ export const STATUS_LABEL: Record<BroadcastStatus, string> = {
   CANCELED: "Cancelada",
 };
 
+/** El servidor puede traer un estado que esta versión no conoce (o `DRAFT`, que no se usa): nunca una insignia vacía. */
+export const etiquetaDeEstado = (status: string) => (STATUS_LABEL as Record<string, string>)[status] ?? "Estado desconocido";
+
 export const CANCEL_REASON_LABEL: Record<CancelReason, string> = {
-  MANUAL: "La cancelaste",
+  MANUAL: "Se canceló a mano",
   TEMPLATE: "La plantilla ya no estaba disponible",
   CHANNEL: "El canal ya no estaba conectado",
   PERMISSION: "Quien la creó ya no podía enviar difusiones",

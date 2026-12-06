@@ -26,7 +26,10 @@ export function BroadcastsPage() {
 function Contenido() {
   const { data, isPending, error, refetch, isRefetching } = useBroadcasts(true);
   const cancel = useCancelBroadcast();
-  const [aCancelar, setACancelar] = useState<Broadcast | null>(null);
+  // Solo se guarda cuál: el texto del diálogo se lee de la fila viva, que puede cambiar de estado mientras está abierto.
+  const [aCancelarId, setACancelarId] = useState<string | null>(null);
+  const viva = data?.find((b) => b.id === aCancelarId);
+  const aCancelar = viva && (viva.status === "SCHEDULED" || viva.status === "SENDING") ? viva : null;
 
   return (
     <>
@@ -57,7 +60,7 @@ function Contenido() {
       ) : data?.length ? (
         <ul aria-label="Difusiones" className="grid gap-3">
           {data.map((b) => (
-            <FilaDifusion key={b.id} difusion={b} onCancel={setACancelar} />
+            <FilaDifusion key={b.id} difusion={b} onCancel={(b: Broadcast) => setACancelarId(b.id)} />
           ))}
         </ul>
       ) : (
@@ -78,7 +81,7 @@ function Contenido() {
 
       <Dialog
         open={!!aCancelar}
-        onOpenChange={(abierto) => !abierto && setACancelar(null)}
+        onOpenChange={(abierto) => !abierto && setACancelarId(null)}
         title="¿Cancelar esta difusión?"
         description={
           aCancelar
@@ -89,13 +92,13 @@ function Contenido() {
         }
         footer={
           <>
-            <Button variant="ghost" onClick={() => setACancelar(null)}>
+            <Button variant="ghost" onClick={() => setACancelarId(null)}>
               No, dejarla
             </Button>
             <Button
               variant="danger"
               loading={cancel.isPending}
-              onClick={() => aCancelar && cancel.mutate(aCancelar.id, { onSettled: () => setACancelar(null) })}
+              onClick={() => aCancelar && cancel.mutate(aCancelar.id, { onSettled: () => setACancelarId(null) })}
             >
               Sí, cancelar
             </Button>
