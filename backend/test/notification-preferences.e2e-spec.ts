@@ -63,18 +63,18 @@ describe('Preferencias de avisos', () => {
     await request(app.getHttpServer()).put('/api/push/preferences').send({ key: 'sla', value: 'OFF' }).expect(401);
   });
 
-  it('A1/A2: el asesor ve solo los cuatro avisos que puede recibir, con los valores por defecto', async () => {
+  it('A1/A2: el asesor ve solo los cinco avisos que puede recibir, con los valores por defecto', async () => {
     const res = await call('get', advisor).expect(200);
-    expect(valuesOf(res.body)).toEqual({ assigned: 'ON', sla: 'ON', message: 'MINE', handoff: 'ON' });
+    expect(valuesOf(res.body)).toEqual({ assigned: 'ON', sla: 'ON', message: 'MINE', handoff: 'ON', silencio: 'OFF' });
     const message = res.body.items.find((i: { key: string }) => i.key === 'message');
     expect(message.label).toBe('Mensajes nuevos');
     expect(message.options.map((o: { value: string }) => o.value)).toEqual(['OFF', 'MINE']);
     expect(message.default).toBe('MINE');
   });
 
-  it('A1/A2: el gerente ve los cinco, con «contacto nuevo» apagado y la opción «todos los chats»', async () => {
+  it('A1/A2: el gerente ve los seis, con «contacto nuevo» apagado y la opción «todos los chats»', async () => {
     const res = await call('get', manager).expect(200);
-    expect(valuesOf(res.body)).toEqual({ assigned: 'ON', sla: 'ON', message: 'MINE', contact: 'OFF', handoff: 'ON' });
+    expect(valuesOf(res.body)).toEqual({ assigned: 'ON', sla: 'ON', message: 'MINE', contact: 'OFF', handoff: 'ON', silencio: 'OFF' });
     const message = res.body.items.find((i: { key: string }) => i.key === 'message');
     expect(message.options.map((o: { value: string }) => o.value)).toEqual(['OFF', 'MINE', 'ALL']);
   });
