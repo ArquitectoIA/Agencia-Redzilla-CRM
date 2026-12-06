@@ -103,6 +103,14 @@ export interface VistaGuardada {
 }
 
 /** Lugar guardado de la cuenta («Oficina», «Sucursal»): lo ve y lo manda todo el equipo. */
+/** Una coincidencia del mapa para «dirección, ciudad». `exact` es falso si solo se ubicó la zona. */
+export interface CandidatoDeDireccion {
+  address: string;
+  latitude: number;
+  longitude: number;
+  exact: boolean;
+}
+
 export interface LugarGuardado {
   id: string;
   name: string;
