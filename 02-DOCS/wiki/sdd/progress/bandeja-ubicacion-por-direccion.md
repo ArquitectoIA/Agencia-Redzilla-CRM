@@ -42,3 +42,7 @@ Spec: [specs/bandeja-ubicacion-por-direccion.md](../specs/bandeja-ubicacion-por-
 ## Decision queue
 - [review-after] Q1 — se quitó «Usar mi ubicación actual» (GPS) del diálogo; la spec aprobada no lo mencionaba, spec §Non-goals, T005
 - [blocking] Q2 — comprobación manual con la llave real de Google (3 direcciones), spec §How it proves it, T002
+
+## Revisión ronda 1 (panel de 3) — 2026-12-06
+- Aceptados y corregidos con prueba primero: Enter en «Nombre» relanzaba la búsqueda (rojo visto, corregido separando el formulario); editar dirección o ciudad con una búsqueda en vuelo dejaba pasar el resultado viejo (rojo visto); `GOOGLE_MAPS_API_KEY` faltaba en `docker-compose.prod.yml` y `deploy/.env.production.example` (la función habría quedado apagada en producción); pruebas más fuertes (esperar el POST, limitador que no cuenta rechazos —mutante probado—, guardar una zona aproximada, reinicio al reabrir); frase de privacidad corregida porque el campo es texto libre.
+- No corregidos, por decisión: límite en memoria por instancia y sin tope diario (documentado en el código; conviene una cuota diaria en la consola de Google); doble toque en «Guardar» (el 409 ya lo explica); ciudad de la coincidencia no verificada (se revisa con la llave real).
