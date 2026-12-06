@@ -16,3 +16,17 @@ export function ubicacionParaEnviar({ latitude, longitude }: Coordenadas, nombre
   const address = direccion.trim();
   return { latitude, longitude, ...(name ? { name } : {}), ...(address ? { address } : {}) };
 }
+
+/** Qué decirle a la persona cuando el navegador no pudo darle su posición (códigos de `GeolocationPositionError`). */
+export function motivoDeFalloDeGps(codigo: number | undefined): string {
+  switch (codigo) {
+    case 1:
+      return "El navegador no tiene permiso para ver tu ubicación. Permítelo en el candado de la barra de direcciones, o usa «Lugares guardados» o «Lugar nuevo».";
+    case 2:
+      return "No se pudo saber dónde estás. Usa «Lugares guardados» o busca el sitio en «Lugar nuevo».";
+    case 3:
+      return "Tardó demasiado en encontrar tu ubicación. Inténtalo otra vez, o usa «Lugares guardados» o «Lugar nuevo».";
+    default:
+      return "No se pudo obtener tu ubicación. Usa «Lugares guardados» o busca el sitio en «Lugar nuevo».";
+  }
+}

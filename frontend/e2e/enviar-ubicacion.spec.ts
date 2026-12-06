@@ -6,6 +6,8 @@ import { abrir, expect, test } from "./fixtures";
  * escribe dirección y ciudad y el servidor calcula el punto del mapa; nunca se ven coordenadas. Los servidores (el de
  * búsqueda y el de envío) se simulan: no se llama a Google ni se manda nada a WhatsApp.
  */
+test.use({ geolocation: { latitude: 4.6533, longitude: -74.0836 }, permissions: ["geolocation"] });
+
 type Candidato = { address: string; latitude: number; longitude: number; exact: boolean };
 const EXACTA: Candidato = { address: "Cl. 9 #22-57, Bogotá, Colombia", latitude: 4.6533, longitude: -74.0836, exact: true };
 const OTRA: Candidato = { address: "Cl. 9 #22-57, Chía, Cundinamarca, Colombia", latitude: 4.86, longitude: -74.03, exact: true };
@@ -72,13 +74,16 @@ function ubicacionEnviada(payload: Record<string, unknown>, body: string | null)
   return { id: "loc-1", conversationId: "x", direction: "OUTBOUND", senderType: "USER", senderUserId: "u", type: "LOCATION", body, mediaUrl: null, payload, templateName: null, status: "SENT", error: null, aiModel: null, createdAt: new Date().toISOString() };
 }
 
-test.describe("Los dos caminos", () => {
-  test("el clip ofrece «Ubicación»; el diálogo muestra «Lugares guardados» y «Lugar nuevo», y ningún campo de coordenadas", async ({ app }) => {
+test.describe("Los tres caminos", () => {
+  test("el clip ofrece «Ubicación»; el diálogo muestra «Mi ubicación» primero, luego «Lugares guardados» y «Lugar nuevo», sin campo de coordenadas", async ({ app }) => {
     await abrirDialogo(app);
-    await expect(dialogo(app).getByRole("tab", { name: "Lugares guardados" })).toHaveAttribute("aria-selected", "true");
+    await expect(dialogo(app).getByRole("tab")).toHaveText([/Mi ubicación/, /Lugares guardados/, /Lugar nuevo/]);
+    await expect(dialogo(app).getByRole("tab", { name: "Mi ubicación" })).toHaveAttribute("aria-selected", "true");
     await expect(dialogo(app).getByRole("tab", { name: "Lugar nuevo" })).toHaveAttribute("aria-selected", "false");
+    // La pestaña elegida se distingue a simple vista: lleva el color de marca; las otras no.
+    await expect(dialogo(app).getByRole("tab", { name: "Mi ubicación" })).toHaveClass(/bg-brand/);
+    await expect(dialogo(app).getByRole("tab", { name: "Lugar nuevo" })).not.toHaveClass(/bg-brand/);
     await expect(dialogo(app).getByLabel(/Coordenadas/)).toHaveCount(0);
-    await expect(dialogo(app).getByRole("button", { name: /Usar mi ubicación/ })).toHaveCount(0);
     await expect(enviar(app)).toBeDisabled();
   });
 
@@ -101,11 +106,129 @@ test.describe("Los dos caminos", () => {
     await expect(dialogo(app)).toHaveCount(0);
     await clip(app).click();
     await app.getByRole("menuitem", { name: /Ubicación/ }).click();
-    await expect(dialogo(app).getByRole("tab", { name: "Lugares guardados" })).toHaveAttribute("aria-selected", "true");
+    await expect(dialogo(app).getByRole("tab", { name: "Mi ubicación" })).toHaveAttribute("aria-selected", "true");
     await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
     await expect(direccion(app)).toHaveValue("");
     await expect(ciudad(app)).toHaveValue("");
     await expect(dialogo(app).getByText(EXACTA.address)).toHaveCount(0);
+  });
+});
+
+const miUbicacion = (page: Page) => dialogo(page).getByRole("button", { name: "Usar mi ubicación actual" });
+
+test.describe("Mi ubicación: compartir dónde estoy", () => {
+  test("«Usar mi ubicación actual» muestra el lugar con su enlace y se envía con sus coordenadas", async ({ app }) => {
+    let envio: Request | undefined;
+    await app.route(rutaDeEnvio, (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      envio = route.request();
+      return route.fulfill({ status: 201, json: ubicacionEnviada({ lat: 4.6533, lng: -74.0836 }, null) });
+    });
+    await abrirDialogo(app);
+    await expect(enviar(app)).toBeDisabled();
+    await miUbicacion(app).click();
+    await expect(dialogo(app).getByText("Encontré tu ubicación")).toBeVisible();
+    await expect(dialogo(app).getByRole("link", { name: "Ver en el mapa" })).toHaveAttribute("href", "https://www.google.com/maps?q=4.6533,-74.0836");
+    await expect(dialogo(app).getByLabel(/Coordenadas/)).toHaveCount(0);
+    await enviar(app).click();
+    await expect(dialogo(app)).toHaveCount(0);
+    expect(envio!.postDataJSON()).toMatchObject({ type: "LOCATION", latitude: 4.6533, longitude: -74.0836 });
+    expect(envio!.postDataJSON().clientId).toBeTruthy();
+    await expect(app.getByRole("link", { name: /Abrir en el mapa/ })).toHaveAttribute("href", "https://www.google.com/maps?q=4.6533,-74.0836");
+  });
+
+  test("el nombre es opcional y viaja si se escribe", async ({ app }) => {
+    let envio: Request | undefined;
+    await app.route(rutaDeEnvio, (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      envio = route.request();
+      return route.fulfill({ status: 201, json: ubicacionEnviada({ lat: 4.6533, lng: -74.0836, name: "Estoy aquí" }, "Estoy aquí") });
+    });
+    await abrirDialogo(app);
+    await miUbicacion(app).click();
+    await dialogo(app).getByLabel("Nombre del lugar (opcional)").fill("  Estoy aquí ");
+    await enviar(app).click();
+    await expect(dialogo(app)).toHaveCount(0);
+    expect(envio!.postDataJSON()).toMatchObject({ latitude: 4.6533, longitude: -74.0836, name: "Estoy aquí" });
+  });
+
+  test("al cancelar y reabrir no queda la ubicación anterior", async ({ app }) => {
+    await abrirDialogo(app);
+    await miUbicacion(app).click();
+    await expect(enviar(app)).toBeEnabled();
+    await dialogo(app).getByRole("button", { name: "Cancelar" }).click();
+    await clip(app).click();
+    await app.getByRole("menuitem", { name: /Ubicación/ }).click();
+    await expect(enviar(app)).toBeDisabled();
+    await expect(dialogo(app).getByText("Encontré tu ubicación")).toHaveCount(0);
+  });
+
+  test("si el servidor rechaza el envío, se avisa y el diálogo queda abierto", async ({ app }) => {
+    await app.route(rutaDeEnvio, (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      return route.fulfill({ status: 422, json: { message: "No se envió porque la ventana de 24 h cerró. Envía una plantilla.", code: "WINDOW_CLOSED" } });
+    });
+    await abrirDialogo(app);
+    await miUbicacion(app).click();
+    await enviar(app).click();
+    await expect(app.getByText(/La ventana de 24 h cerró/)).toBeVisible();
+    await expect(dialogo(app)).toBeVisible();
+  });
+});
+
+/** El navegador tarda en contestar (el aviso de permiso) o falla con un código: se simula el GPS a mano. */
+async function gpsLento(page: Page, ms: number, error?: number) {
+  await page.addInitScript(
+    ({ ms, error }) => {
+      navigator.geolocation.getCurrentPosition = (ok, ko) => {
+        setTimeout(() => (error ? ko?.({ code: error } as GeolocationPositionError) : ok({ coords: { latitude: 4.6533, longitude: -74.0836 } } as GeolocationPosition)), ms);
+      };
+    },
+    { ms, error },
+  );
+}
+
+test.describe("Mi ubicación: respuestas lentas y fallos", () => {
+  test("si se cambia de pestaña mientras el navegador contesta, la ubicación aparece al volver", async ({ app }) => {
+    await gpsLento(app, 900);
+    await abrirDialogo(app);
+    await miUbicacion(app).click();
+    await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
+    await app.evaluate(() => new Promise((r) => setTimeout(r, 1300)));
+    await dialogo(app).getByRole("tab", { name: "Mi ubicación" }).click();
+    await expect(dialogo(app).getByText("Encontré tu ubicación")).toBeVisible();
+    await expect(enviar(app)).toBeEnabled();
+  });
+
+  test("al salir de «Mi ubicación» y volver, la posición anterior no se conserva", async ({ app }) => {
+    await abrirDialogo(app);
+    await miUbicacion(app).click();
+    await expect(enviar(app)).toBeEnabled();
+    await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
+    await dialogo(app).getByRole("tab", { name: "Mi ubicación" }).click();
+    await expect(dialogo(app).getByText("Encontré tu ubicación")).toHaveCount(0);
+    await expect(enviar(app)).toBeDisabled();
+  });
+
+  test("cuando el navegador no logra ubicarte, lo explica y remite a los otros caminos", async ({ app }) => {
+    await gpsLento(app, 50, 2);
+    await abrirDialogo(app);
+    await miUbicacion(app).click();
+    await expect(dialogo(app).getByRole("alert").filter({ hasText: /No se pudo saber dónde estás/ })).toBeVisible();
+    await expect(enviar(app)).toBeDisabled();
+  });
+});
+
+test.describe("Mi ubicación: sin permiso del navegador", () => {
+  test.use({ permissions: [] });
+
+  test("se explica en palabras simples, no deja enviar y los otros caminos siguen", async ({ app }) => {
+    await abrirDialogo(app);
+    await miUbicacion(app).click();
+    await expect(dialogo(app).getByRole("alert").filter({ hasText: /permiso/ })).toBeVisible();
+    await expect(enviar(app)).toBeDisabled();
+    await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
+    await expect(direccion(app)).toBeVisible();
   });
 });
 
@@ -210,6 +333,27 @@ test.describe("Lugar nuevo: buscar y enviar", () => {
       await expect(enviar(app)).toBeDisabled();
     });
   }
+
+  test("si se mira otra pestaña mientras busca, el resultado aparece al volver", async ({ app }) => {
+    await simularBusqueda(app, [EXACTA], 900);
+    await abrirDialogo(app);
+    await buscarDireccion(app);
+    await dialogo(app).getByRole("tab", { name: "Lugares guardados" }).click();
+    await app.evaluate(() => new Promise((r) => setTimeout(r, 1300)));
+    await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
+    await expect(dialogo(app).getByText(EXACTA.address)).toBeVisible();
+    await expect(enviar(app)).toBeEnabled();
+  });
+
+  test("el nombre escrito en «Lugar nuevo» sigue ahí al mirar otra pestaña y volver", async ({ app }) => {
+    await simularBusqueda(app, [EXACTA]);
+    await abrirDialogo(app);
+    await buscarDireccion(app);
+    await dialogo(app).getByLabel("Nombre del lugar (opcional)").fill("Oficina");
+    await dialogo(app).getByRole("tab", { name: "Lugares guardados" }).click();
+    await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
+    await expect(dialogo(app).getByLabel("Nombre del lugar (opcional)")).toHaveValue("Oficina");
+  });
 
   test("una nueva búsqueda borra el resultado anterior", async ({ app }) => {
     await simularBusqueda(app, [EXACTA]);
