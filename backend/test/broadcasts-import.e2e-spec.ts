@@ -362,6 +362,87 @@ describe('Carga de contactos desde un archivo (T16, e2e)', () => {
     expect((await prisma.contactImport.findFirstOrThrow({ where: { id: importId } })).confirmedAt).toBeNull();
   });
 
+  describe('descartar una carga sin confirmar (DELETE /broadcasts/imports/:id)', () => {
+    const discard = (fx: Fx, who: Who, importId: string) => request(server()).delete(`/api/broadcasts/imports/${importId}`).set(as(fx, who));
+
+    it('borra la carga y sus filas, deja auditoría sin datos personales y una segunda llamada da 404 (idempotente)', async () => {
+      const fx = await solo(A);
+      const { importId } = await upload(fx, 'owner', [['Ana', phone(), '1'], ['Beto', phone(), '2']]);
+      expect(await prisma.contactImportRow.count({ where: { importId } })).toBe(2);
+      const personsBefore = await persons(A);
+      await discard(fx, 'owner', importId).expect(204);
+      expect(await prisma.contactImport.count({ where: { id: importId } })).toBe(0);
+      expect(await prisma.contactImportRow.count({ where: { importId } })).toBe(0);
+      expect(await persons(A)).toBe(personsBefore);
+      const logs = await prisma.auditLog.findMany({ where: { accountId: A.accountId, action: 'contact_import.discarded', entityId: importId } });
+      expect(logs).toHaveLength(1);
+      expect(logs[0]).toMatchObject({ actorId: fx.users.owner.id, entity: 'ContactImport' });
+      expect(JSON.stringify(logs[0].diff)).not.toMatch(/Ana|Beto|clientes\.csv/);
+      const again = await discard(fx, 'owner', importId).expect(404);
+      expect(again.body.message).toBe('Carga no encontrada');
+      expect(await prisma.auditLog.count({ where: { accountId: A.accountId, action: 'contact_import.discarded', entityId: importId } })).toBe(1);
+    });
+
+    it('una carga confirmada no se borra: 409 IMPORT_ALREADY_CONFIRMED, y sus filas y contactos siguen', async () => {
+      const fx = await solo(A);
+      const { importId } = await upload(fx, 'owner', [['Ana', phone(), '1']]);
+      await confirm(fx, 'owner', importId).expect(200);
+      const res = await discard(fx, 'owner', importId).expect(409);
+      expect(res.body.code).toBe('IMPORT_ALREADY_CONFIRMED');
+      expect((await prisma.contactImport.findFirstOrThrow({ where: { id: importId } })).confirmedAt).not.toBeNull();
+      expect(await prisma.contactImportRow.count({ where: { importId, personId: { not: null } } })).toBe(1);
+      expect(await prisma.auditLog.count({ where: { action: 'contact_import.discarded', entityId: importId } })).toBe(0);
+    });
+
+    it('libera lugar del tope de cargas sin terminar', async () => {
+      const heavy = await makeUser(A.accountId, 'descarta-tope', 'MANAGER', true);
+      const fx: Fx = { accountId: A.accountId, users: { ...A.users, owner: heavy } };
+      await prisma.contactImport.createMany({ data: Array.from({ length: MAX_PENDING_IMPORTS - 1 }, (_, i) => ({ accountId: A.accountId, fileName: `p${i}.csv`, uploadedById: heavy.id, columns: ['Teléfono'] })) });
+      const { importId } = await upload(fx, 'owner', [['Ana', phone(), '1']]); // la número 20
+      const full = await read(fx, 'owner', 'Nombre,Teléfono\nAna,3001112233').expect(429);
+      expect(full.body.code).toBe('IMPORT_TOO_MANY_PENDING');
+      await discard(fx, 'owner', importId).expect(204);
+      await read(fx, 'owner', 'Nombre,Teléfono\nAna,3001112233').expect(200);
+    });
+
+    it('misma visibilidad que confirmar: otra cuenta y otro asesor reciben 404 y no borran nada; el gerente sí puede', async () => {
+      const { importId } = await upload(A, 'adv1', [['Ana', phone(), '1']]);
+      await discard(B, 'owner', importId).expect(404);
+      await request(server()).delete(`/api/broadcasts/imports/${importId}`).set({ ...as(A, 'owner'), 'x-account-id': B.accountId }).expect(403);
+      const res = await discard(A, 'adv2', importId).expect(404);
+      expect(res.body.message).toBe('Carga no encontrada');
+      expect(await prisma.contactImport.count({ where: { id: importId } })).toBe(1);
+      expect(await prisma.contactImportRow.count({ where: { importId } })).toBe(1);
+      await discard(A, 'manager', importId).expect(204);
+      expect(await prisma.contactImport.count({ where: { id: importId } })).toBe(0);
+    });
+
+    it('sin permiso de difusiones (asesor sin permiso, observador) responde 403 y no borra', async () => {
+      const fx = await solo(A);
+      const { importId } = await upload(fx, 'owner', [['Ana', phone(), '1']]);
+      await discard(fx, 'noperm', importId).expect(403);
+      await discard(fx, 'observer', importId).expect(403);
+      expect(await prisma.contactImport.count({ where: { id: importId } })).toBe(1);
+    });
+
+    it('descartar y confirmar a la vez no se cruzan: o se confirma (y el descarte da 409) o se descarta (y la confirmación da 404), nunca queda a medias', async () => {
+      const fx = await solo(A);
+      for (let i = 0; i < 3; i++) {
+        const { importId } = await upload(fx, 'owner', [['Ana', phone(), '1'], ['Beto', phone(), '2']]);
+        const [c, d] = await Promise.all([confirm(fx, 'owner', importId), discard(fx, 'owner', importId)]);
+        if (c.status === 200) {
+          expect(d.status).toBe(409);
+          expect(await prisma.contactImport.count({ where: { id: importId, confirmedAt: { not: null } } })).toBe(1);
+          expect(await prisma.contactImportRow.count({ where: { importId } })).toBe(2);
+        } else {
+          expect([c.status, d.status]).toEqual([404, 204]);
+          expect(await prisma.contactImport.count({ where: { id: importId } })).toBe(0);
+          expect(await prisma.contactImportRow.count({ where: { importId } })).toBe(0);
+        }
+      }
+    });
+  });
+
   it('M17: la ruta corta en 5 MB al recibir: responde 413 con el código del lector y no guarda nada', async () => {
     const before = await prisma.contactImport.count({ where: { accountId: A.accountId } });
     const big = Buffer.alloc(5 * 1024 * 1024 + 1, 'a');

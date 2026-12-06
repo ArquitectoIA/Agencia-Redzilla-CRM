@@ -1,4 +1,4 @@
-import { ArgumentsHost, Body, CanActivate, Catch, Controller, ExceptionFilter, ExecutionContext, HttpCode, Injectable, Param, PayloadTooLargeException, Post, UploadedFile, UseFilters, UseGuards, UseInterceptors } from '@nestjs/common';
+import { ArgumentsHost, Body, CanActivate, Catch, Controller, Delete, ExceptionFilter, ExecutionContext, HttpCode, Injectable, Param, PayloadTooLargeException, Post, UploadedFile, UseFilters, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
@@ -51,5 +51,14 @@ export class ImportsController {
   @Post(':id/confirm')
   confirm(@Param('id') id: string, @Body({ schema: confirmSchema }) body: ConfirmInput) {
     return this.imports.confirm(id, body);
+  }
+
+  /** Descartar una carga que no se confirmó (la persona la quitó de la pantalla). Una confirmada responde 409. */
+  @UseGuards(CanSendBroadcastsGuard)
+  @AccountScoped()
+  @HttpCode(204)
+  @Delete(':id')
+  async discard(@Param('id') id: string) {
+    await this.imports.discard(id);
   }
 }

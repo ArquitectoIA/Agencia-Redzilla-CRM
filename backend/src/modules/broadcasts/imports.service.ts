@@ -8,6 +8,7 @@ import { classifyImportedPhone } from '../identity/phone.js';
 import { TagsService } from '../tags/tags.service.js';
 import { UsersService } from '../users/users.service.js';
 import { ImportReadError, cleanValue, readImportFile } from './import-reader.js';
+import { ImportQueue } from './import-queue.js';
 
 /** Cuántas rechazadas se devuelven con su fila y motivo; el total siempre viene aparte. */
 export const REJECTED_LIST_CAP = 500;
@@ -119,6 +120,9 @@ export class ImportsService {
     private readonly users: UsersService,
   ) {}
 
+  /** Fila de espera de las confirmaciones de este proceso. */
+  private readonly queue = new ImportQueue();
+
   private visibleWhere(importId: string): Prisma.ContactImportWhereInput {
     const scope = TenantContext.current();
     return { id: importId, accountId: scope.accountId, ...(isAdvisorScoped(scope) ? { uploadedById: scope.userId } : {}) };
@@ -176,9 +180,37 @@ export class ImportsService {
     const visible = await this.prisma.contactImport.findFirst({ where: this.visibleWhere(importId), select: { id: true } });
     if (!visible) throw new NotFoundException('Carga no encontrada');
 
-    // Una sola confirmación a la vez por carga: la segunda espera al candado y, al entrar, ve lo que dejó la primera. Todo lo que
-    // la confirmación escribe en la carga (personas de las filas, columnas, confirmada, auditoría) va en esta transacción: o
-    // queda todo o no queda nada, y se puede repetir.
+    // Una sola confirmación a la vez por carga: la segunda espera al candado y, al entrar, ve lo que dejó la primera. Lo que la
+    // confirmación escribe en la propia carga (personas de las filas, columnas, confirmada, auditoría) va en esta transacción. Los
+    // contactos y la etiqueta se crean FUERA de ella (con otras conexiones): si algo cae a medias, la carga no queda confirmada, lo
+    // ya creado se queda, y repetir la confirmación es seguro (los contactos existentes se reconocen y no se duplican).
+    // Como cada confirmación retiene una conexión y pide otras, solo corren unas pocas a la vez en este proceso; el resto espera.
+    return this.queue.run(() => this.confirmLocked(importId, input, scope));
+  }
+
+  /** Descarta una carga que nunca se confirmó (ficha y filas). Una confirmada no se borra: sus contactos y etiqueta ya existen. */
+  async discard(importId: string): Promise<void> {
+    const { accountId, userId } = TenantContext.current();
+    const visible = await this.prisma.contactImport.findFirst({ where: this.visibleWhere(importId), select: { id: true } });
+    if (!visible) throw new NotFoundException('Carga no encontrada');
+    // El mismo candado por carga que la confirmación: no se cruzan.
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOCK_NAMESPACE}::int, hashtext(${importId}))`;
+        const imp = await tx.contactImport.findFirst({ where: this.visibleWhere(importId), select: { id: true, confirmedAt: true } });
+        if (!imp) throw new NotFoundException('Carga no encontrada');
+        if (imp.confirmedAt) throw new HttpException({ message: 'Esta carga ya se confirmó y no se puede descartar.', code: 'IMPORT_ALREADY_CONFIRMED' }, HttpStatus.CONFLICT);
+        const rows = await tx.contactImportRow.count({ where: { accountId, importId } });
+        // Las filas caen con la ficha (borrado en cascada).
+        await tx.contactImport.delete({ where: { id: importId } });
+        await tx.auditLog.create({ data: { accountId, actorId: userId, action: 'contact_import.discarded', entity: 'ContactImport', entityId: importId, diff: { rows } } });
+      },
+      { timeout: 60_000, maxWait: 30_000 },
+    );
+  }
+
+  private confirmLocked(importId: string, input: ConfirmInput, scope: ReturnType<typeof TenantContext.current>): Promise<ImportConfirmation> {
+    const { accountId, userId } = scope;
     return this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LOCK_NAMESPACE}::int, hashtext(${importId}))`;
