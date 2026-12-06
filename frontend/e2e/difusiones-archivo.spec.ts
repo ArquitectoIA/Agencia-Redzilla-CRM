@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
-import type { APIRequestContext, Page, Route } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
+import { DIA, DIAS_LEJOS, PREFIJO_REAL, URL_CREAR, protegerEnvios, type Salida } from "./red-de-envios";
 
 /**
  * Difusiones, audiencia desde un archivo (T18): subir .xlsx o .csv, elegir la columna de teléfono y la de nombre,
@@ -9,21 +10,20 @@ import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } fro
  *
  * Qué va contra el servidor de verdad y qué va fingido (NINGUNA prueba envía algo de verdad):
  *  - REAL (pocas subidas, el servidor deja 10 por minuto y 20 sin confirmar por persona; todo lo que se sube se confirma):
- *    un CSV con teléfonos inventados y únicos por corrida, de punta a punta (columnas, muestra, aceptadas, rechazadas con
+ *    un CSV con teléfonos fijos reservados para las pruebas (57300000xxxx), de punta a punta (columnas, muestra, aceptadas, rechazadas con
  *    motivo, columna como dato, conteo, programar a más de 150 días y cancelar en `finally`), y un CSV sin filas de datos.
  *  - FINGIDO: todos los códigos de error del lector y de la confirmación, el tope de 500 rechazadas, el cambio de archivo,
  *    la combinación con filtros y «todos», los anchos con muchas columnas.
- *  - Red de seguridad: todo `POST /api/broadcasts` que no sea una programada a más de 150 días Y con un nombre que empiece
- *    por «E2E real » se corta en el navegador y la prueba falla si llegó a salir uno.
+ *  - Red de seguridad (compartida con difusiones-enviar: `e2e/red-de-envios.ts`): todo `POST /api/broadcasts` que no sea una
+ *    programada a más de 150 días Y con un nombre que empiece por «E2E real » se corta en el navegador y la prueba falla si
+ *    llegó a salir uno. Una prueba por condición la vigila.
  */
 
 const CAPTURAS = "e2e/capturas/difusiones-archivo";
 mkdirSync(CAPTURAS, { recursive: true });
 
 const CASILLA = "Confirmo que tengo permiso de estas personas para escribirles y que soy responsable de este envío";
-const DIA = 86_400_000;
 const enDias = (dias: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date(Date.now() + dias * DIA));
-const PREFIJO_REAL = "E2E real ";
 
 // ───────────── Ayudantes del servidor real ─────────────
 
@@ -46,6 +46,26 @@ async function etiqueta(request: APIRequestContext, nombre: string) {
   return t;
 }
 
+/**
+ * Teléfonos nacionales reservados para las pruebas contra el servidor real (rango 57300000xxxx, inventado): son los mismos
+ * en cada corrida, así que los contactos que crea la carga se reutilizan y no se acumulan.
+ */
+const TELEFONOS_E2E = ["3000000101", "3000000102"];
+/** Las etiquetas de las cargas de estas pruebas se llaman «Carga <archivo> <fecha> #<id>» y el archivo empieza así. */
+const ARCHIVO_E2E = "e2e-";
+
+/**
+ * Borra las etiquetas «Carga e2e-…» (la que creó esta corrida y las que dejaron corridas que fallaron antes de llegar aquí)
+ * con la ruta que ya existe, `DELETE /api/tags/:id`. Los contactos y la ficha de la carga no tienen ruta de borrado: quedan.
+ */
+async function borrarEtiquetasDeCarga(request: APIRequestContext) {
+  const todas = await leer<{ id: string; name: string }[]>(request, "/tags");
+  for (const t of todas.filter((x) => x.name.startsWith(`Carga ${ARCHIVO_E2E}`))) {
+    const res = await request.delete(`/api/tags/${t.id}`, { headers: cabeceras("propietario") });
+    if (!res.ok()) throw new Error(`No se pudo borrar la etiqueta de prueba «${t.name}» (${res.status()}): bórrala a mano`);
+  }
+}
+
 /** Cancela lo programado por estas pruebas (cualquier nombre que empiece por el prefijo de prueba). */
 async function cancelarPruebas(request: APIRequestContext) {
   const { broadcasts } = await leer<{ broadcasts: { id: string; name: string; status: string }[] }>(request, "/broadcasts");
@@ -56,31 +76,6 @@ async function cancelarPruebas(request: APIRequestContext) {
 }
 
 // ───────────── Red de seguridad y dobles ─────────────
-
-interface Salida {
-  envios: { cuerpo: Record<string, unknown> }[];
-  peligrosos: Record<string, unknown>[];
-}
-
-/** `/api/broadcasts` con o sin barra final y con o sin consulta: la red de seguridad cubre las dos formas. */
-const URL_CREAR = /\/api\/broadcasts\/?(\?.*)?$/;
-const esCrear = (url: string) => URL_CREAR.test(url);
-
-async function protegerEnvios(page: Page): Promise<Salida> {
-  const salida: Salida = { envios: [], peligrosos: [] };
-  page.on("request", (r) => {
-    if (r.method() === "POST" && esCrear(r.url())) salida.envios.push({ cuerpo: r.postDataJSON() as Record<string, unknown> });
-  });
-  await page.route(URL_CREAR, async (route: Route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    const cuerpo = route.request().postDataJSON() as { at?: string; name?: string };
-    const lejos = typeof cuerpo.at === "string" && new Date(cuerpo.at).getTime() - Date.now() > 150 * DIA;
-    if (lejos && typeof cuerpo.name === "string" && cuerpo.name.startsWith(PREFIJO_REAL)) return route.continue();
-    salida.peligrosos.push(cuerpo);
-    return route.fulfill({ status: 500, json: { message: "BLOQUEADO por la prueba: no se envía nada de verdad" } });
-  });
-  return salida;
-}
 
 async function crearFingido(page: Page, responder: (cuerpo: Record<string, unknown>) => { status: number; json?: unknown }) {
   await page.route(URL_CREAR, async (route) => {
@@ -241,11 +236,11 @@ test.describe("Con el servidor real", () => {
     await cancelarPruebas(request);
     const canal = await canalVentas(request);
     const tag = await etiqueta(request, "Interesado");
-    // Teléfonos inventados, únicos por corrida (siete cifras sacadas de la hora y del azar).
-    const base = Number(`${Date.now()}`.slice(-6)) * 10 + Math.floor(Math.random() * 10);
-    const tel = (n: number) => `300${String((base + n) % 10_000_000).padStart(7, "0")}`;
+    // Teléfonos FIJOS reservados para estas pruebas (57300000xxxx): todas las corridas reutilizan los mismos dos contactos
+    // en vez de crear nuevos (no hay ruta para borrar un contacto ni una carga confirmada). Solo se crean la primera vez.
+    const tel = (n: number) => TELEFONOS_E2E[n - 1];
     const nombre = `${PREFIJO_REAL}${Date.now()}`;
-    const archivo = `e2e-${Date.now()}.csv`;
+    const archivo = `${ARCHIVO_E2E}${Date.now()}.csv`;
     const texto = ["Nombre,Celular,Ciudad", `Ana Prueba,${tel(1)},Cali`, `Beto Prueba,,Bogotá`, `Ana repetida,${tel(1)},Cali`, `Carla Prueba,no es un teléfono,Medellín`, `Dora Prueba,${tel(2)},Pasto`].join("\n");
     try {
       await irANueva(app);
@@ -325,6 +320,7 @@ test.describe("Con el servidor real", () => {
       await expect(f).toContainText("Cancelada");
     } finally {
       await cancelarPruebas(request);
+      await borrarEtiquetasDeCarga(request);
     }
   });
 
@@ -1288,15 +1284,58 @@ test.describe("Detalles que se vigilan", () => {
     });
   });
 
-  test("la red de seguridad corta también la ruta con barra final", async ({ app }) => {
-    await abrir(app, "/inicio");
-    const res = await app.evaluate(async () => {
-      const r = await fetch("/api/broadcasts/", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "E2E sin prefijo", at: null }) });
-      return r.status;
+  // ───────────── La red de seguridad contra envíos reales: una prueba por condición ─────────────
+
+  /** POST a `/api/broadcasts` desde el navegador; devuelve el estado y cuántos llegaron a un «servidor» que es un doble de la prueba. */
+  async function enviarDesdeElNavegador(app: Page, cuerpo: Record<string, unknown>, ruta = "/api/broadcasts") {
+    let llegaron = 0;
+    // Un doble en el CONTEXTO hace de servidor: la red de seguridad (en la página) solo lo alcanza si deja pasar la petición.
+    await app.context().route(URL_CREAR, (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      llegaron++;
+      return route.fulfill({ status: 201, json: { id: "doble" } });
     });
-    expect(res).toBe(500);
-    expect(salida.peligrosos.length).toBe(1);
+    await abrir(app, "/inicio");
+    const estado = await app.evaluate(async ([url, body]) => (await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body })).status, [ruta, JSON.stringify(cuerpo)] as const);
+    return { estado, llegaron };
+  }
+  const lejana = (dias: number) => new Date(Date.now() + dias * DIA).toISOString();
+
+  test("red de seguridad: sin `at` (enviar ahora) se bloquea aunque el nombre tenga el prefijo «E2E real »", async ({ app }) => {
+    const { estado, llegaron } = await enviarDesdeElNavegador(app, { name: `${PREFIJO_REAL}sin fecha` });
+    expect([estado, llegaron]).toEqual([500, 0]);
+    expect(salida.peligrosos).toHaveLength(1);
     salida.peligrosos.length = 0; // lo esperado: la red de seguridad lo cortó
+  });
+
+  test("red de seguridad: con `at` lejana pero SIN el prefijo se bloquea", async ({ app }) => {
+    const { estado, llegaron } = await enviarDesdeElNavegador(app, { name: "Difusión cualquiera", at: lejana(400) });
+    expect([estado, llegaron]).toEqual([500, 0]);
+    expect(salida.peligrosos).toHaveLength(1);
+    salida.peligrosos.length = 0;
+  });
+
+  test("red de seguridad: prefijo y `at` a 149 días se bloquea (el borde son 150)", async ({ app }) => {
+    expect(DIAS_LEJOS).toBe(150);
+    const { estado, llegaron } = await enviarDesdeElNavegador(app, { name: `${PREFIJO_REAL}149`, at: lejana(149) });
+    expect([estado, llegaron]).toEqual([500, 0]);
+    expect(salida.peligrosos).toHaveLength(1);
+    salida.peligrosos.length = 0;
+  });
+
+  test("red de seguridad: prefijo y `at` a 151 días pasa, y llega a un doble de la prueba, nunca al servidor", async ({ app }) => {
+    const { estado, llegaron } = await enviarDesdeElNavegador(app, { name: `${PREFIJO_REAL}151`, at: lejana(151) });
+    expect([estado, llegaron]).toEqual([201, 1]);
+    expect(salida.peligrosos).toEqual([]);
+  });
+
+  test("red de seguridad: la ruta con barra final y con consulta se corta igual", async ({ app }) => {
+    for (const ruta of ["/api/broadcasts/", "/api/broadcasts?x=1", "/api/broadcasts/?x=1"]) {
+      const { estado, llegaron } = await enviarDesdeElNavegador(app, { name: "E2E sin prefijo", at: null }, ruta);
+      expect([ruta, estado, llegaron]).toEqual([ruta, 500, 0]);
+    }
+    expect(salida.peligrosos).toHaveLength(3);
+    salida.peligrosos.length = 0;
   });
 });
 
