@@ -5,13 +5,15 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
-import { Card, Skeleton } from "@/components/ui/primitives";
+import { Aviso, Card, Skeleton } from "@/components/ui/primitives";
 import { useBiblioteca, useTemplates } from "@/features/inbox/hooks/use-inbox";
 import { enLista } from "@/features/inbox/lib/plantillas";
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { useAlRechazarPermiso } from "../hooks/use-broadcasts";
+import { useOpcionesDeAudiencia } from "../hooks/use-opciones-audiencia";
 import { useCrearDifusion, useVistaPrevia } from "../hooks/use-nueva-difusion";
-import { audienciaDe, BORRADOR_VACIO, canalesDeEnvio, claveDePlantilla, definicionDe, faltasDeDatos, hayDatos, instanteEnColombia, plantillasDelCanal, type Borrador } from "../lib/borrador";
+import { audienciaDe, BORRADOR_VACIO, canalesDeEnvio, claveDePlantilla, definicionDe, faltasDeDatos, hayDatos, hayFechaInvalida, instanteEnColombia, plantillasDelCanal, type Borrador } from "../lib/borrador";
 import { errorDeEnvio } from "../lib/errores";
 import { PasoAudiencia } from "./paso-audiencia";
 import { PasoDatos } from "./paso-datos";
@@ -32,10 +34,18 @@ const entero = (n: number) => new Intl.NumberFormat("es-CO").format(n);
  * el navegador) hasta que se envía o se programa.
  */
 export function AsistenteDifusion() {
+  // Al cambiar de cuenta empieza todo de cero: ni los filtros ni la plantilla de la otra cuenta sirven en esta.
+  const cuenta = useActiveAccount()?.id;
+  return <Asistente key={cuenta ?? "sin-cuenta"} />;
+}
+
+function Asistente() {
   const router = useRouter();
   const [paso, setPaso] = useState(0);
   const [b, setB] = useState<Borrador>(BORRADOR_VACIO);
-  const [consentimiento, setConsentimiento] = useState(false);
+  // La casilla vale solo para la difusión que se tenía a la vista al marcarla: si cambia algo, hay que volver a marcarla.
+  const [marcada, setMarcada] = useState<string | null>(null);
+  const [filtroQuitado, setFiltroQuitado] = useState(false);
   const [avisoDeCasilla, setAvisoDeCasilla] = useState(false);
   const [fecha, setFecha] = useState("");
   const [hora, setHora] = useState("");
@@ -52,9 +62,25 @@ export function AsistenteDifusion() {
   const definicion = useMemo(() => definicionDe(b, plantilla), [b, plantilla]);
   const biblioteca = useBiblioteca(!!plantilla?.structure.headerMedia && !!b.archivoId);
   const archivo = biblioteca.data?.find((a) => a.id === b.archivoId) ?? null;
+  const firmaDeDefinicion = useMemo(() => JSON.stringify(definicion), [definicion]);
+  const consentimiento = marcada !== null && marcada === firmaDeDefinicion;
+  const setConsentimiento = (v: boolean) => setMarcada(v ? firmaDeDefinicion : null);
+  const opciones = useOpcionesDeAudiencia();
   const vistaPrevia = useVistaPrevia(definicion, paso >= 2);
   const crear = useCrearDifusion();
   const alRechazar = useAlRechazarPermiso();
+
+  // Un filtro guardado en la pantalla que ya no existe (etiqueta borrada, responsable desactivado) se quita, y se avisa.
+  const { cargando: cargandoOpciones, error: falloOpciones, opciones: lista } = opciones;
+  // Se ajusta al pintar (sin esperar a un efecto), para que ni un cuadro salga con un filtro que no existe.
+  if (!cargandoOpciones && !falloOpciones) {
+    const vigentes = (ids: string[], l: { id: string }[]) => ids.filter((id) => l.some((o) => o.id === id));
+    const nuevos = { tagIds: vigentes(b.tagIds, lista.etiquetas), stageIds: vigentes(b.stageIds, lista.etapas), ownerIds: vigentes(b.ownerIds, lista.responsables), channelIds: vigentes(b.channelIds, lista.numeros) };
+    if (nuevos.tagIds.length !== b.tagIds.length || nuevos.stageIds.length !== b.stageIds.length || nuevos.ownerIds.length !== b.ownerIds.length || nuevos.channelIds.length !== b.channelIds.length) {
+      setB({ ...b, ...nuevos });
+      setFiltroQuitado(true);
+    }
+  }
 
   // Una llave por definición enviada: la misma si se repite igual (red caída, doble pulsación), nueva si cambia algo.
   const llave = useRef<{ firma: string; key: string } | null>(null);
@@ -77,7 +103,7 @@ export function AsistenteDifusion() {
   const faltas1 = [...(b.name.trim() ? [] : ["el nombre de la difusión"]), ...(b.channelId ? [] : ["el número de WhatsApp"]), ...(plantilla ? [] : ["la plantilla"])];
   const faltas2 = plantilla ? faltasDeDatos(plantilla, b) : [];
   const tieneAudiencia = !!audienciaDe(b);
-  const faltas3 = !tieneAudiencia ? ["elegir al menos un filtro o «Todos los contactos»"] : !vistaPrevia.listo || !vistaPrevia.data ? ["contar los contactos"] : [];
+  const faltas3 = hayFechaInvalida(b) ? ["revisar la fecha del filtro"] : !tieneAudiencia ? ["elegir al menos un filtro o «Todos los contactos»"] : !vistaPrevia.listo || !vistaPrevia.data ? ["contar los contactos"] : [];
   const faltas = [faltas1, faltas2, faltas3][paso] ?? [];
   const puedeSeguir = faltas.length === 0 && (paso !== 0 || !!plantilla);
 
@@ -122,7 +148,9 @@ export function AsistenteDifusion() {
     if (!consentimiento) return setAvisoDeCasilla(true);
     const at = fecha && hora ? instanteEnColombia(fecha, hora) : null;
     if (!at) return setErrorDeHora("Elige la fecha y la hora para programar la difusión.");
-    if (new Date(at).getTime() <= Date.now()) return setErrorDeHora("Esa fecha y hora ya pasó. Elige una futura.");
+    // Si es el mismo envío que ya se intentó (la misma llave), que decida el servidor: pudo haber quedado registrado.
+    const repite = llave.current?.firma === JSON.stringify({ definicion, at });
+    if (!repite && new Date(at).getTime() <= Date.now()) return setErrorDeHora("Esa fecha y hora ya pasó. Elige una futura.");
     setErrorDeHora(null);
     enviar(at);
   };
@@ -143,6 +171,8 @@ export function AsistenteDifusion() {
           </li>
         ))}
       </ol>
+
+      {filtroQuitado ? <Aviso>Quitamos un filtro que ya no existe. Revisa la audiencia antes de enviar.</Aviso> : null}
 
       <Card className="space-y-5 p-4 md:p-6">
         <h2 className="font-display text-lg font-bold">{PASOS[paso].titulo}</h2>

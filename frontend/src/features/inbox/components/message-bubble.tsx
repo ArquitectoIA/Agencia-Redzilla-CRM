@@ -407,13 +407,13 @@ export interface AccionesDeMensaje {
   onGuardarSticker?: (m: Message) => void;
 }
 
-/** ¿El mensaje es un sticker con su archivo ya guardado (se puede guardar en «mis stickers»)? */
 /** El nombre de la difusión de la que viene el mensaje (`payload.broadcast.name`); `null` si no viene de una. */
 function nombreDeDifusion(m: Message): string | null {
   const nombre = (m.payload as { broadcast?: { name?: unknown } } | null | undefined)?.broadcast?.name;
   return typeof nombre === "string" && nombre.trim() ? nombre.trim() : null;
 }
 
+/** ¿El mensaje es un sticker con su archivo ya guardado (se puede guardar en «mis stickers»)? */
 export const esStickerGuardable = (m: Message) => m.type === "IMAGE" && (m.payload as { kind?: string } | null | undefined)?.kind === "sticker" && m.attachment?.kind === "IMAGE" && !m.optimistic && m.status !== "FAILED";
 
 /** Los botones con los que le llegó la plantilla al cliente. Aquí solo se leen: quien los pulsa es él. */

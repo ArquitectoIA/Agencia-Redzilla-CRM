@@ -37,8 +37,29 @@ async function fijarPermiso(request: APIRequestContext, correo: string, valor: b
   }
 }
 
-/** Programa una difusión DE VERDAD a más de 100 días: no sale nada hasta entonces y se cancela al terminar. */
+/** Todo lo que programan estas pruebas contra el servidor real lleva uno de estos comienzos (los dos primeros son de pruebas viejas). */
+const PREFIJOS_DE_PRUEBA = ["Prueba T14 ", "E2E ", "E2E real "];
+const PREFIJO_REAL = "E2E real ";
+let barrido = false;
+
+/** Una vez por archivo: cancela lo programado que dejó una corrida anterior que se cortó antes de limpiar. */
+async function barrerPruebas(request: APIRequestContext) {
+  if (barrido) return;
+  barrido = true;
+  const res = await request.get("/api/broadcasts", { headers: cabeceras("propietario") });
+  const { broadcasts } = (await res.json()) as { broadcasts: { id: string; name: string; status: string }[] };
+  for (const b of broadcasts.filter((x) => x.status === "SCHEDULED" && PREFIJOS_DE_PRUEBA.some((p) => x.name.startsWith(p)))) {
+    await request.post(`/api/broadcasts/${b.id}/cancel`, { headers: cabeceras("propietario") }).catch(() => undefined);
+  }
+}
+
+/**
+ * Programa una difusión DE VERDAD a más de 150 días: no sale nada hasta entonces y se cancela al terminar. Devuelve el id
+ * en cuanto el servidor la crea, antes de comprobar nada, para que quien llama siempre pueda cancelarla en `finally`.
+ */
 async function programar(request: APIRequestContext, rol: Rol, nombre: string): Promise<string> {
+  await barrerPruebas(request);
+  if (!nombre.startsWith(PREFIJO_REAL)) throw new Error("Las difusiones reales de prueba llevan el nombre «E2E real …»");
   const h = cabeceras(rol);
   const canales = (await (await request.get("/api/channels", { headers: h })).json()) as { id: string; name: string }[];
   const canal = canales.find((c) => c.name === "WhatsApp Ventas");
@@ -48,9 +69,13 @@ async function programar(request: APIRequestContext, rol: Rol, nombre: string): 
     headers: h,
     data: { name: nombre, channelId: canal.id, template: { name: "aviso_horario", language: "es" }, variables: {}, audience: { all: true }, consent: true, requestKey: `e2e-${nombre}-${Date.now()}`, at },
   });
-  expect(res.status()).toBe(201);
-  const creada = (await res.json()) as { id: string; status: string };
-  expect(creada.status).toBe("SCHEDULED");
+  const creada = (await res.json().catch(() => ({}))) as { id?: string; status?: string };
+  if (!creada.id) throw new Error(`El servidor no creó la difusión de prueba (HTTP ${res.status()})`);
+  // Lo que se creó no es lo esperado: se cancela aquí mismo antes de avisar, para no dejar nada vivo.
+  if (res.status() !== 201 || creada.status !== "SCHEDULED") {
+    await cancelar(request, rol, creada.id);
+    throw new Error(`La difusión de prueba salió con HTTP ${res.status()} y estado ${creada.status}`);
+  }
   return creada.id;
 }
 
@@ -417,7 +442,7 @@ test.describe("Difusiones reales (programadas a futuro lejano, canceladas al ter
   test.use({ rol: "propietario" });
 
   test("una programada real aparece con su fecha, y Cancelar la cancela en el servidor", async ({ app, request }) => {
-    const nombre = `E2E programada ${Date.now()}`;
+    const nombre = `${PREFIJO_REAL}programada ${Date.now()}`;
     const id = await programar(request, "propietario", nombre);
     try {
       await abrir(app, "/difusiones");
@@ -438,7 +463,7 @@ test.describe("Difusiones reales (programadas a futuro lejano, canceladas al ter
   test("M36 con el servidor real: si la cancelan desde otro lado, la fila cambia sin recargar", async ({ app, request }) => {
     test.skip(!API_REAL, "Hace falta E2E_API_URL (la dirección de la API de este árbol) para llevar el socket al servidor real");
     const socket = await socketReal(app);
-    const nombre = `E2E en vivo ${Date.now()}`;
+    const nombre = `${PREFIJO_REAL}en vivo ${Date.now()}`;
     const id = await programar(request, "propietario", nombre);
     try {
       await abrir(app, "/difusiones");
@@ -461,8 +486,8 @@ test.describe("Difusiones reales (programadas a futuro lejano, canceladas al ter
   test("R1: un asesor con permiso ve solo las suyas; el propietario ve todas", async ({ app, request }) => {
     await fijarPermiso(request, USUARIOS.asesor, true);
     const sufijo = Date.now();
-    const deAsesor = `E2E del asesor ${sufijo}`;
-    const deDueno = `E2E del propietario ${sufijo}`;
+    const deAsesor = `${PREFIJO_REAL}del asesor ${sufijo}`;
+    const deDueno = `${PREFIJO_REAL}del propietario ${sufijo}`;
     const ids: { rol: Rol; id: string }[] = [];
     try {
       ids.push({ rol: "asesor", id: await programar(request, "asesor", deAsesor) });
@@ -620,8 +645,11 @@ test.describe("Lista: arreglos de la revisión", () => {
     socket.avisar({ id: "e1", status: "SENDING", ...resumen({ recipients: 10, sent: 9, delivered: 8, read: 5, failed: 0, replied: 0 }) });
     await expect(dato(fila(app, "Saliendo ahora"), "sent")).toContainText(/9[\s\S]*90 %/);
     // …y recién entonces llega la respuesta vieja: no debe pisar lo nuevo.
+    const llego = app.waitForResponse((r) => /\/api\/broadcasts$/.test(r.url()) && r.request().method() === "GET");
     await lista.retenidas[0]();
-    await app.waitForTimeout(500);
+    await llego;
+    // Un cuadro de pantalla después de la respuesta: lo que se iba a pintar con ella ya se pintó.
+    await app.evaluate(() => new Promise<void>((listo) => requestAnimationFrame(() => setTimeout(listo, 0))));
     await expect(dato(fila(app, "Saliendo ahora"), "sent")).toContainText(/9[\s\S]*90 %/);
   });
 });

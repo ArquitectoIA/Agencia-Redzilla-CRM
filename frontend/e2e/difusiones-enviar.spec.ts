@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import type { APIRequestContext, Page, Route } from "@playwright/test";
+import type { APIRequestContext, Browser, Locator, Page, Route } from "@playwright/test";
 import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } from "./fixtures";
 
 /**
@@ -8,13 +8,13 @@ import { abrir, desplazamientoHorizontal, expect, sesionDe, test, type Rol } fro
  *
  * Qué va contra el servidor de verdad y qué va fingido (NINGUNA prueba envía algo de verdad):
  *  - REAL: las listas de números, plantillas, etiquetas, etapas y responsables; el conteo de la audiencia y su cambio
- *    con los filtros (`POST /api/broadcasts/preview`); programar a más de 100 días, verla en la lista como «Programada»
+ *    con los filtros (`POST /api/broadcasts/preview`); programar a más de 150 días, verla en la lista como «Programada»
  *    y cancelarla (siempre en `finally`).
  *  - FINGIDO: `POST /api/broadcasts` de «Enviar ahora» y de los errores (el cuerpo que se manda se comprueba exacto);
  *    el resumen con excluidos, el tope y la audiencia vacía (la vista previa responde con la forma exacta del servidor);
  *    una plantilla con imagen y la biblioteca (la base de demostración no tiene ninguna); los mensajes del chat.
- *  - Red de seguridad: todo `POST /api/broadcasts` que no sea una programada a más de 100 días se corta en el
- *    navegador y la prueba falla si llegó a salir uno.
+ *  - Red de seguridad: todo `POST /api/broadcasts` que no sea una programada a más de 150 días Y con un nombre que
+ *    empiece por «E2E real » se corta en el navegador y la prueba falla si llegó a salir uno.
  */
 
 const CAPTURAS = "e2e/capturas/difusiones-enviar";
@@ -22,6 +22,16 @@ mkdirSync(CAPTURAS, { recursive: true });
 
 const CASILLA = "Confirmo que tengo permiso de estas personas para escribirles y que soy responsable de este envío";
 const DIA = 86_400_000;
+
+/** Un día de Colombia a `dias` días de hoy (`AAAA-MM-DD`): las fechas de las pruebas se calculan, no se escriben fijas. */
+const enDias = (dias: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(new Date(Date.now() + dias * DIA));
+const FECHA_FUTURA = enDias(30);
+const FECHA_LEJANA = enDias(500);
+const FECHA_PASADA = enDias(-30);
+
+/** Todo lo que programan las pruebas contra el servidor real lleva este comienzo, y es lo único que la red de seguridad deja pasar. */
+const PREFIJO_REAL = "E2E real ";
+const PREFIJOS_DE_PRUEBA = [PREFIJO_REAL, "E2E ", "Prueba T14 "];
 
 // ───────────── Ayudantes del servidor real ─────────────
 
@@ -65,12 +75,20 @@ async function cancelarPorNombre(request: APIRequestContext, nombre: string) {
   }
 }
 
+/** Cancela todo lo programado que dejaron pruebas anteriores (con cualquiera de los nombres de prueba, también los viejos). */
+async function barrerPruebas(request: APIRequestContext) {
+  const { broadcasts } = await leer<{ broadcasts: { id: string; name: string; status: string }[] }>(request, "/broadcasts");
+  for (const b of broadcasts.filter((x) => x.status === "SCHEDULED" && PREFIJOS_DE_PRUEBA.some((p) => x.name.startsWith(p)))) {
+    await request.post(`/api/broadcasts/${b.id}/cancel`, { headers: cabeceras("propietario") }).catch(() => undefined);
+  }
+}
+
 // ───────────── Red de seguridad y ayudantes del navegador ─────────────
 
 interface Salida {
   /** Todo `POST /api/broadcasts` que la pantalla mandó (lo haya contestado un doble o el servidor). */
   envios: { cuerpo: Record<string, unknown>; url: string }[];
-  /** Los que habrían llegado al servidor real sin ser una programada a futuro lejano: la prueba debe fallar. */
+  /** Los que habrían llegado al servidor real sin ser una programada de prueba a futuro lejano: la prueba debe fallar. */
   peligrosos: Record<string, unknown>[];
 }
 
@@ -85,9 +103,10 @@ async function protegerEnvios(page: Page): Promise<Salida> {
   });
   await page.route(/\/api\/broadcasts(\?.*)?$/, async (route: Route) => {
     if (route.request().method() !== "POST") return route.fallback();
-    const cuerpo = route.request().postDataJSON() as { at?: string };
-    const lejos = cuerpo.at && new Date(cuerpo.at).getTime() - Date.now() > 100 * DIA;
-    if (lejos) return route.continue();
+    const cuerpo = route.request().postDataJSON() as { at?: string; name?: string };
+    // Solo pasa lo que es de prueba (nombre propio) Y está a más de 150 días: ni un nombre cualquiera ni una fecha cercana.
+    const lejos = typeof cuerpo.at === "string" && new Date(cuerpo.at).getTime() - Date.now() > 150 * DIA;
+    if (lejos && typeof cuerpo.name === "string" && cuerpo.name.startsWith(PREFIJO_REAL)) return route.continue();
     salida.peligrosos.push(cuerpo);
     return route.fulfill({ status: 500, json: { message: "BLOQUEADO por la prueba: no se envía nada de verdad" } });
   });
@@ -130,8 +149,11 @@ async function vistaPreviaFingida(page: Page, respuesta: Resumen | ((cuerpo: Rec
 }
 
 /** La plantilla tal como la entrega `GET /api/templates` (la lista de la empresa, con su estructura). */
-const plantilla = (id: string, name: string, estado: string, over: { body?: string; slots?: number; media?: "IMAGE" | "VIDEO" | "DOCUMENT"; unsupported?: string; wabaId?: string; category?: string } = {}) => {
-  const slots = Array.from({ length: over.slots ?? 0 }, (_, i) => ({ key: `body.${i + 1}`, component: "body", name: String(i + 1) }));
+const plantilla = (id: string, name: string, estado: string, over: { body?: string; slots?: number; headerSlot?: boolean; media?: "IMAGE" | "VIDEO" | "DOCUMENT"; mediaFija?: "IMAGE"; unsupported?: string; wabaId?: string; category?: string } = {}) => {
+  const slots = [
+    ...(over.headerSlot ? [{ key: "header.1", component: "header", name: "1" }] : []),
+    ...Array.from({ length: over.slots ?? 0 }, (_, i) => ({ key: `body.${i + 1}`, component: "body", name: String(i + 1) })),
+  ];
   return {
     id,
     name,
@@ -144,7 +166,7 @@ const plantilla = (id: string, name: string, estado: string, over: { body?: stri
     components: null,
     media: null,
     channels: [],
-    structure: { body: over.body ?? "Hola", buttons: [], slots, ...(over.media ? { headerMedia: over.media, needsMedia: true } : {}), ...(over.unsupported ? { unsupported: over.unsupported } : {}) },
+    structure: { body: over.body ?? "Hola", buttons: [], slots, ...(over.media ? { headerMedia: over.media, needsMedia: true } : {}), ...(over.mediaFija ? { headerMedia: over.mediaFija } : {}), ...(over.unsupported ? { unsupported: over.unsupported } : {}) },
   };
 };
 
@@ -155,6 +177,32 @@ async function conPlantillas(page: Page, extras: ReturnType<typeof plantilla>[])
     const reales = (await (await route.fetch()).json()) as unknown[];
     return route.fulfill({ json: [...reales, ...extras] });
   });
+}
+
+/** Pone un valor como lo haría un pegado que se saltara el límite de la caja (Playwright `fill` sí respeta `maxLength`). */
+const ponerSinLimite = (campo: Locator, valor: string) =>
+  campo.evaluate((el, v) => {
+    const c = el as HTMLInputElement;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(c, v);
+    c.dispatchEvent(new Event("input", { bubbles: true }));
+  }, valor);
+
+/** Una página con el navegador en otra zona horaria (Tokio), con la misma sesión y la misma red de seguridad. */
+async function enTokio(browser: Browser, app: Page, usar: (tokio: Page, salidaPropia: Salida) => Promise<void>) {
+  const contexto = await browser.newContext({ timezoneId: "Asia/Tokyo", locale: "es-CO", viewport: app.viewportSize() ?? undefined });
+  const tokio = await contexto.newPage();
+  await tokio.addInitScript(() => {
+    window.localStorage.setItem("redzy.pwa.install-guide-seen", "1");
+    window.localStorage.setItem("redzy.pwa.push-prompt-seen", "1");
+  });
+  await tokio.route("**/api/auth/refresh", (route) => route.fulfill({ status: 200, contentType: "application/json", body: sesionDe("propietario") }));
+  const propia = await protegerEnvios(tokio);
+  try {
+    await usar(tokio, propia);
+  } finally {
+    await contexto.close();
+  }
+  expect(propia.peligrosos).toEqual([]);
 }
 
 const siguiente = (page: Page) => page.getByRole("button", { name: "Siguiente", exact: true });
@@ -255,6 +303,31 @@ test.describe("Sin permiso", () => {
     await expect(app.getByText("No tienes permiso para usar difusiones")).toBeVisible();
     await expect(app.getByLabel("Nombre de la difusión")).toHaveCount(0);
     expect(peticiones).toEqual([]);
+  });
+});
+
+// Una persona con rol de asesor: el rol alcanzaría, lo que decide es el permiso de difusiones.
+test.describe("Paleta de comandos según el permiso", () => {
+  test.use({ rol: "asesor" });
+
+  const abrirPaleta = async (app: Page) => {
+    await abrir(app, "/inicio");
+    await app.keyboard.press("Control+k");
+    await expect(app.getByRole("dialog").getByPlaceholder(/Busca un contacto/)).toBeVisible();
+    // La paleta ya listó el resto de las secciones.
+    await expect(app.getByRole("dialog").getByText("Bandeja", { exact: true })).toBeVisible();
+  };
+
+  test("Ctrl K: sin el permiso de difusiones, la paleta no ofrece «Difusiones»", async ({ app }) => {
+    await app.route("**/api/broadcasts/access", (route) => route.fulfill({ json: { canSend: false, canConfigure: false } }));
+    await abrirPaleta(app);
+    await expect(app.getByRole("dialog").getByText("Difusiones", { exact: true })).toHaveCount(0);
+  });
+
+  test("Ctrl K: con el permiso, la misma persona sí ve «Difusiones»", async ({ app }) => {
+    await app.route("**/api/broadcasts/access", (route) => route.fulfill({ json: { canSend: true, canConfigure: false } }));
+    await abrirPaleta(app);
+    await expect(app.getByRole("dialog").getByText("Difusiones", { exact: true })).toBeVisible();
   });
 });
 
@@ -562,7 +635,7 @@ test.describe("El asistente", () => {
     await hastaRevisar(app);
     await expect(app.getByText(CASILLA, { exact: true })).toBeVisible();
     await expect(casilla(app)).not.toBeChecked();
-    await app.getByLabel("Fecha").fill("2027-03-15");
+    await app.getByLabel("Fecha").fill(FECHA_FUTURA);
     await app.getByLabel("Hora (hora de Colombia)").fill("15:30");
     await enviarAhora(app).click();
     await expect(app.getByRole("alert").filter({ hasText: "Marca la casilla" })).toBeVisible();
@@ -582,7 +655,7 @@ test.describe("El asistente", () => {
     await casilla(app).check();
     await programar(app).click();
     await expect(app.getByRole("alert").filter({ hasText: "Elige la fecha y la hora" })).toBeVisible();
-    await app.getByLabel("Fecha").fill("2026-01-10");
+    await app.getByLabel("Fecha").fill(FECHA_PASADA);
     await app.getByLabel("Hora (hora de Colombia)").fill("09:00");
     await programar(app).click();
     await expect(app.getByRole("alert").filter({ hasText: "ya pasó" })).toBeVisible();
@@ -598,11 +671,11 @@ test.describe("El asistente", () => {
     await crearFingido(app, (_c, n) => respuestas[n - 1]);
     await hastaRevisar(app);
     await casilla(app).check();
-    await app.getByLabel("Fecha").fill("2027-03-15");
+    await app.getByLabel("Fecha").fill(FECHA_FUTURA);
     await app.getByLabel("Hora (hora de Colombia)").fill("15:30");
     await programar(app).click();
     await expect(app.getByRole("alert").filter({ hasText: "Esa fecha y hora ya pasó" })).toBeVisible();
-    await app.getByLabel("Fecha").fill("2029-03-15");
+    await app.getByLabel("Fecha").fill(FECHA_LEJANA);
     await programar(app).click();
     await expect(app.getByRole("alert").filter({ hasText: "hasta un año" })).toBeVisible();
     await expect(app.getByRole("alert").filter({ hasText: /SCHEDULE|422/ })).toHaveCount(0);
@@ -611,30 +684,34 @@ test.describe("El asistente", () => {
 
   test("la hora de programar es la de Colombia, sea cual sea la zona del navegador", async ({ app, browser }) => {
     // Un navegador en Tokio: la hora que se escribe sigue siendo la de Colombia.
-    const contexto = await browser.newContext({ timezoneId: "Asia/Tokyo", locale: "es-CO", viewport: app.viewportSize() ?? undefined });
-    const tokio = await contexto.newPage();
-    await tokio.addInitScript(() => {
-      window.localStorage.setItem("redzy.pwa.install-guide-seen", "1");
-      window.localStorage.setItem("redzy.pwa.push-prompt-seen", "1");
-    });
-    await tokio.route("**/api/auth/refresh", (route) => route.fulfill({ status: 200, contentType: "application/json", body: sesionDe("propietario") }));
-    const propia = await protegerEnvios(tokio);
-    await vistaPreviaFingida(tokio, { recipients: 5 });
-    await crearFingido(tokio, () => ({ status: 201, json: filaDeLista("n1", "x", { status: "SCHEDULED", scheduledAt: "2027-03-15T20:30:00.000Z" }) }));
-    try {
+    await enTokio(browser, app, async (tokio, propia) => {
+      await vistaPreviaFingida(tokio, { recipients: 5 });
+      await crearFingido(tokio, () => ({ status: 201, json: filaDeLista("n1", "x", { status: "SCHEDULED", scheduledAt: `${FECHA_FUTURA}T20:30:00.000Z` }) }));
       await hastaRevisar(tokio);
       await casilla(tokio).check();
-      await tokio.getByLabel("Fecha").fill("2027-03-15");
+      await tokio.getByLabel("Fecha").fill(FECHA_FUTURA);
       await tokio.getByLabel("Hora (hora de Colombia)").fill("15:30");
       await programar(tokio).click();
       await expect.poll(() => propia.envios.length).toBe(1);
       const { at } = propia.envios[0].cuerpo as { at: string };
       // 15:30 en Colombia (UTC-5) = 20:30 UTC.
-      expect(new Date(at).toISOString()).toBe("2027-03-15T20:30:00.000Z");
-    } finally {
-      await contexto.close();
-    }
-    expect(propia.peligrosos).toEqual([]);
+      expect(new Date(at).toISOString()).toBe(`${FECHA_FUTURA}T20:30:00.000Z`);
+    });
+  });
+
+  test("la fecha del filtro «antes de / después de» también es la de Colombia con el navegador en Tokio", async ({ app, browser }) => {
+    await enTokio(browser, app, async (tokio) => {
+      const previas = await vistaPreviaFingida(tokio, { recipients: 3 });
+      await irANueva(tokio);
+      await hacerPaso1(tokio, { plantilla: "aviso_horario" });
+      await siguiente(tokio).click();
+      await tokio.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
+      await tokio.getByLabel("Último mensaje antes de").fill("2026-12-01");
+      await tokio.getByLabel("Último mensaje después de").fill("2026-06-30");
+      await expect(tokio.getByTestId("conteo")).toContainText("3 contactos");
+      const f = (previas.at(-1)!.audience as { filters: Record<string, unknown> }).filters;
+      expect(f.lastMessage).toEqual({ before: "2026-12-01T00:00:00-05:00", after: "2026-07-01T00:00:00-05:00" });
+    });
   });
 
   test("Enviar ahora pide confirmar con el número de destinatarios y manda el cuerpo exacto: definición, consent y requestKey, sin hora", async ({ app, request }) => {
@@ -692,12 +769,12 @@ test.describe("El asistente", () => {
     await expect(app.getByTestId("conteo")).toContainText("5 contactos");
     await siguiente(app).click();
     await casilla(app).check();
-    await app.getByLabel("Fecha").fill("2027-03-15");
+    await app.getByLabel("Fecha").fill(FECHA_FUTURA);
     await app.getByLabel("Hora (hora de Colombia)").fill("08:05");
     await programar(app).click();
     await expect(app).toHaveURL(/\/difusiones$/);
     expect(salida.envios.length).toBe(1);
-    expect(salida.envios[0].cuerpo).toMatchObject({ variables: { "body.1": { kind: "TEXT", text: "Hola a todos" } }, audience: { all: true }, consent: true, at: "2027-03-15T08:05:00-05:00" });
+    expect(salida.envios[0].cuerpo).toMatchObject({ variables: { "body.1": { kind: "TEXT", text: "Hola a todos" } }, audience: { all: true }, consent: true, at: `${FECHA_FUTURA}T08:05:00-05:00` });
     await expect(app.getByText("Difusión programada")).toBeVisible();
   });
 
@@ -709,15 +786,19 @@ test.describe("El asistente", () => {
 
     await enviarAhora(app).click();
     await app.getByRole("dialog").getByRole("button", { name: "Sí, enviar ahora" }).click();
-    await expect(app.getByRole("alert").filter({ hasText: "No se pudo enviar" })).toBeVisible();
+    // Sin conexión: este es el primer aviso (y no el del problema del servidor).
+    await expect(app.getByRole("alert").filter({ hasText: "parece que no hay conexión" })).toBeVisible();
+    await expect(app.getByRole("alert").filter({ hasText: "problema nuestro" })).toHaveCount(0);
     // El botón vuelve a estar disponible y el fallo no muestra nada interno.
     await expect(enviarAhora(app)).toBeEnabled();
 
     await enviarAhora(app).click();
     await app.getByRole("dialog").getByRole("button", { name: "Sí, enviar ahora" }).click();
-    await expect(app.getByRole("alert").filter({ hasText: "No se pudo enviar" })).toBeVisible();
+    // La segunda petición salió de verdad, y su aviso es el del servidor, no el anterior.
+    await expect.poll(() => salida.envios.length).toBe(2);
+    await expect(app.getByRole("alert").filter({ hasText: "problema nuestro o de tu conexión" })).toBeVisible();
+    await expect(app.getByRole("alert").filter({ hasText: "parece que no hay conexión" })).toHaveCount(0);
     await expect(app.getByText(/engine\.ts|\/srv\//)).toHaveCount(0);
-    expect(salida.envios.length).toBe(2);
     expect(salida.envios[1].cuerpo.requestKey).toBe(salida.envios[0].cuerpo.requestKey);
 
     // Cambiar algo de la definición (aquí, el nombre) cambia la llave.
@@ -729,6 +810,8 @@ test.describe("El asistente", () => {
     await siguiente(app).click();
     await expect(app.getByTestId("conteo")).toContainText(/contacto/);
     await siguiente(app).click();
+    // Cambió la difusión: la casilla de responsabilidad hay que volver a marcarla.
+    await expect(casilla(app)).not.toBeChecked();
     await casilla(app).check();
     await enviarAhora(app).click();
     await app.getByRole("dialog").getByRole("button", { name: "Sí, enviar ahora" }).click();
@@ -746,7 +829,7 @@ test.describe("El asistente", () => {
     await enviarAhora(app).click();
     await app.getByRole("dialog").getByRole("button", { name: "Sí, enviar ahora" }).click();
     await expect(app.getByRole("alert").filter({ hasText: "No se pudo enviar" })).toBeVisible();
-    await app.getByLabel("Fecha").fill("2027-03-15");
+    await app.getByLabel("Fecha").fill(FECHA_FUTURA);
     await app.getByLabel("Hora (hora de Colombia)").fill("15:30");
     await programar(app).click();
     await expect(app).toHaveURL(/\/difusiones$/);
@@ -763,7 +846,9 @@ test.describe("El asistente", () => {
     { nombre: "NOT_READY (plantilla)", status: 422, json: { message: "A la difusión le falta algo para poder enviarse", code: "NOT_READY", missing: ["TEMPLATE"] }, texto: /La plantilla ya no está aprobada por Meta/ },
     { nombre: "NOT_READY (varios)", status: 422, json: { message: "A la difusión le falta algo para poder enviarse", code: "NOT_READY", missing: ["VARIABLES", "MEDIA", "AUDIENCE"] }, texto: /Falta de dónde sale algún dato[\s\S]*archivo[\s\S]*audiencia/ },
     { nombre: "canal que ya no existe", status: 404, json: { message: "Canal no encontrado" }, texto: /Canal no encontrado/ },
-    { nombre: "403", status: 403, json: { message: "Forbidden resource", statusCode: 403 }, texto: /Ya no tienes permiso para usar difusiones/ },
+    { nombre: "403", status: 403, json: { message: "No tienes permiso para usar difusiones. Un propietario o administrador te lo puede dar en Ajustes → Equipo.", statusCode: 403 }, texto: /Ya no tienes permiso para usar difusiones/ },
+    { nombre: "400 de validación con claves internas", status: 400, json: { message: ["variables.body.2.text must be shorter than or equal to 1000 characters", "header.1: Required"], error: "Bad Request", statusCode: 400 }, texto: /No pudimos enviar esta difusión tal como está\. Revisa los pasos\./ },
+    { nombre: "422 de negocio con clave interna", status: 422, json: { message: "El valor de body.2 no es válido", code: "VALIDATION" }, texto: /No pudimos enviar esta difusión tal como está\. Revisa los pasos\./ },
     { nombre: "500 con datos internos", status: 500, json: { message: "PrismaClientKnownRequestError: P2002 at /srv/app/lifecycle.service.ts:77", statusCode: 500 }, texto: /No se pudo enviar/ },
   ];
 
@@ -777,26 +862,69 @@ test.describe("El asistente", () => {
       await app.getByRole("dialog").getByRole("button", { name: "Sí, enviar ahora" }).click();
       const aviso = app.getByRole("alert").filter({ hasText: e.texto });
       await expect(aviso).toBeVisible();
-      await expect(app.getByText(/Prisma|P2002|\.ts:\d+|statusCode|Forbidden resource|REQUEST_KEY|AUDIENCE_|NOT_READY|CONSENT_/)).toHaveCount(0);
+      await expect(app.getByText(/Prisma|P2002|\.ts:\d+|statusCode|Forbidden resource|REQUEST_KEY|AUDIENCE_|NOT_READY|CONSENT_|body\.\d|header\.\d|must be shorter|Bad Request/)).toHaveCount(0);
+      // El texto que escribe el servidor para el 403 es de su idioma interno: aquí se dice con nuestras palabras.
+      if (e.status === 403) await expect(app.getByText("te lo puede dar en Ajustes → Equipo")).toHaveCount(0);
       await expect(enviarAhora(app)).toBeEnabled();
       expect(await desplazamientoHorizontal(app)).toBe(0);
       if (e.nombre === "AUDIENCE_TOO_LARGE") await foto(app, "paso4-error-tope");
     });
   }
 
-  test("REQUEST_KEY_REUSED: tras el error, el siguiente intento usa una llave nueva", async ({ app }) => {
-    await vistaPreviaFingida(app, { recipients: 5 });
-    await crearFingido(app, (_c, n) => (n === 1 ? { status: 409, json: { message: "x", code: "REQUEST_KEY_REUSED" } } : { status: 201, json: filaDeLista("n1", "ok") }));
-    await hastaRevisar(app);
-    await casilla(app).check();
-    await enviarAhora(app).click();
-    await app.getByRole("dialog").getByRole("button", { name: "Sí, enviar ahora" }).click();
-    await expect(app.getByRole("alert").filter({ hasText: "Cambió algo" })).toBeVisible();
-    await enviarAhora(app).click();
-    await app.getByRole("dialog").getByRole("button", { name: "Sí, enviar ahora" }).click();
-    await expect(app).toHaveURL(/\/difusiones$/);
-    expect(salida.envios[1].cuerpo.requestKey).not.toBe(salida.envios[0].cuerpo.requestKey);
-  });
+  for (const c of [
+    { code: "REQUEST_KEY_REUSED", texto: "Cambió algo" },
+    { code: "REQUEST_KEY_TAKEN", texto: "No se pudo registrar este envío" },
+  ]) {
+    test(`${c.code}: tras el error, el siguiente intento usa una llave nueva`, async ({ app }) => {
+      await vistaPreviaFingida(app, { recipients: 5 });
+      await crearFingido(app, (_c, n) => (n === 1 ? { status: 409, json: { message: "x", code: c.code } } : { status: 201, json: filaDeLista("n1", "ok") }));
+      await hastaRevisar(app);
+      await casilla(app).check();
+      await enviarAhora(app).click();
+      await app.getByRole("dialog").getByRole("button", { name: "Sí, enviar ahora" }).click();
+      await expect(app.getByRole("alert").filter({ hasText: c.texto })).toBeVisible();
+      await enviarAhora(app).click();
+      await app.getByRole("dialog").getByRole("button", { name: "Sí, enviar ahora" }).click();
+      await expect(app).toHaveURL(/\/difusiones$/);
+      expect(salida.envios.length).toBe(2);
+      expect(salida.envios[1].cuerpo.requestKey).not.toBe(salida.envios[0].cuerpo.requestKey);
+    });
+  }
+
+  for (const via of ["Programar", "Sí, enviar ahora"] as const) {
+    test(`doble pulsación seguida en «${via}» con la respuesta detenida: sale una sola petición`, async ({ app }) => {
+      await vistaPreviaFingida(app, { recipients: 5 });
+      let liberar: () => void = () => undefined;
+      const espera = new Promise<void>((r) => (liberar = r));
+      await app.route(/\/api\/broadcasts$/, async (route) => {
+        if (route.request().method() !== "POST") return route.fallback();
+        await espera;
+        return route.fulfill({ status: 201, json: filaDeLista("n1", "ok") });
+      });
+      await hastaRevisar(app);
+      await casilla(app).check();
+      let boton;
+      if (via === "Programar") {
+        await app.getByLabel("Fecha").fill(FECHA_FUTURA);
+        await app.getByLabel("Hora (hora de Colombia)").fill("15:30");
+        boton = programar(app);
+      } else {
+        await enviarAhora(app).click();
+        boton = app.getByRole("dialog").getByRole("button", { name: via });
+      }
+      // Dos pulsaciones en el mismo instante, antes de que la pantalla alcance a inhabilitar el botón.
+      await boton.evaluate((b) => {
+        (b as HTMLButtonElement).click();
+        (b as HTMLButtonElement).click();
+      });
+      await expect.poll(() => salida.envios.length).toBeGreaterThanOrEqual(1);
+      await app.waitForTimeout(300);
+      expect(salida.envios.length).toBe(1);
+      liberar();
+      await expect(app).toHaveURL(/\/difusiones$/);
+      expect(salida.envios.length).toBe(1);
+    });
+  }
 
   test("los botones quedan inhabilitados mientras se envía", async ({ app }) => {
     await vistaPreviaFingida(app, { recipients: 5 });
@@ -809,7 +937,7 @@ test.describe("El asistente", () => {
     });
     await hastaRevisar(app);
     await casilla(app).check();
-    await app.getByLabel("Fecha").fill("2027-03-15");
+    await app.getByLabel("Fecha").fill(FECHA_FUTURA);
     await app.getByLabel("Hora (hora de Colombia)").fill("15:30");
     await programar(app).click();
     await expect(programar(app)).toBeDisabled();
@@ -817,6 +945,286 @@ test.describe("El asistente", () => {
     await expect(atras(app)).toBeDisabled();
     liberar();
     await expect(app).toHaveURL(/\/difusiones$/);
+  });
+
+  // ───────────── Ronda de arreglos: llaves, datos, límites y filtros ─────────────
+
+  const confirmarEnvio = async (app: Page) => {
+    await enviarAhora(app).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Sí, enviar ahora" }).click();
+  };
+
+  const CAMBIOS: { nombre: string; cambiar: (app: Page) => Promise<void>; vuelta: number }[] = [
+    {
+      nombre: "la plantilla",
+      vuelta: 3,
+      cambiar: async (app) => {
+        await app.getByRole("button", { name: /Aviso horario/ }).click();
+        await siguiente(app).click();
+        await siguiente(app).click();
+      },
+    },
+    {
+      nombre: "un dato",
+      vuelta: 2,
+      cambiar: async (app) => {
+        await app.getByLabel("Dato 1: texto de reserva").fill("amigo");
+        await siguiente(app).click();
+      },
+    },
+    {
+      nombre: "la audiencia",
+      vuelta: 1,
+      cambiar: async (app) => {
+        await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Objeción: precio" }).click();
+      },
+    },
+  ];
+
+  for (const c of CAMBIOS) {
+    test("tras un fallo de red, cambiar " + c.nombre + " manda una llave nueva y vuelve a pedir la casilla", async ({ app }) => {
+      await vistaPreviaFingida(app, { recipients: 5 });
+      await crearFingido(app, (_c, n) => (n === 1 ? "red" : { status: 201, json: filaDeLista("n1", "ok") }));
+      await hastaRevisar(app);
+      await casilla(app).check();
+      await confirmarEnvio(app);
+      await expect(app.getByRole("alert").filter({ hasText: "parece que no hay conexión" })).toBeVisible();
+      for (let i = 0; i < c.vuelta; i++) await atras(app).click();
+      await c.cambiar(app);
+      if (c.nombre === "la audiencia") await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+      for (let i = 0; i < c.vuelta - 1 && c.nombre === "la audiencia"; i++) await siguiente(app).click();
+      if (c.nombre === "la audiencia") await siguiente(app).click();
+      if (c.nombre === "un dato") {
+        await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+        await siguiente(app).click();
+      }
+      if (c.nombre === "la plantilla") {
+        await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+        await siguiente(app).click();
+      }
+      await expect(app.getByRole("heading", { name: "Revisar y enviar", level: 2 })).toBeVisible();
+      // Cambió lo que se manda: la casilla ya no vale.
+      await expect(casilla(app)).not.toBeChecked();
+      await casilla(app).check();
+      await confirmarEnvio(app);
+      await expect(app).toHaveURL(/\/difusiones$/);
+      expect(salida.envios.length).toBe(2);
+      expect(salida.envios[1].cuerpo.requestKey).not.toBe(salida.envios[0].cuerpo.requestKey);
+    });
+  }
+
+  test("sin cambiar nada, el reintento tras un fallo de red conserva la casilla y la llave", async ({ app }) => {
+    await vistaPreviaFingida(app, { recipients: 5 });
+    await crearFingido(app, (_c, n) => (n === 1 ? "red" : { status: 201, json: filaDeLista("n1", "ok") }));
+    await hastaRevisar(app);
+    await casilla(app).check();
+    await confirmarEnvio(app);
+    await expect(app.getByRole("alert").filter({ hasText: "parece que no hay conexión" })).toBeVisible();
+    await expect(app.getByText(/si no cambias nada, no se enviará dos veces/)).toBeVisible();
+    await expect(casilla(app)).toBeChecked();
+    await confirmarEnvio(app);
+    await expect(app).toHaveURL(/\/difusiones$/);
+    expect(salida.envios[1].cuerpo.requestKey).toBe(salida.envios[0].cuerpo.requestKey);
+  });
+
+  for (const c of [
+    { opcion: "Dato del contacto: nombre completo", campo: "name" },
+    { opcion: "Dato del contacto: nombre de pila", campo: "firstName" },
+  ]) {
+    test("el dato «" + c.opcion + "» se manda como field «" + c.campo + "»", async ({ app }) => {
+      await vistaPreviaFingida(app, { recipients: 5 });
+      await crearFingido(app, () => ({ status: 201, json: filaDeLista("n1", "ok") }));
+      await irANueva(app);
+      await hacerPaso1(app, { plantilla: "reactivacion" });
+      await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: c.opcion });
+      await app.getByLabel("Dato 1: texto de reserva").fill("cliente");
+      await siguiente(app).click();
+      await app.getByRole("button", { name: "Todos los contactos", exact: true }).click();
+      await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+      await siguiente(app).click();
+      await casilla(app).check();
+      await confirmarEnvio(app);
+      await expect(app).toHaveURL(/\/difusiones$/);
+      expect(salida.envios[0].cuerpo.variables).toEqual({ "body.1": { kind: "FIELD", field: c.campo, fallback: "cliente" } });
+    });
+  }
+
+  // Los límites del servidor: pasarlos solo se puede pegando o con código, y entonces el paso no avanza.
+  test("límites de los datos: la reserva pasa con 200 y no con 201; el texto fijo con 1000 y no con 1001; el hueco de la cabecera con 60 y no con 61", async ({ app }) => {
+    await conPlantillas(app, [plantilla("x-cab", "con_cabecera_variable", "APPROVED", { headerSlot: true, slots: 1 })]);
+    await irANueva(app);
+    await hacerPaso1(app, { plantilla: "reactivacion" });
+    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Dato del contacto: nombre de pila" });
+    const reserva = app.getByLabel("Dato 1: texto de reserva");
+    await ponerSinLimite(reserva, "r".repeat(200));
+    await expect(siguiente(app)).toBeEnabled();
+    await ponerSinLimite(reserva, "r".repeat(201));
+    await expect(siguiente(app)).toBeDisabled();
+    await app.getByLabel("Dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    const texto = app.getByLabel("Dato 1: texto fijo");
+    await ponerSinLimite(texto, "t".repeat(1000));
+    await expect(siguiente(app)).toBeEnabled();
+    await ponerSinLimite(texto, "t".repeat(1001));
+    await expect(siguiente(app)).toBeDisabled();
+
+    // El hueco de la cabecera admite menos (60).
+    await atras(app).click();
+    await app.getByRole("button", { name: /Con cabecera variable/ }).click();
+    await siguiente(app).click();
+    await app.getByLabel("Encabezado · dato 1: de dónde sale").selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: de dónde sale", { exact: true }).selectOption({ label: "Texto fijo" });
+    await app.getByLabel("Dato 1: texto fijo", { exact: true }).fill("ok");
+    const cabecera = app.getByLabel("Encabezado · dato 1: texto fijo");
+    await ponerSinLimite(cabecera, "h".repeat(60));
+    await expect(siguiente(app)).toBeEnabled();
+    await ponerSinLimite(cabecera, "h".repeat(61));
+    await expect(siguiente(app)).toBeDisabled();
+  });
+
+  test("una plantilla con imagen FIJA no pide archivo y no manda mediaFileId", async ({ app }) => {
+    await conPlantillas(app, [plantilla("x-fija", "con_imagen_fija", "APPROVED", { mediaFija: "IMAGE" })]);
+    await vistaPreviaFingida(app, { recipients: 5 });
+    await crearFingido(app, () => ({ status: 201, json: filaDeLista("n1", "ok") }));
+    await irANueva(app);
+    await hacerPaso1(app, { plantilla: "con_imagen_fija" });
+    await expect(app.getByText(/Falta:.*imagen/)).toHaveCount(0);
+    await expect(app.getByRole("group", { name: "Archivos de la biblioteca" })).toHaveCount(0);
+    await expect(siguiente(app)).toBeEnabled();
+    await siguiente(app).click();
+    await app.getByRole("button", { name: "Todos los contactos", exact: true }).click();
+    await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+    await siguiente(app).click();
+    await casilla(app).check();
+    await confirmarEnvio(app);
+    await expect(app).toHaveURL(/\/difusiones$/);
+    expect(Object.keys(salida.envios[0].cuerpo)).not.toContain("mediaFileId");
+  });
+
+  test("cambiar de número empieza la plantilla y los datos de cero, aunque el otro número tenga la misma plantilla", async ({ app }) => {
+    await irANueva(app);
+    await app.getByLabel("Nombre de la difusión").fill("Algo");
+    await app.getByLabel("Número de WhatsApp").selectOption({ label: "WhatsApp Ventas" });
+    await app.getByRole("button", { name: /Reactivacion/ }).click();
+    await siguiente(app).click();
+    await datoNombre(app, "amigo");
+    await atras(app).click();
+    await app.getByLabel("Número de WhatsApp").selectOption({ label: "WhatsApp Soporte" });
+    // La misma plantilla se ofrece, pero ya no está elegida.
+    await expect(app.getByRole("button", { name: /Reactivacion/ })).toHaveAttribute("aria-pressed", "false");
+    await expect(siguiente(app)).toBeDisabled();
+    await app.getByRole("button", { name: /Reactivacion/ }).click();
+    await siguiente(app).click();
+    await expect(app.getByLabel("Dato 1: de dónde sale")).toHaveValue("");
+    await expect(app.getByLabel("Dato 1: texto de reserva")).toHaveCount(0);
+  });
+
+  // ───────────── Fechas de los filtros, resumen de la audiencia y filtros que ya no existen ─────────────
+
+  for (const mala of ["20266-03-01", "1999-05-10", "2101-01-01"]) {
+    test("la fecha del filtro «" + mala + "» no sirve: se avisa junto al campo, no se descarta en silencio y no deja avanzar", async ({ app }) => {
+      const previas = await vistaPreviaFingida(app, { recipients: 3 });
+      await irANueva(app);
+      await hacerPaso1(app, { plantilla: "aviso_horario" });
+      await siguiente(app).click();
+      await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
+      await expect(app.getByTestId("conteo")).toContainText("3 contactos");
+      await expect(siguiente(app)).toBeEnabled();
+      const antes = app.getByLabel("Último mensaje antes de");
+      // El campo está acotado (años 2000 a 2100).
+      await expect(antes).toHaveAttribute("min", "2000-01-01");
+      await expect(antes).toHaveAttribute("max", "2100-12-31");
+      const llamadas = previas.length;
+      await antes.evaluate((el, v) => {
+        const campo = el as HTMLInputElement;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(campo, v);
+        campo.dispatchEvent(new Event("input", { bubbles: true }));
+      }, mala);
+      await expect(app.getByRole("alert").filter({ hasText: "Revisa esta fecha" })).toBeVisible();
+      await expect(siguiente(app)).toBeDisabled();
+      await expect(app.getByText(/Falta:.*fecha/)).toBeVisible();
+      // Nunca se manda una audiencia sin su fecha (ni una sola petición con filtros distintos a los de antes).
+      await app.waitForTimeout(700);
+      expect(previas.length).toBe(llamadas);
+      // Borrarla (o ponerla bien) deja seguir.
+      await antes.fill("");
+      await expect(app.getByRole("alert").filter({ hasText: "Revisa esta fecha" })).toHaveCount(0);
+      await expect(siguiente(app)).toBeEnabled();
+    });
+  }
+
+  test("el resumen dice a quién va: «todos los contactos» destacado, o los filtros en palabras", async ({ app }) => {
+    await vistaPreviaFingida(app, { recipients: 5 });
+    await hastaRevisar(app, { todos: true });
+    const audiencia = app.getByTestId("audiencia");
+    await expect(audiencia).toHaveText("Audiencia: todos los contactos");
+    await expect(app.getByRole("region", { name: "Resumen" })).toContainText("todos los contactos");
+    await atras(app).click();
+    await app.getByRole("button", { name: "Con filtros", exact: true }).click();
+    await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
+    await app.getByRole("group", { name: "Etapa del embudo" }).getByRole("button", { name: "Calificado" }).click();
+    await app.getByRole("group", { name: "Responsable" }).getByRole("button", { name: /Valentina Ruiz/ }).click();
+    await app.getByRole("group", { name: "Número de WhatsApp por el que habló" }).getByRole("button", { name: "WhatsApp Ventas" }).click();
+    await app.getByLabel("Último mensaje antes de").fill("2026-12-01");
+    await app.getByLabel("Último mensaje después de").fill("2026-06-30");
+    await expect(app.getByTestId("conteo")).toContainText(/contacto/);
+    await siguiente(app).click();
+    const texto = (await audiencia.textContent()) ?? "";
+    for (const parte of ["etiquetas Interesado", "etapa Calificado", "responsable Valentina Ruiz", "número WhatsApp Ventas", "último mensaje antes del 1 de diciembre de 2026", "último mensaje después del 30 de junio de 2026"]) expect(texto).toContain(parte);
+    expect(texto).not.toContain("todos los contactos");
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+    await foto(app, "paso4-audiencia");
+  });
+
+  test("un filtro guardado que ya no existe se quita con un aviso, y no se manda al servidor", async ({ app }) => {
+    await app.clock.install();
+    const previas = await vistaPreviaFingida(app, { recipients: 4 });
+    let sinInteresado = false;
+    await app.route(/\/api\/tags$/, async (route) => {
+      if (route.request().method() !== "GET" || !sinInteresado) return route.fallback();
+      const reales = (await (await route.fetch()).json()) as { name: string }[];
+      return route.fulfill({ json: reales.filter((t) => t.name !== "Interesado") });
+    });
+    await irANueva(app);
+    await hacerPaso1(app, { plantilla: "aviso_horario" });
+    await siguiente(app).click();
+    await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" }).click();
+    await app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Objeción: precio" }).click();
+    await expect(app.getByTestId("conteo")).toContainText("4 contactos");
+    // Alguien borra la etiqueta «Interesado» mientras tanto; al pasar el tiempo y volver a este paso, la lista se vuelve a pedir.
+    sinInteresado = true;
+    await atras(app).click();
+    await app.clock.fastForward(10 * 60_000);
+    await siguiente(app).click();
+    await expect(app.getByText("Quitamos un filtro que ya no existe")).toBeVisible();
+    await expect(app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Interesado" })).toHaveCount(0);
+    await expect(app.getByRole("group", { name: "Etiquetas" }).getByRole("button", { name: "Objeción: precio" })).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => (previas.at(-1)!.audience as { filters: { tagIds: string[] } }).filters.tagIds.length).toBe(1);
+  });
+
+  test("Ctrl K: quien tiene permiso de difusiones ve «Difusiones» en la paleta", async ({ app }) => {
+    await abrir(app, "/inicio");
+    await app.keyboard.press("Control+k");
+    await expect(app.getByRole("dialog").getByPlaceholder(/Busca un contacto/)).toBeVisible();
+    await expect(app.getByRole("dialog").getByText("Difusiones", { exact: true })).toBeVisible();
+  });
+
+  test("al reintentar el mismo envío programado cuando la hora ya pasó, decide el servidor y no la pantalla", async ({ app }) => {
+    await app.clock.install();
+    await vistaPreviaFingida(app, { recipients: 5 });
+    await crearFingido(app, (_c, n) => (n === 1 ? "red" : { status: 422, json: { message: "La hora elegida ya pasó", code: "SCHEDULE_IN_PAST" } }));
+    await hastaRevisar(app);
+    await casilla(app).check();
+    // Mañana a las 00:00 de Colombia: futuro hoy, pasado tras adelantar el reloj tres días.
+    await app.getByLabel("Fecha").fill(enDias(1));
+    await app.getByLabel("Hora (hora de Colombia)").fill("00:00");
+    await programar(app).click();
+    await expect(app.getByRole("alert").filter({ hasText: "parece que no hay conexión" })).toBeVisible();
+    await app.clock.fastForward(3 * DIA);
+    await programar(app).click();
+    // La segunda petición sí salió (la pantalla no la frenó por su cuenta) y se muestra lo que dijo el servidor.
+    await expect.poll(() => salida.envios.length).toBe(2);
+    await expect(app.getByRole("alert").filter({ hasText: "Esa fecha y hora ya pasó" })).toBeVisible();
+    expect(salida.envios[1].cuerpo.requestKey).toBe(salida.envios[0].cuerpo.requestKey);
   });
 
   // ───────────── Salir a medias ─────────────
@@ -885,9 +1293,9 @@ test.describe("El asistente", () => {
   // ───────────── Programar de verdad (a futuro lejano) y cancelar ─────────────
 
   test("REAL: programar a futuro lejano aparece en la lista como Programada y se cancela", async ({ app, request }) => {
-    const nombre = `Prueba T14 ${Date.now()}`;
-    const lejos = new Date(Date.now() + 200 * DIA);
-    const fecha = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format(lejos);
+    await barrerPruebas(request);
+    const nombre = `${PREFIJO_REAL}${Date.now()}`;
+    const fecha = enDias(200);
     try {
       await hastaRevisar(app, { nombre, plantilla: "aviso_horario", etiqueta: "Interesado" });
       await casilla(app).check();

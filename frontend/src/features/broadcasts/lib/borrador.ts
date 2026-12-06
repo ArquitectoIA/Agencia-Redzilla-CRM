@@ -83,12 +83,32 @@ export const NOMBRE_ARCHIVO = { IMAGE: "imagen", VIDEO: "video", DOCUMENT: "docu
 
 const DIA_COLOMBIA = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Años que se aceptan en un filtro de fecha (cualquier otro es casi seguro un error al teclear, como 20266). */
+export const ANIO_MINIMO = 2000;
+export const ANIO_MAXIMO = 2100;
+export const DIA_MINIMO = `${ANIO_MINIMO}-01-01`;
+export const DIA_MAXIMO = `${ANIO_MAXIMO}-12-31`;
+
+/** ¿Es un día real, `AAAA-MM-DD`, dentro de los años que se aceptan? */
+export function diaValido(dia: string): boolean {
+  if (!DIA_COLOMBIA.test(dia)) return false;
+  const [a, m, d] = dia.split("-").map(Number);
+  if (a < ANIO_MINIMO || a > ANIO_MAXIMO) return false;
+  const f = new Date(Date.UTC(a, m - 1, d));
+  return f.getUTCFullYear() === a && f.getUTCMonth() === m - 1 && f.getUTCDate() === d;
+}
+
+/** Lo que se le dice a quien escribió una fecha que no sirve en un filtro; `null` si está vacía o es buena. */
+export const errorDeFecha = (dia: string): string | null => (dia === "" || diaValido(dia) ? null : "Revisa esta fecha");
+
+/** ¿Alguna de las dos fechas del filtro está escrita pero no sirve? Entonces el paso no avanza: nunca se descarta en silencio. */
+export const hayFechaInvalida = (b: Borrador) => b.modo === "FILTROS" && (errorDeFecha(b.antes) !== null || errorDeFecha(b.despues) !== null);
+
 /** El comienzo de un día de Colombia (UTC-5, sin horario de verano), como instante con zona. */
 export function inicioDeDia(dia: string, sumarDias = 0): string | undefined {
-  if (!DIA_COLOMBIA.test(dia)) return undefined;
+  if (!diaValido(dia)) return undefined;
   const [a, m, d] = dia.split("-").map(Number);
   const f = new Date(Date.UTC(a, m - 1, d + sumarDias));
-  if (Number.isNaN(f.getTime())) return undefined;
   return `${f.toISOString().slice(0, 10)}T00:00:00-05:00`;
 }
 
@@ -118,6 +138,7 @@ export function filtrosDe(b: Borrador): FiltrosDeAudiencia | null {
 
 export function audienciaDe(b: Borrador): AudienciaDeDifusion | null {
   if (b.modo === "TODOS") return { all: true };
+  if (hayFechaInvalida(b)) return null;
   const filters = filtrosDe(b);
   return filters ? { filters } : null;
 }
@@ -164,4 +185,30 @@ export function notasDeVista(t: MessageTemplate, b: Borrador): string[] {
     if (!reserva) return [];
     return [`${e!.tipo === "FIELD:name" ? "‹nombre completo›" : "‹nombre›"} es el dato de cada contacto. Si no lo tiene, recibe «${reserva}».`];
   });
+}
+
+const diaEnPalabras = (dia: string) => new Intl.DateTimeFormat("es-CO", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${dia}T00:00:00Z`));
+
+/** Nombres con los que se dice cada filtro en el resumen (los que ya no existen no llegan aquí: se quitan antes). */
+export interface NombresDeFiltros {
+  etiquetas: { id: string; nombre: string }[];
+  etapas: { id: string; nombre: string }[];
+  responsables: { id: string; nombre: string }[];
+  numeros: { id: string; nombre: string }[];
+}
+
+const yLista = (v: string[]) => (v.length > 1 ? `${v.slice(0, -1).join(", ")} o ${v[v.length - 1]}` : (v[0] ?? ""));
+
+/** A quién va la difusión, en palabras, para el resumen del último paso. */
+export function audienciaEnPalabras(b: Borrador, n: NombresDeFiltros): string {
+  if (b.modo === "TODOS") return "todos los contactos";
+  const de = (ids: string[], lista: { id: string; nombre: string }[]) => yLista(ids.map((id) => lista.find((o) => o.id === id)?.nombre).filter((x): x is string => !!x));
+  const partes: string[] = [];
+  if (b.tagIds.length) partes.push(`etiquetas ${de(b.tagIds, n.etiquetas)}`);
+  if (b.stageIds.length) partes.push(`etapa ${de(b.stageIds, n.etapas)}`);
+  if (b.ownerIds.length) partes.push(`responsable ${de(b.ownerIds, n.responsables)}`);
+  if (b.channelIds.length) partes.push(`número ${de(b.channelIds, n.numeros)}`);
+  if (diaValido(b.antes)) partes.push(`último mensaje antes del ${diaEnPalabras(b.antes)}`);
+  if (diaValido(b.despues)) partes.push(`último mensaje después del ${diaEnPalabras(b.despues)}`);
+  return partes.join("; ");
 }

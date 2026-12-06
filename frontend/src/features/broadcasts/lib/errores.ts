@@ -19,12 +19,17 @@ const num = (v: unknown) => (typeof v === "number" ? v : Number(v));
 /** Texto de la audiencia que pasa el tope, el mismo en el resumen y en el error del servidor. */
 export const textoDeTope = (cap: number, over: number) => `Esta difusión admite hasta ${new Intl.NumberFormat("es-CO").format(cap)} destinatarios; sobran ${new Intl.NumberFormat("es-CO").format(over)}. Ajusta los filtros.`;
 
+/** El texto del servidor solo si no deja ver claves internas (`body.2`, `header.nombre`, `variables`…). */
+function textoSeguro(texto: string): string | null {
+  return !texto.trim() || /\b(body|header|footer)\.[\w.[\]]+|\bvariables\b|\b\w+(Id|Ids|Key)\b|\[object|undefined/.test(texto) ? null : texto;
+}
+
 /**
  * Lo que la persona lee cuando el servidor rechaza o no responde. Nunca el texto crudo de un error del servidor ni
  * códigos internos: solo frases hechas aquí (o el mensaje de un 4xx de negocio, que el servidor escribe en español claro).
  */
 export function errorDeEnvio(e: unknown): ErrorDeEnvio {
-  if (!(e instanceof ApiError)) return { texto: "No se pudo enviar: parece que no hay conexión. Puedes volver a pulsar el botón: no se enviará dos veces.", nuevaLlave: false };
+  if (!(e instanceof ApiError)) return { texto: "No se pudo enviar: parece que no hay conexión. Puedes volver a pulsar el botón: si no cambias nada, no se enviará dos veces.", nuevaLlave: false };
   const body = e.body ?? {};
   switch (e.code) {
     case "REQUEST_KEY_REUSED":
@@ -47,6 +52,9 @@ export function errorDeEnvio(e: unknown): ErrorDeEnvio {
     }
   }
   if (e.status === 403) return { texto: "Ya no tienes permiso para usar difusiones. Un propietario o administrador te lo puede dar en Ajustes, en la pestaña Equipo.", nuevaLlave: false };
-  if (e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 429) return { texto: e.message, nuevaLlave: false };
-  return { texto: "No se pudo enviar por un problema nuestro o de tu conexión. Puedes volver a pulsar el botón: no se enviará dos veces.", nuevaLlave: false };
+  if (e.status === 401) return { texto: "Tu sesión se cerró. Vuelve a entrar.", nuevaLlave: false };
+  // Un 400 es validación del servidor: su texto habla de campos internos, nunca se muestra. Un 404 o un 422 de negocio sí vienen en español claro.
+  if (e.status === 400) return { texto: "No pudimos enviar esta difusión tal como está. Revisa los pasos.", nuevaLlave: false };
+  if (e.status === 404 || e.status === 422) return { texto: textoSeguro(e.message) ?? "No pudimos enviar esta difusión tal como está. Revisa los pasos.", nuevaLlave: false };
+  return { texto: "No se pudo enviar por un problema nuestro o de tu conexión. Puedes volver a pulsar el botón: si no cambias nada, no se enviará dos veces.", nuevaLlave: false };
 }

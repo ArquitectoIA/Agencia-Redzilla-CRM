@@ -54,10 +54,8 @@ export function PasoPlantilla({ borrador, onCambio }: { borrador: Borrador; onCa
             aria-label="Número de WhatsApp"
             value={borrador.channelId}
             onChange={(e) => {
-              const nuevo = numeros.find((c) => c.id === e.target.value);
-              const sigue = plantillasDelCanal(plantillas.data, nuevo).some((t) => claveDePlantilla(t) === borrador.plantilla);
-              // Una plantilla que el nuevo número no tiene se quita, junto con lo que se había puesto para ella.
-              onCambio({ channelId: e.target.value, ...(sigue ? {} : { plantilla: "", origenes: {}, archivoId: null }) });
+              // Al cambiar de número se elige la plantilla de nuevo: lo que se puso para la anterior no se arrastra.
+              onCambio({ channelId: e.target.value, plantilla: "", origenes: {}, archivoId: null });
             }}
           >
             <option value="">Elige un número</option>

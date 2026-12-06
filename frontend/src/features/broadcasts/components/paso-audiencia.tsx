@@ -2,11 +2,8 @@
 
 import { Aviso, Field, Input, Segmented, Skeleton } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
-import { useTags } from "@/features/contacts/hooks/use-contacts";
-import { usePipelines } from "@/features/pipeline/hooks/use-pipeline";
-import { useChannels } from "@/features/settings/hooks/use-settings";
-import { useMembers } from "@/features/team/hooks/use-team";
-import { hoyEnColombia, type Borrador } from "../lib/borrador";
+import { useOpcionesDeAudiencia } from "../hooks/use-opciones-audiencia";
+import { DIA_MAXIMO, DIA_MINIMO, errorDeFecha, type Borrador } from "../lib/borrador";
 import { MOTIVO_DE_EXCLUSION, type MotivoDeExclusion, type VistaPreviaDeDifusion } from "../types";
 
 interface Opcion {
@@ -43,6 +40,10 @@ function Opciones({ titulo, opciones, marcadas, onCambio, vacio }: { titulo: str
   );
 }
 
+function ErrorDeFecha({ texto }: { texto: string | null }) {
+  return texto ? <p role="alert" className="mt-1 text-[13px] text-danger">{texto}</p> : null;
+}
+
 /** Cuántos contactos van, con lo que el servidor cuenta; los que quedan fuera se explican en el último paso. */
 export function Conteo({ vista, calculando, error, onReintentar }: { vista: VistaPreviaDeDifusion | undefined; calculando: boolean; error: Error | null; onReintentar: () => void }) {
   if (error) {
@@ -76,20 +77,12 @@ export function Conteo({ vista, calculando, error, onReintentar }: { vista: Vist
 
 /** Paso 3: a quién, por filtros que se cruzan, o a todos los contactos (una opción aparte). */
 export function PasoAudiencia({ borrador, onCambio, vista, calculando, error, onReintentar, hayFiltros }: { borrador: Borrador; onCambio: (cambios: Partial<Borrador>) => void; vista: VistaPreviaDeDifusion | undefined; calculando: boolean; error: Error | null; onReintentar: () => void; hayFiltros: boolean }) {
-  const etiquetas = useTags();
-  const embudos = usePipelines();
-  const equipo = useMembers();
-  const canales = useChannels();
+  const { cargando, error: falloOpciones, opciones } = useOpcionesDeAudiencia();
   const filtros = borrador.modo === "FILTROS";
 
-  if (etiquetas.isPending || embudos.isPending || equipo.isPending || canales.isPending) return <div role="status" aria-label="Cargando filtros"><Skeleton className="h-48 rounded-2xl" /></div>;
-  if (etiquetas.error || embudos.error || equipo.error || canales.error) return <Aviso>No pudimos cargar los filtros. Recarga la página para intentarlo de nuevo.</Aviso>;
+  if (cargando) return <div role="status" aria-label="Cargando filtros"><Skeleton className="h-48 rounded-2xl" /></div>;
+  if (falloOpciones) return <Aviso>No pudimos cargar los filtros. Recarga la página para intentarlo de nuevo.</Aviso>;
 
-  const varios = (embudos.data ?? []).length > 1;
-  const etapas = (embudos.data ?? []).flatMap((p) => p.stages.map((s) => ({ id: s.id, nombre: varios ? `${p.name}: ${s.name}` : s.name })));
-  const responsables = (equipo.data?.members ?? []).filter((m) => m.isActive && m.role !== "VIEWER").map((m) => ({ id: m.userId, nombre: m.name }));
-  const numeros = (canales.data ?? []).filter((c) => c.type === "WHATSAPP").map((c) => ({ id: c.id, nombre: c.name }));
-  const hoy = hoyEnColombia();
 
   return (
     <div className="space-y-5">
@@ -106,16 +99,18 @@ export function PasoAudiencia({ borrador, onCambio, vista, calculando, error, on
       {filtros ? (
         <div className="space-y-5">
           <p className="text-[13px] text-muted">Los filtros se cruzan: cada contacto debe cumplir todos los que marques. Dentro de un mismo filtro, basta con una de las opciones.</p>
-          <Opciones titulo="Etiquetas" opciones={(etiquetas.data ?? []).map((t) => ({ id: t.id, nombre: t.name }))} marcadas={borrador.tagIds} onCambio={(tagIds) => onCambio({ tagIds })} vacio="Aún no hay etiquetas." />
-          <Opciones titulo="Etapa del embudo" opciones={etapas} marcadas={borrador.stageIds} onCambio={(stageIds) => onCambio({ stageIds })} vacio="Aún no hay etapas." />
-          <Opciones titulo="Responsable" opciones={responsables} marcadas={borrador.ownerIds} onCambio={(ownerIds) => onCambio({ ownerIds })} vacio="No hay personas del equipo." />
-          <Opciones titulo="Número de WhatsApp por el que habló" opciones={numeros} marcadas={borrador.channelIds} onCambio={(channelIds) => onCambio({ channelIds })} vacio="No hay números de WhatsApp." />
+          <Opciones titulo="Etiquetas" opciones={opciones.etiquetas} marcadas={borrador.tagIds} onCambio={(tagIds) => onCambio({ tagIds })} vacio="Aún no hay etiquetas." />
+          <Opciones titulo="Etapa del embudo" opciones={opciones.etapas} marcadas={borrador.stageIds} onCambio={(stageIds) => onCambio({ stageIds })} vacio="Aún no hay etapas." />
+          <Opciones titulo="Responsable" opciones={opciones.responsables} marcadas={borrador.ownerIds} onCambio={(ownerIds) => onCambio({ ownerIds })} vacio="No hay personas del equipo." />
+          <Opciones titulo="Número de WhatsApp por el que habló" opciones={opciones.numeros} marcadas={borrador.channelIds} onCambio={(channelIds) => onCambio({ channelIds })} vacio="No hay números de WhatsApp." />
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Último mensaje antes de" hint="Antes de que empiece ese día (hora de Colombia).">
-              <Input type="date" aria-label="Último mensaje antes de" max={hoy} value={borrador.antes} onChange={(e) => onCambio({ antes: e.target.value })} />
+              <Input type="date" aria-label="Último mensaje antes de" min={DIA_MINIMO} max={DIA_MAXIMO} value={borrador.antes} onChange={(e) => onCambio({ antes: e.target.value })} aria-invalid={!!errorDeFecha(borrador.antes)} />
+              <ErrorDeFecha texto={errorDeFecha(borrador.antes)} />
             </Field>
             <Field label="Último mensaje después de" hint="Desde que termina ese día (hora de Colombia).">
-              <Input type="date" aria-label="Último mensaje después de" value={borrador.despues} onChange={(e) => onCambio({ despues: e.target.value })} />
+              <Input type="date" aria-label="Último mensaje después de" min={DIA_MINIMO} max={DIA_MAXIMO} value={borrador.despues} onChange={(e) => onCambio({ despues: e.target.value })} aria-invalid={!!errorDeFecha(borrador.despues)} />
+              <ErrorDeFecha texto={errorDeFecha(borrador.despues)} />
             </Field>
           </div>
         </div>
