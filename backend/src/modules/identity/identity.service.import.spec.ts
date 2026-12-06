@@ -99,7 +99,7 @@ describe('IdentityService.importContacts', () => {
     const { results } = await service.importContacts('acc-1', [{ phone: '3001112233' }, { phone: '3005556677' }, { phone: 'x' }], OPTS);
     const accepted = results.filter((r) => r.personId).map((r) => r.personId);
     expect(accepted).toHaveLength(2);
-    expect(tags.map((t) => t.personId).toSorted()).toEqual(accepted.toSorted());
+    expect(tags.map((t) => t.personId).toSorted((a, b) => a.localeCompare(b))).toEqual(accepted.toSorted((a, b) => a!.localeCompare(b!)));
     expect(tags.every((t) => t.tagId === 'tag-1' && t.accountId === 'acc-1')).toBe(true);
   });
 

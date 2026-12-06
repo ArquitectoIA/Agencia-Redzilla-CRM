@@ -7,6 +7,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { GIVE_UP_AFTER_MS, SCHEDULED_GIVE_UP_AFTER_MS } from './engine.constants.js';
 import { BroadcastEngineService } from './engine.service.js';
+import { ImportsService } from './imports.service.js';
 import { BroadcastLifecycleService, type LaunchResult } from './lifecycle.service.js';
 import { BroadcastSenderService, REASON, type Closing } from './sender.service.js';
 
@@ -40,13 +41,14 @@ type Scoped = { id: string; accountId: string };
 type Row = { id: string; accountId: string; broadcastId: string; claimToken: string | null };
 
 /**
- * El reloj de las difusiones (T11). Cada minuto, en cada proceso, hace cuatro cosas, todas con cambios condicionados al
+ * El reloj de las difusiones (T11). Cada minuto, en cada proceso, hace cinco cosas, todas con cambios condicionados al
  * estado anterior, así que dos relojes a la vez (varios procesos) nunca arrancan, cancelan ni cierran dos veces:
  *  1. Arranca las programadas cuya hora llegó, o las cancela sola con su motivo (R9, R10).
  *  2. Retoma las filas `SENDING` colgadas: aceptada → `SENT`, fallida → `FAILED`, a medias → `FAILED` sin reenviar (R32),
  *     sin mensaje → de nuevo `PENDING` para salir una sola vez (R12).
  *  3. Vuelve a encolar toda difusión `SENDING` con filas `PENDING` (un trabajo por difusión: la llave es fija) (R16).
  *  4. Cierra a `FINISHED` la difusión `SENDING` que ya no tiene filas por salir ni saliendo (R15).
+ *  5. Borra las filas de las cargas de archivo de más de 30 días que ninguna difusión programada usa (R24, R41).
  * R6: los registros y la auditoría llevan identificadores y cantidades, nunca teléfonos ni el texto de error de Meta.
  */
 @Injectable()
@@ -63,6 +65,7 @@ export class BroadcastClockService {
     private readonly inbox: InboxService,
     private readonly engine: BroadcastEngineService,
     private readonly audit: AuditService,
+    private readonly imports: ImportsService,
   ) {}
 
   @Cron('* * * * *')
@@ -91,6 +94,7 @@ export class BroadcastClockService {
     await this.guarded('arranque de programadas', () => this.launchDue(now, scope));
     await this.guarded('filas colgadas', () => this.recoverStalled(now, scope));
     await this.guarded('difusiones sin trabajo', () => this.requeueAndFinish(now, scope));
+    await this.guarded('limpieza de cargas', () => this.purgeImports(now, opts));
   }
 
   private async guarded(what: string, fn: () => Promise<void>) {
@@ -99,6 +103,11 @@ export class BroadcastClockService {
     } catch (e) {
       this.logger.error(`El reloj de difusiones falló en «${what}»: ${(e as Error).name}`);
     }
+  }
+
+  /** R24 con R41: las filas de las cargas de más de 30 días se borran, salvo las que una difusión programada todavía usa. */
+  private async purgeImports(now: Date, opts: ClockOptions) {
+    await this.imports.purgeOldRows(now, opts);
   }
 
   // ───────────── 1. Programadas que llegan a su hora ─────────────

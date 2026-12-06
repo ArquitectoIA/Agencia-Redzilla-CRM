@@ -30,7 +30,7 @@ function build(o: { due?: unknown[]; stalled?: unknown[]; launch?: unknown; mess
   const inbox = { broadcastMessageState: vi.fn(async () => ('message' in o ? o.message : null)), failUnconfirmedBroadcastMessage: vi.fn(async () => true) };
   const engine = { enqueue: vi.fn(async () => undefined), finishIfDone: vi.fn(async () => true), failPending: vi.fn(async () => 0) };
   const audit = { logFor: vi.fn(async () => undefined) };
-  const clock = new BroadcastClockService(prisma as never, lifecycle as never, sender as never, inbox as never, engine as never, audit as never);
+  const clock = new BroadcastClockService(prisma as never, lifecycle as never, sender as never, inbox as never, engine as never, audit as never, { purgeOldRows: vi.fn(async () => 0) } as never);
   return { clock, prisma, lifecycle, sender, inbox, engine, audit };
 }
 
