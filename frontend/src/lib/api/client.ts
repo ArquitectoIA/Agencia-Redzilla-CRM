@@ -9,6 +9,8 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly code?: string,
+    /** El cuerpo de la respuesta de error tal como llegó (para leer cifras como el tope), nunca para mostrarlo tal cual. */
+    readonly body?: Record<string, unknown> | null,
   ) {
     super(message);
   }
@@ -81,7 +83,7 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
   if (!res.ok) {
     const raw = data?.message;
     const message = Array.isArray(raw) ? raw.join(" · ") : (raw ?? "Algo salió mal. Intenta de nuevo.");
-    throw new ApiError(message, res.status, data?.code);
+    throw new ApiError(message, res.status, data?.code, data);
   }
   return data as T;
 }
