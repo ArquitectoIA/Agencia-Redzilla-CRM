@@ -90,3 +90,14 @@ T7 bocetos (aprobación) → T8–T10 → T11.
 - HEAD 284de3e. Unidad 2 265/2 265; `tsc` 36 (base); e2e completo 847/850: fallaron `saved-places` (2 casos, el gerente recibe 403) y `templates` A2/A15 (el asesor recibe 200); los dos archivos solos pasan 14/14. Sin filas de prueba.
 - Causa probable de esas intermitentes (ajena a esta entrega, para T11): comparten los usuarios de demostración (`gerente@`, `asesor1@`) con pruebas que les cambian el rol un momento (`notification-preferences.e2e-spec.ts:143` baja un miembro a ADVISOR y lo restaura). Arreglo propuesto en T11: que esas pruebas usen cuentas propias, y subir `hookTimeout`.
 - T7: bocetos en `../mockups/contactos-campos-importar.html`, PENDIENTES de aprobación de la persona responsable (siete preguntas planteadas; incluye cómo se muestra un número: `185.000` frente a `185000`).
+
+## T7 — bocetos · APROBADOS por la persona responsable (2026-12-07, «Sí, aprobados»)
+
+Referencia de pantallas: `../mockups/contactos-campos-importar.html`. Aprobado con las siete recomendaciones:
+1. «Campos» va en el grupo «Más» del menú, debajo de Difusiones; en el celular, desde «Perfil».
+2. «Importar» es un botón junto a «Nuevo contacto» que abre una página propia de cuatro pasos.
+3. En la ficha se ven los campos con dato; los vacíos quedan plegados; se edita el bloque entero con «Editar» y «Guardar».
+4. Sí/No con tres opciones («Sin dato / Sí / No»), no un interruptor.
+5. Los valores que quedaron vacíos al importar: caja amarilla en el resumen, una línea por campo con la cantidad.
+6. Nuevo contacto: «Público» marcado por defecto para quien gestiona; los campos se añaden con «＋ Añadir un dato».
+7. Un número se MUESTRA con puntos de miles y coma decimal (`185.000`, `1.234,5`) en la ficha, en la lista y en el mensaje de la difusión; se sigue GUARDANDO normalizado.
