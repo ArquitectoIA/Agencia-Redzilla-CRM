@@ -134,37 +134,38 @@ En `test/broadcasts-clock.e2e-spec.ts` varias etiquetas no coincidían con la sp
 
 ## Prueba real con Meta
 
-**PENDIENTE.** Todavía no se ha hecho. T19 la exige: cinco números, por filtros y por archivo, con texto y con imagen.
+**Hecha en parte: 1 envío de los 4 previstos.** La persona responsable decidió el 2026-12-07 no hacer más envíos reales con esta versión, porque la entrega 7 cambia dónde se importan los contactos y cómo se elige la audiencia; la prueba completa se repetirá cuando eso esté construido.
 
-Datos de la sesión (rellenar): servidor ______ · empresa ______ · canal ______ · commit desplegado ______ · fecha ______.
+Datos de la sesión: servidor de desarrollo `redzy.agenciaredzilla.cloud` · empresa «Redzilla Demo» · canal «WhatsApp Meta Pruebas» · rama desplegada `desarrollo` con la entrega 5 (PR 142) · fecha 2026-12-06.
 
-| # | Envío | Hora | Plantilla | Destinatario (últimos 4 dígitos) | Identificador de mensaje de Meta | Resultado | Quién lo vio |
-|---|---|---|---|---|---|---|---|
-| 1 | Filtros + texto con datos | | | | | | |
-| 2 | Filtros + imagen | | | | | | |
-| 3 | Archivo + texto con datos | | | | | | |
-| 4 | Archivo + imagen | | | | | | |
+| # | Envío | Plantilla | Destinatarios (últimos 4 dígitos) | Resultado en pantalla | Quién lo vio |
+|---|---|---|---|---|---|
+| 4 | Archivo + imagen («Prueba real por archivo 6 dic») | `prueba_plantilla_imagen` (imagen fija `precios.jpeg`, saludo desde la columna «Nombre» del archivo) | 6414, 3892, 2928, 9673, 2895 | 5 destinatarios, 5 enviados, 0 fallidos, estado «Terminada»; «Entregados» subió solo de 1 a 3 sin recargar | La persona responsable pulsó «Enviar ahora» y confirmó: «la prueba que se hizo de masivos funcionó» |
+| 1 | Filtros + texto con datos | — | — | NO HECHO (solo se autorizó la plantilla con imagen) | — |
+| 2 | Filtros + imagen | misma | mismos 5 | NO HECHO: quedó armado en pantalla (5 personas por la etiqueta de la carga) y no se envió | — |
+| 3 | Archivo + texto con datos | — | — | NO HECHO | — |
 
-Cada envío va a los cinco números: añadir una fila por destinatario. Del teléfono solo los últimos 4 dígitos.
+Lo que este envío sí mostró en real: leer un CSV en el servidor desplegado (5 filas, 5 aceptadas), columnas propuestas solas, saludo tomado de una columna del archivo, envío por Meta aceptado para los 5 y contadores que cambian en vivo.
 
-Lo que esta prueba debe cerrar, porque hoy solo está con doble: que el mensaje llega con el dato de cada persona (M7, M8, M9), la misma imagen para todos (M10), la marca en el chat y el chat sin cambios (M32), la respuesta que reabre el chat (M33) y los números de la fila moviéndose en vivo (M34, M36).
+Lo que NO quedó registrado ni visto: los identificadores de mensaje de Meta (la pantalla no los muestra y no hubo acceso a la base del servidor); la hora exacta de cada mensaje; el detalle de qué recibió cada teléfono (la confirmación de la persona responsable fue general); una programada disparada por el reloj real; la respuesta que reabre el chat (M33) en real.
 
 ## Controles
 
-Verificados por el coordinador sobre el commit `a3fa7dc`, con la máquina libre. No se repitieron para este documento.
+Verificados por el coordinador. Las filas del backend se repitieron sobre `a1eb793` (rama de cierre); las demás son de `a3fa7dc`.
 
 | Dónde | Control | Resultado |
 |---|---|---|
 | backend | `pnpm lint` | 0 errores |
-| backend | `pnpm test` (unidad) | 2 017 de 2 017 (más 2 pruebas añadidas después) |
-| backend | `pnpm test:e2e` | 418 de 420 — fallan 2 de `test/notification-preferences.e2e-spec.ts`, ajenas a difusiones |
+| backend | `pnpm test` (unidad) | 2 019 de 2 019 |
+| backend | `pnpm test:e2e` | 425 de 425, dos corridas seguidas (arregladas las 2 de avisos y la intermitente del motor, que contaba un envío de otra prueba) |
 | backend | `pnpm build` | bien |
 | frontend | `pnpm lint` | 0 errores |
 | frontend | `tsc --noEmit` | limpio |
 | frontend | `pnpm build` | bien |
 | frontend | Playwright, difusiones + humo, por ancho (1440, 1366, 1024, 390, 360) | 170 / 170 / 170 / 172 / 172 pasan, 0 fallos |
+| frontend | Playwright, suite COMPLETA (67 archivos), solo ancho 1440 | 433 pasan, 7 se saltan, 0 fallos (2 h). Los otros cuatro anchos NO se corrieron: la corrida se cortó y no se repitió porque la entrega 7 cambia estas pantallas |
 
-**Pendiente abierto.** T19 exige que TODOS los controles terminen en 0. `pnpm test:e2e` del servidor no termina en 0 por esos 2 fallos ajenos. Mientras sigan, T19 no se cumple: hay que arreglarlos (el avance dice que los arregla la PR 120) o que la persona responsable acepte la excepción por escrito.
+**Arreglado en la entrega 6.** Los 2 fallos de avisos eran pruebas desactualizadas (faltaba el «silencio general»); las 3 de pantalla de plantillas fallaban porque el chat de demostración de Jorge nacía resuelto y ya no se ve en ninguna vista (se corrigió la semilla y el dato local).
 
 ## No comprobado
 
@@ -182,10 +183,10 @@ Copiado de `progress/difusiones.md`, «Entrega 5 — cierre»:
 
 Añadido al armar esta matriz (viene de cierres anteriores y sigue sin comprobar): el disparo automático del reloj de cada minuto (afecta a M23, M26 y M29) y los números en vivo durante un envío de verdad en un navegador (M36).
 
-## Veredicto: PENDIENTE
+## Veredicto: CIERRE PARCIAL (2026-12-07)
 
-No pasa todavía. Para cerrar T19 falta:
+T19 no se cumple entera y no se va a completar con esta versión, por decisión de la persona responsable: la entrega 7 mueve la importación a Contactos, quita el archivo de la audiencia y trae campos personalizados y visibilidad por rol. Los criterios de archivo como audiencia (M14 a M18 y la variable de columna de M8) cambiarán con esa entrega.
 
-1. Hacer la prueba real con Meta y rellenar la tabla.
-2. Dejar `pnpm test:e2e` del servidor en 0 fallos, o una excepción aceptada por la persona responsable.
-3. Resolver los dos parciales que quedan: corregir M25 en la spec (editar ya no existe) y correr la suite completa de pantallas para M38. (La prueba de bandeja de M33 ya está: entrega 6.)
+Queda hecho y sirve para lo que sigue: servidor en 0 fallos, pruebas nuevas de M7 a M9 y M33 contra la base real, suite completa de pantalla en 1440 sin fallos y un envío real por archivo con imagen.
+
+Queda pendiente para la verificación de la entrega 7: la prueba real completa (filtros, programada por el reloj real, identificadores de Meta, respuesta que reabre el chat) y la suite completa de pantalla en los cinco anchos.
