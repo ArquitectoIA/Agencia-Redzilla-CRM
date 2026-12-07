@@ -39,8 +39,8 @@ Rama `feat/contactos-campos-importar` (apilada sobre `feat/difusiones-v2-cierre`
 ## T4 — importador en Contactos · HECHA (2026-12-07), pendiente de revisión
 
 - Commits: 2b850c4 (mudanza y motivos), d5d0fc3 (e2e y textos), más uno de limpieza de variables.
-- Rutas: , ,  (propietario, administrador, gerente y asesor sin exigir permiso de difusiones; observador 403). Las rutas viejas  siguen (controlador , con motivo viejo NOT_LOADED y dueño = quien sube) hasta T6.
-- Decisiones: un teléfono de una cadena de fusiones sin resolver sale ASSIGNED_TO_OTHER; los contactos nuevos de un jefe quedan públicos (selector en T5); el alcance de una carga es el de QUIEN LA SUBIÓ aunque la confirme un jefe; si quien subió ya es observador, 422 IMPORT_UPLOADER_GONE; cada fila rechazada trae  con el texto exacto.
+- Rutas: `POST /api/contacts/imports/read`, `POST /api/contacts/imports/:id/confirm`, `DELETE /api/contacts/imports/:id` (propietario, administrador, gerente y asesor sin exigir permiso de difusiones; observador 403). Las rutas viejas `/api/broadcasts/imports/*` siguen (controlador `imports-legacy.controller.ts`, con motivo viejo NOT_LOADED y dueño = quien sube) hasta T6.
+- Decisiones: un teléfono de una cadena de fusiones sin resolver sale ASSIGNED_TO_OTHER; los contactos nuevos de un jefe quedan públicos (selector en T5); el alcance de una carga es el de QUIEN LA SUBIÓ aunque la confirme un jefe; si quien subió ya es observador, 422 IMPORT_UPLOADER_GONE; cada fila rechazada trae `message` con el texto exacto.
 - Evidencia: unidad 2 201/2 201; e2e nuevo 20/20 dos veces; broadcasts-import* 53/53; e2e completo 775/775 en 35 archivos (una corrida previa falló 2 archivos —contacts-scope y public-api C15— sin pasar sola; ambos pasan solos y en la repetición completa); tsc 36 (base).
 
 ## Otros
