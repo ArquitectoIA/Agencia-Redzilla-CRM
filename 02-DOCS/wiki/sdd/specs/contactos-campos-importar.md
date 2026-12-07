@@ -6,7 +6,7 @@ tags: [sdd, spec, contactos, difusiones, campos-personalizados]
 timestamp: 2026-12-07T15:00:00Z
 topic: sdd
 slug: contactos-campos-importar
-status: clarified
+status: approved
 branch: feat/contactos-campos-importar
 ---
 
@@ -197,7 +197,6 @@ Difusiones
 ## Points to clarify
 
 - **suposición tomada** — Un contacto asignado a mí que vuelvo a importar se actualiza igual que uno público.
-- **pregunta abierta** — Las difusiones programadas que hoy usan archivo: ¿se dejan salir o se cancelan con aviso? Hoy en el servidor de desarrollo no hay ninguna programada; se propone dejarlas salir.
 - **decisión diferida** — Llevar la regla de visibilidad a Bandeja, Embudo, Seguimientos e Informes, y recortar ahí también al observador. Decidido que debe hacerse; va en una entrega posterior.
 - **decisión diferida** — Campos de lista de opciones y filtrar la audiencia por el valor de un campo.
 - **área no formulable** — Qué pasa con el responsable del contacto cuando se reasigna su chat (hoy cada reasignación de chat cambia el responsable del contacto, y con eso quién lo ve). Se aclara al llevar la regla a la Bandeja.
@@ -210,3 +209,4 @@ Difusiones
 - Estado de partida (código en `bd67c15`): no existe modelo de campos; `Person.customFields` es un JSON libre sin pantalla; el asesor no ve contactos sin responsable en lista ni audiencia; el observador ve todo.
 - 2026-12-07 — Respuestas de la persona responsable: (1) la regla de visibilidad vale para todo el sistema, pero esta entrega toca solo Contactos, Difusiones y plantillas; lo demás se escala después y debe hacerse; (2) observador: por ahora solo en Contactos; (3) todos crean campos, eliminan solo propietario, administrador o gerente; (4) un jefe elige si un contacto nuevo queda público o asignado; (5) importar no exige permiso especial; (6) un campo se crea con nombre, tipo de dato y descripción.
 - 2026-12-07 — Más precisiones: tipos texto, número, fecha y booleano; el observador solo observa; un valor que no cumple el tipo queda nulo, sin error, y solo se informa cuántos; la sección de campos va en el menú lateral junto a Difusiones y Bandeja; en importar se ve la lista de campos creados y la opción de crear uno nuevo.
+- 2026-12-07 — Spec aprobada por la persona responsable («se puede proceder»). No hay ninguna difusión programada con archivo, así que la opción de archivo se retira sin migrar nada.
