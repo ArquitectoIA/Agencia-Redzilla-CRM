@@ -6,7 +6,7 @@ tags: [sdd, spec, contactos, difusiones, campos-personalizados]
 timestamp: 2026-12-07T15:00:00Z
 topic: sdd
 slug: contactos-campos-importar
-status: draft
+status: clarified
 branch: feat/contactos-campos-importar
 ---
 
@@ -41,8 +41,8 @@ Dejar todo donde está y solo añadir un botón «Importar» en Contactos que ab
 
 ## Non-goals / out of scope
 
-- Cambiar quién ve qué en **Bandeja, Embudo, Seguimientos e Informes**. Siguen con la regla de hoy.
-- Tipos de campo distintos de texto (número, fecha, lista de opciones). Todo campo personalizado guarda texto.
+- Aplicar la regla de visibilidad en **Bandeja, Embudo, Seguimientos e Informes**. La regla vale para todo el sistema (decisión 2026-12-07), pero esta entrega solo la construye en Contactos y Difusiones; el resto es una entrega posterior obligatoria.
+- Campos de tipo lista de opciones, y filtrar la audiencia por el valor de un campo.
 - Exportar contactos a un archivo.
 - Deshacer una importación.
 - Importar por correo electrónico: la columna obligatoria sigue siendo el teléfono.
@@ -58,13 +58,14 @@ Un contacto tiene, como hoy, un **responsable** (la persona a quien está asigna
 ## What the user can do
 
 **Campos personalizados (módulo nuevo, con su sección y pantallas)**
-- Un propietario o administrador crea, renombra y elimina campos de la empresa (por ejemplo «Saldo», «Ciudad de entrega»).
+- Propietario, administrador, gerente y asesor crean campos de la empresa (por ejemplo «Saldo», «Ciudad de entrega»). Al crear uno se indica su **nombre**, el **tipo de dato** que guarda (texto, número o fecha) y una **descripción**.
+- Solo propietario, administrador y gerente renombran o eliminan un campo.
 - Cualquiera menos el observador llena, cambia o borra el valor de un campo en un contacto que puede ver. Ningún campo es obligatorio: un campo puede tener valor en 5 contactos y en ningún otro.
 - Todos los usuarios de la empresa ven la lista de campos y sus valores en los contactos que pueden ver.
 
 **Importar contactos (en la sección Contactos)**
 - Propietario, administrador, gerente y asesor suben un Excel (.xlsx) o CSV, con los mismos límites de hoy (5 MB, 5 000 filas).
-- Eligen la columna del teléfono, la del nombre (opcional) y, para cada otra columna, si se ignora, se guarda en un campo personalizado existente o (solo propietario y administrador) en uno nuevo que se crea ahí mismo.
+- Eligen la columna del teléfono, la del nombre (opcional) y, para cada otra columna, si se ignora, se guarda en un campo personalizado existente o en uno nuevo que se crea ahí mismo (nombre, tipo y descripción).
 - Eligen una etiqueta existente o crean una nueva para poner a todos los contactos de la importación. La etiqueta es opcional.
 - Un jefe elige además a quién quedan asignados los contactos nuevos: a nadie (públicos) o a una persona. Los que importa un asesor quedan asignados a él.
 - Al terminar ven cuántos se crearon, cuántos se actualizaron y, fila por fila, cuáles no entraron y por qué.
@@ -123,7 +124,9 @@ Referencia aprobada para pantallas: todavía no hay. Antes de construir cada pan
 ## Behaviour
 
 **Campos personalizados**
-- El nombre de un campo es único en la empresa (sin distinguir mayúsculas ni espacios sobrantes), máximo 60 caracteres. Un valor guarda hasta 1 000 caracteres.
+- El nombre de un campo es único en la empresa (sin distinguir mayúsculas ni espacios sobrantes), máximo 60 caracteres. La descripción es opcional, máximo 200. Un valor de texto guarda hasta 1 000 caracteres.
+- El tipo se elige al crear y no se cambia después. Un campo de número solo acepta números; uno de fecha, solo fechas. Al escribir a mano, un valor que no cumple se rechaza con un mensaje junto al campo. Al importar, la celda que no cumple no se guarda, la fila sí entra y el resumen lo avisa («2 valores de “Saldo” no eran números»).
+- En un mensaje, un número sale como está escrito y una fecha como día/mes/año.
 - Tope de 50 campos por empresa.
 - Eliminar un campo pide confirmación diciendo cuántos contactos lo tienen, y borra ese dato en todos. Si una difusión programada lo usa, no se puede eliminar hasta cancelarla.
 - Renombrar un campo no pierde los valores ni rompe las difusiones que lo usan.
@@ -147,7 +150,9 @@ Referencia aprobada para pantallas: todavía no hay. Antes de construir cada pan
 
 Campos personalizados
 - C1 — Dado un propietario, cuando crea el campo «Saldo», entonces aparece en la lista de campos para todos los usuarios de su empresa y para nadie de otra empresa.
-- C2 — Dado un asesor o un gerente, cuando intenta crear, renombrar o eliminar un campo, entonces se rechaza y la pantalla no le ofrece esas acciones.
+- C2 — Dado un asesor, cuando crea un campo con nombre, tipo y descripción, entonces queda creado; cuando intenta renombrar o eliminar uno, entonces se rechaza y la pantalla no le ofrece esas acciones. Un gerente sí puede las tres. Un observador, ninguna.
+- C2b — Dado un campo de tipo número, cuando se le escribe «abc» a un contacto, entonces se rechaza con mensaje; con «100» se guarda. Lo mismo para fecha con una fecha que no existe.
+- C2c — Dada una importación con la columna «Saldo» dirigida a un campo de número y una celda «abc», entonces ese contacto entra sin ese valor y el resumen cuenta 1 valor no guardado.
 - C3 — Dado el campo «Saldo» ya creado, cuando se crea « saldo », entonces se rechaza por repetido.
 - C4 — Dado un contacto visible para un asesor, cuando le pone «Saldo = 100», entonces el valor queda guardado y otro contacto no lo tiene.
 - C5 — Dado un campo con valor en 5 contactos, cuando el propietario lo elimina y confirma, entonces la confirmación dijo «5 contactos» y ninguno lo conserva.
@@ -170,7 +175,7 @@ Importar
 - C18 — Dado un contacto público existente y una importación con la columna «Saldo» dirigida al campo «Saldo», entonces el contacto queda con ese saldo, el mismo nombre y sigue público.
 - C19 — Dada una celda vacía para un contacto que ya tenía ese campo, entonces conserva su valor.
 - C20 — Dada una importación con una etiqueta nueva escrita por quien importa, entonces la etiqueta existe y la tienen todos los creados y actualizados.
-- C21 — Dado un asesor que importa, cuando intenta mandar una columna a un campo nuevo, entonces solo puede elegir campos existentes.
+- C21 — Dado un asesor que importa, cuando manda una columna a un campo nuevo indicando nombre, tipo y descripción, entonces el campo se crea y los contactos reciben el valor.
 - C22 — Dada la misma importación confirmada dos veces, entonces no hay contactos ni etiquetas duplicados.
 - C23 — Dado un observador, entonces la sección Contactos no le ofrece «Importar» ni «Nuevo contacto», y el servidor rechaza el intento.
 - C24 — Dado un archivo con teléfono vacío, inválido y repetido, entonces cada fila sale con su motivo propio.
@@ -185,17 +190,14 @@ Difusiones
 
 ## Points to clarify
 
-- **suposición tomada** — La regla nueva de visibilidad aplica solo a Contactos y Difusiones; Bandeja, Embudo y Seguimientos quedan como hoy. *Base:* la persona responsable nombró solo esas dos secciones. *Riesgo:* un asesor verá un contacto público en Contactos pero no su chat sin asignar en la Bandeja.
-- **suposición tomada** — El observador se recorta solo en Contactos (ve los públicos); en Bandeja, Embudo e Informes sigue viendo todo. *Base:* «el observador será como un asesor, pero sin importar ni enviar», dicho al hablar de contactos. *Riesgo:* si se quería recortar en todo el sistema, falta trabajo.
-- **suposición tomada** — Crean, renombran y eliminan campos solo propietario y administrador. *Base:* «se pueden crear en el sistema para una cuenta de propietario». *Riesgo:* el gerente tendrá que pedirlos.
-- **suposición tomada** — En «Nuevo contacto», un jefe elige entre público o asignado. *Base:* coherencia con importar. *Riesgo:* un paso más en el formulario.
-- **suposición tomada** — Importar ya no exige el permiso de enviar difusiones: basta ser jefe o asesor. *Base:* importar pasa a ser una función de Contactos.
+- **suposición tomada** — Tipos de dato disponibles: texto, número y fecha. *Base:* la persona responsable pidió «qué tipo de dato va a guardar» sin listar cuáles; son los tres que trae un Excel. *Riesgo:* si hace falta sí/no o lista de opciones, se añade.
+- **suposición tomada** — «Todos pueden crear campos» no incluye al observador, que no escribe en ninguna parte. Renombrar va con eliminar (propietario, administrador, gerente).
 - **suposición tomada** — Un contacto asignado a mí que vuelvo a importar se actualiza igual que uno público.
 - **pregunta abierta** — Las difusiones programadas que hoy usan archivo: ¿se dejan salir o se cancelan con aviso? Hoy en el servidor de desarrollo no hay ninguna programada; se propone dejarlas salir.
 - **pregunta abierta** — ¿Dónde va la sección de campos personalizados en el menú: dentro de Ajustes o dentro de Contactos? Se propone Ajustes, con un acceso directo desde la pantalla de importar.
-- **decisión diferida** — Tipos de campo (número, fecha, opciones) y filtrar la audiencia por el valor de un campo personalizado.
-- **decisión diferida** — Llevar la misma regla de visibilidad a Bandeja, Embudo y Seguimientos.
-- **área no formulable** — Qué pasa con el responsable del contacto cuando se reasigna su chat (hoy cada reasignación de chat cambia el responsable del contacto, y con eso quién lo ve).
+- **decisión diferida** — Llevar la regla de visibilidad a Bandeja, Embudo, Seguimientos e Informes, y recortar ahí también al observador. Decidido que debe hacerse; va en una entrega posterior.
+- **decisión diferida** — Campos de lista de opciones y filtrar la audiencia por el valor de un campo.
+- **área no formulable** — Qué pasa con el responsable del contacto cuando se reasigna su chat (hoy cada reasignación de chat cambia el responsable del contacto, y con eso quién lo ve). Se aclara al llevar la regla a la Bandeja.
 
 ## Field notes
 
@@ -203,3 +205,4 @@ Difusiones
 - 2026-12-07 — Confirmado: «siempre usuarios de la misma empresa, los datos no deben cruzarse entre empresas». Campos personalizados como módulo con su sección y pantallas.
 - 2026-12-07 — Se revierte a propósito M18 («no se pudo cargar» para no revelar): ahora se dice que el contacto ya está registrado y asignado a otra persona.
 - Estado de partida (código en `bd67c15`): no existe modelo de campos; `Person.customFields` es un JSON libre sin pantalla; el asesor no ve contactos sin responsable en lista ni audiencia; el observador ve todo.
+- 2026-12-07 — Respuestas de la persona responsable: (1) la regla de visibilidad vale para todo el sistema, pero esta entrega toca solo Contactos, Difusiones y plantillas; lo demás se escala después y debe hacerse; (2) observador: por ahora solo en Contactos; (3) todos crean campos, eliminan solo propietario, administrador o gerente; (4) un jefe elige si un contacto nuevo queda público o asignado; (5) importar no exige permiso especial; (6) un campo se crea con nombre, tipo de dato y descripción.
