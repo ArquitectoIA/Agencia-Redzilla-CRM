@@ -58,7 +58,7 @@ Un contacto tiene, como hoy, un **responsable** (la persona a quien está asigna
 ## What the user can do
 
 **Campos personalizados (módulo nuevo, con su sección y pantallas)**
-- Propietario, administrador, gerente y asesor crean campos de la empresa (por ejemplo «Saldo», «Ciudad de entrega»). Al crear uno se indica su **nombre**, el **tipo de dato** que guarda (texto, número o fecha) y una **descripción**.
+- Propietario, administrador, gerente y asesor crean campos de la empresa (por ejemplo «Saldo», «Ciudad de entrega»). Al crear uno se indica su **nombre**, el **tipo de dato** que guarda (texto, número, fecha o sí/no) y una **descripción**.
 - Solo propietario, administrador y gerente renombran o eliminan un campo.
 - Cualquiera menos el observador llena, cambia o borra el valor de un campo en un contacto que puede ver. Ningún campo es obligatorio: un campo puede tener valor en 5 contactos y en ningún otro.
 - Todos los usuarios de la empresa ven la lista de campos y sus valores en los contactos que pueden ver.
@@ -125,8 +125,13 @@ Referencia aprobada para pantallas: todavía no hay. Antes de construir cada pan
 
 **Campos personalizados**
 - El nombre de un campo es único en la empresa (sin distinguir mayúsculas ni espacios sobrantes), máximo 60 caracteres. La descripción es opcional, máximo 200. Un valor de texto guarda hasta 1 000 caracteres.
-- El tipo se elige al crear y no se cambia después. Un campo de número solo acepta números; uno de fecha, solo fechas. Al escribir a mano, un valor que no cumple se rechaza con un mensaje junto al campo. Al importar, la celda que no cumple no se guarda, la fila sí entra y el resumen lo avisa («2 valores de “Saldo” no eran números»).
-- En un mensaje, un número sale como está escrito y una fecha como día/mes/año.
+- Tipos: texto, número, fecha y sí/no (booleano). El tipo se elige al crear y no se cambia después.
+- **Un valor que no cumple el tipo nunca da error: queda vacío (nulo).** Al importar, el contacto entra igual, ese dato no se guarda, y al terminar se avisa cuántos valores de cada campo quedaron vacíos por no tener el tipo («2 valores de “Saldo” quedaron vacíos porque no eran números»). Solo se informa la cantidad por campo; buscar cuáles fueron en su archivo es tarea de quien importó.
+- A mano, cada campo se llena con el control de su tipo (caja de número, selector de fecha, interruptor sí/no), así que no se puede escribir un valor inválido.
+- Sí/no acepta al importar: sí, si, no, true, false, 1, 0, verdadero, falso, x (sin distinguir mayúsculas). Cualquier otra cosa queda vacía.
+- En un mensaje, un número sale como está escrito, una fecha como día/mes/año y un sí/no como «Sí» o «No».
+- En la pantalla de importar, para cada columna se muestra la lista de campos ya creados y la opción «Crear campo nuevo».
+- La sección «Campos» tiene entrada propia en el menú lateral, en el mismo grupo donde están Difusiones y Bandeja.
 - Tope de 50 campos por empresa.
 - Eliminar un campo pide confirmación diciendo cuántos contactos lo tienen, y borra ese dato en todos. Si una difusión programada lo usa, no se puede eliminar hasta cancelarla.
 - Renombrar un campo no pierde los valores ni rompe las difusiones que lo usan.
@@ -151,13 +156,14 @@ Referencia aprobada para pantallas: todavía no hay. Antes de construir cada pan
 Campos personalizados
 - C1 — Dado un propietario, cuando crea el campo «Saldo», entonces aparece en la lista de campos para todos los usuarios de su empresa y para nadie de otra empresa.
 - C2 — Dado un asesor, cuando crea un campo con nombre, tipo y descripción, entonces queda creado; cuando intenta renombrar o eliminar uno, entonces se rechaza y la pantalla no le ofrece esas acciones. Un gerente sí puede las tres. Un observador, ninguna.
-- C2b — Dado un campo de tipo número, cuando se le escribe «abc» a un contacto, entonces se rechaza con mensaje; con «100» se guarda. Lo mismo para fecha con una fecha que no existe.
-- C2c — Dada una importación con la columna «Saldo» dirigida a un campo de número y una celda «abc», entonces ese contacto entra sin ese valor y el resumen cuenta 1 valor no guardado.
+- C2b — Dado un campo de cada tipo (texto, número, fecha, sí/no), cuando se llena a mano en un contacto, entonces el control solo deja poner un valor de ese tipo y el valor queda guardado.
+- C2c — Dada una importación con la columna «Saldo» dirigida a un campo de número y una celda «abc», entonces no hay error, ese contacto entra con ese campo vacío y el resumen dice que 1 valor de «Saldo» quedó vacío por no ser número.
+- C2d — Dado el menú lateral, entonces «Campos» aparece junto a Difusiones para todos los roles; el observador entra y solo puede mirar.
 - C3 — Dado el campo «Saldo» ya creado, cuando se crea « saldo », entonces se rechaza por repetido.
 - C4 — Dado un contacto visible para un asesor, cuando le pone «Saldo = 100», entonces el valor queda guardado y otro contacto no lo tiene.
 - C5 — Dado un campo con valor en 5 contactos, cuando el propietario lo elimina y confirma, entonces la confirmación dijo «5 contactos» y ninguno lo conserva.
 - C6 — Dado un campo que usa una difusión programada, cuando se intenta eliminar, entonces se rechaza con un mensaje que nombra la difusión.
-- C7 — Dado un observador, cuando abre un contacto público, entonces ve sus campos y no puede cambiarlos.
+- C7 — Dado un observador, cuando abre un contacto público o la sección Campos, entonces ve todo y no puede crear, cambiar ni eliminar nada; el servidor rechaza cualquier intento de escritura suyo.
 
 Quién ve qué
 - C8 — Dado un asesor, cuando lista o filtra contactos, entonces recibe los públicos y los asignados a él, y ninguno asignado a otra persona.
@@ -190,11 +196,8 @@ Difusiones
 
 ## Points to clarify
 
-- **suposición tomada** — Tipos de dato disponibles: texto, número y fecha. *Base:* la persona responsable pidió «qué tipo de dato va a guardar» sin listar cuáles; son los tres que trae un Excel. *Riesgo:* si hace falta sí/no o lista de opciones, se añade.
-- **suposición tomada** — «Todos pueden crear campos» no incluye al observador, que no escribe en ninguna parte. Renombrar va con eliminar (propietario, administrador, gerente).
 - **suposición tomada** — Un contacto asignado a mí que vuelvo a importar se actualiza igual que uno público.
 - **pregunta abierta** — Las difusiones programadas que hoy usan archivo: ¿se dejan salir o se cancelan con aviso? Hoy en el servidor de desarrollo no hay ninguna programada; se propone dejarlas salir.
-- **pregunta abierta** — ¿Dónde va la sección de campos personalizados en el menú: dentro de Ajustes o dentro de Contactos? Se propone Ajustes, con un acceso directo desde la pantalla de importar.
 - **decisión diferida** — Llevar la regla de visibilidad a Bandeja, Embudo, Seguimientos e Informes, y recortar ahí también al observador. Decidido que debe hacerse; va en una entrega posterior.
 - **decisión diferida** — Campos de lista de opciones y filtrar la audiencia por el valor de un campo.
 - **área no formulable** — Qué pasa con el responsable del contacto cuando se reasigna su chat (hoy cada reasignación de chat cambia el responsable del contacto, y con eso quién lo ve). Se aclara al llevar la regla a la Bandeja.
@@ -206,3 +209,4 @@ Difusiones
 - 2026-12-07 — Se revierte a propósito M18 («no se pudo cargar» para no revelar): ahora se dice que el contacto ya está registrado y asignado a otra persona.
 - Estado de partida (código en `bd67c15`): no existe modelo de campos; `Person.customFields` es un JSON libre sin pantalla; el asesor no ve contactos sin responsable en lista ni audiencia; el observador ve todo.
 - 2026-12-07 — Respuestas de la persona responsable: (1) la regla de visibilidad vale para todo el sistema, pero esta entrega toca solo Contactos, Difusiones y plantillas; lo demás se escala después y debe hacerse; (2) observador: por ahora solo en Contactos; (3) todos crean campos, eliminan solo propietario, administrador o gerente; (4) un jefe elige si un contacto nuevo queda público o asignado; (5) importar no exige permiso especial; (6) un campo se crea con nombre, tipo de dato y descripción.
+- 2026-12-07 — Más precisiones: tipos texto, número, fecha y booleano; el observador solo observa; un valor que no cumple el tipo queda nulo, sin error, y solo se informa cuántos; la sección de campos va en el menú lateral junto a Difusiones y Bandeja; en importar se ve la lista de campos creados y la opción de crear uno nuevo.
