@@ -21,10 +21,29 @@ Rama `feat/contactos-campos-importar` (apilada sobre `feat/difusiones-v2-cierre`
 - **Abierto, decisión de la persona responsable:** un asesor que acepta una sugerencia de fusión entre un contacto público y uno suyo cambia de hecho el responsable (propuesta: solo fusiona si ambos tienen el mismo responsable).
 - Riesgos aceptados/anotados: ventana de milisegundos entre la búsqueda previa y `resolvePerson`; `P2002` sin tratar con dos altas simultáneas del mismo identificador (ya existía); tomar un chat de un contacto público lo asigna al asesor (`routing.service.ts`, entrega posterior de Bandeja); el frontend mostrará el 409 como aviso genérico hasta T9.
 
+## T3 — valores de campos por contacto · HECHA (2026-12-07)
+
+- Commits: 9024985, 3332c88, e19375c (arreglos de revisión).
+- Contrato: `PUT /api/contacts/:id/fields {values}` → lista de valores; lista de contactos con `fields` (mapa), ficha con `fieldValues` (arreglo). Valor inválido en entrada MANUAL → 400 `FIELD_VALUE_INVALID` con los campos culpables, todo o nada (al importar: vacío + aviso). `null`/vacío borra.
+- Evidencia: unidad 2 198/2 198; e2e `contact-field-values` 39/39; suite e2e completa 755/755 (corrida del desarrollador) y 754/755 (mi corrida: falló `inbox-search.e2e-spec.ts` «sigue encontrando por nombre…», intermitente ya conocida, ajena; sola pasa 3/3).
+- Revisión (1 lente combinada, sobre el commit fijo): APRUEBA; mejoras aplicadas: un contacto absorbido no se escribe (404), la fusión bloquea ambas filas, números JS con exponente.
+- Sin cambiar, anotado: la ficha interna de un contacto absorbido sigue respondiendo 200 (la API pública da 404; el frontend no usa `mergedIntoId`) — revisar en T8; la auditoría va fuera de la transacción, como en todo el repo.
+
+## T3b — decisiones de revisión · HECHA (2026-12-07)
+
+- Commits: 3e5992a (C34, números con formato colombiano), f6bdb4e (C35, fusión por sugerencia solo con el mismo responsable para asesores).
+- Evidencia: unidad 2 195/2 195; e2e `contacts-scope` 263/263, `contact-fields` 27/27, `contact-field-values` 34/34.
+- Detalle decidido en la tarea: un único punto seguido de tres cifras solo es miles si el primer grupo es 1–3 cifras sin empezar en 0 (`1234.567` y `0.500` son decimales).
+- Sin prueba de carrera real para la recomprobación dentro de la transacción de fusión (la cubre el bloqueo de filas).
+
 ## Otros
 
 - 9a66825 (y 4062af1 en `feat/difusiones-v2-cierre`): la prueba M22 del motor congelaba una fecha fija (2026-12-07T04:00Z) que al pasar hacía agotar el tiempo; ahora calcula el próximo domingo.
 
+## Intermitentes conocidas (ajenas a esta entrega)
+
+- `inbox-search.e2e-spec.ts` y `inbox-personal-state.e2e-spec.ts`: fallan a veces en la suite completa (usan datos de demostración que otros archivos mueven en paralelo); solas pasan. Investigar en el cierre (T11).
+
 ## Siguiente
 
-T3 (valores por contacto) → T4, T5, T6, T6b → T7 bocetos (aprobación) → T8–T10 → T11.
+T4 (importador a Contactos) → T5, T6, T6b → T7 bocetos (aprobación) → T8–T10 → T11.
