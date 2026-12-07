@@ -134,6 +134,7 @@ Referencia aprobada para pantallas: todavía no hay. Antes de construir cada pan
 - La sección «Campos» tiene entrada propia en el menú lateral, en el mismo grupo donde están Difusiones y Bandeja.
 - Tope de 50 campos por empresa.
 - Eliminar un campo pide confirmación diciendo cuántos contactos lo tienen, y borra ese dato en todos. Si una difusión programada lo usa, no se puede eliminar hasta cancelarla.
+- Una difusión programada busca a sus destinatarios a la hora del envío, no al programarla. Por eso una etiqueta, una etapa del embudo o un canal que use el filtro de una difusión programada no se puede eliminar: el sistema lo rechaza y nombra la difusión, que hay que cancelar primero. Quitarle la etiqueta a un contacto suelto sí se permite, y ese contacto deja de recibir. La pantalla de programar lo dice: «Se enviará a quienes cumplan el filtro en el momento del envío».
 - Renombrar un campo no pierde los valores ni rompe las difusiones que lo usan.
 - Un valor vacío equivale a «no lo tiene».
 
@@ -192,6 +193,9 @@ Difusiones
 - C27 — Dado un asesor con filtro por etiqueta, entonces la cuenta previa y los destinatarios incluyen contactos públicos y suyos con esa etiqueta, y ninguno de otra persona.
 - C28 — Dado un jefe con el mismo filtro, entonces incluye a todos los de la empresa con esa etiqueta.
 - C29 — Dada una difusión programada antes de este cambio con archivo como audiencia, entonces a su hora sale con los datos que tenía o queda cancelada con un motivo visible; nunca sale con datos vacíos.
+- C31 — Dada una etiqueta que usa el filtro de una difusión programada, cuando se intenta eliminar, entonces se rechaza con un mensaje que nombra la difusión y la etiqueta sigue en sus contactos; tras cancelar la difusión, se puede eliminar.
+- C32 — Dada una etapa del embudo o un canal que usa el filtro de una difusión programada, cuando se intenta eliminar, entonces se rechaza igual que en C31.
+- C33 — Dada la pantalla de programar una difusión por filtros, entonces muestra el texto «Se enviará a quienes cumplan el filtro en el momento del envío».
 - C30 — Las pruebas existentes de chat, plantillas, automatizaciones, recordatorios y difusiones siguen pasando.
 
 ## Points to clarify
@@ -210,3 +214,4 @@ Difusiones
 - 2026-12-07 — Respuestas de la persona responsable: (1) la regla de visibilidad vale para todo el sistema, pero esta entrega toca solo Contactos, Difusiones y plantillas; lo demás se escala después y debe hacerse; (2) observador: por ahora solo en Contactos; (3) todos crean campos, eliminan solo propietario, administrador o gerente; (4) un jefe elige si un contacto nuevo queda público o asignado; (5) importar no exige permiso especial; (6) un campo se crea con nombre, tipo de dato y descripción.
 - 2026-12-07 — Más precisiones: tipos texto, número, fecha y booleano; el observador solo observa; un valor que no cumple el tipo queda nulo, sin error, y solo se informa cuántos; la sección de campos va en el menú lateral junto a Difusiones y Bandeja; en importar se ve la lista de campos creados y la opción de crear uno nuevo.
 - 2026-12-07 — Spec aprobada por la persona responsable («se puede proceder»). No hay ninguna difusión programada con archivo, así que la opción de archivo se retira sin migrar nada.
+- 2026-12-07 — La persona responsable preguntó qué pasa si se borra la etiqueta de una difusión programada. Hoy la difusión se quedaría sin destinatarios. Eligió «bloquear el borrado» frente a «congelar la lista» (C31–C33); el archivo no vuelve a Difusiones.

@@ -11,7 +11,7 @@ status: draft
 
 # Plan — Contactos: campos personalizados, importar y visibilidad
 
-Spec: `../specs/contactos-campos-importar.md` (C1 a C30). Punto de partida del código: `bd67c15`.
+Spec: `../specs/contactos-campos-importar.md` (C1 a C33). Punto de partida del código: `bd67c15`.
 
 ## 0. Restricciones globales (valen para toda tarea, textuales)
 
@@ -138,6 +138,7 @@ Fusión de contactos: al fusionar, los valores del absorbido pasan al que queda 
 | C14–C24, C2c | e2e servidor, base real, archivo CSV fabricado | cada fila de la tabla de resultados, etiqueta, responsable, idempotencia, valores vaciados | nada |
 | C25–C29 | e2e servidor, base real | rechazo de archivo/COLUMN, valor de campo y reserva en lo que recibe Meta, audiencia por rol | Meta (doble existente) |
 | C2d, C7, C23 y flujos | Playwright, 5 anchos | sección Campos, importar, nuevo contacto, asistente sin archivo | Meta; envíos reales cortados por `red-de-envios.ts` |
+| C31–C33 | e2e servidor, base real; Playwright para C33 | borrar etiqueta, etapa o canal en uso por una programada da 409 y no borra nada; tras cancelar, se borra | nada |
 | C30 | suites completas | nada se rompe | — |
 | prueba real | manual en servidor de desarrollo | filtros + campo, programada por reloj real, respuesta que reabre | nada |
 
@@ -174,8 +175,9 @@ Rollback: las migraciones son aditivas; volver atrás es desplegar la versión a
 | T4 | Mover el importador a `contacts/imports`, sin permiso de difusiones; motivos nuevos por fila | e2e C17, C23, C24; las pruebas del lector siguen verdes | C17, C23, C24 | 2 | T2 |
 | T5 | Confirmar con campos, etiqueta elegida o nueva y responsable; resumen creados/actualizados/vaciados | e2e C14–C16, C18–C22, C2c; 5 000 × 5 campos | C14–C22, C2c | 2 | T3, T4 |
 | T6 | Difusiones: variable `CUSTOM`, quitar archivo y `COLUMN`, audiencia con `contactScope`, bloqueo de borrar campo en uso | e2e C25–C29; lista tolera difusiones viejas | C25–C29, C6 | 2 | T3 |
+| T6b | Bloqueo de borrar etiqueta, etapa o canal que usa el filtro de una difusión programada: consulta única en `broadcasts` (`scheduledUsing(accountId, {tagId|stageId|channelId})`) que llaman los tres borrados; error 409 `IN_USE_BY_BROADCAST {broadcasts:[nombre]}` | e2e C31, C32: rechaza, nombra la difusión, no borra; tras cancelar, borra; otra empresa no interfiere | C31, C32 | 1 | — |
 | T7 | Bocetos de Campos, Importar, Nuevo contacto y paso Datos; aprobación de la persona responsable | aprobación escrita en el progreso | referencia | 0 | — |
 | T8 | Pantalla «Campos» en el menú lateral y campos en la ficha del contacto | Playwright 5 anchos | C2d, C7 | 1 | T3, T7 |
 | T9 | «Importar contactos» en Contactos; «Nuevo contacto» con público/asignado; lista con alcance | Playwright 5 anchos | C14–C24 (pantalla) | 1 | T5, T7 |
-| T10 | Asistente de difusiones sin archivo y con dato «campo personalizado» | Playwright 5 anchos; se retiran las pruebas de archivo | C25, C26 | 1 | T6, T7 |
-| T11 | Cierre: suites completas en 0, verificación C1–C30, prueba real con Meta | documento de verificación; panel de 3 lentes | C30 y todos | 2 | todo |
+| T10 | Asistente de difusiones sin archivo y con dato «campo personalizado» | Playwright 5 anchos; se retiran las pruebas de archivo | C25, C26, C33 | 1 | T6, T7 |
+| T11 | Cierre: suites completas en 0, verificación C1–C33, prueba real con Meta | documento de verificación; panel de 3 lentes | C30 y todos | 2 | todo |
