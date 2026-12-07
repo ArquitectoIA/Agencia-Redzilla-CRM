@@ -196,6 +196,8 @@ Difusiones
 - C31 — Dada una etiqueta que usa el filtro de una difusión programada, cuando se intenta eliminar, entonces se rechaza con un mensaje que nombra la difusión y la etiqueta sigue en sus contactos; tras cancelar la difusión, se puede eliminar.
 - C32 — Dada una etapa del embudo o un canal que usa el filtro de una difusión programada, cuando se intenta eliminar, entonces se rechaza igual que en C31.
 - C33 — Dada la pantalla de programar una difusión por filtros, entonces muestra el texto «Se enviará a quienes cumplan el filtro en el momento del envío».
+- C34 — Dado un campo de tipo número y un valor escrito como texto, entonces se lee con formato colombiano: el punto separa miles y la coma decimales (`1.234` → 1234; `1.234.567` → 1234567; `1.234,50` → 1234,5; `12,5` → 12,5); un único punto que no va seguido de exactamente tres cifras se toma como decimal (`1.5` → 1,5); lo que no encaja (`1.2.3,4`, `1,234,567`) queda vacío.
+- C35 — Dada una sugerencia de fusión entre dos contactos con distinto responsable (por ejemplo uno público y uno propio), cuando un asesor intenta aceptarla, entonces se rechaza y ninguno de los dos cambia; un jefe sí puede. Con el mismo responsable en ambos (los dos suyos o los dos públicos), el asesor puede aceptarla.
 - C30 — Las pruebas existentes de chat, plantillas, automatizaciones, recordatorios y difusiones siguen pasando.
 
 ## Points to clarify
@@ -215,3 +217,4 @@ Difusiones
 - 2026-12-07 — Más precisiones: tipos texto, número, fecha y booleano; el observador solo observa; un valor que no cumple el tipo queda nulo, sin error, y solo se informa cuántos; la sección de campos va en el menú lateral junto a Difusiones y Bandeja; en importar se ve la lista de campos creados y la opción de crear uno nuevo.
 - 2026-12-07 — Spec aprobada por la persona responsable («se puede proceder»). No hay ninguna difusión programada con archivo, así que la opción de archivo se retira sin migrar nada.
 - 2026-12-07 — La persona responsable preguntó qué pasa si se borra la etiqueta de una difusión programada. Hoy la difusión se quedaría sin destinatarios. Eligió «bloquear el borrado» frente a «congelar la lista» (C31–C33); el archivo no vuelve a Difusiones.
+- 2026-12-07 — La persona responsable decidió: los números se leen con formato colombiano (C34) y un asesor solo fusiona contactos con el mismo responsable (C35). Ambas salieron de la revisión independiente de T1 y T2.

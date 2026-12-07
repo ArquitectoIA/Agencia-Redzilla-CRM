@@ -11,7 +11,7 @@ status: draft
 
 # Plan — Contactos: campos personalizados, importar y visibilidad
 
-Spec: `../specs/contactos-campos-importar.md` (C1 a C33). Punto de partida del código: `bd67c15`.
+Spec: `../specs/contactos-campos-importar.md` (C1 a C35). Punto de partida del código: `bd67c15`.
 
 ## 0. Restricciones globales (valen para toda tarea, textuales)
 
@@ -176,8 +176,9 @@ Rollback: las migraciones son aditivas; volver atrás es desplegar la versión a
 | T5 | Confirmar con campos, etiqueta elegida o nueva y responsable; resumen creados/actualizados/vaciados | e2e C14–C16, C18–C22, C2c; 5 000 × 5 campos | C14–C22, C2c | 2 | T3, T4 |
 | T6 | Difusiones: variable `CUSTOM`, quitar archivo y `COLUMN`, audiencia con `contactScope`, bloqueo de borrar campo en uso | e2e C25–C29; lista tolera difusiones viejas | C25–C29, C6 | 2 | T3 |
 | T6b | Bloqueo de borrar etiqueta, etapa o canal que usa el filtro de una difusión programada: consulta única en `broadcasts` (`scheduledUsing(accountId, {tagId|stageId|channelId})`) que llaman los tres borrados; error 409 `IN_USE_BY_BROADCAST {broadcasts:[nombre]}` | e2e C31, C32: rechaza, nombra la difusión, no borra; tras cancelar, borra; otra empresa no interfiere | C31, C32 | 1 | — |
+| T3b | Decisiones de revisión: `coerceNumber` con formato colombiano y fusión por sugerencia solo con el mismo responsable para asesores | unidad por cada fila de C34; e2e C35 con rojo demostrado | C34, C35 | 1 | T3 |
 | T7 | Bocetos de Campos, Importar, Nuevo contacto y paso Datos; aprobación de la persona responsable | aprobación escrita en el progreso | referencia | 0 | — |
 | T8 | Pantalla «Campos» en el menú lateral y campos en la ficha del contacto | Playwright 5 anchos | C2d, C7 | 1 | T3, T7 |
 | T9 | «Importar contactos» en Contactos; «Nuevo contacto» con público/asignado; lista con alcance | Playwright 5 anchos | C14–C24 (pantalla) | 1 | T5, T7 |
 | T10 | Asistente de difusiones sin archivo y con dato «campo personalizado» | Playwright 5 anchos; se retiran las pruebas de archivo | C25, C26, C33 | 1 | T6, T7 |
-| T11 | Cierre: suites completas en 0, verificación C1–C33, prueba real con Meta | documento de verificación; panel de 3 lentes | C30 y todos | 2 | todo |
+| T11 | Cierre: suites completas en 0, verificación C1–C35, prueba real con Meta | documento de verificación; panel de 3 lentes | C30 y todos | 2 | todo |
