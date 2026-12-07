@@ -54,6 +54,25 @@ Rama `feat/contactos-campos-importar` (apilada sobre `feat/difusiones-v2-cierre`
 - Reportado, sin tocar (sección Etiquetas): permite «Cartera» y «CARTERA» a la vez; `POST /tags` no rechaza NUL (posible 500).
 - Para T11: subir `hookTimeout` de e2e (tercera falsa alarma por arranque lento).
 
+## T6 — difusiones con campos personalizados y solo por filtros · HECHA (2026-12-07)
+
+- Commits: 279125b, 84f2c60.
+- Contrato: variable `{kind:'CUSTOM', fieldId, fallback}` (lotes, formato por tipo, 404 si el campo es de otra empresa); audiencia `{filters}` o `{all:true}` con el alcance del creador (también al salir la programada); crear con archivo o `COLUMN` → 400; rutas `/api/broadcasts/imports/*` retiradas. Borrar un campo usado por una programada → 409 `FIELD_IN_USE` (prueba de contrato por la ruta real, siempre con `at`).
+- Pruebas: e2e `broadcasts-custom-fields` (14), `contacts-import-lifecycle` (33, portada), `broadcasts-legacy-file` (9, difusiones viejas guardadas). Quitadas con motivo: M15, confirmar dos veces, etiqueta huérfana, xlsx COLUMN, NOT_LOADED, M17, 403 sin permiso, R25 y R6 de la ruta vieja (cubiertas por `contacts-import*` o solo existían en la ruta vieja).
+- **Abierto:** difusiones viejas con archivo/COLUMN siguen enviándose (ver decisions.md); `contactScopeWhere` no expresa «solo los míos».
+
+## T6b — no borrar lo que usa una programada (C31, C32) · HECHA (2026-12-07)
+
+- Commits: a026868 (código), 4ee4a1f (e2e `broadcasts-in-use`, 11 casos).
+- `DELETE /api/tags/:id` en uso → 409 `IN_USE_BY_BROADCAST` con nombres; enviadas/canceladas no bloquean; aislado por empresa; carrera cerrada con `FOR UPDATE` / `FOR SHARE` y probada en las dos direcciones.
+- Rojo demostrado con 5 mutantes (guardia vacía, sin filtro de empresa, sin filtro de estado, sin `FOR UPDATE`, sin `lockReferenced`): todos matados.
+- **Revisión de T6/T6b:** seguridad APRUEBA; corrección APRUEBA CON ARREGLOS. Arreglos hechos: (1) cobertura de la variable vieja `COLUMN`: la reserva (celda vacía o sin fila) ya la cubrían `broadcasts-legacy-file` (mutante: quitar la reserva en `variables.service.ts` rompe «R41, R24…») y `variables.spec`; faltaba por la base real «una persona en dos filas recibe un solo mensaje con la primera fila»: añadido en `broadcasts-legacy-file` (mutante `orderBy rowNumber asc`: rojo); (2) el 409 `IN_USE_BY_BROADCAST` ya tiene tope: el mensaje nombra hasta 3 y «y N más», el arreglo `broadcasts` trae como máximo 20 y hay un campo `total` (mutantes sin tope y con total fijo: rojo).
+- **Abiertos tras la revisión:**
+  - (a) C32 solo tiene consulta y guardia probadas: hoy NO existe ninguna ruta que borre etapas ni canales. Quien añada ese borrado DEBE llamar a `assertNotUsed` y añadir la prueba por la ruta real.
+  - (b) El servidor de esta rama ya no ofrece `/api/broadcasts/imports/*` y el frontend actual aún las llama: la PR del servidor NO puede desplegarse sin las pantallas de T10 (van juntas; si no, el asistente de difusiones da 404 en el paso de archivo).
+  - (c) Programar con un campo personalizado mientras alguien lo borra en el mismo instante: la programada se cancela sola a su hora con aviso (falla limpio); sin candado por ahora.
+  - (d) Un gerente sin permiso de difusiones ve el nombre de la difusión que bloquea el borrado de una etiqueta (misma empresa, solo el nombre).
+
 ## Otros
 
 - 9a66825 (y 4062af1 en `feat/difusiones-v2-cierre`): la prueba M22 del motor congelaba una fecha fija (2026-12-07T04:00Z) que al pasar hacía agotar el tiempo; ahora calcula el próximo domingo.
@@ -64,4 +83,10 @@ Rama `feat/contactos-campos-importar` (apilada sobre `feat/difusiones-v2-cierre`
 
 ## Siguiente
 
-T6, T6b → T7 bocetos (aprobación) → T8–T10 → T11.
+T7 bocetos (aprobación) → T8–T10 → T11.
+
+## Cierre de T6 y T6b — verificación de quien orquesta (2026-12-07)
+
+- HEAD 284de3e. Unidad 2 265/2 265; `tsc` 36 (base); e2e completo 847/850: fallaron `saved-places` (2 casos, el gerente recibe 403) y `templates` A2/A15 (el asesor recibe 200); los dos archivos solos pasan 14/14. Sin filas de prueba.
+- Causa probable de esas intermitentes (ajena a esta entrega, para T11): comparten los usuarios de demostración (`gerente@`, `asesor1@`) con pruebas que les cambian el rol un momento (`notification-preferences.e2e-spec.ts:143` baja un miembro a ADVISOR y lo restaura). Arreglo propuesto en T11: que esas pruebas usen cuentas propias, y subir `hookTimeout`.
+- T7: bocetos en `../mockups/contactos-campos-importar.html`, PENDIENTES de aprobación de la persona responsable (siete preguntas planteadas; incluye cómo se muestra un número: `185.000` frente a `185000`).

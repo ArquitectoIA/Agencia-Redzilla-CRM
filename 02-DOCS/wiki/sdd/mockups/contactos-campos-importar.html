@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bocetos — Contactos: campos, importar y quién ve cada contacto</title>
+<style>
+:root{
+  --brand:#e52228;--brand-soft:rgba(229,34,40,.10);
+  --bg:#f7f7f5;--surface:#fff;--surface-2:#f2f2ef;--fg:#18181b;--muted:#71717a;--border:#e7e5e4;
+  --sidebar:#141414;--sidebar-fg:#d4d4d8;
+  --success:#16a34a;--warning:#d97706;--danger:#dc2626;--info:#2563eb;
+  --card:0 1px 2px rgb(0 0 0/.04),0 1px 1px rgb(0 0 0/.02);
+  --pop:0 12px 32px -8px rgb(0 0 0/.18),0 2px 6px rgb(0 0 0/.06);
+  --sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --display:Montserrat,Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:var(--sans);font-size:14px;line-height:1.45;color:var(--fg);background:#e9e8e4;-webkit-font-smoothing:antialiased;overflow-wrap:anywhere}
+h1,h2,h3,h4,p,ul,ol,dl,dd{margin:0}
+ul,ol{padding:0;list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tab-num{font-variant-numeric:tabular-nums}
+
+/* ---------- Envoltura del documento (no es la aplicación) ---------- */
+.doc{max-width:1440px;margin:0 auto;padding:16px 12px 64px}
+@media(min-width:768px){.doc{padding:24px 24px 80px}}
+.intro{background:var(--surface);border:1px dashed #a8a29e;border-radius:14px;padding:16px}
+@media(min-width:768px){.intro{padding:24px}}
+.intro h1{font-family:var(--display);font-size:20px;font-weight:800;letter-spacing:-.01em}
+.intro .aviso-boceto{margin-top:8px;font-size:15px}
+.intro h2{font-size:14px;font-weight:700;margin-top:18px}
+.preguntas{counter-reset:q;margin-top:10px;display:grid;gap:10px}
+@media(min-width:1024px){.preguntas{grid-template-columns:1fr 1fr}}
+.preguntas li{counter-increment:q;position:relative;padding:10px 12px 10px 44px;background:var(--surface-2);border-radius:12px}
+.preguntas li::before{content:counter(q);position:absolute;left:12px;top:10px;width:22px;height:22px;border-radius:50%;background:var(--fg);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.preguntas b{display:block}
+.preguntas .rec{display:block;margin-top:4px;color:#166534}
+.tabs{position:sticky;top:0;z-index:20;margin:16px -12px 0;padding:8px 12px;background:#e9e8e4;display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin}
+@media(min-width:768px){.tabs{margin:16px -24px 0;padding:10px 24px}}
+.tabs button{flex:none;height:36px;padding:0 14px;border-radius:999px;border:1px solid #d6d3d1;background:var(--surface);font-size:13px;font-weight:600;color:#44403c;cursor:pointer;white-space:nowrap}
+.tabs button[aria-selected=true]{background:var(--fg);border-color:var(--fg);color:#fff}
+.pantalla{margin-top:8px}
+.js .pantalla{display:none}
+.js .pantalla.activa{display:block}
+.pantalla>h2{font-family:var(--display);font-size:22px;font-weight:800;margin:16px 0 4px}
+.pantalla>.sub{color:#57534e;max-width:80ch}
+.estado{margin:28px 0 8px;font-size:12px;font-weight:600;color:#78716c;letter-spacing:.02em}
+.estado span{font-weight:400}
+
+/* ---------- Marco de la aplicación ---------- */
+.app{display:flex;background:var(--bg);border:1px solid #d6d3d1;border-radius:14px;overflow:hidden;min-width:0}
+.side{width:248px;flex:none;background:var(--sidebar);color:var(--sidebar-fg);display:flex;flex-direction:column}
+.side .logo{height:64px;display:flex;align-items:center;gap:10px;padding:0 20px;font-family:var(--display);font-weight:800;font-size:18px;color:#fff;letter-spacing:-.01em}
+.side .iso{width:30px;height:30px;border-radius:9px;background:var(--brand);display:grid;place-items:center;font-size:15px;color:#fff}
+.side .cuenta{margin:0 12px;display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);border-radius:14px}
+.side .cuenta .l{width:28px;height:28px;border-radius:8px;background:var(--brand);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;flex:none}
+.side .cuenta b{display:block;font-size:13px;color:#fff;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side .cuenta small{display:block;font-size:11px;color:rgba(212,212,216,.6)}
+.side .cuenta>span:nth-child(2){min-width:0;flex:1}
+.side .buscar{margin:12px 12px 0;height:36px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:8px;background:rgba(255,255,255,.04);font-size:13px;color:rgba(212,212,216,.6)}
+.side .buscar kbd{margin-left:auto;font-family:ui-monospace,monospace;font-size:10px;border:1px solid rgba(255,255,255,.15);border-radius:4px;padding:1px 5px}
+.side nav{margin-top:16px;padding:0 12px;flex:1;display:grid;gap:2px;align-content:start}
+.side nav a{position:relative;height:36px;display:flex;align-items:center;gap:12px;padding:0 12px;border-radius:8px;font-size:13.5px;font-weight:500;color:rgba(212,212,216,.8);text-decoration:none}
+.side nav a svg{width:18px;height:18px;color:rgba(212,212,216,.6)}
+.side nav a.on{background:rgba(255,255,255,.08);color:#fff}
+.side nav a.on svg{color:var(--brand)}
+.side nav a.on::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:0 3px 3px 0;background:var(--brand)}
+.side nav a .n{margin-left:auto;min-width:20px;padding:0 6px;border-radius:999px;background:var(--brand);color:#fff;font-size:11px;line-height:20px;font-weight:600;text-align:center}
+.side nav a .nuevo{margin-left:auto;font-size:10px;font-weight:700;color:#fca5a5;border:1px dashed #fca5a5;border-radius:999px;padding:0 6px;line-height:16px}
+.side nav p{padding:20px 12px 6px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:rgba(212,212,216,.4)}
+.side .yo{border-top:1px solid rgba(255,255,255,.05);padding:12px;display:flex;align-items:center;gap:10px}
+.side .yo b{display:block;font-size:13px;color:#fff;font-weight:600}
+.side .yo small{display:block;font-size:11px;color:rgba(212,212,216,.6)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.page{padding:24px 16px;display:grid;gap:20px;min-width:0;align-content:start}
+.page>*{min-width:0}
+.bnav{display:none;grid-template-columns:repeat(6,1fr);border-top:1px solid var(--border);background:var(--surface)}
+.bnav span{height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;font-weight:500;color:var(--muted);min-width:0}
+.bnav span svg{width:20px;height:20px}
+.bnav span.on{color:var(--brand)}
+@media(min-width:768px){.page{padding:32px}}
+@media(max-width:767px){.side{display:none}.app{flex-direction:column}.bnav{display:grid}}
+.frag{background:var(--bg);border:1px solid #d6d3d1;border-radius:14px;padding:16px;display:grid;gap:16px;min-width:0}
+.frag>*{min-width:0}
+@media(min-width:768px){.frag{padding:24px}}
+.velo{background:rgba(0,0,0,.4);border:1px solid #d6d3d1;border-radius:14px;padding:24px 16px;display:grid;justify-items:center;gap:16px}
+.angosto{max-width:400px}
+
+/* ---------- Piezas de la aplicación ---------- */
+.ph{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px}
+.ph h3{font-family:var(--display);font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.2}
+.ph p{margin-top:4px;color:var(--muted)}
+.ph .acc{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:8px;border:1px solid var(--border);background:var(--surface);box-shadow:var(--card);font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer;text-decoration:none;color:var(--fg)}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.ghost{background:transparent;border-color:transparent;box-shadow:none}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff}
+.btn.sm{height:32px;padding:0 12px;font-size:13px}
+.btn.ico{width:32px;height:32px;padding:0;background:transparent;border-color:transparent;box-shadow:none;color:var(--muted)}
+.btn[disabled]{opacity:.5;cursor:default}
+.enlace{color:var(--brand);font-weight:500;text-decoration:underline;text-underline-offset:3px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:var(--card);min-width:0}
+.card.pad{padding:16px}
+@media(min-width:768px){.card.pad{padding:24px}}
+.ch{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 20px 0}
+.ch h4{font-size:15px;font-weight:600}
+.ch p{margin-top:2px;font-size:13px;color:var(--muted)}
+.cb{padding:12px 20px 20px}
+.h-paso{font-family:var(--display);font-size:18px;font-weight:700}
+.label{display:block;margin-bottom:6px;font-size:13px;font-weight:500}
+.label small{font-size:12px;font-weight:400;color:var(--muted)}
+.input,.select,.textarea{display:block;width:100%;min-width:0;height:40px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:var(--card);font-size:14px}
+.textarea{height:auto;min-height:72px;padding:8px 12px;resize:vertical}
+.select{appearance:none;-webkit-appearance:none;padding-right:32px;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2'><path d='m6 9 6 6 6-6'/></svg>");background-repeat:no-repeat;background-position:right 10px center;text-overflow:ellipsis}
+.input.mal,.select.mal{border-color:var(--danger);box-shadow:0 0 0 3px rgba(220,38,38,.15)}
+.input[disabled],.select[disabled]{opacity:.6;background-color:var(--surface-2)}
+.con-ico{position:relative}
+.con-ico svg{position:absolute;left:12px;top:12px;color:var(--muted)}
+.con-ico .input{padding-left:36px}
+.hint{margin-top:4px;font-size:12px;color:var(--muted)}
+.err{margin-top:4px;font-size:13px;color:var(--danger)}
+.muted{color:var(--muted)}
+.s12{font-size:12px}.s13{font-size:13px}
+.badge{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 8px;border-radius:999px;border:1px solid var(--border);background:var(--surface-2);font-size:11px;font-weight:500;white-space:nowrap;color:rgba(24,24,27,.8)}
+.badge.brand{background:var(--brand-soft);border-color:rgba(229,34,40,.2);color:var(--brand)}
+.badge.info{background:rgba(37,99,235,.1);border-color:rgba(37,99,235,.2);color:var(--info)}
+.badge.ok{background:rgba(22,163,74,.1);border-color:rgba(22,163,74,.2);color:var(--success)}
+.chip{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:500}
+.av{display:inline-grid;place-items:center;flex:none;border-radius:50%;font-weight:600;width:34px;height:34px;font-size:13px}
+.aviso{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:14px;font-size:13px}
+.aviso.danger{background:rgba(220,38,38,.1);color:var(--danger)}
+.aviso.warning{background:rgba(217,119,6,.1);color:#b45309}
+.aviso.info{background:var(--surface-2);color:rgba(24,24,27,.8)}
+.aviso>span{min-width:0}
+.aviso a{color:inherit;font-weight:500;text-decoration:underline}
+.caja{background:var(--surface-2);border-radius:14px;padding:12px 16px}
+.caja .num{font-size:18px;font-weight:600}
+.borde{border:1px solid var(--border);border-radius:14px;padding:12px}
+@media(min-width:768px){.borde{padding:16px}}
+.pila{display:grid;gap:12px;min-width:0}.pila>*{min-width:0}
+.pila.l{gap:20px}
+.fila{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.entre{justify-content:space-between}
+.fin{justify-content:flex-end}
+.g2{display:grid;gap:12px}.g2>*{min-width:0}
+@media(min-width:640px){.g2{grid-template-columns:1fr 1fr}}
+.g3{display:grid;gap:8px}.g3>*{min-width:0}
+@media(min-width:640px){.g3{grid-template-columns:repeat(3,1fr)}}
+.seg{display:inline-flex;max-width:100%;padding:2px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2)}
+.seg span{height:28px;padding:0 12px;border-radius:6px;font-size:13px;font-weight:500;color:var(--muted);display:inline-flex;align-items:center;white-space:nowrap}
+.seg span.on{background:var(--surface);color:var(--fg);box-shadow:var(--card)}
+.pill{display:inline-flex;align-items:center;min-height:36px;padding:4px 12px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font-size:13px}
+.pill.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.pill2{display:inline-flex;align-items:center;min-height:32px;padding:4px 14px;border-radius:999px;border:1px solid var(--border);font-size:13px;font-weight:500;color:var(--muted)}
+.pill2.on{background:var(--fg);border-color:var(--fg);color:#fff}
+.pasos{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pasos li{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.pasos li i{font-style:normal;width:24px;height:24px;border-radius:50%;background:var(--surface-2);display:grid;place-items:center;font-size:12px;font-weight:600}
+.pasos li.hecho i{background:var(--brand-soft);color:var(--brand)}
+.pasos li.on{font-weight:600;color:var(--fg)}
+.pasos li.on i{background:var(--brand);color:#fff}
+.pasos li::after{content:"";width:24px;height:1px;background:var(--border);margin:0 4px}
+.pasos li:last-child::after{display:none}
+@media(max-width:639px){.pasos li:not(.on) b{display:none}.pasos li::after{display:none}}
+.pasos b{font-weight:inherit}
+.pie{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.dialog{width:100%;max-width:512px;background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:var(--pop);min-width:0}
+.dialog .dh{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 24px 0}
+.dialog .dh h4{font-family:var(--display);font-size:18px;font-weight:700;display:flex;align-items:center;gap:12px}
+.dialog .dh p{margin-top:4px;color:var(--muted)}
+.dialog .db{padding:16px 24px;display:grid;gap:16px}
+.dialog .db>*{min-width:0}
+.dialog .df{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:12px 24px;border-top:1px solid var(--border)}
+.ico-t{width:40px;height:40px;border-radius:14px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;flex:none}
+.ico-t svg{width:20px;height:20px}
+.sec{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.bloque{border:1px solid var(--border);background:rgba(242,242,239,.6);border-radius:14px;padding:16px;display:grid;gap:12px}
+.bloque>*{min-width:0}
+.tipos{display:grid;gap:8px;grid-template-columns:1fr 1fr}
+.tipos label{display:block;border:1px solid var(--border);border-radius:14px;padding:8px 12px;cursor:pointer}
+.tipos label.on{border-color:var(--brand);background:rgba(229,34,40,.05);box-shadow:0 0 0 2px rgba(229,34,40,.2)}
+.tipos b{display:block;font-size:13px;font-weight:600}
+.tipos small{display:block;font-size:12px;color:var(--muted)}
+.vacio{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:48px 16px}
+.vacio .masc{width:112px;height:112px;border-radius:28px;background:var(--surface-2);border:1px solid var(--border);display:grid;place-items:center;color:#a8a29e}
+.vacio .masc svg{width:44px;height:44px;stroke-width:1.5}
+.vacio h4{font-family:var(--display);font-size:16px;font-weight:700}
+.vacio p{max-width:384px;color:var(--muted)}
+.toast{background:var(--surface);border:1px solid var(--border);border-radius:10px;box-shadow:var(--pop);padding:12px 16px;font-size:13px;max-width:356px}
+
+/* Lista de campos */
+.campos{overflow:hidden}
+.campos .cab,.campos .fil{display:grid;grid-template-columns:minmax(0,1.3fr) 84px minmax(0,2fr) 120px 72px;gap:12px;align-items:center;padding:12px 16px}
+.campos .cab{background:rgba(242,242,239,.7);font-size:12px;font-weight:500;color:var(--muted);padding-top:10px;padding-bottom:10px}
+.campos .fil{border-top:1px solid rgba(231,229,228,.7)}
+.campos .fil>*{min-width:0}
+.campos .nom{font-weight:500}
+.campos .des{color:var(--muted);font-size:13px}
+.campos .cnt{font-size:13px}
+.campos .act{display:flex;justify-content:flex-end;gap:2px}
+.campos.sin-act .cab,.campos.sin-act .fil{grid-template-columns:minmax(0,1.3fr) 84px minmax(0,2fr) 120px}
+.campos.sin-act .act{display:none}
+@media(max-width:719px){
+  .campos .cab{display:none}
+  .campos .fil,.campos.sin-act .fil{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
+  .campos .fil:first-of-type{border-top:0}
+  .campos .nom{grid-column:1}.campos .tip{grid-column:2;justify-self:end}
+  .campos .des{grid-column:1/-1}
+  .campos .cnt{grid-column:1;color:var(--muted)}
+  .campos .act{grid-column:2;grid-row:3}
+}
+/* Tabla de contactos */
+.tabla{width:100%;border-collapse:collapse;font-size:14px}
+.tabla th{background:rgba(242,242,239,.7);text-align:left;font-size:12px;font-weight:500;color:var(--muted);padding:10px 16px}
+.tabla td{padding:12px 16px;border-top:1px solid rgba(231,229,228,.7)}
+.tabla .persona{display:flex;align-items:center;gap:12px;min-width:0}
+.tabla .persona b{display:block;font-weight:500}
+.tabla .persona small{display:block;font-size:12px;color:var(--muted)}
+.tabla .der{text-align:right;font-weight:600}
+.tabla input[type=checkbox]{width:16px;height:16px;accent-color:var(--brand)}
+@media(max-width:1023px){.tabla .lg{display:none}}
+@media(max-width:899px){.tabla .md{display:none}}
+@media(max-width:639px){.tabla .sm{display:none}}
+/* Muestra del archivo */
+.muestra{max-width:100%;overflow-x:auto;border:1px solid var(--border);border-radius:14px}
+.muestra table{border-collapse:collapse;font-size:12.5px;min-width:100%;width:max-content}
+.muestra th{background:var(--surface-2);text-align:left;font-weight:600;padding:8px 12px;white-space:nowrap}
+.muestra td{padding:6px 12px;border-top:1px solid var(--border);color:var(--muted);white-space:nowrap}
+.col{display:grid;gap:8px 16px;padding:12px 0;border-top:1px solid var(--border)}
+.col>*{min-width:0}
+.col:first-child{border-top:0;padding-top:0}
+@media(min-width:720px){.col{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:start}.col .sub{grid-column:2}}
+.col .tit{font-weight:600;font-size:13.5px}
+.col .ej{font-size:12px;color:var(--muted)}
+/* Ficha */
+.ficha-cab{display:flex;flex-wrap:wrap;align-items:center;gap:20px;padding:20px}
+.ficha-cab h3{font-family:var(--display);font-size:24px;font-weight:700}
+.ficha{display:grid;gap:20px}.ficha>*{min-width:0}
+@media(min-width:1024px){.ficha{grid-template-columns:1fr 1.6fr;align-items:start}}
+.datos{display:grid;gap:12px;font-size:13.5px}
+.datos dt{font-size:11px;font-weight:600;text-transform:uppercase;color:var(--muted)}
+.datos dd{font-weight:500}
+.datos-ed{display:grid;gap:14px}
+.dos{display:grid;gap:24px}.dos>*{min-width:0}
+@media(min-width:768px){.dos{grid-template-columns:1fr 1fr;align-items:start}}
+fieldset{margin:0;min-width:0;border:1px solid var(--border);border-radius:14px;padding:12px;display:grid;gap:12px}
+legend{padding:0 4px;font-size:13px;font-weight:600}
+.vista{background:var(--surface-2);border-radius:14px;padding:12px;font-size:13.5px;display:grid;gap:8px}
+.vista mark{background:rgba(217,119,6,.2);border-radius:4px;padding:0 4px;font-weight:500;color:inherit}
+.vista .nota{border-top:1px solid var(--border);padding-top:8px;font-size:12px;color:var(--muted)}
+.rech{max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:14px;padding:8px 12px;font-size:13px;display:grid;gap:4px}
+.menu{background:var(--surface);border:1px solid var(--border);border-radius:14px;box-shadow:var(--pop);padding:4px;width:224px}
+.menu p{padding:8px 10px 4px;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.menu span{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;font-size:14px}
+.menu span svg{color:var(--muted)}
+.menu span.on{background:var(--surface-2)}
+.tag-li{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:14px;padding:8px 12px;min-width:0}
+.tag-li i{width:12px;height:12px;border-radius:50%;flex:none}
+.tag-li b{flex:1;font-size:14px;font-weight:500;min-width:0}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+    <symbol id="i-contact" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><circle cx="12" cy="11" r="2.5"/><path d="M7.5 18a4.5 4.5 0 0 1 9 0"/><path d="M8 2v2M16 2v2"/></symbol>
+    <symbol id="i-kanban" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v7M12 7v4M16 7v9"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 16 2 2 4-4"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></symbol>
+    <symbol id="i-flow" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/></symbol>
+    <symbol id="i-mega" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></symbol>
+    <symbol id="i-campos" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h4M7 17h7"/></symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4M8 16h.01M16 16h.01"/></symbol>
+    <symbol id="i-set" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol>
+    <symbol id="i-userplus" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2"/><path d="M19 8v6M22 11h-6"/></symbol>
+    <symbol id="i-sheet" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h6"/><path d="M8 13h8M8 17h8M12 11v8"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></symbol>
+    <symbol id="i-msg" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></symbol>
+  </defs>
+</svg>
+
+<div class="doc">
+
+  <header class="intro">
+    <h1>Bocetos · Contactos: campos, importar y quién ve cada contacto</h1>
+    <p class="aviso-boceto"><b>Esto es un boceto para aprobar, no la aplicación.</b> Las pestañas de abajo funcionan; los botones, las listas y los formularios son dibujos y no guardan nada. Los nombres, teléfonos y cifras son de ejemplo. Dentro de cada pantalla, los estados van uno debajo de otro con un rótulo gris que dice qué se está viendo.</p>
+
+    <h2>Preguntas donde hubo que elegir (con la recomendación)</h2>
+    <ol class="preguntas">
+      <li><b>¿Dónde va «Campos» en el menú?</b>
+        Bandeja está arriba y Difusiones está en el grupo «Más», así que no pueden ir los tres juntos. Lo dibujé en «Más», justo debajo de Difusiones, visible para todos los roles. En el celular se abre desde «Perfil», igual que Difusiones hoy.
+        <span class="rec">Recomendación: dejarlo junto a Difusiones, como está dibujado.</span></li>
+      <li><b>¿Dónde va «Importar» y cómo se abre?</b>
+        Un botón «Importar» al lado de «Nuevo contacto» en Contactos. No abre una ventanita: abre una página propia con cuatro pasos (Archivo, Columnas, Etiqueta y responsable, Resumen). Nada se guarda hasta pulsar «Importar contactos» en el paso 3.
+        <span class="rec">Recomendación: página propia; la lista de columnas no cabe bien en una ventana, y menos en el celular.</span></li>
+      <li><b>¿Cómo se ven los campos en la ficha del contacto?</b>
+        Un bloque «Campos personalizados» con los que tienen dato; los que están vacíos quedan plegados en «Mostrar 2 campos sin dato». Se cambia con «Editar» y se guarda todo el bloque con «Guardar».
+        <span class="rec">Recomendación: así. Con 50 campos posibles, mostrar todos los vacíos alargaría demasiado la ficha.</span></li>
+      <li><b>¿Cómo se llena un campo de Sí / No?</b>
+        Un interruptor solo tiene dos posiciones y no deja decir «no lo sé». Lo dibujé con tres opciones: «Sin dato», «Sí» y «No».
+        <span class="rec">Recomendación: tres opciones, para no marcar «No» a quien en realidad nadie le ha preguntado.</span></li>
+      <li><b>¿Cómo se avisan los valores que quedaron vacíos al importar?</b>
+        En el resumen final, una caja amarilla con una línea por campo y solo la cantidad («2 valores de “Saldo” quedaron vacíos porque no eran números»). No se dice en qué filas.
+        <span class="rec">Recomendación: así; es lo que quedó decidido, y la caja amarilla lo separa de las filas que no entraron.</span></li>
+      <li><b>En «Nuevo contacto», ¿qué viene marcado y cómo se ponen los campos?</b>
+        Para un jefe viene marcado «Público» y puede cambiar a «Asignado a…». Los campos personalizados no salen todos: se añaden de uno en uno con «Añadir un dato».
+        <span class="rec">Recomendación: «Público» por defecto (igual que en Importar) y añadir de uno en uno, para que la ventana siga siendo corta.</span></li>
+    </ol>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Pantallas">
+    <button role="tab" data-t="p1" aria-selected="true">1 · Campos</button>
+    <button role="tab" data-t="p2" aria-selected="false">2 · Ficha del contacto</button>
+    <button role="tab" data-t="p3" aria-selected="false">3 · Importar contactos</button>
+    <button role="tab" data-t="p4" aria-selected="false">4 · Nuevo contacto</button>
+    <button role="tab" data-t="p5" aria-selected="false">5 · Difusiones</button>
+  </div>
+
+  <!-- ====================================================== 1. CAMPOS -->
+  <section class="pantalla activa" id="p1">
+    <h2>1 · Campos</h2>
+    <p class="sub">Sección nueva en el menú. Aquí la empresa crea sus propios datos de contacto (saldo, ciudad de entrega…). Todos la ven; crear puede cualquiera menos el observador; cambiar el nombre y eliminar, solo propietario, administrador y gerente.</p>
+
+    <p class="estado">Estado: lista con campos <span>· como la ve un propietario, administrador o gerente</span></p>
+    <div class="app" data-nav="Campos" data-rol="Propietario" data-user="Marcela Ríos">
+      <main class="main"><div class="page">
+        <div class="ph">
+          <div><h3>Campos</h3><p>Datos propios de tu empresa que se guardan en cada contacto y se pueden usar en los mensajes.</p></div>
+          <div class="acc"><span class="s13 muted tab-num">6 de 50 campos</span><button class="btn pri"><svg class="i"><use href="#i-plus"/></svg> Crear campo</button></div>
+        </div>
+        <div class="card campos">
+          <div class="cab"><span>Nombre</span><span>Tipo</span><span>Descripción</span><span>Contactos con dato</span><span></span></div>
+          <div class="fil"><span class="nom">Saldo</span><span class="tip"><span class="badge">Número</span></span><span class="des">Lo que el cliente debe a la fecha, en pesos.</span><span class="cnt tab-num">132 contactos</span><span class="act"><button class="btn ico" aria-label="Cambiar nombre o descripción de Saldo"><svg class="i"><use href="#i-pen"/></svg></button><button class="btn ico" aria-label="Eliminar Saldo"><svg class="i"><use href="#i-trash"/></svg></button></span></div>
+          <div class="fil"><span class="nom">Ciudad de entrega</span><span class="tip"><span class="badge">Texto</span></span><span class="des">Ciudad a donde se despacha el pedido.</span><span class="cnt tab-num">318 contactos</span><span class="act"><button class="btn ico" aria-label="Editar"><svg class="i"><use href="#i-pen"/></svg></button><button class="btn ico" aria-label="Eliminar"><svg class="i"><use href="#i-trash"/></svg></button></span></div>
+          <div class="fil"><span class="nom">Fecha de entrega</span><span class="tip"><span class="badge">Fecha</span></span><span class="des">Día acordado para entregar el mueble.</span><span class="cnt tab-num">47 contactos</span><span class="act"><button class="btn ico" aria-label="Editar"><svg class="i"><use href="#i-pen"/></svg></button><button class="btn ico" aria-label="Eliminar"><svg class="i"><use href="#i-trash"/></svg></button></span></div>
+          <div class="fil"><span class="nom">Acepta promociones</span><span class="tip"><span class="badge">Sí / No</span></span><span class="des">Si autorizó recibir ofertas por WhatsApp.</span><span class="cnt tab-num">205 contactos</span><span class="act"><button class="btn ico" aria-label="Editar"><svg class="i"><use href="#i-pen"/></svg></button><button class="btn ico" aria-label="Eliminar"><svg class="i"><use href="#i-trash"/></svg></button></span></div>
+          <div class="fil"><span class="nom">Referencia del pedido</span><span class="tip"><span class="badge">Texto</span></span><span class="des">Sin descripción</span><span class="cnt tab-num">5 contactos</span><span class="act"><button class="btn ico" aria-label="Editar"><svg class="i"><use href="#i-pen"/></svg></button><button class="btn ico" aria-label="Eliminar"><svg class="i"><use href="#i-trash"/></svg></button></span></div>
+          <div class="fil"><span class="nom">Barrio</span><span class="tip"><span class="badge">Texto</span></span><span class="des">Para organizar las rutas de entrega.</span><span class="cnt tab-num muted">Ningún contacto</span><span class="act"><button class="btn ico" aria-label="Editar"><svg class="i"><use href="#i-pen"/></svg></button><button class="btn ico" aria-label="Eliminar"><svg class="i"><use href="#i-trash"/></svg></button></span></div>
+        </div>
+      </div></main>
+    </div>
+
+    <p class="estado">Estado: crear un campo <span>· ventana que abre «Crear campo»</span></p>
+    <div class="velo">
+      <div class="dialog">
+        <div class="dh"><div><h4>Crear campo</h4><p>Queda disponible para todos los contactos de la empresa. Ningún campo es obligatorio.</p></div><button class="btn ico" aria-label="Cerrar"><svg class="i"><use href="#i-x"/></svg></button></div>
+        <div class="db">
+          <div><label class="label">Nombre</label><input class="input" value="Fecha de cita"><p class="hint">Hasta 60 letras. No puede repetirse.</p></div>
+          <div>
+            <span class="label">¿Qué tipo de dato guarda?</span>
+            <div class="tipos">
+              <label><b>Texto</b><small>Envigado, Sala esquinera</small></label>
+              <label><b>Número</b><small>185.000 · 12,5</small></label>
+              <label class="on"><b>Fecha</b><small>18/12/2026</small></label>
+              <label><b>Sí / No</b><small>Acepta promociones</small></label>
+            </div>
+            <p class="hint">El tipo se elige ahora y no se puede cambiar después.</p>
+          </div>
+          <div><label class="label">Descripción <small>(Opcional)</small></label><textarea class="textarea">Día y fecha en que el cliente viene al punto de venta.</textarea><p class="hint">Sirve para que el equipo sepa qué va en este campo. Hasta 200 letras.</p></div>
+        </div>
+        <div class="df"><button class="btn ghost">Cancelar</button><button class="btn pri">Crear campo</button></div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: editar un campo <span>· solo propietario, administrador y gerente; el tipo ya no se cambia</span></p>
+    <div class="velo">
+      <div class="dialog">
+        <div class="dh"><div><h4>Editar campo</h4><p>Cambiar el nombre no borra los datos ya guardados ni afecta las difusiones que lo usan.</p></div><button class="btn ico" aria-label="Cerrar"><svg class="i"><use href="#i-x"/></svg></button></div>
+        <div class="db">
+          <div><label class="label">Nombre</label><input class="input" value="Saldo"></div>
+          <div><label class="label">Tipo de dato</label><input class="input" value="Número" disabled><p class="hint">El tipo no se puede cambiar.</p></div>
+          <div><label class="label">Descripción <small>(Opcional)</small></label><textarea class="textarea">Lo que el cliente debe a la fecha, en pesos.</textarea></div>
+        </div>
+        <div class="df"><button class="btn ghost">Cancelar</button><button class="btn pri">Guardar</button></div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: nombre repetido <span>· no importan mayúsculas ni espacios de más</span></p>
+    <div class="velo">
+      <div class="dialog">
+        <div class="dh"><div><h4>Crear campo</h4></div><button class="btn ico" aria-label="Cerrar"><svg class="i"><use href="#i-x"/></svg></button></div>
+        <div class="db">
+          <div><label class="label">Nombre</label><input class="input mal" value=" saldo "><p class="err">Ya existe un campo llamado «Saldo». Elige otro nombre.</p></div>
+          <p class="s13 muted">Tipo: Número · Descripción: sin descripción</p>
+        </div>
+        <div class="df"><button class="btn ghost">Cancelar</button><button class="btn pri" disabled>Crear campo</button></div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: todavía no hay campos</p>
+    <div class="frag">
+      <div class="ph">
+        <div><h3>Campos</h3><p>Datos propios de tu empresa que se guardan en cada contacto y se pueden usar en los mensajes.</p></div>
+        <div class="acc"><button class="btn pri"><svg class="i"><use href="#i-plus"/></svg> Crear campo</button></div>
+      </div>
+      <div class="card"><div class="vacio">
+        <div class="masc"><svg class="i"><use href="#i-campos"/></svg></div>
+        <div><h4>Aún no hay campos</h4><p>Crea campos para guardar datos de tu negocio en cada contacto, como el saldo o la ciudad de entrega. Después puedes usarlos en los mensajes de una difusión.</p></div>
+        <button class="btn pri"><svg class="i"><use href="#i-plus"/></svg> Crear el primer campo</button>
+      </div></div>
+    </div>
+
+    <p class="estado">Estado: se llegó al tope de 50 campos</p>
+    <div class="frag">
+      <div class="ph">
+        <div><h3>Campos</h3><p>Datos propios de tu empresa que se guardan en cada contacto y se pueden usar en los mensajes.</p></div>
+        <div class="acc"><span class="s13 tab-num" style="color:#b45309;font-weight:600">50 de 50 campos</span><button class="btn pri" disabled><svg class="i"><use href="#i-plus"/></svg> Crear campo</button></div>
+      </div>
+      <div class="aviso warning"><span>Tu empresa ya tiene los 50 campos que se permiten. Para crear uno nuevo, elimina primero uno que ya no uses.</span></div>
+      <p class="s12 muted">A un asesor (que no puede eliminar) el mismo aviso le dice: «Pídele a un administrador o gerente que elimine uno que ya no se use.»</p>
+    </div>
+
+    <p class="estado">Estado: confirmar antes de eliminar <span>· dice cuántos contactos lo tienen</span></p>
+    <div class="velo">
+      <div class="dialog">
+        <div class="dh"><div><h4>¿Eliminar el campo «Referencia del pedido»?</h4><p>Lo tienen 5 contactos. Al eliminarlo se borra ese dato en los 5, para todo el equipo. No se puede deshacer.</p></div><button class="btn ico" aria-label="Cerrar"><svg class="i"><use href="#i-x"/></svg></button></div>
+        <div class="df"><button class="btn ghost">Cancelar</button><button class="btn danger">Eliminar campo</button></div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: no se puede borrar porque lo usa una difusión programada</p>
+    <div class="frag">
+      <div class="aviso danger"><span>No se puede borrar el campo «Saldo»: lo usa la difusión programada «Recordatorio de saldo diciembre». Cancélala antes de borrarlo.</span><a href="#p5">Ir a Difusiones</a></div>
+      <div class="card campos">
+        <div class="cab"><span>Nombre</span><span>Tipo</span><span>Descripción</span><span>Contactos con dato</span><span></span></div>
+        <div class="fil"><span class="nom">Saldo</span><span class="tip"><span class="badge">Número</span></span><span class="des">Lo que el cliente debe a la fecha, en pesos.</span><span class="cnt tab-num">132 contactos</span><span class="act"><button class="btn ico" aria-label="Editar"><svg class="i"><use href="#i-pen"/></svg></button><button class="btn ico" aria-label="Eliminar"><svg class="i"><use href="#i-trash"/></svg></button></span></div>
+      </div>
+      <p class="s12 muted">Si lo usan varias difusiones, el aviso las nombra todas.</p>
+    </div>
+
+    <p class="estado">Estado: como la ve un asesor <span>· puede crear; no ve el lápiz ni la papelera</span></p>
+    <div class="frag">
+      <div class="ph">
+        <div><h3>Campos</h3><p>Datos propios de tu empresa que se guardan en cada contacto y se pueden usar en los mensajes.</p></div>
+        <div class="acc"><span class="s13 muted tab-num">6 de 50 campos</span><button class="btn pri"><svg class="i"><use href="#i-plus"/></svg> Crear campo</button></div>
+      </div>
+      <div class="card campos sin-act">
+        <div class="cab"><span>Nombre</span><span>Tipo</span><span>Descripción</span><span>Contactos con dato</span></div>
+        <div class="fil"><span class="nom">Saldo</span><span class="tip"><span class="badge">Número</span></span><span class="des">Lo que el cliente debe a la fecha, en pesos.</span><span class="cnt tab-num">132 contactos</span></div>
+        <div class="fil"><span class="nom">Ciudad de entrega</span><span class="tip"><span class="badge">Texto</span></span><span class="des">Ciudad a donde se despacha el pedido.</span><span class="cnt tab-num">318 contactos</span></div>
+        <div class="fil"><span class="nom">Fecha de entrega</span><span class="tip"><span class="badge">Fecha</span></span><span class="des">Día acordado para entregar el mueble.</span><span class="cnt tab-num">47 contactos</span></div>
+      </div>
+      <p class="s12 muted">Cambiar el nombre o eliminar un campo lo hace un propietario, administrador o gerente.</p>
+    </div>
+
+    <p class="estado">Estado: como la ve un observador <span>· solo mira; no hay botón de crear ni acciones</span></p>
+    <div class="frag">
+      <div class="ph">
+        <div><h3>Campos</h3><p>Datos propios de tu empresa que se guardan en cada contacto y se pueden usar en los mensajes.</p></div>
+        <div class="acc"><span class="badge"><svg class="i" style="width:12px;height:12px"><use href="#i-eye"/></svg> Solo puedes ver</span></div>
+      </div>
+      <div class="card campos sin-act">
+        <div class="cab"><span>Nombre</span><span>Tipo</span><span>Descripción</span><span>Contactos con dato</span></div>
+        <div class="fil"><span class="nom">Saldo</span><span class="tip"><span class="badge">Número</span></span><span class="des">Lo que el cliente debe a la fecha, en pesos.</span><span class="cnt tab-num">132 contactos</span></div>
+        <div class="fil"><span class="nom">Ciudad de entrega</span><span class="tip"><span class="badge">Texto</span></span><span class="des">Ciudad a donde se despacha el pedido.</span><span class="cnt tab-num">318 contactos</span></div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: en el celular <span>· el menú lateral no existe; «Campos» se abre desde «Perfil», como Difusiones</span></p>
+    <div class="frag angosto" style="padding:0;overflow:hidden;gap:0">
+      <div style="padding:16px;display:grid;justify-items:end;gap:8px;min-height:230px;align-content:end">
+        <div class="menu">
+          <p>Secciones</p>
+          <span><svg class="i"><use href="#i-mega"/></svg> Difusiones</span>
+          <span class="on"><svg class="i"><use href="#i-campos"/></svg> Campos</span>
+          <p>Mi cuenta</p>
+          <span><svg class="i"><use href="#i-user"/></svg> Mi perfil</span>
+        </div>
+      </div>
+      <div class="bnav" style="display:grid">
+        <span><svg class="i"><use href="#i-gauge"/></svg>Inicio</span>
+        <span><svg class="i"><use href="#i-inbox"/></svg>Bandeja</span>
+        <span><svg class="i"><use href="#i-contact"/></svg>Contactos</span>
+        <span><svg class="i"><use href="#i-kanban"/></svg>Embudo</span>
+        <span><svg class="i"><use href="#i-cal"/></svg>Seguim.</span>
+        <span class="on"><span class="av" style="width:22px;height:22px;font-size:9px;background:hsl(20 55% 92%);color:hsl(20 45% 32%)">MR</span>Perfil</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ====================================================== 2. FICHA -->
+  <section class="pantalla" id="p2">
+    <h2>2 · Ficha del contacto con campos</h2>
+    <p class="sub">La ficha de siempre, con un bloque nuevo «Campos personalizados». Lo demás de la ficha no cambia (aquí va resumido).</p>
+
+    <p class="estado">Estado: ficha con sus campos <span>· propietario, administrador, gerente o asesor que puede ver el contacto</span></p>
+    <div class="app" data-nav="Contactos" data-rol="Asesor" data-user="Andrés Villamil">
+      <main class="main"><div class="page">
+        <a class="fila s13 muted" style="text-decoration:none;gap:4px"><svg class="i"><use href="#i-back"/></svg> Contactos</a>
+        <div class="card ficha-cab">
+          <span class="av" style="width:64px;height:64px;font-size:24px;background:hsl(280 55% 92%);color:hsl(280 45% 32%)">CM</span>
+          <div style="min-width:0;flex:1 1 220px">
+            <h3>Carolina Mejía Duarte</h3>
+            <div class="fila s13 muted" style="margin-top:4px"><span class="badge brand">Cotización enviada</span><span class="fila" style="gap:4px"><svg class="i" style="width:14px;height:14px"><use href="#i-user"/></svg> Andrés Villamil</span><span>· Puntaje 72/100</span><span>· Medellín</span></div>
+            <div class="fila" style="margin-top:8px;gap:6px"><span class="chip" style="background:#3b82f61f;color:#3b82f6">Sala</span><span class="chip" style="background:#f973161f;color:#f97316">Cartera diciembre</span></div>
+          </div>
+          <div class="fila"><button class="btn pri"><svg class="i"><use href="#i-msg"/></svg> Escribir</button><button class="btn"><svg class="i"><use href="#i-star"/></svg> Nueva venta</button></div>
+        </div>
+        <div class="ficha">
+          <div class="pila l">
+            <div class="card">
+              <div class="ch"><div><h4>Campos personalizados</h4><p>Datos propios de tu empresa</p></div><button class="btn sm"><svg class="i"><use href="#i-pen"/></svg> Editar</button></div>
+              <div class="cb">
+                <dl class="datos">
+                  <div><dt>Saldo</dt><dd class="tab-num">185.000</dd></div>
+                  <div><dt>Ciudad de entrega</dt><dd>Envigado</dd></div>
+                  <div><dt>Fecha de entrega</dt><dd class="tab-num">18/12/2026</dd></div>
+                  <div><dt>Acepta promociones</dt><dd>Sí</dd></div>
+                </dl>
+                <p style="margin-top:14px"><a class="enlace s13">Mostrar 2 campos sin dato</a></p>
+              </div>
+            </div>
+            <div class="card">
+              <div class="ch"><h4>Contacto e identificadores</h4></div>
+              <div class="cb"><div style="border-left:2px solid rgba(229,34,40,.3);padding-left:16px" class="s13"><span class="muted">WhatsApp</span><p style="font-weight:500" class="tab-num">300 000 0001</p><p class="muted" style="font-size:11px">Unión automática · hace 3 meses</p></div></div>
+            </div>
+          </div>
+          <div class="pila l">
+            <div class="card">
+              <div class="ch"><h4>Oportunidades</h4></div>
+              <div style="padding:12px"><div class="fila" style="border:1px solid var(--border);border-radius:14px;padding:10px 12px;flex-wrap:nowrap"><svg class="i muted"><use href="#i-star"/></svg><div style="flex:1;min-width:0"><p style="font-size:13.5px;font-weight:500">Sala esquinera gris</p><p class="s12 muted">Cotización enviada · hace 4 días</p></div><b class="tab-num">$ 2.450.000</b></div></div>
+            </div>
+            <div class="card">
+              <div class="ch"><h4>Línea de tiempo</h4></div>
+              <div class="cb"><ol style="border-left:2px solid var(--border);padding-left:20px;display:grid;gap:14px"><li><p style="font-size:13.5px">Se actualizaron sus campos desde el archivo «clientes-diciembre.xlsx»</p><p class="muted" style="font-size:11.5px">7 de diciembre de 2026, 10:42 a. m.</p></li><li><p style="font-size:13.5px">Pasó a «Cotización enviada»</p><p class="muted" style="font-size:11.5px">3 de diciembre de 2026, 4:15 p. m.</p></li></ol></div>
+            </div>
+          </div>
+        </div>
+      </div></main>
+    </div>
+
+    <p class="estado">Estado: editando los campos <span>· cada campo con el control de su tipo; se ven todos, también los vacíos</span></p>
+    <div class="frag">
+      <div class="card" style="max-width:520px">
+        <div class="ch"><div><h4>Campos personalizados</h4><p>Deja un campo vacío si el contacto no tiene ese dato.</p></div></div>
+        <div class="cb datos-ed">
+          <div><label class="label">Saldo <small>· Número</small></label><input class="input tab-num" inputmode="decimal" value="185.000"><p class="hint">Solo números. Usa punto para los miles y coma para los decimales.</p></div>
+          <div><label class="label">Ciudad de entrega <small>· Texto</small></label><input class="input" value="Envigado"></div>
+          <div><label class="label">Fecha de entrega <small>· Fecha</small></label><input class="input" type="date" value="2026-12-18"></div>
+          <div><span class="label">Acepta promociones <small>· Sí / No</small></span><div class="seg"><span>Sin dato</span><span class="on">Sí</span><span>No</span></div></div>
+          <div><label class="label">Referencia del pedido <small>· Texto</small></label><input class="input" placeholder="Sin dato"></div>
+          <div><label class="label">Barrio <small>· Texto</small></label><input class="input" placeholder="Sin dato"></div>
+          <div class="fila fin"><button class="btn ghost">Cancelar</button><button class="btn pri">Guardar</button></div>
+        </div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: valor que no sirve para el tipo del campo <span>· nombra el campo y no guarda nada hasta corregirlo</span></p>
+    <div class="frag">
+      <div class="card" style="max-width:520px">
+        <div class="ch"><div><h4>Campos personalizados</h4></div></div>
+        <div class="cb datos-ed">
+          <div class="aviso danger"><span>No se guardó: el valor de «Saldo» no es un número. Corrígelo o déjalo vacío.</span></div>
+          <div><label class="label">Saldo <small>· Número</small></label><input class="input mal" value="ciento ochenta mil"><p class="err">Escribe solo números, por ejemplo 180.000</p></div>
+          <div><label class="label">Ciudad de entrega <small>· Texto</small></label><input class="input" value="Envigado"></div>
+          <div class="fila fin"><button class="btn ghost">Cancelar</button><button class="btn pri">Guardar</button></div>
+        </div>
+      </div>
+      <p class="s12 muted">Si fallan varios campos a la vez, el aviso los nombra todos: «No se guardó: los valores de «Saldo» y «Fecha de entrega» no sirven para esos campos.»</p>
+    </div>
+
+    <p class="estado">Estado: como lo ve un observador <span>· solo contactos públicos; ve los datos y no hay botón «Editar»</span></p>
+    <div class="frag">
+      <div class="card" style="max-width:520px">
+        <div class="ch"><div><h4>Campos personalizados</h4><p>Datos propios de tu empresa</p></div><span class="badge"><svg class="i" style="width:12px;height:12px"><use href="#i-eye"/></svg> Solo puedes ver</span></div>
+        <div class="cb"><dl class="datos"><div><dt>Ciudad de entrega</dt><dd>Itagüí</dd></div><div><dt>Acepta promociones</dt><dd>No</dd></div></dl></div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: el contacto no tiene ningún dato todavía</p>
+    <div class="frag">
+      <div class="card" style="max-width:520px">
+        <div class="ch"><div><h4>Campos personalizados</h4><p>Datos propios de tu empresa</p></div><button class="btn sm"><svg class="i"><use href="#i-pen"/></svg> Editar</button></div>
+        <div class="cb"><p class="muted">Este contacto aún no tiene datos en ningún campo. Pulsa «Editar» para llenarlos.</p></div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: la empresa todavía no ha creado campos</p>
+    <div class="frag">
+      <div class="card" style="max-width:520px">
+        <div class="ch"><div><h4>Campos personalizados</h4></div></div>
+        <div class="cb"><p class="muted">Tu empresa aún no ha creado campos. Se crean en la sección <a class="enlace">Campos</a> del menú.</p></div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: un asesor abre un contacto asignado a otra persona <span>· se ve igual que si no existiera</span></p>
+    <div class="frag">
+      <div class="card"><div class="vacio" style="padding:32px 16px"><div><h4>No encontramos este contacto</h4><p>Puede que ya no exista o que no esté a tu alcance.</p></div><button class="btn">Volver a Contactos</button></div></div>
+    </div>
+  </section>
+
+  <!-- ====================================================== 3. IMPORTAR -->
+  <section class="pantalla" id="p3">
+    <h2>3 · Importar contactos</h2>
+    <p class="sub">Antes estaba dentro de Difusiones. Ahora es un botón en Contactos que abre cuatro pasos. Nada se guarda en los contactos hasta pulsar «Importar contactos» en el paso 3.</p>
+
+    <p class="estado">Estado: Contactos con el botón «Importar» <span>· propietario, administrador, gerente y asesor</span></p>
+    <div class="app" data-nav="Contactos" data-rol="Gerente" data-user="Julián Ospina">
+      <main class="main"><div class="page">
+        <div class="ph">
+          <div><h3>Contactos</h3><p>Todas las personas que tu empresa tiene registradas.</p></div>
+          <div class="acc"><button class="btn"><svg class="i"><use href="#i-up"/></svg> Importar</button><button class="btn pri"><svg class="i"><use href="#i-plus"/></svg> Nuevo contacto</button></div>
+        </div>
+        <div class="fila">
+          <div class="con-ico" style="width:100%;max-width:384px"><svg class="i"><use href="#i-search"/></svg><input class="input" placeholder="Buscar por nombre o teléfono"></div>
+          <select class="select" style="width:224px;max-width:100%"><option>Todas las etiquetas</option><option>Cartera diciembre</option><option>Sala</option></select>
+        </div>
+        <div class="card" style="overflow:hidden">
+          <table class="tabla">
+            <thead><tr><th style="width:40px;padding-right:0"><input type="checkbox" aria-label="Elegir todos"></th><th>Nombre</th><th class="md">Teléfono</th><th class="lg">Etiquetas</th><th class="md">Responsable</th><th class="der" style="font-weight:500">Puntaje</th><th class="sm">Actividad</th></tr></thead>
+            <tbody>
+              <tr><td style="padding-right:0"><input type="checkbox" aria-label="Elegir"></td><td><span class="persona"><span class="av" style="background:hsl(280 55% 92%);color:hsl(280 45% 32%)">CM</span><span><b>Carolina Mejía Duarte</b><small>Medellín</small></span></span></td><td class="md muted tab-num">300 000 0001</td><td class="lg"><span class="chip" style="background:#f973161f;color:#f97316">Cartera diciembre</span></td><td class="md muted">Andrés Villamil</td><td class="der tab-num">72</td><td class="sm muted">hace 4 días</td></tr>
+              <tr><td style="padding-right:0"><input type="checkbox" aria-label="Elegir"></td><td><span class="persona"><span class="av" style="background:hsl(150 55% 92%);color:hsl(150 45% 32%)">HZ</span><span><b>Hernán Zuluaga</b><small>Itagüí</small></span></span></td><td class="md muted tab-num">300 000 0002</td><td class="lg"><span class="chip" style="background:#3b82f61f;color:#3b82f6">Sala</span></td><td class="md"><span class="badge">Público</span></td><td class="der tab-num">—</td><td class="sm muted">hace 1 hora</td></tr>
+              <tr><td style="padding-right:0"><input type="checkbox" aria-label="Elegir"></td><td><span class="persona"><span class="av" style="background:hsl(35 55% 92%);color:hsl(35 45% 32%)">YQ</span><span><b>Yesenia Quintero</b><small>Bello</small></span></span></td><td class="md muted tab-num">300 000 0003</td><td class="lg"></td><td class="md muted">Paola Cardona</td><td class="der tab-num">41</td><td class="sm muted">ayer</td></tr>
+              <tr><td style="padding-right:0"><input type="checkbox" aria-label="Elegir"></td><td><span class="persona"><span class="av" style="background:hsl(205 55% 92%);color:hsl(205 45% 32%)">?</span><span><b>Sin nombre</b></span></span></td><td class="md muted tab-num">300 000 0004</td><td class="lg"><span class="chip" style="background:#f973161f;color:#f97316">Cartera diciembre</span></td><td class="md"><span class="badge">Público</span></td><td class="der tab-num">—</td><td class="sm muted">hace 1 hora</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="s12 muted">Un asesor ve en esta lista los contactos públicos y los asignados a él. Un jefe los ve todos.</p>
+      </div></main>
+    </div>
+
+    <p class="estado">Estado: Contactos como lo ve un observador <span>· solo contactos públicos; sin «Importar» ni «Nuevo contacto»</span></p>
+    <div class="frag">
+      <div class="ph"><div><h3>Contactos</h3><p>Todas las personas que tu empresa tiene registradas.</p></div><div class="acc"><span class="badge"><svg class="i" style="width:12px;height:12px"><use href="#i-eye"/></svg> Solo puedes ver</span></div></div>
+    </div>
+
+    <p class="estado">Estado: paso 1 · subir el archivo</p>
+    <div class="app" data-nav="Contactos" data-rol="Gerente" data-user="Julián Ospina">
+      <main class="main"><div class="page">
+        <a class="fila s13 muted" style="text-decoration:none;gap:4px"><svg class="i"><use href="#i-back"/></svg> Contactos</a>
+        <div class="ph"><div><h3>Importar contactos</h3><p>Trae muchos contactos de una vez desde un Excel o un CSV. Los datos de cada columna quedan guardados en el contacto.</p></div></div>
+        <ol class="pasos"><li class="on"><i>1</i><b>Archivo</b></li><li><i>2</i><b>Columnas</b></li><li><i>3</i><b>Etiqueta y responsable</b></li><li><i>4</i><b>Resumen</b></li></ol>
+        <div class="card pad pila l">
+          <h4 class="h-paso">Sube tu archivo</h4>
+          <div style="border:2px dashed var(--border);border-radius:14px;padding:32px 16px;display:grid;justify-items:center;gap:12px;text-align:center">
+            <span class="ico-t"><svg class="i"><use href="#i-sheet"/></svg></span>
+            <p class="s13 muted" style="max-width:440px">Sube un Excel (.xlsx) o un CSV de hasta 5 MB y 5 000 filas. La primera fila debe tener los títulos de las columnas. Una de las columnas debe traer el teléfono.</p>
+            <button class="btn"><svg class="i"><use href="#i-up"/></svg> Elegir archivo</button>
+          </div>
+          <p class="s12 muted">En este paso no se guarda nada en tus contactos: primero te mostramos lo que leímos.</p>
+        </div>
+        <div class="pie"><button class="btn ghost">Cancelar</button><button class="btn pri" disabled>Siguiente</button></div>
+      </div></main>
+    </div>
+
+    <p class="estado">Estado: paso 1 · el archivo no sirve</p>
+    <div class="frag">
+      <div class="aviso danger"><span>Ese archivo pesa más de 5 MB. Divídelo en varios archivos más pequeños y súbelos uno por uno.</span></div>
+      <div class="aviso danger"><span>El archivo tiene más de 5 000 filas. Divídelo y súbelo por partes.</span></div>
+      <div class="aviso danger"><span>No pudimos leer ese archivo. Revisa que sea un Excel (.xlsx) o un CSV y que la primera fila tenga los títulos.</span></div>
+    </div>
+
+    <p class="estado">Estado: paso 2 · relacionar las columnas <span>· teléfono, nombre y qué se hace con cada una de las demás</span></p>
+    <div class="app" data-nav="Contactos" data-rol="Gerente" data-user="Julián Ospina">
+      <main class="main"><div class="page">
+        <div class="ph"><div><h3>Importar contactos</h3></div></div>
+        <ol class="pasos"><li class="hecho"><i>1</i><b>Archivo</b></li><li class="on"><i>2</i><b>Columnas</b></li><li><i>3</i><b>Etiqueta y responsable</b></li><li><i>4</i><b>Resumen</b></li></ol>
+        <div class="card pad pila l">
+          <div><h4 class="h-paso">Dinos qué es cada columna</h4><p class="s13 muted" style="margin-top:4px">«clientes-diciembre.xlsx» · 248 filas · mostramos las primeras 3</p></div>
+          <div class="muestra" tabindex="0">
+            <table>
+              <thead><tr><th>Celular</th><th>Nombre completo</th><th>Saldo</th><th>Ciudad</th><th>Fecha de cita</th><th>Acepta promos</th><th>Observaciones</th></tr></thead>
+              <tbody>
+                <tr><td>300 000 0001</td><td>Carolina Mejía Duarte</td><td>185.000</td><td>Envigado</td><td>18/12/2026</td><td>sí</td><td>Llamar en la tarde</td></tr>
+                <tr><td>300 000 0002</td><td>Hernán Zuluaga</td><td>1.234,50</td><td>Itagüí</td><td>20/12/2026</td><td>no</td><td></td></tr>
+                <tr><td>300 000 0005</td><td>Rosalba Giraldo</td><td>abc</td><td>Sabaneta</td><td></td><td>x</td><td>Cliente antigua</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="g2">
+            <div><label class="label">Columna del teléfono</label><select class="select"><option>Celular</option><option>Nombre completo</option><option>Saldo</option></select><p class="hint">La elegimos porque parece tener teléfonos.</p></div>
+            <div><label class="label">Columna del nombre (opcional)</label><select class="select"><option>Nombre completo</option><option>No usar nombre</option></select><p class="hint">Sirve para ponerle nombre a los contactos nuevos. A los que ya existen no se les cambia.</p></div>
+          </div>
+
+          <div class="borde">
+            <p class="s13" style="font-weight:600">Las demás columnas</p>
+            <p class="s12 muted" style="margin:2px 0 12px">Para cada una elige en qué campo se guarda, crea un campo nuevo o déjala fuera.</p>
+
+            <div class="col">
+              <div><p class="tit">Saldo</p><p class="ej">Ejemplo: 185.000</p></div>
+              <div><select class="select" aria-label="Qué hacer con la columna Saldo"><optgroup label="Guardar en un campo que ya existe"><option selected>Saldo · Número</option><option>Ciudad de entrega · Texto</option><option>Fecha de entrega · Fecha</option><option>Acepta promociones · Sí / No</option><option>Referencia del pedido · Texto</option><option>Barrio · Texto</option></optgroup><option>＋ Crear campo nuevo</option><option>No importar</option></select><p class="hint">La elegimos porque el campo se llama igual que la columna.</p></div>
+            </div>
+            <div class="col">
+              <div><p class="tit">Ciudad</p><p class="ej">Ejemplo: Envigado</p></div>
+              <div><select class="select" aria-label="Qué hacer con la columna Ciudad"><optgroup label="Guardar en un campo que ya existe"><option>Saldo · Número</option><option selected>Ciudad de entrega · Texto</option><option>Barrio · Texto</option></optgroup><option>＋ Crear campo nuevo</option><option>No importar</option></select></div>
+            </div>
+            <div class="col">
+              <div><p class="tit">Fecha de cita</p><p class="ej">Ejemplo: 18/12/2026</p></div>
+              <div><select class="select" aria-label="Qué hacer con la columna Fecha de cita"><optgroup label="Guardar en un campo que ya existe"><option>Saldo · Número</option><option>Fecha de entrega · Fecha</option></optgroup><option selected>＋ Crear campo nuevo</option><option>No importar</option></select></div>
+              <div class="sub bloque">
+                <p class="sec">Campo nuevo</p>
+                <div class="g2">
+                  <div><label class="label">Nombre</label><input class="input" value="Fecha de cita"></div>
+                  <div><label class="label">Tipo de dato</label><select class="select"><option>Texto</option><option>Número</option><option selected>Fecha</option><option>Sí / No</option></select></div>
+                </div>
+                <div><label class="label">Descripción <small>(Opcional)</small></label><input class="input" value="Día en que el cliente viene al punto de venta."></div>
+                <p class="s12 muted">El campo se crea al importar y queda en la sección Campos. El tipo no se puede cambiar después.</p>
+              </div>
+            </div>
+            <div class="col">
+              <div><p class="tit">Acepta promos</p><p class="ej">Ejemplo: sí</p></div>
+              <div><select class="select" aria-label="Qué hacer con la columna Acepta promos"><optgroup label="Guardar en un campo que ya existe"><option>Saldo · Número</option><option selected>Acepta promociones · Sí / No</option></optgroup><option>＋ Crear campo nuevo</option><option>No importar</option></select><p class="hint">Se entiende: sí, no, 1, 0, verdadero, falso, x. Lo demás queda vacío.</p></div>
+            </div>
+            <div class="col">
+              <div><p class="tit">Observaciones</p><p class="ej">Ejemplo: Llamar en la tarde</p></div>
+              <div><select class="select" aria-label="Qué hacer con la columna Observaciones"><optgroup label="Guardar en un campo que ya existe"><option>Saldo · Número</option><option>Barrio · Texto</option></optgroup><option>＋ Crear campo nuevo</option><option selected>No importar</option></select><p class="hint">Esta columna no se guarda.</p></div>
+            </div>
+          </div>
+          <p class="s12 muted">Si un valor no sirve para el tipo del campo (por ejemplo «abc» en Saldo), el contacto entra igual y ese dato queda vacío. Al final te decimos cuántos fueron.</p>
+        </div>
+        <div class="pie"><button class="btn ghost">Cancelar</button><div class="fila"><button class="btn">Atrás</button><button class="btn pri">Siguiente</button></div></div>
+      </div></main>
+    </div>
+
+    <p class="estado">Estado: paso 2 · algo falta o está repetido</p>
+    <div class="frag">
+      <div class="g2">
+        <div><label class="label">Columna del teléfono</label><select class="select mal"><option>Elige la columna</option></select><p class="err">Elige la columna que tiene los teléfonos.</p></div>
+        <div><label class="label">Columna del nombre (opcional)</label><select class="select mal"><option>Celular</option></select><p class="err">La columna del nombre y la del teléfono deben ser distintas.</p></div>
+      </div>
+      <div class="bloque" style="max-width:520px">
+        <p class="sec">Campo nuevo</p>
+        <div><label class="label">Nombre</label><input class="input mal" value="saldo"><p class="err">Ya existe un campo llamado «Saldo». Elígelo en la lista o usa otro nombre.</p></div>
+      </div>
+      <div class="aviso danger"><span>Dos columnas van al mismo campo («Saldo»). Cada campo solo puede recibir una columna.</span></div>
+      <div class="pie"><span></span><div class="fila"><span class="s12 muted">Falta: elegir la columna del teléfono</span><button class="btn">Atrás</button><button class="btn pri" disabled>Siguiente</button></div></div>
+    </div>
+
+    <p class="estado">Estado: paso 3 · etiqueta y responsable <span>· como lo ve quien gestiona el equipo (propietario, administrador, gerente)</span></p>
+    <div class="app" data-nav="Contactos" data-rol="Gerente" data-user="Julián Ospina">
+      <main class="main"><div class="page">
+        <div class="ph"><div><h3>Importar contactos</h3></div></div>
+        <ol class="pasos"><li class="hecho"><i>1</i><b>Archivo</b></li><li class="hecho"><i>2</i><b>Columnas</b></li><li class="on"><i>3</i><b>Etiqueta y responsable</b></li><li><i>4</i><b>Resumen</b></li></ol>
+        <div class="card pad pila l">
+          <h4 class="h-paso">Etiqueta y responsable</h4>
+
+          <div class="borde pila">
+            <div><p class="s13" style="font-weight:600">Etiqueta <span class="muted" style="font-weight:400">(opcional)</span></p><p class="s12 muted">Se le pone a todos los contactos de este archivo, los nuevos y los que ya existían. Te sirve después para encontrarlos o enviarles una difusión.</p></div>
+            <div class="fila"><span class="pill2">Sin etiqueta</span><span class="pill2">Una que ya existe</span><span class="pill2 on">Crear una nueva</span></div>
+            <div style="max-width:384px"><label class="label">Nombre de la etiqueta nueva</label><input class="input" value="Cartera diciembre"></div>
+          </div>
+
+          <div class="borde pila">
+            <div><p class="s13" style="font-weight:600">¿A quién quedan asignados los contactos nuevos?</p><p class="s12 muted">Los contactos que ya existían no cambian de responsable.</p></div>
+            <div class="fila"><span class="pill2 on">A nadie: quedan públicos</span><span class="pill2">A una persona</span></div>
+            <p class="s12 muted">Un contacto público lo ve y lo puede atender todo el equipo.</p>
+          </div>
+
+          <div class="caja">
+            <p class="s13" style="font-weight:600">Antes de importar</p>
+            <ul class="s13" style="margin-top:6px;display:grid;gap:4px;list-style:disc;padding-left:20px">
+              <li>Archivo «clientes-diciembre.xlsx», 248 filas.</li>
+              <li>Se guardan 4 columnas en campos: Saldo, Ciudad de entrega, Fecha de cita (campo nuevo) y Acepta promociones.</li>
+              <li>Etiqueta nueva: «Cartera diciembre». Los contactos nuevos quedan públicos.</li>
+              <li>A los contactos que ya existen no se les cambia el nombre, y una celda vacía no les borra el dato que ya tenían.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="pie"><button class="btn ghost">Cancelar</button><div class="fila"><button class="btn">Atrás</button><button class="btn pri">Importar contactos</button></div></div>
+      </div></main>
+    </div>
+
+    <p class="estado">Estado: paso 3 · variantes <span>· etiqueta que ya existe · asignar a una persona</span></p>
+    <div class="frag">
+      <div class="g2">
+        <div class="borde pila" style="background:var(--surface)">
+          <p class="s13" style="font-weight:600">Etiqueta <span class="muted" style="font-weight:400">(opcional)</span></p>
+          <div class="fila"><span class="pill2">Sin etiqueta</span><span class="pill2 on">Una que ya existe</span><span class="pill2">Crear una nueva</span></div>
+          <select class="select"><option>Cartera diciembre</option><option>Sala</option><option>Comedor</option><option>Cliente frecuente</option></select>
+        </div>
+        <div class="borde pila" style="background:var(--surface)">
+          <p class="s13" style="font-weight:600">¿A quién quedan asignados los contactos nuevos?</p>
+          <div class="fila"><span class="pill2">A nadie: quedan públicos</span><span class="pill2 on">A una persona</span></div>
+          <select class="select"><option>Andrés Villamil · Asesor</option><option>Paola Cardona · Asesor</option><option>Julián Ospina · Gerente (yo)</option></select>
+          <p class="s12 muted">Los demás asesores no verán estos contactos.</p>
+        </div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: paso 3 · como lo ve un asesor <span>· no elige responsable: importa para sí</span></p>
+    <div class="frag">
+      <div class="card pad pila l">
+        <h4 class="h-paso">Etiqueta</h4>
+        <div class="borde pila">
+          <div><p class="s13" style="font-weight:600">Etiqueta <span class="muted" style="font-weight:400">(opcional)</span></p><p class="s12 muted">Se le pone a todos los contactos de este archivo, los nuevos y los que ya existían.</p></div>
+          <div class="fila"><span class="pill2 on">Sin etiqueta</span><span class="pill2">Una que ya existe</span><span class="pill2">Crear una nueva</span></div>
+        </div>
+        <div class="aviso info"><span>Los contactos nuevos quedan asignados a ti. Los ves tú y quienes gestionan el equipo.</span></div>
+      </div>
+      <div class="pie"><button class="btn ghost">Cancelar</button><div class="fila"><button class="btn">Atrás</button><button class="btn pri">Importar contactos</button></div></div>
+    </div>
+
+    <p class="estado">Estado: paso 3 · importando <span>· mientras termina</span></p>
+    <div class="frag">
+      <div class="caja" style="opacity:.8"><p class="s13 muted">Importando 248 filas… Esto puede tardar un momento. No cierres esta página.</p></div>
+    </div>
+
+    <p class="estado">Estado: paso 4 · resumen final <span>· aquí como lo ve un asesor, para que salgan los cuatro motivos de rechazo</span></p>
+    <div class="app" data-nav="Contactos" data-rol="Asesor" data-user="Andrés Villamil">
+      <main class="main"><div class="page">
+        <div class="ph"><div><h3>Importar contactos</h3></div></div>
+        <ol class="pasos"><li class="hecho"><i>1</i><b>Archivo</b></li><li class="hecho"><i>2</i><b>Columnas</b></li><li class="hecho"><i>3</i><b>Etiqueta y responsable</b></li><li class="on"><i>4</i><b>Resumen</b></li></ol>
+        <div class="card pad pila l">
+          <div><h4 class="h-paso">Listo: así quedó la importación</h4><p class="s13 muted" style="margin-top:4px">«clientes-diciembre.xlsx» · 248 filas · etiqueta «Cartera diciembre» · asignados a ti</p></div>
+          <div class="g3">
+            <div class="caja"><p class="num tab-num">212 creados</p><p class="s12 muted">contactos nuevos</p></div>
+            <div class="caja"><p class="num tab-num">27 actualizados</p><p class="s12 muted">ya existían: se les guardaron los campos y la etiqueta</p></div>
+            <div class="caja"><p class="num tab-num">9 filas no entraron</p><p class="s12 muted">abajo está el motivo de cada una</p></div>
+          </div>
+
+          <div class="aviso warning" style="display:block;padding:12px 16px">
+            <p style="font-weight:600">Valores que quedaron vacíos</p>
+            <ul style="margin-top:6px;display:grid;gap:4px;list-style:disc;padding-left:20px">
+              <li>2 valores de “Saldo” quedaron vacíos porque no eran números</li>
+              <li>1 valor de “Fecha de cita” quedó vacío porque no era una fecha</li>
+              <li>4 valores de “Acepta promociones” quedaron vacíos porque no eran un sí o un no</li>
+            </ul>
+            <p class="s12" style="margin-top:8px;opacity:.9">Esos contactos entraron igual; solo ese dato no se guardó. Para saber cuáles fueron, revisa esas columnas en tu archivo.</p>
+          </div>
+
+          <div class="pila">
+            <div><p class="s13" style="font-weight:600">Filas que no entraron</p><p class="s12 muted">Las filas se cuentan sin la fila de títulos: la fila 1 es la primera con datos.</p></div>
+            <ul class="rech" tabindex="0" aria-label="Filas que no entraron">
+              <li><b class="tab-num">Fila 14:</b> Sin teléfono</li>
+              <li><b class="tab-num">Fila 37:</b> El teléfono no es válido</li>
+              <li><b class="tab-num">Fila 52:</b> Repetido en el archivo</li>
+              <li><b class="tab-num">Fila 88:</b> Este contacto ya está registrado y asignado a otra persona</li>
+              <li><b class="tab-num">Fila 103:</b> Sin teléfono</li>
+              <li><b class="tab-num">Fila 131:</b> Este contacto ya está registrado y asignado a otra persona</li>
+              <li><b class="tab-num">Fila 160:</b> El teléfono no es válido</li>
+              <li><b class="tab-num">Fila 201:</b> Repetido en el archivo</li>
+              <li><b class="tab-num">Fila 240:</b> Sin teléfono</li>
+            </ul>
+            <p class="s12 muted">Nunca se dice a quién está asignado. A un propietario, administrador o gerente no le sale ese motivo: a ellos el contacto se les actualiza.</p>
+          </div>
+        </div>
+        <div class="pie"><button class="btn">Importar otro archivo</button><button class="btn pri">Ver los contactos importados</button></div>
+      </div></main>
+    </div>
+
+    <p class="estado">Estado: paso 4 · todo entró sin novedades</p>
+    <div class="frag">
+      <div class="g3">
+        <div class="caja"><p class="num tab-num">248 creados</p><p class="s12 muted">contactos nuevos</p></div>
+        <div class="caja"><p class="num tab-num">Ninguno actualizado</p><p class="s12 muted">no había contactos repetidos</p></div>
+        <div class="caja"><p class="num tab-num">Ninguna fila rechazada</p><p class="s12 muted">y ningún valor quedó vacío</p></div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: paso 4 · hay muchísimas filas rechazadas</p>
+    <div class="frag">
+      <p class="s13" style="font-weight:500">Solo se muestran las primeras 500 de 1.240 filas que no entraron.</p>
+    </div>
+  </section>
+
+  <!-- ====================================================== 4. NUEVO CONTACTO -->
+  <section class="pantalla" id="p4">
+    <h2>4 · Nuevo contacto</h2>
+    <p class="sub">La misma ventana de hoy, con dos añadidos: a quién queda asignado (solo para quien gestiona el equipo) y los campos personalizados.</p>
+
+    <p class="estado">Estado: como lo ve un propietario, administrador o gerente <span>· elige «Público» o «Asignado a…»</span></p>
+    <div class="velo">
+      <div class="dialog">
+        <div class="dh"><div><h4><span class="ico-t"><svg class="i"><use href="#i-userplus"/></svg></span> Nuevo contacto</h4><p>Si el teléfono o el correo ya existen, se abre la misma persona (no se duplica).</p></div><button class="btn ico" aria-label="Cerrar"><svg class="i"><use href="#i-x"/></svg></button></div>
+        <div class="db" style="gap:20px">
+          <div class="bloque">
+            <p class="sec">Cómo contactarlo</p>
+            <div><label class="label">Número de teléfono <small>(Opcional)</small></label><div class="con-ico"><svg class="i"><use href="#i-phone"/></svg><input class="input tab-num" value="300 000 0006"></div><p class="hint">Acepta +57, espacios o puntos.</p></div>
+            <div><label class="label">Dirección de email <small>(Opcional)</small></label><div class="con-ico"><svg class="i"><use href="#i-mail"/></svg><input class="input" placeholder="nombre@correo.com"></div></div>
+          </div>
+          <div class="pila">
+            <p class="sec">Quién es</p>
+            <div class="g2">
+              <div><label class="label">Nombre <small>(Opcional)</small></label><input class="input" value="Gloria"></div>
+              <div><label class="label">Apellidos <small>(Opcional)</small></label><input class="input" value="Restrepo Henao"></div>
+            </div>
+            <div><span class="label">Género</span><div class="fila" style="gap:6px"><span class="pill2">Desconocido</span><span class="pill2 on">Femenino</span><span class="pill2">Masculino</span><span class="pill2">Otro</span></div></div>
+          </div>
+          <div class="pila">
+            <p class="sec">A quién queda asignado</p>
+            <div class="fila" style="gap:6px"><span class="pill2 on">Público</span><span class="pill2">Asignado a…</span></div>
+            <p class="hint" style="margin-top:0">Un contacto público lo ve y lo puede atender todo el equipo.</p>
+          </div>
+          <div class="pila">
+            <p class="sec">Campos personalizados <span style="text-transform:none;letter-spacing:0;font-weight:400">(Opcional)</span></p>
+            <div class="g2">
+              <div><label class="label">Ciudad de entrega</label><input class="input" value="La Estrella"></div>
+              <div><label class="label">Saldo</label><input class="input tab-num" inputmode="decimal" value="0"></div>
+            </div>
+            <div style="max-width:260px"><select class="select" aria-label="Añadir un dato"><option>＋ Añadir un dato</option><option>Fecha de entrega</option><option>Acepta promociones</option><option>Referencia del pedido</option><option>Barrio</option></select></div>
+          </div>
+        </div>
+        <div class="df"><button class="btn ghost">Cancelar</button><button class="btn pri">Continuar</button></div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: «Asignado a…» elegido <span>· aparece la lista del equipo</span></p>
+    <div class="frag" style="max-width:560px">
+      <div class="pila">
+        <p class="sec">A quién queda asignado</p>
+        <div class="fila" style="gap:6px"><span class="pill2">Público</span><span class="pill2 on">Asignado a…</span></div>
+        <select class="select"><option>Julián Ospina · Gerente (yo)</option><option>Andrés Villamil · Asesor</option><option>Paola Cardona · Asesor</option><option>Marcela Ríos · Propietario</option></select>
+        <p class="hint" style="margin-top:0">Lo verán esa persona y quienes gestionan el equipo. Los demás asesores no.</p>
+      </div>
+    </div>
+
+    <p class="estado">Estado: como lo ve un asesor <span>· no elige: el contacto queda a su nombre</span></p>
+    <div class="velo">
+      <div class="dialog">
+        <div class="dh"><div><h4><span class="ico-t"><svg class="i"><use href="#i-userplus"/></svg></span> Nuevo contacto</h4><p>Si el teléfono o el correo ya existen, se abre la misma persona (no se duplica).</p></div><button class="btn ico" aria-label="Cerrar"><svg class="i"><use href="#i-x"/></svg></button></div>
+        <div class="db" style="gap:20px">
+          <div class="bloque">
+            <p class="sec">Cómo contactarlo</p>
+            <div><label class="label">Número de teléfono <small>(Opcional)</small></label><div class="con-ico"><svg class="i"><use href="#i-phone"/></svg><input class="input tab-num" value="300 000 0007"></div></div>
+          </div>
+          <p class="s13 muted">(Nombre, apellidos y género, igual que arriba.)</p>
+          <div class="aviso info"><span>Este contacto queda asignado a ti.</span></div>
+          <div class="pila">
+            <p class="sec">Campos personalizados <span style="text-transform:none;letter-spacing:0;font-weight:400">(Opcional)</span></p>
+            <div style="max-width:260px"><select class="select"><option>＋ Añadir un dato</option><option>Saldo</option><option>Ciudad de entrega</option></select></div>
+          </div>
+        </div>
+        <div class="df"><button class="btn ghost">Cancelar</button><button class="btn pri">Continuar</button></div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: un asesor escribe el teléfono de un contacto asignado a otra persona <span>· no se dice a quién</span></p>
+    <div class="velo">
+      <div class="dialog">
+        <div class="dh"><div><h4><span class="ico-t"><svg class="i"><use href="#i-userplus"/></svg></span> Nuevo contacto</h4></div><button class="btn ico" aria-label="Cerrar"><svg class="i"><use href="#i-x"/></svg></button></div>
+        <div class="db">
+          <div class="aviso danger"><span>Este contacto ya está registrado y asignado a otra persona</span></div>
+          <div class="bloque">
+            <p class="sec">Cómo contactarlo</p>
+            <div><label class="label">Número de teléfono <small>(Opcional)</small></label><div class="con-ico"><svg class="i"><use href="#i-phone"/></svg><input class="input mal tab-num" value="300 000 0003"></div><p class="hint">Si necesitas atenderlo, pídeselo a quien gestiona tu equipo.</p></div>
+          </div>
+        </div>
+        <div class="df"><button class="btn ghost">Cancelar</button><button class="btn pri">Continuar</button></div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: el contacto ya existía y sí lo puedo ver <span>· igual que hoy: se abre su ficha, no se duplica</span></p>
+    <div class="frag" style="justify-items:end"><div class="toast">Ese contacto ya existía: se abrió su ficha</div></div>
+  </section>
+
+  <!-- ====================================================== 5. DIFUSIONES -->
+  <section class="pantalla" id="p5">
+    <h2>5 · Difusiones — pasos Datos y Audiencia</h2>
+    <p class="sub">El asistente conserva sus cuatro pasos y su orden de hoy (Plantilla, Datos, Audiencia, Revisar y enviar). Cambia: ya no se sube un archivo, y un dato del mensaje puede salir de un campo personalizado.</p>
+
+    <p class="estado">Estado: paso 2 · Datos de la plantilla <span>· cada dato elige de dónde sale; uno sale de un campo personalizado</span></p>
+    <div class="app" data-nav="Difusiones" data-rol="Gerente" data-user="Julián Ospina">
+      <main class="main"><div class="page" style="gap:24px">
+        <div class="ph"><div><h3>Nueva difusión</h3><p>Elige la plantilla, de dónde salen los datos y a quién va. Nada se guarda hasta que la envías o la programas.</p></div></div>
+        <ol class="pasos"><li class="hecho"><i>1</i><b>Plantilla</b></li><li class="on"><i>2</i><b>Datos</b></li><li><i>3</i><b>Audiencia</b></li><li><i>4</i><b>Revisar y enviar</b></li></ol>
+        <div class="card pad pila l">
+          <h4 class="h-paso">Datos de la plantilla</h4>
+          <div class="dos">
+            <div class="pila l">
+              <fieldset>
+                <legend>Nombre</legend>
+                <div><label class="label">¿De dónde sale?</label><select class="select"><option>Dato del contacto: nombre de pila</option><option>Dato del contacto: nombre completo</option><option>Campo personalizado</option><option>Texto fijo</option></select></div>
+                <div><label class="label">Texto si está vacío (obligatorio)</label><input class="input" value="cliente"><p class="hint">Se usa con quien no tenga ese dato. Por ejemplo: «cliente».</p></div>
+              </fieldset>
+              <fieldset>
+                <legend>Saldo pendiente</legend>
+                <div><label class="label">¿De dónde sale?</label><select class="select"><option>Dato del contacto: nombre de pila</option><option>Dato del contacto: nombre completo</option><option selected>Campo personalizado</option><option>Texto fijo</option></select></div>
+                <div><label class="label">¿Cuál campo?</label><select class="select"><option>Saldo · Número</option><option>Ciudad de entrega · Texto</option><option>Fecha de entrega · Fecha</option><option>Acepta promociones · Sí / No</option><option>Referencia del pedido · Texto</option><option>Barrio · Texto</option></select><p class="hint">Cada contacto recibe lo que tenga guardado en ese campo.</p></div>
+                <div><label class="label">Texto si está vacío (obligatorio)</label><input class="input" value="tu saldo"><p class="hint">Se usa con quien no tenga ese campo. Por ejemplo: «tu saldo».</p></div>
+              </fieldset>
+              <fieldset>
+                <legend>Fecha límite</legend>
+                <div><label class="label">¿De dónde sale?</label><select class="select"><option>Dato del contacto: nombre de pila</option><option>Campo personalizado</option><option selected>Texto fijo</option></select></div>
+                <div><label class="label">Texto fijo</label><input class="input" value="20 de diciembre"><p class="hint">Es el mismo para todos.</p></div>
+              </fieldset>
+            </div>
+            <div class="pila">
+              <p class="s13" style="font-weight:500">Así llegará el mensaje</p>
+              <div class="vista">
+                <p style="font-weight:600">Muebles La Ceiba</p>
+                <p>Hola Carolina, te recordamos que tu saldo pendiente es de 185.000. Puedes ponerte al día hasta el 20 de diciembre. Cualquier duda, escríbenos por aquí.</p>
+                <p class="s12 muted">Si no quieres recibir estos mensajes, responde SALIR.</p>
+                <p class="nota">A quien no tenga nombre le llegará «cliente».</p>
+                <p class="nota">A quien no tenga el campo «Saldo» le llegará «tu saldo».</p>
+              </div>
+              <p class="s12 muted">Un número sale tal como está guardado, una fecha como día/mes/año y un sí/no como «Sí» o «No».</p>
+            </div>
+          </div>
+        </div>
+        <div class="pie"><button class="btn ghost">Cancelar</button><div class="fila"><button class="btn">Atrás</button><button class="btn pri">Siguiente</button></div></div>
+      </div></main>
+    </div>
+
+    <p class="estado">Estado: paso 2 · falta el texto si está vacío <span>· no deja seguir</span></p>
+    <div class="frag">
+      <fieldset style="max-width:520px;background:var(--surface)">
+        <legend>Saldo pendiente</legend>
+        <div><label class="label">¿De dónde sale?</label><select class="select"><option>Campo personalizado</option></select></div>
+        <div><label class="label">¿Cuál campo?</label><select class="select"><option>Saldo · Número</option></select></div>
+        <div><label class="label">Texto si está vacío (obligatorio)</label><input class="input mal" value=""><p class="err">Escribe qué le llega a quien no tenga ese campo.</p></div>
+      </fieldset>
+      <div class="pie"><span></span><div class="fila"><span class="s12 muted">Falta: el texto si está vacío de «Saldo pendiente»</span><button class="btn">Atrás</button><button class="btn pri" disabled>Siguiente</button></div></div>
+    </div>
+
+    <p class="estado">Estado: paso 2 · la empresa aún no tiene campos</p>
+    <div class="frag">
+      <fieldset style="max-width:520px;background:var(--surface)">
+        <legend>Saldo pendiente</legend>
+        <div><label class="label">¿De dónde sale?</label><select class="select"><option>Campo personalizado</option></select></div>
+        <p class="s13 muted">Tu empresa aún no ha creado campos. Créalos en la sección <a class="enlace">Campos</a> o elige otra opción.</p>
+      </fieldset>
+    </div>
+
+    <p class="estado">Estado: paso 3 · Audiencia <span>· solo con filtros o «Todos los contactos»; ya no se sube un archivo</span></p>
+    <div class="app" data-nav="Difusiones" data-rol="Gerente" data-user="Julián Ospina">
+      <main class="main"><div class="page" style="gap:24px">
+        <div class="ph"><div><h3>Nueva difusión</h3></div></div>
+        <ol class="pasos"><li class="hecho"><i>1</i><b>Plantilla</b></li><li class="hecho"><i>2</i><b>Datos</b></li><li class="on"><i>3</i><b>Audiencia</b></li><li><i>4</i><b>Revisar y enviar</b></li></ol>
+        <div class="card pad pila l">
+          <h4 class="h-paso">Audiencia</h4>
+          <div><div class="seg"><span class="on">Con filtros</span><span>Todos los contactos</span></div></div>
+          <p class="s13 muted">Los filtros se cruzan: cada contacto debe cumplir todos los que marques. Dentro de un mismo filtro, basta con una de las opciones.</p>
+          <div class="pila" style="gap:6px"><p class="s13" style="font-weight:500">Etiquetas</p><div class="fila"><span class="pill on">Cartera diciembre</span><span class="pill">Sala</span><span class="pill">Comedor</span><span class="pill">Cliente frecuente</span></div></div>
+          <div class="pila" style="gap:6px"><p class="s13" style="font-weight:500">Etapa del embudo</p><div class="fila"><span class="pill">Nuevo</span><span class="pill">Cotización enviada</span><span class="pill">Separado</span></div></div>
+          <div class="pila" style="gap:6px"><p class="s13" style="font-weight:500">Responsable</p><div class="fila"><span class="pill">Andrés Villamil</span><span class="pill">Paola Cardona</span><span class="pill">Julián Ospina</span></div></div>
+          <div class="pila" style="gap:6px"><p class="s13" style="font-weight:500">Número de WhatsApp por el que habló</p><div class="fila"><span class="pill">Ventas La Ceiba</span><span class="pill">Cartera</span></div></div>
+          <div class="g2">
+            <div><label class="label">Último mensaje antes de</label><input class="input" type="date"><p class="hint">Antes de que empiece ese día (hora de Colombia).</p></div>
+            <div><label class="label">Último mensaje después de</label><input class="input" type="date"><p class="hint">Desde que termina ese día (hora de Colombia).</p></div>
+          </div>
+          <div class="aviso info"><span><b>¿Tienes la lista en un Excel?</b> Los archivos ya no se suben aquí. Impórtalos en Contactos con el botón «Importar», ponles una etiqueta al importar y elige esa etiqueta arriba.</span><a>Ir a Contactos</a></div>
+          <div class="caja"><p class="num tab-num">186 contactos</p><p class="s12 muted">recibirían el mensaje</p><p class="s12 muted" style="margin-top:4px">Aparte quedan fuera: 4 que pidieron no recibir mensajes, 2 sin WhatsApp.</p></div>
+        </div>
+        <div class="pie"><button class="btn ghost">Cancelar</button><div class="fila"><button class="btn">Atrás</button><button class="btn pri">Siguiente</button></div></div>
+      </div></main>
+    </div>
+
+    <p class="estado">Estado: paso 3 · como lo ve un asesor <span>· cuenta los contactos públicos y los suyos; no ve el filtro «Responsable» de otras personas</span></p>
+    <div class="frag">
+      <div class="caja"><p class="num tab-num">73 contactos</p><p class="s12 muted">recibirían el mensaje</p><p class="s12 muted" style="margin-top:4px">Se cuentan los contactos públicos y los asignados a ti.</p></div>
+    </div>
+
+    <p class="estado">Estado: paso 4 · Revisar y enviar, al programar <span>· con el texto sobre el momento del envío</span></p>
+    <div class="frag">
+      <div class="card pad pila l">
+        <h4 class="h-paso">Revisar y enviar</h4>
+        <div class="dos">
+          <div class="pila">
+            <dl class="pila s13">
+              <div><dt class="s12 muted">Difusión</dt><dd style="font-weight:600">Recordatorio de saldo diciembre</dd></div>
+              <div><dt class="s12 muted">Sale desde</dt><dd style="font-weight:600">Cartera</dd></div>
+              <div><dt class="s12 muted">Va a</dt><dd style="font-weight:600">Contactos con etiqueta «Cartera diciembre»</dd></div>
+            </dl>
+            <div class="caja"><p class="s12 muted">Les llega a</p><p class="num tab-num">186 personas</p></div>
+          </div>
+          <div class="pila">
+            <p class="s13" style="font-weight:500">Así llegará el mensaje</p>
+            <div class="vista"><p>Hola Carolina, te recordamos que tu saldo pendiente es de 185.000. Puedes ponerte al día hasta el 20 de diciembre.</p></div>
+          </div>
+        </div>
+        <div class="borde"><label class="fila" style="align-items:flex-start;flex-wrap:nowrap;gap:12px;font-size:13.5px"><input type="checkbox" checked style="width:20px;height:20px;flex:none;accent-color:var(--brand)"><span>Confirmo que tengo permiso de estas personas para escribirles y que soy responsable de este envío</span></label></div>
+        <div class="borde pila">
+          <div><p class="s13" style="font-weight:600">¿Cuándo sale?</p><p class="s12 muted">«Enviar ahora» sale de inmediato. Para «Programar» elige fecha y hora de Colombia (sin importar dónde estés).</p></div>
+          <div class="g2">
+            <div><label class="label">Fecha</label><input class="input" type="date" value="2026-12-15"></div>
+            <div><label class="label">Hora (hora de Colombia)</label><input class="input" type="time" value="09:00"></div>
+          </div>
+          <div class="aviso info"><span>Se enviará a quienes cumplan el filtro en el momento del envío</span></div>
+          <p class="s12 muted">Por eso la cifra de arriba puede cambiar: si de aquí al 15 de diciembre alguien recibe o pierde la etiqueta «Cartera diciembre», entra o sale del envío.</p>
+        </div>
+        <div class="fila fin"><button class="btn">Programar</button><button class="btn pri">Enviar ahora</button></div>
+      </div>
+    </div>
+
+    <p class="estado">Estado: borrar una etiqueta que usa una difusión programada <span>· en Ajustes → Etiquetas; la etiqueta no se borra</span></p>
+    <div class="frag">
+      <div class="card">
+        <div class="ch"><div><h4>Catálogo de etiquetas</h4></div></div>
+        <div class="cb pila">
+          <div class="aviso danger"><span>Esta etiqueta la usa la difusión programada «Recordatorio de saldo diciembre». Cancélala antes de borrarla.</span><a>Ir a Difusiones</a></div>
+          <ul class="g3">
+            <li class="tag-li"><i style="background:#f97316"></i><b>Cartera diciembre</b><button class="btn ico" aria-label="Eliminar Cartera diciembre" style="color:var(--danger)"><svg class="i"><use href="#i-trash"/></svg></button></li>
+            <li class="tag-li"><i style="background:#3b82f6"></i><b>Sala</b><button class="btn ico" aria-label="Eliminar Sala"><svg class="i"><use href="#i-trash"/></svg></button></li>
+            <li class="tag-li"><i style="background:#22c55e"></i><b>Cliente frecuente</b><button class="btn ico" aria-label="Eliminar Cliente frecuente"><svg class="i"><use href="#i-trash"/></svg></button></li>
+          </ul>
+          <p class="s12 muted">Quitarle la etiqueta a un contacto suelto sí se puede: ese contacto deja de recibir la difusión. El mismo aviso sale al intentar borrar una etapa del embudo o un número de WhatsApp que use una difusión programada («Esta etapa la usa…», «Este número lo usa…»).</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function(){
+  document.documentElement.classList.add('js');
+  var ICONO={Inicio:'gauge',Bandeja:'inbox',Contactos:'contact',Embudo:'kanban',Seguimientos:'cal',Informes:'chart',Automatizaciones:'flow',Difusiones:'mega',Campos:'campos','Agente de IA':'bot',Ajustes:'set'};
+  var PRINCIPAL=['Inicio','Bandeja','Contactos','Embudo','Seguimientos'];
+  var MAS={
+    Propietario:['Informes','Automatizaciones','Difusiones','Campos','Agente de IA','Ajustes'],
+    Gerente:['Informes','Automatizaciones','Difusiones','Campos','Agente de IA'],
+    Asesor:['Difusiones','Campos'],
+    Observador:['Informes','Campos']
+  };
+  function ico(n){return '<svg class="i"><use href="#i-'+ICONO[n]+'"/></svg>';}
+  function enlace(n,activo){
+    var extra=n==='Bandeja'?'<span class="n">12</span>':n==='Seguimientos'?'<span class="n">3</span>':n==='Campos'&&activo!=='Campos'?'<span class="nuevo">nuevo</span>':'';
+    return '<a'+(n===activo?' class="on"':'')+'>'+ico(n)+'<span>'+n+'</span>'+extra+'</a>';
+  }
+  function iniciales(t){return t.split(' ').map(function(p){return p[0];}).slice(0,2).join('');}
+  document.querySelectorAll('.app').forEach(function(app){
+    var activo=app.dataset.nav,rol=app.dataset.rol,user=app.dataset.user;
+    var side=document.createElement('aside');side.className='side';
+    side.innerHTML='<div class="logo"><span class="iso">R</span>Redzy</div>'
+      +'<div class="cuenta"><span class="l">M</span><span><b>Muebles La Ceiba</b><small>'+rol+'</small></span></div>'
+      +'<div class="buscar"><svg class="i"><use href="#i-search"/></svg>Buscar o ir a…<kbd>Ctrl K</kbd></div>'
+      +'<nav>'+PRINCIPAL.map(function(n){return enlace(n,activo);}).join('')+'<p>Más</p>'+MAS[rol].map(function(n){return enlace(n,activo);}).join('')+'</nav>'
+      +'<div class="yo"><span class="av" style="width:32px;height:32px;font-size:12px;background:hsl(20 55% 92%);color:hsl(20 45% 32%)">'+iniciales(user)+'</span><span><b>'+user+'</b><small>Disponible</small></span></div>';
+    app.insertBefore(side,app.firstChild);
+    var b=document.createElement('div');b.className='bnav';
+    b.innerHTML=PRINCIPAL.map(function(n){return '<span'+(n===activo?' class="on"':'')+'>'+ico(n)+(n==='Seguimientos'?'Seguim.':n)+'</span>';}).join('')
+      +'<span'+(PRINCIPAL.indexOf(activo)<0?' class="on"':'')+'><span class="av" style="width:22px;height:22px;font-size:9px;background:hsl(20 55% 92%);color:hsl(20 45% 32%)">'+iniciales(user)+'</span>Perfil</span>';
+    app.appendChild(b);
+  });
+  var tabs=[].slice.call(document.querySelectorAll('.tabs button'));
+  function ver(id,mover){
+    if(!document.getElementById(id))return;
+    tabs.forEach(function(t){t.setAttribute('aria-selected',t.dataset.t===id?'true':'false');});
+    document.querySelectorAll('.pantalla').forEach(function(p){p.classList.toggle('activa',p.id===id);});
+    if(mover){var barra=document.querySelector('.tabs');window.scrollTo(0,barra.getBoundingClientRect().top+window.pageYOffset);}
+  }
+  tabs.forEach(function(t){t.addEventListener('click',function(){ver(t.dataset.t,true);});});
+  document.addEventListener('click',function(e){var a=e.target.closest('a[href^="#p"]');if(a){e.preventDefault();ver(a.getAttribute('href').slice(1),true);}});
+  if(/^#p[1-5]$/.test(location.hash))ver(location.hash.slice(1),false);
+})();
+</script>
+</body>
+</html>
