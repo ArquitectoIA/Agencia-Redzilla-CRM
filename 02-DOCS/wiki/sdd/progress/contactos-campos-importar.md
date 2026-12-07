@@ -36,12 +36,23 @@ Rama `feat/contactos-campos-importar` (apilada sobre `feat/difusiones-v2-cierre`
 - Detalle decidido en la tarea: un único punto seguido de tres cifras solo es miles si el primer grupo es 1–3 cifras sin empezar en 0 (`1234.567` y `0.500` son decimales).
 - Sin prueba de carrera real para la recomprobación dentro de la transacción de fusión (la cubre el bloqueo de filas).
 
-## T4 — importador en Contactos · HECHA (2026-12-07), pendiente de revisión
+## T4 — importador en Contactos · HECHA (2026-12-07)
 
 - Commits: 2b850c4 (mudanza y motivos), d5d0fc3 (e2e y textos), más uno de limpieza de variables.
 - Rutas: `POST /api/contacts/imports/read`, `POST /api/contacts/imports/:id/confirm`, `DELETE /api/contacts/imports/:id` (propietario, administrador, gerente y asesor sin exigir permiso de difusiones; observador 403). Las rutas viejas `/api/broadcasts/imports/*` siguen (controlador `imports-legacy.controller.ts`, con motivo viejo NOT_LOADED y dueño = quien sube) hasta T6.
 - Decisiones: un teléfono de una cadena de fusiones sin resolver sale ASSIGNED_TO_OTHER; los contactos nuevos de un jefe quedan públicos (selector en T5); el alcance de una carga es el de QUIEN LA SUBIÓ aunque la confirme un jefe; si quien subió ya es observador, 422 IMPORT_UPLOADER_GONE; cada fila rechazada trae `message` con el texto exacto.
 - Evidencia: unidad 2 201/2 201; e2e nuevo 20/20 dos veces; broadcasts-import* 53/53; e2e completo 775/775 en 35 archivos (una corrida previa falló 2 archivos —contacts-scope y public-api C15— sin pasar sola; ambos pasan solos y en la repetición completa); tsc 36 (base).
+
+## T5 — confirmar con campos, etiqueta y responsable · HECHA (2026-12-07)
+
+- Contrato: `POST /api/contacts/imports/:id/confirm {phoneColumn, nameColumn?, fields?:[{column,fieldId}|{column,create:{name,type,description?}}], tag?:{id}|{name}, ownerId?}` → `{created, updated, rejectedCount, rejected, truncated, emptied:[{fieldId,name,count}], tag?}`. Decisiones en `decisions.md` (2026-12-07 T5).
+- Pruebas nuevas: unidad `plan-import-values`, `import-field-map`; e2e `contacts-import-fields` (C14–C22, C2c, C34, xlsx, atomicidad, 5 000 × 5) y `contacts-import-limits` (429, 413, tipo, vacío, tope, 403 antes de 429); lector: decimal nativo con coma.
+
+- Revisión: seguridad APRUEBA; corrección RECHAZA (el lector pasaba todo número nativo a coma decimal: rompía teléfonos `…​.0` y el texto de `COLUMN` de la ruta vieja) → ronda 1 (66f6159, ce43319, 6baa038, 823886f): el texto del lector vuelve a ser el de 590d3de; columna nueva opcional `ContactImportRow.numeric` (migración aditiva `20261207200000_filas_carga_numericas`) para saber qué celdas eran número; etiqueta por nombre sin comodines y con el esquema de Etiquetas; un asesor SÍ crea etiqueta al importar (spec C20); campo borrado en paralelo → 409 `IMPORT_FIELD_GONE`; dos casos límite de fechas. Re-revisión: APRUEBA CON ARREGLOS → retoques aplicados: entero nativo mayor de 2^53 se lee del texto; solo se culpa al campo si la clave rota es la suya (otra clave → 409 `IMPORT_CHANGED_MEANWHILE`).
+- Evidencia (repetida por quien orquesta): unidad 2 240/2 240; e2e completo 814 pasan, 1 archivo (`contact-fields`) no arrancó por «Hook timed out in 10000ms» con la máquina cargada y solo pasa 27/27; `contacts-import-fields` 52/52 tras los retoques; `tsc` 36 (base); migraciones al día (32); sin filas de prueba.
+- Límites conocidos: el candado de campos se retiene toda la importación cuando el mapa trae `create`; los contactos ya creados se quedan si la confirmación falla después (diseño de T4); en libros 1904 una hora `00:00` exacta sale `01/01/1904`.
+- Reportado, sin tocar (sección Etiquetas): permite «Cartera» y «CARTERA» a la vez; `POST /tags` no rechaza NUL (posible 500).
+- Para T11: subir `hookTimeout` de e2e (tercera falsa alarma por arranque lento).
 
 ## Otros
 
@@ -53,4 +64,4 @@ Rama `feat/contactos-campos-importar` (apilada sobre `feat/difusiones-v2-cierre`
 
 ## Siguiente
 
-T4 (importador a Contactos) → T5, T6, T6b → T7 bocetos (aprobación) → T8–T10 → T11.
+T6, T6b → T7 bocetos (aprobación) → T8–T10 → T11.
