@@ -101,3 +101,12 @@ Referencia de pantallas: `../mockups/contactos-campos-importar.html`. Aprobado c
 5. Los valores que quedaron vacíos al importar: caja amarilla en el resumen, una línea por campo con la cantidad.
 6. Nuevo contacto: «Público» marcado por defecto para quien gestiona; los campos se añaden con «＋ Añadir un dato».
 7. Un número se MUESTRA con puntos de miles y coma decimal (`185.000`, `1.234,5`) en la ficha, en la lista y en el mensaje de la difusión; se sigue GUARDANDO normalizado.
+
+## T8 — pantalla «Campos» y campos en la ficha · HECHA (2026-12-07)
+
+- Commits: 89bef74 (servidor: un número sale con punto de miles y coma decimal en el mensaje), 6f90125 (pantalla y ficha), más el de pruebas.
+- Construido: `frontend/src/features/contact-fields/` (lista, crear, editar, eliminar, bloque de la ficha, formato de número), ruta `/campos`, entrada «Campos» en «Más» debajo de Difusiones y en «Perfil» en el celular (`navigation.ts` con `enPerfil`), bloque en `contact-profile-page.tsx` y estado «No encontramos este contacto» (C11).
+- Número (decisión 7): `formatNumberCo` en `backend/src/modules/contact-fields/format-field-value.ts` y `formatearNumero` en el frontend: operan sobre el texto (sin `Number`); lo que no tiene la forma guardada se muestra tal cual. Al editar, la caja arranca con el formato colombiano y se manda lo escrito (el servidor ya lo entiende, C34).
+- Pruebas: las de pantalla van con la API SIMULADA en el navegador (`e2e/campos-simulacion.ts`, config `playwright.campos.config.ts`, `pnpm test:e2e:campos`), porque al construir no había API ni Redis levantados. Las pruebas con servidor real de las demás pantallas no se corrieron.
+- Decisiones: la lista de Campos del observador sin campos no ofrece crear; un valor de sí/no se manda como verdadero/falso; solo se envían los campos que cambiaron; el bloque se actualiza con la respuesta del guardado sin esperar otra consulta.
+- Sin hacer (no es de T8): lista de contactos con columnas de campos; Importar, Nuevo contacto y Difusiones (T9, T10).
