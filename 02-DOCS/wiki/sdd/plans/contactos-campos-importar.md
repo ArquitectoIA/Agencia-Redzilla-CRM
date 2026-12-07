@@ -80,7 +80,7 @@ DELETE /:id                       -> 204                                 jefes
   errores: 409 FIELD_NAME_TAKEN · 422 FIELD_LIMIT_REACHED (50) · 409 FIELD_IN_USE {broadcasts:[nombre]} · 404
   type: TEXT | NUMBER | DATE | BOOLEAN, inmutable
 PUT    /api/contacts/:id/fields {values:{[fieldId]: string|number|boolean|null}} -> valores del contacto
-  - exige canWriteContact; null o '' borra el valor; valor que no cumple el tipo -> se guarda como ausente, nunca error
+  - exige canWriteContact; null o '' borra el valor; valor no vacío que no cumple el tipo -> 400 `FIELD_VALUE_INVALID` {fields:[{fieldId,name}]} con todos los culpables, todo o nada (la importación, en cambio, lo deja vacío y avisa)
 ```
 Forma guardada de un valor: texto canónico (`NUMBER` como lo escribió, normalizado; `DATE` `AAAA-MM-DD`; `BOOLEAN` `true|false`). Función pura `coerceFieldValue(type, raw) -> string | null`.
 
