@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
-import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Forward, Loader2, Paperclip, Star, Tag, UserPlus, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Forward, Loader2, MoreVertical, Paperclip, Star, Tag, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { botAtiende } from "../lib/resumen";
@@ -24,6 +24,7 @@ import type { Message } from "../types";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
 import { CHANNEL_META } from "./channel-icon";
 import { DatosDelCliente } from "./datos-del-cliente";
+import { MenuDelChat } from "./menu-del-chat";
 import { Composer, type ManejoDeComposer } from "./composer";
 import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
@@ -277,9 +278,14 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           </Link>
           <Avatar name={conversation.person.name} size={40} />
           <div className="min-w-0 flex-1">
-            <Link href={`/contactos/${conversation.personId}`} title={conversation.person.name ?? undefined} className="block truncate font-semibold hover:underline">
-              {conversation.person.name ?? "Sin nombre"}
-            </Link>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Link href={`/contactos/${conversation.personId}`} title={conversation.person.name ?? undefined} className="min-w-0 truncate font-semibold hover:underline">
+                {conversation.person.name ?? "Sin nombre"}
+              </Link>
+              {/* Lo que antes decía la campana: si el chat está silenciado o en favoritos. */}
+              {conversation.muted ? <BellOff role="img" aria-label="Chat silenciado" className="size-3.5 shrink-0 text-muted" /> : null}
+              {conversation.favorite ? <Star role="img" aria-label="Chat en favoritos" className="size-3.5 shrink-0 fill-current text-[#b45309] dark:text-warning" /> : null}
+            </div>
             <DatosDelCliente identificadores={conversation.person.identifiers} canal={conversation.channel.type} cuenta={cuenta} />
           </div>
           <div className="hidden items-center gap-2 min-[1700px]:flex">
@@ -291,44 +297,6 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             ) : null}
             <WindowCountdown window={conversation.window} />
           </div>
-          {!readOnly ? (
-            // Un solo botón para favorito y sonido: el encabezado no tiene sitio para dos más.
-            <DropdownMenu>
-              <DropdownTrigger asChild>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Favorito y sonido"
-                  title={conversation.muted ? "Chat silenciado" : conversation.favorite ? "Favorita" : "Favorito y sonido"}
-                  className={cn((conversation.muted || conversation.favorite) && "text-[#b45309] dark:text-warning")}
-                >
-                  {conversation.muted ? <BellOff /> : conversation.favorite ? <Star className="fill-current" /> : <Bell />}
-                </Button>
-              </DropdownTrigger>
-              <DropdownContent align="end">
-                <DropdownItem onSelect={() => personal.favorito.mutate(!conversation.favorite)}>
-                  <Star /> {conversation.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
-                </DropdownItem>
-                {conversation.muted ? (
-                  <DropdownItem onSelect={() => personal.silenciar.mutate(null)}>
-                    <Bell /> Activar sonido
-                  </DropdownItem>
-                ) : (
-                  <>
-                    <DropdownItem onSelect={() => personal.silenciar.mutate("8h")}>
-                      <BellOff /> Silenciar 8 horas
-                    </DropdownItem>
-                    <DropdownItem onSelect={() => personal.silenciar.mutate("1w")}>
-                      <BellOff /> Silenciar 1 semana
-                    </DropdownItem>
-                    <DropdownItem onSelect={() => personal.silenciar.mutate("always")}>
-                      <BellOff /> Silenciar siempre
-                    </DropdownItem>
-                  </>
-                )}
-              </DropdownContent>
-            </DropdownMenu>
-          ) : null}
           {!readOnly ? (
             <Button size="sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" title="Etiquetas de esta conversación">
               <Tag />
@@ -372,6 +340,14 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             >
               {archivada ? <ArchiveRestore /> : <Archive />} <span className="hidden min-[1536px]:inline">{archivada ? "Desarchivar" : "Archivar"}</span>
             </Button>
+          ) : null}
+          {/* El mismo menú que el ⋯ de la fila de la lista; sin «Archivar chat» porque el botón de arriba ya lo hace. */}
+          {!readOnly ? (
+            <MenuDelChat c={conversation} active archivada={archivada} sinArchivar>
+              <Button size="icon-sm" variant="ghost" aria-label="Más opciones del chat" title="Más opciones">
+                <MoreVertical />
+              </Button>
+            </MenuDelChat>
           ) : null}
         </header>
         <EtiquetasDialogo persona={conversation.person} open={etiquetando} onOpenChange={setEtiquetando} />

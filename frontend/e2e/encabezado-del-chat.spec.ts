@@ -126,6 +126,9 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     const id = datos.getByRole("button", { name: /Copiar ID/i });
     const usuario = datos.getByRole("button", { name: /Copiar usuario/i });
     await expect(usuario).toContainText("@ana.gomez");
+    // Sin icono de «@» al lado del texto (que ya lleva la suya): solo queda el icono de copiar.
+    await expect(usuario.locator("svg")).toHaveCount(1);
+    await expect(usuario).toHaveText(/^@ana\.gomez$/);
     const [x1, x2, x3] = [(await telefono.boundingBox())!.x, (await id.boundingBox())!.x, (await usuario.boundingBox())!.x];
     expect(x1).toBeLessThan(x2);
     expect(x2).toBeLessThan(x3);
