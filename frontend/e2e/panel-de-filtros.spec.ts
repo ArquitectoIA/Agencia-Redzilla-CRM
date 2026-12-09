@@ -99,13 +99,16 @@ test.describe("Filtros en columna fija (desde 1280 px)", () => {
     expect(columna!.width).toBeLessThanOrEqual(230);
   });
 
-  test("aunque la persona haya dejado el menú expandido, en la Bandeja va SIEMPRE en íconos y sin botón para expandirlo", async ({ app }) => {
+  test("aunque la persona haya dejado el menú expandido, en la Bandeja arranca en íconos; el botón sigue y expande solo por ahora", async ({ app }) => {
     await app.route(/\/api\/members\/me\/view$/, (route) => route.fulfill({ json: { ficha: null, menuCompacto: false } }));
     await abrir(app, "/bandeja");
     await expect(columnaDeFiltros(app)).toBeVisible();
-    const menu = await app.locator("aside").first().boundingBox();
-    expect(menu!.width).toBeLessThanOrEqual(70);
-    await expect(app.getByRole("button", { name: /Expandir menú|Contraer menú/ })).toHaveCount(0);
+    expect((await app.locator("aside").first().boundingBox())!.width).toBeLessThanOrEqual(70);
+    await app.getByRole("button", { name: "Expandir menú" }).click();
+    await expect.poll(async () => (await app.locator("aside").first().boundingBox())!.width).toBeGreaterThan(200);
+    await expect(columnaDeFiltros(app)).toBeVisible();
+    await app.getByRole("button", { name: "Contraer menú" }).click();
+    await expect.poll(async () => (await app.locator("aside").first().boundingBox())!.width).toBeLessThanOrEqual(70);
   });
 
   test("en Archivadas la columna sigue ahí y se sale de la lista eligiendo una vista", async ({ app }) => {
