@@ -37,6 +37,8 @@ export interface MessageStatusUpdate {
 /** A quién se le responde dentro del canal (wa_id/BSUID, PSID, visitor…). */
 export interface OutboundTarget {
   recipient: string;
+  /** Qué es `recipient`. Sin dato se entiende que es el identificador de siempre del canal (teléfono en WhatsApp). */
+  recipientType?: IdentifierType;
 }
 
 export interface OutboundMessage {

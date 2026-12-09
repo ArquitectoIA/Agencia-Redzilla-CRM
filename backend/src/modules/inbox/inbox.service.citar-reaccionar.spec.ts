@@ -42,7 +42,7 @@ describe('Reaccionar a un mensaje', () => {
   it('lo manda a WhatsApp, lo guarda como reacción del equipo y avisa en tiempo real', async () => {
     const { service, prisma, realtime, channels, run } = setup();
     const reactions = await run(() => service.reactToMessage('c1', 'm1', '👍'));
-    expect(channels.send).toHaveBeenCalledWith(expect.anything(), { recipient: '57300' }, { type: 'REACTION', reaction: { targetExternalId: 'wamid.OBJ', emoji: '👍' } });
+    expect(channels.send).toHaveBeenCalledWith(expect.anything(), { recipient: '57300', recipientType: 'PHONE' }, { type: 'REACTION', reaction: { targetExternalId: 'wamid.OBJ', emoji: '👍' } });
     expect(prisma.messageReaction.upsert).toHaveBeenCalledWith(
       expect.objectContaining({ where: { messageId_actor: { messageId: 'm1', actor: 'USER' } }, create: { accountId: 'acc-1', messageId: 'm1', actor: 'USER', emoji: '👍' } }),
     );

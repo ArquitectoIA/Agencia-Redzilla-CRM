@@ -109,7 +109,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
   async send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult> {
     if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
     const creds = JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
-    const payload = WhatsAppCloudAdapter.buildPayload(target.recipient, message);
+    const payload = WhatsAppCloudAdapter.buildPayload(target.recipient, message, target.recipientType);
 
     const res = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${channel.externalId}/messages`, {
       method: 'POST',
@@ -256,8 +256,10 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
   }
 
   /** Arma lo que se le manda a Meta: plantilla, reacción, archivo o texto (con cita si responde a un mensaje). */
-  static buildPayload(recipient: string, message: OutboundMessage): Record<string, unknown> {
-    const base = { messaging_product: 'whatsapp', to: recipient };
+  static buildPayload(recipient: string, message: OutboundMessage, recipientType: IdentifierType = 'PHONE'): Record<string, unknown> {
+    // Quien escribe con nombre de usuario no trae teléfono, solo un código de Meta (BSUID): ese código va en `recipient`.
+    // Si va en `to`, Meta lo busca como teléfono y responde 131030 (número no incluido en la lista de autorizados).
+    const base = { messaging_product: 'whatsapp', ...(recipientType === 'BSUID' ? { recipient } : { to: recipient }) };
     if (message.type === 'TEMPLATE') {
       return {
         ...base,

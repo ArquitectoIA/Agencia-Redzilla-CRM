@@ -107,7 +107,7 @@ describe('deliver: ubicación', () => {
   it('sale por el canal con las coordenadas y queda como enviado', async () => {
     const { service, send, prisma } = setupDeliver();
     await entregarUbicacion(service, { latitude: 4.6, longitude: -74.1, name: 'Oficina' });
-    expect(send).toHaveBeenCalledWith(expect.anything(), { recipient: '57300' }, expect.objectContaining({ type: 'LOCATION', location: { latitude: 4.6, longitude: -74.1, name: 'Oficina' } }));
+    expect(send).toHaveBeenCalledWith(expect.anything(), { recipient: '57300', recipientType: 'PHONE' }, expect.objectContaining({ type: 'LOCATION', location: { latitude: 4.6, longitude: -74.1, name: 'Oficina' } }));
     expect(prisma.message.update.mock.calls[0]![0].data).toMatchObject({ status: 'SENT', externalId: 'wamid.sent' });
   });
 

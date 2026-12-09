@@ -33,7 +33,7 @@ describe('InboxService.deliver: a quién escribe', () => {
       { type: 'BSUID', value: 'CO.1', retiredAt: null, createdAt: old },
     ]);
     await deliver(service);
-    expect(send).toHaveBeenCalledWith(expect.anything(), { recipient: 'CO.1' }, expect.anything());
+    expect(send).toHaveBeenCalledWith(expect.anything(), { recipient: 'CO.1', recipientType: 'BSUID' }, expect.anything());
   });
 
   it('con el teléfono nuevo vigente y el viejo retirado escribe al nuevo', async () => {
@@ -42,7 +42,7 @@ describe('InboxService.deliver: a quién escribe', () => {
       { type: 'PHONE', value: '573009998877', retiredAt: null, createdAt: new Date('2026-06-01') },
     ]);
     await deliver(service);
-    expect(send).toHaveBeenCalledWith(expect.anything(), { recipient: '573009998877' }, expect.anything());
+    expect(send).toHaveBeenCalledWith(expect.anything(), { recipient: '573009998877', recipientType: 'PHONE' }, expect.anything());
   });
 
   it('si hay dos teléfonos vigentes escribe al más reciente', async () => {
@@ -51,7 +51,7 @@ describe('InboxService.deliver: a quién escribe', () => {
       { type: 'PHONE', value: '573009998877', retiredAt: null, createdAt: new Date('2026-06-01') },
     ]);
     await deliver(service);
-    expect(send).toHaveBeenCalledWith(expect.anything(), { recipient: '573009998877' }, expect.anything());
+    expect(send).toHaveBeenCalledWith(expect.anything(), { recipient: '573009998877', recipientType: 'PHONE' }, expect.anything());
   });
 
   it('si solo hay identificadores retirados no envía y el mensaje queda fallido', async () => {
