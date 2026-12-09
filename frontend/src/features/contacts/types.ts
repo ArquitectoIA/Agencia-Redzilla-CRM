@@ -126,4 +126,5 @@ export const IDENTIFIER_LABEL: Record<string, string> = {
   TELEGRAM_ID: "Telegram",
   EMAIL: "Correo",
   VISIT_ID: "Visita web",
+  WA_USERNAME: "Usuario de WhatsApp",
 };

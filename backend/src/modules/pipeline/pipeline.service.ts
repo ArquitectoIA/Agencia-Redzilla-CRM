@@ -71,7 +71,7 @@ export class PipelineService {
       orderBy: [{ stageEnteredAt: 'asc' }],
       include: {
         person: {
-          select: { id: true, name: true, identifiers: { select: { type: true, value: true }, where: { retiredAt: null }, orderBy: { createdAt: 'desc' }, take: 2 }, tags: { select: { tag: { select: { id: true, name: true, color: true } } }, take: 3 } },
+          select: { id: true, name: true, identifiers: { select: { type: true, value: true }, where: { retiredAt: null, type: { not: 'WA_USERNAME' } }, orderBy: { createdAt: 'desc' }, take: 2 }, tags: { select: { tag: { select: { id: true, name: true, color: true } } }, take: 3 } },
         },
       },
     });
