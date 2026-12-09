@@ -216,12 +216,14 @@ test.describe("Ficha lateral: orden y bloques", () => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirFicha(app);
     const bloque = fichaDe(app).locator("section").filter({ hasText: /^Medios y archivos/i });
-    // Texto exacto de cada contador: «1 documento» y no «1 documentos», «2 fotos» y no «12 fotos».
-    const contador = (texto: RegExp) => bloque.getByRole("listitem").filter({ hasText: texto });
-    await expect(contador(/^2 fotos$/)).toHaveCount(1);
-    await expect(contador(/^1 documento$/)).toHaveCount(1);
-    await expect(contador(/^1 audio$/)).toHaveCount(1);
-    await expect(contador(/^1 video$/)).toHaveCount(1);
+    // Ya no hay botoncitos por tipo: un solo botón abre la ventana, y ahí cada filtro trae su cuenta.
+    await expect(bloque.getByRole("listitem")).toHaveCount(0);
+    await bloque.getByRole("button", { name: /^Archivos, enlaces y documentos/ }).click();
+    const ventana = app.getByRole("dialog", { name: "Archivos, enlaces y documentos" });
+    for (const [nombre, n] of [["Imágenes", "2"], ["Videos", "1"], ["Audios", "1"], ["Documentos", "1"], ["Enlaces", "0"]] as const) {
+      await expect(ventana.getByRole("tab", { name: new RegExp(`^${nombre}\\s*${n}$`) })).toBeVisible();
+    }
+    await app.keyboard.press("Escape");
     await expect(bloque.getByText(/sticker/i)).toHaveCount(0);
     // Dice de dónde salen los números: el chat carga por páginas.
     await expect(bloque.getByText("En los últimos mensajes del chat")).toBeVisible();
@@ -233,7 +235,6 @@ test.describe("Ficha lateral: orden y bloques", () => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirFicha(app);
     const bloque = fichaDe(app).locator("section").filter({ hasText: /^Medios y archivos/i });
-    await expect(bloque.getByRole("listitem").filter({ hasText: /^8 fotos$/ })).toHaveCount(1);
     await expect(bloque.getByTestId("miniaturas").locator("> *")).toHaveCount(6);
   });
 
@@ -251,11 +252,10 @@ test.describe("Ficha lateral: orden y bloques", () => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirFicha(app);
     const bloque = fichaDe(app).locator("section").filter({ hasText: /^Medios y archivos/i });
-    await expect(bloque.getByRole("button", { name: "Ver enlaces (2)" })).toBeVisible();
-    // Cada contador es un botón que abre la ventana ya filtrada en ese tipo.
-    await bloque.getByRole("button", { name: "Ver documentos (1)" }).click();
+    await bloque.getByRole("button", { name: /^Archivos, enlaces y documentos/ }).click();
     const ventana = app.getByRole("dialog", { name: "Archivos, enlaces y documentos" });
-    await expect(ventana.getByRole("tab", { name: /^Documentos/ })).toHaveAttribute("aria-selected", "true");
+    await expect(ventana.getByRole("tab", { name: /^Imágenes/ })).toHaveAttribute("aria-selected", "true");
+    await ventana.getByRole("tab", { name: /^Documentos/ }).click();
     await expect(ventana.getByRole("tabpanel").getByRole("listitem")).toHaveCount(1);
     // Cinco filtros, cada uno con su cuenta.
     for (const [nombre, n] of [["Imágenes", "2"], ["Videos", "1"], ["Audios", "1"], ["Documentos", "1"], ["Enlaces", "2"]] as const) {

@@ -127,4 +127,11 @@ test.describe("Fondo del chat", () => {
     await panel.getByLabel("Código del color de fondo").fill("#12");
     await expect(app.locator("html")).toHaveAttribute("data-fondo", antes ?? "beige");
   });
+
+  test("sin ningún chat abierto no se pinta el fondo del chat: solo se ve dentro de una conversación", async ({ app }) => {
+    test.skip(esMovil(app), "En el celular no hay pantalla vacía");
+    await abrir(app, "/bandeja");
+    await expect(app.getByText("Elige una conversación")).toBeVisible();
+    await expect(app.locator("div.chat-pattern")).toHaveCount(0);
+  });
 });
