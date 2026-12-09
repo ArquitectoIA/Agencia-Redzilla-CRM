@@ -8,7 +8,7 @@ import { Dialog } from "@/components/ui/overlays";
 import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
 import { Popover } from "@/components/ui/overlays";
 import { EmptyState } from "@/components/brand/brand";
-import { useActiveAccount } from "@/features/auth/store/session.store";
+import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useMemberMap, useMembers } from "@/features/team";
 import { NuevoContactoDialog } from "@/features/contacts/components/nuevo-contacto-dialog";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
@@ -27,6 +27,7 @@ import { ConversationItem } from "./conversation-item";
 
 export function ConversationList({ activeId }: { activeId?: string }) {
   const account = useActiveAccount();
+  const yo = useSession((s) => s.user);
   const { filtros, consulta, cambiar, esAsesor, permitidas } = useFiltrosBandeja();
   const [nuevoContacto, setNuevoContacto] = useState(false);
   const { data: counts } = useInboxCounts();
@@ -333,7 +334,9 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                 consulta={consulta}
                 busqueda={filtros.search}
                 archivada={!!filtros.archived}
-                assigneeName={c.assigneeId ? members.get(c.assigneeId)?.name : undefined}
+                // Mis chats: mi nombre sale de mi sesión, aunque yo no aparezca en la lista del equipo.
+                assigneeName={c.assigneeId ? (c.assigneeId === yo?.id ? yo.name : members.get(c.assigneeId)?.name) : undefined}
+                asignadaAMi={!!c.assigneeId && c.assigneeId === yo?.id}
                 seleccion={seleccionando ? { marcada: elegidos.has(c.id), alternar: () => alternarChat(c.id) } : undefined}
               />
             ))}

@@ -57,15 +57,23 @@ export function SelectorDeAsesor({
   const otros = puedeAsignarAOtros ? (equipo?.members ?? []).filter((m) => m.isActive && ["ADVISOR", "MANAGER"].includes(m.role) && m.userId !== yo?.id) : [];
   const chatsDe = (id: string) => (conteo ? (conteo[id] ?? 0) : undefined);
   // Con asesor pero sin nombre conocido (el equipo aún no carga, o ya no está en la lista): se dice que está asignada.
+  const esYo = !!asignadoA && asignadoA.id === yo?.id;
   const titulo = asignadoA ? `Asignada a ${asignadoA.name}` : tieneAsesor ? "Asignada" : "Sin asignar";
 
   return (
     <DropdownMenu open={abierto} onOpenChange={setAbierto}>
       <DropdownTrigger asChild>
-        <Button size="sm" variant="secondary" className="max-w-44" aria-label={asignadoA ? `Asignada a ${asignadoA.name}` : tieneAsesor ? "Asignada" : "Asignar"} title={titulo}>
-          {asignadoA ? <Avatar name={asignadoA.name} size={20} /> : <UserPlus />}
-          <span className="hidden truncate min-[1536px]:inline">{asignadoA ? asignadoA.name.split(" ")[0] : tieneAsesor ? "Asignada" : "Asignar"}</span>
-          <ChevronDown className="hidden size-3.5 text-muted min-[1536px]:block" />
+        <Button
+          size="sm"
+          variant="secondary"
+          // Con asesor: pastilla azul con su foto, bien a la vista. Sin asesor: borde discontinuo ámbar que pide que alguien lo tome.
+          className={cn("max-w-48 border-[1.5px] px-2 font-semibold", tieneAsesor ? "border-info/50 bg-info/10 text-info hover:bg-info/15" : "border-dashed border-[#d97706] bg-warning/10 text-[#b45309] hover:bg-warning/15 dark:text-warning")}
+          aria-label={asignadoA ? `Asignada a ${asignadoA.name}` : tieneAsesor ? "Asignada" : "Asignar"}
+          title={titulo}
+        >
+          {asignadoA ? <Avatar name={asignadoA.name} size={24} /> : <UserPlus />}
+          <span className="hidden truncate min-[1536px]:inline">{asignadoA ? (esYo ? "Tú" : asignadoA.name.trim().split(" ")[0] || "Asignada") : tieneAsesor ? "Asignada" : "Asignar"}</span>
+          <ChevronDown className="hidden size-3.5 opacity-70 min-[1536px]:block" />
         </Button>
       </DropdownTrigger>
       <DropdownContent align="end" className="w-80">
