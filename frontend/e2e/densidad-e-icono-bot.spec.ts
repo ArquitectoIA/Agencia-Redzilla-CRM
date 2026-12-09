@@ -9,7 +9,7 @@ const filas = (page: Page) => page.locator('a[href^="/bandeja/"]');
 const altoDeLaPrimera = async (page: Page) => Math.round((await filas(page).first().boundingBox())!.height);
 
 async function elegirDensidad(page: Page, nombre: "Compacta" | "Normal" | "Amplia") {
-  await page.getByRole("button", { name: "Densidad de la lista" }).click();
+  await page.getByRole("button", { name: "Configuración visual" }).click();
   await page.getByRole("menuitem", { name: new RegExp(`^${nombre}`) }).click();
 }
 
@@ -197,7 +197,7 @@ test.describe("Densidad de la lista", () => {
   test("el menú marca la densidad activa", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await elegirDensidad(app, "Amplia");
-    await app.getByRole("button", { name: "Densidad de la lista" }).click();
+    await app.getByRole("button", { name: "Configuración visual" }).click();
     await expect(app.getByRole("menuitem", { name: /^Amplia/ }).locator("svg").last()).toBeVisible();
   });
 });

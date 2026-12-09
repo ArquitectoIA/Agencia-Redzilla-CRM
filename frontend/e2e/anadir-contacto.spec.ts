@@ -133,7 +133,7 @@ test.describe("Añadir contacto: quien solo puede mirar", () => {
 
   test("no ve el botón", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    await expect(app.getByRole("button", { name: "Densidad de la lista" })).toBeVisible();
+    await expect(app.getByRole("button", { name: "Configuración visual" })).toBeVisible();
     await expect(boton(app)).toHaveCount(0);
   });
 });
