@@ -284,7 +284,7 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
 
       {/* Lo compartido en el chat */}
       <Block id="medios" icon={<ImageIcon />} title="Medios y archivos">
-        <FichaHistorial mensajes={mensajes ?? []} cargando={cargandoMensajes} fallo={falloMensajes} />
+        <FichaHistorial conversationId={conversation.id} mensajes={mensajes ?? []} cargando={cargandoMensajes} fallo={falloMensajes} />
       </Block>
 
       {/* Lo comercial: oportunidad, precalificación y notas, en una sola tarjeta */}
