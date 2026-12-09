@@ -33,8 +33,9 @@ function setup(f: { found?: Record<string, unknown> | null; states?: Estado[]; r
     conversation: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => (f.found === undefined ? null : f.found)), count: vi.fn(async () => 0) },
     scheduledReminder: { findMany: vi.fn(async () => []) },
     conversationUserState: { findMany: stateFindMany, upsert },
-    message: { groupBy: vi.fn(async () => (f.unread ? [{ conversationId: 'c1', _count: { _all: f.unread } }] : [])) },
     membership: { findFirst: vi.fn(async () => ({ createdAt: SINCE })) },
+    // El conteo de no leídos de la lista es una consulta directa (sin las que la IA ya contestó).
+    $queryRaw: vi.fn(async () => (f.unread ? [{ conversationId: 'c1', n: f.unread }] : [])),
   };
   const realtime = { toAccount: vi.fn(), toUser: vi.fn() };
   const channels = { adapter: () => ({ hasServiceWindow: false, recipientIdentifier: ['PHONE'] }) };

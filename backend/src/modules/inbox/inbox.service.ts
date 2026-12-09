@@ -18,6 +18,7 @@ import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
+import { mensajeSinRespuestaDeIa } from './unread-rules.js';
 import { enMB, limiteDeClase, MAX_PESO_POR_REENVIO, MAX_VIDEO_A_COMPRIMIR, nombreSeguro, validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
 import { aNotaDeVoz } from './audio-converter.js';
 import { avisoDeTamano, dimensionesWebp, LADO_STICKER } from './sticker-rules.js';
@@ -289,7 +290,8 @@ export class InboxService {
 
   /**
    * Conversaciones sin leer de esta persona: las que marcó como no leídas y las que tienen mensajes de la persona
-   * posteriores a su última lectura. Siempre dentro de la cuenta; el alcance del asesor se aplica después con `baseWhere`.
+   * posteriores a su última lectura que la IA no contestó (ver `mensajeSinRespuestaDeIa`). Siempre dentro de la cuenta;
+   * el alcance del asesor se aplica después con `baseWhere`.
    */
   private async unreadIds(scope: TenantScope): Promise<string[]> {
     const rows = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
@@ -301,7 +303,8 @@ export class InboxService {
           SELECT 1 FROM "Message" m
           WHERE m."conversationId" = c."id" AND m."accountId" = ${scope.accountId}
             AND m."direction" = 'INBOUND' AND m."type" <> 'NOTE'
-            AND m."createdAt" > COALESCE(s."lastReadAt", mb."createdAt", TIMESTAMP 'epoch')))`);
+            AND m."createdAt" > COALESCE(s."lastReadAt", mb."createdAt", TIMESTAMP 'epoch')
+            AND ${mensajeSinRespuestaDeIa}))`);
     return rows.map((r) => r.id);
   }
 
@@ -337,17 +340,18 @@ export class InboxService {
       }
       reminders.set(r.conversationId, summary);
     }
-    const groups = await this.prisma.message.groupBy({
-      by: ['conversationId'],
-      where: {
-        accountId: scope.accountId,
-        direction: 'INBOUND',
-        type: { not: 'NOTE' },
-        OR: ids.map((id) => ({ conversationId: id, createdAt: { gt: byConversation.get(id)?.lastReadAt ?? since } })),
-      },
-      _count: { _all: true },
-    });
-    const unread = new Map(groups.map((g) => [g.conversationId, g._count._all]));
+    // Lo que esta persona no ha leído y la IA no contestó: la misma regla que la vista «No leídas» y el número del icono.
+    const groups = await this.prisma.$queryRaw<{ conversationId: string; n: number }[]>(Prisma.sql`
+      SELECT m."conversationId", COUNT(*)::int AS n
+      FROM "Message" m
+      JOIN "Conversation" c ON c."id" = m."conversationId"
+      LEFT JOIN "ConversationUserState" s ON s."conversationId" = m."conversationId" AND s."userId" = ${scope.userId}
+      WHERE m."accountId" = ${scope.accountId} AND m."conversationId" IN (${Prisma.join(ids)})
+        AND m."direction" = 'INBOUND' AND m."type" <> 'NOTE'
+        AND m."createdAt" > COALESCE(s."lastReadAt", ${since})
+        AND ${mensajeSinRespuestaDeIa}
+      GROUP BY m."conversationId"`);
+    const unread = new Map(groups.map((g) => [g.conversationId, g.n]));
     const now = new Date();
     return items.map((item) => {
       const state = byConversation.get(item.id);
@@ -2076,18 +2080,20 @@ export class InboxService {
       this.prisma.conversationUserState.findFirst({ where: { accountId, userId, conversationId }, select: { lastReadAt: true } }),
       this.prisma.membership.findFirst({ where: { accountId, userId }, select: { createdAt: true } }),
     ]);
-    const where = {
-      accountId,
-      conversationId,
-      direction: 'INBOUND' as const,
-      type: { not: 'NOTE' as const },
-      createdAt: { gt: state?.lastReadAt ?? member?.createdAt ?? new Date(0) },
-    };
-    const [count, latest] = await Promise.all([
-      this.prisma.message.count({ where }),
-      this.prisma.message.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, select: { type: true, body: true, createdAt: true } }),
+    const desde = state?.lastReadAt ?? member?.createdAt ?? new Date(0);
+    // Mismas condiciones que la lista: del cliente, sin notas, después de la última lectura y sin respuesta de la IA.
+    const donde = Prisma.sql`
+      FROM "Message" m
+      JOIN "Conversation" c ON c."id" = m."conversationId"
+      WHERE m."accountId" = ${accountId} AND m."conversationId" = ${conversationId}
+        AND m."direction" = 'INBOUND' AND m."type" <> 'NOTE'
+        AND m."createdAt" > ${desde}
+        AND ${mensajeSinRespuestaDeIa}`;
+    const [total, latest] = await Promise.all([
+      this.prisma.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT COUNT(*)::int AS n ${donde}`),
+      this.prisma.$queryRaw<{ type: Message['type']; body: string | null; createdAt: Date }[]>(Prisma.sql`SELECT m."type", m."body", m."createdAt" ${donde} ORDER BY m."createdAt" DESC LIMIT ${limit}`),
     ]);
-    return { count, latest: latest.reverse() };
+    return { count: total[0]?.n ?? 0, latest: latest.reverse() };
   }
 
   /**

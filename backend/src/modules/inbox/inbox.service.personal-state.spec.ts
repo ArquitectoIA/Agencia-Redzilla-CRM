@@ -13,7 +13,7 @@ interface Fake {
   conversations?: Record<string, unknown>[];
   pinnedConversations?: Record<string, unknown>[];
   states?: Record<string, unknown>[];
-  groups?: { conversationId: string; _count: { _all: number } }[];
+  groups?: { conversationId: string; n: number }[];
   unreadIds?: string[];
   pinnedCount?: number;
   found?: Record<string, unknown> | null;
@@ -31,18 +31,22 @@ function setup(f: Fake = {}) {
     return f.states ?? [];
   });
   const upsert = vi.fn(async (_args: Record<string, unknown>) => ({}));
-  const groupBy = vi.fn(async (_args: Record<string, unknown>) => f.groups ?? []);
   const conversationFindFirst = vi.fn(async (_args: Record<string, unknown>) => (f.found === undefined ? null : f.found));
   const count = vi.fn(async (_args: Record<string, unknown>) => 0);
   const stateCount = vi.fn(async (_args: Record<string, unknown>) => f.pinnedCount ?? 0);
   // La consulta de «archivadas» también pasa por aquí: en estas pruebas no hay ninguna archivada.
-  const queryRaw = vi.fn(async (...args: unknown[]) => (JSON.stringify(args).includes('archivedAt') ? [] : (f.unreadIds ?? []).map((id) => ({ id }))));
+  // También pasan por aquí el conteo de la lista (COUNT) y la vista «No leídas» (ids); la de «archivadas» no tiene ninguna.
+  const queryRaw = vi.fn(async (...args: unknown[]) => {
+    const texto = JSON.stringify(args);
+    if (texto.includes('archivedAt')) return [];
+    if (texto.includes('COUNT(*)')) return f.groups ?? [];
+    return (f.unreadIds ?? []).map((id) => ({ id }));
+  });
   const prisma = {
     account: { findUnique: vi.fn(async () => ({ slaResolutionHours: null })) },
     conversation: { findMany: conversationFindMany, findFirst: conversationFindFirst, count },
     scheduledReminder: { findMany: vi.fn(async () => []) },
     conversationUserState: { findMany: stateFindMany, upsert, count: stateCount },
-    message: { groupBy },
     membership: { findFirst: vi.fn(async () => ({ createdAt: SINCE })) },
     $queryRaw: queryRaw,
   };
@@ -51,26 +55,33 @@ function setup(f: Fake = {}) {
   const service = new InboxService(prisma as never, realtime as never, {} as never, channels as never, {} as never, {} as never);
   const as = <T>(fn: () => Promise<T>, role: 'ADMIN' | 'ADVISOR' = 'ADMIN') =>
     TenantContext.run({ userId: 'u1', accountId: 'acc-1', role, isPlatformAdmin: false }, fn);
-  return { service, as, conversationFindMany, upsert, groupBy, queryRaw, realtime, stateCount, count };
+  return { service, as, conversationFindMany, upsert, queryRaw, realtime, stateCount, count };
 }
 const conv = (id: string, extra: Record<string, unknown> = {}) => ({ id, accountId: 'acc-1', unreadCount: 9, messages: [], channel: { type: 'WHATSAPP', status: 'CONNECTED' }, person: { identifiers: [] }, ...extra });
 
 describe('No leídos por asesor', () => {
   it('cuenta los mensajes entrantes posteriores a la última lectura de ESTA persona y ignora el contador compartido', async () => {
-    const { service, as, groupBy } = setup({
+    const { service, as, queryRaw } = setup({
       conversations: [conv('c1'), conv('c2')],
       states: [{ conversationId: 'c1', lastReadAt: READ_AT, markedUnread: false, pinnedAt: null }],
-      groups: [{ conversationId: 'c1', _count: { _all: 2 } }],
+      groups: [{ conversationId: 'c1', n: 2 }],
     });
     const page = await as(() => service.list({}));
     expect(page.items.map((i) => [i.id, i.unreadCount])).toEqual([['c1', 2], ['c2', 0]]);
-    const where = (groupBy.mock.calls[0][0] as Record<string, any>).where;
-    expect(where).toMatchObject({ accountId: 'acc-1', direction: 'INBOUND', type: { not: 'NOTE' } });
-    // c1 desde su lectura; c2, sin registro, desde que la persona entró al equipo (no hereda el histórico).
-    expect(where.OR).toEqual([
-      { conversationId: 'c1', createdAt: { gt: READ_AT } },
-      { conversationId: 'c2', createdAt: { gt: SINCE } },
-    ]);
+    const conteo = queryRaw.mock.calls.filter((c) => JSON.stringify(c).includes('COUNT(*)'));
+    expect(conteo).toHaveLength(1);
+    const sql = conteo[0][0] as { strings: string[]; values: unknown[] };
+    const texto = sql.strings.join('?');
+    // Solo mensajes del cliente (sin notas), de esta cuenta, de las conversaciones de la página y de ESTA persona.
+    expect(texto).toContain(`"direction" = 'INBOUND' AND m."type" <> 'NOTE'`);
+    expect(sql.values).toEqual(expect.arrayContaining(['u1', 'acc-1', 'c1', 'c2']));
+    // Sin registro de lectura, desde que la persona entró al equipo (no hereda el histórico); con registro, desde su lectura (COALESCE en el SQL).
+    expect(texto).toContain(`COALESCE(s."lastReadAt", `);
+    expect(sql.values).toContainEqual(SINCE);
+    // Y la regla de la IA: lo que la IA contestó no cuenta, salvo que el chat esté entregado a una persona.
+    expect(texto).toContain(`a."senderType" = 'AI'`);
+    expect(texto).toContain(`a."status" IN ('SENT', 'DELIVERED', 'READ')`);
+    expect(texto).toContain(`c."aiState" = 'HANDED_OFF'`);
   });
 
   it('devuelve si la marcó como no leída y si está fijada', async () => {
@@ -90,6 +101,9 @@ describe('No leídos por asesor', () => {
     const sql = JSON.stringify(sinLeer[0]);
     expect(sql).toContain('acc-1');
     expect(sql).toContain('u1');
+    // La misma regla de la IA que el número de la lista.
+    expect(sql).toContain(`a.\\"senderType\\" = 'AI'`);
+    expect(sql).toContain('HANDED_OFF');
     expect(JSON.stringify((conversationFindMany.mock.calls[0][0] as Record<string, unknown>).where)).toContain('"id":{"in":["c7","c8"]}');
   });
 
