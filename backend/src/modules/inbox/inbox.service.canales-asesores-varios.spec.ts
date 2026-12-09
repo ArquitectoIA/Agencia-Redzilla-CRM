@@ -23,10 +23,7 @@ function setup() {
 }
 const condiciones = (args: Record<string, any>, campo: 'channelId' | 'assigneeId') => (args.where.AND as Record<string, any>[]).filter((c) => campo in c && Object.keys(c).length === 1).map((c) => c[campo]);
 
-describe.each([
-  ['channelId', 'canales y números'],
-  ['assigneeId', 'responsables'],
-] as const)('Filtrar por varios %s (%s)', (campo) => {
+describe.each(['channelId', 'assigneeId'] as const)('Filtrar por varios %s', (campo) => {
   it('con una sola pide solo esa', async () => {
     const { service, as, conversationFindMany } = setup();
     await as(() => service.list({ view: 'all', [campo]: 'a1' }));

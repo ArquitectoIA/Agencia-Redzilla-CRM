@@ -78,7 +78,7 @@ export function MenuDeFiltros({ canales, miembros, canalesElegidos, responsables
     <Popover
       align="end"
       label="Filtros de la bandeja"
-      className="w-[19.5rem] space-y-3"
+      className="w-[22rem] max-w-[calc(100vw-1.5rem)] space-y-3"
       trigger={
         <Button variant={total ? "subtle" : "ghost"} size="icon-sm" aria-label="Filtros" className="relative">
           <SlidersHorizontal />
