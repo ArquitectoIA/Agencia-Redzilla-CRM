@@ -1,4 +1,5 @@
 import { abrir, expect, test } from "./fixtures";
+import { abrirListas } from "./ayudas-filtros";
 
 /**
  * «Administrar etiquetas»: cambiar nombre y color o borrar una etiqueta del catálogo. El servidor se simula: no se toca
@@ -6,7 +7,7 @@ import { abrir, expect, test } from "./fixtures";
  */
 const abrirAdministrador = async (page: import("@playwright/test").Page) => {
   await abrir(page, "/bandeja?vista=todas");
-  await page.getByRole("button", { name: /Filtrar por etiqueta|Etiquetas:/ }).click();
+  await abrirListas(page);
   await page.getByRole("menuitem", { name: "Administrar etiquetas" }).click();
   const dialogo = page.getByRole("dialog", { name: "Administrar etiquetas" });
   await expect(dialogo).toBeVisible();

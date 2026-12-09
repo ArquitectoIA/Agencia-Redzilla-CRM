@@ -30,6 +30,7 @@ async function estaSilenciado(page: import("@playwright/test").Page, esperado?: 
   return silenciado;
 }
 import { abrir, expect, test } from "./fixtures";
+import { abrirListas, botonDeFiltros } from "./ayudas-filtros";
 
 /**
  * Sonido, silenciar y favoritos (todo personal de cada cuenta).
@@ -40,7 +41,6 @@ import { abrir, expect, test } from "./fixtures";
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
 const maria = /María Fernanda López/;
-const botonListas = (page: Page) => page.getByRole("button", { name: /^(Filtrar por etiqueta|Etiquetas?: )/ });
 // En pantallas anchas las opciones salen como submenú; en el celular, en una ventanita con botones.
 const opcionDeSilencio = (page: Page, nombre: string) =>
   (page.viewportSize()?.width ?? 1280) < 768 ? page.getByRole("dialog").getByRole("button", { name: nombre }) : page.getByRole("menuitem", { name: nombre });
@@ -156,17 +156,17 @@ test.describe("Favoritos", () => {
       await menu.getByRole("menuitem", { name: "Agregar a favoritos" }).click();
       await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toBeVisible();
 
-      await botonListas(app).click();
+      await abrirListas(app);
       const lista = app.getByRole("menu");
       await expect(lista.getByRole("menuitem", { name: /Favoritos/ })).toBeVisible();
       await lista.getByRole("menuitem", { name: /Favoritos/ }).click();
       await expect(app).toHaveURL(/favoritos=1/);
-      await expect(botonListas(app)).toContainText("Favoritos");
+      await expect(botonDeFiltros(app)).toContainText("Favoritos");
       await expect(fila(app, maria)).toBeVisible();
       await expect(fila(app, /Carlos Andrés Pérez/)).toHaveCount(0);
 
       // «Todas» quita el filtro.
-      await botonListas(app).click();
+      await abrirListas(app);
       await app.getByRole("menuitem", { name: /^Todas/ }).click();
       await expect(app).not.toHaveURL(/favoritos=1/);
       await expect(fila(app, /Carlos Andrés Pérez/)).toBeVisible();

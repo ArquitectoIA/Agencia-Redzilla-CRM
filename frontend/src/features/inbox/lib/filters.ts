@@ -73,9 +73,16 @@ export function escribirFiltros(filtros: InboxFilters, vistaPorDefecto: InboxVie
 export const VISTAS_EQUIPO: InboxView[] = ["all", "unread", "unanswered", "mine", "unassigned", "handoff", "overdue", "bot"];
 export const VISTAS_ASESOR: InboxView[] = ["unread", "unanswered", "mine", "handoff", "overdue"];
 
-/** Las que van siempre a la vista; el resto va en «Más». */
-export const VISTAS_PRINCIPALES_EQUIPO: InboxView[] = ["all", "unread", "unanswered", "mine"];
-export const VISTAS_PRINCIPALES_ASESOR: InboxView[] = ["unread", "unanswered", "mine"];
+/** Cómo se agrupan las vistas en el panel «Filtrando por»: lo que pide acción, y cómo se reparte el trabajo. */
+export const GRUPOS_DE_VISTAS: { titulo: string; vistas: InboxView[] }[] = [
+  { titulo: "Atención", vistas: ["unanswered", "unread", "handoff", "overdue"] },
+  { titulo: "Reparto", vistas: ["mine", "unassigned", "bot", "all"] },
+];
+
+/** Los grupos con solo las vistas que ese rol puede ver (sin grupos vacíos). */
+export function gruposPara(permitidas: readonly InboxView[]) {
+  return GRUPOS_DE_VISTAS.map((g) => ({ titulo: g.titulo, vistas: g.vistas.filter((v) => permitidas.includes(v)) })).filter((g) => g.vistas.length > 0);
+}
 
 /** Qué dice la lista cuando una vista está vacía, nombrando la vista. */
 export const VACIO_DE_VISTA: Record<InboxView, { titulo: string; descripcion?: string }> = {

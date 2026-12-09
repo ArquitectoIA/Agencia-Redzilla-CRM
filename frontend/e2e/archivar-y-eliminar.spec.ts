@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
+import { abrirFiltros } from "./ayudas-filtros";
 
 /**
  * Ya no existe «Resolver»: el botón de arriba del chat es «Archivar» (manda el chat a «Archivadas», que es personal) y
@@ -28,6 +29,7 @@ test.describe("Sin «Resolver»", () => {
       await app.getByRole("button", { name: "Archivar" }).click();
       await expect(app).toHaveURL(/\/bandeja(\?|$)/);
       await expect(fila(app, laura)).toHaveCount(0);
+      await abrirFiltros(app);
       await app.getByRole("button", { name: "Archivadas" }).click();
       await expect(fila(app, laura)).toBeVisible();
     } finally {
@@ -51,6 +53,7 @@ test.describe("Archivar y desarchivar desde el chat", () => {
     await app.getByRole("menuitem", { name: "Archivar chat" }).click();
     await expect(fila(app, laura)).toHaveCount(0);
     try {
+      await abrirFiltros(app);
       await app.getByRole("button", { name: "Archivadas" }).click();
       await expect(fila(app, laura)).toBeVisible();
       await fila(app, laura).click();

@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
+import { abrirFiltros } from "./ayudas-filtros";
 
 /**
  * Archivar chats: el menú de la fila trae «Archivar chat», el chat sale de la bandeja y aparece en «Archivadas»,
@@ -22,6 +23,8 @@ test.describe("Archivar chats", () => {
     await abrirMenu(app, laura);
     await app.getByRole("menuitem", { name: "Archivar chat" }).click();
     await expect(fila(app, laura)).toHaveCount(0);
+
+    await abrirFiltros(app);
 
     await app.getByRole("button", { name: "Archivadas" }).click();
     await expect(app).toHaveURL(/archivadas=1/);
@@ -75,8 +78,10 @@ test.describe("Archivar chats", () => {
     await abrirMenu(app, laura);
     await app.getByRole("menuitem", { name: "Archivar chat" }).click();
     try {
+      await abrirFiltros(app);
       await expect(app.getByLabel("1 archivados")).toHaveText("1");
       await app.reload();
+      await abrirFiltros(app);
       await expect(app.getByLabel("1 archivados")).toBeVisible();
     } finally {
       await abrir(app, "/bandeja?vista=todas&archivadas=1");
