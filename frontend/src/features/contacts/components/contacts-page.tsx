@@ -3,17 +3,20 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Search, Trash2, X } from "lucide-react";
+import { Download, Plus, Search, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Avatar, Input, Select, Skeleton, TagChip } from "@/components/ui/primitives";
+import { Avatar, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/brand/brand";
 import { useActiveAccount } from "@/features/auth/store/session.store";
-import { useMemberMap } from "@/features/team";
 import { formatPhone, timeAgo } from "@/lib/format";
 import { useContactMutations, useContacts, useTags } from "../hooks/use-contacts";
+import { EtiquetasCelda } from "./etiquetas-celda";
+import { ExportarDialog } from "./exportar-dialog";
+import { ImportarDialog } from "./importar-dialog";
 import { NuevoContactoDialog } from "./nuevo-contacto-dialog";
+import { ResponsableSelect } from "./responsable-select";
 
 export function ContactsPage() {
   const account = useActiveAccount();
@@ -24,11 +27,13 @@ export function ContactsPage() {
   const [creating, setCreating] = useState(() => params.get("nuevo") === "1");
   const query = useContacts({ search: search || undefined, tagId: tagId || undefined });
   const { data: tags } = useTags();
-  const members = useMemberMap();
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+  const [importando, setImportando] = useState(false);
+  const [exportando, setExportando] = useState(false);
 
-  // Eliminar contactos de verdad es de quien gestiona el equipo: se elige en la lista y se confirma.
+  // Eliminar, reasignar, importar y exportar contactos es de quien gestiona el equipo. Etiquetar, de cualquiera que no sea observador.
   const puedeEliminar = ["OWNER", "ADMIN", "MANAGER"].includes(account?.role ?? "");
+  const puedeEtiquetar = account?.role !== "VIEWER";
   const mutaciones = useContactMutations();
   const [elegidos, setElegidos] = useState<Set<string>>(new Set());
   const [confirmando, setConfirmando] = useState(false);
@@ -49,11 +54,23 @@ export function ContactsPage() {
         title="Contactos"
         description="Cada persona con un solo person_id, aunque escriba por varios canales o números."
         actions={
-          account?.role !== "VIEWER" ? (
-            <Button variant="primary" onClick={() => setCreating(true)}>
-              <Plus /> Nuevo contacto
-            </Button>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            {puedeEliminar ? (
+              <>
+                <Button variant="secondary" onClick={() => setImportando(true)}>
+                  <Upload /> Importar
+                </Button>
+                <Button variant="secondary" onClick={() => setExportando(true)}>
+                  <Download /> Exportar
+                </Button>
+              </>
+            ) : null}
+            {account?.role !== "VIEWER" ? (
+              <Button variant="primary" onClick={() => setCreating(true)}>
+                <Plus /> Nuevo contacto
+              </Button>
+            ) : null}
+          </div>
         }
       />
       <div className="flex flex-wrap gap-2">
@@ -113,7 +130,6 @@ export function ContactsPage() {
                 <th className="hidden px-4 py-2.5 font-medium md:table-cell">Teléfono</th>
                 <th className="hidden px-4 py-2.5 font-medium lg:table-cell">Etiquetas</th>
                 <th className="hidden px-4 py-2.5 font-medium md:table-cell">Responsable</th>
-                <th className="px-4 py-2.5 text-right font-medium">Puntaje</th>
                 <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Actividad</th>
               </tr>
             </thead>
@@ -142,14 +158,11 @@ export function ContactsPage() {
                   </td>
                   <td className="hidden px-4 py-3 text-muted tabular md:table-cell">{formatPhone(c.identifiers.find((i) => i.type === "PHONE")?.value) || "—"}</td>
                   <td className="hidden px-4 py-3 lg:table-cell">
-                    <div className="flex flex-wrap gap-1">
-                      {c.tags.slice(0, 3).map((t) => (
-                        <TagChip key={t.tag.id} name={t.tag.name} color={t.tag.color} ai={t.source === "AI"} />
-                      ))}
-                    </div>
+                    <EtiquetasCelda contacto={c} catalogo={tags ?? []} puedeEditar={puedeEtiquetar} />
                   </td>
-                  <td className="hidden px-4 py-3 text-muted md:table-cell">{c.ownerId ? members.get(c.ownerId)?.name : "—"}</td>
-                  <td className="px-4 py-3 text-right font-semibold tabular">{c.score ?? "—"}</td>
+                  <td className="hidden px-2 py-3 md:table-cell">
+                    <ResponsableSelect personId={c.id} ownerId={c.ownerId} puedeAsignar={puedeEliminar} />
+                  </td>
                   <td className="hidden px-4 py-3 text-muted sm:table-cell">{timeAgo(c.updatedAt)}</td>
                 </tr>
               ))}
@@ -166,6 +179,12 @@ export function ContactsPage() {
       </div>
 
       <NuevoContactoDialog open={creating} onOpenChange={setCreating} />
+      {puedeEliminar ? (
+        <>
+          <ImportarDialog open={importando} onOpenChange={setImportando} />
+          <ExportarDialog open={exportando} onOpenChange={setExportando} elegidos={elegidosVisibles} filtros={{ search: search || undefined, tagId: tagId || undefined }} />
+        </>
+      ) : null}
       <Dialog
         open={confirmando}
         onOpenChange={setConfirmando}

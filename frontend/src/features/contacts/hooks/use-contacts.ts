@@ -88,6 +88,36 @@ export function useContactMutations(personId?: string) {
   };
 }
 
+/** Acciones sobre una fila de la lista (cada fila es otra persona, por eso el id va en cada llamada y no en el hook). */
+export function useListaActions() {
+  const qc = useQueryClient();
+  const acc = useSession((s) => s.activeAccountId);
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: contactKeys.all(acc) });
+    qc.invalidateQueries({ queryKey: ["inbox", acc] });
+  };
+  return {
+    asignar: useMutation({
+      mutationFn: (v: { personId: string; ownerId: string | null }) => contactsService.update(v.personId, { ownerId: v.ownerId }),
+      onSuccess: refresh,
+      onError: (e) => toast.error(e.message),
+    }),
+    etiquetar: useMutation({
+      mutationFn: (v: { personId: string; tagId: string }) => contactsService.tag(v.personId, v.tagId),
+      onSuccess: refresh,
+      onError: (e) => toast.error(e.message),
+    }),
+    desetiquetar: useMutation({
+      mutationFn: (v: { personId: string; tagId: string; nombre: string }) => contactsService.untag(v.personId, v.tagId),
+      onSuccess: (_d, v) => {
+        refresh();
+        toast(`Etiqueta «${v.nombre}» quitada`, { action: { label: "Deshacer", onClick: () => contactsService.tag(v.personId, v.tagId).then(refresh) } });
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+  };
+}
+
 export function useTags() {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({
