@@ -10,6 +10,11 @@ export function enlaceDeMapa({ latitude, longitude }: Coordenadas): string {
   return `https://www.google.com/maps?q=${comoDecimal(latitude)},${comoDecimal(longitude)}`;
 }
 
+/** Mapa pequeño con el pin rojo en ese punto, para mostrarlo dentro de la ventana (no necesita llave). */
+export function mapaIncrustado({ latitude, longitude }: Coordenadas): string {
+  return `https://maps.google.com/maps?q=${comoDecimal(latitude)},${comoDecimal(longitude)}&z=16&output=embed`;
+}
+
 /** Lo que se manda al servidor: las coordenadas y, solo si se escribieron, el nombre y la dirección sin espacios de más. */
 export function ubicacionParaEnviar({ latitude, longitude }: Coordenadas, nombre: string, direccion: string): { latitude: number; longitude: number; name?: string; address?: string } {
   const name = nombre.trim();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { BookmarkPlus, Check, CheckCircle2, ExternalLink, LocateFixed, MapPin, Search, SendHorizontal, Trash2 } from "lucide-react";
+import { BookmarkPlus, Check, ExternalLink, LocateFixed, MapPin, Search, SendHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,7 @@ import { Field, Input } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useBuscarDireccion, useGestionarLugares, useLugaresGuardados, useSendMessage } from "../hooks/use-inbox";
 import type { CandidatoDeDireccion, LugarGuardado } from "../types";
-import { enlaceDeMapa, motivoDeFalloDeGps, ubicacionParaEnviar, type Coordenadas } from "../lib/ubicacion";
+import { enlaceDeMapa, motivoDeFalloDeGps, mapaIncrustado, ubicacionParaEnviar, type Coordenadas } from "../lib/ubicacion";
 
 type Camino = "ubicacion" | "guardados" | "nuevo";
 
@@ -215,14 +215,11 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
             ) : null}
             {gps ? (
               <div className="space-y-3">
-                <div className="flex items-center gap-3 rounded-xl border border-success/40 bg-success/10 px-3 py-2.5">
-                  <CheckCircle2 aria-hidden className="size-6 shrink-0 text-success" />
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-semibold">Encontré tu ubicación</p>
-                    <a href={enlaceDeMapa(gps)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[13px] text-info hover:underline">
-                      <ExternalLink className="size-3.5" /> Ver en el mapa
-                    </a>
-                  </div>
+                <div className="overflow-hidden rounded-xl border border-border">
+                  <iframe title="Tu ubicación en el mapa" src={mapaIncrustado(gps)} loading="lazy" referrerPolicy="no-referrer" className="block h-44 w-full border-0" />
+                  <a href={enlaceDeMapa(gps)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 bg-surface-2 px-3 py-2 text-[13px] text-info hover:underline">
+                    <ExternalLink className="size-3.5" /> Ver en el mapa
+                  </a>
                 </div>
                 <Field label="Nombre del lugar (opcional)">
                   <Input aria-label="Nombre del lugar (opcional)" value={nombreGps} onChange={(e) => setNombreGps(e.target.value)} maxLength={60} placeholder="Estoy aquí" autoComplete="off" />

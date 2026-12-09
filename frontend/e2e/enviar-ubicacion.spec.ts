@@ -127,7 +127,7 @@ test.describe("Mi ubicación: compartir dónde estoy", () => {
     await abrirDialogo(app);
     await expect(enviar(app)).toBeDisabled();
     await miUbicacion(app).click();
-    await expect(dialogo(app).getByText("Encontré tu ubicación")).toBeVisible();
+    await expect(dialogo(app).getByTitle("Tu ubicación en el mapa")).toBeVisible();
     await expect(dialogo(app).getByRole("link", { name: "Ver en el mapa" })).toHaveAttribute("href", "https://www.google.com/maps?q=4.6533,-74.0836");
     await expect(dialogo(app).getByLabel(/Coordenadas/)).toHaveCount(0);
     await enviar(app).click();
@@ -160,7 +160,7 @@ test.describe("Mi ubicación: compartir dónde estoy", () => {
     await clip(app).click();
     await app.getByRole("menuitem", { name: /Ubicación/ }).click();
     await expect(enviar(app)).toBeDisabled();
-    await expect(dialogo(app).getByText("Encontré tu ubicación")).toHaveCount(0);
+    await expect(dialogo(app).getByTitle("Tu ubicación en el mapa")).toHaveCount(0);
   });
 
   test("si el servidor rechaza el envío, se avisa y el diálogo queda abierto", async ({ app }) => {
@@ -196,7 +196,7 @@ test.describe("Mi ubicación: respuestas lentas y fallos", () => {
     await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
     await app.evaluate(() => new Promise((r) => setTimeout(r, 1300)));
     await dialogo(app).getByRole("tab", { name: "Mi ubicación" }).click();
-    await expect(dialogo(app).getByText("Encontré tu ubicación")).toBeVisible();
+    await expect(dialogo(app).getByTitle("Tu ubicación en el mapa")).toBeVisible();
     await expect(enviar(app)).toBeEnabled();
   });
 
@@ -206,7 +206,7 @@ test.describe("Mi ubicación: respuestas lentas y fallos", () => {
     await expect(enviar(app)).toBeEnabled();
     await dialogo(app).getByRole("tab", { name: "Lugar nuevo" }).click();
     await dialogo(app).getByRole("tab", { name: "Mi ubicación" }).click();
-    await expect(dialogo(app).getByText("Encontré tu ubicación")).toHaveCount(0);
+    await expect(dialogo(app).getByTitle("Tu ubicación en el mapa")).toHaveCount(0);
     await expect(enviar(app)).toBeDisabled();
   });
 
