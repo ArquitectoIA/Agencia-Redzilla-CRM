@@ -18,8 +18,10 @@ export const FONDOS = [
   { id: "cuadricula", nombre: "Cuadrícula" },
   { id: "diagonales", nombre: "Diagonales" },
 ] as const;
-/** «propio» es la imagen que sube la persona (se guarda solo en este navegador). */
-export type FondoChat = (typeof FONDOS)[number]["id"] | "propio";
+/** «propio» es la imagen que sube la persona y «color» un color liso que ella elige (se guardan solo en este navegador). */
+export type FondoChat = (typeof FONDOS)[number]["id"] | "propio" | "color";
+
+export const COLOR_DE_FONDO_VALIDO = /^#[0-9a-f]{6}$/i;
 
 /** Cuánto espacio ocupa cada chat en la lista de la Bandeja. */
 export const DENSIDADES = [
@@ -41,6 +43,9 @@ interface VistaState {
   verNotasDelSistema: boolean;
   setVerNotas: (ver: boolean) => void;
   setVerNotasDelSistema: (ver: boolean) => void;
+  /** Color liso elegido por la persona (#RRGGBB) para el fondo «color». */
+  fondoColor: string;
+  setFondoColor: (color: string) => void;
   /** Imagen propia como fondo (data URL reducida); `null` si no hay. */
   fondoPropio: string | null;
   setFondoPropio: (imagen: string | null) => void;
@@ -55,7 +60,7 @@ interface VistaState {
   setMenuCompacto: (compacto: boolean) => void;
 }
 
-const elegirGuardado = (s: VistaState) => ({ densidad: s.densidad, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoBrillo: s.fondoBrillo, verNotas: s.verNotas, verNotasDelSistema: s.verNotasDelSistema });
+const elegirGuardado = (s: VistaState) => ({ densidad: s.densidad, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoColor: s.fondoColor, fondoBrillo: s.fondoBrillo, verNotas: s.verNotas, verNotasDelSistema: s.verNotasDelSistema });
 
 export const useVista = create<VistaState>()(
   persist(
@@ -70,6 +75,8 @@ export const useVista = create<VistaState>()(
       setVerNotas: (verNotas) => set({ verNotas }),
       setVerNotasDelSistema: (verNotasDelSistema) => set({ verNotasDelSistema }),
       setFondoBrillo: (valor) => set({ fondoBrillo: Math.max(-70, Math.min(70, Math.round(valor))) }),
+      fondoColor: "#fef3c7",
+      setFondoColor: (color) => set(COLOR_DE_FONDO_VALIDO.test(color) ? { fondoColor: color.toLowerCase(), fondo: "color" } : {}),
       fondoPropio: null,
       setFondoPropio: (fondoPropio) => set((s) => ({ fondoPropio, fondo: fondoPropio ? "propio" : s.fondo === "propio" ? "puntos" : s.fondo })),
       ficha: null,

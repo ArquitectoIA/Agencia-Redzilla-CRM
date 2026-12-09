@@ -12,6 +12,7 @@ const alternarSeleccion = async (page: Page) => {
   await utilidades(page).click();
   await page.getByRole("menuitem", { name: /^(Elegir varios chats|Dejar de elegir)/ }).click();
 };
+const superior = (page: Page) => page.getByRole("toolbar", { name: "Elegir chats" });
 const barra = (page: Page) => page.getByRole("toolbar", { name: "Acciones sobre los chats elegidos" });
 
 /** Simula las acciones y anota a qué chats se las pidieron. `fallan` son chats a los que el servidor responde que no. */
@@ -39,20 +40,25 @@ test.describe("Elegir varios chats", () => {
     await fila(app, /Carlos Andrés Pérez/).click();
     await expect(app.getByRole("checkbox", { name: /Elegir Carlos Andrés Pérez/ })).toHaveAttribute("aria-checked", "true");
     expect(app.url()).toBe(url);
-    await expect(barra(app).getByText("1 elegido")).toBeVisible();
+    await expect(superior(app).getByText("1 elegido")).toBeVisible();
   });
 
   test("«Elegir todos» marca los visibles y Escape sale sin hacer nada", async ({ app }) => {
     const pedidos = await simularAcciones(app);
     await abrir(app, "/bandeja?vista=todas");
     await alternarSeleccion(app);
-    await barra(app).getByRole("button", { name: /^Elegir todos/ }).click();
+    await superior(app).getByRole("button", { name: /^Elegir todos/ }).click();
     const casillas = app.getByRole("checkbox");
     const total = await casillas.count();
     expect(total).toBeGreaterThan(1);
-    await expect(barra(app).getByText(`${total} elegidos`)).toBeVisible();
+    await expect(superior(app).getByText(`${total} elegidos`)).toBeVisible();
+    // El mismo botón ahora quita la selección.
+    await superior(app).getByRole("button", { name: "Quitar selección" }).click();
+    await expect(superior(app).getByText("Elige chats")).toBeVisible();
+    await superior(app).getByRole("button", { name: /^Elegir todos/ }).click();
     await app.keyboard.press("Escape");
     await expect(barra(app)).toHaveCount(0);
+    await expect(superior(app)).toHaveCount(0);
     await expect(app.getByRole("checkbox")).toHaveCount(0);
     expect(pedidos).toEqual([]);
   });
@@ -60,7 +66,7 @@ test.describe("Elegir varios chats", () => {
   test("las acciones esperan a que haya chats elegidos", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await alternarSeleccion(app);
-    await expect(barra(app).getByText("Elige chats")).toBeVisible();
+    await expect(superior(app).getByText("Elige chats")).toBeVisible();
     await expect(barra(app).getByRole("button", { name: /Archivar/ })).toBeDisabled();
   });
 
@@ -110,6 +116,39 @@ test.describe("Elegir varios chats", () => {
     await app.getByRole("group", { name: "Vistas de la bandeja" }).getByRole("button", { name: /^Sin responder/ }).click();
     await expect(barra(app)).toHaveCount(0);
     await expect(app.getByRole("checkbox")).toHaveCount(0);
+  });
+
+  test("la barra ofrece todo lo del menú ⋯ de cada fila", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await alternarSeleccion(app);
+    await fila(app, /Carlos Andrés Pérez/).click();
+    for (const nombre of [/Marcar leídos/, /Marcar no leídos/, /^Archivar/, /Asignarme/, /^Fijar/, /^Favoritos/, /^Silenciar/, /^Etiquetas/, /^Más/]) {
+      await expect(barra(app).getByRole("button", { name: nombre })).toBeEnabled();
+    }
+  });
+
+  test("«Fijar chats» fija todos los elegidos y «Bloquear contactos» pide confirmar con la cuenta de chats", async ({ app }) => {
+    const pedidos: string[] = [];
+    await app.route(new RegExp("/api/conversations/[a-z0-9]+/(pin|block)$"), async (route) => {
+      pedidos.push(`${route.request().method()} ${new URL(route.request().url()).pathname.split("/").pop()}`);
+      await route.fulfill({ status: 200, json: { blocked: true, channels: [] } });
+    });
+    await abrir(app, "/bandeja?vista=todas");
+    await alternarSeleccion(app);
+    await superior(app).getByRole("button", { name: /^Elegir todos/ }).click();
+    const total = await app.getByRole("checkbox").count();
+    await barra(app).getByRole("button", { name: /^Fijar/ }).click();
+    await app.getByRole("menuitem", { name: "Fijar chats" }).click();
+    await expect.poll(() => pedidos.filter((p) => p === "PUT pin").length).toBe(total);
+
+    await alternarSeleccion(app);
+    await fila(app, /Carlos Andrés Pérez/).click();
+    await barra(app).getByRole("button", { name: /^Más/ }).click();
+    await app.getByRole("menuitem", { name: "Bloquear contactos", exact: true }).click();
+    await expect(app.getByRole("dialog").getByText("¿Bloquear a los contactos de 1 chat?")).toBeVisible();
+    expect(pedidos.filter((p) => p.endsWith("block"))).toEqual([]);
+    await app.getByRole("dialog").getByRole("button", { name: "Cancelar" }).click();
+    expect(pedidos.filter((p) => p.endsWith("block"))).toEqual([]);
   });
 });
 
