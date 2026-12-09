@@ -204,7 +204,12 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
     );
   }
 
-  const assignee = conversation.assigneeId ? members.get(conversation.assigneeId) : undefined;
+  // Si el chat es mío, mi nombre sale de mi sesión: no depende de que yo aparezca en la lista del equipo.
+  const assignee = conversation.assigneeId
+    ? conversation.assigneeId === me?.id
+      ? { userId: me.id, name: me.name }
+      : members.get(conversation.assigneeId)
+    : undefined;
   const readOnly = account?.role === "VIEWER";
   // Citar y reaccionar solo si se puede responder ahora (no es solo lectura, hay a quién escribirle y la ventana sigue abierta).
   const puedeResponder = !readOnly && conversation.send.canSend && !(conversation.window.applies && !conversation.window.isOpen);

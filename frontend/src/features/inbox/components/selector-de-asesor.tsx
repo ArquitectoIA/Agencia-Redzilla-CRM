@@ -56,14 +56,15 @@ export function SelectorDeAsesor({
   const miembroYo = yo ? equipo?.members.find((m) => m.userId === yo.id) : undefined;
   const otros = puedeAsignarAOtros ? (equipo?.members ?? []).filter((m) => m.isActive && ["ADVISOR", "MANAGER"].includes(m.role) && m.userId !== yo?.id) : [];
   const chatsDe = (id: string) => (conteo ? (conteo[id] ?? 0) : undefined);
-  const titulo = asignadoA ? `Asignada a ${asignadoA.name}` : "Sin asignar";
+  // Con asesor pero sin nombre conocido (el equipo aún no carga, o ya no está en la lista): se dice que está asignada.
+  const titulo = asignadoA ? `Asignada a ${asignadoA.name}` : tieneAsesor ? "Asignada" : "Sin asignar";
 
   return (
     <DropdownMenu open={abierto} onOpenChange={setAbierto}>
       <DropdownTrigger asChild>
-        <Button size="sm" variant="secondary" className="max-w-44" aria-label={asignadoA ? `Asignada a ${asignadoA.name}` : "Asignar"} title={titulo}>
+        <Button size="sm" variant="secondary" className="max-w-44" aria-label={asignadoA ? `Asignada a ${asignadoA.name}` : tieneAsesor ? "Asignada" : "Asignar"} title={titulo}>
           {asignadoA ? <Avatar name={asignadoA.name} size={20} /> : <UserPlus />}
-          <span className="hidden truncate min-[1536px]:inline">{asignadoA ? asignadoA.name.split(" ")[0] : "Asignar"}</span>
+          <span className="hidden truncate min-[1536px]:inline">{asignadoA ? asignadoA.name.split(" ")[0] : tieneAsesor ? "Asignada" : "Asignar"}</span>
           <ChevronDown className="hidden size-3.5 text-muted min-[1536px]:block" />
         </Button>
       </DropdownTrigger>
