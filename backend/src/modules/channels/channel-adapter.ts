@@ -8,6 +8,8 @@ export interface InboundMessage {
   from: {
     identifiers: { type: IdentifierType; value: string; scope?: string }[];
     name?: string;
+    /** Usuario de WhatsApp (@usuario) si la persona lo tiene. Solo se anota para mostrarlo: no entra en `identifiers` porque no reconoce a nadie. */
+    username?: string;
   };
   type: MessageType;
   body?: string;

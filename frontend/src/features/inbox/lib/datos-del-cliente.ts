@@ -18,13 +18,20 @@ export type DatosDelCliente = {
   telefono: string | null;
   /** ID de la plataforma del canal del chat, completo, o null. */
   id: string | null;
+  /** Usuario de WhatsApp sin la «@» (solo en chats de WhatsApp), o null si el cliente no tiene. */
+  usuario: string | null;
 };
 
-/** Teléfono e ID del cliente para el encabezado del chat. Lo que no existe no se inventa: llega null. */
+/** Teléfono, ID y usuario del cliente para el encabezado del chat. Lo que no existe no se inventa: llega null. */
 export function datosDelCliente(identificadores: readonly { type: string; value: string }[], canal: ChannelType): DatosDelCliente {
   const buscar = (tipo: string, valido: (v: string) => boolean = () => true) => identificadores.map((i) => (i.type === tipo ? i.value.trim() : "")).find((v) => v !== "" && valido(v)) ?? null;
   // Un «teléfono» sin ningún dígito («N/A») no se enseña: saldría una pastilla con un «+» suelto.
-  return { telefono: buscar("PHONE", (v) => /\d/.test(v)), id: buscar(ID_POR_CANAL[canal]) };
+  return {
+    telefono: buscar("PHONE", (v) => /\d/.test(v)),
+    id: buscar(ID_POR_CANAL[canal]),
+    // El usuario es de WhatsApp: en un chat de otra plataforma no se enseña.
+    usuario: canal === "WHATSAPP" ? buscar("WA_USERNAME")?.replace(/^@/, "") || null : null,
+  };
 }
 
 /** «3f9a1c…c21b»: los primeros y los últimos caracteres; un ID corto se deja entero. */

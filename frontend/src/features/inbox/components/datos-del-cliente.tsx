@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Copy, Fingerprint, Phone } from "lucide-react";
+import { AtSign, Check, Copy, Fingerprint, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -46,7 +46,7 @@ function Chip({ etiqueta, icono, texto, completo, copia, tono }: { etiqueta: str
  * el teléfono y el ID del cliente. Lo que el cliente no tiene no se muestra. Si no caben, la fila se desliza de lado.
  */
 export function DatosDelCliente({ identificadores, canal, cuenta }: { identificadores: readonly { type: string; value: string }[]; canal: ChannelType; cuenta: string }) {
-  const { telefono, id } = datosDelCliente(identificadores, canal);
+  const { telefono, id, usuario } = datosDelCliente(identificadores, canal);
   return (
     // El relleno con margen negativo deja sitio para el aro de foco (el desplazamiento lateral recorta lo que sobresale).
     <div data-testid="datos-del-cliente" className="-mx-1 -mt-0.5 -mb-1 flex items-center gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -57,6 +57,7 @@ export function DatosDelCliente({ identificadores, canal, cuenta }: { identifica
         <Chip key={telefono} etiqueta="Teléfono" icono={<Phone />} texto={formatPhone(telefono)} completo={formatPhone(telefono)} copia={telefonoParaCopiar(telefono)} tono="bg-success/12 text-success" />
       ) : null}
       {id ? <Chip key={id} etiqueta="ID" icono={<Fingerprint />} texto={`ID ${abreviarId(id)}`} completo={id} copia={id} tono="bg-info/12 text-info" /> : null}
+      {usuario ? <Chip key={usuario} etiqueta="Usuario" icono={<AtSign />} texto={`@${usuario}`} completo={`@${usuario}`} copia={`@${usuario}`} tono="bg-violet-500/12 text-violet-700 dark:text-violet-300" /> : null}
     </div>
   );
 }
