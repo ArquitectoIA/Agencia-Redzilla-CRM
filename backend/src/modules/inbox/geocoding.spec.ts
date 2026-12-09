@@ -1,4 +1,4 @@
-import { buscarDirecciones, GeocodingError } from './geocoding.js';
+import { buscarDirecciones, consultasDeDireccion, GeocodingError, normalizarDireccion } from './geocoding.js';
 
 /** Buscar una dirección en Google Maps: la consulta que se arma y cómo se entiende la respuesta. Google se simula siempre. */
 const LLAVE = 'llave-secreta-de-prueba-123';
@@ -103,5 +103,56 @@ describe('Buscar una dirección: cuando Google falla', () => {
     expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toContain(LLAVE);
     const denegado = await buscar(google({ status: 'REQUEST_DENIED', error_message: `The provided API key ${LLAVE} is invalid`, results: [] })).catch((e) => e as Error);
     expect(JSON.stringify(denegado, Object.getOwnPropertyNames(denegado))).not.toContain(LLAVE);
+  });
+});
+
+describe('Buscar una dirección: escribirla como la entiende el mapa', () => {
+  it('una dirección ya bien escrita no cambia', () => {
+    expect(normalizarDireccion('Calle 9 # 22-57')).toBe('Calle 9 # 22-57');
+    expect(consultasDeDireccion('Calle 9 # 22-57', 'Bogotá')).toEqual(['Calle 9 # 22-57, Bogotá']);
+  });
+
+  it('separa «bis», pone el guion y el # y completa las abreviaturas', () => {
+    expect(normalizarDireccion('Calle 35bis318A - 09')).toBe('Calle 35 bis #318A-09');
+    expect(normalizarDireccion('Cra 15 No 80-12')).toBe('Carrera 15 # 80-12');
+    expect(normalizarDireccion('cll 45 # 20 - 10')).toBe('Calle 45 # 20-10');
+    expect(normalizarDireccion('Av cra 68 # 12-30')).toBe('Avenida Carrera 68 # 12-30');
+  });
+
+  it('prueba primero sin los datos del conjunto, luego completa y por último como se escribió', () => {
+    expect(consultasDeDireccion('Calle 35 bis #18A - 09 conjunto corte real 1', 'Girón')).toEqual([
+      'Calle 35 bis #18A-09, Girón',
+      'Calle 35 bis #18A-09 conjunto corte real 1, Girón',
+      'Calle 35 bis #18A - 09 conjunto corte real 1, Girón',
+    ]);
+  });
+
+  it('si el nombre del conjunto es lo único que hay, no lo quita', () => {
+    expect(consultasDeDireccion('Conjunto Corte Real 1', 'Girón')).toEqual(['Conjunto Corte Real 1, Girón']);
+  });
+
+  it('si la primera consulta da un punto exacto, no hace más consultas', async () => {
+    const f = google({ status: 'OK', results: [resultado()] });
+    await buscar(f, { address: 'Calle 9 # 22-57 apto 301', city: 'Bogotá' });
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it('si no es exacta, prueba la siguiente forma y deja primero lo exacto, sin repetir puntos', async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status: 'OK', results: [resultado({ formatted_address: 'Zona' }, 'APPROXIMATE', 7.07, -73.17)] }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status: 'OK', results: [resultado({ formatted_address: 'Zona otra vez' }, 'APPROXIMATE', 7.07, -73.17), resultado({ formatted_address: 'Exacta' }, 'ROOFTOP', 7.0712, -73.1698)] }) });
+    const r = await buscar(f as never, { address: 'Cll 35bis318A - 09 conjunto corte real 1', city: 'Girón' });
+    expect(f).toHaveBeenCalledTimes(2);
+    expect(r.map((c) => c.address)).toEqual(['Exacta', 'Zona']);
+  });
+
+  it('si una consulta posterior falla pero ya había algo, devuelve lo que había', async () => {
+    const f = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ status: 'OK', results: [resultado({}, 'APPROXIMATE')] }) })
+      .mockResolvedValueOnce({ ok: false, status: 500, json: async () => ({}) });
+    const r = await buscar(f as never, { address: 'Calle 9 # 22-57 apto 301', city: 'Bogotá' });
+    expect(r).toHaveLength(1);
   });
 });

@@ -11,6 +11,18 @@ import { useBuscarDireccion, useGestionarLugares, useLugaresGuardados, useSendMe
 import type { CandidatoDeDireccion, LugarGuardado } from "../types";
 import { enlaceDeMapa, motivoDeFalloDeGps, mapaIncrustado, ubicacionParaEnviar, type Coordenadas } from "../lib/ubicacion";
 
+/** Mini mapa con el pin rojo y el enlace para abrirlo grande. */
+function MiniMapa({ punto, titulo }: { punto: Coordenadas; titulo: string }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-border">
+      <iframe title={titulo} src={mapaIncrustado(punto)} loading="lazy" referrerPolicy="no-referrer" className="block h-44 w-full border-0" />
+      <a href={enlaceDeMapa(punto)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 bg-surface-2 px-3 py-2 text-[13px] text-info hover:underline">
+        <ExternalLink className="size-3.5" /> Ver en el mapa
+      </a>
+    </div>
+  );
+}
+
 type Camino = "ubicacion" | "guardados" | "nuevo";
 
 const SIN_RESULTADOS = "No encontré esa dirección. Revisa que tenga calle, número y ciudad.";
@@ -220,12 +232,7 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
             ) : null}
             {gps ? (
               <div className="space-y-3">
-                <div className="overflow-hidden rounded-xl border border-border">
-                  <iframe title="Tu ubicación en el mapa" src={mapaIncrustado(gps)} loading="lazy" referrerPolicy="no-referrer" className="block h-44 w-full border-0" />
-                  <a href={enlaceDeMapa(gps)} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-1.5 bg-surface-2 px-3 py-2 text-[13px] text-info hover:underline">
-                    <ExternalLink className="size-3.5" /> Ver en el mapa
-                  </a>
-                </div>
+                <MiniMapa punto={gps} titulo="Tu ubicación en el mapa" />
                 <Field label="Nombre del lugar (opcional)">
                   <Input aria-label="Nombre del lugar (opcional)" value={nombreGps} onChange={(e) => setNombreGps(e.target.value)} maxLength={60} placeholder="Estoy aquí" autoComplete="off" />
                 </Field>
@@ -271,6 +278,7 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
                 ))}
               </ul>
             ) : null}
+            {lugar ? <MiniMapa punto={lugar} titulo="El lugar guardado en el mapa" /> : null}
           </div>
         ) : (
           <div role="tabpanel" id="panel-ubicacion-nuevo" aria-labelledby="tab-ubicacion-nuevo" className="space-y-3">
@@ -311,13 +319,12 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
                     <button type="button" onClick={() => { setIndice(i); setConfirmado(false); }} aria-pressed={indice === i} aria-label={`Elegir ${c.address}`} className="block w-full text-left text-[13px] font-medium">
                       {c.address}
                     </button>
-                    <a href={enlaceDeMapa(c)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1.5 text-[13px] text-info hover:underline">
-                      <ExternalLink className="size-3.5" /> Ver en el mapa
-                    </a>
                   </li>
                 ))}
               </ul>
             ) : null}
+
+            {candidato ? <MiniMapa punto={candidato} titulo="El lugar elegido en el mapa" /> : null}
 
             {aproximado ? (
               <div className="space-y-1.5 rounded-lg bg-warning/10 px-3 py-2 text-[13px]">

@@ -19,6 +19,8 @@
   --foreground: #18181b;
   --muted: #71717a;
   --border: #e7e5e4;
+  /* Borde de los campos donde se escribe: más oscuro que el de las tarjetas para que se vean bien. */
+  --border-input: #a8a29e;
   --ring: color-mix(in oklab, var(--brand) 45%, transparent);
 
   --sidebar: #141414;
@@ -53,6 +55,7 @@
   --foreground: #f4f4f5;
   --muted: #a1a1aa;
   --border: #27272a;
+  --border-input: #52525b;
   --sidebar: #0a0a0a;
   --note: #3a2f12;
   --note-border: #78591a;
@@ -79,6 +82,7 @@
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-border: var(--border);
+  --color-border-input: var(--border-input);
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);

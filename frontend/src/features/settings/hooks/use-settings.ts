@@ -19,6 +19,9 @@ export function useAccountSettings() {
 export function useSettingsMutations() {
   const qc = useQueryClient();
   const acc = useSession((s) => s.activeAccountId);
+  const refrescarEtiquetas = () => {
+    for (const clave of ["tags", "inbox", "contacts", "pipeline"]) qc.invalidateQueries({ queryKey: [clave, acc] });
+  };
   return {
     updateAccount: useMutation({
       mutationFn: settingsService.updateAccount,
@@ -53,6 +56,22 @@ export function useSettingsMutations() {
       onSuccess: () => qc.invalidateQueries({ queryKey: ["tags", acc] }),
       onError: (e) => toast.error(e.message),
     }),
-    deleteTag: useMutation({ mutationFn: settingsService.deleteTag, onSuccess: () => qc.invalidateQueries({ queryKey: ["tags", acc] }) }),
+    // Editar o borrar una etiqueta vale para todos los contactos: se refresca el catálogo y también lo que muestra cada chat y contacto.
+    updateTag: useMutation({
+      mutationFn: (v: { id: string; name?: string; color?: string }) => settingsService.updateTag(v.id, { name: v.name, color: v.color }),
+      onSuccess: () => {
+        refrescarEtiquetas();
+        toast.success("Etiqueta actualizada");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    deleteTag: useMutation({
+      mutationFn: settingsService.deleteTag,
+      onSuccess: () => {
+        refrescarEtiquetas();
+        toast.success("Etiqueta borrada");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
   };
 }
