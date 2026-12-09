@@ -70,17 +70,53 @@ test.describe("Administrar etiquetas", () => {
     expect(suma).toBeLessThan(540);
   });
 
-  test("aquí se crean las etiquetas nuevas", async ({ app }) => {
-    let creada: Record<string, unknown> | undefined;
+  test("«Nueva etiqueta» crea la etiqueta y se la pone a los contactos elegidos con el buscador", async ({ app }) => {
+    const puestas: string[] = [];
     await app.route((url) => url.pathname.endsWith("/api/tags"), (route) => {
       if (route.request().method() !== "POST") return route.fallback();
-      creada = route.request().postDataJSON();
-      return route.fulfill({ status: 500, json: { message: "simulado" } });
+      return route.fulfill({ status: 200, json: { id: "etiqueta-nueva", name: "Por pagar", color: "#ef4444", category: null } });
+    });
+    await app.route((url) => url.pathname.includes("/api/tags/persons/"), (route) => {
+      puestas.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+      return route.fulfill({ status: 200, json: {} });
+    });
+    await abrir(app, "/bandeja?vista=todas");
+    await app.getByRole("button", { name: /Filtrar por etiqueta|Etiquetas:/ }).click();
+    await app.getByRole("menuitem", { name: "Nueva etiqueta" }).click();
+    const dialogo = app.getByRole("dialog", { name: "Nueva etiqueta" });
+    await expect(dialogo.getByRole("button", { name: "Crear etiqueta" })).toBeDisabled();
+    await dialogo.getByPlaceholder(/Por pagar/).fill("Por pagar");
+    await dialogo.getByLabel("Buscar contacto").fill("Carlos");
+    await dialogo.getByRole("list", { name: "Contactos" }).getByRole("checkbox").first().click();
+    await expect(dialogo.getByRole("list", { name: "Contactos elegidos" }).getByRole("listitem")).toHaveCount(1);
+    await dialogo.getByRole("button", { name: "Crear etiqueta" }).click();
+    await expect.poll(() => puestas.length).toBe(1);
+    expect(puestas[0]).toMatch(/^POST \/api\/tags\/persons\/[^/]+\/etiqueta-nueva$/);
+    await expect(dialogo).toBeHidden();
+  });
+
+  test("cada etiqueta dice cuántos chats tiene, los lista y, al tocar un contacto, deja quitarle o ponerle etiquetas", async ({ app }) => {
+    const cambios: string[] = [];
+    await app.route((url) => url.pathname.includes("/api/tags/persons/"), (route) => {
+      cambios.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+      return route.fulfill({ status: 200, json: {} });
     });
     const dialogo = await abrirAdministrador(app);
-    await dialogo.getByPlaceholder(/Por pagar/).fill("Nueva de prueba");
-    await dialogo.getByRole("button", { name: "Crear etiqueta" }).click();
-    await expect.poll(() => creada?.name).toBe("Nueva de prueba");
+    await expect(dialogo.getByRole("list", { name: "Etiquetas" }).getByText(/\d+ chats?|Sin chats/).first()).toBeVisible();
+    await dialogo.getByRole("button", { name: /^Ver los chats con Interesado/ }).click();
+    await expect(dialogo.getByRole("heading", { name: "Interesado" })).toBeVisible();
+    const lista = dialogo.getByRole("list", { name: "Chats con esta etiqueta" });
+    await expect(lista).toBeVisible();
+    await lista.getByRole("button", { name: /^Etiquetas de / }).first().click();
+    const mini = lista.getByRole("group", { name: /^Etiquetas de / }).first();
+    await expect(mini).toBeVisible();
+    // «Interesado» está marcada (el contacto la tiene); otra etiqueta se puede añadir.
+    await expect(mini.getByRole("checkbox", { name: /Interesado/ })).toHaveAttribute("aria-checked", "true");
+    await mini.getByRole("checkbox", { name: /Interesado/ }).click();
+    await expect.poll(() => cambios.length).toBe(1);
+    expect(cambios[0]).toMatch(/^DELETE /);
+    await dialogo.getByRole("button", { name: "Volver a las etiquetas" }).click();
+    await expect(dialogo.getByRole("list", { name: "Etiquetas" })).toBeVisible();
   });
 
   test("las opciones «Etiquetas» del chat y de la fila siguen donde estaban", async ({ app }) => {

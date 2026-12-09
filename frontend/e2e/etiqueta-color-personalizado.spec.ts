@@ -8,8 +8,8 @@ import { abrir, expect, test } from "./fixtures";
 async function abrirDialogo(app: Page) {
   await abrir(app, "/bandeja?vista=todas");
   await app.getByRole("button", { name: /Filtrar por etiqueta|Etiquetas:/ }).click();
-  await app.getByRole("menuitem", { name: "Administrar etiquetas" }).click();
-  const v = app.getByRole("dialog", { name: "Administrar etiquetas" });
+  await app.getByRole("menuitem", { name: "Nueva etiqueta" }).click();
+  const v = app.getByRole("dialog", { name: "Nueva etiqueta" });
   await expect(v).toBeVisible();
   return v;
 }
