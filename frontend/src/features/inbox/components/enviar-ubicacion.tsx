@@ -140,6 +140,11 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
     enviar.mutate({ type: "LOCATION", ...datos, clientId: crypto.randomUUID() }, { onSuccess: () => cambiarApertura(false) });
   };
 
+  const guardarUbicacionActual = () => {
+    if (!gps || !nombreGps.trim()) return;
+    gestionar.guardar.mutate({ name: nombreGps.trim(), latitude: gps.latitude, longitude: gps.longitude });
+  };
+
   const guardarLugar = () => {
     if (!candidato || !nombre.trim()) return;
     gestionar.guardar.mutate({ name: nombre.trim(), latitude: candidato.latitude, longitude: candidato.longitude, address: candidato.address });
@@ -224,6 +229,11 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
                 <Field label="Nombre del lugar (opcional)">
                   <Input aria-label="Nombre del lugar (opcional)" value={nombreGps} onChange={(e) => setNombreGps(e.target.value)} maxLength={60} placeholder="Estoy aquí" autoComplete="off" />
                 </Field>
+                {puedeGestionar ? (
+                  <Button type="button" variant="ghost" onClick={guardarUbicacionActual} disabled={!nombreGps.trim() || gestionar.guardar.isPending} loading={gestionar.guardar.isPending} title={nombreGps.trim() ? undefined : "Escribe un nombre para guardarla"}>
+                    {!gestionar.guardar.isPending ? <BookmarkPlus /> : null} Guardar esta ubicación
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </div>
