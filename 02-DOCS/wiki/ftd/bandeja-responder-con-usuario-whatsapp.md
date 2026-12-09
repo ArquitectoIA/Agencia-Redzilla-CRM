@@ -1,7 +1,7 @@
 ---
 author: claude
 branch: fix/bandeja-responder-con-usuario
-status: in-progress
+status: ready-for-review
 ---
 
 # Responder a quien escribe con usuario de WhatsApp
@@ -17,18 +17,22 @@ Quien escribe con nombre de usuario de WhatsApp llega sin teléfono, solo con un
 
 ## Checklist (cómo se prueba cada punto)
 
-- [ ] `buildPayload` con BSUID usa `recipient` y no `to`; con teléfono, lo de siempre. Prueba: `whatsapp-cloud.adapter.destinatario.spec.ts`.
-- [ ] `send` manda ese cuerpo a Meta. Prueba: misma spec, con `fetch` simulado.
-- [ ] La bandeja pasa el tipo en envío y reacción. Prueba: spec del servicio de bandeja.
-- [ ] `tsc`, `oxlint` y toda la suite de Vitest limpios.
+- [x] `buildPayload` con BSUID usa `recipient` y no `to`; con teléfono, lo de siempre. Prueba: `whatsapp-cloud.adapter.destinatario.spec.ts`.
+- [x] `send` manda ese cuerpo a Meta. Prueba: misma spec, con `fetch` simulado.
+- [x] La bandeja pasa el tipo en envío y reacción. Prueba: `deliver-recipient.spec.ts` y `inbox.service.citar-reaccionar.spec.ts`.
+- [x] Vitest completo limpio; `tsc` y `oxlint` sin errores nuevos.
 
 ## Evidencia
 
-(pendiente)
+- Antes del arreglo, la spec nueva falló 3 de 5: el código salía en `to`.
+- Después: Vitest 165 archivos y 2104 pruebas pasan (2026-12-09).
+- `deliver-recipient.spec.ts` exige `recipientType: 'BSUID'` al escribir a quien usa usuario, y `'PHONE'` con teléfono.
+- `tsc`: 21 errores en specs de `broadcasts` y otros en `test/`, todos en archivos que este cambio no toca. `oxlint`: solo avisos en archivos ajenos.
+- No probado contra Meta real.
 
 ## Siguiente
 
-Ver las pruebas fallar, arreglar, correr controles, PR a `desarrollo`.
+PR a `desarrollo`; la persona lo fusiona. Después, probar con un mensaje real de alguien con usuario.
 
 ## Sin confirmar
 
