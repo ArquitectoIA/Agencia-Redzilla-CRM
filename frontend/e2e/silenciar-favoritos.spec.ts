@@ -2,12 +2,15 @@ import type { Page, WebSocketRoute } from "@playwright/test";
 import { test as sinNavegador } from "@playwright/test";
 import { debeSonar, TOPE_GENERAL_MS, TOPE_POR_CHAT_MS, type DatosDelTono } from "../src/features/inbox/lib/sonido";
 
-/** El silencio general vive en la tuerca de la bandeja, en la tarjeta «Avisos»: se abre el panel y se toca el interruptor. */
+/** El silencio general vive en la tuerca de la bandeja, en el botón «Avisos»: se abre el panel, se entra a «Avisos» y se toca el interruptor. */
 const tuerca = (page: import("@playwright/test").Page) => page.getByRole("button", { name: "Configuración de la bandeja" });
 async function abrirPanel(page: import("@playwright/test").Page) {
   const panel = page.getByRole("dialog", { name: "Configuración de la bandeja" });
   if (!(await panel.isVisible())) await tuerca(page).click();
   await expect(panel).toBeVisible();
+  const entrar = panel.getByRole("button", { name: /^Avisos/ });
+  if (await entrar.isVisible()) await entrar.click();
+  await expect(panel.getByRole("heading", { name: "Avisos" })).toBeVisible();
   return panel;
 }
 async function menuSilencio(page: import("@playwright/test").Page, nombre: RegExp) {

@@ -178,4 +178,39 @@ test.describe("Ficha lateral: orden y bloques", () => {
     await expect(bloque.getByRole("listitem").filter({ hasText: /^8 fotos$/ })).toHaveCount(1);
     await expect(bloque.getByTestId("miniaturas").locator("> *")).toHaveCount(6);
   });
+
+  test("«Medios y archivos» abre una ventana como la de WhatsApp, con un filtro por imágenes, videos, audios, documentos y enlaces", async ({ app }) => {
+    await conMensajes(app, [
+      mensaje({ id: "m-foto-1", type: "IMAGE", attachment: adjunto("IMAGE") }),
+      mensaje({ id: "m-foto-2", type: "IMAGE", attachment: adjunto("IMAGE") }),
+      mensaje({ id: "m-doc", type: "DOCUMENT", attachment: adjunto("DOCUMENT") }),
+      mensaje({ id: "m-audio", type: "AUDIO", attachment: adjunto("AUDIO") }),
+      mensaje({ id: "m-video", type: "VIDEO", attachment: adjunto("VIDEO") }),
+      mensaje({ id: "m-link-1", type: "TEXT", body: "Mira los precios en https://redzilla.com/precios." }),
+      mensaje({ id: "m-link-2", type: "TEXT", body: "y también www.ejemplo.co/a?b=1, gracias" }),
+      mensaje({ id: "m-nota", type: "NOTE", senderType: "USER", direction: "OUTBOUND", body: "interno https://secreto.com/nota" }),
+    ]);
+    await abrir(app, "/bandeja?vista=todas");
+    await abrirFicha(app);
+    const bloque = fichaDe(app).locator("section").filter({ hasText: /^Medios y archivos/i });
+    await expect(bloque.getByRole("button", { name: "Ver enlaces (2)" })).toBeVisible();
+    // Cada contador es un botón que abre la ventana ya filtrada en ese tipo.
+    await bloque.getByRole("button", { name: "Ver documentos (1)" }).click();
+    const ventana = app.getByRole("dialog", { name: "Archivos, enlaces y documentos" });
+    await expect(ventana.getByRole("tab", { name: /^Documentos/ })).toHaveAttribute("aria-selected", "true");
+    await expect(ventana.getByRole("tabpanel").getByRole("listitem")).toHaveCount(1);
+    // Cinco filtros, cada uno con su cuenta.
+    for (const [nombre, n] of [["Imágenes", "2"], ["Videos", "1"], ["Audios", "1"], ["Documentos", "1"], ["Enlaces", "2"]] as const) {
+      await expect(ventana.getByRole("tab", { name: new RegExp(`^${nombre}\\s*${n}$`) })).toBeVisible();
+    }
+    await ventana.getByRole("tab", { name: /^Enlaces/ }).click();
+    // El punto final de la frase no es parte del enlace, y las notas internas no cuentan.
+    await expect(ventana.getByRole("link", { name: /redzilla.com/ })).toHaveAttribute("href", "https://redzilla.com/precios");
+    await expect(ventana.getByRole("link", { name: /ejemplo.co/ })).toHaveAttribute("href", "https://www.ejemplo.co/a?b=1");
+    await expect(ventana.getByRole("link", { name: /secreto/ })).toHaveCount(0);
+    await ventana.getByRole("tab", { name: /^Videos/ }).click();
+    await expect(ventana.getByRole("tabpanel").getByRole("listitem")).toHaveCount(1);
+    await app.keyboard.press("Escape");
+    await expect(ventana).toBeHidden();
+  });
 });
