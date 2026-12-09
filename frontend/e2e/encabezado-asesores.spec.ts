@@ -8,7 +8,7 @@ import { abrir, expect, test } from "./fixtures";
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
 const maria = /María Fernanda López/;
 const cab = (page: Page) => page.locator("header").filter({ has: page.locator('a[href^="/contactos/"]') });
-const botonAsesor = (page: Page) => cab(page).getByRole("button", { name: /^(Asignada a|Asignar$)/ });
+const botonAsesor = (page: Page) => cab(page).getByRole("button", { name: /^(Asignada|Asignar$)/ });
 
 async function abrirChat(page: Page) {
   await abrir(page, "/bandeja?vista=todas");
@@ -88,6 +88,35 @@ test.describe("Encabezado del chat: selector de asesores", () => {
     await expect(sin).not.toHaveAttribute("aria-disabled", "true");
     await expect(sin.getByLabel("Sin asignar")).toHaveCount(0);
     await app.keyboard.press("Escape");
+  });
+
+  test("al asignármela a mí sale mi nombre en el botón, aunque yo no aparezca en la lista del equipo", async ({ app }) => {
+    test.setTimeout(90_000);
+    const sinEquipo = /\/api\/members(\?.*)?$/;
+    await app.route(sinEquipo, (route) => (route.request().method() === "GET" ? route.fulfill({ json: { members: [], invitations: [] } }) : route.fallback()));
+    await abrir(app, "/bandeja?vista=todas");
+    await fila(app, maria).first().click();
+    await expect(botonAsesor(app)).toBeVisible();
+    const antes = await botonAsesor(app).getAttribute("aria-label");
+    try {
+      await botonAsesor(app).click();
+      const miFila = app.getByRole("menuitem", { name: /Quedármela yo/ });
+      // El texto de la fila empieza por las iniciales del avatar: el nombre es la primera línea más larga.
+      const yo = ((await miFila.innerText()).split("\n").map((l) => l.trim()).find((l) => l.length > 3 && l !== "Tú" && !/Quedármela/.test(l)) ?? "").trim();
+      expect(yo).not.toBe("");
+      await miFila.click();
+      await expect(botonAsesor(app)).toHaveAttribute("aria-label", `Asignada a ${yo}`);
+    } finally {
+      // Todo vuelve a como estaba: con el equipo real otra vez, se devuelve a quien lo tenía.
+      await app.unroute(sinEquipo);
+      await app.reload();
+      await expect(botonAsesor(app)).toBeVisible();
+      const dueno = (antes ?? "").replace(/^Asignada a /, "");
+      await botonAsesor(app).click();
+      const suyo = app.getByRole("menuitem").filter({ hasText: dueno });
+      if (dueno && antes !== "Asignar" && antes !== "Asignada" && (await suyo.count())) await suyo.first().click();
+      else await app.keyboard.press("Escape");
+    }
   });
 
   test("«Asignármela a mí» y «Sin asignar» cambian el chat y el botón lo dice; todo vuelve como estaba", async ({ app }) => {
