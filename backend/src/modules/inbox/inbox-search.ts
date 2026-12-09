@@ -6,8 +6,8 @@ export const MIN_BUSQUEDA_EN_MENSAJES = 2;
 const MIN_DIGITOS_TELEFONO = 3;
 
 /**
- * Condiciones de la búsqueda de la bandeja: nombre de la persona, teléfono, nombre o número de la cuenta del canal
- * («WhatsApp Ventas», «0001») y cualquier mensaje de la cuenta, nunca las notas internas. Se combinan con el alcance
+ * Condiciones de la búsqueda de la bandeja: nombre de la persona, su usuario de WhatsApp (con o sin «@»), teléfono, nombre o
+ * número de la cuenta del canal («WhatsApp Ventas», «0001») y cualquier mensaje de la cuenta, nunca las notas internas. Se combinan con el alcance
  * de la cuenta y del asesor que ya aplica el servicio.
  */
 export function condicionesDeBusqueda(term: string, accountId: string): Prisma.ConversationWhereInput {
@@ -20,6 +20,11 @@ export function condicionesDeBusqueda(term: string, accountId: string): Prisma.C
   if (/^[\d\s()+-]+$/.test(term)) {
     const digits = term.replace(/\D/g, '');
     if (digits.length >= MIN_DIGITOS_TELEFONO) or.push({ person: { identifiers: { some: { value: { contains: digits } } } } });
+  }
+  // El usuario de WhatsApp (a-z, 0-9, «.» y «_», con al menos una letra) se busca con o sin la «@». Un número suelto no lo es.
+  const usuario = term.replace(/^@/, '');
+  if (usuario.length >= MIN_BUSQUEDA_EN_MENSAJES && /^[a-z0-9._]+$/i.test(usuario) && /[a-z]/i.test(usuario)) {
+    or.push({ person: { identifiers: { some: { type: 'WA_USERNAME', retiredAt: null, value: { contains: usuario, mode: 'insensitive' } } } } });
   }
   if (term.length >= MIN_BUSQUEDA_EN_MENSAJES) {
     or.push({ messages: { some: { accountId, type: { not: 'NOTE' }, body: { contains: term, mode: 'insensitive' } } } });

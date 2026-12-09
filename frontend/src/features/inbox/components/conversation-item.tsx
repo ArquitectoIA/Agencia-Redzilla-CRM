@@ -18,6 +18,7 @@ import { ChannelIcon } from "./channel-icon";
 import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { RecordatorioDialogo } from "./recordatorio-dialogo";
 import { TextoResaltado } from "./texto-resaltado";
+import { datosDelCliente } from "../lib/datos-del-cliente";
 import { estaVencido } from "../lib/plazos";
 import type { ConversationListItem } from "../types";
 
@@ -57,6 +58,8 @@ export function ConversationItem({
   const overdue = estaVencido(c);
   const conNumero = c.unreadCount > 0;
   const sinLeer = conNumero || !!c.markedUnread;
+  // El usuario de WhatsApp (@usuario), si el cliente lo tiene: sale al frente del nombre.
+  const { usuario } = datosDelCliente(c.person.identifiers, c.channel.type);
   const palomitas = palomitasDelUltimo(c.lastMessage);
   const autor = autorDelUltimo(c.lastMessage);
   const personal = useEstadoPersonal(c.id);
@@ -165,6 +168,11 @@ export function ConversationItem({
             <span className={cn("truncate text-foreground", medidas.nombre, sinLeer ? "font-bold" : "font-semibold")}>
               <TextoResaltado texto={c.person.name ?? "Sin nombre"} termino={busqueda} />
             </span>
+            {usuario ? (
+              <span title={`Usuario de WhatsApp: @${usuario}`} className="min-w-0 max-w-[45%] shrink truncate text-[12px] font-medium text-violet-700 dark:text-violet-300">
+                <TextoResaltado texto={`@${usuario}`} termino={busqueda} />
+              </span>
+            ) : null}
             {c.pinned ? (
               <span role="img" aria-label="Fijada" title="Fijada" className="shrink-0 self-center text-danger">
                 <Pin className="size-4 rotate-45 fill-current" strokeWidth={2.5} />
