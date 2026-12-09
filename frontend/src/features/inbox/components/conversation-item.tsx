@@ -118,6 +118,7 @@ export function ConversationItem({
           sinLeer && !active && !c.pinned && "bg-brand-soft ring-2 ring-inset ring-brand/50 hover:bg-brand-soft",
           c.pinned && !active && "bg-warning/15 ring-2 ring-inset ring-warning/60 hover:bg-warning/20",
           active && "bg-success/10 ring-2 ring-inset ring-success/70 hover:bg-success/10",
+          seleccion?.marcada && "bg-success/10 ring-2 ring-inset ring-success/60 hover:bg-success/10",
         )}
       >
         {active || sinLeer || c.pinned ? <span className={cn("absolute inset-y-0 left-0 w-[3px]", active ? "bg-success" : c.pinned ? "bg-warning" : "bg-brand")} /> : null}
@@ -126,9 +127,9 @@ export function ConversationItem({
             role="checkbox"
             aria-checked={seleccion.marcada}
             aria-label={`Elegir ${c.person.name ?? "la conversación"}`}
-            className={cn("grid size-5 shrink-0 place-items-center self-center rounded-md border-2 transition", seleccion.marcada ? "border-success bg-success text-white" : "border-border bg-surface")}
+            className={cn("mr-1 grid size-6 shrink-0 place-items-center self-center rounded-lg border-2 shadow-sm transition", seleccion.marcada ? "border-success bg-success text-white" : "border-foreground/45 bg-surface")}
           >
-            {seleccion.marcada ? <Check className="size-3.5" strokeWidth={3} /> : null}
+            {seleccion.marcada ? <Check className="size-4" strokeWidth={3.5} /> : null}
           </span>
         ) : null}
         <span className="relative shrink-0">
