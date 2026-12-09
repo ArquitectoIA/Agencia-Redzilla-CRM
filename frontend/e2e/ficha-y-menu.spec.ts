@@ -151,12 +151,11 @@ test.describe("Encabezado del chat", () => {
     test.skip(ancho(app) < 1024, "En el celular el encabezado comparte el ancho con los botones");
     await abrirChat(app);
     const nombre = app.locator('header a[href^="/contactos/"]');
-    const cuenta = app.locator("header p[title] span");
     await expect(nombre).toContainText("Carlos Andrés Pérez");
-    for (const el of [nombre, cuenta]) {
-      const exceso = await el.evaluate((e) => e.scrollWidth - e.clientWidth);
-      expect(exceso).toBeLessThanOrEqual(0);
-    }
+    const exceso = await nombre.evaluate((e) => e.scrollWidth - e.clientWidth);
+    expect(exceso).toBeLessThanOrEqual(0);
+    // Los datos del cliente (teléfono, ID) no empujan el encabezado: si no caben, su fila se desliza de lado y el encabezado mide lo mismo.
+    expect((await app.locator("header").filter({ has: app.locator('a[href^="/contactos/"]') }).boundingBox())!.height).toBeLessThanOrEqual(65);
   });
 
   test("tampoco con la ficha abierta en pantallas anchas", async ({ app }) => {
@@ -166,16 +165,14 @@ test.describe("Encabezado del chat", () => {
     if (await app.getByRole("button", { name: "Ver ficha" }).isVisible()) await botonFicha(app).click();
     await expect(ficha(app)).toBeVisible();
     const nombre = app.locator('header a[href^="/contactos/"]');
-    const cuenta = app.locator("header p[title] span");
-    for (const el of [nombre, cuenta]) {
-      // El menú lateral se contrae con una transición corta: se espera a que termine para medir.
-      await expect.poll(() => el.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
-    }
+    // El menú lateral se contrae con una transición corta: se espera a que termine para medir.
+    await expect.poll(() => nombre.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   });
 
   test("la cuenta no repite la plataforma («WhatsApp · WhatsApp Ventas»)", async ({ app }) => {
     await abrirChat(app);
-    const texto = await app.locator("header p[title]").getAttribute("title");
+    const texto = await app.getByTestId("cuenta-del-chat").getAttribute("title");
+    expect(texto).toBeTruthy();
     expect(texto).not.toMatch(/WhatsApp · WhatsApp/);
   });
 });
