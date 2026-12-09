@@ -117,6 +117,23 @@ test.describe("Los tres caminos", () => {
 const miUbicacion = (page: Page) => dialogo(page).getByRole("button", { name: "Usar mi ubicación actual" });
 
 test.describe("Mi ubicación: compartir dónde estoy", () => {
+  test("«Guardar esta ubicación» pide un nombre y manda las coordenadas a «Lugares guardados»", async ({ app }) => {
+    let guardado: Record<string, unknown> | undefined;
+    await app.route(/\/api\/saved-places$/, (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      guardado = route.request().postDataJSON();
+      return route.fulfill({ status: 201, json: { id: "n1", name: "Mi casa", latitude: 4.6533, longitude: -74.0836, address: null } });
+    });
+    await abrirDialogo(app);
+    await miUbicacion(app).click();
+    const guardar = dialogo(app).getByRole("button", { name: "Guardar esta ubicación" });
+    await expect(guardar).toBeDisabled();
+    await dialogo(app).getByLabel("Nombre del lugar (opcional)").fill("  Mi casa ");
+    await expect(guardar).toBeEnabled();
+    await guardar.click();
+    await expect.poll(() => guardado).toEqual({ name: "Mi casa", latitude: 4.6533, longitude: -74.0836 });
+  });
+
   test("«Usar mi ubicación actual» muestra el lugar con su enlace y se envía con sus coordenadas", async ({ app }) => {
     let envio: Request | undefined;
     await app.route(rutaDeEnvio, (route) => {

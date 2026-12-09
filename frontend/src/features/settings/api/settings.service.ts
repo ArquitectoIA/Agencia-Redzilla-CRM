@@ -47,5 +47,6 @@ export const settingsService = {
     api.post<Channel>("/channels", data),
   updateChannel: (id: string, data: { name?: string; status?: "CONNECTED" | "DISCONNECTED"; accessToken?: string; wabaId?: string }) => api.patch<Channel>(`/channels/${id}`, data),
   createTag: (data: { name: string; color?: string; category?: string }) => api.post<Tag>("/tags", data),
+  updateTag: (id: string, data: { name?: string; color?: string }) => api.patch<Tag>(`/tags/${id}`, data),
   deleteTag: (id: string) => api.delete<void>(`/tags/${id}`),
 };

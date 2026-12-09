@@ -40,6 +40,13 @@ export class TagsService {
 
   async update(id: string, data: { name?: string; color?: string; category?: string }) {
     await this.ensure(id);
+    // Renombrar no puede chocar con otra etiqueta de la cuenta (el nombre es único). El cambio de nombre o color
+    // vale para todos los contactos: cada persona apunta a la etiqueta por su id, no copia el nombre.
+    if (data.name) {
+      const { accountId } = TenantContext.current();
+      const otra = await this.prisma.tag.count({ where: { accountId, name: data.name, NOT: { id } } });
+      if (otra) throw new ConflictException('Ya existe una etiqueta con ese nombre');
+    }
     return this.prisma.tag.update({ where: { id }, data });
   }
 

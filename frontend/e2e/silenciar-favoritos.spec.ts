@@ -1,6 +1,23 @@
 import type { Page, WebSocketRoute } from "@playwright/test";
 import { test as sinNavegador } from "@playwright/test";
 import { debeSonar, TOPE_GENERAL_MS, TOPE_POR_CHAT_MS, type DatosDelTono } from "../src/features/inbox/lib/sonido";
+
+/** El silencio general vive en el menú «Utilidades de la bandeja»: se abre y se toca la opción. */
+async function menuSilencio(page: import("@playwright/test").Page, nombre: RegExp) {
+  await page.getByRole("button", { name: "Utilidades de la bandeja" }).click();
+  await page.getByRole("menuitemcheckbox", { name: nombre }).click();
+}
+/** Mira en el menú si todo está silenciado; con `esperado` además lo exige. */
+async function estaSilenciado(page: import("@playwright/test").Page, esperado?: boolean) {
+  await page.getByRole("button", { name: "Utilidades de la bandeja" }).click();
+  const activo = page.getByRole("menuitemcheckbox", { name: /^Activar todo/ });
+  const silenciado = (await activo.count()) > 0;
+  if (esperado !== undefined) {
+    await expect(esperado ? activo : page.getByRole("menuitemcheckbox", { name: /^Silenciar todo/ })).toBeVisible();
+  }
+  await page.keyboard.press("Escape");
+  return silenciado;
+}
 import { abrir, expect, test } from "./fixtures";
 import { abrirListas, botonDeFiltros } from "./ayudas-filtros";
 
@@ -106,14 +123,17 @@ test.describe("Interruptor general", () => {
   test("«Silenciar todo» cambia a «Activar todo» y se conserva al recargar", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     try {
-      await app.getByRole("button", { name: "Silenciar todo" }).click();
-      await expect(app.getByRole("button", { name: "Activar todo" })).toHaveAttribute("aria-pressed", "true");
+      await menuSilencio(app, /^Silenciar todo/);
+      await expect(app.getByRole("button", { name: "Utilidades de la bandeja" })).toBeVisible();
+      await app.getByRole("button", { name: "Utilidades de la bandeja" }).click();
+      await expect(app.getByRole("menuitemcheckbox", { name: /^Activar todo/ })).toHaveAttribute("aria-checked", "true");
+      await app.keyboard.press("Escape");
       await app.reload();
-      await expect(app.getByRole("button", { name: "Activar todo" })).toBeVisible();
+      await expect(app.getByRole("button", { name: "Utilidades de la bandeja" })).toBeVisible();
+      await estaSilenciado(app, true);
     } finally {
-      const activar = app.getByRole("button", { name: "Activar todo" });
-      if (await activar.count()) await activar.click();
-      await expect(app.getByRole("button", { name: "Silenciar todo" })).toBeVisible();
+      if (await estaSilenciado(app)) await menuSilencio(app, /^Activar todo/);
+      await estaSilenciado(app, false);
     }
   });
 });
@@ -253,16 +273,16 @@ test.describe("El tono al llegar un mensaje", () => {
     const id = await idDe(app, maria);
     await app.locator("main").first().click({ position: { x: 5, y: 5 } });
     try {
-      await app.getByRole("button", { name: "Silenciar todo" }).click();
-      await expect(app.getByRole("button", { name: "Activar todo" })).toBeVisible();
+      await menuSilencio(app, /^Silenciar todo/);
+      await expect(app.getByRole("button", { name: "Utilidades de la bandeja" })).toBeVisible();
+      await estaSilenciado(app, true);
       await entregar(id, "Mensaje con silencio general");
       await app.waitForTimeout(2_000);
       expect(await notas(app)).toBe(0);
     } finally {
-      const activar = app.getByRole("button", { name: "Activar todo" });
-      if (await activar.count()) await activar.click();
+      if (await estaSilenciado(app)) await menuSilencio(app, /^Activar todo/);
     }
-    await expect(app.getByRole("button", { name: "Silenciar todo" })).toBeVisible();
+    await estaSilenciado(app, false);
     await entregar(id, "Mensaje ya sin silencio");
     await expect.poll(() => notas(app), { timeout: 15_000 }).toBe(2);
   });

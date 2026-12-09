@@ -1,0 +1,109 @@
+"use client";
+
+import { useState } from "react";
+import { Pencil, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/overlays";
+import { Input } from "@/components/ui/primitives";
+import { useTags } from "@/features/contacts/hooks/use-contacts";
+import { useSettingsMutations } from "@/features/settings/hooks/use-settings";
+import type { Tag } from "@/features/settings/api/settings.service";
+import { cn } from "@/lib/utils";
+import { SelectorDeColor } from "./selector-de-color";
+
+/** Una etiqueta del catálogo: se ve normal, se edita (nombre y color) o pide confirmar antes de borrarse. */
+function Fila({ tag }: { tag: Tag }) {
+  const { updateTag, deleteTag } = useSettingsMutations();
+  const [modo, setModo] = useState<"ver" | "editar" | "borrar">("ver");
+  const [nombre, setNombre] = useState(tag.name);
+  const [color, setColor] = useState(tag.color);
+
+  const empezarAEditar = () => {
+    setNombre(tag.name);
+    setColor(tag.color);
+    setModo("editar");
+  };
+  const guardar = () => {
+    const limpio = nombre.trim();
+    if (!limpio) return;
+    updateTag.mutate({ id: tag.id, name: limpio, color }, { onSuccess: () => setModo("ver") });
+  };
+
+  if (modo === "editar") {
+    return (
+      <li className="space-y-3 rounded-xl border-2 border-brand bg-brand-soft/40 p-3">
+        <label className="block text-xs font-medium text-muted">
+          Nombre
+          <Input aria-label="Nombre de la etiqueta" value={nombre} onChange={(e) => setNombre(e.target.value)} onKeyDown={(e) => e.key === "Enter" && guardar()} maxLength={40} className="mt-1" autoFocus />
+        </label>
+        <SelectorDeColor color={color} onChange={setColor} />
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex min-w-0 items-center gap-2 text-xs text-muted">
+            <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: color }} />
+            <span className="truncate">{nombre.trim() || "Sin nombre"}</span>
+          </p>
+          <div className="flex gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setModo("ver")} disabled={updateTag.isPending}>
+              Cancelar
+            </Button>
+            <Button variant="primary" size="sm" onClick={guardar} disabled={!nombre.trim() || updateTag.isPending} loading={updateTag.isPending}>
+              Guardar
+            </Button>
+          </div>
+        </div>
+      </li>
+    );
+  }
+
+  if (modo === "borrar") {
+    return (
+      <li className="space-y-2 rounded-xl border-2 border-danger/50 bg-danger/10 p-3">
+        <p className="text-sm">
+          ¿Borrar la etiqueta <strong>{tag.name}</strong>? Se quitará de <strong>todos los contactos</strong> que la tengan y no se puede deshacer.
+        </p>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={() => setModo("ver")} disabled={deleteTag.isPending}>
+            Cancelar
+          </Button>
+          <Button variant="danger" size="sm" onClick={() => deleteTag.mutate(tag.id)} disabled={deleteTag.isPending} loading={deleteTag.isPending}>
+            Sí, borrar
+          </Button>
+        </div>
+      </li>
+    );
+  }
+
+  return (
+    <li className="flex items-center gap-3 rounded-xl border border-border px-3 py-2">
+      <span aria-hidden className="size-3.5 shrink-0 rounded-full" style={{ background: tag.color }} />
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">{tag.name}</span>
+      <Button variant="ghost" size="icon-sm" aria-label={`Editar ${tag.name}`} title="Cambiar nombre o color" onClick={empezarAEditar}>
+        <Pencil />
+      </Button>
+      <Button variant="ghost" size="icon-sm" aria-label={`Borrar ${tag.name}`} title="Borrar etiqueta" onClick={() => setModo("borrar")} className={cn("text-danger hover:text-danger")}>
+        <Trash2 />
+      </Button>
+    </li>
+  );
+}
+
+/**
+ * Administrar el catálogo de etiquetas: cambiar nombre y color, o borrarlas. Cada contacto apunta a la etiqueta por su
+ * identidad, así que cualquier cambio queda aplicado a todos los contactos a la vez. Solo dueño, administrador y gerente.
+ */
+export function AdministrarEtiquetas({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+  const { data: catalogo } = useTags();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Administrar etiquetas" description="Lo que cambies aquí se aplica a todos los contactos que tengan la etiqueta." className="max-w-md">
+      {catalogo?.length ? (
+        <ul className="-mx-1 max-h-[60vh] space-y-2 overflow-y-auto px-1 py-0.5" aria-label="Etiquetas">
+          {catalogo.map((t) => (
+            <Fila key={t.id} tag={t} />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">Todavía no hay etiquetas.</p>
+      )}
+    </Dialog>
+  );
+}

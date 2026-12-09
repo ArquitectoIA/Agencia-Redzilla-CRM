@@ -2,7 +2,7 @@ import { api } from "@/lib/api/client";
 import type { ArchivoDeBiblioteca } from "../lib/biblioteca";
 import type { ResultadoDeReenvio } from "../lib/reenviar";
 import type { StickerDeCuenta } from "../lib/stickers";
-import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, DuracionSilencio, InboxCounts, InboxFilters, Message, CandidatoDeDireccion, LugarGuardado, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult, VistaGuardada } from "../types";
+import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, DuracionSilencio, InboxCounts, InboxFilters, Message, CandidatoDeDireccion, LugarGuardado, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult } from "../types";
 
 /** Los datos de la plantilla viajan como texto junto al archivo (si lo hay). */
 function formulario(datos: unknown, archivo?: File | null) {
@@ -97,9 +97,6 @@ export const inboxService = {
   deleteChat: (id: string) => api.delete<{ ok: boolean }>(`/conversations/${id}`),
   setAi: (id: string, enabled: boolean) => api.patch<ConversationListItem>(`/conversations/${id}/ai`, { enabled }),
   assign: (id: string, userId: string | null) => api.patch<ConversationListItem>(`/conversations/${id}/assignee`, { userId }),
-  vistasGuardadas: () => api.get<VistaGuardada[]>("/saved-views"),
-  guardarVista: (input: { name: string; query: string }) => api.post<VistaGuardada>("/saved-views", input),
-  borrarVista: (id: string) => api.delete<void>(`/saved-views/${id}`),
   searchPlaces: (input: { address: string; city: string }) => api.post<CandidatoDeDireccion[]>("/places/search", input),
   savedPlaces: () => api.get<LugarGuardado[]>("/saved-places"),
   createSavedPlace: (input: { name: string; latitude: number; longitude: number; address?: string }) => api.post<LugarGuardado>("/saved-places", input),
@@ -122,6 +119,4 @@ export const inboxService = {
   conversationTemplates: (id: string) => api.get<MessageTemplate[]>(`/conversations/${id}/templates`),
   suggest: (id: string) => api.post<{ text: string; model: string | null }>(`/ai/conversations/${id}/suggest`),
   summarize: (id: string) => api.post<{ summary: string }>(`/ai/conversations/${id}/summarize`),
-  simulateInbound: (input: { channelId: string; phone?: string; name?: string; text: string; fromAd?: { headline: string } }) =>
-    api.post<{ accepted: boolean }>("/dev/simulate/inbound", input),
 };

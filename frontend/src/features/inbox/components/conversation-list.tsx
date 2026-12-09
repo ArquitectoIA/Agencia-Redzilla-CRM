@@ -2,54 +2,31 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArrowDownWideNarrow, ArrowLeft, Check, FlaskConical, ImagePlus, ListChecks, Palette, Rows3, Search, ShieldBan, SlidersHorizontal, Trash2, UserPlus } from "lucide-react";
+import { Archive, ArrowLeft, Search, ShieldBan, SlidersHorizontal, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
-import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger, Popover } from "@/components/ui/overlays";
+import { Popover } from "@/components/ui/overlays";
 import { EmptyState } from "@/components/brand/brand";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMemberMap, useMembers } from "@/features/team";
-import { DENSIDADES, FONDOS, useVista } from "@/features/shell/store/vista.store";
 import { NuevoContactoDialog } from "@/features/contacts/components/nuevo-contacto-dialog";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { useChannels } from "@/features/settings/hooks/use-settings";
-import { reducirImagen } from "@/lib/reducir-imagen";
-import { cn } from "@/lib/utils";
-import { toast } from "sonner";
 import { useAccionesEnLote, useConversations, useInboxCounts } from "../hooks/use-inbox";
 import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
 import { ATAJOS, atajoDeTecla, chatVecino } from "../lib/atajos";
 import { alternarEtiqueta, etiquetasDelFiltro, VACIO_DE_VISTA } from "../lib/filters";
 import { BarraDeListas } from "./barra-de-listas";
 import { PanelDeFiltros } from "./panel-de-filtros";
-import { BarraDeLote } from "./barra-de-lote";
-import { InterruptorSilencio } from "./interruptor-silencio";
+import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
+import { MenuUtilidades } from "./menu-utilidades";
+import { MenuVisual } from "./menu-visual";
 import { ConversationItem } from "./conversation-item";
-import { VistasGuardadas } from "./vistas-guardadas";
-import { SimulatorDialog } from "./simulator-dialog";
 
 export function ConversationList({ activeId }: { activeId?: string }) {
   const account = useActiveAccount();
-  const { filtros, consulta, cambiar, aplicar, esAsesor, permitidas } = useFiltrosBandeja();
-  const densidad = useVista((s) => s.densidad);
-  const setDensidad = useVista((s) => s.setDensidad);
-  const fondo = useVista((s) => s.fondo);
-  const setFondo = useVista((s) => s.setFondo);
-  const fondoPropio = useVista((s) => s.fondoPropio);
-  const setFondoPropio = useVista((s) => s.setFondoPropio);
-  const fondoBrillo = useVista((s) => s.fondoBrillo);
-  const setFondoBrillo = useVista((s) => s.setFondoBrillo);
-  const selectorDeFondo = useRef<HTMLInputElement>(null);
-  const subirFondo = async (archivo?: File) => {
-    if (!archivo) return;
-    try {
-      setFondoPropio(await reducirImagen(archivo));
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo usar esa imagen");
-    }
-  };
-  const [simOpen, setSimOpen] = useState(false);
+  const { filtros, consulta, cambiar, esAsesor, permitidas } = useFiltrosBandeja();
   const [nuevoContacto, setNuevoContacto] = useState(false);
   const { data: counts } = useInboxCounts();
   const query = useConversations(filtros);
@@ -99,7 +76,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
       if (accion === "ayuda") return setAyuda(true);
       if (accion === "buscar") return campoDeBusqueda.current?.focus();
       if (accion === "archivar") {
-        if (activeId && puedeActuar && !lote.isPending) lote.mutate({ accion: filtros.archived ? "desarchivar" : "archivar", ids: [activeId] });
+        if (activeId && puedeActuar && !lote.isPending) lote.mutate({ accion: { tipo: filtros.archived ? "desarchivar" : "archivar" }, chats: [{ id: activeId, personId: "" }] });
         return;
       }
       const destino = chatVecino(items.map((c) => c.id), activeId, accion === "siguiente" ? 1 : -1);
@@ -111,8 +88,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   const filtrosAvanzados = [filtros.channelId, filtros.assigneeId, filtros.tagId, filtros.favorite].filter(Boolean).length;
   const etiquetasElegidas = etiquetasDelFiltro(filtros.tagId);
   const nombreDeLaLista = filtros.favorite ? "Favoritos" : etiquetasElegidas.length > 1 ? `${etiquetasElegidas.length} etiquetas` : etiquetasElegidas.length === 1 ? tags?.find((t) => t.id === etiquetasElegidas[0])?.name : undefined;
-  const hayFiltros =filtrosAvanzados > 0 || !!filtros.search;
-  const canSimulate = account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
+  const hayFiltros = filtrosAvanzados > 0 || !!filtros.search;
 
   // Búsqueda: se escribe sin demora y pasa a la dirección a los 300 ms. `ultimoEnviado` evita pisar lo que se sigue
   // escribiendo cuando la dirección responde, y deja entrar los cambios de afuera (atrás, «Limpiar filtros»).
@@ -172,120 +148,16 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         <div className="flex items-center justify-between">
           <h1 className="font-display text-xl font-bold">Bandeja</h1>
           <div className="flex items-center gap-1">
-            <InterruptorSilencio />
             {account && account.role !== "VIEWER" ? (
               <Tip content="Añadir contacto">
-                <Button variant="ghost" size="icon-sm" onClick={() => setNuevoContacto(true)} aria-label="Añadir contacto" className="text-success hover:text-success">
+                <Button variant="primary" size="sm" onClick={() => setNuevoContacto(true)} aria-label="Añadir contacto" className="mr-1 gap-1.5 px-2.5 shadow-sm">
                   <UserPlus />
+                  <span className="hidden min-[420px]:inline">Añadir</span>
                 </Button>
               </Tip>
             ) : null}
-            {puedeElegir ? (
-              <Tip content={seleccionando ? "Dejar de elegir" : "Elegir varios chats"}>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => (seleccionando ? salirDeSeleccion() : empezarASeleccionar())}
-                  aria-label="Elegir varios chats"
-                  aria-pressed={seleccionando}
-                  className={cn(seleccionando && "bg-success/15 text-success")}
-                >
-                  <ListChecks />
-                </Button>
-              </Tip>
-            ) : null}
-            {canSimulate ? (
-              <Tip content="Simular un mensaje entrante (demo)">
-                <Button variant="ghost" size="icon-sm" onClick={() => setSimOpen(true)} aria-label="Simulador">
-                  <FlaskConical />
-                </Button>
-              </Tip>
-            ) : null}
-            <DropdownMenu>
-              <Tip content="Fondo del chat">
-                <DropdownTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label="Fondo del chat">
-                    <Palette />
-                  </Button>
-                </DropdownTrigger>
-              </Tip>
-              <DropdownContent align="end">
-                {FONDOS.map((f) => (
-                  <DropdownItem key={f.id} onSelect={() => setFondo(f.id)}>
-                    {f.nombre}
-                    {fondo === f.id ? <Check className="ml-auto !text-brand" /> : null}
-                  </DropdownItem>
-                ))}
-                <DropdownItem onSelect={() => (fondoPropio ? setFondo("propio") : selectorDeFondo.current?.click())}>
-                  Mi imagen
-                  {fondo === "propio" ? <Check className="ml-auto !text-brand" /> : null}
-                </DropdownItem>
-                <DropdownItem onSelect={() => selectorDeFondo.current?.click()}>
-                  <ImagePlus /> {fondoPropio ? "Cambiar mi imagen…" : "Subir mi imagen…"}
-                </DropdownItem>
-                {fondoPropio ? (
-                  // Control deslizante dentro del menú: se detienen los eventos para que no cierre ni mueva el foco del menú.
-                  <div className="px-3 py-2" onKeyDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-                    <div className="flex items-center justify-between text-xs text-muted">
-                      <span>Aclarar</span>
-                      <span>Oscurecer</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={-70}
-                      max={70}
-                      step={5}
-                      value={fondoBrillo}
-                      onChange={(e) => setFondoBrillo(Number(e.target.value))}
-                      aria-label="Aclarar u oscurecer mi imagen"
-                      className="mt-1 w-44 accent-[var(--brand)]"
-                    />
-                  </div>
-                ) : null}
-                {fondoPropio ? (
-                  <DropdownItem onSelect={() => setFondoPropio(null)}>
-                    <Trash2 /> Quitar mi imagen
-                  </DropdownItem>
-                ) : null}
-              </DropdownContent>
-            </DropdownMenu>
-            <input
-              ref={selectorDeFondo}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              aria-label="Subir imagen de fondo"
-              onChange={(e) => {
-                void subirFondo(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-            <DropdownMenu>
-              <Tip content="Densidad de la lista">
-                <DropdownTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" aria-label="Densidad de la lista">
-                    <Rows3 />
-                  </Button>
-                </DropdownTrigger>
-              </Tip>
-              <DropdownContent align="end">
-                {DENSIDADES.map((d) => (
-                  <DropdownItem key={d.id} onSelect={() => setDensidad(d.id)}>
-                    <span className="flex flex-col">
-                      <span>{d.nombre}</span>
-                      <span className="text-xs text-muted">{d.detalle}</span>
-                    </span>
-                    {densidad === d.id ? <Check className="ml-auto !text-brand" /> : null}
-                  </DropdownItem>
-                ))}
-              </DropdownContent>
-            </DropdownMenu>
-            <Tip content={filtros.sort === "sla" ? "Orden: por vencimiento" : "Orden: más recientes"}>
-              <Button variant={filtros.sort === "sla" ? "subtle" : "ghost"} size="icon-sm" onClick={() => cambiar({ sort: filtros.sort === "sla" ? "recent" : "sla" })} aria-label="Cambiar orden">
-                <ArrowDownWideNarrow />
-              </Button>
-            </Tip>
-            <VistasGuardadas consulta={consulta} onAplicar={aplicar} />
+            <MenuUtilidades puedeElegir={puedeElegir} seleccionando={seleccionando} onAlternarSeleccion={() => (seleccionando ? salirDeSeleccion() : empezarASeleccionar())} />
+            <MenuVisual />
             <Popover
               align="end"
               trigger={
@@ -363,6 +235,15 @@ export function ConversationList({ activeId }: { activeId?: string }) {
           />
         )}
       </header>
+      {seleccionando ? (
+        <BarraSuperiorDeLote
+          elegidos={elegidosVigentes.length}
+          visibles={idsVisibles.length}
+          onTodos={() => setEleccion({ clave: consulta, activa: true, ids: new Set(idsVisibles) })}
+          onNinguno={() => setEleccion({ clave: consulta, activa: true, ids: new Set() })}
+          onCancelar={salirDeSeleccion}
+        />
+      ) : null}
       <div
         ref={scrollRef}
         onScroll={(e) => {
@@ -428,13 +309,15 @@ export function ConversationList({ activeId }: { activeId?: string }) {
       {seleccionando ? (
         <BarraDeLote
           elegidos={elegidosVigentes.length}
-          visibles={idsVisibles.length}
           archivadas={!!filtros.archived}
           ocupada={lote.isPending}
           puedeAsignarse={!!account}
-          onTodos={() => setEleccion({ clave: consulta, activa: true, ids: new Set(idsVisibles) })}
-          onCancelar={salirDeSeleccion}
-          onAccion={(accion) => lote.mutate({ accion, ids: elegidosVigentes }, { onSuccess: salirDeSeleccion })}
+          onAccion={(accion) =>
+            lote.mutate(
+              { accion, chats: items.filter((c) => elegidos.has(c.id)).map((c) => ({ id: c.id, personId: c.person.id })) },
+              { onSuccess: salirDeSeleccion },
+            )
+          }
         />
       ) : null}
       <Dialog open={ayuda} onOpenChange={setAyuda} title="Atajos de teclado" description="Funcionan cuando no estás escribiendo en un campo.">
@@ -449,7 +332,6 @@ export function ConversationList({ activeId }: { activeId?: string }) {
           ))}
         </dl>
       </Dialog>
-      {canSimulate ? <SimulatorDialog open={simOpen} onOpenChange={setSimOpen} /> : null}
       <NuevoContactoDialog open={nuevoContacto} onOpenChange={setNuevoContacto} />
     </section>
   );
