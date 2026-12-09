@@ -1,0 +1,252 @@
+import { BadRequestException, Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { z } from 'zod';
+import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
+import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { AuditService } from '../audit/audit.service.js';
+import { ImportReadError, readImportFile } from '../broadcasts/import-reader.js';
+import { IdentityService } from '../identity/identity.service.js';
+import { formatPhone, normalizePhone } from '../identity/phone.js';
+import { IMPORT_FIELDS, buildCsv, buildXlsx, cleanEmail, splitTagNames, suggestMapping, type ImportMapping } from './contacts-files.js';
+
+/** Tope de filas de una exportación: más que eso se hace por partes (filtrando por etiqueta o responsable). */
+export const EXPORT_MAX_ROWS = 20000;
+const PAGE = 1000;
+/** Cuántas etiquetas nuevas puede crear una sola carga (para que una columna mal elegida no llene el catálogo). */
+export const IMPORT_MAX_NEW_TAGS = 20;
+/** Cuántas filas rechazadas se devuelven con su motivo. */
+const REJECTED_LIST_CAP = 500;
+
+export interface IncomingFile {
+  buffer: Buffer;
+  originalname: string;
+}
+
+// ───────────── Columnas de la exportación
+
+const GENERO: Record<string, string> = { FEMALE: 'Mujer', MALE: 'Hombre', OTHER: 'Otro' };
+const fecha = (d: Date | null | undefined) =>
+  d ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota', dateStyle: 'short', timeStyle: 'short' }).format(d) : '';
+
+type ExportPerson = Prisma.PersonGetPayload<{ include: { identifiers: { select: { type: true; value: true; retiredAt: true } }; tags: { include: { tag: { select: { name: true } } } } } }>;
+
+/** Cada columna que se puede exportar: su título en el archivo y cómo se saca el valor de la persona. */
+export const EXPORT_COLUMNS = {
+  name: { label: 'Nombre', value: (p: ExportPerson) => p.name ?? '' },
+  firstName: { label: 'Nombres', value: (p: ExportPerson) => p.firstName ?? '' },
+  lastName: { label: 'Apellidos', value: (p: ExportPerson) => p.lastName ?? '' },
+  gender: { label: 'Género', value: (p: ExportPerson) => (p.gender ? GENERO[p.gender] : '') },
+  phone: { label: 'Teléfono', value: (p: ExportPerson) => phoneOf(p) },
+  email: { label: 'Correo', value: (p: ExportPerson) => p.identifiers.find((i) => i.type === 'EMAIL' && !i.retiredAt)?.value ?? '' },
+  city: { label: 'Ciudad', value: (p: ExportPerson) => p.city ?? '' },
+  language: { label: 'Idioma', value: (p: ExportPerson) => p.language ?? '' },
+  tags: { label: 'Etiquetas', value: (p: ExportPerson) => p.tags.map((t) => t.tag.name).join(', ') },
+  owner: { label: 'Responsable', value: (p: ExportPerson, owners: Map<string, string>) => (p.ownerId ? (owners.get(p.ownerId) ?? '') : '') },
+  createdAt: { label: 'Fecha de creación', value: (p: ExportPerson) => fecha(p.createdAt) },
+  updatedAt: { label: 'Última actividad', value: (p: ExportPerson) => fecha(p.updatedAt) },
+  consent: { label: 'Consentimiento', value: (p: ExportPerson) => (p.consentAt ? fecha(p.consentAt) : 'Sin registro') },
+  optedOut: { label: 'No contactar', value: (p: ExportPerson) => (p.optedOutAt ? `Sí (${fecha(p.optedOutAt)})` : 'No') },
+} as const;
+export type ExportColumnKey = keyof typeof EXPORT_COLUMNS;
+export const EXPORT_COLUMN_KEYS = Object.keys(EXPORT_COLUMNS) as [ExportColumnKey, ...ExportColumnKey[]];
+
+function phoneOf(p: ExportPerson): string {
+  const raw = p.identifiers.find((i) => i.type === 'PHONE' && !i.retiredAt)?.value;
+  return raw ? formatPhone(raw) : '';
+}
+
+export const exportSchema = z.object({
+  columns: z.array(z.enum(EXPORT_COLUMN_KEYS)).min(1, 'Elige al menos un dato para exportar').max(EXPORT_COLUMN_KEYS.length),
+  format: z.enum(['xlsx', 'csv']).default('xlsx'),
+  /** Solo estas personas (las elegidas en la lista). Sin esto se exporta todo lo que coincide con los filtros. */
+  ids: z.array(z.string().min(1)).min(1).max(5000).optional(),
+  search: z.string().max(80).optional(),
+  tagId: z.string().optional(),
+  ownerId: z.string().optional(),
+});
+export type ExportInput = z.infer<typeof exportSchema>;
+
+// ───────────── Carga
+
+const columnIndex = z.number().int().min(0).max(199).nullable();
+export const importOptionsSchema = z.object({
+  mapping: z.object({ phone: columnIndex, name: columnIndex, email: columnIndex, city: columnIndex, tags: columnIndex }),
+  /** Etiqueta que reciben todos los contactos de la carga; sin ella se usa «Importación AAAA-MM-DD». */
+  tagId: z.string().min(1).optional(),
+});
+export type ImportOptions = z.infer<typeof importOptionsSchema>;
+
+export interface ImportSummary {
+  accepted: number;
+  created: number;
+  existing: number;
+  rejectedCount: number;
+  rejected: { row: number; reason: 'NO_PHONE' | 'DUPLICATE' | 'NOT_LOADED' }[];
+  truncated: boolean;
+  tag: { id: string; name: string };
+}
+
+@Injectable()
+export class ContactsFilesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly identity: IdentityService,
+    private readonly audit: AuditService,
+  ) {}
+
+  // ───────────── Exportar
+
+  async export(input: ExportInput): Promise<{ filename: string; contentType: string; buffer: Buffer; rows: number }> {
+    const scope = TenantContext.current();
+    const where: Prisma.PersonWhereInput = { accountId: scope.accountId, mergedIntoId: null };
+    if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
+    else if (input.ownerId) where.ownerId = input.ownerId;
+    if (input.ids) where.id = { in: input.ids };
+    if (input.tagId) where.tags = { some: { tagId: input.tagId } };
+    if (input.search) {
+      const phone = normalizePhone(input.search);
+      where.OR = [{ name: { contains: input.search, mode: 'insensitive' } }, { identifiers: { some: { value: { contains: phone ?? input.search.toLowerCase() } } } }];
+    }
+
+    const columns = [...new Set(input.columns)];
+    const owners = new Map<string, string>();
+    if (columns.includes('owner')) {
+      const members = await this.prisma.membership.findMany({ where: { accountId: scope.accountId }, select: { userId: true, user: { select: { name: true } } } });
+      for (const m of members) owners.set(m.userId, m.user.name);
+    }
+
+    const rows: string[][] = [];
+    let cursor: string | undefined;
+    while (rows.length < EXPORT_MAX_ROWS) {
+      const page = await this.prisma.person.findMany({
+        where,
+        take: Math.min(PAGE, EXPORT_MAX_ROWS - rows.length),
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        include: {
+          identifiers: { select: { type: true, value: true, retiredAt: true }, orderBy: { createdAt: 'desc' } },
+          tags: { include: { tag: { select: { name: true } } } },
+        },
+      });
+      if (!page.length) break;
+      for (const person of page) rows.push(columns.map((key) => EXPORT_COLUMNS[key].value(person, owners)));
+      cursor = page[page.length - 1].id;
+      if (page.length < PAGE) break;
+    }
+
+    const headers = columns.map((key) => EXPORT_COLUMNS[key].label);
+    const stamp = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date());
+    await this.audit.log('contacts.exported', 'Person', undefined, { rows: rows.length, columns, format: input.format, scoped: !!input.ids });
+    return input.format === 'csv'
+      ? { filename: `contactos-${stamp}.csv`, contentType: 'text/csv; charset=utf-8', buffer: buildCsv(headers, rows), rows: rows.length }
+      : { filename: `contactos-${stamp}.xlsx`, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: buildXlsx(headers, rows), rows: rows.length };
+  }
+
+  // ───────────── Importar
+
+  /** Lee el archivo y propone qué columna es cada dato. No guarda nada. */
+  async preview(file?: IncomingFile) {
+    const read = await this.read(file);
+    return {
+      columns: read.columns,
+      sample: read.sample,
+      rowCount: read.rows.length,
+      suggested: suggestMapping(read.columns, read.suggestedPhoneColumn),
+    };
+  }
+
+  async import(file: IncomingFile | undefined, rawOptions: string): Promise<ImportSummary> {
+    const scope = TenantContext.current();
+    let options: ImportOptions;
+    try {
+      options = importOptionsSchema.parse(JSON.parse(rawOptions));
+    } catch {
+      throw new BadRequestException('Las opciones de la carga no son válidas');
+    }
+    const read = await this.read(file);
+    const { mapping } = options;
+    if (mapping.phone === null) throw new BadRequestException('Elige la columna del teléfono');
+    const chosen = IMPORT_FIELDS.flatMap((f) => (mapping[f] === null ? [] : [mapping[f] as number]));
+    if (chosen.some((i) => i >= read.columns.length)) throw new BadRequestException('Una de las columnas elegidas no existe en el archivo');
+    if (new Set(chosen).size !== chosen.length) throw new BadRequestException('Cada columna solo puede usarse para un dato');
+
+    const tag = await this.loadTag(scope.accountId, options.tagId);
+    const cell = (row: string[], field: keyof ImportMapping) => (mapping[field] === null ? undefined : (row[mapping[field] as number] ?? '').trim());
+    const { results } = await this.identity.importContacts(
+      scope.accountId,
+      read.rows.map((row, i) => ({ row: i + 1, phone: cell(row, 'phone'), name: cell(row, 'name') })),
+      { ownerId: scope.userId, tagId: tag.id },
+    );
+
+    // Datos extra de las filas aceptadas: ciudad (solo si la ficha no la tenía), correo y etiquetas propias de la fila.
+    const accepted = results.flatMap((r) => (r.personId ? [{ personId: r.personId, row: read.rows[r.row - 1] }] : []));
+    await this.applyExtras(scope.accountId, scope.userId, accepted, (row, f) => cell(row, f));
+
+    const rejected = results.flatMap((r) => (r.reason ? [{ row: r.row, reason: r.reason }] : []));
+    const created = results.filter((r) => r.created).length;
+    await this.audit.log('contacts.imported', 'Person', undefined, { accepted: accepted.length, created, rejected: rejected.length, tagId: tag.id });
+    return {
+      accepted: accepted.length,
+      created,
+      existing: accepted.length - created,
+      rejectedCount: rejected.length,
+      rejected: rejected.slice(0, REJECTED_LIST_CAP),
+      truncated: rejected.length > REJECTED_LIST_CAP,
+      tag,
+    };
+  }
+
+  private async read(file?: IncomingFile) {
+    if (!file?.buffer?.length) throw new BadRequestException('Falta el archivo');
+    try {
+      return await readImportFile(file.buffer);
+    } catch (error) {
+      if (error instanceof ImportReadError) throw new UnprocessableEntityException({ message: error.message, code: error.code });
+      throw error;
+    }
+  }
+
+  /** La etiqueta elegida, o «Importación AAAA-MM-DD» (se reutiliza si ya existe, para no repetir una por carga del mismo día). */
+  private async loadTag(accountId: string, tagId?: string): Promise<{ id: string; name: string }> {
+    if (tagId) {
+      const tag = await this.prisma.tag.findFirst({ where: { id: tagId, accountId }, select: { id: true, name: true } });
+      if (!tag) throw new BadRequestException('La etiqueta elegida no existe');
+      return tag;
+    }
+    const name = `Importación ${new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date())}`;
+    return this.prisma.tag.upsert({ where: { accountId_name: { accountId, name } }, create: { accountId, name, color: '#2563eb', category: 'origen' }, update: {}, select: { id: true, name: true } });
+  }
+
+  private async applyExtras(accountId: string, userId: string, accepted: { personId: string; row: string[] }[], cell: (row: string[], f: keyof ImportMapping) => string | undefined) {
+    if (!accepted.length) return;
+
+    // Ciudad: se agrupa por valor para actualizar de a muchas; no pisa una ciudad que la ficha ya tenía.
+    const byCity = new Map<string, string[]>();
+    for (const { personId, row } of accepted) {
+      const city = Array.from(cell(row, 'city') ?? '').slice(0, 80).join('').trim();
+      if (city) byCity.set(city, [...(byCity.get(city) ?? []), personId]);
+    }
+    for (const [city, ids] of byCity) await this.prisma.person.updateMany({ where: { accountId, id: { in: ids }, city: null }, data: { city } });
+
+    // Correo: si ya pertenece a otra persona (llave única de la cuenta), se omite sin error.
+    const emails = accepted.flatMap(({ personId, row }) => {
+      const value = cleanEmail(cell(row, 'email'));
+      return value ? [{ accountId, personId, type: 'EMAIL' as const, value, scope: '', method: 'MANUAL' as const }] : [];
+    });
+    for (let i = 0; i < emails.length; i += 1000) await this.prisma.personIdentifier.createMany({ data: emails.slice(i, i + 1000), skipDuplicates: true });
+
+    // Etiquetas de la columna: se usan las que existen (sin distinguir mayúsculas) y se crean las que falten, con tope.
+    const wanted = accepted.map(({ personId, row }) => ({ personId, names: splitTagNames(cell(row, 'tags')) })).filter((w) => w.names.length);
+    if (!wanted.length) return;
+    const catalog = new Map((await this.prisma.tag.findMany({ where: { accountId }, select: { id: true, name: true } })).map((t) => [t.name.toLowerCase(), t.id]));
+    let made = 0;
+    for (const name of new Set(wanted.flatMap((w) => w.names))) {
+      if (catalog.has(name.toLowerCase()) || made >= IMPORT_MAX_NEW_TAGS) continue;
+      const tag = await this.prisma.tag.create({ data: { accountId, name, color: '#71717a' }, select: { id: true } });
+      catalog.set(name.toLowerCase(), tag.id);
+      made++;
+    }
+    const links = wanted.flatMap((w) => w.names.flatMap((name) => (catalog.has(name.toLowerCase()) ? [{ accountId, personId: w.personId, tagId: catalog.get(name.toLowerCase())!, source: 'MANUAL' as const, addedById: userId }] : [])));
+    for (let i = 0; i < links.length; i += 1000) await this.prisma.personTag.createMany({ data: links.slice(i, i + 1000), skipDuplicates: true });
+  }
+}

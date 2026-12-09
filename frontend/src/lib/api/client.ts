@@ -105,6 +105,23 @@ async function requestBlob(path: string, opts: RequestOptions = {}, retried = fa
   return res.blob();
 }
 
+/** Pide un archivo con un POST (por ejemplo una exportación con los datos elegidos) y devuelve también el nombre que propone el servidor. */
+async function postForFile(path: string, body: unknown, retried = false): Promise<{ blob: Blob; filename: string | null }> {
+  const { accessToken, activeAccountId } = useSession.getState();
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (accessToken) headers.authorization = `Bearer ${accessToken}`;
+  if (activeAccountId) headers["x-account-id"] = activeAccountId;
+  const res = await fetch(buildUrl(path), { method: "POST", headers, body: JSON.stringify(body ?? {}), credentials: "include" });
+  if (res.status === 401 && !retried && (await refreshSession())) return postForFile(path, body, true);
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    const raw = data?.message;
+    throw new ApiError(Array.isArray(raw) ? raw.join(" · ") : (raw ?? "No se pudo generar el archivo"), res.status, data?.code, data);
+  }
+  const filename = /filename="?([^";]+)"?/i.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? null;
+  return { blob: await res.blob(), filename };
+}
+
 interface UploadOptions {
   /** Cabeceras propias de la subida (nombre del archivo, texto de pie…); los valores ya vienen codificados. */
   headers?: Record<string, string>;
@@ -156,6 +173,7 @@ async function uploadFile<T>(path: string, file: Blob, opts: UploadOptions = {},
 export const api = {
   get: <T>(path: string, opts?: RequestOptions) => request<T>("GET", path, opts),
   blob: (path: string, opts?: RequestOptions) => requestBlob(path, opts),
+  postFile: (path: string, body?: unknown) => postForFile(path, body),
   upload: <T>(path: string, file: Blob, opts?: UploadOptions) => uploadFile<T>(path, file, opts),
   post: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>("POST", path, { ...opts, body: body ?? {} }),
   put: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>("PUT", path, { ...opts, body }),

@@ -1,9 +1,12 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query } from '@nestjs/common';
-import { Module } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Module, Param, Patch, Post, Query, StreamableFile, UploadedFile, UseFilters, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
+import { IMPORT_LIMITS } from '../broadcasts/import-reader.js';
+import { FileTooLargeFilter } from '../broadcasts/imports.controller.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { ContactsFilesService, exportSchema, type ExportInput, type IncomingFile } from './contacts-files.service.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { InboxModule } from '../inbox/inbox.module.js';
 import { InboxService } from '../inbox/inbox.service.js';
@@ -54,6 +57,7 @@ export class ContactsController {
     private readonly inbox: InboxService,
     private readonly pipeline: PipelineService,
     private readonly tasks: TasksService,
+    private readonly files: ContactsFilesService,
   ) {}
 
   @AccountScoped()
@@ -66,6 +70,35 @@ export class ContactsController {
   @Post()
   create(@Body({ schema: createSchema }) body: z.infer<typeof createSchema>) {
     return this.identity.createManual(body);
+  }
+
+  /** Descarga de la lista (todo lo filtrado o solo lo elegido) en Excel o CSV, con los datos que la persona escoja. Solo quien gestiona el equipo. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @HttpCode(200)
+  @Post('export')
+  async export(@Body({ schema: exportSchema }) body: ExportInput) {
+    const file = await this.files.export(body);
+    return new StreamableFile(file.buffer, { type: file.contentType, disposition: `attachment; filename="${file.filename}"` });
+  }
+
+  /** Paso 1 de la carga: lee el archivo (.xlsx o .csv) y propone qué columna es cada dato. No guarda nada. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @UseFilters(FileTooLargeFilter)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: IMPORT_LIMITS.maxBytes, files: 1, fields: 0, parts: 2 } }))
+  @HttpCode(200)
+  @Post('import/preview')
+  importPreview(@UploadedFile() file?: IncomingFile) {
+    return this.files.preview(file);
+  }
+
+  /** Paso 2: el mismo archivo con las columnas elegidas (campo `options`, en JSON). Crea los contactos y devuelve el resumen. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @UseFilters(FileTooLargeFilter)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: IMPORT_LIMITS.maxBytes, files: 1, fields: 1, parts: 3 } }))
+  @HttpCode(200)
+  @Post('import')
+  import(@UploadedFile() file: IncomingFile | undefined, @Body({ schema: z.object({ options: z.string().max(2000) }) }) body: { options: string }) {
+    return this.files.import(file, body.options);
   }
 
   /** Hoja de vida: todo lo que la plataforma sabe de la persona en una página. */
@@ -146,5 +179,6 @@ export class ContactsController {
 @Module({
   imports: [IdentityModule, InboxModule, PipelineModule, TasksModule],
   controllers: [ContactsController],
+  providers: [ContactsFilesService],
 })
 export class ContactsModule {}

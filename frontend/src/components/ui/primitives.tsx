@@ -91,17 +91,22 @@ export function Badge({ tone = "neutral", className, ...props }: ComponentProps<
 }
 
 /** Chip de etiqueta: las automáticas llevan borde e ícono de IA; las manuales van rellenas (Gestalt: similitud). */
-export function TagChip({ name, color, ai, onRemove }: { name: string; color?: string; ai?: boolean; onRemove?: () => void }) {
+export function TagChip({ name, color, ai, onRemove, removeOnHover }: { name: string; color?: string; ai?: boolean; onRemove?: () => void; /** La «×» aparece al pasar el cursor o al enfocar con teclado (en pantallas táctiles se ve siempre). */ removeOnHover?: boolean }) {
   const c = color ?? "#71717a";
   return (
     <span
-      className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs font-medium"
+      className="group/chip inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs font-medium"
       style={ai ? { border: `1px dashed ${c}`, color: c } : { background: `${c}1f`, color: c }}
     >
       {ai ? <span className="text-[10px] font-bold opacity-80">IA</span> : null}
       {name}
       {onRemove ? (
-        <button onClick={onRemove} className="ml-0.5 opacity-60 hover:opacity-100" aria-label={`Quitar ${name}`}>
+        <button
+          type="button"
+          onClick={onRemove}
+          className={removeOnHover ? "ml-0.5 opacity-60 hover:opacity-100 focus-visible:opacity-100 [@media(hover:hover)]:-mr-1 [@media(hover:hover)]:w-0 [@media(hover:hover)]:overflow-hidden [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/chip:mr-0 [@media(hover:hover)]:group-hover/chip:w-3 [@media(hover:hover)]:group-hover/chip:opacity-100 [@media(hover:hover)]:focus-visible:mr-0 [@media(hover:hover)]:focus-visible:w-3 [@media(hover:hover)]:focus-visible:opacity-100" : "ml-0.5 opacity-60 hover:opacity-100"}
+          aria-label={`Quitar ${name}`}
+        >
           ×
         </button>
       ) : null}
