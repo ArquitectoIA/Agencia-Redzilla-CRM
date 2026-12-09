@@ -1,9 +1,10 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { BookmarkPlus, ExternalLink, LocateFixed, MapPin, Search, SendHorizontal, Trash2 } from "lucide-react";
+import { BookmarkPlus, Check, CheckCircle2, ExternalLink, LocateFixed, MapPin, Search, SendHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
+import { cn } from "@/lib/utils";
 import { Field, Input } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useBuscarDireccion, useGestionarLugares, useLugaresGuardados, useSendMessage } from "../hooks/use-inbox";
@@ -145,6 +146,11 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
   };
 
   const puedeBuscar = direccion.trim().length >= 3 && ciudad.trim().length >= 2 && !buscar.isPending;
+  const COLOR_DE_TAB: Record<Camino, string> = {
+    ubicacion: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+    guardados: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+    nuevo: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
+  };
   const tab = (id: Camino, texto: string, icono: ReactNode) => (
     <button
       type="button"
@@ -153,9 +159,14 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
       aria-selected={camino === id}
       aria-controls={`panel-ubicacion-${id}`}
       onClick={() => elegirCamino(id)}
-      className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 py-2 text-center text-[12px] font-semibold leading-tight transition-colors sm:flex-row sm:gap-1.5 sm:text-[13px] ${camino === id ? "bg-brand text-brand-foreground shadow-sm" : "text-foreground hover:bg-surface"}`}
+      className={cn(
+        "flex flex-1 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 px-1.5 py-2.5 text-center text-[12px] font-semibold leading-tight transition sm:text-[13px]",
+        camino === id ? "border-brand bg-brand-soft text-brand shadow-sm" : "border-border bg-surface text-foreground hover:border-foreground/30 hover:bg-surface-2",
+      )}
     >
-      {icono}
+      <span aria-hidden className={cn("grid size-9 place-items-center rounded-full transition", camino === id ? "bg-brand text-brand-foreground" : COLOR_DE_TAB[id])}>
+        {icono}
+      </span>
       {texto}
     </button>
   );
@@ -180,16 +191,21 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
     >
       <div className="space-y-3">
         {!puedeEnviar ? <p className="rounded-lg bg-warning/10 px-3 py-2 text-[13px] text-foreground">Ahora no se puede enviar a este chat: la ventana de 24 h cerró o el canal no está disponible.</p> : null}
-        <div role="tablist" aria-label="Qué lugar enviar" className="flex gap-1 rounded-xl border border-border bg-surface-2 p-1">
-          {tab("ubicacion", "Mi ubicación", <LocateFixed className="size-4 shrink-0" />)}
-          {tab("guardados", "Lugares guardados", <MapPin className="size-4 shrink-0" />)}
-          {tab("nuevo", "Lugar nuevo", <Search className="size-4 shrink-0" />)}
+        <div role="tablist" aria-label="Qué lugar enviar" className="grid grid-cols-3 gap-2">
+          {tab("ubicacion", "Mi ubicación", <LocateFixed className="size-[18px] shrink-0" />)}
+          {tab("guardados", "Lugares guardados", <MapPin className="size-[18px] shrink-0" />)}
+          {tab("nuevo", "Lugar nuevo", <Search className="size-[18px] shrink-0" />)}
         </div>
 
         {camino === "ubicacion" ? (
           <div role="tabpanel" id="panel-ubicacion-ubicacion" aria-labelledby="tab-ubicacion-ubicacion" className="space-y-3">
-            <p className="text-[13px] text-muted">Comparte el lugar donde estás ahora. El navegador te pedirá permiso para ver tu ubicación.</p>
-            <Button type="button" variant="secondary" onClick={usarMiUbicacion} disabled={buscandoGps} loading={buscandoGps} className="w-full">
+            <div className="flex flex-col items-center gap-2 rounded-2xl bg-surface-2/70 px-4 py-4 text-center">
+              <span aria-hidden className="grid size-14 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                <LocateFixed className="size-7" />
+              </span>
+              <p className="max-w-xs text-[13px] text-muted">Comparte el lugar donde estás ahora. El navegador te pedirá permiso para ver tu ubicación.</p>
+            </div>
+            <Button type="button" variant="secondary" onClick={usarMiUbicacion} disabled={buscandoGps} loading={buscandoGps} className="w-full border border-border">
               {!buscandoGps ? <LocateFixed /> : null} {buscandoGps ? "Buscando tu ubicación…" : "Usar mi ubicación actual"}
             </Button>
             {avisoDeGps ? (
@@ -199,11 +215,14 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
             ) : null}
             {gps ? (
               <div className="space-y-3">
-                <div className="rounded-lg border border-foreground/30 bg-surface-2 px-3 py-2">
-                  <p className="text-[13px] font-medium">Encontré tu ubicación</p>
-                  <a href={enlaceDeMapa(gps)} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1.5 text-[13px] text-info hover:underline">
-                    <ExternalLink className="size-3.5" /> Ver en el mapa
-                  </a>
+                <div className="flex items-center gap-3 rounded-xl border border-success/40 bg-success/10 px-3 py-2.5">
+                  <CheckCircle2 aria-hidden className="size-6 shrink-0 text-success" />
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-semibold">Encontré tu ubicación</p>
+                    <a href={enlaceDeMapa(gps)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[13px] text-info hover:underline">
+                      <ExternalLink className="size-3.5" /> Ver en el mapa
+                    </a>
+                  </div>
                 </div>
                 <Field label="Nombre del lugar (opcional)">
                   <Input aria-label="Nombre del lugar (opcional)" value={nombreGps} onChange={(e) => setNombreGps(e.target.value)} maxLength={60} placeholder="Estoy aquí" autoComplete="off" />
@@ -225,13 +244,16 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
                       onClick={() => setLugarId(l.id)}
                       aria-pressed={lugarId === l.id}
                       aria-label={`Usar el lugar ${l.name}`}
-                      className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2 ${lugarId === l.id ? "bg-surface-2 ring-1 ring-foreground/40" : ""}`}
+                      className={cn("flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl border-2 px-2.5 py-2 text-left transition", lugarId === l.id ? "border-brand bg-brand-soft" : "border-transparent hover:bg-surface-2")}
                     >
-                      <MapPin className="size-4 shrink-0 text-muted" />
-                      <span className="min-w-0">
+                      <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                        <MapPin className="size-[18px]" />
+                      </span>
+                      <span className="min-w-0 flex-1">
                         <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[13px] font-medium">{l.name}</span>
                         {l.address ? <span className="block overflow-hidden text-ellipsis whitespace-nowrap text-[12px] text-muted">{l.address}</span> : null}
                       </span>
+                      {lugarId === l.id ? <Check aria-hidden className="size-4 shrink-0 text-brand" strokeWidth={3} /> : null}
                     </button>
                     {puedeGestionar ? (
                       <Button type="button" size="icon-sm" variant="ghost" aria-label={`Borrar el lugar ${l.name}`} onClick={() => gestionar.borrar.mutate(l.id)} disabled={gestionar.borrar.isPending}>
@@ -278,7 +300,7 @@ export function EnviarUbicacion({ conversationId, open, onOpenChange, puedeEnvia
             {candidatos?.length ? (
               <ul className="space-y-1.5" aria-label="Lo que encontró el mapa">
                 {candidatos.map((c, i) => (
-                  <li key={`${c.latitude},${c.longitude},${i}`} className={`rounded-lg border px-3 py-2 ${indice === i ? "border-foreground/40 bg-surface-2" : "border-border"}`}>
+                  <li key={`${c.latitude},${c.longitude},${i}`} className={cn("rounded-xl border-2 px-3 py-2.5 transition", indice === i ? "border-brand bg-brand-soft" : "border-border")}>
                     <button type="button" onClick={() => { setIndice(i); setConfirmado(false); }} aria-pressed={indice === i} aria-label={`Elegir ${c.address}`} className="block w-full text-left text-[13px] font-medium">
                       {c.address}
                     </button>
