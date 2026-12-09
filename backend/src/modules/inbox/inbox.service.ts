@@ -584,6 +584,20 @@ export class InboxService {
     return Object.fromEntries(entries);
   }
 
+  /**
+   * Cuántos chats abiertos tiene asignados cada asesor (para elegir a quién asignar). Cuenta lo que esta persona puede ver;
+   * los asesores sin chats no salen (valen 0).
+   */
+  async countsByAssignee(): Promise<Record<string, number>> {
+    const scope = TenantContext.current();
+    const rows = await this.prisma.conversation.groupBy({
+      by: ['assigneeId'],
+      where: { AND: [this.visibleWhere(scope), { status: 'OPEN', assigneeId: { not: null } }] },
+      _count: { _all: true },
+    });
+    return Object.fromEntries(rows.map((r) => [r.assigneeId as string, r._count._all]));
+  }
+
   async get(conversationId: string) {
     const scope = TenantContext.current();
     const conversation = await this.prisma.conversation.findFirst({

@@ -74,21 +74,18 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     await expect(app.getByRole("dialog")).toHaveCount(0);
   });
 
-  test("silenciar o poner en favoritos desde el ⋮ se ve junto al nombre y se quita desde el mismo menú", async ({ app }) => {
+  test("silenciar (icono junto al nombre) o poner en favoritos (estrella del encabezado) desde el ⋮ y se quita desde el mismo menú", async ({ app }) => {
     test.skip((app.viewportSize()?.width ?? 1280) < 768, "En el celular «Silenciar» abre otra ventana: ya lo cubre silenciar-favoritos");
     // Muchos pasos y, al final, devuelve el chat a como estaba: necesita más de los 30 s de siempre.
     test.setTimeout(90_000);
     await abrirChat(app);
     const nombre = app.locator('header a[href^="/contactos/"]');
     try {
-      await expect(app.getByRole("img", { name: "Chat en favoritos" })).toHaveCount(0);
+      await expect(app.getByRole("button", { name: "Agregar a favoritos" })).toHaveAttribute("aria-pressed", "false");
       await mas(app).click();
       await app.getByRole("menuitem", { name: "Agregar a favoritos" }).click();
-      const estrella = app.getByRole("img", { name: "Chat en favoritos" });
-      await expect(estrella).toBeVisible();
-      // El icono va pegado al nombre y no lo corta.
-      const [cn, ce] = [(await nombre.boundingBox())!, (await estrella.boundingBox())!];
-      expect(ce.x).toBeGreaterThanOrEqual(cn.x + cn.width - 2);
+      // La estrella del encabezado se entera: queda marcada.
+      await expect(app.getByRole("button", { name: "Quitar de favoritos" })).toHaveAttribute("aria-pressed", "true");
       expect(await nombre.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
       await mas(app).click();
       await app.getByRole("menuitem", { name: "Silenciar notificaciones" }).click();
@@ -108,7 +105,7 @@ test.describe("Encabezado del chat: botón ⋮", () => {
       if (await activar.count()) await activar.click();
       else await app.keyboard.press("Escape");
     }
-    await expect(app.getByRole("img", { name: "Chat en favoritos" })).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Agregar a favoritos" })).toHaveAttribute("aria-pressed", "false");
     await expect(app.getByRole("img", { name: "Chat silenciado" })).toHaveCount(0);
   });
 });

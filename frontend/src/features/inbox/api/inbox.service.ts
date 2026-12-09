@@ -27,6 +27,8 @@ export const inboxService = {
   counts: () => api.get<InboxCounts>("/conversations/counts"),
   /** Cuántos chats tiene cada etiqueta, por id de etiqueta. */
   countsByTag: () => api.get<Record<string, number>>("/conversations/counts/tags"),
+  /** Chats abiertos que tiene cada asesor, por id de usuario (los que no tienen ninguno no salen). */
+  countsByAssignee: () => api.get<Record<string, number>>("/conversations/counts/assignees"),
   get: (id: string) => api.get<ConversationDetail>(`/conversations/${id}`),
   messages: (id: string, before?: string) => api.get<Message[]>(`/conversations/${id}/messages`, { query: { before } }),
   send: (id: string, input: SendInput) => {

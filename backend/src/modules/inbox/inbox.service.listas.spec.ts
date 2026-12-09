@@ -32,3 +32,40 @@ describe('Chats por etiqueta', () => {
     expect(consulta).toContain('"accountId":"acc-1"');
   });
 });
+
+describe('Chats abiertos por asesor', () => {
+  function conAsesores(rows: { assigneeId: string; n: number }[], role: 'ADMIN' | 'ADVISOR' = 'ADMIN') {
+    const groupBy = vi.fn(async (_args: Record<string, any>) => rows.map((r) => ({ assigneeId: r.assigneeId, _count: { _all: r.n } })));
+    const prisma = {
+      account: { findUnique: vi.fn(async () => ({ slaResolutionHours: null })) },
+      conversation: { groupBy },
+      membership: { findFirst: vi.fn(async () => ({ createdAt: new Date('2026-01-01T00:00:00Z') })) },
+    };
+    const service = new InboxService(prisma as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, {} as never, {} as never, {} as never, {} as never);
+    const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role, isPlatformAdmin: false }, fn);
+    return { service, as, groupBy };
+  }
+
+  it('devuelve cuántos chats abiertos tiene cada asesor, por id de usuario', async () => {
+    const { service, as } = conAsesores([
+      { assigneeId: 'u2', n: 3 },
+      { assigneeId: 'u3', n: 1 },
+    ]);
+    expect(await as(() => service.countsByAssignee())).toEqual({ u2: 3, u3: 1 });
+  });
+
+  it('solo cuenta chats abiertos con asesor, de esta cuenta', async () => {
+    const { service, as, groupBy } = conAsesores([]);
+    expect(await as(() => service.countsByAssignee())).toEqual({});
+    const consulta = JSON.stringify(groupBy.mock.calls[0][0]);
+    expect(consulta).toContain('"status":"OPEN"');
+    expect(consulta).toContain('"assigneeId":{"not":null}');
+    expect(consulta).toContain('"accountId":"acc-1"');
+  });
+
+  it('un asesor solo cuenta lo que puede ver', async () => {
+    const { service, as, groupBy } = conAsesores([], 'ADVISOR');
+    await as(() => service.countsByAssignee());
+    expect(JSON.stringify(groupBy.mock.calls[0][0])).toContain('"u1"');
+  });
+});

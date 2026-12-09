@@ -44,9 +44,9 @@ export function WindowCountdown({ window: w }: { window: Ventana }) {
   const h = Math.max(0, Math.floor(ms / 3_600_000));
   const m = Math.max(0, Math.floor((ms % 3_600_000) / 60_000));
   return (
-    <Tip content="Tiempo que queda para responder con texto libre">
+    <Tip content="Ventana de 24 h de WhatsApp: tiempo que queda para responder con texto libre">
       <Badge tone={h < 2 ? "warning" : "neutral"}>
-        <Timer /> {h} h {m} min
+        <Timer /> Ventana · {h} h {m} min
       </Badge>
     </Tip>
   );
