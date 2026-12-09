@@ -8,7 +8,7 @@ export function Input({ className, ...props }: ComponentProps<"input">) {
   return (
     <input
       className={cn(
-        "h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm text-foreground shadow-card outline-none transition placeholder:text-muted focus:border-brand/50 focus:ring-4 focus:ring-ring/30 disabled:opacity-60",
+        "h-10 w-full rounded-lg border border-border-input bg-surface px-3 text-sm text-foreground shadow-card outline-none transition placeholder:text-muted focus:border-brand/50 focus:ring-4 focus:ring-ring/30 disabled:opacity-60",
         className,
       )}
       {...props}
@@ -20,7 +20,7 @@ export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
   return (
     <textarea
       className={cn(
-        "min-h-20 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground shadow-card outline-none transition placeholder:text-muted focus:border-brand/50 focus:ring-4 focus:ring-ring/30",
+        "min-h-20 w-full rounded-lg border border-border-input bg-surface px-3 py-2 text-sm text-foreground shadow-card outline-none transition placeholder:text-muted focus:border-brand/50 focus:ring-4 focus:ring-ring/30",
         className,
       )}
       {...props}
@@ -32,7 +32,7 @@ export function Select({ className, children, ...props }: ComponentProps<"select
   return (
     <select
       className={cn(
-        "h-10 w-full appearance-none rounded-lg border border-border bg-surface bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2371717a%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:right_10px_center] bg-no-repeat pr-8 pl-3 text-sm shadow-card outline-none focus:ring-4 focus:ring-ring/30",
+        "h-10 w-full appearance-none rounded-lg border border-border-input bg-surface bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%2371717a%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:right_10px_center] bg-no-repeat pr-8 pl-3 text-sm shadow-card outline-none focus:ring-4 focus:ring-ring/30",
         className,
       )}
       {...props}
@@ -159,7 +159,7 @@ export function Kbd({ children }: { children: ReactNode }) {
 
 export function Segmented<T extends string>({ value, onChange, options, className, label, disabled }: { disabled?: boolean; value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; className?: string; /** Nombre del grupo para quien usa lector de pantalla. */ label?: string }) {
   return (
-    <div role={label ? "group" : undefined} aria-label={label} className={cn("inline-flex rounded-lg border border-border bg-surface-2 p-0.5", className)}>
+    <div role={label ? "group" : undefined} aria-label={label} className={cn("inline-flex rounded-lg border border-border-input bg-surface-2 p-0.5", className)}>
       {options.map((o) => (
         <button
           key={o.value}
