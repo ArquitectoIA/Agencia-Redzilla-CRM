@@ -1,6 +1,5 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
-import { abrirListas } from "./ayudas-filtros";
 
 /**
  * Detalles de la fila y de sus ventanas: la estrella de favorita va en la esquina de la foto; el cuadro de «Personalizado»
@@ -57,21 +56,23 @@ test.describe("Silenciar «Personalizado»", () => {
 });
 
 test.describe("Etiquetas: casillas visibles", () => {
-  test("las casillas tienen borde oscuro y el botón de color dice «Personalizado»", async ({ app }) => {
+  test("las casillas tienen borde oscuro; crear etiquetas con su color está en «Administrar etiquetas»", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    await abrirListas(app);
-    await app.getByRole("menuitem", { name: "Administrar etiquetas" }).click();
-    const v = app.getByRole("dialog", { name: "Administrar etiquetas" });
+    await fila(app, maria).first().click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Etiquetas…" }).click();
+    const v = app.getByRole("dialog", { name: "Etiquetas" });
     await expect(v).toBeVisible();
-    const boton = v.getByRole("button", { name: "Color personalizado" });
-    await expect(boton).toContainText("Personalizado");
-    await v.getByRole("button", { name: /^Poner o quitar / }).first().click();
-    await expect(v.getByRole("checkbox").first()).toBeVisible();
     const sinMarcar = v.getByRole("checkbox", { checked: false }).first().locator("span").last();
     if (await sinMarcar.count()) {
       const borde = await sinMarcar.evaluate((el) => getComputedStyle(el).borderTopWidth);
       expect(parseFloat(borde)).toBeGreaterThanOrEqual(2);
     }
+    // Crear etiquetas ya no está aquí: es en «Administrar etiquetas».
+    await expect(v.getByRole("button", { name: "Color personalizado" })).toHaveCount(0);
+    await expect(v.getByRole("button", { name: "Crear etiqueta" })).toHaveCount(0);
+    // «Administrar etiquetas» también se abre desde aquí.
+    await v.getByRole("button", { name: "Administrar etiquetas" }).click();
+    await expect(app.getByRole("dialog", { name: "Administrar etiquetas" }).getByRole("button", { name: "Color personalizado" })).toContainText("Personalizado");
   });
 });
 

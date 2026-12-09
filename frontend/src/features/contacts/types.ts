@@ -47,6 +47,75 @@ export interface ContactProfile {
   stats: { totalWon: number; avgTicket: number; purchases: number };
 }
 
+/** Datos que se pueden llevar a un archivo al exportar; las llaves son las del servidor. */
+export type ExportColumnKey = "name" | "firstName" | "lastName" | "gender" | "phone" | "email" | "city" | "language" | "tags" | "owner" | "createdAt" | "updatedAt" | "consent" | "optedOut";
+
+export const EXPORT_GROUPS: { title: string; columns: { key: ExportColumnKey; label: string }[] }[] = [
+  {
+    title: "Quién es",
+    columns: [
+      { key: "name", label: "Nombre" },
+      { key: "firstName", label: "Nombres" },
+      { key: "lastName", label: "Apellidos" },
+      { key: "gender", label: "Género" },
+    ],
+  },
+  {
+    title: "Cómo contactarlo",
+    columns: [
+      { key: "phone", label: "Teléfono" },
+      { key: "email", label: "Correo" },
+      { key: "city", label: "Ciudad" },
+      { key: "language", label: "Idioma" },
+    ],
+  },
+  {
+    title: "En el CRM",
+    columns: [
+      { key: "tags", label: "Etiquetas" },
+      { key: "owner", label: "Responsable" },
+      { key: "consent", label: "Consentimiento" },
+      { key: "optedOut", label: "No contactar" },
+    ],
+  },
+  {
+    title: "Fechas",
+    columns: [
+      { key: "createdAt", label: "Fecha de creación" },
+      { key: "updatedAt", label: "Última actividad" },
+    ],
+  },
+];
+
+export const EXPORT_DEFAULT: ExportColumnKey[] = ["name", "phone", "email", "city", "tags", "owner", "updatedAt"];
+
+/** Qué columna del archivo es cada dato (posición desde 0, o `null` si no se usa). */
+export interface ImportMapping {
+  phone: number | null;
+  name: number | null;
+  email: number | null;
+  city: number | null;
+  tags: number | null;
+}
+export const IMPORT_FIELD_LABEL: Record<keyof ImportMapping, string> = { phone: "Teléfono", name: "Nombre", email: "Correo", city: "Ciudad", tags: "Etiquetas" };
+
+export interface ImportPreview {
+  columns: string[];
+  sample: string[][];
+  rowCount: number;
+  suggested: ImportMapping;
+}
+
+export interface ImportSummary {
+  accepted: number;
+  created: number;
+  existing: number;
+  rejectedCount: number;
+  rejected: { row: number; reason: "NO_PHONE" | "DUPLICATE" | "NOT_LOADED" }[];
+  truncated: boolean;
+  tag: { id: string; name: string };
+}
+
 export const IDENTIFIER_LABEL: Record<string, string> = {
   PHONE: "Teléfono",
   BSUID: "BSUID (WhatsApp)",

@@ -34,8 +34,7 @@ export function BarraDeListas({
 }) {
   const { data: conteo } = useConteoPorEtiqueta();
   const rol = useActiveAccount()?.role;
-  // «Administrar etiquetas» es donde se ponen y se quitan: lo usa todo el equipo salvo quien solo mira. Crear, editar y borrar sigue siendo de administración.
-  const puedeAdministrar = !!rol && rol !== "VIEWER";
+  const puedeAdministrar = !!rol && ["OWNER", "ADMIN", "MANAGER"].includes(rol);
   const [administrando, setAdministrando] = useState(false);
   const { data: favs } = useConteoFavoritos();
   const elegidas = (etiquetas ?? []).filter((t) => activas.includes(t.id));

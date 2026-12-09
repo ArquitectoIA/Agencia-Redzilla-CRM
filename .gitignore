@@ -75,3 +75,6 @@ backend/data/
 
 # rsc local state (hooks, seals, logs) and managed skill links — machine-local
 .claude/commands/rsc-ship.md
+
+# Datos de Docker Desktop (disco WSL), solo locales
+docker-data/

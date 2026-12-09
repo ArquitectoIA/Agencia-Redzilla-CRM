@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
-import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Forward, Loader2, Paperclip, Star, UserPlus, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Forward, Loader2, Paperclip, Star, Tag, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { botAtiende } from "../lib/resumen";
@@ -16,14 +16,16 @@ import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownTri
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useCloseConversationNotices } from "@/features/push";
 import { PRESENCE_COLOR, useMemberMap, useMembers } from "@/features/team";
-import { dayLabel, formatPhone } from "@/lib/format";
+import { dayLabel } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useGuardarStickerDeMensaje, useMessages, useReaccionar } from "../hooks/use-inbox";
 import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-presencia";
 import type { Message } from "../types";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
-import { ChannelIcon, CHANNEL_META } from "./channel-icon";
+import { CHANNEL_META } from "./channel-icon";
+import { DatosDelCliente } from "./datos-del-cliente";
 import { Composer, type ManejoDeComposer } from "./composer";
+import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
 import { MessageBubble, type AccionesDeMensaje } from "./message-bubble";
 import { MAX_MENSAJES_REENVIO } from "../lib/reenviar";
@@ -53,6 +55,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const actions = useConversationActions(conversationId);
   const personal = useEstadoPersonal(conversationId);
   const router = useRouter();
+  const [etiquetando, setEtiquetando] = useState(false);
   const account = useActiveAccount();
   const me = useSession((s) => s.user);
   const members = useMemberMap();
@@ -202,7 +205,6 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   }
 
   const assignee = conversation.assigneeId ? members.get(conversation.assigneeId) : undefined;
-  const phone = conversation.person.identifiers.find((i) => i.type === "PHONE")?.value;
   const readOnly = account?.role === "VIEWER";
   // Citar y reaccionar solo si se puede responder ahora (no es solo lectura, hay a quién escribirle y la ventana sigue abierta).
   const puedeResponder = !readOnly && conversation.send.canSend && !(conversation.window.applies && !conversation.window.isOpen);
@@ -226,7 +228,6 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   // «WhatsApp · WhatsApp Ventas» repite la plataforma: si el nombre de la cuenta ya la dice, no se repite.
   const plataforma = CHANNEL_META[conversation.channel.type].label;
   const cuenta = conversation.channel.name.toLowerCase().startsWith(plataforma.toLowerCase()) ? conversation.channel.name : `${plataforma} · ${conversation.channel.name}`;
-  const detalleCuenta = `${cuenta}${phone ? ` · ${formatPhone(phone)}` : ""}`;
 
   return (
     <div className="relative flex min-w-0 flex-1">
@@ -279,10 +280,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             <Link href={`/contactos/${conversation.personId}`} title={conversation.person.name ?? undefined} className="block truncate font-semibold hover:underline">
               {conversation.person.name ?? "Sin nombre"}
             </Link>
-            <p title={detalleCuenta} className="flex items-center gap-1.5 text-[12px] text-muted">
-              <ChannelIcon type={conversation.channel.type} className="size-3.5 shrink-0" />
-              <span className="truncate">{detalleCuenta}</span>
-            </p>
+            <DatosDelCliente identificadores={conversation.person.identifiers} canal={conversation.channel.type} cuenta={cuenta} />
           </div>
           <div className="hidden items-center gap-2 min-[1700px]:flex">
             <InsigniasDePlazo conversation={conversation} />
@@ -332,6 +330,12 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             </DropdownMenu>
           ) : null}
           {!readOnly ? (
+            <Button size="sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" title="Etiquetas de esta conversación">
+              <Tag />
+              <span className="hidden min-[1536px]:inline">Etiquetas</span>
+            </Button>
+          ) : null}
+          {!readOnly ? (
             <DropdownMenu>
               <DropdownTrigger asChild>
                 <Button size="sm" variant="secondary" className="max-w-40" aria-label={assignee ? `Asignada a ${assignee.name}` : "Asignar"} title={assignee ? `Asignada a ${assignee.name}` : "Asignar conversación"}>
@@ -370,6 +374,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             </Button>
           ) : null}
         </header>
+        <EtiquetasDialogo persona={conversation.person} open={etiquetando} onOpenChange={setEtiquetando} />
         {reenviando?.conversationId === conversationId ? <ReenviarDialogo conversationId={conversationId} messageIds={reenviando.ids} open onOpenChange={(v) => !v && setReenviando(null)} onTerminado={salirDeSeleccion} /> : null}
 
         {/* En pantallas medianas el estado (SLA, IA, ventana) baja a su propia franja */}
