@@ -2031,9 +2031,10 @@ export class InboxService {
     return user?.name ?? 'Un usuario';
   }
 
-  async addSystemNote(accountId: string, conversationId: string, body: string, senderType: SenderType = 'SYSTEM') {
+  /** `payload` marca el tipo de nota (p. ej. `{ kind: 'assignment' }`) para que la pantalla la dibuje distinta. */
+  async addSystemNote(accountId: string, conversationId: string, body: string, senderType: SenderType = 'SYSTEM', payload?: Prisma.InputJsonObject) {
     const note = await this.prisma.message.create({
-      data: { accountId, conversationId, direction: 'OUTBOUND', senderType, type: 'NOTE', body, status: 'SENT' },
+      data: { accountId, conversationId, direction: 'OUTBOUND', senderType, type: 'NOTE', body, status: 'SENT', ...(payload ? { payload } : {}) },
     });
     this.realtime.toAccount(accountId, 'message.created', note);
     return note;

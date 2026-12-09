@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Forward, Loader2, Mic, Music, Pause, Play, Reply, Smile, StickyNote, Star, User, Video, X } from "lucide-react";
+import { AlertCircle, ArrowRightLeft, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Forward, Loader2, Mic, Music, Pause, Play, Reply, Smile, StickyNote, Star, User, Video, X } from "lucide-react";
 import { format } from "date-fns";
 import { Popover } from "@/components/ui/overlays";
 import { inboxService } from "../api/inbox.service";
@@ -583,6 +583,24 @@ export interface SeleccionDeMensaje {
 
 export function MessageBubble({ m, authorName, contactName, acciones, seleccion }: { m: Message; authorName?: string; /** Nombre del cliente: se rotula arriba de sus mensajes, igual que el del asesor en los suyos. */ contactName?: string; acciones?: AccionesDeMensaje; /** Presente solo mientras se eligen mensajes para reenviar. */ seleccion?: SeleccionDeMensaje }) {
   const time = format(new Date(m.createdAt), "HH:mm");
+
+  // Cambio de asesor: una tarjeta con color propio, más a la vista que una nota normal, para que nadie lo pase por alto.
+  if (m.type === "NOTE" && m.payload?.kind === "assignment") {
+    // El texto empieza por un emoji; aquí lo reemplaza el icono.
+    const texto = (m.body ?? "").replace(/^\p{Extended_Pictographic}️?\s*/u, "");
+    return (
+      <div role="note" aria-label="Cambio de asesor" className="mx-auto my-3 flex w-full max-w-[560px] animate-fade-in items-center gap-3 rounded-2xl border-2 border-info/50 bg-surface px-4 py-3 shadow-card">
+        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-info text-white">
+          <ArrowRightLeft className="size-[18px]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-bold tracking-wide text-info uppercase">Cambio de asesor</p>
+          <p className="text-[14px] font-semibold text-foreground">{texto}</p>
+        </div>
+        <span className="shrink-0 self-start text-[11px] text-muted">{time}</span>
+      </div>
+    );
+  }
 
   if (m.type === "NOTE") {
     const delSistema = m.senderType === "SYSTEM";
