@@ -40,6 +40,15 @@ test.describe("Añadir contacto", () => {
     await expect(v.getByRole("button", { name: "Cancelar" })).toBeVisible();
   });
 
+  test("lo que se puede pulsar muestra la manita y lo deshabilitado no", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await boton(app).click();
+    const cursor = (el: import("@playwright/test").Locator) => el.evaluate((n) => getComputedStyle(n).cursor);
+    expect(await cursor(ventana(app).getByRole("radio", { name: "Femenino" }))).toBe("pointer");
+    expect(await cursor(ventana(app).getByRole("button", { name: "Cancelar" }))).toBe("pointer");
+    expect(await cursor(ventana(app).getByRole("button", { name: "Continuar" }))).toBe("not-allowed");
+  });
+
   test("los campos dicen que son opcionales y el género arranca en «Desconocido»", async ({ app }) => {
     await abrirVentana(app);
     await expect(ventana(app).getByText("(Opcional)")).toHaveCount(4);

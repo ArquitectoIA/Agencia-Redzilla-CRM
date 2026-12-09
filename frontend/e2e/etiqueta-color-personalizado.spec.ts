@@ -5,13 +5,11 @@ import { abrir, expect, test } from "./fixtures";
  * Al crear una etiqueta, además de los 8 colores de siempre se puede elegir uno personalizado: con la paleta, escribiendo
  * el código (#RRGGBB) o con rojo/verde/azul. La creación se intercepta para no ensuciar el catálogo de la demostración.
  */
-const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
-
 async function abrirDialogo(app: Page) {
   await abrir(app, "/bandeja?vista=todas");
-  await fila(app, /Carlos Andrés/).click({ button: "right" });
-  await app.getByRole("menuitem", { name: "Etiquetas…" }).click();
-  const v = app.getByRole("dialog", { name: "Etiquetas" });
+  await app.getByRole("button", { name: /Filtrar por etiqueta|Etiquetas:/ }).click();
+  await app.getByRole("menuitem", { name: "Administrar etiquetas" }).click();
+  const v = app.getByRole("dialog", { name: "Administrar etiquetas" });
   await expect(v).toBeVisible();
   return v;
 }
@@ -61,11 +59,14 @@ test.describe("Color personalizado: quien no administra etiquetas", () => {
   test.use({ rol: "asesor" });
   test("no ve el botón de crear ni el color", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    const primera = app.locator('a[href^="/bandeja/"]').first();
-    await expect(primera).toBeVisible();
-    await primera.click({ button: "right" });
-    await app.getByRole("menuitem", { name: "Etiquetas…" }).click();
-    await expect(app.getByRole("dialog", { name: "Etiquetas" })).toBeVisible();
+    await app.getByRole("button", { name: /Filtrar por etiqueta|Etiquetas:/ }).click();
+    await app.getByRole("menuitem", { name: "Administrar etiquetas" }).click();
+    const v = app.getByRole("dialog", { name: "Administrar etiquetas" });
+    await expect(v).toBeVisible();
+    // Quien no administra sí pone etiquetas a los contactos, pero no crea, edita ni borra.
+    await expect(v.getByRole("button", { name: /^Poner o quitar / }).first()).toBeVisible();
+    await expect(v.getByRole("button", { name: /^Editar / })).toHaveCount(0);
+    await expect(v.getByRole("button", { name: "Crear etiqueta" })).toHaveCount(0);
     await expect(app.getByRole("button", { name: "Color personalizado" })).toHaveCount(0);
   });
 });
