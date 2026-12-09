@@ -28,7 +28,7 @@ describe('IdentityService.createUnowned (D1–D3)', () => {
         { type: 'PHONE', value: '3001112233', method: 'MANUAL' },
         { type: 'EMAIL', value: 'ana@correo.co', method: 'MANUAL' },
       ],
-      { name: 'Ana' },
+      { name: 'Ana', source: 'API' },
     );
   });
 

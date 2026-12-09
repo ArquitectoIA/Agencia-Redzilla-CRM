@@ -47,7 +47,7 @@ export interface ConversationListItem {
   aiState: AiState;
   summary: string | null;
   priority: number;
-  referral: { headline?: string; body?: string; source_id?: string; ctwa_clid?: string; thumbnail_url?: string } | null;
+  referral: { headline?: string; body?: string; source_id?: string; source_type?: string; source_url?: string; media_type?: string; ctwa_clid?: string; thumbnail_url?: string } | null;
   createdAt: string;
   person: {
     id: string;

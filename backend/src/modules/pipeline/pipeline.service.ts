@@ -229,7 +229,11 @@ export class PipelineService {
         ownerId: opp.ownerId,
         value,
       });
-      if (stage.kind === 'WON') await this.events.publish(scope.accountId, 'opportunity.won', { opportunityId, personId: opp.personId, value, ownerId: opp.ownerId });
+      if (stage.kind === 'WON') {
+        await this.events.publish(scope.accountId, 'opportunity.won', { opportunityId, personId: opp.personId, value, ownerId: opp.ownerId });
+        // Quien compra pasa a «Cliente» en la lista de contactos (el equipo puede cambiarlo a mano después).
+        await this.prisma.person.updateMany({ where: { id: opp.personId, accountId: scope.accountId, status: { not: 'CUSTOMER' } }, data: { status: 'CUSTOMER', statusChangedAt: new Date() } });
+      }
       if (stage.kind === 'LOST') await this.events.publish(scope.accountId, 'opportunity.lost', { opportunityId, reason: input.lostReason });
     }
     await this.audit.log('opportunity.moved', 'Opportunity', opportunityId, { from: opp.stage.name, to: stage.name, value });

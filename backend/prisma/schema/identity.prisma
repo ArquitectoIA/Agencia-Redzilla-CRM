@@ -35,6 +35,29 @@ enum PersonGender {
   OTHER
 }
 
+/// En qué punto de la relación está la persona con la empresa (lo cambia el equipo; «Cliente» también al ganar una oportunidad)
+enum PersonStatus {
+  NEW
+  INTERESTED
+  CUSTOMER
+  LOST
+}
+
+/// De dónde llegó la persona la primera vez. Los seis primeros son el canal por el que escribió; `META_AD` es un anuncio de Meta
+/// (el mensaje traía los datos del anuncio); los otros tres, cómo la dieron de alta dentro de Redzy.
+enum PersonSource {
+  WHATSAPP
+  WEBCHAT
+  INSTAGRAM
+  MESSENGER
+  TELEGRAM
+  TIKTOK
+  META_AD
+  IMPORT
+  MANUAL
+  API
+}
+
 model Person {
   id           String    @id @default(cuid())
   accountId    String
@@ -46,6 +69,14 @@ model Person {
   gender       PersonGender?
   avatarUrl    String?
   ownerId      String?
+  /// Estado del cliente (Nuevo, Interesado, Cliente, Perdido)
+  status       PersonStatus @default(NEW)
+  /// Desde cuándo está en ese estado (null = desde que se creó)
+  statusChangedAt DateTime?
+  /// Marcado con la estrella «Seguimiento»: el equipo lo tiene en la mira
+  followUp     Boolean   @default(false)
+  /// Origen: de dónde llegó la primera vez. `null` = no se sabe (contactos anteriores a este dato sin chat ni carga)
+  source       PersonSource?
   city         String?
   language     String?
   /// Campos personalizados de la ficha
@@ -70,10 +101,16 @@ model Person {
   opportunities Opportunity[]
   tags          PersonTag[]
   notes         PersonNote[]
+  calls         PersonCall[]
   tasks         Task[]
+  /// Personas del equipo asignadas además del responsable principal (`ownerId`)
+  assignees     PersonAssignee[]
 
   @@index([accountId, createdAt])
   @@index([accountId, ownerId])
+  @@index([accountId, status])
+  @@index([accountId, followUp])
+  @@index([accountId, source])
 }
 
 model PersonIdentifier {
@@ -121,4 +158,86 @@ model PersonNote {
   person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
 
   @@index([personId])
+}
+
+/// Asignado adicional de un contacto: el contacto lo ve y lo atiende más de una persona.
+model PersonAssignee {
+  personId  String
+  userId    String
+  accountId String
+  createdAt DateTime @default(now())
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([personId, userId])
+  @@index([accountId, userId])
+}
+
+/// Fuente de importación automática: una hoja de Google Sheets (compartida con «cualquiera con el enlace») o un enlace a un
+/// CSV/XLSX. Cada `everyMinutes` se vuelve a leer y se cargan los contactos nuevos con el mismo proceso que la carga manual.
+model ContactImportSource {
+  id           String    @id @default(cuid())
+  accountId    String
+  name         String
+  /// El enlace tal como lo pegó la persona
+  url          String
+  /// GOOGLE_SHEET | LINK
+  kind         String
+  /// Qué columna es cada dato: { phone, name, email, city, tags } → índice o null
+  mapping      Json
+  tagId        String
+  createdById  String
+  everyMinutes Int       @default(60)
+  enabled      Boolean   @default(true)
+  nextRunAt    DateTime
+  lastRunAt    DateTime?
+  /// OK | ERROR
+  lastStatus   String?
+  lastError    String?
+  /// { accepted, created, existing, rejectedCount }
+  lastSummary  Json?
+  /// Fallos seguidos: a los 5 la fuente se pausa sola
+  failures     Int       @default(0)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@index([enabled, nextRunAt])
+}
+
+enum CallDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum CallOutcome {
+  /// Se registró al marcar: falta anotar cómo le fue
+  STARTED
+  ANSWERED
+  NO_ANSWER
+  BUSY
+  VOICEMAIL
+  WRONG_NUMBER
+}
+
+/// Llamada registrada a mano por el equipo en la hoja de vida (la plataforma no hace la llamada: solo la deja anotada).
+model PersonCall {
+  id          String        @id @default(cuid())
+  accountId   String
+  personId    String
+  /// Quién llamó o atendió
+  userId      String
+  direction   CallDirection @default(OUTBOUND)
+  outcome     CallOutcome
+  durationSec Int?
+  notes       String?
+  calledAt    DateTime      @default(now())
+  createdAt   DateTime      @default(now())
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([personId, calledAt])
+  @@index([accountId, userId])
 }

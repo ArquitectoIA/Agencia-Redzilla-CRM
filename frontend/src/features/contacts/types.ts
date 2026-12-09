@@ -5,10 +5,87 @@ import type { Task } from "@/features/tasks";
 /** Género de la persona; sin dato es «Desconocido». */
 export type PersonGender = "FEMALE" | "MALE" | "OTHER";
 
+/** Estado del cliente. */
+export type PersonStatus = "NEW" | "INTERESTED" | "CUSTOMER" | "LOST";
+export const STATUS_ORDER: PersonStatus[] = ["NEW", "INTERESTED", "CUSTOMER", "LOST"];
+export const STATUS_LABEL: Record<PersonStatus, string> = { NEW: "Nuevo", INTERESTED: "Interesado", CUSTOMER: "Cliente", LOST: "Perdido" };
+export const STATUS_COLOR: Record<PersonStatus, string> = { NEW: "#6366f1", INTERESTED: "#d97706", CUSTOMER: "#16a34a", LOST: "#dc2626" };
+
+/** De dónde llegó la persona la primera vez. */
+export type PersonSource = "WHATSAPP" | "WEBCHAT" | "INSTAGRAM" | "MESSENGER" | "TELEGRAM" | "TIKTOK" | "META_AD" | "IMPORT" | "MANUAL" | "API";
+export const SOURCE_ORDER: PersonSource[] = ["WHATSAPP", "META_AD", "INSTAGRAM", "MESSENGER", "WEBCHAT", "TELEGRAM", "TIKTOK", "IMPORT", "MANUAL", "API"];
+export const SOURCE_LABEL: Record<PersonSource, string> = {
+  WHATSAPP: "WhatsApp",
+  WEBCHAT: "Chat web",
+  INSTAGRAM: "Instagram",
+  MESSENGER: "Messenger",
+  TELEGRAM: "Telegram",
+  TIKTOK: "TikTok",
+  META_AD: "Anuncio de Meta",
+  IMPORT: "Importación",
+  MANUAL: "Manual",
+  API: "API",
+};
+export const SOURCE_COLOR: Record<PersonSource, string> = {
+  WHATSAPP: "#16a34a",
+  WEBCHAT: "#0891b2",
+  INSTAGRAM: "#c026d3",
+  MESSENGER: "#2563eb",
+  TELEGRAM: "#0284c7",
+  TIKTOK: "#111827",
+  META_AD: "#2563eb",
+  IMPORT: "#7c3aed",
+  MANUAL: "#64748b",
+  API: "#64748b",
+};
+/** Valor especial de los filtros: sin responsable / sin origen conocido. */
+export const NONE = "NONE";
+
+/** Filtros de la lista de contactos. */
+export interface ContactFilters {
+  search: string;
+  tagIds: string[];
+  tagMode: "any" | "all";
+  statuses: PersonStatus[];
+  sources: (PersonSource | typeof NONE)[];
+  /** Solo los marcados con la estrella «Seguimiento». */
+  followUp: boolean;
+  /** Un responsable, `NONE` (sin responsable) o vacío (todos). */
+  ownerId: string;
+  /** Una línea (canal conectado): vacío = todas. */
+  channelId: string;
+  /** Qué fecha mira el rango: cuándo entró el contacto o cuándo fue su último mensaje. */
+  dateField: "created" | "lastMessage";
+  /** Rango de días (AAAA-MM-DD, en la hora de quien mira). Cualquiera de los dos puede estar vacío. */
+  from: string;
+  to: string;
+}
+export const EMPTY_FILTERS: ContactFilters = { search: "", tagIds: [], tagMode: "any", statuses: [], sources: [], ownerId: "", followUp: false, channelId: "", dateField: "created", from: "", to: "" };
+export const countActiveFilters = (f: ContactFilters) => f.tagIds.length + f.statuses.length + f.sources.length + (f.ownerId ? 1 : 0) + (f.from || f.to ? 1 : 0) + (f.channelId ? 1 : 0) + (f.followUp ? 1 : 0);
+
+/** Cifras de la parte de arriba de la lista. */
+export interface ContactStats {
+  total: number;
+  /** Contactos que llegaron por anuncios de Meta en los últimos 7 días, y en los 7 anteriores. */
+  metaAds7: number;
+  metaAdsPrev7: number;
+  /** Personas del equipo a quienes se les puede asignar. */
+  advisors: number;
+  channels: { id: string; type: string; name: string; displayIdentifier: string | null; /** Solo WhatsApp: por la API oficial o en coexistencia. */ mode: "API" | "COEXISTENCE" | null }[];
+}
+
 export interface ContactListItem {
   id: string;
   name: string | null;
   ownerId: string | null;
+  /** Personas asignadas además del responsable principal. */
+  assigneeIds: string[];
+  status: PersonStatus;
+  /** Desde cuándo está en ese estado (vacío: desde que se creó) */
+  statusChangedAt?: string | null;
+  /** Marcado con la estrella «Seguimiento» */
+  followUp?: boolean;
+  source: PersonSource | null;
   city: string | null;
   score: number | null;
   createdAt: string;
@@ -23,6 +100,7 @@ export interface Identifier {
   value: string;
   scope: string;
   method: "EXACT" | "DECLARED" | "BRIDGE" | "MANUAL";
+  retiredAt?: string | null;
   createdAt: string;
 }
 
@@ -38,56 +116,86 @@ export interface Person extends ContactListItem {
   suggestions: { id: string; personId: string; candidateId: string; reason: string }[];
 }
 
+export type CallOutcome = "STARTED" | "ANSWERED" | "NO_ANSWER" | "BUSY" | "VOICEMAIL" | "WRONG_NUMBER";
+export type CallDirection = "OUTBOUND" | "INBOUND";
+export const CALL_OUTCOME_LABEL: Record<CallOutcome, string> = { STARTED: "Sin anotar", ANSWERED: "Contestó", NO_ANSWER: "No contestó", BUSY: "Ocupado", VOICEMAIL: "Buzón de voz", WRONG_NUMBER: "Número equivocado" };
+export interface PersonCall {
+  id: string;
+  userId: string;
+  direction: CallDirection;
+  outcome: CallOutcome;
+  durationSec: number | null;
+  notes: string | null;
+  calledAt: string;
+}
+
+export type MediaKind = "image" | "video" | "audio" | "document" | "link";
+export interface PersonMediaItem {
+  id: string;
+  kind: MediaKind;
+  conversationId: string;
+  messageId: string;
+  at: string;
+  direction: "IN" | "OUT";
+  channelName: string;
+  fileName: string | null;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  url: string | null;
+}
+export interface PersonMedia {
+  items: PersonMediaItem[];
+  counts: Record<MediaKind, number>;
+  truncated: boolean;
+}
+
 export interface ContactProfile {
   person: Person;
   conversations: ConversationListItem[];
   opportunities: Opportunity[];
   tasks: Task[];
-  timeline: { type: "conversation" | "opportunity" | "task" | "note" | "identity"; at: string; title: string; refId: string }[];
+  calls: PersonCall[];
+  timeline: { type: "conversation" | "opportunity" | "task" | "note" | "identity" | "call"; at: string; title: string; refId: string }[];
   stats: { totalWon: number; avgTicket: number; purchases: number };
 }
 
 /** Datos que se pueden llevar a un archivo al exportar; las llaves son las del servidor. */
-export type ExportColumnKey = "name" | "firstName" | "lastName" | "gender" | "phone" | "email" | "city" | "language" | "tags" | "owner" | "createdAt" | "updatedAt" | "consent" | "optedOut";
+export type ExportColumnKey = "status" | "source" | "name" | "firstName" | "lastName" | "gender" | "phone" | "email" | "city" | "language" | "tags" | "owner" | "createdAt" | "updatedAt" | "consent" | "optedOut";
 
 export const EXPORT_GROUPS: { title: string; columns: { key: ExportColumnKey; label: string }[] }[] = [
   {
-    title: "Quién es",
+    title: "",
     columns: [
       { key: "name", label: "Nombre" },
-      { key: "firstName", label: "Nombres" },
       { key: "lastName", label: "Apellidos" },
       { key: "gender", label: "Género" },
-    ],
-  },
-  {
-    title: "Cómo contactarlo",
-    columns: [
       { key: "phone", label: "Teléfono" },
       { key: "email", label: "Correo" },
       { key: "city", label: "Ciudad" },
-      { key: "language", label: "Idioma" },
+      { key: "createdAt", label: "Fecha de creación" },
     ],
   },
   {
-    title: "En el CRM",
+    title: "Filtros CRM",
     columns: [
       { key: "tags", label: "Etiquetas" },
+      { key: "status", label: "Embudo" },
+      { key: "source", label: "Origen" },
       { key: "owner", label: "Responsable" },
       { key: "consent", label: "Consentimiento" },
       { key: "optedOut", label: "No contactar" },
-    ],
-  },
-  {
-    title: "Fechas",
-    columns: [
-      { key: "createdAt", label: "Fecha de creación" },
       { key: "updatedAt", label: "Última actividad" },
     ],
   },
 ];
 
-export const EXPORT_DEFAULT: ExportColumnKey[] = ["name", "phone", "email", "city", "tags", "owner", "updatedAt"];
+/** «Datos Básicos»: lo mínimo para identificar y ubicar a cada cliente. */
+export const EXPORT_BASICOS: ExportColumnKey[] = ["name", "phone", "source", "tags"];
+
+export const EXPORT_DEFAULT: ExportColumnKey[] = ["name", "phone", "email", "city", "tags", "status", "source", "owner", "updatedAt"];
+
+/** Qué hace una acción masiva (lo que entiende el servidor). */
+export type BulkAction = { type: "addTag"; tagId: string } | { type: "removeTag"; tagId: string } | { type: "assign"; ownerId: string | null } | { type: "status"; status: PersonStatus };
 
 /** Qué columna del archivo es cada dato (posición desde 0, o `null` si no se usa). */
 export interface ImportMapping {
@@ -98,6 +206,29 @@ export interface ImportMapping {
   tags: number | null;
 }
 export const IMPORT_FIELD_LABEL: Record<keyof ImportMapping, string> = { phone: "Teléfono", name: "Nombre", email: "Correo", city: "Ciudad", tags: "Etiquetas" };
+
+export interface ContactSource {
+  id: string;
+  name: string;
+  url: string;
+  kind: "GOOGLE_SHEET" | "LINK";
+  tag: { id: string; name: string } | null;
+  everyMinutes: number;
+  enabled: boolean;
+  nextRunAt: string;
+  lastRunAt: string | null;
+  lastStatus: "OK" | "ERROR" | null;
+  lastError: string | null;
+  lastSummary: { accepted: number; created: number; existing: number; rejectedCount: number } | null;
+  failures: number;
+}
+export const SOURCE_INTERVALS: { value: number; label: string }[] = [
+  { value: 15, label: "Cada 15 minutos" },
+  { value: 30, label: "Cada 30 minutos" },
+  { value: 60, label: "Cada hora" },
+  { value: 360, label: "Cada 6 horas" },
+  { value: 1440, label: "Una vez al día" },
+];
 
 export interface ImportPreview {
   columns: string[];
