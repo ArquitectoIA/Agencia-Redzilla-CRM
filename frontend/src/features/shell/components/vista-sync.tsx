@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { api } from "@/lib/api/client";
 import { useActiveAccount } from "@/features/auth/store/session.store";
-import { useVista } from "../store/vista.store";
+import { COLOR_DE_FONDO_VALIDO, useVista } from "../store/vista.store";
 
 interface VistaServidor {
   ficha?: boolean | null;
@@ -21,12 +21,16 @@ export function VistaSync() {
   const fondo = useVista((s) => s.fondo);
   const fondoPropio = useVista((s) => s.fondoPropio);
   const fondoBrillo = useVista((s) => s.fondoBrillo);
+  const fondoColor = useVista((s) => s.fondoColor);
   useEffect(() => {
     // Velo sobre la imagen propia: negro para oscurecer, blanco para aclarar.
     const fuerza = Math.abs(fondoBrillo) / 100;
     const color = fondoBrillo >= 0 ? "0 0 0" : "255 255 255";
     document.documentElement.style.setProperty("--fondo-velo", `linear-gradient(rgb(${color} / ${fuerza}), rgb(${color} / ${fuerza}))`);
   }, [fondoBrillo]);
+  useEffect(() => {
+    document.documentElement.style.setProperty("--fondo-color", COLOR_DE_FONDO_VALIDO.test(fondoColor) ? fondoColor : "transparent");
+  }, [fondoColor]);
   useEffect(() => {
     const raiz = document.documentElement;
     const propioValido = fondoPropio?.startsWith("data:image/") ? fondoPropio : null;

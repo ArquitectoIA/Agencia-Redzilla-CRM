@@ -5,6 +5,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
 import { ApiError } from "@/lib/api/client";
+import { contactsService } from "@/features/contacts/api/contacts.service";
 import { inboxService, type SendInput } from "../api/inbox.service";
 import { aplicarEnLote, resumenDelLote } from "../lib/lote";
 import type { DuracionSilencio, InboxFilters, Message } from "../types";
@@ -615,14 +616,50 @@ export function useCargarAnteriores(conversationId: string) {
   });
 }
 
-/** Lo que se puede hacer a varios chats a la vez desde la lista. */
-export type AccionDeLote = "leer" | "archivar" | "desarchivar" | "asignarme";
+/** Lo que se puede hacer a varios chats a la vez desde la lista: lo mismo que el menú ⋯ de cada fila. */
+export type AccionDeLote =
+  | { tipo: "leer" }
+  | { tipo: "noleer" }
+  | { tipo: "archivar" }
+  | { tipo: "desarchivar" }
+  | { tipo: "asignarme" }
+  | { tipo: "fijar" }
+  | { tipo: "desfijar" }
+  | { tipo: "favorito" }
+  | { tipo: "quitarFavorito" }
+  | { tipo: "silenciar"; duracion: DuracionSilencio }
+  | { tipo: "activarSonido" }
+  | { tipo: "etiquetar"; tagId: string }
+  | { tipo: "quitarEtiqueta"; tagId: string }
+  | { tipo: "bloquear" }
+  | { tipo: "desbloquear" }
+  | { tipo: "vaciar" }
+  | { tipo: "eliminar" };
 
-const VERBO_DE_LOTE: Record<AccionDeLote, string> = {
+/** Un chat elegido: su id y el de la persona (las etiquetas son de la persona, no del chat). */
+export interface ChatElegido {
+  id: string;
+  personId: string;
+}
+
+const VERBO_DE_LOTE: Record<AccionDeLote["tipo"], string> = {
   leer: "marcaste como leídos",
+  noleer: "marcaste como no leídos",
   archivar: "archivaste",
   desarchivar: "devolviste a la bandeja",
   asignarme: "te asignaste",
+  fijar: "fijaste",
+  desfijar: "quitaste de fijadas a",
+  favorito: "agregaste a favoritos",
+  quitarFavorito: "quitaste de favoritos a",
+  silenciar: "silenciaste",
+  activarSonido: "devolviste el sonido a",
+  etiquetar: "etiquetaste",
+  quitarEtiqueta: "quitaste la etiqueta a",
+  bloquear: "bloqueaste a los contactos de",
+  desbloquear: "desbloqueaste a los contactos de",
+  vaciar: "vaciaste",
+  eliminar: "eliminaste",
 };
 
 /** Actúa sobre los chats elegidos de a pocos a la vez, cuenta qué salió bien y qué no, y refresca la lista. */
@@ -631,18 +668,52 @@ export function useAccionesEnLote() {
   const qc = useQueryClient();
   const miId = useSession((s) => s.user?.id ?? null);
   return useMutation({
-    mutationFn: ({ accion, ids }: { accion: AccionDeLote; ids: string[] }) => {
-      const hacer: Record<AccionDeLote, (id: string) => Promise<unknown>> = {
-        leer: (id) => inboxService.markRead(id),
-        archivar: (id) => inboxService.setArchived(id, true),
-        desarchivar: (id) => inboxService.setArchived(id, false),
-        asignarme: (id) => inboxService.assign(id, miId),
+    mutationFn: ({ accion, chats }: { accion: AccionDeLote; chats: ChatElegido[] }) => {
+      const porId = new Map(chats.map((c) => [c.id, c]));
+      const hacer = (id: string): Promise<unknown> => {
+        switch (accion.tipo) {
+          case "leer":
+            return inboxService.markRead(id);
+          case "noleer":
+            return inboxService.markUnread(id);
+          case "archivar":
+            return inboxService.setArchived(id, true);
+          case "desarchivar":
+            return inboxService.setArchived(id, false);
+          case "asignarme":
+            return inboxService.assign(id, miId);
+          case "fijar":
+            return inboxService.setPinned(id, true);
+          case "desfijar":
+            return inboxService.setPinned(id, false);
+          case "favorito":
+            return inboxService.setFavorite(id, true);
+          case "quitarFavorito":
+            return inboxService.setFavorite(id, false);
+          case "silenciar":
+            return inboxService.setMuted(id, accion.duracion);
+          case "activarSonido":
+            return inboxService.setMuted(id, null);
+          case "etiquetar":
+            return contactsService.tag(porId.get(id)!.personId, accion.tagId);
+          case "quitarEtiqueta":
+            return contactsService.untag(porId.get(id)!.personId, accion.tagId);
+          case "bloquear":
+            return inboxService.setBlocked(id, true);
+          case "desbloquear":
+            return inboxService.setBlocked(id, false);
+          case "vaciar":
+            return inboxService.clearChat(id);
+          case "eliminar":
+            return inboxService.deleteChat(id);
+        }
       };
-      return aplicarEnLote(ids, hacer[accion]);
+      return aplicarEnLote(chats.map((c) => c.id), hacer);
     },
     onSuccess: (resultado, { accion }) => {
       qc.invalidateQueries({ queryKey: inboxKeys.all(acc) });
-      const resumen = resumenDelLote(VERBO_DE_LOTE[accion], resultado);
+      if (["etiquetar", "quitarEtiqueta", "vaciar", "eliminar", "bloquear", "desbloquear"].includes(accion.tipo)) qc.invalidateQueries({ queryKey: ["contacts", acc] });
+      const resumen = resumenDelLote(VERBO_DE_LOTE[accion.tipo], resultado);
       if (resumen.tipo === "ok") toast.success(resumen.texto);
       else if (resumen.tipo === "parcial") toast.warning(resumen.texto, { description: resumen.detalle });
       else toast.error(resumen.texto);

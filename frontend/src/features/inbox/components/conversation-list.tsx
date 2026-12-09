@@ -20,7 +20,7 @@ import { ATAJOS, atajoDeTecla, chatVecino } from "../lib/atajos";
 import { alternarEtiqueta, etiquetasDelFiltro, VACIO_DE_VISTA, VISTAS_PRINCIPALES_ASESOR, VISTAS_PRINCIPALES_EQUIPO } from "../lib/filters";
 import { VIEW_LABEL, type InboxView } from "../types";
 import { BarraDeListas } from "./barra-de-listas";
-import { BarraDeLote } from "./barra-de-lote";
+import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
 import { MenuUtilidades } from "./menu-utilidades";
 import { MenuVisual } from "./menu-visual";
 import { ConversationItem } from "./conversation-item";
@@ -95,7 +95,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
       if (accion === "ayuda") return setAyuda(true);
       if (accion === "buscar") return campoDeBusqueda.current?.focus();
       if (accion === "archivar") {
-        if (activeId && puedeActuar && !lote.isPending) lote.mutate({ accion: filtros.archived ? "desarchivar" : "archivar", ids: [activeId] });
+        if (activeId && puedeActuar && !lote.isPending) lote.mutate({ accion: { tipo: filtros.archived ? "desarchivar" : "archivar" }, chats: [{ id: activeId, personId: "" }] });
         return;
       }
       const destino = chatVecino(items.map((c) => c.id), activeId, accion === "siguiente" ? 1 : -1);
@@ -175,7 +175,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
               <Tip content="Añadir contacto">
                 <Button variant="primary" size="sm" onClick={() => setNuevoContacto(true)} aria-label="Añadir contacto" className="mr-1 gap-1.5 px-2.5 shadow-sm">
                   <UserPlus />
-                  <span className="hidden min-[420px]:inline">Nuevo</span>
+                  <span className="hidden min-[420px]:inline">Añadir</span>
                 </Button>
               </Tip>
             ) : null}
@@ -309,6 +309,15 @@ export function ConversationList({ activeId }: { activeId?: string }) {
           </button>
         )}
       </header>
+      {seleccionando ? (
+        <BarraSuperiorDeLote
+          elegidos={elegidosVigentes.length}
+          visibles={idsVisibles.length}
+          onTodos={() => setEleccion({ clave: consulta, activa: true, ids: new Set(idsVisibles) })}
+          onNinguno={() => setEleccion({ clave: consulta, activa: true, ids: new Set() })}
+          onCancelar={salirDeSeleccion}
+        />
+      ) : null}
       <div
         ref={scrollRef}
         onScroll={(e) => {
@@ -374,13 +383,15 @@ export function ConversationList({ activeId }: { activeId?: string }) {
       {seleccionando ? (
         <BarraDeLote
           elegidos={elegidosVigentes.length}
-          visibles={idsVisibles.length}
           archivadas={!!filtros.archived}
           ocupada={lote.isPending}
           puedeAsignarse={!!account}
-          onTodos={() => setEleccion({ clave: consulta, activa: true, ids: new Set(idsVisibles) })}
-          onCancelar={salirDeSeleccion}
-          onAccion={(accion) => lote.mutate({ accion, ids: elegidosVigentes }, { onSuccess: salirDeSeleccion })}
+          onAccion={(accion) =>
+            lote.mutate(
+              { accion, chats: items.filter((c) => elegidos.has(c.id)).map((c) => ({ id: c.id, personId: c.person.id })) },
+              { onSuccess: salirDeSeleccion },
+            )
+          }
         />
       ) : null}
       <Dialog open={ayuda} onOpenChange={setAyuda} title="Atajos de teclado" description="Funcionan cuando no estás escribiendo en un campo.">

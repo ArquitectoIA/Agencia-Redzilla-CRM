@@ -160,6 +160,11 @@
     background-size: cover;
     background-position: center;
   }
+  /* Color liso elegido por la persona. */
+  :root[data-fondo="color"] .chat-pattern {
+    background-color: var(--fondo-color, var(--chat-bg));
+    background-image: none;
+  }
   :root[data-fondo="liso"] .chat-pattern {
     background-image: none;
   }
