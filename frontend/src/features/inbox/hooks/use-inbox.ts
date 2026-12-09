@@ -534,7 +534,7 @@ export function useGestionarLugares() {
   const refrescar = () => qc.invalidateQueries({ queryKey: ["saved-places", acc] });
   const alFallar = (e: Error) => toast.error(e.message);
   return {
-    guardar: useMutation({ mutationFn: inboxService.createSavedPlace, onSuccess: refrescar, onError: alFallar }),
+    guardar: useMutation({ mutationFn: inboxService.createSavedPlace, onSuccess: () => { refrescar(); toast.success("Lugar guardado"); }, onError: alFallar }),
     borrar: useMutation({ mutationFn: inboxService.deleteSavedPlace, onSuccess: refrescar, onError: alFallar }),
   };
 }
