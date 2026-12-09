@@ -9,8 +9,8 @@ const filas = (page: Page) => page.locator('a[href^="/bandeja/"]');
 const altoDeLaPrimera = async (page: Page) => Math.round((await filas(page).first().boundingBox())!.height);
 
 async function elegirDensidad(page: Page, nombre: "Compacta" | "Normal" | "Amplia") {
-  const panel = page.getByRole("dialog", { name: "Configuración visual" });
-  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Configuración visual" }).click();
+  const panel = page.getByRole("dialog", { name: "Configuración de la bandeja" });
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Configuración de la bandeja" }).click();
   await panel.getByRole("radio", { name: new RegExp(`^${nombre}`) }).click();
 }
 

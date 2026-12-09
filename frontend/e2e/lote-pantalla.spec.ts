@@ -6,11 +6,10 @@ import { abrir, expect, test } from "./fixtures";
  * tocar los datos de la demo; lo que se comprueba es qué se le pide al servidor y qué ve la persona.
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
-const utilidades = (page: Page) => page.getByRole("button", { name: "Utilidades de la bandeja" });
-/** «Elegir varios chats» vive en el menú de utilidades: se abre y se toca la opción. */
+const botonElegir = (page: Page) => page.getByRole("button", { name: "Elegir varios chats" });
+/** «Elegir varios chats» es un botón del encabezado, entre «Filtros» y la tuerca. */
 const alternarSeleccion = async (page: Page) => {
-  await utilidades(page).click();
-  await page.getByRole("menuitem", { name: /^(Elegir varios chats|Dejar de elegir)/ }).click();
+  await botonElegir(page).click();
 };
 const superior = (page: Page) => page.getByRole("toolbar", { name: "Elegir chats" });
 const barra = (page: Page) => page.getByRole("toolbar", { name: "Acciones sobre los chats elegidos" });
@@ -157,6 +156,6 @@ test.describe("Quien solo mira no elige", () => {
   test("el observador no tiene el botón de elegir varios chats", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await expect(app.getByRole("button", { name: "Añadir contacto" })).toHaveCount(0);
-    await expect(utilidades(app)).toHaveCount(0);
+    await expect(botonElegir(app)).toHaveCount(0);
   });
 });
