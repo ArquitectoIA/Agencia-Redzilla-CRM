@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
-import { botonDeFiltros, elegirVista } from "./ayudas-filtros";
+import { elegirVista, esperarVista } from "./ayudas-filtros";
 
 /**
  * Filtros de la Bandeja (puntos 2 y 3 del documento de mejoras; problemas E1 y E2 del plan):
@@ -22,7 +22,7 @@ test.describe("Filtros en la dirección", () => {
     await abrir(app, "/bandeja");
     await elegirVista(app, /^Todas/);
     await expect(app).toHaveURL(/\/bandeja\?vista=todas$/);
-    await expect(botonDeFiltros(app)).toContainText("Todas");
+    await esperarVista(app, "Todas");
     await expect(fila(app, carlos)).toBeVisible();
   });
 
@@ -32,8 +32,8 @@ test.describe("Filtros en la dirección", () => {
     await fila(app, carlos).click();
     await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+\?vista=todas$/);
     await volverALaLista(app);
-    await expect(botonDeFiltros(app)).toContainText("Todas");
-    await expect(botonDeFiltros(app)).not.toContainText("Sin responder");
+    await esperarVista(app, "Todas");
+    await esperarVista(app, "Sin responder", false);
     // El chat abierto sigue en la lista: no desaparece al cambiar de vista.
     await expect(fila(app, carlos)).toBeVisible();
   });
@@ -45,14 +45,14 @@ test.describe("Filtros en la dirección", () => {
     await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+/);
     await app.goBack();
     await expect(app).toHaveURL(/\/bandeja\?vista=todas$/);
-    await expect(botonDeFiltros(app)).toContainText("Todas");
+    await esperarVista(app, "Todas");
     await expect(fila(app, carlos)).toBeVisible();
   });
 
   test("recargar conserva la vista y la búsqueda", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas&q=Laura");
     await expect(app.getByPlaceholder(/Buscar por nombre/)).toHaveValue("Laura");
-    await expect(botonDeFiltros(app)).toContainText("Todas");
+    await esperarVista(app, "Todas");
     await expect(fila(app, /Laura Gómez/)).toBeVisible();
     await expect(fila(app, carlos)).toHaveCount(0);
   });
@@ -88,7 +88,7 @@ test.describe("Vistas vacías", () => {
     await abrir(app, "/bandeja?vista=vencidas&q=zzzz-sin-resultados&canal=inventado");
     await app.getByRole("button", { name: "Ver todas" }).click();
     await expect(app).toHaveURL(/vista=todas/);
-    await expect(botonDeFiltros(app)).toContainText("Todas");
+    await esperarVista(app, "Todas");
     await expect(fila(app, carlos)).toBeVisible();
   });
 });

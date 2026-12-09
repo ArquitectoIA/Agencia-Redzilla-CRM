@@ -30,7 +30,7 @@ async function estaSilenciado(page: import("@playwright/test").Page, esperado?: 
   return silenciado;
 }
 import { abrir, expect, test } from "./fixtures";
-import { abrirListas, botonDeFiltros } from "./ayudas-filtros";
+import { abrirListas, esperarLista } from "./ayudas-filtros";
 
 /**
  * Sonido, silenciar y favoritos (todo personal de cada cuenta).
@@ -164,7 +164,7 @@ test.describe("Favoritos", () => {
       await expect(lista.getByRole("menuitem", { name: /Favoritos/ })).toBeVisible();
       await lista.getByRole("menuitem", { name: /Favoritos/ }).click();
       await expect(app).toHaveURL(/favoritos=1/);
-      await expect(botonDeFiltros(app)).toContainText("Favoritos");
+      await esperarLista(app, "Favoritos");
       await expect(fila(app, maria)).toBeVisible();
       await expect(fila(app, /Carlos Andrés Pérez/)).toHaveCount(0);
 
