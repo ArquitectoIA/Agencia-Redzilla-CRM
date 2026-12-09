@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
 
-/** La ficha muestra el bloque «Errores recientes» arriba y en rojo solo cuando hay errores en el chat; sin errores (o cargando) no ocupa sitio. */
+/** La ficha muestra el bloque «Errores recientes» al final y en rojo solo cuando hay errores en el chat; sin errores (o cargando) no ocupa sitio. */
 const filas = (page: Page) => page.locator('a[href^="/bandeja/"]');
 const fichaDe = (page: Page) => page.getByRole("complementary", { name: "Ficha del contacto" });
 
