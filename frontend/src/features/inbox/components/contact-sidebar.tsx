@@ -74,8 +74,8 @@ function Apartado({ titulo, children }: { titulo?: string; children: ReactNode }
 }
 
 /**
- * Barra lateral de la conversación, de arriba abajo: errores (solo si los hay, es lo más urgente), quién es,
- * el agente de IA con su resumen, de dónde llegó, lo compartido en el chat y lo comercial con las notas.
+ * Barra lateral de la conversación, de arriba abajo: quién es, el agente de IA con su resumen, de dónde llegó,
+ * lo compartido en el chat, lo comercial con las notas y, al final, los errores (solo si los hay).
  */
 export type ModoFicha = "columna" | "superpuesta" | "pantalla";
 
@@ -149,27 +149,6 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
             <X className="size-4" />
           </button>
         </div>
-      ) : null}
-
-      {/* Errores de esta conversación: lo enviado que falló y lo recibido que WhatsApp no entregó. Arriba y en rojo, y solo si los hay. */}
-      {hayAvisoDeErrores ? (
-        <Block id="errores" tone="danger" recordar={false} icon={<AlertTriangle />} title="Errores recientes">
-          {errores.length === 0 ? (
-            <p className="text-[13px] text-muted">No se pudieron cargar los mensajes</p>
-          ) : (
-            <ul className="space-y-2.5">
-              {errores.map((e) => (
-                <li key={e.id} className="text-[13px] leading-snug">
-                  <p className="flex items-baseline justify-between gap-2">
-                    <span className="font-semibold text-danger">{e.titulo}</span>
-                    <span className="shrink-0 text-[11px] text-muted tabular">{timeAgo(e.createdAt)}</span>
-                  </p>
-                  <p className="mt-0.5 break-words text-foreground/80">{e.detalle}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Block>
       ) : null}
 
       {/* Identidad: quién es, siempre a la vista (no se pliega) */}
@@ -394,6 +373,28 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
           </Apartado>
         </div>
       </Block>
+
+      {/* Errores de esta conversación: lo enviado que falló y lo recibido que WhatsApp no entregó. Al final y en rojo, solo si los hay; la lista tiene altura fija (unos 3 errores) y se baja con scroll. */}
+      {hayAvisoDeErrores ? (
+        <Block id="errores" tone="danger" recordar={false} icon={<AlertTriangle />} title="Errores recientes">
+          {errores.length === 0 ? (
+            <p className="text-[13px] text-muted">No se pudieron cargar los mensajes</p>
+          ) : (
+            // tabIndex: con teclado también se puede bajar por la lista cuando hay más de los que caben.
+            <ul data-testid="lista-de-errores" tabIndex={0} aria-label="Lista de errores" className="scroll-thin max-h-72 space-y-2.5 overflow-y-auto pr-1 focus-visible:outline-2">
+              {errores.map((e) => (
+                <li key={e.id} className="text-[13px] leading-snug">
+                  <p className="flex items-baseline justify-between gap-2">
+                    <span className="font-semibold text-danger">{e.titulo}</span>
+                    <span className="shrink-0 text-[11px] text-muted tabular">{timeAgo(e.createdAt)}</span>
+                  </p>
+                  <p className="mt-0.5 break-words text-foreground/80">{e.detalle}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Block>
+      ) : null}
 
       {closing && opportunity ? (
         <CloseDealDialog

@@ -2,8 +2,9 @@ import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
 
 /**
- * La ficha lateral se lee de arriba abajo: errores (solo si hay), identidad, agente IA con su resumen, origen,
- * medios y archivos, y lo comercial con las notas. Cada bloque se pliega y recuerda cómo se dejó.
+ * La ficha lateral se lee de arriba abajo: identidad, agente IA con su resumen, origen, medios y archivos,
+ * lo comercial con las notas y, al final, los errores (solo si hay; la lista tiene altura fija y scroll).
+ * Cada bloque se pliega y recuerda cómo se dejó.
  */
 const filas = (page: Page) => page.locator('a[href^="/bandeja/"]');
 const fichaDe = (page: Page) => page.getByRole("complementary", { name: "Ficha del contacto" });
@@ -72,16 +73,73 @@ test.describe("Ficha lateral: orden y bloques", () => {
     await expect(comercial_.getByPlaceholder("Nota fija sobre el cliente…")).toBeVisible();
   });
 
-  test("los errores, cuando existen, salen arriba de todo y en rojo", async ({ app }) => {
+  test("los errores, cuando existen, salen al final de la ficha y en rojo", async ({ app }) => {
     await conMensajes(app, [mensaje({ id: "fallo-orden", direction: "OUTBOUND", senderType: "USER", type: "AUDIO", status: "FAILED", error: "Media upload error" })]);
     await abrir(app, "/bandeja?vista=todas");
     await abrirFicha(app);
     const ficha = fichaDe(app);
     const errores = ficha.locator("section").filter({ hasText: /^Errores/i });
+    await errores.scrollIntoViewIfNeeded();
     await expect(errores).toBeVisible();
     const yErrores = (await errores.boundingBox())!.y;
-    expect(yErrores).toBeLessThan((await ficha.locator("section[aria-label='Identidad']").boundingBox())!.y);
+    const comercial = ficha.locator("section").filter({ has: app.getByRole("button", { name: / y notas$/i }) });
+    // Bloque propio y debajo de toda la tarjeta comercial (no metido dentro de ella).
+    const cajaComercial = (await comercial.boundingBox())!;
+    expect(yErrores).toBeGreaterThanOrEqual(cajaComercial.y + cajaComercial.height - 1);
     await expect(errores).toHaveClass(/border-danger/);
+  });
+
+  test("con muchos errores la lista tiene altura fija y se baja con scroll; con pocos no hay scroll", async ({ app }) => {
+    const fallo = (i: number) => mensaje({ id: `fallo-${i}`, direction: "OUTBOUND", senderType: "USER", type: "AUDIO", status: "FAILED", error: `Error número ${i}: el archivo que has subido es demasiado grande para WhatsApp`, createdAt: new Date(Date.now() - i * 1000).toISOString() });
+    await conMensajes(app, Array.from({ length: 6 }, (_, i) => fallo(i + 1)));
+    await abrir(app, "/bandeja?vista=todas");
+    await abrirFicha(app);
+    const lista = fichaDe(app).getByTestId("lista-de-errores");
+    await lista.scrollIntoViewIfNeeded();
+    await expect(lista).toBeVisible();
+    // Altura limitada: hay más errores de los que caben, así que la lista se desplaza por dentro.
+    const medidas = await lista.evaluate((el) => ({ visible: el.clientHeight, total: el.scrollHeight }));
+    expect(medidas.visible).toBeLessThanOrEqual(300);
+    expect(medidas.visible).toBeGreaterThanOrEqual(240);
+    expect(medidas.total).toBeGreaterThan(medidas.visible);
+    // «De a 3»: entran entre 3 y 4 errores completos a la vez (según cuánto se envuelva el texto), no 2 ni 6.
+    const items = lista.getByRole("listitem");
+    const completos = async () => {
+      const cajaLista = (await lista.boundingBox())!;
+      let n = 0;
+      for (let i = 0; i < (await items.count()); i++) {
+        const c = (await items.nth(i).boundingBox())!;
+        if (c.y >= cajaLista.y - 1 && c.y + c.height <= cajaLista.y + cajaLista.height + 1) n++;
+      }
+      return n;
+    };
+    const alInicio = await completos();
+    expect(alInicio).toBeGreaterThanOrEqual(3);
+    expect(alInicio).toBeLessThanOrEqual(4);
+    // Se baja con la rueda del mouse (como una persona, no por código): llega al último y los primeros dejan de verse.
+    await lista.hover();
+    await app.mouse.wheel(0, 3000);
+    await expect.poll(() => lista.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    const cajaLista = (await lista.boundingBox())!;
+    const ultimo = (await items.last().boundingBox())!;
+    expect(ultimo.y + ultimo.height).toBeLessThanOrEqual(cajaLista.y + cajaLista.height + 1);
+    expect(ultimo.y).toBeGreaterThanOrEqual(cajaLista.y - 1);
+    const primero = (await items.first().boundingBox())!;
+    expect(primero.y + primero.height).toBeLessThanOrEqual(cajaLista.y + 1);
+    // Con el teclado también se puede bajar por la lista.
+    await expect(lista).toHaveAttribute("tabindex", "0");
+  });
+
+  test("con pocos errores la lista no necesita scroll", async ({ app }) => {
+    await conMensajes(app, [mensaje({ id: "fallo-solo", direction: "OUTBOUND", senderType: "USER", type: "AUDIO", status: "FAILED", error: "Media upload error" })]);
+    await abrir(app, "/bandeja?vista=todas");
+    await abrirFicha(app);
+    const lista = fichaDe(app).getByTestId("lista-de-errores");
+    await lista.scrollIntoViewIfNeeded();
+    const medidas = await lista.evaluate((el) => ({ visible: el.clientHeight, total: el.scrollHeight }));
+    expect(medidas.total).toBeLessThanOrEqual(medidas.visible);
+    // Altura «máxima», no fija: con un solo error la lista mide lo que mide el error, sin hueco vacío debajo.
+    expect(medidas.visible).toBeLessThan(120);
   });
 
   test("un bloque plegado sigue plegado al volver a abrir la ficha", async ({ app }) => {
@@ -135,7 +193,7 @@ test.describe("Ficha lateral: orden y bloques", () => {
     await expect(fichaDe(app).locator("section").filter({ hasText: /^Agente IA y resumen/i }).locator("p.flex-1")).toHaveCount(1);
   });
 
-  test("si los mensajes no cargan, la ficha lo dice arriba en «Errores» y en «Medios y archivos»", async ({ app }) => {
+  test("si los mensajes no cargan, la ficha lo dice en «Errores» y en «Medios y archivos»", async ({ app }) => {
     await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ status: 500, json: { message: "caído" } }) : route.fallback()));
     await abrir(app, "/bandeja?vista=todas");
     await abrirFicha(app);
