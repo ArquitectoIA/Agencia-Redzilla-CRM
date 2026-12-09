@@ -82,7 +82,7 @@ test.describe("Administrar etiquetas", () => {
       return route.fulfill({ status: 200, json: {} });
     });
     await abrir(app, "/bandeja?vista=todas");
-    await app.getByRole("button", { name: /Filtrar por etiqueta|Etiquetas:/ }).click();
+    await abrirListas(app);
     await app.getByRole("menuitem", { name: "Nueva etiqueta" }).click();
     const dialogo = app.getByRole("dialog", { name: "Nueva etiqueta" });
     await expect(dialogo.getByRole("button", { name: "Crear etiqueta" })).toBeDisabled();

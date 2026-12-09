@@ -192,12 +192,12 @@ function ChatsDeLaEtiqueta({ tag, catalogo, onVolver }: { tag: Tag; catalogo: Ta
               role="checkbox"
               aria-checked={todos}
               onClick={() => setElegidos(todos ? new Set() : new Set(contactos.map((c) => c.id)))}
-              className="inline-flex items-center gap-2 text-[13px] font-semibold"
+              className="inline-flex shrink-0 items-center gap-2 text-[13px] font-semibold whitespace-nowrap"
             >
               <span className={cn("grid size-5 shrink-0 place-items-center rounded-md border-2 transition", todos ? "border-brand bg-brand text-white" : "border-foreground/50 bg-surface-2")}>{todos ? <Check className="size-3.5" strokeWidth={3} /> : null}</span>
               Elegir todos ({contactos.length})
             </button>
-            <span className="text-xs text-muted">{seleccion.length > 0 ? `${seleccion.length} ${seleccion.length === 1 ? "elegido" : "elegidos"}` : "Elige uno o varios para cambiarles las etiquetas"}</span>
+            <span className="min-w-0 text-right text-xs text-muted">{seleccion.length > 0 ? `${seleccion.length} ${seleccion.length === 1 ? "elegido" : "elegidos"}` : "Elige uno o varios para cambiarles las etiquetas"}</span>
           </div>
           <ul aria-label="Chats con esta etiqueta" className="-mx-1 max-h-[34vh] space-y-1.5 overflow-y-auto px-1 py-0.5">
             {contactos.map((c) => (
