@@ -1,20 +1,60 @@
 import { api } from "@/lib/api/client";
-import type { ContactListItem, ContactProfile, ExportColumnKey, ImportMapping, ImportPreview, ImportSummary, Person, PersonGender } from "../types";
+import type { CallDirection, CallOutcome, PersonMedia, ContactSource, BulkAction, ContactFilters, ContactStats, ContactListItem, ContactProfile, ExportColumnKey, ImportMapping, ImportPreview, ImportSummary, Person, PersonGender, PersonStatus } from "../types";
+
+/** Los filtros como van en la URL de la lista (las listas, separadas por comas). */
+/** Un día (AAAA-MM-DD) como instante: el inicio o el final de ese día en la hora de quien mira. */
+const dayStart = (d: string) => new Date(`${d}T00:00:00`).toISOString();
+const dayEnd = (d: string) => new Date(`${d}T23:59:59.999`).toISOString();
+const dates = (f: Partial<ContactFilters>) => (f.from || f.to ? { dateField: f.dateField ?? "created", from: f.from ? dayStart(f.from) : undefined, to: f.to ? dayEnd(f.to) : undefined } : {});
+
+const filterQuery = (f: Partial<ContactFilters>) => ({
+  ...dates(f),
+  channelId: f.channelId || undefined,
+  followUp: f.followUp ? "true" : undefined,
+  search: f.search || undefined,
+  tagIds: f.tagIds?.length ? f.tagIds.join(",") : undefined,
+  tagMode: f.tagIds && f.tagIds.length > 1 ? f.tagMode : undefined,
+  statuses: f.statuses?.length ? f.statuses.join(",") : undefined,
+  sources: f.sources?.length ? f.sources.join(",") : undefined,
+  ownerId: f.ownerId || undefined,
+});
+/** Los mismos filtros dentro de un cuerpo JSON. */
+export const filterBody = (f: Partial<ContactFilters>) => ({
+  ...dates(f),
+  followUp: f.followUp || undefined,
+  channelId: f.channelId || undefined,
+  search: f.search || undefined,
+  tagIds: f.tagIds?.length ? f.tagIds : undefined,
+  tagMode: f.tagIds && f.tagIds.length > 1 ? f.tagMode : undefined,
+  statuses: f.statuses?.length ? f.statuses : undefined,
+  sources: f.sources?.length ? f.sources : undefined,
+  ownerId: f.ownerId || undefined,
+});
 
 export const contactsService = {
-  list: (q: { search?: string; tagId?: string; ownerId?: string; cursor?: string; take?: number }) =>
-    api.get<{ items: ContactListItem[]; nextCursor: string | null }>("/contacts", { query: q }),
+  list: (filters: Partial<ContactFilters> & { take?: number }, cursor?: string) =>
+    api.get<{ items: ContactListItem[]; nextCursor: string | null; total: number | null }>("/contacts", { query: { ...filterQuery(filters), cursor, take: filters.take } }),
+  stats: (channelId?: string) => api.get<ContactStats>("/contacts/stats", { query: { channelId: channelId || undefined } }),
+  /** Acción sobre varios contactos: los elegidos (`ids`) o todos los que coinciden con los filtros (`filter`). */
+  bulk: (target: { ids: string[] } | { filter: Partial<ContactFilters> }, action: BulkAction) =>
+    api.post<{ matched: number; changed: number }>("/contacts/bulk", "ids" in target ? { ids: target.ids, action } : { filter: filterBody(target.filter), action }),
   profile: (id: string) => api.get<ContactProfile>(`/contacts/${id}`),
   create: (input: { firstName?: string; lastName?: string; gender?: PersonGender; phone?: string; email?: string }) => api.post<{ personId: string; created: boolean }>("/contacts", input),
-  update: (id: string, data: Partial<Pick<Person, "name" | "city" | "language" | "ownerId">>) => api.patch<Person>(`/contacts/${id}`, data),
-  addNote: (id: string, body: string, pinned?: boolean, conversationId?: string) => api.post(`/contacts/${id}/notes`, { body, pinned, conversationId }),
+  update: (id: string, data: Partial<Pick<Person, "name" | "city" | "language" | "ownerId">> & { status?: PersonStatus; assigneeIds?: string[]; followUp?: boolean; customFields?: Record<string, unknown> }) => api.patch<Person>(`/contacts/${id}`, data),
+  logCall: (id: string, body: { direction: CallDirection; outcome: CallOutcome; durationSec?: number; notes?: string; calledAt?: string }) => api.post(`/contacts/${id}/calls`, body),
+  updateCall: (id: string, callId: string, body: { outcome: CallOutcome; durationSec?: number; notes?: string }) => api.patch(`/contacts/${id}/calls/${callId}`, body),
+  removeCall: (id: string, callId: string) => api.delete(`/contacts/${id}/calls/${callId}`),
+  setEmail: (id: string, email: string) => api.put<{ email: string | null }>(`/contacts/${id}/email`, { email }),
+  media: (id: string) => api.get<PersonMedia>(`/contacts/${id}/media`),
+  addNote: (id: string, body: string, pinned?: boolean, conversationId?: string, mentionIds?: string[]) => api.post(`/contacts/${id}/notes`, { body, pinned, conversationId, mentionIds }),
+  pinNote: (id: string, noteId: string, pinned: boolean) => api.patch(`/contacts/${id}/notes/${noteId}`, { pinned }),
   removeNote: (id: string, noteId: string, conversationId?: string) => api.delete(`/contacts/${id}/notes/${noteId}`, conversationId ? { query: { conversationId } } : undefined),
   /** Elimina contactos de verdad, con todo lo suyo. Solo quien gestiona el equipo. */
   removeMany: (ids: string[]) => api.post<{ deleted: number }>("/contacts/delete", { ids }),
   optOut: (id: string) => api.post(`/contacts/${id}/opt-out`),
   resolveSuggestion: (suggestionId: string, accept: boolean) => api.post(`/contacts/suggestions/${suggestionId}`, { accept }),
   /** Descarga la lista en Excel o CSV con los datos elegidos. Con `ids` va solo lo elegido; sin ellos, todo lo que coincide con los filtros. */
-  exportar: (input: { columns: ExportColumnKey[]; format: "xlsx" | "csv"; ids?: string[]; search?: string; tagId?: string; ownerId?: string }) => api.postFile("/contacts/export", input),
+  exportar: (input: { columns: ExportColumnKey[]; format: "xlsx" | "csv"; ids?: string[]; filters?: Partial<ContactFilters> }) => api.postFile("/contacts/export", { columns: input.columns, format: input.format, ids: input.ids, ...(input.ids ? {} : filterBody(input.filters ?? {})) }),
   /** Paso 1 de la carga: lee el archivo y propone las columnas. No guarda nada. */
   previsualizarArchivo: (file: File) => {
     const form = new FormData();
@@ -28,6 +68,12 @@ export const contactsService = {
     form.append("file", file);
     return api.post<ImportSummary>("/contacts/import", form);
   },
+  fuentes: () => api.get<ContactSource[]>("/contacts/sources"),
+  previsualizarFuente: (url: string) => api.post<ImportPreview & { kind: string }>("/contacts/sources/preview", { url }),
+  crearFuente: (body: { name: string; url: string; mapping: ImportMapping; tagId?: string; everyMinutes: number }) => api.post<ContactSource>("/contacts/sources", body),
+  editarFuente: (id: string, body: { name?: string; everyMinutes?: number; enabled?: boolean }) => api.patch<ContactSource>(`/contacts/sources/${id}`, body),
+  sincronizarFuente: (id: string) => api.post<ContactSource>(`/contacts/sources/${id}/run`),
+  borrarFuente: (id: string) => api.delete(`/contacts/sources/${id}`),
   tags: () => api.get<{ id: string; name: string; color: string; category: string | null }[]>("/tags"),
   tag: (personId: string, tagId: string) => api.post(`/tags/persons/${personId}/${tagId}`),
   untag: (personId: string, tagId: string) => api.delete(`/tags/persons/${personId}/${tagId}`),

@@ -246,6 +246,9 @@ async function main() {
         accountId: account.id,
         name: s.name,
         ownerId: s.assigneeId,
+        // Origen y estado de la demo: el chat web es «Chat web», quien llegó por anuncio es «Anuncio de Meta»; Jorge ya compró.
+        source: s.referral ? 'META_AD' : s.channelId === webchat.id ? 'WEBCHAT' : 'WHATSAPP',
+        status: /ganad/i.test(s.stageName) ? 'CUSTOMER' : s.channelId === webchat.id ? 'NEW' : 'INTERESTED',
         summary: s.summary,
         score: 40 + i * 10,
         city: i === 0 ? 'Medellín' : i === 2 ? 'Bogotá' : undefined,

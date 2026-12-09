@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Module, Param, Patch, Post, Query, StreamableFile, UploadedFile, UseFilters, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Module, Param, Patch, Post, Put, Query, StreamableFile, UploadedFile, UseFilters, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
@@ -6,6 +6,12 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { IMPORT_LIMITS } from '../broadcasts/import-reader.js';
 import { FileTooLargeFilter } from '../broadcasts/imports.controller.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { ContactsStatsService } from './contacts-stats.service.js';
+import { ContactsCallsService, createCallSchema, updateCallSchema, type CreateCallInput, type UpdateCallInput } from './contacts-calls.service.js';
+import { ContactsMediaService } from './contacts-media.service.js';
+import { ContactsSourcesService, createSourceSchema, previewSourceSchema, updateSourceSchema, type CreateSourceInput, type UpdateSourceInput } from './contacts-sources.service.js';
+import { ContactsBulkService, bulkSchema, type BulkInput } from './contacts-bulk.service.js';
+import { STATUSES, filterQuery, toPersonFilter } from './contacts-filter.js';
 import { ContactsFilesService, exportSchema, type ExportInput, type IncomingFile } from './contacts-files.service.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { InboxModule } from '../inbox/inbox.module.js';
@@ -15,10 +21,7 @@ import { PipelineService } from '../pipeline/pipeline.service.js';
 import { TasksModule } from '../tasks/tasks.module.js';
 import { TasksService } from '../tasks/tasks.service.js';
 
-const listQuery = z.object({
-  search: z.string().max(80).optional(),
-  tagId: z.string().optional(),
-  ownerId: z.string().optional(),
+const listQuery = filterQuery.extend({
   cursor: z.string().optional(),
   take: z.coerce.number().int().min(1).max(100).optional(),
 });
@@ -38,12 +41,21 @@ export const createSchema = z
   .refine((body) => !!body.phone || !!body.email, { message: 'Escribe un teléfono o un correo' })
   // Un correo en blanco se trata como «sin correo».
   .transform((body) => ({ ...body, email: body.email || undefined, phone: body.phone || undefined }));
+const CALL_OUTCOME_LABEL: Record<string, string> = { STARTED: 'iniciada', ANSWERED: 'contestó', NO_ANSWER: 'no contestó', BUSY: 'ocupado', VOICEMAIL: 'buzón de voz', WRONG_NUMBER: 'número equivocado' };
 const updateSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   city: z.string().max(80).optional(),
   language: z.string().max(20).optional(),
   ownerId: z.string().nullable().optional(),
-  customFields: z.record(z.string(), z.unknown()).optional(),
+  assigneeIds: z.array(z.string().min(1)).max(20).optional(),
+  status: z.enum(STATUSES).optional(),
+  followUp: z.boolean().optional(),
+  // Datos adicionales de la ficha (empresa y los que la persona agregue): pocos, con nombre corto y de tamaño razonable.
+  customFields: z
+    .record(z.string().trim().min(1).max(40), z.unknown())
+    .refine((o) => Object.keys(o).length <= 30, 'Demasiados datos adicionales (máximo 30)')
+    .refine((o) => JSON.stringify(o).length <= 16_000, 'Los datos adicionales son demasiado largos')
+    .optional(),
 });
 
 /**
@@ -58,18 +70,78 @@ export class ContactsController {
     private readonly pipeline: PipelineService,
     private readonly tasks: TasksService,
     private readonly files: ContactsFilesService,
+    private readonly bulk: ContactsBulkService,
+    private readonly stats: ContactsStatsService,
+    private readonly sources: ContactsSourcesService,
+    private readonly mediaService: ContactsMediaService,
+    private readonly callsService: ContactsCallsService,
   ) {}
 
   @AccountScoped()
   @Get()
   list(@Query({ schema: listQuery }) query: z.infer<typeof listQuery>) {
-    return this.identity.list(query);
+    return this.identity.list({ ...toPersonFilter(query), cursor: query.cursor, take: query.take });
+  }
+
+  /** Cifras de la parte de arriba de la lista. Va antes de `:id` para que no se tome por un contacto. */
+  @AccountScoped()
+  @Get('stats')
+  summary(@Query({ schema: z.object({ channelId: z.string().min(1).max(40).optional() }) }) query: { channelId?: string }) {
+    return this.stats.summary(query.channelId);
+  }
+
+  // ───────────── Importación automática (hoja de Google o enlace)
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('sources')
+  listSources() {
+    return this.sources.list();
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @HttpCode(200)
+  @Post('sources/preview')
+  previewSource(@Body({ schema: previewSourceSchema }) body: { url: string }) {
+    return this.sources.preview(body.url);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post('sources')
+  createSource(@Body({ schema: createSourceSchema }) body: CreateSourceInput) {
+    return this.sources.create(body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Patch('sources/:id')
+  updateSource(@Param('id') id: string, @Body({ schema: updateSourceSchema }) body: UpdateSourceInput) {
+    return this.sources.update(id, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @HttpCode(200)
+  @Post('sources/:id/run')
+  runSource(@Param('id') id: string) {
+    return this.sources.runNow(id);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Delete('sources/:id')
+  removeSource(@Param('id') id: string) {
+    return this.sources.remove(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Post()
   create(@Body({ schema: createSchema }) body: z.infer<typeof createSchema>) {
     return this.identity.createManual(body);
+  }
+
+  /** Acción sobre varios contactos a la vez (etiquetar, quitar etiqueta, asignar, cambiar estado). Solo quien gestiona el equipo. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @HttpCode(200)
+  @Post('bulk')
+  runBulk(@Body({ schema: bulkSchema }) body: BulkInput) {
+    return this.bulk.run(body);
   }
 
   /** Descarga de la lista (todo lo filtrado o solo lo elegido) en Excel o CSV, con los datos que la persona escoja. Solo quien gestiona el equipo. */
@@ -107,15 +179,17 @@ export class ContactsController {
   async profile(@Param('id') id: string) {
     const { accountId } = TenantContext.current();
     const person = await this.identity.get(id);
-    const [conversations, opportunities, tasks] = await Promise.all([
+    const [conversations, opportunities, tasks, calls] = await Promise.all([
       this.inbox.list({ personId: id, view: 'all' }).then((r) => r.items),
       this.pipeline.openForPerson(accountId, id),
       this.tasks.forPerson(accountId, id),
+      this.callsService.list(accountId, id),
     ]);
     const timeline = [
       ...conversations.map((c) => ({ type: 'conversation', at: c.createdAt, title: `Conversación por ${c.channel.name}`, refId: c.id })),
       ...opportunities.map((o) => ({ type: 'opportunity', at: o.updatedAt, title: `${o.title} · ${o.stage.name}`, refId: o.id })),
       ...tasks.map((t) => ({ type: 'task', at: t.dueAt, title: `${t.status === 'DONE' ? '✓ ' : ''}${t.title}`, refId: t.id })),
+      ...calls.map((c) => ({ type: 'call', at: c.calledAt, title: `Llamada ${c.direction === 'INBOUND' ? 'recibida' : 'realizada'}: ${CALL_OUTCOME_LABEL[c.outcome]}`, refId: c.id })),
       ...person.notes.map((n) => ({ type: 'note', at: n.createdAt, title: n.body.slice(0, 120), refId: n.id })),
       ...person.identifiers.map((i) => ({ type: 'identity', at: i.createdAt, title: `Identificador ${i.type} agregado (${i.method.toLowerCase()})`, refId: i.id })),
     ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
@@ -127,6 +201,7 @@ export class ContactsController {
       conversations,
       opportunities: opportunities.map((o) => ({ ...o, value: Number(o.value) })),
       tasks,
+      calls,
       timeline,
       stats: { totalWon, avgTicket: won.length ? Math.round(totalWon / won.length) : 0, purchases: won.length },
     };
@@ -140,8 +215,19 @@ export class ContactsController {
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Post(':id/notes')
-  note(@Param('id') id: string, @Body({ schema: z.object({ body: z.string().min(1).max(4000), pinned: z.boolean().optional(), conversationId: z.string().optional() }) }) body: { body: string; pinned?: boolean; conversationId?: string }) {
-    return this.identity.addNote(id, body.body, body.pinned, body.conversationId);
+  note(
+    @Param('id') id: string,
+    @Body({ schema: z.object({ body: z.string().min(1).max(4000), pinned: z.boolean().optional(), conversationId: z.string().optional(), mentionIds: z.array(z.string().min(1)).max(10).optional() }) })
+    body: { body: string; pinned?: boolean; conversationId?: string; mentionIds?: string[] },
+  ) {
+    return this.identity.addNote(id, body.body, body.pinned, body.conversationId, body.mentionIds);
+  }
+
+  /** Fijar (o soltar) una observación: la fijada se ve arriba de las demás. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Patch(':id/notes/:noteId')
+  pinNote(@Param('id') id: string, @Param('noteId') noteId: string, @Body({ schema: z.object({ pinned: z.boolean() }) }) body: { pinned: boolean }) {
+    return this.identity.setNotePinned(id, noteId, body.pinned);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
@@ -155,6 +241,43 @@ export class ContactsController {
   @Post('delete')
   removeMany(@Body({ schema: z.object({ ids: z.array(z.string().min(1)).min(1).max(200) }) }) body: { ids: string[] }) {
     return this.identity.removeMany(body.ids);
+  }
+
+  /** Registrar una llamada hecha o recibida (queda anotada para todo el equipo). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/calls')
+  async logCall(@Param('id') id: string, @Body({ schema: createCallSchema }) body: CreateCallInput) {
+    await this.identity.get(id); // mismo permiso que ver la ficha
+    return this.callsService.create(id, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Patch(':id/calls/:callId')
+  async updateCall(@Param('id') id: string, @Param('callId') callId: string, @Body({ schema: updateCallSchema }) body: UpdateCallInput) {
+    await this.identity.get(id);
+    return this.callsService.update(id, callId, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Delete(':id/calls/:callId')
+  async removeCall(@Param('id') id: string, @Param('callId') callId: string) {
+    await this.identity.get(id);
+    return this.callsService.remove(id, callId);
+  }
+
+  /** Correo de la ficha (vacío = quitarlo). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Put(':id/email')
+  setEmail(@Param('id') id: string, @Body({ schema: z.object({ email: z.union([z.literal(''), z.email().max(200)]) }) }) body: { email: string }) {
+    return this.identity.setEmail(id, body.email || null);
+  }
+
+  /** Archivos, audios, enlaces y demás que se han compartido en las conversaciones de esta persona. */
+  @AccountScoped()
+  @Get(':id/media')
+  async media(@Param('id') id: string) {
+    await this.identity.get(id); // mismo permiso que ver la ficha
+    return this.mediaService.forPerson(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
@@ -179,6 +302,6 @@ export class ContactsController {
 @Module({
   imports: [IdentityModule, InboxModule, PipelineModule, TasksModule],
   controllers: [ContactsController],
-  providers: [ContactsFilesService],
+  providers: [ContactsFilesService, ContactsBulkService, ContactsStatsService, ContactsSourcesService, ContactsMediaService, ContactsCallsService],
 })
 export class ContactsModule {}

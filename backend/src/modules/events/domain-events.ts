@@ -20,6 +20,7 @@ export type DomainEventType =
   | 'opportunity.won'
   | 'opportunity.lost'
   | 'task.created'
+  | 'person.mentioned'
   | 'sla.breached';
 
 export interface DomainEventEnvelope<T = Record<string, unknown>> {

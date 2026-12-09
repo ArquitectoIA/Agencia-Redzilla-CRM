@@ -1,12 +1,15 @@
 import { BadRequestException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { z } from 'zod';
-import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
+import { TenantContext } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ImportReadError, readImportFile } from '../broadcasts/import-reader.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { formatPhone, normalizePhone } from '../identity/phone.js';
+import { personWhere } from '../identity/person-filter.js';
+import { SOURCE_LABEL, STATUS_LABEL } from '../identity/person-source.js';
+import { filterBody, toPersonFilter } from './contacts-filter.js';
 import { IMPORT_FIELDS, buildCsv, buildXlsx, cleanEmail, splitTagNames, suggestMapping, type ImportMapping } from './contacts-files.js';
 
 /** Tope de filas de una exportación: más que eso se hace por partes (filtrando por etiqueta o responsable). */
@@ -41,6 +44,8 @@ export const EXPORT_COLUMNS = {
   city: { label: 'Ciudad', value: (p: ExportPerson) => p.city ?? '' },
   language: { label: 'Idioma', value: (p: ExportPerson) => p.language ?? '' },
   tags: { label: 'Etiquetas', value: (p: ExportPerson) => p.tags.map((t) => t.tag.name).join(', ') },
+  status: { label: 'Embudo', value: (p: ExportPerson) => STATUS_LABEL[p.status] },
+  source: { label: 'Origen', value: (p: ExportPerson) => (p.source ? SOURCE_LABEL[p.source] : '') },
   owner: { label: 'Responsable', value: (p: ExportPerson, owners: Map<string, string>) => (p.ownerId ? (owners.get(p.ownerId) ?? '') : '') },
   createdAt: { label: 'Fecha de creación', value: (p: ExportPerson) => fecha(p.createdAt) },
   updatedAt: { label: 'Última actividad', value: (p: ExportPerson) => fecha(p.updatedAt) },
@@ -55,14 +60,11 @@ function phoneOf(p: ExportPerson): string {
   return raw ? formatPhone(raw) : '';
 }
 
-export const exportSchema = z.object({
+export const exportSchema = filterBody.extend({
   columns: z.array(z.enum(EXPORT_COLUMN_KEYS)).min(1, 'Elige al menos un dato para exportar').max(EXPORT_COLUMN_KEYS.length),
   format: z.enum(['xlsx', 'csv']).default('xlsx'),
   /** Solo estas personas (las elegidas en la lista). Sin esto se exporta todo lo que coincide con los filtros. */
   ids: z.array(z.string().min(1)).min(1).max(5000).optional(),
-  search: z.string().max(80).optional(),
-  tagId: z.string().optional(),
-  ownerId: z.string().optional(),
 });
 export type ExportInput = z.infer<typeof exportSchema>;
 
@@ -98,15 +100,9 @@ export class ContactsFilesService {
 
   async export(input: ExportInput): Promise<{ filename: string; contentType: string; buffer: Buffer; rows: number }> {
     const scope = TenantContext.current();
-    const where: Prisma.PersonWhereInput = { accountId: scope.accountId, mergedIntoId: null };
-    if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
-    else if (input.ownerId) where.ownerId = input.ownerId;
+    // Mismos filtros que la lista (y las acciones masivas): lo que se ve es lo que se exporta.
+    const where = personWhere(scope, toPersonFilter(input));
     if (input.ids) where.id = { in: input.ids };
-    if (input.tagId) where.tags = { some: { tagId: input.tagId } };
-    if (input.search) {
-      const phone = normalizePhone(input.search);
-      where.OR = [{ name: { contains: input.search, mode: 'insensitive' } }, { identifiers: { some: { value: { contains: phone ?? input.search.toLowerCase() } } } }];
-    }
 
     const columns = [...new Set(input.columns)];
     const owners = new Map<string, string>();
@@ -172,11 +168,20 @@ export class ContactsFilesService {
 
     const tag = await this.loadTag(scope.accountId, options.tagId);
     const cell = (row: string[], field: keyof ImportMapping) => (mapping[field] === null ? undefined : (row[mapping[field] as number] ?? '').trim());
+    // Sin duplicados: si el correo de una fila ya es de un contacto, el teléfono nuevo se le suma a esa persona en vez de crear otra.
+    const emailOwners = await this.linkPhonesByEmail(scope.accountId, read.rows.map((row, i) => ({ row: i + 1, phone: cell(row, 'phone'), email: cleanEmail(cell(row, 'email')) ?? undefined })));
     const { results } = await this.identity.importContacts(
       scope.accountId,
       read.rows.map((row, i) => ({ row: i + 1, phone: cell(row, 'phone'), name: cell(row, 'name') })),
       { ownerId: scope.userId, tagId: tag.id },
     );
+
+    // Correo y teléfono de dos personas distintas: no se funden solas; queda la sugerencia para que una persona decida.
+    for (const r of results) {
+      const email = r.personId ? cleanEmail(cell(read.rows[r.row - 1], 'email')) : null;
+      const owner = email ? emailOwners.get(email) : undefined;
+      if (r.personId && owner && owner !== r.personId) await this.identity.suggestMerge(scope.accountId, r.personId, owner, 'El correo y el teléfono de una carga son de personas distintas');
+    }
 
     // Datos extra de las filas aceptadas: ciudad (solo si la ficha no la tenía), correo y etiquetas propias de la fila.
     const accepted = results.flatMap((r) => (r.personId ? [{ personId: r.personId, row: read.rows[r.row - 1] }] : []));
@@ -194,6 +199,35 @@ export class ContactsFilesService {
       truncated: rejected.length > REJECTED_LIST_CAP,
       tag,
     };
+  }
+
+  /** Correo → persona vigente que lo tiene. Además, a quien tiene el correo de una fila se le suma el teléfono de esa fila si aún no es de nadie. */
+  private async linkPhonesByEmail(accountId: string, rows: { row: number; phone?: string; email?: string }[]): Promise<Map<string, string>> {
+    const emails = [...new Set(rows.flatMap((r) => (r.email ? [r.email] : [])))];
+    const owners = new Map<string, string>();
+    for (let i = 0; i < emails.length; i += 1000) {
+      const found = await this.prisma.personIdentifier.findMany({
+        where: { accountId, type: 'EMAIL', scope: '', value: { in: emails.slice(i, i + 1000) }, person: { mergedIntoId: null } },
+        select: { value: true, personId: true },
+      });
+      for (const f of found) owners.set(f.value, f.personId);
+    }
+    if (!owners.size) return owners;
+    const phones = rows.flatMap((r) => (r.phone && r.email && owners.has(r.email) && normalizePhone(r.phone) ? [normalizePhone(r.phone) as string] : []));
+    const taken = new Set<string>();
+    for (let i = 0; i < phones.length; i += 1000) {
+      const found = await this.prisma.personIdentifier.findMany({ where: { accountId, type: 'PHONE', scope: '', value: { in: phones.slice(i, i + 1000) } }, select: { value: true } });
+      for (const f of found) taken.add(f.value);
+    }
+    for (const r of rows) {
+      const phone = r.phone ? normalizePhone(r.phone) : null;
+      if (!r.email || !phone || taken.has(phone)) continue;
+      const owner = owners.get(r.email);
+      if (!owner) continue;
+      await this.identity.attachIdentifiers(accountId, owner, [{ type: 'PHONE', value: phone, method: 'MANUAL' }]);
+      taken.add(phone);
+    }
+    return owners;
   }
 
   private async read(file?: IncomingFile) {

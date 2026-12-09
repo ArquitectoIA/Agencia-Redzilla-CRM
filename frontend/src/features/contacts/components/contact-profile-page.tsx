@@ -2,18 +2,27 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, CalendarClock, Fingerprint, MessageCircle, StickyNote, Trophy, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarClock, Fingerprint, Maximize2, MessageCircle, Phone, Star, StickyNote, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Avatar, Badge, Card, CardHeader, Skeleton, TagChip, Textarea } from "@/components/ui/primitives";
+import { Avatar, Badge, Card, CardHeader, Skeleton, TagChip } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
 import { useActiveAccount } from "@/features/auth/store/session.store";
-import { useMemberMap } from "@/features/team";
 import { ChannelIcon } from "@/features/inbox/components/channel-icon";
-import { NewOpportunityDialog } from "@/features/pipeline/components/new-opportunity-dialog";
-import { formatMoney, formatPhone, fullDate, timeAgo } from "@/lib/format";
+import { formatPhone, fullDate, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useContactMutations, useContactProfile } from "../hooks/use-contacts";
-import { IDENTIFIER_LABEL } from "../types";
+import { IDENTIFIER_LABEL, SOURCE_LABEL, type PersonCall } from "../types";
+import { AgendaDialog, SeguimientosCard } from "./agenda";
+import { AsignadosCelda } from "./asignados-celda";
+import { EtiquetasMas } from "./etiquetas-mas";
+import { ProgresoCliente } from "./progreso-cliente";
+import { DatosAdicionales } from "./datos-adicionales";
+import { FuentesCampanas } from "./fuentes-campanas";
+import { EstadoSelect } from "./estado-origen";
+import { LlamadasCard, RegistroLlamadaDialog } from "./llamadas";
+import { MediosArchivos } from "./medios-archivos";
+import { Observaciones } from "./observaciones";
+import { OrigenIcono } from "./origen-icono";
 
 const TIMELINE_ICON = {
   conversation: MessageCircle,
@@ -21,40 +30,56 @@ const TIMELINE_ICON = {
   task: CalendarClock,
   note: StickyNote,
   identity: Fingerprint,
+  call: Phone,
 };
 
+/** Contenedor: la página completa o el panel lateral (en ambos, las columnas se acomodan según el ancho disponible, no el de la pantalla). */
+function Shell({ variant, className, children }: { variant: "page" | "panel"; className?: string; children: React.ReactNode }) {
+  return variant === "panel" ? <div className={cn("@container p-5 pt-14 sm:p-8 sm:pt-14", className)}>{children}</div> : <PageContainer className={cn("@container", className)}>{children}</PageContainer>;
+}
+
 /** Hoja de vida: todo lo que la plataforma sabe de la persona en una sola página. */
-export function ContactProfilePage({ personId }: { personId: string }) {
+export function ContactProfilePage({ personId, variant = "page" }: { personId: string; /** `panel`: dentro del panel lateral de la lista (sin barra de regreso). */ variant?: "page" | "panel" }) {
   const account = useActiveAccount();
   const { data, isPending } = useContactProfile(personId);
-  const members = useMemberMap();
-  const mutations = useContactMutations(personId);
-  const [note, setNote] = useState("");
-  const [creatingOpp, setCreatingOpp] = useState(false);
   const [filter, setFilter] = useState<string>("all");
+  const [agendando, setAgendando] = useState(false);
+  const [registrando, setRegistrando] = useState(false);
+  const [llamadaAbierta, setLlamadaAbierta] = useState<PersonCall | null>(null);
+  const [ahora] = useState(() => Date.now());
+  const mutaciones = useContactMutations(personId);
 
   if (isPending || !data) {
     return (
-      <PageContainer className="space-y-4">
+      <Shell variant={variant} className="space-y-4">
         <Skeleton className="h-28 rounded-2xl" />
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid gap-4 @3xl:grid-cols-3">
           <Skeleton className="h-64 rounded-2xl" />
-          <Skeleton className="h-64 rounded-2xl lg:col-span-2" />
+          <Skeleton className="h-64 rounded-2xl @3xl:col-span-2" />
         </div>
-      </PageContainer>
+      </Shell>
     );
   }
 
-  const { person, opportunities, conversations, timeline, stats } = data;
-  const openOpp = opportunities.find((o) => o.stage?.kind === "OPEN");
-  const owner = person.ownerId ? members.get(person.ownerId) : undefined;
+  const { person, conversations, timeline } = data;
+  const puedeEditar = account?.role !== "VIEWER";
+  const telefono = person.identifiers.find((i) => i.type === "PHONE" && !i.retiredAt)?.value;
+  // En WhatsApp el nombre lo pone la persona en su perfil, y su identificador de usuario (BSUID) es su «@id».
+  const tieneWhatsApp = conversations.some((c) => c.channel.type === "WHATSAPP");
+  const idWhatsApp = person.identifiers.find((i) => i.type === "BSUID" && !i.retiredAt)?.value;
   const lastConversation = conversations[0];
 
   return (
-    <PageContainer className="space-y-5">
-      <Link href="/contactos" className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
-        <ArrowLeft className="size-4" /> Contactos
-      </Link>
+    <Shell variant={variant} className="space-y-5">
+      {variant === "panel" ? (
+        <Link href={`/contactos/${personId}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
+          <Maximize2 className="size-3.5" /> Abrir en página completa
+        </Link>
+      ) : (
+        <Link href="/contactos" className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
+          <ArrowLeft className="size-4" /> Contactos
+        </Link>
+      )}
 
       {/* Encabezado: nombre grande, etapa, dueño, puntaje y accesos directos */}
       <Card className="flex flex-wrap items-center gap-5 p-5">
@@ -62,19 +87,20 @@ export function ContactProfilePage({ personId }: { personId: string }) {
         <div className="min-w-0 flex-1">
           <h1 className="font-display text-2xl font-bold">{person.name ?? "Sin nombre"}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted">
-            {openOpp?.stage ? <Badge tone="brand">{openOpp.stage.name}</Badge> : null}
-            {owner ? (
-              <span className="inline-flex items-center gap-1">
-                <UserRound className="size-3.5" /> {owner.name}
+            <EstadoSelect personId={person.id} status={person.status} puedeEditar={puedeEditar} />
+            {person.source ? (
+              <span className="inline-flex items-center gap-1.5 font-medium text-foreground" title="De dónde llegó la primera vez">
+                <OrigenIcono source={person.source} size={20} /> {SOURCE_LABEL[person.source]}
               </span>
             ) : null}
-            {person.score != null ? <span>· Puntaje {person.score}/100</span> : null}
+            <AsignadosCelda personId={person.id} ownerId={person.ownerId} assigneeIds={person.assigneeIds ?? []} puedeAsignar={puedeEditar && account?.role !== "ADVISOR"} variante="texto" />
             {person.city ? <span>· {person.city}</span> : null}
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {person.tags.map((t) => (
               <TagChip key={t.tag.id} name={t.tag.name} color={t.tag.color} ai={t.source === "AI"} />
             ))}
+            {puedeEditar ? <EtiquetasMas person={person} /> : null}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -85,36 +111,35 @@ export function ContactProfilePage({ personId }: { personId: string }) {
               </Link>
             </Button>
           ) : null}
-          <Button variant="secondary" onClick={() => setCreatingOpp(true)}>
-            <Trophy /> Nueva {account?.saleLabel?.toLowerCase()}
-          </Button>
+          {telefono ? (
+            <Button variant="secondary" asChild>
+              {/* Abre la llamada en el teléfono y la deja registrada al instante; después se anota cómo le fue. */}
+              <a href={`tel:+${telefono.replace(/D/g, "")}`} onClick={() => mutaciones.logCall.mutate({ direction: "OUTBOUND", outcome: "STARTED" })}>
+                <Phone /> Llamar
+              </a>
+            </Button>
+          ) : null}
+          {puedeEditar ? (
+            <Button variant="secondary" aria-pressed={!!person.followUp} onClick={() => mutaciones.update.mutate({ followUp: !person.followUp })} loading={mutaciones.update.isPending} title={person.followUp ? "Quitar de Seguimiento" : "Marcar para Seguimiento"} className={cn(person.followUp && "border-amber-400/60 bg-amber-400/10 text-amber-700 hover:bg-amber-400/15")}>
+              <Star className={cn(person.followUp && "fill-amber-400 text-amber-500")} /> Seguimiento
+            </Button>
+          ) : null}
+        </div>
+        <div className="w-full">
+          <ProgresoCliente person={person} puedeEditar={puedeEditar} ahora={ahora} />
         </div>
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_1.6fr]">
+      <div className="grid gap-5 @3xl:grid-cols-[1fr_1.6fr]">
         <div className="space-y-5">
           <Card>
             <CardHeader title="Resumen de la relación" description="Escrito por la IA con cada conversación" />
             <p className="px-5 pt-2 pb-5 text-[14px] leading-relaxed text-foreground/90">{person.summary ?? "Todavía no hay suficiente información para un resumen."}</p>
           </Card>
 
-          <Card>
-            <CardHeader title="Compras" />
-            <div className="grid grid-cols-3 gap-3 px-5 pt-3 pb-5 text-center">
-              <div>
-                <p className="text-[12px] text-muted">Total comprado</p>
-                <p className="font-display text-lg font-bold tabular">{formatMoney(stats.totalWon, account?.currency, true)}</p>
-              </div>
-              <div>
-                <p className="text-[12px] text-muted">Ticket promedio</p>
-                <p className="font-display text-lg font-bold tabular">{formatMoney(stats.avgTicket, account?.currency, true)}</p>
-              </div>
-              <div>
-                <p className="text-[12px] text-muted">Compras</p>
-                <p className="font-display text-lg font-bold tabular">{stats.purchases}</p>
-              </div>
-            </div>
-          </Card>
+          <DatosAdicionales person={person} puedeEditar={puedeEditar} />
+
+          <FuentesCampanas conversations={conversations} source={person.source} />
 
           {person.qualification?.length ? (
             <Card>
@@ -135,6 +160,18 @@ export function ContactProfilePage({ personId }: { personId: string }) {
             <CardHeader title="Contacto e identificadores" />
             {/* Conexión uniforme: una línea une los identificadores de la misma persona */}
             <ul className="mx-5 mt-3 mb-5 space-y-2 border-l-2 border-brand/30 pl-4 text-[13px]">
+              {tieneWhatsApp && person.name ? (
+                <li>
+                  <span className="text-muted">Nombre en WhatsApp</span>
+                  <p className="font-medium">{person.name}</p>
+                </li>
+              ) : null}
+              {idWhatsApp ? (
+                <li>
+                  <span className="text-muted">@id de WhatsApp</span>
+                  <p className="font-medium break-all">@{idWhatsApp}</p>
+                </li>
+              ) : null}
               {person.identifiers.map((i) => (
                 <li key={i.id}>
                   <span className="text-muted">{IDENTIFIER_LABEL[i.type] ?? i.type}</span>
@@ -157,27 +194,17 @@ export function ContactProfilePage({ personId }: { personId: string }) {
         </div>
 
         <div className="space-y-5">
-          <Card>
-            <CardHeader title="Oportunidades" />
-            <div className="space-y-2 p-3">
-              {opportunities.length ? (
-                opportunities.map((o) => (
-                  <div key={o.id} className="flex items-center gap-3 rounded-xl border border-border px-3 py-2.5">
-                    <Trophy className={cn("size-4", o.stage?.kind === "WON" ? "text-success" : o.stage?.kind === "LOST" ? "text-danger" : "text-muted")} />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13.5px] font-medium">{o.title}</p>
-                      <p className="text-[12px] text-muted">
-                        {o.stage?.name} · {timeAgo(o.stageEnteredAt)} {o.lostReason ? `· ${o.lostReason}` : ""}
-                      </p>
-                    </div>
-                    <span className="font-semibold tabular">{formatMoney(o.value, account?.currency)}</span>
-                  </div>
-                ))
-              ) : (
-                <p className="px-2 py-4 text-sm text-muted">Sin oportunidades.</p>
-              )}
-            </div>
-          </Card>
+          <SeguimientosCard tareas={data.tasks} puedeEditar={puedeEditar} personId={personId} onAgendar={() => setAgendando(true)} />
+
+          <LlamadasCard personId={personId} llamadas={data.calls} puedeEditar={puedeEditar} onRegistrar={(l) => {
+              setLlamadaAbierta(l ?? null);
+              setRegistrando(true);
+            }}
+          />
+
+          <Observaciones person={person} puedeEditar={puedeEditar} />
+
+          <MediosArchivos personId={person.id} />
 
           <Card>
             <CardHeader title="Conversaciones" description="Por canal y por número, cada una con su resumen" />
@@ -206,18 +233,13 @@ export function ContactProfilePage({ personId }: { personId: string }) {
                   <option value="conversation">Mensajes</option>
                   <option value="opportunity">Etapas</option>
                   <option value="task">Seguimientos</option>
+                  <option value="call">Llamadas</option>
                   <option value="note">Notas</option>
                   <option value="identity">Identidad</option>
                 </select>
               }
             />
             <div className="px-5 pt-3 pb-5">
-              <div className="mb-4 flex gap-2">
-                <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Agregar una nota fija…" rows={1} className="min-h-10" />
-                <Button variant="secondary" disabled={!note.trim()} onClick={() => mutations.addNote.mutate({ body: note, pinned: true }, { onSuccess: () => setNote("") })}>
-                  Guardar
-                </Button>
-              </div>
               {/* Continuidad: una sola línea */}
               <ol className="relative space-y-4 border-l-2 border-border pl-5">
                 {timeline
@@ -239,7 +261,8 @@ export function ContactProfilePage({ personId }: { personId: string }) {
           </Card>
         </div>
       </div>
-      <NewOpportunityDialog open={creatingOpp} onOpenChange={setCreatingOpp} personId={personId} />
-    </PageContainer>
+      <AgendaDialog open={agendando} onOpenChange={setAgendando} personId={personId} tareas={data.tasks} llamadas={data.calls} />
+      <RegistroLlamadaDialog open={registrando} onOpenChange={setRegistrando} personId={personId} llamada={llamadaAbierta} />
+    </Shell>
   );
 }

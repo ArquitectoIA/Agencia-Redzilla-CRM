@@ -5,7 +5,7 @@ import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { PreferenceKey } from './notification-catalog.js';
-import { contactLabel, previewOf } from './notice-text.js';
+import { cleanText, contactLabel, previewOf } from './notice-text.js';
 import { assignedNotice, contactNotice, handoffNotice, messageNotice, slaNotice } from './notices.js';
 import { PreferencesService } from './preferences.service.js';
 import { PushService } from './push.service.js';
@@ -27,6 +27,14 @@ interface ConversationCreatedPayload {
 interface HandoffPayload {
   conversationId: string;
   assigneeId: string | null;
+}
+interface MentionedPayload {
+  personId: string;
+  noteId: string;
+  mentionedUserIds: string[];
+  authorName: string;
+  personName: string | null;
+  snippet: string;
 }
 interface MessageReceivedPayload {
   conversationId: string;
@@ -60,6 +68,25 @@ export class PushListener {
       if (!(await this.wants(event.accountId, toUserId, 'assigned'))) return;
       const label = await this.labelOf(event.accountId, conversationId);
       await this.deliver(event.accountId, conversationId, [toUserId], assignedNotice(conversationId, label));
+    });
+  }
+
+  /** Alguien te mencionó (`@tu nombre`) en una observación de la ficha de un cliente. */
+  @OnEvent(onDomain('person.mentioned'))
+  async onMentioned(event: DomainEventEnvelope<MentionedPayload>) {
+    const { personId, noteId, mentionedUserIds, authorName, personName, snippet } = event.payload;
+    await this.safely('mention', event, async () => {
+      const members = await this.users.activeMembers(event.accountId, { userIds: mentionedUserIds });
+      const general = await this.preferences.valuesFor(event.accountId, members, 'silencio');
+      for (const member of members) {
+        if (general.get(member.userId) === 'ON') continue;
+        await this.push.sendToUser(event.accountId, member.userId, {
+          title: `${authorName} te mencionó`,
+          body: `${personName ?? 'Un contacto'}: ${cleanText(snippet, 120)}`,
+          url: `/contactos?c=${encodeURIComponent(personId)}`,
+          tag: `mention-${noteId}`,
+        });
+      }
     });
   }
 

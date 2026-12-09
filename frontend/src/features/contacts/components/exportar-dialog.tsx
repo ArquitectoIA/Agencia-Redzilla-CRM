@@ -5,48 +5,45 @@ import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
-import { Aviso, Segmented } from "@/components/ui/primitives";
+import { Aviso } from "@/components/ui/primitives";
+import { cn } from "@/lib/utils";
 import { contactsService } from "../api/contacts.service";
-import { EXPORT_DEFAULT, EXPORT_GROUPS, type ExportColumnKey } from "../types";
+import { EMPTY_FILTERS, EXPORT_BASICOS, EXPORT_GROUPS, countActiveFilters, type ContactFilters, type ExportColumnKey } from "../types";
 
-const LLAVE = "redzy.contactos.exportar.datos";
 const TODAS = EXPORT_GROUPS.flatMap((g) => g.columns.map((c) => c.key));
 
-/** Los datos que se eligieron la última vez en este equipo, o los de siempre si no hay nada (o si algo guardado ya no existe). */
-function datosGuardados(): ExportColumnKey[] {
-  try {
-    const guardado = JSON.parse(localStorage.getItem(LLAVE) ?? "null") as unknown;
-    if (Array.isArray(guardado)) {
-      const validos = guardado.filter((k): k is ExportColumnKey => TODAS.includes(k as ExportColumnKey));
-      if (validos.length) return validos;
-    }
-  } catch {
-    /* sin datos guardados */
-  }
-  return EXPORT_DEFAULT;
-}
-
 /**
- * Exportar contactos a Excel (.xlsx) o CSV: la persona elige qué datos lleva el archivo (se recuerdan para la próxima vez) y si
+ * Exportar contactos a Excel (.xlsx): la persona elige qué datos lleva el archivo y si
  * se descarga solo lo elegido en la lista o todo lo que coincide con los filtros.
  */
-type Props = { open: boolean; onOpenChange: (v: boolean) => void; elegidos: string[]; filtros: { search?: string; tagId?: string } };
+type Props = { open: boolean; onOpenChange: (v: boolean) => void; elegidos: string[]; filtros: Partial<ContactFilters> };
 
-/** Se monta solo con el diálogo abierto: así cada vez que se abre arranca con lo que se eligió la última vez, sin efectos. */
+const igual = (a: ExportColumnKey[], b: ExportColumnKey[]) => a.length === b.length && b.every((k) => a.includes(k));
+
+/** Botón con aspecto de opción: marcada (borde y fondo de la marca) o sin marcar. */
+function Pildora({ activa = true, onClick, children }: { activa?: boolean; onClick?: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-pressed={activa} onClick={onClick} className={cn("rounded-lg border px-3 py-1.5 text-[13px] font-medium transition", activa ? "border-brand/40 bg-brand/5 text-brand" : "border-border bg-surface text-foreground hover:bg-surface-2")}>
+      {children}
+    </button>
+  );
+}
+
+/** Se monta solo con el diálogo abierto: así cada vez que se abre arranca con «Datos Básicos» marcado. */
 export function ExportarDialog(props: Props) {
   return props.open ? <ExportarContenido {...props} /> : null;
 }
 
 function ExportarContenido({ open, onOpenChange, elegidos, filtros }: Props) {
-  const [datos, setDatos] = useState<ExportColumnKey[]>(datosGuardados);
-  const [formato, setFormato] = useState<"xlsx" | "csv">("xlsx");
-  const [alcance, setAlcance] = useState<"elegidos" | "filtrados">(elegidos.length > 0 ? "elegidos" : "filtrados");
+  const [datos, setDatos] = useState<ExportColumnKey[]>(EXPORT_BASICOS);
+  const formato = "xlsx";
+  const alcance = elegidos.length > 0 ? "elegidos" : "filtrados";
   const [error, setError] = useState<string | null>(null);
   const [descargando, setDescargando] = useState(false);
 
 
   const alternar = (k: ExportColumnKey) => setDatos((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
-  const hayFiltros = !!(filtros.search || filtros.tagId);
+  const hayFiltros = !!(filtros.search || countActiveFilters({ ...EMPTY_FILTERS, ...filtros }) > 0);
 
   async function descargar() {
     setDescargando(true);
@@ -56,9 +53,8 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros }: Props) {
       const { blob, filename } = await contactsService.exportar({
         columns,
         format: formato,
-        ...(alcance === "elegidos" ? { ids: elegidos } : { search: filtros.search, tagId: filtros.tagId }),
+        ...(alcance === "elegidos" ? { ids: elegidos } : { filters: filtros }),
       });
-      localStorage.setItem(LLAVE, JSON.stringify(columns));
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -80,8 +76,8 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros }: Props) {
     <Dialog
       open={open}
       onOpenChange={(v) => !descargando && onOpenChange(v)}
-      title="Exportar contactos"
-      description="Elige qué datos de cada persona quieres en el archivo."
+      title="Exportar Contactos"
+      description="Selecciona los datos a exportar de tus clientes."
       className="max-w-xl"
       footer={
         <>
@@ -100,7 +96,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros }: Props) {
         <div className="grid gap-4 sm:grid-cols-2">
           {EXPORT_GROUPS.map((grupo) => (
             <fieldset key={grupo.title} className="space-y-1.5">
-              <legend className="mb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">{grupo.title}</legend>
+              <legend className={cn("mb-1 text-[12px] font-semibold tracking-wide text-muted uppercase", !grupo.title && "max-sm:hidden")}>{grupo.title || "Datos básicos"}</legend>
               {grupo.columns.map((c) => (
                 <label key={c.key} className="flex cursor-pointer items-center gap-2 text-sm">
                   <input type="checkbox" checked={datos.includes(c.key)} onChange={() => alternar(c.key)} className="size-4 cursor-pointer accent-[var(--color-primary,#e11d2e)]" />
@@ -110,45 +106,31 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros }: Props) {
             </fieldset>
           ))}
         </div>
-        <div className="flex gap-3 text-[13px]">
-          <button type="button" className="text-brand hover:underline" onClick={() => setDatos(TODAS)}>
-            Marcar todo
-          </button>
-          <button type="button" className="text-muted hover:underline" onClick={() => setDatos([])}>
-            Quitar todo
-          </button>
-          <button type="button" className="text-muted hover:underline" onClick={() => setDatos(EXPORT_DEFAULT)}>
-            Los de siempre
-          </button>
+        <div className="flex flex-wrap gap-2 text-[13px]">
+          <Pildora activa={igual(datos, EXPORT_BASICOS)} onClick={() => setDatos(EXPORT_BASICOS)}>Datos Básicos</Pildora>
+          <Pildora activa={igual(datos, TODAS)} onClick={() => setDatos(TODAS)}>Marcar todo</Pildora>
+          <Pildora activa={datos.length === 0} onClick={() => setDatos([])}>Quitar todo</Pildora>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <p className="text-[12px] font-semibold tracking-wide text-muted uppercase">Formato</p>
-            <Segmented
-              label="Formato del archivo"
-              value={formato}
-              onChange={setFormato}
-              options={[
-                { value: "xlsx", label: "Excel (.xlsx)" },
-                { value: "csv", label: "CSV" },
-              ]}
-            />
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Formato del archivo">
+              <Pildora activa>Excel (.xlsx)</Pildora>
+            </div>
           </div>
           <div className="space-y-1.5">
-            <p className="text-[12px] font-semibold tracking-wide text-muted uppercase">Qué contactos</p>
-            <Segmented
-              label="Qué contactos se exportan"
-              value={alcance}
-              onChange={setAlcance}
-              options={[
-                { value: "filtrados", label: hayFiltros ? "Los filtrados" : "Todos" },
-                ...(elegidos.length > 0 ? [{ value: "elegidos" as const, label: `Elegidos (${elegidos.length})` }] : []),
-              ]}
-            />
+            <p className="text-[12px] font-semibold tracking-wide text-muted uppercase">Contactos</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Qué contactos se exportan">
+              {elegidos.length > 0 ? (
+                <Pildora activa>Seleccionados ({elegidos.length})</Pildora>
+              ) : (
+                <Pildora activa>{hayFiltros ? "Seleccionados" : "Todos los contactos"}</Pildora>
+              )}
+            </div>
           </div>
         </div>
-        <p className="text-[12.5px] text-muted">Hasta 20 000 contactos por archivo. Si tienes más, filtra por etiqueta o responsable y descarga por partes.</p>
+        <p className="text-[12.5px] text-muted">Hasta 20.000 contactos por archivo. Si tienes más, filtra por etiqueta o responsable y descarga por partes.</p>
       </div>
     </Dialog>
   );

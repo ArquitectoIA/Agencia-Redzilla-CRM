@@ -47,6 +47,7 @@ model Account {
   invitations             Invitation[]
   persons                 Person[]
   channels                ChannelConnection[]
+  contactImportSources    ContactImportSource[]
   conversations           Conversation[]
   pipelines               Pipeline[]
   tags                    Tag[]
