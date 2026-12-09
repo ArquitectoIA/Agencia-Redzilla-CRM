@@ -1776,7 +1776,7 @@ export class InboxService {
         await this.prisma.messageAttachment.update({ where: { messageId: message.id }, data: { providerMediaId } });
         media = { providerMediaId, fileName: input.media.fileName };
       }
-      const result = await this.channels.send(conversation.channel, { recipient: identifier.value }, {
+      const result = await this.channels.send(conversation.channel, { recipient: identifier.value, recipientType: identifier.type }, {
         type: input.sticker ? 'STICKER' : input.type,
         body: textoDelMensaje,
         location: lugar,
@@ -1985,7 +1985,7 @@ export class InboxService {
     if (!identifier) throw new UnprocessableEntityException({ message: SEND_BLOCK_MESSAGES.NO_RECIPIENT, code: 'NO_RECIPIENT' });
 
     try {
-      await this.channels.send(full.channel, { recipient: identifier.value }, { type: 'REACTION', reaction: { targetExternalId: target.externalId, emoji } });
+      await this.channels.send(full.channel, { recipient: identifier.value, recipientType: identifier.type }, { type: 'REACTION', reaction: { targetExternalId: target.externalId, emoji } });
     } catch (err) {
       throw new UnprocessableEntityException(`No se pudo enviar la reacción: ${(err as Error).message}`);
     }
