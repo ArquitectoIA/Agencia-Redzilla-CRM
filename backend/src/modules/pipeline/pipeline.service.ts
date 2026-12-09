@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
@@ -141,20 +141,33 @@ export class PipelineService {
     return opportunity;
   }
 
-  async create(input: { personId: string; title: string; value?: number; stageId?: string; conversationId?: string; ownerId?: string }) {
+  async create(input: { personId: string; title: string; value?: number; stageId?: string; pipelineId?: string; conversationId?: string; ownerId?: string }) {
     const { accountId, userId } = TenantContext.current();
     return this.createForSystem(accountId, { ...input, ownerId: input.ownerId ?? userId });
   }
 
   async createForSystem(
     accountId: string,
-    input: { personId: string; title: string; value?: number; stageId?: string; conversationId?: string; ownerId?: string | null; attribution?: Record<string, unknown> | null },
+    input: { personId: string; title: string; value?: number; stageId?: string; pipelineId?: string; conversationId?: string; ownerId?: string | null; attribution?: Record<string, unknown> | null },
   ) {
+    // Sin embudo elegido va al de la cuenta por defecto. Con uno elegido se busca dentro de la cuenta (nunca uno ajeno).
     const pipeline = await this.prisma.pipeline.findFirst({
-      where: { accountId, isDefault: true },
+      where: input.pipelineId ? { id: input.pipelineId, accountId } : { accountId, isDefault: true },
       include: { stages: { orderBy: { position: 'asc' }, take: 1 } },
     });
-    if (!pipeline) throw new BadRequestException('La cuenta no tiene embudo');
+    if (!pipeline) throw new BadRequestException(input.pipelineId ? 'El embudo no existe' : 'La cuenta no tiene embudo');
+    if (input.pipelineId) {
+      if (!pipeline.stages.length) throw new BadRequestException('El embudo no tiene etapas');
+      if (input.stageId && !(await this.prisma.stage.findFirst({ where: { id: input.stageId, pipelineId: pipeline.id } }))) {
+        throw new BadRequestException('La etapa no es de ese embudo');
+      }
+      // Una persona está una sola vez (abierta) en cada embudo; para estar en otro, se elige otro embudo.
+      const yaEsta = await this.prisma.opportunity.findFirst({
+        where: { accountId, personId: input.personId, pipelineId: pipeline.id, stage: { kind: 'OPEN' } },
+        select: { id: true },
+      });
+      if (yaEsta) throw new ConflictException('La persona ya está en este embudo');
+    }
     const stageId = input.stageId ?? pipeline.stages[0].id;
     const opp = await this.prisma.opportunity.create({
       data: {
