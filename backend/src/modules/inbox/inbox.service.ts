@@ -35,10 +35,10 @@ export const MAX_ALMACENADO_POR_CUENTA = 1024 * 1024 * 1024;
 export const MAX_PINNED = 5;
 
 /** Cuánto dura cada silencio. «always» no tiene fin. */
-/** Tope de etiquetas a la vez en el filtro de la Bandeja (la pantalla nunca manda tantas). */
+/** Tope de valores a la vez en un filtro de la Bandeja (etiquetas, canales, responsables): la pantalla nunca manda tantos. */
 const MAX_ETIQUETAS_FILTRO = 20;
 
-/** «a,b,c» → ['a','b','c'], sin espacios ni vacíos y con tope. */
+/** «a,b,c» → ['a','b','c'], sin espacios ni vacíos y con tope. Sirve para etiquetas, canales y responsables. */
 function etiquetasDelFiltro(valor: string | undefined): string[] {
   return (valor ?? '')
     .split(',')
@@ -110,7 +110,9 @@ interface ReplyTo {
 
 export interface ListConversationsParams {
   view?: InboxView;
+  /** Uno o varios canales separados por coma: pasa quien esté en cualquiera de ellos. */
   channelId?: string;
+  /** Uno o varios responsables separados por coma: pasa quien tenga cualquiera de ellos. */
   assigneeId?: string;
   /** Una o varias etiquetas separadas por coma: pasa quien tenga cualquiera de ellas. */
   tagId?: string;
@@ -396,8 +398,11 @@ export class InboxService {
     else if (params.archived) and.push({ id: { in: archivedIds } });
     else if (archivedIds.length) and.push({ id: { notIn: archivedIds } });
     if (params.favorite) and.push({ id: { in: await this.favoriteIds(scope) } });
-    if (params.channelId) and.push({ channelId: params.channelId });
-    if (params.assigneeId) and.push({ assigneeId: params.assigneeId });
+    // Canales y responsables aceptan varios («a,b»): pasa quien cumpla cualquiera de los elegidos; entre un filtro y otro se cruzan.
+    const canales = etiquetasDelFiltro(params.channelId);
+    if (canales.length) and.push({ channelId: { in: canales } });
+    const responsables = etiquetasDelFiltro(params.assigneeId);
+    if (responsables.length) and.push({ assigneeId: { in: responsables } });
     if (params.personId) and.push({ personId: params.personId });
     const etiquetas = etiquetasDelFiltro(params.tagId);
     if (etiquetas.length) and.push({ person: { tags: { some: { tagId: { in: etiquetas } } } } });

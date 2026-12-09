@@ -24,8 +24,8 @@ const decodificar = (valor: string | undefined, que: string) => {
 
 const listQuery = z.object({
   view: z.enum(INBOX_VIEWS as [InboxView, ...InboxView[]]).optional(),
-  channelId: z.string().optional(),
-  assigneeId: z.string().optional(),
+  channelId: z.string().max(1000).optional(),
+  assigneeId: z.string().max(1000).optional(),
   tagId: z.string().max(1000).optional(),
   personId: z.string().optional(),
   search: z.string().max(80).optional(),

@@ -96,6 +96,10 @@ export const VACIO_DE_VISTA: Record<InboxView, { titulo: string; descripcion?: s
   all: { titulo: "Todavía no hay conversaciones", descripcion: "Cuando un cliente escriba, aparecerá aquí." },
 };
 
+/** Canales y responsables se guardan igual que las etiquetas: una o varias ids separadas por coma. */
+export const idsDelFiltro = (valor: string | undefined): string[] => etiquetasDelFiltro(valor);
+export const alternarIdDelFiltro = (valor: string | undefined, id: string): string | undefined => alternarEtiqueta(valor, id);
+
 /** El filtro de etiquetas guarda una o varias ids separadas por coma («a,b»); esto las devuelve como lista. */
 export function etiquetasDelFiltro(tagId: string | undefined): string[] {
   return (tagId ?? "").split(",").map((id) => id.trim()).filter(Boolean);

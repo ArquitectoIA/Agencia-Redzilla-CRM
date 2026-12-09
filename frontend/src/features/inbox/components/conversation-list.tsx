@@ -2,11 +2,10 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArrowLeft, ListChecks, Search, ShieldBan, SlidersHorizontal, UserPlus } from "lucide-react";
+import { Archive, ArrowLeft, Check, ListChecks, Search, ShieldBan, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
-import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
-import { Popover } from "@/components/ui/overlays";
+import { Input, Skeleton, Tip } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/brand/brand";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMemberMap, useMembers } from "@/features/team";
@@ -18,11 +17,12 @@ import { cn } from "@/lib/utils";
 import { useAccionesEnLote, useConversations, useInboxCounts } from "../hooks/use-inbox";
 import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
 import { ATAJOS, atajoDeTecla, chatVecino } from "../lib/atajos";
-import { alternarEtiqueta, etiquetasDelFiltro, VACIO_DE_VISTA } from "../lib/filters";
+import { alternarEtiqueta, alternarIdDelFiltro, etiquetasDelFiltro, idsDelFiltro, VACIO_DE_VISTA } from "../lib/filters";
 import { BarraDeListas } from "./barra-de-listas";
 import { ColumnaDeFiltros, PanelDeFiltros } from "./panel-de-filtros";
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
 import { MenuConfiguracion } from "./menu-configuracion";
+import { MenuDeFiltros } from "./menu-de-filtros";
 import { ConversationItem } from "./conversation-item";
 
 export function ConversationList({ activeId }: { activeId?: string }) {
@@ -176,62 +176,29 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         <div className="flex items-center justify-between">
           <h1 className="font-display text-xl font-bold">Bandeja</h1>
           <div className="flex items-center gap-1">
-            <Popover
-              align="end"
-              trigger={
-                <Button variant={filtrosAvanzados ? "subtle" : "ghost"} size="icon-sm" aria-label="Filtros" className="relative">
-                  <SlidersHorizontal />
-                  {filtrosAvanzados ? <span className="absolute top-1 right-1 size-2 rounded-full bg-brand" /> : null}
-                </Button>
-              }
-            >
-              <div className="space-y-3">
-                <p className="text-sm font-semibold">Filtros</p>
-                <Select value={filtros.channelId ?? ""} onChange={(e) => cambiar({ channelId: e.target.value || undefined })}>
-                  <option value="">Todos los canales y números</option>
-                  {channels?.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.displayIdentifier ? `· ${c.displayIdentifier}` : ""}
-                    </option>
-                  ))}
-                </Select>
-                {!esAsesor ? (
-                  <Select value={filtros.assigneeId ?? ""} onChange={(e) => cambiar({ assigneeId: e.target.value || undefined })}>
-                    <option value="">Cualquier responsable</option>
-                    {team?.members.map((m) => (
-                      <option key={m.userId} value={m.userId}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </Select>
-                ) : null}
-                <Select value={filtros.tagId ?? ""} onChange={(e) => cambiar({ tagId: e.target.value || undefined, favorite: undefined })}>
-                  <option value="">Cualquier etiqueta</option>
-                  {etiquetasDelFiltro(filtros.tagId).length > 1 ? <option value={filtros.tagId}>Varias etiquetas</option> : null}
-                  {tags?.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </Select>
-                {filtrosAvanzados ? (
-                  <Button variant="link" size="sm" onClick={() => cambiar({ channelId: undefined, assigneeId: undefined, tagId: undefined })}>
-                    Limpiar filtros
-                  </Button>
-                ) : null}
-              </div>
-            </Popover>
+            <MenuDeFiltros
+              canales={channels ?? []}
+              miembros={esAsesor ? null : (team?.members ?? [])}
+              canalesElegidos={idsDelFiltro(filtros.channelId)}
+              responsablesElegidos={idsDelFiltro(filtros.assigneeId)}
+              onCanal={(id) => cambiar((actuales) => ({ channelId: alternarIdDelFiltro(actuales.channelId, id) }))}
+              onResponsable={(id) => cambiar((actuales) => ({ assigneeId: alternarIdDelFiltro(actuales.assigneeId, id) }))}
+              onQuitarCanales={() => cambiar({ channelId: undefined })}
+              onQuitarResponsables={() => cambiar({ assigneeId: undefined })}
+              onLimpiar={() => cambiar({ channelId: undefined, assigneeId: undefined })}
+            />
             {puedeElegir ? (
-              <Tip content={seleccionando ? "Dejar de elegir" : "Elegir varios chats"}>
+              <Tip content={seleccionando ? "Terminar de elegir chats" : "Marca varios chats para archivarlos, fijarlos, etiquetarlos o asignarlos a la vez"}>
                 <Button
-                  variant="ghost"
-                  size="icon-sm"
+                  variant={seleccionando ? "subtle" : "secondary"}
+                  size="sm"
                   onClick={() => (seleccionando ? salirDeSeleccion() : empezarASeleccionar())}
                   aria-label="Elegir varios chats"
                   aria-pressed={seleccionando}
-                  className={cn(seleccionando && "bg-success/15 text-success")}
+                  className={cn("gap-1.5 px-2.5", seleccionando && "border-success/60 bg-success/15 text-success")}
                 >
-                  <ListChecks />
+                  {seleccionando ? <Check /> : <ListChecks />}
+                  {seleccionando ? "Listo" : "Elegir"}
                 </Button>
               </Tip>
             ) : null}
