@@ -20,7 +20,7 @@ test.describe("Atajos de la bandeja", () => {
   test("«/» lleva a la búsqueda y ahí las letras se escriben sin activar atajos", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await app.keyboard.press("/");
-    const campo = app.getByPlaceholder("Buscar por nombre, teléfono o mensaje");
+    const campo = app.getByPlaceholder("Nombre, @usuario, teléfono o mensaje");
     await expect(campo).toBeFocused();
     await app.keyboard.type("jek");
     await expect(campo).toHaveValue("jek");
