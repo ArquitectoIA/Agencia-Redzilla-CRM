@@ -57,16 +57,19 @@ test.describe("Color personalizado de una etiqueta", () => {
 
 test.describe("Color personalizado: quien no administra etiquetas", () => {
   test.use({ rol: "asesor" });
-  test("no ve el botón de crear ni el color", async ({ app }) => {
+  test("pone y quita etiquetas desde el chat, pero no ve cómo crearlas ni el color", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    await app.getByRole("button", { name: /Filtrar por etiqueta|Etiquetas:/ }).click();
-    await app.getByRole("menuitem", { name: "Administrar etiquetas" }).click();
-    const v = app.getByRole("dialog", { name: "Administrar etiquetas" });
+    const primera = app.locator('a[href^="/bandeja/"]').first();
+    await expect(primera).toBeVisible();
+    await primera.click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Etiquetas…" }).click();
+    const v = app.getByRole("dialog", { name: "Etiquetas" });
     await expect(v).toBeVisible();
-    // Quien no administra sí pone etiquetas a los contactos, pero no crea, edita ni borra.
-    await expect(v.getByRole("button", { name: /^Poner o quitar / }).first()).toBeVisible();
-    await expect(v.getByRole("button", { name: /^Editar / })).toHaveCount(0);
-    await expect(v.getByRole("button", { name: "Crear etiqueta" })).toHaveCount(0);
+    await expect(v.getByRole("checkbox").first()).toBeVisible();
     await expect(app.getByRole("button", { name: "Color personalizado" })).toHaveCount(0);
+    await app.keyboard.press("Escape");
+    // Y no tiene «Administrar etiquetas»: crear, editar y borrar es de administración.
+    await app.getByRole("button", { name: /Filtrar por etiqueta|Etiquetas:/ }).click();
+    await expect(app.getByRole("menuitem", { name: "Administrar etiquetas" })).toHaveCount(0);
   });
 });
