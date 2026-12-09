@@ -6,7 +6,12 @@ import { abrir, expect, test } from "./fixtures";
  * tocar los datos de la demo; lo que se comprueba es qué se le pide al servidor y qué ve la persona.
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
-const boton = (page: Page) => page.getByRole("button", { name: "Elegir varios chats" });
+const utilidades = (page: Page) => page.getByRole("button", { name: "Utilidades de la bandeja" });
+/** «Elegir varios chats» vive en el menú de utilidades: se abre y se toca la opción. */
+const alternarSeleccion = async (page: Page) => {
+  await utilidades(page).click();
+  await page.getByRole("menuitem", { name: /^(Elegir varios chats|Dejar de elegir)/ }).click();
+};
 const barra = (page: Page) => page.getByRole("toolbar", { name: "Acciones sobre los chats elegidos" });
 
 /** Simula las acciones y anota a qué chats se las pidieron. `fallan` son chats a los que el servidor responde que no. */
@@ -27,8 +32,8 @@ test.describe("Elegir varios chats", () => {
   test("el botón activa las casillas y tocar una fila la marca sin abrir el chat", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await expect(app.getByRole("checkbox")).toHaveCount(0);
-    await boton(app).click();
-    await expect(boton(app)).toHaveAttribute("aria-pressed", "true");
+    await alternarSeleccion(app);
+    await expect(app.getByRole("checkbox").first()).toBeVisible();
     await expect(app.getByRole("checkbox").first()).toBeVisible();
     const url = app.url();
     await fila(app, /Carlos Andrés Pérez/).click();
@@ -40,7 +45,7 @@ test.describe("Elegir varios chats", () => {
   test("«Elegir todos» marca los visibles y Escape sale sin hacer nada", async ({ app }) => {
     const pedidos = await simularAcciones(app);
     await abrir(app, "/bandeja?vista=todas");
-    await boton(app).click();
+    await alternarSeleccion(app);
     await barra(app).getByRole("button", { name: /^Elegir todos/ }).click();
     const casillas = app.getByRole("checkbox");
     const total = await casillas.count();
@@ -54,7 +59,7 @@ test.describe("Elegir varios chats", () => {
 
   test("las acciones esperan a que haya chats elegidos", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    await boton(app).click();
+    await alternarSeleccion(app);
     await expect(barra(app).getByText("Elige chats")).toBeVisible();
     await expect(barra(app).getByRole("button", { name: /Archivar/ })).toBeDisabled();
   });
@@ -62,7 +67,7 @@ test.describe("Elegir varios chats", () => {
   test("marcar leídos y archivar piden a cada chat elegido lo suyo y avisan el resultado", async ({ app }) => {
     const pedidos = await simularAcciones(app);
     await abrir(app, "/bandeja?vista=todas");
-    await boton(app).click();
+    await alternarSeleccion(app);
     await fila(app, /Carlos Andrés Pérez/).click();
     await fila(app, /Laura Gómez/).click();
     await barra(app).getByRole("button", { name: /Marcar leídos/ }).click();
@@ -72,7 +77,7 @@ test.describe("Elegir varios chats", () => {
     await expect(barra(app)).toHaveCount(0);
 
     pedidos.length = 0;
-    await boton(app).click();
+    await alternarSeleccion(app);
     await fila(app, /Carlos Andrés Pérez/).click();
     await barra(app).getByRole("button", { name: /Archivar/ }).click();
     await expect(app.getByText("Archivaste 1 chat")).toBeVisible();
@@ -90,7 +95,7 @@ test.describe("Elegir varios chats", () => {
       await route.fulfill({ status: 200, json: {} });
     });
     await abrir(app, "/bandeja?vista=todas");
-    await boton(app).click();
+    await alternarSeleccion(app);
     await fila(app, /Carlos Andrés Pérez/).click();
     await fila(app, /Laura Gómez/).click();
     await barra(app).getByRole("button", { name: /^Archivar/ }).click();
@@ -100,11 +105,11 @@ test.describe("Elegir varios chats", () => {
 
   test("cambiar de vista deja de elegir", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    await boton(app).click();
+    await alternarSeleccion(app);
     await expect(barra(app)).toBeVisible();
     await app.getByRole("group", { name: "Vistas de la bandeja" }).getByRole("button", { name: /^Sin responder/ }).click();
     await expect(barra(app)).toHaveCount(0);
-    await expect(boton(app)).toHaveAttribute("aria-pressed", "false");
+    await expect(app.getByRole("checkbox")).toHaveCount(0);
   });
 });
 
@@ -113,6 +118,6 @@ test.describe("Quien solo mira no elige", () => {
   test("el observador no tiene el botón de elegir varios chats", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await expect(app.getByRole("button", { name: "Añadir contacto" })).toHaveCount(0);
-    await expect(boton(app)).toHaveCount(0);
+    await expect(utilidades(app)).toHaveCount(0);
   });
 });
