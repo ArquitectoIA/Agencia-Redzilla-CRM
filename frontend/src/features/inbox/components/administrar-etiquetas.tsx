@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, Check, ChevronDown, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Check, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -101,65 +101,72 @@ function Fila({ tag, chats, onVerChats }: { tag: Tag; chats: number | undefined;
   );
 }
 
-/** Un contacto de la etiqueta: al tocarlo se abre su mini menú con las etiquetas que tiene (para quitarlas) y las demás (para añadirlas). */
-function FilaDeContacto({ contacto, catalogo }: { contacto: ContactListItem; catalogo: Tag[] }) {
-  const qc = useQueryClient();
-  const acc = useSession((s) => s.activeAccountId);
-  const [abierto, setAbierto] = useState(false);
-  const [ocupada, setOcupada] = useState<string | null>(null);
-  const puestas = new Set(contacto.tags.map((t) => t.tag.id));
+/** Un contacto de la etiqueta: se elige con su casilla y, a la derecha, se ven los puntos de color de las etiquetas que ya tiene. */
+function FilaDeContacto({ contacto, elegido, onAlternar }: { contacto: ContactListItem; elegido: boolean; onAlternar: () => void }) {
   const dato = datoDelContacto(contacto);
-
-  async function alternar(id: string) {
-    setOcupada(id);
-    try {
-      if (puestas.has(id)) await contactsService.untag(contacto.id, id);
-      else await contactsService.tag(contacto.id, id);
-      await Promise.all([qc.invalidateQueries({ queryKey: ["contacts", acc] }), qc.invalidateQueries({ queryKey: ["inbox", acc] })]);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "No se pudo guardar el cambio");
-    } finally {
-      setOcupada(null);
-    }
-  }
-
   return (
-    <li className="rounded-xl border border-border">
-      <button type="button" onClick={() => setAbierto((v) => !v)} aria-expanded={abierto} aria-label={`Etiquetas de ${nombreDelContacto(contacto)}`} className="flex w-full items-center gap-3 px-3 py-2 text-left">
+    <li>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={elegido}
+        aria-label={nombreDelContacto(contacto)}
+        onClick={onAlternar}
+        className={cn("flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition", elegido ? "border-brand bg-brand-soft/50" : "border-border hover:bg-surface-2")}
+      >
+        <span className={cn("grid size-6 shrink-0 place-items-center rounded-md border-2 transition", elegido ? "border-brand bg-brand text-white" : "border-foreground/50 bg-surface-2")}>{elegido ? <Check className="size-4" strokeWidth={3} /> : null}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{nombreDelContacto(contacto)}</span>
           {dato && contacto.name?.trim() ? <span className="block truncate text-xs text-muted">{dato}</span> : null}
         </span>
         <span className="flex shrink-0 items-center gap-1">
-          {contacto.tags.slice(0, 4).map((t) => (
+          {contacto.tags.slice(0, 5).map((t) => (
             <span key={t.tag.id} aria-hidden title={t.tag.name} className="size-2.5 rounded-full" style={{ background: t.tag.color }} />
           ))}
-          <ChevronDown className={cn("ml-1 size-4 text-muted transition", abierto && "rotate-180")} />
         </span>
       </button>
-      {abierto ? (
-        <div role="group" aria-label={`Etiquetas de ${nombreDelContacto(contacto)}`} className="space-y-0.5 border-t border-border bg-surface-2/50 px-2 py-1.5">
-          {catalogo.map((t) => {
-            const puesta = puestas.has(t.id);
-            return (
-              <button key={t.id} type="button" role="checkbox" aria-checked={puesta} disabled={ocupada === t.id} onClick={() => alternar(t.id)} className="flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-surface-2">
-                <span className="size-3 shrink-0 rounded-full" style={{ background: t.color }} />
-                <span className="min-w-0 flex-1 truncate">{t.name}</span>
-                <span className={cn("grid size-5 shrink-0 place-items-center rounded-md border-2 transition", puesta ? "border-brand bg-brand text-white" : "border-foreground/50 bg-surface")}>{puesta ? <Check className="size-3.5" strokeWidth={3} /> : null}</span>
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
     </li>
   );
 }
 
-/** Los chats de una etiqueta, como «Listas» de WhatsApp: cuántos son, cuáles, y desde cada uno se cambian sus etiquetas. */
+/**
+ * Los chats de una etiqueta, como «Listas» de WhatsApp: cuántos son y cuáles. Se pueden elegir varios (o todos los que se
+ * ven) y, con una sola pulsación por etiqueta, añadirles o quitarles esa etiqueta a todos los elegidos a la vez.
+ */
 function ChatsDeLaEtiqueta({ tag, catalogo, onVolver }: { tag: Tag; catalogo: Tag[]; onVolver: () => void }) {
+  const qc = useQueryClient();
+  const acc = useSession((s) => s.activeAccountId);
   const [busqueda, setBusqueda] = useState("");
+  const [elegidos, setElegidos] = useState<ReadonlySet<string>>(new Set());
+  const [ocupada, setOcupada] = useState<string | null>(null);
   const { data, isPending, isError, hasNextPage, fetchNextPage, isFetchingNextPage } = useContacts({ tagId: tag.id, search: busqueda.trim() || undefined });
   const contactos = data?.pages.flatMap((p) => p.items) ?? [];
+  const seleccion = contactos.filter((c) => elegidos.has(c.id));
+  const todos = contactos.length > 0 && seleccion.length === contactos.length;
+
+  const alternar = (id: string) =>
+    setElegidos((actual) => {
+      const siguiente = new Set(actual);
+      if (siguiente.has(id)) siguiente.delete(id);
+      else siguiente.add(id);
+      return siguiente;
+    });
+
+  async function aplicar(t: Tag, accion: "poner" | "quitar") {
+    const objetivo = seleccion.filter((c) => c.tags.some((x) => x.tag.id === t.id) === (accion === "quitar"));
+    if (objetivo.length === 0) return;
+    setOcupada(t.id);
+    const resultados = await Promise.allSettled(objetivo.map((c) => (accion === "poner" ? contactsService.tag(c.id, t.id) : contactsService.untag(c.id, t.id))));
+    const fallaron = resultados.filter((r) => r.status === "rejected").length;
+    await Promise.all([qc.invalidateQueries({ queryKey: ["contacts", acc] }), qc.invalidateQueries({ queryKey: ["inbox", acc] })]);
+    setOcupada(null);
+    const hechos = objetivo.length - fallaron;
+    if (fallaron > 0) toast.error(`No se pudo cambiar a ${fallaron} ${fallaron === 1 ? "contacto" : "contactos"}`);
+    else toast.success(`${accion === "poner" ? "Etiqueta «" + t.name + "» puesta a" : "Etiqueta «" + t.name + "» quitada a"} ${hechos} ${hechos === 1 ? "contacto" : "contactos"}`);
+    // A quienes ya no tienen esta etiqueta se les va de la lista: se limpia la selección para no dejar elegidos fantasma.
+    setElegidos(new Set());
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
@@ -171,7 +178,6 @@ function ChatsDeLaEtiqueta({ tag, catalogo, onVolver }: { tag: Tag; catalogo: Ta
         {!isPending && !isError ? <span className="shrink-0 text-xs text-muted">{contactos.length}{hasNextPage ? "+" : ""} {contactos.length === 1 && !hasNextPage ? "chat" : "chats"}</span> : null}
       </div>
       <Input aria-label="Buscar en esta etiqueta" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por nombre, teléfono o correo" />
-      <p className="text-xs text-muted">Toca un contacto para quitarle etiquetas o ponerle otras.</p>
       {isPending ? (
         <p className="text-sm text-muted">Cargando…</p>
       ) : isError ? (
@@ -179,24 +185,64 @@ function ChatsDeLaEtiqueta({ tag, catalogo, onVolver }: { tag: Tag; catalogo: Ta
       ) : contactos.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted">{busqueda.trim() ? "No hay contactos que coincidan." : "Ningún chat tiene esta etiqueta todavía."}</p>
       ) : (
-        <ul aria-label="Chats con esta etiqueta" className="-mx-1 max-h-[50vh] space-y-1.5 overflow-y-auto px-1 py-0.5">
-          {contactos.map((c) => (
-            <FilaDeContacto key={c.id} contacto={c} catalogo={catalogo} />
-          ))}
-        </ul>
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={todos}
+              onClick={() => setElegidos(todos ? new Set() : new Set(contactos.map((c) => c.id)))}
+              className="inline-flex items-center gap-2 text-[13px] font-semibold"
+            >
+              <span className={cn("grid size-5 shrink-0 place-items-center rounded-md border-2 transition", todos ? "border-brand bg-brand text-white" : "border-foreground/50 bg-surface-2")}>{todos ? <Check className="size-3.5" strokeWidth={3} /> : null}</span>
+              Elegir todos ({contactos.length})
+            </button>
+            <span className="text-xs text-muted">{seleccion.length > 0 ? `${seleccion.length} ${seleccion.length === 1 ? "elegido" : "elegidos"}` : "Elige uno o varios para cambiarles las etiquetas"}</span>
+          </div>
+          <ul aria-label="Chats con esta etiqueta" className="-mx-1 max-h-[34vh] space-y-1.5 overflow-y-auto px-1 py-0.5">
+            {contactos.map((c) => (
+              <FilaDeContacto key={c.id} contacto={c} elegido={elegidos.has(c.id)} onAlternar={() => alternar(c.id)} />
+            ))}
+          </ul>
+        </>
       )}
       {hasNextPage ? (
         <Button variant="ghost" size="sm" className="w-full" onClick={() => fetchNextPage()} loading={isFetchingNextPage}>
           Ver más
         </Button>
       ) : null}
+      {seleccion.length > 0 ? (
+        <div role="group" aria-label="Cambiar etiquetas de los elegidos" className="space-y-1 rounded-xl border-2 border-brand/40 bg-surface-2/60 p-2">
+          <p className="px-1 text-xs font-semibold">Etiquetas para {seleccion.length} {seleccion.length === 1 ? "elegido" : "elegidos"}</p>
+          <ul className="max-h-40 space-y-0.5 overflow-y-auto">
+            {catalogo.map((t) => {
+              const tienen = seleccion.filter((c) => c.tags.some((x) => x.tag.id === t.id)).length;
+              return (
+                <li key={t.id} className="flex items-center gap-2 rounded-lg px-1.5 py-1">
+                  <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: t.color }} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm">{t.name}</span>
+                    <span className="block text-[11px] text-muted">{tienen === seleccion.length ? "La tienen todos" : tienen === 0 ? "No la tiene ninguno" : `La tienen ${tienen} de ${seleccion.length}`}</span>
+                  </span>
+                  <Button size="sm" variant="secondary" disabled={ocupada !== null || tienen === seleccion.length} onClick={() => aplicar(t, "poner")} aria-label={`Añadir ${t.name}`}>
+                    Añadir
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={ocupada !== null || tienen === 0} onClick={() => aplicar(t, "quitar")} aria-label={`Quitar ${t.name}`}>
+                    Quitar
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
     </div>
   );
 }
 
 /**
- * Administrar el catálogo de etiquetas: cambiar nombre y color, borrarlas, y ver cuántos y cuáles chats tiene cada una (con un
- * mini menú por contacto para quitarle o ponerle etiquetas). Crear una nueva se hace con «Nueva etiqueta». Cada contacto
+ * Administrar el catálogo de etiquetas: cambiar nombre y color, borrarlas, y ver cuántos y cuáles chats tiene cada una (y elegir
+ * varios para quitarles o ponerles etiquetas a la vez). Crear una nueva se hace con «Nueva etiqueta». Cada contacto
  * apunta a la etiqueta por su identidad, así que cualquier cambio queda aplicado a todos a la vez. Solo dueño, administrador y gerente.
  */
 export function AdministrarEtiquetas({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -213,7 +259,7 @@ export function AdministrarEtiquetas({ open, onOpenChange }: { open: boolean; on
         onOpenChange(v);
       }}
       title="Administrar etiquetas"
-      description={tag ? "Los chats que tienen esta etiqueta." : "Edita o borra etiquetas y mira qué chats tiene cada una. Lo que cambies se aplica a todos los contactos."}
+      description={tag ? "Los chats que tienen esta etiqueta. Elige varios para cambiarles las etiquetas a la vez." : "Edita o borra etiquetas y mira qué chats tiene cada una. Lo que cambies se aplica a todos los contactos."}
       className="max-w-md"
     >
       {tag && catalogo ? (

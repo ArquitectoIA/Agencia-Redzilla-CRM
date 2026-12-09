@@ -95,7 +95,7 @@ test.describe("Administrar etiquetas", () => {
     await expect(dialogo).toBeHidden();
   });
 
-  test("cada etiqueta dice cuántos chats tiene, los lista y, al tocar un contacto, deja quitarle o ponerle etiquetas", async ({ app }) => {
+  test("cada etiqueta dice cuántos chats tiene, los lista y deja cambiar las etiquetas de varios contactos a la vez", async ({ app }) => {
     const cambios: string[] = [];
     await app.route((url) => url.pathname.includes("/api/tags/persons/"), (route) => {
       cambios.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
@@ -107,14 +107,21 @@ test.describe("Administrar etiquetas", () => {
     await expect(dialogo.getByRole("heading", { name: "Interesado" })).toBeVisible();
     const lista = dialogo.getByRole("list", { name: "Chats con esta etiqueta" });
     await expect(lista).toBeVisible();
-    await lista.getByRole("button", { name: /^Etiquetas de / }).first().click();
-    const mini = lista.getByRole("group", { name: /^Etiquetas de / }).first();
-    await expect(mini).toBeVisible();
-    // «Interesado» está marcada (el contacto la tiene); otra etiqueta se puede añadir.
-    await expect(mini.getByRole("checkbox", { name: /Interesado/ })).toHaveAttribute("aria-checked", "true");
-    await mini.getByRole("checkbox", { name: /Interesado/ }).click();
-    await expect.poll(() => cambios.length).toBe(1);
-    expect(cambios[0]).toMatch(/^DELETE /);
+    // Sin elegir a nadie no hay panel de cambios; con uno elegido aparece, y «Elegir todos» los marca a todos.
+    await expect(dialogo.getByRole("group", { name: "Cambiar etiquetas de los elegidos" })).toHaveCount(0);
+    const filas = lista.getByRole("checkbox");
+    const total = await filas.count();
+    expect(total).toBeGreaterThan(1);
+    await filas.first().click();
+    await expect(dialogo.getByRole("group", { name: "Cambiar etiquetas de los elegidos" })).toContainText("1 elegido");
+    await dialogo.getByRole("checkbox", { name: /^Elegir todos/ }).click();
+    const panel = dialogo.getByRole("group", { name: "Cambiar etiquetas de los elegidos" });
+    await expect(panel).toContainText(`${total} elegidos`);
+    // Todos tienen «Interesado»: no se puede añadir, y «Quitar» se la quita a todos de una vez.
+    await expect(panel.getByRole("button", { name: "Añadir Interesado" })).toBeDisabled();
+    await panel.getByRole("button", { name: "Quitar Interesado" }).click();
+    await expect.poll(() => cambios.length).toBe(total);
+    expect(cambios.every((c) => c.startsWith("DELETE "))).toBe(true);
     await dialogo.getByRole("button", { name: "Volver a las etiquetas" }).click();
     await expect(dialogo.getByRole("list", { name: "Etiquetas" })).toBeVisible();
   });
