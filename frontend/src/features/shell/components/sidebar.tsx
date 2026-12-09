@@ -64,10 +64,11 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const pathname = usePathname();
   const qc = useQueryClient();
 
-  // Menú de solo íconos: lo que la persona eligió; si no ha elegido, en la Bandeja va siempre así.
+  // Menú de solo íconos: en la Bandeja va SIEMPRE así (da espacio a los filtros y a la lista); en el resto, lo que la persona eligió.
   const preferido = useVista((s) => s.menuCompacto);
   const setMenuCompacto = useVista((s) => s.setMenuCompacto);
-  const compacto = preferido ?? pathname.startsWith("/bandeja");
+  const enBandeja = pathname.startsWith("/bandeja");
+  const compacto = enBandeja || (preferido ?? false);
 
   const badges = { inbox: counts ? (role === "ADVISOR" ? counts.mine : counts.unanswered) : 0, tasks: taskCounts?.overdue ?? 0 };
   const secondary = entradasVisibles(SECONDARY_NAV, role, { difusiones });
@@ -165,19 +166,21 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
       </nav>
 
       <div className="space-y-1 border-t border-white/5 p-3">
-        <button
-          type="button"
-          onClick={() => setMenuCompacto(!compacto)}
-          aria-label={compacto ? "Expandir menú" : "Contraer menú"}
-          title={compacto ? "Expandir menú" : "Contraer menú"}
-          className={cn(
-            "flex h-8 w-full items-center rounded-lg text-[12.5px] text-sidebar-foreground/60 transition hover:bg-white/5 hover:text-white",
-            compacto ? "justify-center" : "gap-2.5 px-3",
-          )}
-        >
-          {compacto ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
-          {compacto ? null : "Contraer menú"}
-        </button>
+        {enBandeja ? null : (
+          <button
+            type="button"
+            onClick={() => setMenuCompacto(!compacto)}
+            aria-label={compacto ? "Expandir menú" : "Contraer menú"}
+            title={compacto ? "Expandir menú" : "Contraer menú"}
+            className={cn(
+              "flex h-8 w-full items-center rounded-lg text-[12.5px] text-sidebar-foreground/60 transition hover:bg-white/5 hover:text-white",
+              compacto ? "justify-center" : "gap-2.5 px-3",
+            )}
+          >
+            {compacto ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+            {compacto ? null : "Contraer menú"}
+          </button>
+        )}
         <UserMenu
           aria-label={compacto ? "Mi perfil" : undefined}
           triggerClassName={cn("flex w-full items-center rounded-xl py-2 text-left transition hover:bg-white/5", compacto ? "justify-center" : "gap-2.5 px-2")}
