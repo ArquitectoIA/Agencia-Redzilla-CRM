@@ -23,7 +23,7 @@ function StatusIcon({ status }: { status: Message["status"] }) {
 const ETIQUETA_DE_ARCHIVO: Partial<Record<Message["type"], string>> = { IMAGE: "📷 Imagen", AUDIO: "🎤 Audio", VIDEO: "🎬 Video", DOCUMENT: "📄 Documento" };
 
 /** La imagen a pantalla completa; se cierra con un toque, con la X o con Escape. Va al <body> porque la burbuja anima con transform. */
-function ImagenAPantallaCompleta({ src, alt, alCerrar }: { src: string; alt: string; alCerrar: () => void }) {
+export function ImagenAPantallaCompleta({ src, alt, alCerrar }: { src: string; alt: string; alCerrar: () => void }) {
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && alCerrar();
     window.addEventListener("keydown", alTeclear);
@@ -88,7 +88,7 @@ function esNotaDeVoz(m: Message): boolean {
  * Audio o video recibido. No se pide nada hasta que alguien toca reproducir (un video puede pesar varios MB y abrir un chat
  * no debe pedirle todos sus archivos a WhatsApp); entonces se descarga con la sesión y suena o se ve ahí mismo.
  */
-function ReproductorDelMensaje({ m }: { m: Message }) {
+export function ReproductorDelMensaje({ m }: { m: Message }) {
   const esVideo = m.type === "VIDEO";
   const nota = esNotaDeVoz(m);
   const nombre = esVideo ? "video" : "audio";
@@ -299,7 +299,7 @@ function ReproductorDeAudio({ url, nota, onError }: { url: string; nota: boolean
 }
 
 /** Descarga el archivo con el nombre que traía; nunca se abre dentro de la página. */
-function DocumentoDelMensaje({ m }: { m: Message }) {
+export function DocumentoDelMensaje({ m }: { m: Message }) {
   const [estado, setEstado] = useState<"reposo" | "cargando" | { error: string }>("reposo");
   const nombre = m.attachment?.fileName || "documento";
   async function descargar() {

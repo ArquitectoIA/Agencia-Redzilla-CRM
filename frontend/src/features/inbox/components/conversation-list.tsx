@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArrowLeft, Search, ShieldBan, SlidersHorizontal, UserPlus } from "lucide-react";
+import { Archive, ArrowLeft, ListChecks, Search, ShieldBan, SlidersHorizontal, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
@@ -13,6 +13,7 @@ import { useMemberMap, useMembers } from "@/features/team";
 import { NuevoContactoDialog } from "@/features/contacts/components/nuevo-contacto-dialog";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { useChannels } from "@/features/settings/hooks/use-settings";
+import { cn } from "@/lib/utils";
 import { useAccionesEnLote, useConversations, useInboxCounts } from "../hooks/use-inbox";
 import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
 import { ATAJOS, atajoDeTecla, chatVecino } from "../lib/atajos";
@@ -20,8 +21,7 @@ import { alternarEtiqueta, etiquetasDelFiltro, VACIO_DE_VISTA } from "../lib/fil
 import { BarraDeListas } from "./barra-de-listas";
 import { PanelDeFiltros } from "./panel-de-filtros";
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
-import { MenuUtilidades } from "./menu-utilidades";
-import { MenuVisual } from "./menu-visual";
+import { MenuConfiguracion } from "./menu-configuracion";
 import { ConversationItem } from "./conversation-item";
 
 export function ConversationList({ activeId }: { activeId?: string }) {
@@ -148,16 +148,6 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         <div className="flex items-center justify-between">
           <h1 className="font-display text-xl font-bold">Bandeja</h1>
           <div className="flex items-center gap-1">
-            {account && account.role !== "VIEWER" ? (
-              <Tip content="Añadir contacto">
-                <Button variant="primary" size="sm" onClick={() => setNuevoContacto(true)} aria-label="Añadir contacto" className="mr-1 gap-1.5 px-2.5 shadow-sm">
-                  <UserPlus />
-                  <span className="hidden min-[420px]:inline">Añadir</span>
-                </Button>
-              </Tip>
-            ) : null}
-            <MenuUtilidades puedeElegir={puedeElegir} seleccionando={seleccionando} onAlternarSeleccion={() => (seleccionando ? salirDeSeleccion() : empezarASeleccionar())} />
-            <MenuVisual />
             <Popover
               align="end"
               trigger={
@@ -203,6 +193,29 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                 ) : null}
               </div>
             </Popover>
+            {puedeElegir ? (
+              <Tip content={seleccionando ? "Dejar de elegir" : "Elegir varios chats"}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => (seleccionando ? salirDeSeleccion() : empezarASeleccionar())}
+                  aria-label="Elegir varios chats"
+                  aria-pressed={seleccionando}
+                  className={cn(seleccionando && "bg-success/15 text-success")}
+                >
+                  <ListChecks />
+                </Button>
+              </Tip>
+            ) : null}
+            <MenuConfiguracion />
+            {account && account.role !== "VIEWER" ? (
+              <Tip content="Añadir contacto">
+                <Button variant="primary" size="sm" onClick={() => setNuevoContacto(true)} aria-label="Añadir contacto" className="ml-1 gap-1.5 px-2.5 shadow-sm">
+                  <UserPlus />
+                  <span className="hidden min-[420px]:inline">Añadir</span>
+                </Button>
+              </Tip>
+            ) : null}
           </div>
         </div>
         <div className="relative">

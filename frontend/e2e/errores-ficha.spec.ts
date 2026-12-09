@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
 
-/** La ficha tiene siempre un bloque «Errores recientes»: lista los errores del chat, o dice que no hay, y no afirma nada mientras carga. Solo pantalla. */
+/** La ficha muestra el bloque «Errores recientes» al final y en rojo solo cuando hay errores en el chat; sin errores (o cargando) no ocupa sitio. */
 const filas = (page: Page) => page.locator('a[href^="/bandeja/"]');
 const fichaDe = (page: Page) => page.getByRole("complementary", { name: "Ficha del contacto" });
 
@@ -55,7 +55,7 @@ test.describe("Ficha: errores y etiquetas", () => {
     await expect(ficha.getByText("Sin etiquetas aún.")).toHaveCount(0);
   });
 
-  test("mientras los mensajes cargan no afirma «Sin errores recientes»", async ({ app }) => {
+  test("mientras los mensajes cargan el bloque «Errores» no aparece ni afirma nada", async ({ app }) => {
     let soltar: () => void = () => {};
     const espera = new Promise<void>((r) => (soltar = r));
     await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
@@ -65,15 +65,15 @@ test.describe("Ficha: errores y etiquetas", () => {
     });
     await abrir(app, "/bandeja?vista=todas");
     await abrirFicha(app);
-    const bloque = fichaDe(app).locator("section").filter({ hasText: /^Errores/i });
-    await expect(bloque).toBeVisible();
-    await expect(bloque.getByText("Cargando…")).toBeVisible();
-    await expect(bloque.getByText("Sin errores recientes")).toHaveCount(0);
+    const ficha = fichaDe(app);
+    await expect(ficha.getByText("Cargando…").first()).toBeVisible();
+    await expect(ficha.locator("section").filter({ hasText: /^Errores/i })).toHaveCount(0);
+    await expect(ficha.getByText("Sin errores recientes")).toHaveCount(0);
     soltar();
-    await expect(bloque.getByText("Sin errores recientes")).toBeVisible();
+    await expect(ficha.getByText("Cargando…")).toHaveCount(0);
   });
 
-  test("sin errores el bloque «Errores» sigue ahí y dice «Sin errores recientes»", async ({ app }) => {
+  test("sin errores el bloque «Errores» no ocupa sitio en la ficha", async ({ app }) => {
     await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const res = await route.fetch();
@@ -85,8 +85,9 @@ test.describe("Ficha: errores y etiquetas", () => {
     await abrirFicha(app);
     // Se espera a que el chat haya cargado sus mensajes: si no, «sin errores» se cumpliría por no haber cargado nada.
     await expect(app.locator("div.group\\/burbuja").first()).toBeVisible();
-    const bloque = fichaDe(app).locator("section").filter({ hasText: /^Errores/i });
-    await expect(bloque).toBeVisible();
-    await expect(bloque.getByText("Sin errores recientes")).toBeVisible();
+    await expect(fichaDe(app).locator("section").filter({ hasText: /^Errores/i })).toHaveCount(0);
+    await expect(fichaDe(app).getByText("Sin errores recientes")).toHaveCount(0);
+    // La ficha sigue completa: el resto de bloques están.
+    await expect(fichaDe(app).getByText("Agente IA y resumen")).toBeVisible();
   });
 });
