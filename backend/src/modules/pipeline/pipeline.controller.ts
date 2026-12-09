@@ -8,6 +8,7 @@ const createSchema = z.object({
   title: z.string().trim().min(1).max(120),
   value: z.coerce.number().nonnegative().optional(),
   stageId: z.string().optional(),
+  pipelineId: z.string().optional(),
   conversationId: z.string().optional(),
   ownerId: z.string().optional(),
 });

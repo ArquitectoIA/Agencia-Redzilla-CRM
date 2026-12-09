@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Check, ChevronDown, Inbox, Settings2, Star, Tag } from "lucide-react";
+import { Check, ChevronDown, Inbox, Plus, Settings2, Star, Tag } from "lucide-react";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { cn } from "@/lib/utils";
 import { AdministrarEtiquetas } from "./administrar-etiquetas";
+import { NuevaEtiqueta } from "./nueva-etiqueta";
 import { useConteoFavoritos, useConteoPorEtiqueta } from "../hooks/use-inbox";
 
 /**
@@ -36,6 +37,7 @@ export function BarraDeListas({
   const rol = useActiveAccount()?.role;
   const puedeAdministrar = !!rol && ["OWNER", "ADMIN", "MANAGER"].includes(rol);
   const [administrando, setAdministrando] = useState(false);
+  const [creando, setCreando] = useState(false);
   const { data: favs } = useConteoFavoritos();
   const elegidas = (etiquetas ?? []).filter((t) => activas.includes(t.id));
   const nFavoritos = favs?.count ?? 0;
@@ -100,6 +102,9 @@ export function BarraDeListas({
         {puedeAdministrar ? (
           <>
             <DropdownSeparator />
+            <DropdownItem onSelect={() => setCreando(true)}>
+              <Plus /> Nueva etiqueta
+            </DropdownItem>
             <DropdownItem onSelect={() => setAdministrando(true)}>
               <Settings2 /> Administrar etiquetas
             </DropdownItem>
@@ -108,6 +113,7 @@ export function BarraDeListas({
       </DropdownContent>
     </DropdownMenu>
     {puedeAdministrar ? <AdministrarEtiquetas open={administrando} onOpenChange={setAdministrando} /> : null}
+    {puedeAdministrar ? <NuevaEtiqueta open={creando} onOpenChange={setCreando} /> : null}
     </>
   );
 }

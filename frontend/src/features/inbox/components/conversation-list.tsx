@@ -248,7 +248,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         </div>
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-          <Input ref={campoDeBusqueda} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por nombre, teléfono o mensaje" className="h-9 bg-surface-2 pl-9 shadow-none" />
+          <Input ref={campoDeBusqueda} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Nombre, @usuario, teléfono o mensaje" className="h-9 bg-surface-2 pl-9 shadow-none" />
         </div>
         {!conColumna && (filtros.archived || filtros.blocked) ? (
           // Vista de archivados o bloqueados: una sola fila para volver a la bandeja (conserva la vista y los filtros que había).

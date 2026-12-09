@@ -8,6 +8,8 @@ export interface InboundMessage {
   from: {
     identifiers: { type: IdentifierType; value: string; scope?: string }[];
     name?: string;
+    /** Usuario de WhatsApp (@usuario) si la persona lo tiene. Solo se anota para mostrarlo: no entra en `identifiers` porque no reconoce a nadie. */
+    username?: string;
   };
   type: MessageType;
   body?: string;
@@ -35,6 +37,8 @@ export interface MessageStatusUpdate {
 /** A quién se le responde dentro del canal (wa_id/BSUID, PSID, visitor…). */
 export interface OutboundTarget {
   recipient: string;
+  /** Qué es `recipient`. Sin dato se entiende que es el identificador de siempre del canal (teléfono en WhatsApp). */
+  recipientType?: IdentifierType;
 }
 
 export interface OutboundMessage {

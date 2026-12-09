@@ -109,7 +109,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
   async send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult> {
     if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
     const creds = JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
-    const payload = WhatsAppCloudAdapter.buildPayload(target.recipient, message);
+    const payload = WhatsAppCloudAdapter.buildPayload(target.recipient, message, target.recipientType);
 
     const res = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${channel.externalId}/messages`, {
       method: 'POST',
@@ -256,8 +256,10 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
   }
 
   /** Arma lo que se le manda a Meta: plantilla, reacción, archivo o texto (con cita si responde a un mensaje). */
-  static buildPayload(recipient: string, message: OutboundMessage): Record<string, unknown> {
-    const base = { messaging_product: 'whatsapp', to: recipient };
+  static buildPayload(recipient: string, message: OutboundMessage, recipientType: IdentifierType = 'PHONE'): Record<string, unknown> {
+    // Quien escribe con nombre de usuario no trae teléfono, solo un código de Meta (BSUID): ese código va en `recipient`.
+    // Si va en `to`, Meta lo busca como teléfono y responde 131030 (número no incluido en la lista de autorizados).
+    const base = { messaging_product: 'whatsapp', ...(recipientType === 'BSUID' ? { recipient } : { to: recipient }) };
     if (message.type === 'TEMPLATE') {
       return {
         ...base,
@@ -331,7 +333,10 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
         if (!channel) continue;
         const contacts = value.contacts ?? [];
         for (const msg of value.messages ?? []) {
-          const contact = contacts.find((c) => c.wa_id === msg.from || c.user_id === msg.from_user_id) ?? contacts[0];
+          // Solo coincide si el dato existe en los dos lados: sin teléfono (usuario de WhatsApp) `undefined === undefined` daría
+          // por buena la ficha de otro cliente del mismo envío.
+          const emparejado = contacts.find((c) => (!!msg.from && c.wa_id === msg.from) || (!!msg.from_user_id && c.user_id === msg.from_user_id));
+          const contact = emparejado ?? contacts[0];
           const identifiers: InboundMessage['from']['identifiers'] = [];
           // El teléfono puede faltar si la persona usa nombre de usuario: el BSUID se guarda siempre.
           if (msg.from) identifiers.push({ type: 'PHONE', value: msg.from });
@@ -342,7 +347,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
           messages.push({
             ...channel,
             externalMessageId: msg.id,
-            from: { identifiers, name: contact?.profile?.name },
+            from: { identifiers, name: contact?.profile?.name, ...(emparejado?.profile?.username ? { username: emparejado.profile.username } : {}) },
             type: mapType(msg.type),
             body:
               msg.text?.body ??
@@ -444,7 +449,7 @@ export interface WhatsAppWebhook {
       field: string;
       value?: {
         metadata?: { phone_number_id: string; display_phone_number?: string };
-        contacts?: { wa_id?: string; user_id?: string; profile?: { name?: string } }[];
+        contacts?: { wa_id?: string; user_id?: string; profile?: { name?: string; username?: string } }[];
         /** Errores de nivel superior que Meta manda aparte de los mensajes (p. ej. un archivo que no pudo entregar). */
         errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[];
         messages?: {

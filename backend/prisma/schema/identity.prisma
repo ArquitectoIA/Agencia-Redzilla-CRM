@@ -10,6 +10,9 @@ enum IdentifierType {
   TELEGRAM_ID
   EMAIL
   VISIT_ID
+  /// Nombre de usuario de WhatsApp (@usuario). Solo se muestra: no sirve para reconocer ni unir personas ni para escribirles,
+  /// porque el usuario puede cambiar o pasar a otra persona.
+  WA_USERNAME
 }
 
 enum LinkMethod {

@@ -584,6 +584,20 @@ export class InboxService {
     return Object.fromEntries(entries);
   }
 
+  /**
+   * Cuántos chats abiertos tiene asignados cada asesor (para elegir a quién asignar). Cuenta lo que esta persona puede ver;
+   * los asesores sin chats no salen (valen 0).
+   */
+  async countsByAssignee(): Promise<Record<string, number>> {
+    const scope = TenantContext.current();
+    const rows = await this.prisma.conversation.groupBy({
+      by: ['assigneeId'],
+      where: { AND: [this.visibleWhere(scope), { status: 'OPEN', assigneeId: { not: null } }] },
+      _count: { _all: true },
+    });
+    return Object.fromEntries(rows.map((r) => [r.assigneeId as string, r._count._all]));
+  }
+
   async get(conversationId: string) {
     const scope = TenantContext.current();
     const conversation = await this.prisma.conversation.findFirst({
@@ -1776,7 +1790,7 @@ export class InboxService {
         await this.prisma.messageAttachment.update({ where: { messageId: message.id }, data: { providerMediaId } });
         media = { providerMediaId, fileName: input.media.fileName };
       }
-      const result = await this.channels.send(conversation.channel, { recipient: identifier.value }, {
+      const result = await this.channels.send(conversation.channel, { recipient: identifier.value, recipientType: identifier.type }, {
         type: input.sticker ? 'STICKER' : input.type,
         body: textoDelMensaje,
         location: lugar,
@@ -1985,7 +1999,7 @@ export class InboxService {
     if (!identifier) throw new UnprocessableEntityException({ message: SEND_BLOCK_MESSAGES.NO_RECIPIENT, code: 'NO_RECIPIENT' });
 
     try {
-      await this.channels.send(full.channel, { recipient: identifier.value }, { type: 'REACTION', reaction: { targetExternalId: target.externalId, emoji } });
+      await this.channels.send(full.channel, { recipient: identifier.value, recipientType: identifier.type }, { type: 'REACTION', reaction: { targetExternalId: target.externalId, emoji } });
     } catch (err) {
       throw new UnprocessableEntityException(`No se pudo enviar la reacción: ${(err as Error).message}`);
     }

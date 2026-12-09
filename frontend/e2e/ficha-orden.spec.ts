@@ -3,7 +3,7 @@ import { abrir, expect, test } from "./fixtures";
 
 /**
  * La ficha lateral se lee de arriba abajo: identidad, agente IA con su resumen, origen, medios y archivos,
- * lo comercial con las notas y, al final, los errores (solo si hay; la lista tiene altura fija y scroll).
+ * la etapa del pipeline por embudo, las notas y, al final, los errores (solo si hay; la lista tiene altura fija y scroll).
  * Cada bloque se pliega y recuerda cómo se dejó.
  */
 const filas = (page: Page) => page.locator('a[href^="/bandeja/"]');
@@ -59,18 +59,21 @@ test.describe("Ficha lateral: orden y bloques", () => {
     const ia = await y("Agente IA y resumen");
     const origen = await y("Origen");
     const medios = await y("Medios y archivos");
-    const comercial = await y(/ y notas$/);
+    const etapas = await y("Etapa del pipeline");
+    const notas = await y("Notas");
     expect(identidad).toBeLessThan(ia);
     expect(ia).toBeLessThan(origen);
     expect(origen).toBeLessThan(medios);
-    expect(medios).toBeLessThan(comercial);
+    expect(medios).toBeLessThan(etapas);
+    expect(etapas).toBeLessThan(notas);
     // El resumen ya no es una tarjeta aparte: está dentro del bloque del agente.
     const bloqueIa = ficha.locator("section").filter({ hasText: /^Agente IA y resumen/i });
     await expect(bloqueIa.getByText("Resumen IA", { exact: true })).toBeVisible();
     await expect(bloqueIa.getByRole("switch", { name: "Agente de IA en esta conversación" })).toBeVisible();
-    // Las notas viven con lo comercial.
-    const comercial_ = ficha.locator("section").filter({ has: app.getByRole("button", { name: / y notas$/i }) });
-    await expect(comercial_.getByPlaceholder("Nota fija sobre el cliente…")).toBeVisible();
+    // Las notas tienen su propio bloque, aparte de las etapas.
+    const bloqueNotas = ficha.locator("section").filter({ has: app.getByRole("button", { name: "Notas", exact: true }) });
+    await expect(bloqueNotas.getByPlaceholder("Nota fija sobre el cliente…")).toBeVisible();
+    await expect(fichaDe(app).getByText(/Oportunidad y notas/i)).toHaveCount(0);
   });
 
   test("los errores, cuando existen, salen al final de la ficha y en rojo", async ({ app }) => {
@@ -82,10 +85,10 @@ test.describe("Ficha lateral: orden y bloques", () => {
     await errores.scrollIntoViewIfNeeded();
     await expect(errores).toBeVisible();
     const yErrores = (await errores.boundingBox())!.y;
-    const comercial = ficha.locator("section").filter({ has: app.getByRole("button", { name: / y notas$/i }) });
-    // Bloque propio y debajo de toda la tarjeta comercial (no metido dentro de ella).
-    const cajaComercial = (await comercial.boundingBox())!;
-    expect(yErrores).toBeGreaterThanOrEqual(cajaComercial.y + cajaComercial.height - 1);
+    const notas = ficha.locator("section").filter({ has: app.getByRole("button", { name: "Notas", exact: true }) });
+    // Bloque propio y debajo del último bloque de la ficha (no metido dentro de él).
+    const cajaNotas = (await notas.boundingBox())!;
+    expect(yErrores).toBeGreaterThanOrEqual(cajaNotas.y + cajaNotas.height - 1);
     await expect(errores).toHaveClass(/border-danger/);
   });
 

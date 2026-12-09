@@ -113,6 +113,58 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     await expect(app.getByTestId("datos-del-cliente").getByText(/BSUID-DE-WHATSAPP/)).toHaveCount(0);
   });
 
+  test("el usuario de WhatsApp sale como tercera pastilla (@usuario), en morado, y se copia con la @", async ({ app, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await conIdentificadores(app, [
+      { type: "PHONE", value: "573001234567" },
+      { type: "BSUID", value: "CO.13491208655302741918" },
+      { type: "WA_USERNAME", value: "ana.gomez" },
+    ]);
+    await abrirChat(app);
+    const datos = app.getByTestId("datos-del-cliente");
+    const telefono = datos.getByRole("button", { name: /Copiar teléfono/i });
+    const id = datos.getByRole("button", { name: /Copiar ID/i });
+    const usuario = datos.getByRole("button", { name: /Copiar usuario/i });
+    await expect(usuario).toContainText("@ana.gomez");
+    // Sin icono de «@» al lado del texto (que ya lleva la suya): solo queda el icono de copiar.
+    await expect(usuario.locator("svg")).toHaveCount(1);
+    await expect(usuario).toHaveText(/^@ana\.gomez$/);
+    const [x1, x2, x3] = [(await telefono.boundingBox())!.x, (await id.boundingBox())!.x, (await usuario.boundingBox())!.x];
+    expect(x1).toBeLessThan(x2);
+    expect(x2).toBeLessThan(x3);
+    // Color propio, distinto del teléfono y del ID.
+    const fondo = (b: typeof usuario) => b.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(await fondo(usuario)).not.toBe(await fondo(telefono));
+    expect(await fondo(usuario)).not.toBe(await fondo(id));
+    await usuario.click();
+    await expect(app.getByText("Usuario copiado")).toBeVisible();
+    expect(await app.evaluate(() => navigator.clipboard.readText())).toBe("@ana.gomez");
+  });
+
+  test("un cliente con usuario y sin teléfono (Meta lo omite) se ve con su ID y su usuario", async ({ app }) => {
+    await conIdentificadores(app, [
+      { type: "BSUID", value: "CO.13491208655302741918" },
+      { type: "WA_USERNAME", value: "ana.gomez" },
+    ]);
+    await abrirChat(app);
+    const datos = app.getByTestId("datos-del-cliente");
+    await expect(datos.getByRole("button", { name: /Copiar teléfono/i })).toHaveCount(0);
+    await expect(datos.getByRole("button", { name: /Copiar ID/i })).toBeVisible();
+    await expect(datos.getByRole("button", { name: /Copiar usuario/i })).toContainText("@ana.gomez");
+  });
+
+  test("el usuario de WhatsApp no sale en un chat de otra plataforma ni si viene vacío", async ({ app }) => {
+    await conIdentificadores(app, [{ type: "IGSID", value: "IGSID-9876" }, { type: "WA_USERNAME", value: "ana.gomez" }], "INSTAGRAM");
+    await abrirChat(app);
+    await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar usuario/i })).toHaveCount(0);
+    await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar ID/i })).toBeVisible();
+    await app.unroute(/\/api\/conversations\/[a-z0-9]+(\?.*)?$/);
+    await conIdentificadores(app, [{ type: "PHONE", value: "573001234567" }, { type: "WA_USERNAME", value: "  @ " }]);
+    await app.reload();
+    await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar teléfono/i })).toBeVisible();
+    await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar usuario/i })).toHaveCount(0);
+  });
+
   test("un ID de 14 caracteres se muestra entero y uno de 15 se abrevia por el medio", async ({ app }) => {
     await conIdentificadores(app, [{ type: "BSUID", value: "ABCDEFGHIJKLMN" }]);
     await abrirChat(app);

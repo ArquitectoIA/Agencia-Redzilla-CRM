@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Settings2 } from "lucide-react";
+import { Check, Plus, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useContactMutations, useTags } from "@/features/contacts/hooks/use-contacts";
 import { cn } from "@/lib/utils";
 import { AdministrarEtiquetas } from "./administrar-etiquetas";
+import { NuevaEtiqueta } from "./nueva-etiqueta";
 
 /** Lo mínimo que se necesita de la persona: su id y las etiquetas que ya tiene. */
 export interface PersonaEtiquetable {
@@ -18,9 +19,9 @@ export interface PersonaEtiquetable {
 
 /**
  * Pone o quita etiquetas (las «listas» de la Bandeja) a una conversación, con casillas, como en WhatsApp. Marcar una la
- * pone al instante; desmarcarla la quita (con «Deshacer»). Crear etiquetas nuevas se hace en «Administrar etiquetas», que se
- * abre desde aquí o desde el filtro de etiquetas de la lista (solo dueño, administrador y gerente): el catálogo es cerrado y
- * lo usa también el agente de IA.
+ * pone al instante; desmarcarla la quita (con «Deshacer»). Crear etiquetas nuevas («Nueva etiqueta») y administrarlas se abre desde
+ * aquí o desde el filtro de etiquetas de la lista (solo dueño, administrador y gerente): el catálogo es cerrado y lo usa
+ * también el agente de IA.
  */
 export function EtiquetasDialogo({ persona, open, onOpenChange }: { persona: PersonaEtiquetable; open: boolean; onOpenChange: (v: boolean) => void }) {
   const { data: catalogo } = useTags();
@@ -28,6 +29,7 @@ export function EtiquetasDialogo({ persona, open, onOpenChange }: { persona: Per
   const rol = useActiveAccount()?.role;
   const puedeCrear = !!rol && ["OWNER", "ADMIN", "MANAGER"].includes(rol);
   const [administrando, setAdministrando] = useState(false);
+  const [creando, setCreando] = useState(false);
   const puestas = new Set(persona.tags.map((t) => t.tag.id));
 
   function alternar(id: string) {
@@ -61,13 +63,17 @@ export function EtiquetasDialogo({ persona, open, onOpenChange }: { persona: Per
         <p className="text-sm text-muted">Todavía no hay etiquetas{puedeCrear ? ". Crea la primera en «Administrar etiquetas»." : ". Pídele a un administrador que cree algunas."}</p>
       )}
       {puedeCrear ? (
-        <div className="mt-4 border-t border-border pt-4">
+        <div className="mt-4 grid gap-2 border-t border-border pt-4">
+          <Button variant="ghost" size="sm" className="w-full border border-border-input" onClick={() => setCreando(true)}>
+            <Plus /> Nueva etiqueta
+          </Button>
           <Button variant="ghost" size="sm" className="w-full border border-border-input" onClick={() => setAdministrando(true)}>
             <Settings2 /> Administrar etiquetas
           </Button>
         </div>
       ) : null}
       <AdministrarEtiquetas open={administrando} onOpenChange={setAdministrando} />
+      <NuevaEtiqueta open={creando} onOpenChange={setCreando} />
     </Dialog>
   );
 }

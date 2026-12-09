@@ -70,9 +70,10 @@ test.describe("Etiquetas: casillas visibles", () => {
     // Crear etiquetas ya no está aquí: es en «Administrar etiquetas».
     await expect(v.getByRole("button", { name: "Color personalizado" })).toHaveCount(0);
     await expect(v.getByRole("button", { name: "Crear etiqueta" })).toHaveCount(0);
-    // «Administrar etiquetas» también se abre desde aquí.
-    await v.getByRole("button", { name: "Administrar etiquetas" }).click();
-    await expect(app.getByRole("dialog", { name: "Administrar etiquetas" }).getByRole("button", { name: "Color personalizado" })).toContainText("Personalizado");
+    // «Nueva etiqueta» y «Administrar etiquetas» también se abren desde aquí.
+    await expect(v.getByRole("button", { name: "Administrar etiquetas" })).toBeVisible();
+    await v.getByRole("button", { name: "Nueva etiqueta" }).click();
+    await expect(app.getByRole("dialog", { name: "Nueva etiqueta" }).getByRole("button", { name: "Color personalizado" })).toContainText("Personalizado");
   });
 });
 

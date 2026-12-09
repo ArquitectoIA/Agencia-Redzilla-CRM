@@ -91,6 +91,13 @@ export class InboxController {
     return this.inbox.countsByTag();
   }
 
+  /** Chats abiertos por asesor, para el selector de asignación. Va antes de `:id`. */
+  @AccountScoped()
+  @Get('counts/assignees')
+  countsByAssignee() {
+    return this.inbox.countsByAssignee();
+  }
+
   /** Chats favoritos de esta persona. Va antes de `:id`. */
   @AccountScoped()
   @Get('counts/favorites')
