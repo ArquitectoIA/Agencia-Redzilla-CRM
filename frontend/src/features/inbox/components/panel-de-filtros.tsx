@@ -104,46 +104,81 @@ export function PanelDeFiltros({
       </button>
       {abierto ? (
         <div id="panel-de-filtros" className="scroll-thin mt-2 max-h-[60vh] overflow-y-auto rounded-xl border border-border bg-surface p-1.5">
-          <div role="group" aria-label="Vistas de la bandeja">
-            {gruposPara(permitidas).map((g, i) => (
-              <section key={g.titulo} className={cn(i > 0 && "mt-1 border-t border-border pt-1")}>
-                <h2 className="px-2.5 pt-2 pb-1 text-[10.5px] font-extrabold tracking-wider text-muted uppercase">{g.titulo}</h2>
-                {g.vistas.map((v) => {
-                  const Icono = ICONO[v];
-                  const activo = v === vista;
-                  const n = cantidad(v);
-                  return (
-                    <button
-                      key={v}
-                      type="button"
-                      aria-pressed={activo}
-                      onClick={() => elegir(v)}
-                      className={cn("flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] transition", activo ? "bg-brand/10 font-bold text-brand" : "font-medium text-foreground hover:bg-surface-2")}
-                    >
-                      <Icono className={cn("size-4 shrink-0", !activo && "text-muted")} />
-                      {VIEW_LABEL[v]}
-                      {n > 0 ? <span className={cn("ml-auto tabular text-[11px] font-bold", v === "overdue" ? "text-danger" : activo ? "text-brand" : "text-muted")}>{n}</span> : null}
-                    </button>
-                  );
-                })}
-              </section>
-            ))}
-          </div>
-          <div className="mt-1 border-t border-border pt-1.5">
-            <div className="px-1 pb-1">{listas}</div>
-            <FilaAparte icono={Archive} texto="Archivadas" plural="archivados" n={conteo?.archived ?? 0} onClick={onArchivadas} />
-            <FilaAparte icono={ShieldBan} texto="Bloqueados" plural="bloqueados" n={conteo?.blocked ?? 0} onClick={onBloqueados} />
-          </div>
+          <ContenidoDeFiltros vista={vista} permitidas={permitidas} conteo={conteo} listas={listas} onElegir={elegir} onArchivadas={onArchivadas} onBloqueados={onBloqueados} />
         </div>
       ) : null}
     </div>
   );
 }
 
-function FilaAparte({ icono: Icono, texto, plural, n, onClick }: { icono: LucideIcon; texto: string; plural: string; n: number; onClick: () => void }) {
+type PropsContenido = {
+  vista: InboxView;
+  permitidas: readonly InboxView[];
+  conteo: InboxCounts | undefined;
+  listas: ReactNode;
+  onElegir: (v: InboxView) => void;
+  onArchivadas: () => void;
+  onBloqueados: () => void;
+  /** En la columna fija: la lista que se está viendo es la de archivados o la de bloqueados (entonces ninguna vista está activa). */
+  aparte?: "archivadas" | "bloqueados";
+};
+
+/** Las vistas en sus dos grupos, las listas y, aparte, Archivadas y Bloqueados: lo mismo en el desplegable y en la columna fija. */
+function ContenidoDeFiltros({ vista, permitidas, conteo, listas, onElegir, onArchivadas, onBloqueados, aparte }: PropsContenido) {
+  const cantidad = (v: InboxView) => (conteo && v !== "all" ? conteo[v] : 0);
   return (
-    <button type="button" onClick={onClick} className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium text-foreground transition hover:bg-surface-2">
-      <Icono className="size-4 shrink-0 text-muted" /> {texto}
+    <>
+      <div role="group" aria-label="Vistas de la bandeja">
+        {gruposPara(permitidas).map((g, i) => (
+          <section key={g.titulo} className={cn(i > 0 && "mt-1 border-t border-border pt-1")}>
+            <h2 className="px-2.5 pt-2 pb-1 text-[10.5px] font-extrabold tracking-wider text-muted uppercase">{g.titulo}</h2>
+            {g.vistas.map((v) => {
+              const Icono = ICONO[v];
+              const activo = v === vista && !aparte;
+              const n = cantidad(v);
+              return (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={activo}
+                  onClick={() => onElegir(v)}
+                  className={cn("flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] transition", activo ? "bg-brand/10 font-bold text-brand" : "font-medium text-foreground hover:bg-surface-2")}
+                >
+                  <Icono className={cn("size-4 shrink-0", !activo && "text-muted")} />
+                  {VIEW_LABEL[v]}
+                  {n > 0 ? <span className={cn("ml-auto tabular text-[11px] font-bold", v === "overdue" ? "text-danger" : activo ? "text-brand" : "text-muted")}>{n}</span> : null}
+                </button>
+              );
+            })}
+          </section>
+        ))}
+      </div>
+      <div className="mt-1 border-t border-border pt-1.5">
+        <div className="px-1 pb-1">{listas}</div>
+        <FilaAparte icono={Archive} texto="Archivadas" plural="archivados" n={conteo?.archived ?? 0} activa={aparte === "archivadas"} onClick={onArchivadas} />
+        <FilaAparte icono={ShieldBan} texto="Bloqueados" plural="bloqueados" n={conteo?.blocked ?? 0} activa={aparte === "bloqueados"} onClick={onBloqueados} />
+      </div>
+    </>
+  );
+}
+
+/**
+ * La misma lista de filtros como una columna fija a la izquierda de la lista de chats, siempre a la vista (pantallas desde
+ * 1280 px). Ahí el menú oscuro de la aplicación se recorta a íconos para que todo quepa.
+ */
+export function ColumnaDeFiltros(props: PropsContenido) {
+  return (
+    <nav aria-label="Filtros de la bandeja" className="scroll-thin flex h-full w-[208px] shrink-0 flex-col overflow-y-auto border-r border-border bg-surface p-2">
+      <p className="px-2.5 pt-2 pb-1 font-display text-xl font-bold">Filtros</p>
+      <ContenidoDeFiltros {...props} />
+    </nav>
+  );
+}
+
+function FilaAparte({ icono: Icono, texto, plural, n, activa, onClick }: { icono: LucideIcon; texto: string; plural: string; n: number; activa?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-pressed={activa} onClick={onClick} className={cn("flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[13.5px] transition", activa ? "bg-brand/10 font-bold text-brand" : "font-medium text-foreground hover:bg-surface-2")}>
+      <Icono className={cn("size-4 shrink-0", !activa && "text-muted")} /> {texto}
       {n > 0 ? (
         <span aria-label={`${n} ${plural}`} className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-white tabular">
           {n}
