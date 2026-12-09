@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
-import { abrirListas, botonDeFiltros } from "./ayudas-filtros";
+import { abrirListas, esperarLista } from "./ayudas-filtros";
 
 /**
  * Las etiquetas como listas, al estilo WhatsApp: la fila muestra TODAS las etiquetas del chat (no solo dos), un solo
@@ -43,7 +43,7 @@ test.describe("Etiquetas como listas", () => {
       await menu.getByRole("menuitemcheckbox", { name: /Anuncio Meta/ }).click();
       await app.keyboard.press("Escape");
       await expect(app).toHaveURL(/etiqueta=/);
-      await expect(botonDeFiltros(app)).toContainText("Anuncio Meta");
+      await esperarLista(app, "Anuncio Meta");
       await expect(fila(app, chat)).toBeVisible();
       await expect(fila(app, /Carlos Andrés Pérez/)).toHaveCount(0);
 
@@ -69,7 +69,7 @@ test.describe("Etiquetas como listas", () => {
     await app.keyboard.press("Escape");
 
     // Cualquiera de las dos: «Interesado» (Laura) y «Listo para comprar» (María) salen; «Pregunta precio» (Carlos) no.
-    await expect(botonDeFiltros(app)).toContainText("2 etiquetas");
+    await esperarLista(app, "2 etiquetas");
     await expect(app).toHaveURL(/etiqueta=[^&]*%2C/);
     await expect(fila(app, /María Fernanda López/)).toBeVisible();
     await expect(fila(app, /Laura Gómez/)).toBeVisible();
@@ -77,14 +77,14 @@ test.describe("Etiquetas como listas", () => {
 
     // Se conserva al recargar.
     await app.reload();
-    await expect(botonDeFiltros(app)).toContainText("2 etiquetas");
+    await esperarLista(app, "2 etiquetas");
     await expect(fila(app, /Carlos Andrés Pérez/)).toHaveCount(0);
 
     // Desmarcar una deja la otra.
     await abrirListas(app);
     await marcar("Interesado");
     await app.keyboard.press("Escape");
-    await expect(botonDeFiltros(app)).toContainText("Listo para comprar");
+    await esperarLista(app, "Listo para comprar");
     await expect(fila(app, /Laura Gómez/)).toHaveCount(0);
 
     // «Favoritos» suelta las etiquetas y marcar una etiqueta suelta «Favoritos».

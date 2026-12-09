@@ -12,13 +12,14 @@ import { useMemberMap, useMembers } from "@/features/team";
 import { NuevoContactoDialog } from "@/features/contacts/components/nuevo-contacto-dialog";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { useChannels } from "@/features/settings/hooks/use-settings";
+import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { useAccionesEnLote, useConversations, useInboxCounts } from "../hooks/use-inbox";
 import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
 import { ATAJOS, atajoDeTecla, chatVecino } from "../lib/atajos";
 import { alternarEtiqueta, alternarIdDelFiltro, etiquetasDelFiltro, idsDelFiltro, VACIO_DE_VISTA } from "../lib/filters";
 import { BarraDeListas } from "./barra-de-listas";
-import { PanelDeFiltros } from "./panel-de-filtros";
+import { ColumnaDeFiltros, PanelDeFiltros } from "./panel-de-filtros";
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
 import { MenuConfiguracion } from "./menu-configuracion";
 import { MenuDeFiltros } from "./menu-de-filtros";
@@ -130,6 +131,20 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     }
   }, [claveDeVista, activeId]);
 
+  // Desde 1280 px los filtros van en una columna fija a la izquierda; por debajo, en el desplegable «Filtrando por».
+  const conColumna = useMediaQuery(ANCHO.columna);
+  const listas = (
+    <BarraDeListas
+      enPanel
+      etiquetas={tags}
+      activas={etiquetasDelFiltro(filtros.tagId)}
+      favoritos={!!filtros.favorite}
+      onAlternar={(id) => cambiar({ tagId: alternarEtiqueta(filtros.favorite ? undefined : (new URLSearchParams(window.location.search).get("etiqueta") ?? undefined), id), favorite: undefined })}
+      onTodas={() => cambiar({ tagId: undefined, favorite: undefined })}
+      onFavoritos={() => cambiar({ favorite: true, tagId: undefined })}
+    />
+  );
+
   const quitarFiltros = { channelId: undefined, assigneeId: undefined, tagId: undefined, favorite: undefined, search: undefined };
 
   const vacio = filtros.search
@@ -143,7 +158,20 @@ export function ConversationList({ activeId }: { activeId?: string }) {
           : VACIO_DE_VISTA[filtros.view];
 
   return (
-    <section className="flex h-full w-full flex-col border-r border-border bg-surface md:w-[360px] md:shrink-0 lg:w-[400px] xl:w-[440px]">
+    <>
+    {conColumna ? (
+      <ColumnaDeFiltros
+        vista={filtros.view}
+        permitidas={permitidas}
+        conteo={counts}
+        aparte={filtros.archived ? "archivadas" : filtros.blocked ? "bloqueados" : undefined}
+        onElegir={(v) => cambiar({ view: v, archived: undefined, blocked: undefined })}
+        onArchivadas={() => cambiar({ archived: true, blocked: undefined })}
+        onBloqueados={() => cambiar({ blocked: true, archived: undefined })}
+        listas={listas}
+      />
+    ) : null}
+    <section className="flex h-full w-full flex-col border-r border-border bg-surface md:w-[360px] md:shrink-0 lg:w-[400px] xl:w-[380px] 2xl:w-[440px]">
       <header className="space-y-3 px-4 pt-4 pb-3">
         <div className="flex items-center justify-between">
           <h1 className="font-display text-xl font-bold">Bandeja</h1>
@@ -189,7 +217,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
           <Input ref={campoDeBusqueda} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Nombre, @usuario, teléfono o mensaje" className="h-9 bg-surface-2 pl-9 shadow-none" />
         </div>
-        {filtros.archived || filtros.blocked ? (
+        {!conColumna && (filtros.archived || filtros.blocked) ? (
           // Vista de archivados o bloqueados: una sola fila para volver a la bandeja (conserva la vista y los filtros que había).
           <button
             type="button"
@@ -202,7 +230,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             </span>
           </button>
         ) : null}
-        {filtros.archived || filtros.blocked ? null : (
+        {conColumna || filtros.archived || filtros.blocked ? null : (
           <PanelDeFiltros
             vista={filtros.view}
             permitidas={permitidas}
@@ -211,7 +239,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             onElegir={(v) => cambiar({ view: v })}
             onArchivadas={() => cambiar({ archived: true })}
             onBloqueados={() => cambiar({ blocked: true })}
-            listas={<BarraDeListas enPanel etiquetas={tags} activas={etiquetasDelFiltro(filtros.tagId)} favoritos={!!filtros.favorite} onAlternar={(id) => cambiar({ tagId: alternarEtiqueta(filtros.favorite ? undefined : (new URLSearchParams(window.location.search).get("etiqueta") ?? undefined), id), favorite: undefined })} onTodas={() => cambiar({ tagId: undefined, favorite: undefined })} onFavoritos={() => cambiar({ favorite: true, tagId: undefined })} />}
+            listas={listas}
           />
         )}
       </header>
@@ -314,5 +342,6 @@ export function ConversationList({ activeId }: { activeId?: string }) {
       </Dialog>
       <NuevoContactoDialog open={nuevoContacto} onOpenChange={setNuevoContacto} />
     </section>
+    </>
   );
 }

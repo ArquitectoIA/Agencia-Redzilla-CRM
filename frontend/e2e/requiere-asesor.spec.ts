@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
-import { botonDeFiltros, elegirVista } from "./ayudas-filtros";
+import { elegirVista, esperarVista } from "./ayudas-filtros";
 
 /**
  * P2-1: la vista «Requiere asesor» (chats que la IA entregó a una persona y siguen esperando) y el botón para devolver un
@@ -24,7 +24,7 @@ test.describe("Requiere asesor", () => {
     await abrir(app, "/bandeja");
     await elegirVista(app, /^Requiere asesor/);
     await expect(app).toHaveURL(/vista=requiere-asesor/);
-    await expect(botonDeFiltros(app)).toContainText("Requiere asesor");
+    await esperarVista(app, "Requiere asesor");
     await expect(app.getByText("Ningún chat espera a un asesor")).toBeVisible();
     expect(pedidas.length).toBeGreaterThan(0);
   });
