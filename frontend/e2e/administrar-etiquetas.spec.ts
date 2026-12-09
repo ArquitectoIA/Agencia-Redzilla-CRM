@@ -1,4 +1,5 @@
 import { abrir, expect, test } from "./fixtures";
+import { abrirListas } from "./ayudas-filtros";
 
 /**
  * «Administrar etiquetas»: cambiar nombre y color o borrar una etiqueta del catálogo. El servidor se simula: no se toca
@@ -6,7 +7,7 @@ import { abrir, expect, test } from "./fixtures";
  */
 const abrirAdministrador = async (page: import("@playwright/test").Page) => {
   await abrir(page, "/bandeja?vista=todas");
-  await page.getByRole("button", { name: /Filtrar por etiqueta|Etiquetas:/ }).click();
+  await abrirListas(page);
   await page.getByRole("menuitem", { name: "Administrar etiquetas" }).click();
   const dialogo = page.getByRole("dialog", { name: "Administrar etiquetas" });
   await expect(dialogo).toBeVisible();
@@ -30,7 +31,7 @@ test.describe("Administrar etiquetas", () => {
     const dialogo = await abrirAdministrador(app);
     await dialogo.getByRole("button", { name: /^Editar / }).first().click();
     await dialogo.getByLabel("Nombre de la etiqueta").fill("  Cliente VIP ");
-    await dialogo.getByRole("radio", { name: "Color #ef4444" }).click();
+    await dialogo.getByRole("list", { name: "Etiquetas" }).getByRole("radio", { name: "Color #ef4444" }).click();
     await dialogo.getByRole("button", { name: "Guardar" }).click();
     await expect.poll(() => cambio?.body).toEqual({ name: "Cliente VIP", color: "#ef4444" });
     await expect(dialogo.getByLabel("Nombre de la etiqueta")).toHaveCount(0);
@@ -68,5 +69,36 @@ test.describe("Administrar etiquetas", () => {
     });
     // El borde de las tarjetas (#e7e5e4) suma 690; el de los campos tiene que ser claramente más oscuro.
     expect(suma).toBeLessThan(540);
+  });
+
+  test("cada etiqueta tiene «Contactos»: se busca a la persona y marcar la casilla le pone la etiqueta", async ({ app }) => {
+    const pedidos: string[] = [];
+    await app.route((url) => url.pathname.includes("/api/tags/persons/"), (route) => {
+      pedidos.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+      return route.fulfill({ status: 200, json: {} });
+    });
+    const dialogo = await abrirAdministrador(app);
+    await dialogo.getByRole("button", { name: /^Poner o quitar / }).first().click();
+    await expect(dialogo.getByRole("heading", { name: /^Contactos con/ })).toBeVisible();
+    const casilla = dialogo.getByRole("list", { name: "Contactos" }).getByRole("checkbox").first();
+    await expect(casilla).toBeVisible();
+    const estaba = (await casilla.getAttribute("aria-checked")) === "true";
+    await casilla.click();
+    await expect.poll(() => pedidos.length).toBe(1);
+    expect(pedidos[0]).toMatch(estaba ? /^DELETE / : /^POST /);
+    await dialogo.getByRole("button", { name: "Volver a las etiquetas" }).click();
+    await expect(dialogo.getByRole("list", { name: "Etiquetas" })).toBeVisible();
+  });
+
+  test("el chat ya no trae «Etiquetas»: ni en el encabezado ni en el menú de la fila", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    const fila = app.locator('a[href^="/bandeja/"]').first();
+    await fila.click({ button: "right" });
+    await expect(app.getByRole("menuitem", { name: "Agregar a favoritos" }).or(app.getByRole("menuitem", { name: "Quitar de favoritos" }))).toBeVisible();
+    await expect(app.getByRole("menuitem", { name: "Etiquetas…" })).toHaveCount(0);
+    await app.keyboard.press("Escape");
+    await fila.click();
+    await expect(app.getByRole("button", { name: "Archivar" }).or(app.getByRole("button", { name: "Desarchivar" })).first()).toBeVisible();
+    await expect(app.getByRole("button", { name: "Etiquetas", exact: true })).toHaveCount(0);
   });
 });

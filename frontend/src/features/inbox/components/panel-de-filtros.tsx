@@ -56,16 +56,17 @@ export function PanelDeFiltros({
   };
 
   // Escape lo cierra (si hay un menú abierto, Escape cierra solo el menú), y también tocar fuera de él. El menú de
-  // etiquetas vive en un portal: no cuenta como «fuera». Se escucha en la fase de captura, antes de que el menú se cierre.
+  // etiquetas y la ventana «Administrar etiquetas» viven en un portal: no cuentan como «fuera» (cerrar el panel se llevaría
+  // la ventana consigo). Se escucha en la fase de captura, antes de que el menú se cierre.
   useEffect(() => {
     if (!abierto) return;
     const alTeclear = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || document.querySelector("[role=menu]")) return;
+      if (e.key !== "Escape" || document.querySelector("[role=menu], [role=dialog]")) return;
       cerrar();
     };
     const alTocar = (e: PointerEvent) => {
       const el = e.target instanceof Element ? e.target : null;
-      if (el && !raiz.current?.contains(el) && !el.closest("[role=menu]")) setAbierto(false);
+      if (el && !raiz.current?.contains(el) && !el.closest("[role=menu], [role=dialog]")) setAbierto(false);
     };
     window.addEventListener("keydown", alTeclear, true);
     window.addEventListener("pointerdown", alTocar);

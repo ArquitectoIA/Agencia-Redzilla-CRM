@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { AlarmClock, AlertCircle, AlertTriangle, Archive, ArchiveRestore, Bell, BellOff, Bot, BotOff, Check, CheckCheck, Clock, Eraser, MailCheck, Trash2, MailOpen, MoreHorizontal, Pin, PinOff, ShieldBan, ShieldCheck, Star, Tag, UserCheck } from "lucide-react";
+import { AlarmClock, AlertCircle, AlertTriangle, Archive, ArchiveRestore, Bell, BellOff, Bot, BotOff, Check, CheckCheck, Clock, Eraser, MailCheck, Trash2, MailOpen, MoreHorizontal, Pin, PinOff, ShieldBan, ShieldCheck, Star, UserCheck } from "lucide-react";
 import { autorDelUltimo, botAtiende, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
 import { Avatar } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,6 @@ import { cn } from "@/lib/utils";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { useConversationActions, useEstadoPersonal } from "../hooks/use-inbox";
 import { ChannelIcon } from "./channel-icon";
-import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { RecordatorioDialogo } from "./recordatorio-dialogo";
 import { TextoResaltado } from "./texto-resaltado";
 import { estaVencido } from "../lib/plazos";
@@ -86,7 +85,6 @@ export function ConversationItem({
 
   // Menú de la fila: botón ⋯ (al pasar el ratón o con el teclado), clic derecho y pulsación larga en pantallas táctiles.
   const [menuAbierto, setMenuAbierto] = useState(false);
-  const [etiquetando, setEtiquetando] = useState(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abrioConPulsacion = useRef(false);
   const cancelarPulsacion = () => {
@@ -347,9 +345,6 @@ export function ConversationItem({
               <Star /> {c.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
             </DropdownItem>
           ) : null}
-          <DropdownItem onSelect={() => setEtiquetando(true)}>
-            <Tag /> Etiquetas…
-          </DropdownItem>
           {puedeBloquear ? (
             <DropdownItem onSelect={() => setProgramando(true)}>
               <AlarmClock /> Programar recordatorio…
@@ -381,7 +376,6 @@ export function ConversationItem({
           ) : null}
         </DropdownContent>
       </DropdownMenu>
-      <EtiquetasDialogo persona={c.person} open={etiquetando} onOpenChange={setEtiquetando} />
       <RecordatorioDialogo conversationId={c.id} channelType={c.channel.type} nombre={c.person.name} open={programando} onOpenChange={setProgramando} />
       <Dialog
         open={confirmandoBloqueo}

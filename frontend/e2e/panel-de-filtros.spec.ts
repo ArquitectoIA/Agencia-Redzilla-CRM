@@ -98,6 +98,18 @@ test.describe("Panel de filtros", () => {
     await expect(panelDeFiltros(app)).toHaveCount(0);
   });
 
+  test("«Administrar etiquetas» sigue abierta al tocar dentro de ella: el panel no se la lleva", async ({ app }) => {
+    await abrir(app, "/bandeja");
+    await abrirListas(app);
+    await app.getByRole("menuitem", { name: "Administrar etiquetas" }).click();
+    const ventana = app.getByRole("dialog", { name: "Administrar etiquetas" });
+    await expect(ventana).toBeVisible();
+    await ventana.getByRole("heading").first().click();
+    await expect(ventana).toBeVisible();
+    await app.keyboard.press("Escape");
+    await expect(ventana).toHaveCount(0);
+  });
+
   test("al cerrar, el foco vuelve al botón «Filtrando por»", async ({ app }) => {
     await abrir(app, "/bandeja");
     await abrirFiltros(app);
