@@ -23,7 +23,7 @@ function StatusIcon({ status }: { status: Message["status"] }) {
 const ETIQUETA_DE_ARCHIVO: Partial<Record<Message["type"], string>> = { IMAGE: "📷 Imagen", AUDIO: "🎤 Audio", VIDEO: "🎬 Video", DOCUMENT: "📄 Documento" };
 
 /** La imagen a pantalla completa; se cierra con un toque, con la X o con Escape. Va al <body> porque la burbuja anima con transform. */
-function ImagenAPantallaCompleta({ src, alt, alCerrar }: { src: string; alt: string; alCerrar: () => void }) {
+export function ImagenAPantallaCompleta({ src, alt, alCerrar }: { src: string; alt: string; alCerrar: () => void }) {
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && alCerrar();
     window.addEventListener("keydown", alTeclear);
