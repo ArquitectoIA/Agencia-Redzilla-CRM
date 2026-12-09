@@ -1,0 +1,60 @@
+"use client";
+
+import { Check } from "lucide-react";
+import { Dialog } from "@/components/ui/overlays";
+import { useActiveAccount } from "@/features/auth/store/session.store";
+import { useContactMutations, useTags } from "@/features/contacts/hooks/use-contacts";
+import { cn } from "@/lib/utils";
+
+/** Lo mínimo que se necesita de la persona: su id y las etiquetas que ya tiene. */
+export interface PersonaEtiquetable {
+  id: string;
+  name: string | null;
+  tags: { tag: { id: string } }[];
+}
+
+/**
+ * Pone o quita etiquetas (las «listas» de la Bandeja) a una conversación, con casillas, como en WhatsApp. Marcar una la
+ * pone al instante; desmarcarla la quita (con «Deshacer»). Crear etiquetas nuevas ya no se hace aquí: es en «Administrar
+ * etiquetas» (el filtro de etiquetas de la lista), porque el catálogo es cerrado y lo usa también el agente de IA.
+ */
+export function EtiquetasDialogo({ persona, open, onOpenChange }: { persona: PersonaEtiquetable; open: boolean; onOpenChange: (v: boolean) => void }) {
+  const { data: catalogo } = useTags();
+  const contacto = useContactMutations(persona.id);
+  const rol = useActiveAccount()?.role;
+  const puedeCrear = !!rol && ["OWNER", "ADMIN", "MANAGER"].includes(rol);
+  const puestas = new Set(persona.tags.map((t) => t.tag.id));
+
+  function alternar(id: string) {
+    if (puestas.has(id)) contacto.untag.mutate(id);
+    else contacto.tag.mutate(id);
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Etiquetas" description={persona.name ? `Para ${persona.name}` : undefined} className="max-w-sm">
+      {catalogo?.length ? (
+        <ul className="-mx-2 max-h-72 space-y-0.5 overflow-y-auto">
+          {catalogo.map((t) => {
+            const puesta = puestas.has(t.id);
+            return (
+              <li key={t.id}>
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={puesta}
+                  onClick={() => alternar(t.id)}
+                  className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-surface-2"
+                >
+                  <span className="size-3 shrink-0 rounded-full" style={{ background: t.color }} />
+                  <span className="min-w-0 flex-1 truncate">{t.name}</span>
+                  <span className={cn("grid size-6 shrink-0 place-items-center rounded-md border-2 transition", puesta ? "border-brand bg-brand text-white" : "border-foreground/50 bg-surface-2 hover:border-foreground/80")}>{puesta ? <Check className="size-4" strokeWidth={3} /> : null}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">Todavía no hay etiquetas{puedeCrear ? ". Crea la primera en «Administrar etiquetas»." : ". Pídele a un administrador que cree algunas."}</p>
+      )}
+    </Dialog>
+  );
+}

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
-import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Forward, Loader2, Paperclip, Star, UserPlus, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, Bell, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Forward, Loader2, Paperclip, Star, Tag, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { botAtiende } from "../lib/resumen";
@@ -24,6 +24,7 @@ import type { Message } from "../types";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
 import { ChannelIcon, CHANNEL_META } from "./channel-icon";
 import { Composer, type ManejoDeComposer } from "./composer";
+import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
 import { MessageBubble, type AccionesDeMensaje } from "./message-bubble";
 import { MAX_MENSAJES_REENVIO } from "../lib/reenviar";
@@ -53,6 +54,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const actions = useConversationActions(conversationId);
   const personal = useEstadoPersonal(conversationId);
   const router = useRouter();
+  const [etiquetando, setEtiquetando] = useState(false);
   const account = useActiveAccount();
   const me = useSession((s) => s.user);
   const members = useMemberMap();
@@ -332,6 +334,12 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             </DropdownMenu>
           ) : null}
           {!readOnly ? (
+            <Button size="sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" title="Etiquetas de esta conversación">
+              <Tag />
+              <span className="hidden min-[1536px]:inline">Etiquetas</span>
+            </Button>
+          ) : null}
+          {!readOnly ? (
             <DropdownMenu>
               <DropdownTrigger asChild>
                 <Button size="sm" variant="secondary" className="max-w-40" aria-label={assignee ? `Asignada a ${assignee.name}` : "Asignar"} title={assignee ? `Asignada a ${assignee.name}` : "Asignar conversación"}>
@@ -370,6 +378,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             </Button>
           ) : null}
         </header>
+        <EtiquetasDialogo persona={conversation.person} open={etiquetando} onOpenChange={setEtiquetando} />
         {reenviando?.conversationId === conversationId ? <ReenviarDialogo conversationId={conversationId} messageIds={reenviando.ids} open onOpenChange={(v) => !v && setReenviando(null)} onTerminado={salirDeSeleccion} /> : null}
 
         {/* En pantallas medianas el estado (SLA, IA, ventana) baja a su propia franja */}

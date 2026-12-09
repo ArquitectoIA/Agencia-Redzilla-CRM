@@ -223,7 +223,7 @@ test.describe("Ficha lateral: orden y bloques", () => {
     for (const [nombre, n] of [["Imágenes", "2"], ["Videos", "1"], ["Audios", "1"], ["Documentos", "1"], ["Enlaces", "0"]] as const) {
       await expect(ventana.getByRole("tab", { name: new RegExp(`^${nombre}\\s*${n}$`) })).toBeVisible();
     }
-    await app.keyboard.press("Escape");
+    await ventana.getByRole("button", { name: "Cerrar" }).click();
     await expect(bloque.getByText(/sticker/i)).toHaveCount(0);
     // Dice de dónde salen los números: el chat carga por páginas.
     await expect(bloque.getByText("En los últimos mensajes del chat")).toBeVisible();

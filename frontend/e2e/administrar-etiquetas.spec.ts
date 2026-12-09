@@ -70,34 +70,26 @@ test.describe("Administrar etiquetas", () => {
     expect(suma).toBeLessThan(540);
   });
 
-  test("cada etiqueta tiene «Contactos»: se busca a la persona y marcar la casilla le pone la etiqueta", async ({ app }) => {
-    const pedidos: string[] = [];
-    await app.route((url) => url.pathname.includes("/api/tags/persons/"), (route) => {
-      pedidos.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
-      return route.fulfill({ status: 200, json: {} });
+  test("aquí se crean las etiquetas nuevas", async ({ app }) => {
+    let creada: Record<string, unknown> | undefined;
+    await app.route((url) => url.pathname.endsWith("/api/tags"), (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      creada = route.request().postDataJSON();
+      return route.fulfill({ status: 500, json: { message: "simulado" } });
     });
     const dialogo = await abrirAdministrador(app);
-    await dialogo.getByRole("button", { name: /^Poner o quitar / }).first().click();
-    await expect(dialogo.getByRole("heading", { name: /^Contactos con/ })).toBeVisible();
-    const casilla = dialogo.getByRole("list", { name: "Contactos" }).getByRole("checkbox").first();
-    await expect(casilla).toBeVisible();
-    const estaba = (await casilla.getAttribute("aria-checked")) === "true";
-    await casilla.click();
-    await expect.poll(() => pedidos.length).toBe(1);
-    expect(pedidos[0]).toMatch(estaba ? /^DELETE / : /^POST /);
-    await dialogo.getByRole("button", { name: "Volver a las etiquetas" }).click();
-    await expect(dialogo.getByRole("list", { name: "Etiquetas" })).toBeVisible();
+    await dialogo.getByPlaceholder(/Por pagar/).fill("Nueva de prueba");
+    await dialogo.getByRole("button", { name: "Crear etiqueta" }).click();
+    await expect.poll(() => creada?.name).toBe("Nueva de prueba");
   });
 
-  test("el chat ya no trae «Etiquetas»: ni en el encabezado ni en el menú de la fila", async ({ app }) => {
+  test("las opciones «Etiquetas» del chat y de la fila siguen donde estaban", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     const fila = app.locator('a[href^="/bandeja/"]').first();
     await fila.click({ button: "right" });
-    await expect(app.getByRole("menuitem", { name: "Agregar a favoritos" }).or(app.getByRole("menuitem", { name: "Quitar de favoritos" }))).toBeVisible();
-    await expect(app.getByRole("menuitem", { name: "Etiquetas…" })).toHaveCount(0);
+    await expect(app.getByRole("menuitem", { name: "Etiquetas…" })).toBeVisible();
     await app.keyboard.press("Escape");
     await fila.click();
-    await expect(app.getByRole("button", { name: "Archivar" }).or(app.getByRole("button", { name: "Desarchivar" })).first()).toBeVisible();
-    await expect(app.getByRole("button", { name: "Etiquetas", exact: true })).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Etiquetas", exact: true })).toBeVisible();
   });
 });
