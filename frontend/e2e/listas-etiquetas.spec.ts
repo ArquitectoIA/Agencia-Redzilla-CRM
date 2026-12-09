@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
+import { abrirListas, esperarLista } from "./ayudas-filtros";
 
 /**
  * Las etiquetas como listas, al estilo WhatsApp: la fila muestra TODAS las etiquetas del chat (no solo dos), un solo
@@ -7,7 +8,6 @@ import { abrir, expect, test } from "./fixtures";
  * La prueba le pone una tercera etiqueta a un chat que ya tiene dos y la quita al terminar.
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
-const botonListas = (page: Page) => page.getByRole("button", { name: /^(Filtrar por etiqueta|Etiquetas?: )/ });
 
 async function etiquetarDesdeElChat(page: Page, chat: RegExp, etiqueta: string, poner: boolean) {
   await abrir(page, "/bandeja?vista=todas");
@@ -32,7 +32,7 @@ test.describe("Etiquetas como listas", () => {
       for (const nombre of ["Listo para comprar", "Anuncio Meta", "Interesado"]) await expect(suFila.getByText(nombre, { exact: true })).toBeVisible();
 
       // Un solo botón; al abrirlo salen todas las etiquetas del catálogo.
-      await botonListas(app).click();
+      await abrirListas(app);
       const menu = app.getByRole("menu");
       await expect(menu.getByRole("menuitem", { name: /Todas/ })).toBeVisible();
       for (const nombre of ["Interesado", "Listo para comprar", "Pregunta precio", "Objeción: precio", "Anuncio Meta"]) {
@@ -43,12 +43,12 @@ test.describe("Etiquetas como listas", () => {
       await menu.getByRole("menuitemcheckbox", { name: /Anuncio Meta/ }).click();
       await app.keyboard.press("Escape");
       await expect(app).toHaveURL(/etiqueta=/);
-      await expect(botonListas(app)).toContainText("Anuncio Meta");
+      await esperarLista(app, "Anuncio Meta");
       await expect(fila(app, chat)).toBeVisible();
       await expect(fila(app, /Carlos Andrés Pérez/)).toHaveCount(0);
 
       // «Todas» quita el filtro.
-      await botonListas(app).click();
+      await abrirListas(app);
       await app.getByRole("menuitem", { name: /^Todas/ }).click();
       await expect(app).not.toHaveURL(/etiqueta=/);
     } finally {
@@ -59,7 +59,7 @@ test.describe("Etiquetas como listas", () => {
   test("se pueden marcar varias etiquetas a la vez: salen los chats con cualquiera, y «Todas» y «Favoritos» las sueltan", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     const marcar = async (nombre: string) => app.getByRole("menu").getByRole("menuitemcheckbox", { name: new RegExp(nombre) }).click();
-    await botonListas(app).click();
+    await abrirListas(app);
     await marcar("Interesado");
     // El menú sigue abierto para marcar otra sin volver a abrirlo.
     await expect(app.getByRole("menu")).toBeVisible();
@@ -69,7 +69,7 @@ test.describe("Etiquetas como listas", () => {
     await app.keyboard.press("Escape");
 
     // Cualquiera de las dos: «Interesado» (Laura) y «Listo para comprar» (María) salen; «Pregunta precio» (Carlos) no.
-    await expect(botonListas(app)).toContainText("2 etiquetas");
+    await esperarLista(app, "2 etiquetas");
     await expect(app).toHaveURL(/etiqueta=[^&]*%2C/);
     await expect(fila(app, /María Fernanda López/)).toBeVisible();
     await expect(fila(app, /Laura Gómez/)).toBeVisible();
@@ -77,31 +77,31 @@ test.describe("Etiquetas como listas", () => {
 
     // Se conserva al recargar.
     await app.reload();
-    await expect(botonListas(app)).toContainText("2 etiquetas");
+    await esperarLista(app, "2 etiquetas");
     await expect(fila(app, /Carlos Andrés Pérez/)).toHaveCount(0);
 
     // Desmarcar una deja la otra.
-    await botonListas(app).click();
+    await abrirListas(app);
     await marcar("Interesado");
     await app.keyboard.press("Escape");
-    await expect(botonListas(app)).toContainText("Listo para comprar");
+    await esperarLista(app, "Listo para comprar");
     await expect(fila(app, /Laura Gómez/)).toHaveCount(0);
 
     // «Favoritos» suelta las etiquetas y marcar una etiqueta suelta «Favoritos».
-    await botonListas(app).click();
+    await abrirListas(app);
     await app.getByRole("menuitem", { name: /Favoritos/ }).click();
     await expect(app).not.toHaveURL(/etiqueta=/);
     await expect(app).toHaveURL(/favoritos=1/);
-    await botonListas(app).click();
+    await abrirListas(app);
     await marcar("Interesado");
     await app.keyboard.press("Escape");
     await expect(app).not.toHaveURL(/favoritos=1/);
     await expect(app).toHaveURL(/etiqueta=/);
 
     // «Todas» lo suelta todo.
-    await botonListas(app).click();
+    await abrirListas(app);
     await app.getByRole("menuitem", { name: /^Todas/ }).click();
     await expect(app).not.toHaveURL(/etiqueta=|favoritos=1/);
-    await expect(botonListas(app)).toContainText("Etiquetas");
+    await expect(app.getByRole("button", { name: "Filtrar por etiqueta" })).toContainText("Etiquetas");
   });
 });

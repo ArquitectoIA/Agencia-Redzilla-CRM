@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
+import { abrirListas } from "./ayudas-filtros";
 
 /**
  * Al crear una etiqueta, además de los 8 colores de siempre se puede elegir uno personalizado: con la paleta, escribiendo
@@ -7,9 +8,9 @@ import { abrir, expect, test } from "./fixtures";
  */
 async function abrirDialogo(app: Page) {
   await abrir(app, "/bandeja?vista=todas");
-  await app.getByRole("button", { name: /Filtrar por etiqueta|Etiquetas:/ }).click();
-  await app.getByRole("menuitem", { name: "Administrar etiquetas" }).click();
-  const v = app.getByRole("dialog", { name: "Administrar etiquetas" });
+  await abrirListas(app);
+  await app.getByRole("menuitem", { name: "Nueva etiqueta" }).click();
+  const v = app.getByRole("dialog", { name: "Nueva etiqueta" });
   await expect(v).toBeVisible();
   return v;
 }
@@ -69,7 +70,7 @@ test.describe("Color personalizado: quien no administra etiquetas", () => {
     await expect(app.getByRole("button", { name: "Color personalizado" })).toHaveCount(0);
     await app.keyboard.press("Escape");
     // Y no tiene «Administrar etiquetas»: crear, editar y borrar es de administración.
-    await app.getByRole("button", { name: /Filtrar por etiqueta|Etiquetas:/ }).click();
+    await abrirListas(app);
     await expect(app.getByRole("menuitem", { name: "Administrar etiquetas" })).toHaveCount(0);
   });
 });

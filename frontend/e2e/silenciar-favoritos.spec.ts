@@ -30,6 +30,7 @@ async function estaSilenciado(page: import("@playwright/test").Page, esperado?: 
   return silenciado;
 }
 import { abrir, expect, test } from "./fixtures";
+import { abrirListas, esperarLista } from "./ayudas-filtros";
 
 /**
  * Sonido, silenciar y favoritos (todo personal de cada cuenta).
@@ -40,7 +41,6 @@ import { abrir, expect, test } from "./fixtures";
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
 const maria = /María Fernanda López/;
-const botonListas = (page: Page) => page.getByRole("button", { name: /^(Filtrar por etiqueta|Etiquetas?: )/ });
 // En pantallas anchas las opciones salen como submenú; en el celular, en una ventanita con botones.
 const opcionDeSilencio = (page: Page, nombre: string) =>
   (page.viewportSize()?.width ?? 1280) < 768 ? page.getByRole("dialog").getByRole("button", { name: nombre }) : page.getByRole("menuitem", { name: nombre });
@@ -115,10 +115,13 @@ test.describe("Silenciar un chat", () => {
       await app.reload();
       await expect(fila(app, maria).getByRole("img", { name: "Silenciada" })).toBeVisible();
       await fila(app, maria).click();
-      await app.getByRole("button", { name: "Favorito y sonido" }).click();
+      // En el encabezado del chat el estado se ve junto al nombre y se quita desde el ⋮ (el mismo menú de la fila).
+      await expect(app.getByRole("img", { name: "Chat silenciado" })).toBeVisible();
+      await app.getByRole("button", { name: "Más opciones del chat" }).click();
       await app.getByRole("menuitem", { name: "Activar sonido" }).click();
-      await app.getByRole("button", { name: "Favorito y sonido" }).click();
-      await expect(app.getByRole("menuitem", { name: "Silenciar 8 horas" })).toBeVisible();
+      await expect(app.getByRole("img", { name: "Chat silenciado" })).toHaveCount(0);
+      await app.getByRole("button", { name: "Más opciones del chat" }).click();
+      await expect(app.getByRole("menuitem", { name: "Silenciar notificaciones" })).toBeVisible();
       await app.keyboard.press("Escape");
     } finally {
       await abrir(app, "/bandeja?vista=todas");
@@ -156,17 +159,17 @@ test.describe("Favoritos", () => {
       await menu.getByRole("menuitem", { name: "Agregar a favoritos" }).click();
       await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toBeVisible();
 
-      await botonListas(app).click();
+      await abrirListas(app);
       const lista = app.getByRole("menu");
       await expect(lista.getByRole("menuitem", { name: /Favoritos/ })).toBeVisible();
       await lista.getByRole("menuitem", { name: /Favoritos/ }).click();
       await expect(app).toHaveURL(/favoritos=1/);
-      await expect(botonListas(app)).toContainText("Favoritos");
+      await esperarLista(app, "Favoritos");
       await expect(fila(app, maria)).toBeVisible();
       await expect(fila(app, /Carlos Andrés Pérez/)).toHaveCount(0);
 
       // «Todas» quita el filtro.
-      await botonListas(app).click();
+      await abrirListas(app);
       await app.getByRole("menuitem", { name: /^Todas/ }).click();
       await expect(app).not.toHaveURL(/favoritos=1/);
       await expect(fila(app, /Carlos Andrés Pérez/)).toBeVisible();
@@ -182,8 +185,9 @@ test.describe("Favoritos", () => {
   test("también se marca desde el chat y la estrella aparece y desaparece en la fila", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await fila(app, maria).click();
-    await app.getByRole("button", { name: "Favorito y sonido" }).click();
-    await app.getByRole("menuitem", { name: "Agregar a favoritos" }).click();
+    // La estrella está a la vista en el encabezado, sin abrir ningún menú.
+    await app.getByRole("button", { name: "Agregar a favoritos" }).click();
+    await expect(app.getByRole("button", { name: "Quitar de favoritos" })).toHaveAttribute("aria-pressed", "true");
     try {
       await abrir(app, "/bandeja?vista=todas");
       await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toBeVisible();

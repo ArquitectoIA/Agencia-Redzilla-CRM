@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { AlertTriangle, Bot, ChevronDown, ExternalLink, Image as ImageIcon, Megaphone, Plus, RefreshCw, Sparkles, Target, Trash2, Trophy, X, XCircle } from "lucide-react";
+import { AlertTriangle, Bot, ChevronDown, ExternalLink, Image as ImageIcon, Megaphone, Plus, RefreshCw, Sparkles, StickyNote, Target, Trash2, Trophy, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,9 +10,7 @@ import { Avatar, Badge, Switch, Textarea, Tip } from "@/components/ui/primitives
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useContactMutations, useContactProfile } from "@/features/contacts/hooks/use-contacts";
 import { IDENTIFIER_LABEL } from "@/features/contacts/types";
-import { useMoveOpportunity, usePipelines } from "@/features/pipeline/hooks/use-pipeline";
-import { CloseDealDialog } from "@/features/pipeline/components/close-deal-dialog";
-import { formatMoney, formatPhone, timeAgo } from "@/lib/format";
+import { formatPhone, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { erroresDeLaConversacion } from "../lib/errores";
 import { botAtiende } from "../lib/resumen";
@@ -20,6 +18,7 @@ import { inboxService } from "../api/inbox.service";
 import { inboxKeys, useConversationActions, useMessages } from "../hooks/use-inbox";
 import type { ConversationDetail } from "../types";
 import { ChannelIcon } from "./channel-icon";
+import { EtapasDelEmbudo } from "./etapas-del-embudo";
 import { FichaHistorial } from "./ficha-historial";
 
 const CLAVE_PLEGADO = "redzy.ficha.abierto.";
@@ -86,18 +85,13 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
   const { data: profile } = useContactProfile(conversation.personId);
   const { data: mensajes, isPending: cargandoMensajes, isError: falloMensajes } = useMessages(conversation.id);
   const errores = erroresDeLaConversacion(mensajes ?? []);
-  const { data: pipelines } = usePipelines();
   const contact = useContactMutations(conversation.personId);
   const actions = useConversationActions(conversation.id);
-  const move = useMoveOpportunity({});
   const [summarizing, setSummarizing] = useState(false);
   const [showIds, setShowIds] = useState(false);
-  const [closing, setClosing] = useState<"WON" | "LOST" | null>(null);
   const [note, setNote] = useState("");
 
   const person = profile?.person;
-  const opportunity = profile?.opportunities.find((o) => o.stage?.kind === "OPEN") ?? profile?.opportunities[0];
-  const stages = pipelines?.find((p) => p.id === opportunity?.pipelineId)?.stages ?? [];
   const referral = conversation.referral;
   const readOnly = account?.role === "VIEWER";
   const telefono = formatPhone(conversation.person.identifiers.find((i) => i.type === "PHONE")?.value) || "—";
@@ -115,20 +109,6 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
     } finally {
       setSummarizing(false);
     }
-  }
-
-  function moveTo(stageId: string, extra?: { value?: number; lostReason?: string; lostNote?: string }) {
-    if (!opportunity) return;
-    move.mutate(
-      { id: opportunity.id, stageId, ...extra },
-      {
-        onSuccess: () => {
-          qc.invalidateQueries({ queryKey: ["contacts", acc] });
-          setClosing(null);
-          if (extra?.value) toast.success("Venta registrada 🎉", { description: "Se reportará a los anuncios cuando el pago quede confirmado." });
-        },
-      },
-    );
   }
 
   return (
@@ -266,57 +246,14 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
         <FichaHistorial conversationId={conversation.id} mensajes={mensajes ?? []} cargando={cargandoMensajes} fallo={falloMensajes} />
       </Block>
 
-      {/* Lo comercial: oportunidad, precalificación y notas, en una sola tarjeta */}
-      <Block id="comercial" icon={<Trophy />} title={`${account?.saleLabel ?? "Oportunidad"} y notas`}>
-        <div className="space-y-3">
-          {opportunity ? (
-            <Apartado>
-              <div className="space-y-3">
-                <div className="flex items-baseline justify-between">
-                  <span className="truncate text-[13.5px] font-semibold">{opportunity.title}</span>
-                  <span className="font-display text-base font-bold tabular">{formatMoney(opportunity.value, account?.currency)}</span>
-                </div>
-                <select
-                  value={opportunity.stageId}
-                  disabled={readOnly || opportunity.stage?.kind !== "OPEN"}
-                  onChange={(e) => {
-                    const st = stages.find((s) => s.id === e.target.value);
-                    if (st?.kind === "WON") setClosing("WON");
-                    else if (st?.kind === "LOST") setClosing("LOST");
-                    else moveTo(e.target.value);
-                  }}
-                  className="h-9 w-full rounded-lg border border-border bg-surface px-2 text-sm"
-                >
-                  {stages.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} · {s.probability}%
-                    </option>
-                  ))}
-                </select>
-                <div className="flex items-center gap-2 text-[12px] text-muted">
-                  {person?.score != null ? (
-                    <span>
-                      Puntaje <b className="text-foreground">{person.score}</b>/100
-                    </span>
-                  ) : null}
-                  <span>· {timeAgo(opportunity.stageEnteredAt)} en la etapa</span>
-                </div>
-                {opportunity.stage?.kind === "OPEN" && !readOnly ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button size="sm" variant="primary" onClick={() => setClosing("WON")}>
-                      <Trophy /> Ganado
-                    </Button>
-                    <Button size="sm" variant="secondary" onClick={() => setClosing("LOST")}>
-                      <XCircle /> Perdido
-                    </Button>
-                  </div>
-                ) : opportunity.stage ? (
-                  <Badge tone={opportunity.stage.kind === "WON" ? "success" : "danger"}>{opportunity.stage.name}</Badge>
-                ) : null}
-              </div>
-            </Apartado>
-          ) : null}
+      {/* En qué etapa está en cada embudo (puede estar en varios) */}
+      <Block id="etapas" icon={<Trophy />} title="Etapa del pipeline">
+        <EtapasDelEmbudo personId={conversation.personId} conversationId={conversation.id} nombre={nombre} opportunities={profile?.opportunities ?? []} score={person?.score} readOnly={readOnly} />
+      </Block>
 
+      {/* Precalificación y notas fijas del cliente */}
+      <Block id="notas" icon={<StickyNote />} title="Notas">
+        <div className="space-y-3">
           {person?.qualification?.length ? (
             <Apartado titulo="Precalificación">
               <dl className="space-y-2 text-[13px]">
@@ -334,7 +271,7 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
             </Apartado>
           ) : null}
 
-          <Apartado titulo="Notas">
+          <Apartado titulo={person?.qualification?.length ? "Notas" : undefined}>
             <div className="space-y-2">
               {person?.notes.map((n) => (
                 <div key={n.id} className="group relative rounded-lg bg-note px-2.5 py-2 text-[13px]">
@@ -396,19 +333,6 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
         </Block>
       ) : null}
 
-      {closing && opportunity ? (
-        <CloseDealDialog
-          open
-          onOpenChange={(v) => !v && setClosing(null)}
-          kind={closing}
-          initialValue={opportunity.value}
-          loading={move.isPending}
-          onConfirm={(v) => {
-            const target = stages.find((s) => s.kind === closing);
-            if (target) moveTo(target.id, v);
-          }}
-        />
-      ) : null}
     </aside>
   );
 }

@@ -35,10 +35,10 @@ export const MAX_ALMACENADO_POR_CUENTA = 1024 * 1024 * 1024;
 export const MAX_PINNED = 5;
 
 /** Cuánto dura cada silencio. «always» no tiene fin. */
-/** Tope de etiquetas a la vez en el filtro de la Bandeja (la pantalla nunca manda tantas). */
+/** Tope de valores a la vez en un filtro de la Bandeja (etiquetas, canales, responsables): la pantalla nunca manda tantos. */
 const MAX_ETIQUETAS_FILTRO = 20;
 
-/** «a,b,c» → ['a','b','c'], sin espacios ni vacíos y con tope. */
+/** «a,b,c» → ['a','b','c'], sin espacios ni vacíos y con tope. Sirve para etiquetas, canales y responsables. */
 function etiquetasDelFiltro(valor: string | undefined): string[] {
   return (valor ?? '')
     .split(',')
@@ -110,7 +110,9 @@ interface ReplyTo {
 
 export interface ListConversationsParams {
   view?: InboxView;
+  /** Uno o varios canales separados por coma: pasa quien esté en cualquiera de ellos. */
   channelId?: string;
+  /** Uno o varios responsables separados por coma: pasa quien tenga cualquiera de ellos. */
   assigneeId?: string;
   /** Una o varias etiquetas separadas por coma: pasa quien tenga cualquiera de ellas. */
   tagId?: string;
@@ -396,8 +398,11 @@ export class InboxService {
     else if (params.archived) and.push({ id: { in: archivedIds } });
     else if (archivedIds.length) and.push({ id: { notIn: archivedIds } });
     if (params.favorite) and.push({ id: { in: await this.favoriteIds(scope) } });
-    if (params.channelId) and.push({ channelId: params.channelId });
-    if (params.assigneeId) and.push({ assigneeId: params.assigneeId });
+    // Canales y responsables aceptan varios («a,b»): pasa quien cumpla cualquiera de los elegidos; entre un filtro y otro se cruzan.
+    const canales = etiquetasDelFiltro(params.channelId);
+    if (canales.length) and.push({ channelId: { in: canales } });
+    const responsables = etiquetasDelFiltro(params.assigneeId);
+    if (responsables.length) and.push({ assigneeId: { in: responsables } });
     if (params.personId) and.push({ personId: params.personId });
     const etiquetas = etiquetasDelFiltro(params.tagId);
     if (etiquetas.length) and.push({ person: { tags: { some: { tagId: { in: etiquetas } } } } });
@@ -582,6 +587,20 @@ export class InboxService {
       tags.map(async (t) => [t.id, await this.prisma.conversation.count({ where: { AND: [base, { person: { tags: { some: { tagId: t.id } } } }] } })] as const),
     );
     return Object.fromEntries(entries);
+  }
+
+  /**
+   * Cuántos chats abiertos tiene asignados cada asesor (para elegir a quién asignar). Cuenta lo que esta persona puede ver;
+   * los asesores sin chats no salen (valen 0).
+   */
+  async countsByAssignee(): Promise<Record<string, number>> {
+    const scope = TenantContext.current();
+    const rows = await this.prisma.conversation.groupBy({
+      by: ['assigneeId'],
+      where: { AND: [this.visibleWhere(scope), { status: 'OPEN', assigneeId: { not: null } }] },
+      _count: { _all: true },
+    });
+    return Object.fromEntries(rows.map((r) => [r.assigneeId as string, r._count._all]));
   }
 
   async get(conversationId: string) {
@@ -1776,7 +1795,7 @@ export class InboxService {
         await this.prisma.messageAttachment.update({ where: { messageId: message.id }, data: { providerMediaId } });
         media = { providerMediaId, fileName: input.media.fileName };
       }
-      const result = await this.channels.send(conversation.channel, { recipient: identifier.value }, {
+      const result = await this.channels.send(conversation.channel, { recipient: identifier.value, recipientType: identifier.type }, {
         type: input.sticker ? 'STICKER' : input.type,
         body: textoDelMensaje,
         location: lugar,
@@ -1985,7 +2004,7 @@ export class InboxService {
     if (!identifier) throw new UnprocessableEntityException({ message: SEND_BLOCK_MESSAGES.NO_RECIPIENT, code: 'NO_RECIPIENT' });
 
     try {
-      await this.channels.send(full.channel, { recipient: identifier.value }, { type: 'REACTION', reaction: { targetExternalId: target.externalId, emoji } });
+      await this.channels.send(full.channel, { recipient: identifier.value, recipientType: identifier.type }, { type: 'REACTION', reaction: { targetExternalId: target.externalId, emoji } });
     } catch (err) {
       throw new UnprocessableEntityException(`No se pudo enviar la reacción: ${(err as Error).message}`);
     }
@@ -2017,9 +2036,10 @@ export class InboxService {
     return user?.name ?? 'Un usuario';
   }
 
-  async addSystemNote(accountId: string, conversationId: string, body: string, senderType: SenderType = 'SYSTEM') {
+  /** `payload` marca el tipo de nota (p. ej. `{ kind: 'assignment' }`) para que la pantalla la dibuje distinta. */
+  async addSystemNote(accountId: string, conversationId: string, body: string, senderType: SenderType = 'SYSTEM', payload?: Prisma.InputJsonObject) {
     const note = await this.prisma.message.create({
-      data: { accountId, conversationId, direction: 'OUTBOUND', senderType, type: 'NOTE', body, status: 'SENT' },
+      data: { accountId, conversationId, direction: 'OUTBOUND', senderType, type: 'NOTE', body, status: 'SENT', ...(payload ? { payload } : {}) },
     });
     this.realtime.toAccount(accountId, 'message.created', note);
     return note;

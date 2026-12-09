@@ -37,6 +37,21 @@ describe('condicionesDeBusqueda', () => {
     expect(json('plan 2')).not.toContain('identifiers');
   });
 
+  it('busca por el usuario de WhatsApp, con o sin la «@», sin distinguir mayúsculas', () => {
+    const esperado = { person: { identifiers: { some: { type: 'WA_USERNAME', retiredAt: null, value: { contains: 'lagor1826', mode: 'insensitive' } } } } };
+    expect(clauses('lagor1826')).toContainEqual(esperado);
+    expect(clauses('@lagor1826')).toContainEqual(esperado);
+    expect(clauses('@LaGor1826')).toContainEqual({ person: { identifiers: { some: { type: 'WA_USERNAME', retiredAt: null, value: { contains: 'LaGor1826', mode: 'insensitive' } } } } });
+  });
+
+  it('lo que no puede ser un usuario no busca usuarios: una letra, solo números o con espacios', () => {
+    expect(json('a')).not.toContain('WA_USERNAME');
+    expect(json('@a')).not.toContain('WA_USERNAME');
+    expect(json('300123456')).not.toContain('WA_USERNAME');
+    expect(json('plan basico')).not.toContain('WA_USERNAME');
+    expect(json('@')).not.toContain('WA_USERNAME');
+  });
+
   it('un número muy corto tampoco es un teléfono', () => {
     expect(json('57')).not.toContain('identifiers');
   });

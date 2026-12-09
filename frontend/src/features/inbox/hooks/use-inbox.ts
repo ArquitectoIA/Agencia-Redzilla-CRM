@@ -39,6 +39,12 @@ export function useInboxCounts() {
   return useQuery({ queryKey: inboxKeys.counts(acc), queryFn: inboxService.counts, enabled: !!acc, refetchInterval: 60_000 });
 }
 
+/** Chats abiertos por asesor (el selector de asignar). Solo se pide al abrir el selector. */
+export function useConteoPorAsesor(habilitado: boolean) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "assignee-counts"], queryFn: inboxService.countsByAssignee, enabled: !!acc && habilitado, staleTime: 10_000 });
+}
+
 /** Chats por etiqueta (las listas de la barra). Se renueva con las demás consultas de la Bandeja al etiquetar. */
 export function useConteoPorEtiqueta() {
   const acc = useAcc();

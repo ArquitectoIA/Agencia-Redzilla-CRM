@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
+import { elegirVista } from "./ayudas-filtros";
 
 /**
  * Menú de la fila (P0-4): fijar y marcar como leída o no leída, de forma personal. Se abre con el botón ⋯ (ratón),
@@ -90,7 +91,7 @@ test.describe("Menú de la fila", () => {
     await app.getByRole("menuitem", { name: "Marcar como no leído" }).click();
     await expect(fila(app, carlos).getByRole("img", { name: "Marcada como no leída" })).toBeVisible();
 
-    await app.getByRole("group", { name: "Vistas de la bandeja" }).getByRole("button", { name: /^No leídas/ }).click();
+    await elegirVista(app, /^No leídas/);
     await expect(fila(app, carlos)).toBeVisible();
 
     await fila(app, carlos).click();

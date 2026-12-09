@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
+import { elegirVista } from "./ayudas-filtros";
 
 /**
  * P2-4 (acciones en lote): elegir varios chats en la lista y actuar sobre todos a la vez. Las acciones se simulan para no
@@ -112,7 +113,7 @@ test.describe("Elegir varios chats", () => {
     await abrir(app, "/bandeja?vista=todas");
     await alternarSeleccion(app);
     await expect(barra(app)).toBeVisible();
-    await app.getByRole("group", { name: "Vistas de la bandeja" }).getByRole("button", { name: /^Sin responder/ }).click();
+    await elegirVista(app, /^Sin responder/);
     await expect(barra(app)).toHaveCount(0);
     await expect(app.getByRole("checkbox")).toHaveCount(0);
   });

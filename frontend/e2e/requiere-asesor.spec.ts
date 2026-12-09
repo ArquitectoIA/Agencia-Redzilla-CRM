@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
+import { elegirVista, esperarVista } from "./ayudas-filtros";
 
 /**
  * P2-1: la vista «Requiere asesor» (chats que la IA entregó a una persona y siguen esperando) y el botón para devolver un
@@ -7,11 +8,10 @@ import { abrir, expect, test } from "./fixtures";
  */
 const ancho = (page: Page) => page.viewportSize()?.width ?? 1280;
 const hayColumna = (page: Page) => ancho(page) >= 1280;
-const chip = (page: Page, nombre: string | RegExp) => page.getByRole("group", { name: "Vistas de la bandeja" }).getByRole("button", { name: nombre });
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
 
 test.describe("Requiere asesor", () => {
-  test("está en «Más», se elige, queda en la dirección y pide al servidor esa vista", async ({ app }) => {
+  test("está en «Atención», se elige, queda en la dirección y pide al servidor esa vista", async ({ app }) => {
     const pedidas: string[] = [];
     await app.route(/\/api\/conversations(\?.*)?$/, async (route) => {
       const url = new URL(route.request().url());
@@ -22,10 +22,9 @@ test.describe("Requiere asesor", () => {
       return route.fallback();
     });
     await abrir(app, "/bandeja");
-    await chip(app, /^Más/).click();
-    await app.getByRole("menuitem", { name: /^Requiere asesor/ }).click();
+    await elegirVista(app, /^Requiere asesor/);
     await expect(app).toHaveURL(/vista=requiere-asesor/);
-    await expect(chip(app, /^Requiere asesor/)).toHaveAttribute("aria-pressed", "true");
+    await esperarVista(app, "Requiere asesor");
     await expect(app.getByText("Ningún chat espera a un asesor")).toBeVisible();
     expect(pedidas.length).toBeGreaterThan(0);
   });

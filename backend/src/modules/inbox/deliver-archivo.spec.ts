@@ -51,7 +51,7 @@ describe('Entregar un mensaje con archivo', () => {
     expect(prisma.messageAttachment.update).toHaveBeenCalledWith({ where: { messageId: 'm1' }, data: { providerMediaId: 'MEDIA-META-1' } });
     expect(send).toHaveBeenCalledWith(
       expect.anything(),
-      { recipient: '57300' },
+      { recipient: '57300', recipientType: 'PHONE' },
       expect.objectContaining({ type: 'IMAGE', body: 'Mira', media: { providerMediaId: 'MEDIA-META-1', fileName: 'foto.png' } }),
     );
   });

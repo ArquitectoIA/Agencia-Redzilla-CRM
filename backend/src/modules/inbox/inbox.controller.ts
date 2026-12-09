@@ -24,8 +24,8 @@ const decodificar = (valor: string | undefined, que: string) => {
 
 const listQuery = z.object({
   view: z.enum(INBOX_VIEWS as [InboxView, ...InboxView[]]).optional(),
-  channelId: z.string().optional(),
-  assigneeId: z.string().optional(),
+  channelId: z.string().max(1000).optional(),
+  assigneeId: z.string().max(1000).optional(),
   tagId: z.string().max(1000).optional(),
   personId: z.string().optional(),
   search: z.string().max(80).optional(),
@@ -89,6 +89,13 @@ export class InboxController {
   @Get('counts/tags')
   countsByTag() {
     return this.inbox.countsByTag();
+  }
+
+  /** Chats abiertos por asesor, para el selector de asignación. Va antes de `:id`. */
+  @AccountScoped()
+  @Get('counts/assignees')
+  countsByAssignee() {
+    return this.inbox.countsByAssignee();
   }
 
   /** Chats favoritos de esta persona. Va antes de `:id`. */

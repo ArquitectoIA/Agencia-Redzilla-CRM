@@ -28,7 +28,7 @@ describe('Entregar un mensaje reenviado', () => {
     const { service, prisma, send } = setup();
     await entregar(service, { forwarded: true });
     expect(payloadGuardado(prisma)).toEqual({ forwarded: true });
-    expect(send).toHaveBeenCalledWith(expect.anything(), { recipient: '57300' }, expect.objectContaining({ type: 'TEXT', body: 'Hola' }));
+    expect(send).toHaveBeenCalledWith(expect.anything(), { recipient: '57300', recipientType: 'PHONE' }, expect.objectContaining({ type: 'TEXT', body: 'Hola' }));
     // Nada de la marca viaja al cliente.
     expect(JSON.stringify(send.mock.calls[0])).not.toContain('forwarded');
   });

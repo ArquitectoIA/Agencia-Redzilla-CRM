@@ -40,6 +40,10 @@ export class InboundProcessor extends WorkerHost {
     }
     const msg = job.data.message;
     const { personId, created } = await this.identity.resolvePerson(msg.accountId, msg.from.identifiers, { name: msg.from.name, source: sourceOfInbound(msg.from.identifiers, msg.referral) });
+    if (msg.from.username) {
+      // Solo se muestra: si no se pudo anotar, el mensaje entra igual.
+      await this.identity.recordUsername(msg.accountId, personId, msg.from.username).catch((e: unknown) => this.logger.warn(`No se pudo anotar el usuario de WhatsApp (${e instanceof Error ? e.name : 'error'})`));
+    }
     const result = await this.inbox.ingestInbound(msg, personId, { isNewContact: created });
     if (result) this.logger.debug(`Mensaje ${result.message.id} en conversación ${result.conversation.id}`);
   }

@@ -1,46 +1,29 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArrowLeft, ChevronDown, ChevronRight, ListChecks, Search, ShieldBan, SlidersHorizontal, UserPlus } from "lucide-react";
+import { Archive, ArrowLeft, Check, ListChecks, Search, ShieldBan, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
-import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
-import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger, Popover } from "@/components/ui/overlays";
+import { Input, Skeleton, Tip } from "@/components/ui/primitives";
 import { EmptyState } from "@/components/brand/brand";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useMemberMap, useMembers } from "@/features/team";
 import { NuevoContactoDialog } from "@/features/contacts/components/nuevo-contacto-dialog";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { useChannels } from "@/features/settings/hooks/use-settings";
+import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { useAccionesEnLote, useConversations, useInboxCounts } from "../hooks/use-inbox";
 import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
 import { ATAJOS, atajoDeTecla, chatVecino } from "../lib/atajos";
-import { alternarEtiqueta, etiquetasDelFiltro, VACIO_DE_VISTA, VISTAS_PRINCIPALES_ASESOR, VISTAS_PRINCIPALES_EQUIPO } from "../lib/filters";
-import { VIEW_LABEL, type InboxView } from "../types";
+import { alternarEtiqueta, alternarIdDelFiltro, etiquetasDelFiltro, idsDelFiltro, VACIO_DE_VISTA } from "../lib/filters";
 import { BarraDeListas } from "./barra-de-listas";
+import { ColumnaDeFiltros, PanelDeFiltros } from "./panel-de-filtros";
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
 import { MenuConfiguracion } from "./menu-configuracion";
+import { MenuDeFiltros } from "./menu-de-filtros";
 import { ConversationItem } from "./conversation-item";
-
-/** Botón de vista. Marcado con `aria-pressed` para que se distinga también sin mirar el color. */
-function Chip({ activo, onClick, children, ...rest }: { activo: boolean; onClick?: () => void; children: ReactNode } & Omit<React.ComponentProps<"button">, "onClick" | "children">) {
-  return (
-    <button
-      type="button"
-      aria-pressed={activo}
-      onClick={onClick}
-      {...rest}
-      className={cn(
-        "flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-medium transition",
-        activo ? "border-foreground bg-foreground text-background" : "border-border text-muted hover:text-foreground",
-      )}
-    >
-      {children}
-    </button>
-  );
-}
 
 export function ConversationList({ activeId }: { activeId?: string }) {
   const account = useActiveAccount();
@@ -103,10 +86,9 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     window.addEventListener("keydown", alTeclear);
     return () => window.removeEventListener("keydown", alTeclear);
   });
-  const principales = esAsesor ? VISTAS_PRINCIPALES_ASESOR : VISTAS_PRINCIPALES_EQUIPO;
-  const secundarias = permitidas.filter((v) => !principales.includes(v));
-  const secundariaActiva = secundarias.includes(filtros.view);
   const filtrosAvanzados = [filtros.channelId, filtros.assigneeId, filtros.tagId, filtros.favorite].filter(Boolean).length;
+  const etiquetasElegidas = etiquetasDelFiltro(filtros.tagId);
+  const nombreDeLaLista = filtros.favorite ? "Favoritos" : etiquetasElegidas.length > 1 ? `${etiquetasElegidas.length} etiquetas` : etiquetasElegidas.length === 1 ? tags?.find((t) => t.id === etiquetasElegidas[0])?.name : undefined;
   const hayFiltros = filtrosAvanzados > 0 || !!filtros.search;
 
   // Búsqueda: se escribe sin demora y pasa a la dirección a los 300 ms. `ultimoEnviado` evita pisar lo que se sigue
@@ -149,10 +131,21 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     }
   }, [claveDeVista, activeId]);
 
+  // Desde 1280 px los filtros van en una columna fija a la izquierda; por debajo, en el desplegable «Filtrando por».
+  const conColumna = useMediaQuery(ANCHO.columna);
+  const listas = (
+    <BarraDeListas
+      enPanel
+      etiquetas={tags}
+      activas={etiquetasDelFiltro(filtros.tagId)}
+      favoritos={!!filtros.favorite}
+      onAlternar={(id) => cambiar({ tagId: alternarEtiqueta(filtros.favorite ? undefined : (new URLSearchParams(window.location.search).get("etiqueta") ?? undefined), id), favorite: undefined })}
+      onTodas={() => cambiar({ tagId: undefined, favorite: undefined })}
+      onFavoritos={() => cambiar({ favorite: true, tagId: undefined })}
+    />
+  );
+
   const quitarFiltros = { channelId: undefined, assigneeId: undefined, tagId: undefined, favorite: undefined, search: undefined };
-  const contador = (v: InboxView) => (counts && counts[v] > 0 && v !== "all" ? counts[v] : 0);
-  const conContador = (v: InboxView, activo: boolean) =>
-    contador(v) ? <span className={cn("tabular text-[11px]", activo ? "text-background/70" : v === "overdue" ? "text-danger" : "text-foreground/60")}>{contador(v)}</span> : null;
 
   const vacio = filtros.search
     ? { titulo: `Nada coincide con «${filtros.search}»`, descripcion: "Prueba con otra palabra del nombre, el teléfono o el mensaje." }
@@ -165,67 +158,47 @@ export function ConversationList({ activeId }: { activeId?: string }) {
           : VACIO_DE_VISTA[filtros.view];
 
   return (
-    <section className="flex h-full w-full flex-col border-r border-border bg-surface md:w-[360px] md:shrink-0 lg:w-[400px] xl:w-[440px]">
+    <>
+    {conColumna ? (
+      <ColumnaDeFiltros
+        vista={filtros.view}
+        permitidas={permitidas}
+        conteo={counts}
+        aparte={filtros.archived ? "archivadas" : filtros.blocked ? "bloqueados" : undefined}
+        onElegir={(v) => cambiar({ view: v, archived: undefined, blocked: undefined })}
+        onArchivadas={() => cambiar({ archived: true, blocked: undefined })}
+        onBloqueados={() => cambiar({ blocked: true, archived: undefined })}
+        listas={listas}
+      />
+    ) : null}
+    <section className="flex h-full w-full flex-col border-r border-border bg-surface md:w-[360px] md:shrink-0 lg:w-[400px] xl:w-[380px] 2xl:w-[440px]">
       <header className="space-y-3 px-4 pt-4 pb-3">
         <div className="flex items-center justify-between">
           <h1 className="font-display text-xl font-bold">Bandeja</h1>
           <div className="flex items-center gap-1">
-            <Popover
-              align="end"
-              trigger={
-                <Button variant={filtrosAvanzados ? "subtle" : "ghost"} size="icon-sm" aria-label="Filtros" className="relative">
-                  <SlidersHorizontal />
-                  {filtrosAvanzados ? <span className="absolute top-1 right-1 size-2 rounded-full bg-brand" /> : null}
-                </Button>
-              }
-            >
-              <div className="space-y-3">
-                <p className="text-sm font-semibold">Filtros</p>
-                <Select value={filtros.channelId ?? ""} onChange={(e) => cambiar({ channelId: e.target.value || undefined })}>
-                  <option value="">Todos los canales y números</option>
-                  {channels?.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.displayIdentifier ? `· ${c.displayIdentifier}` : ""}
-                    </option>
-                  ))}
-                </Select>
-                {!esAsesor ? (
-                  <Select value={filtros.assigneeId ?? ""} onChange={(e) => cambiar({ assigneeId: e.target.value || undefined })}>
-                    <option value="">Cualquier responsable</option>
-                    {team?.members.map((m) => (
-                      <option key={m.userId} value={m.userId}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </Select>
-                ) : null}
-                <Select value={filtros.tagId ?? ""} onChange={(e) => cambiar({ tagId: e.target.value || undefined, favorite: undefined })}>
-                  <option value="">Cualquier etiqueta</option>
-                  {etiquetasDelFiltro(filtros.tagId).length > 1 ? <option value={filtros.tagId}>Varias etiquetas</option> : null}
-                  {tags?.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </Select>
-                {filtrosAvanzados ? (
-                  <Button variant="link" size="sm" onClick={() => cambiar({ channelId: undefined, assigneeId: undefined, tagId: undefined })}>
-                    Limpiar filtros
-                  </Button>
-                ) : null}
-              </div>
-            </Popover>
+            <MenuDeFiltros
+              canales={channels ?? []}
+              miembros={esAsesor ? null : (team?.members ?? [])}
+              canalesElegidos={idsDelFiltro(filtros.channelId)}
+              responsablesElegidos={idsDelFiltro(filtros.assigneeId)}
+              onCanal={(id) => cambiar((actuales) => ({ channelId: alternarIdDelFiltro(actuales.channelId, id) }))}
+              onResponsable={(id) => cambiar((actuales) => ({ assigneeId: alternarIdDelFiltro(actuales.assigneeId, id) }))}
+              onQuitarCanales={() => cambiar({ channelId: undefined })}
+              onQuitarResponsables={() => cambiar({ assigneeId: undefined })}
+              onLimpiar={() => cambiar({ channelId: undefined, assigneeId: undefined })}
+            />
             {puedeElegir ? (
-              <Tip content={seleccionando ? "Dejar de elegir" : "Elegir varios chats"}>
+              <Tip content={seleccionando ? "Terminar de elegir chats" : "Marca varios chats para archivarlos, fijarlos, etiquetarlos o asignarlos a la vez"}>
                 <Button
-                  variant="ghost"
-                  size="icon-sm"
+                  variant={seleccionando ? "subtle" : "secondary"}
+                  size="sm"
                   onClick={() => (seleccionando ? salirDeSeleccion() : empezarASeleccionar())}
                   aria-label="Elegir varios chats"
                   aria-pressed={seleccionando}
-                  className={cn(seleccionando && "bg-success/15 text-success")}
+                  className={cn("gap-1.5 px-2.5", seleccionando && "border-success/60 bg-success/15 text-success")}
                 >
-                  <ListChecks />
+                  {seleccionando ? <Check /> : <ListChecks />}
+                  {seleccionando ? "Listo" : "Elegir"}
                 </Button>
               </Tip>
             ) : null}
@@ -242,9 +215,9 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         </div>
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-          <Input ref={campoDeBusqueda} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar por nombre, teléfono o mensaje" className="h-9 bg-surface-2 pl-9 shadow-none" />
+          <Input ref={campoDeBusqueda} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Nombre, @usuario, teléfono o mensaje" className="h-9 bg-surface-2 pl-9 shadow-none" />
         </div>
-        {filtros.archived || filtros.blocked ? (
+        {!conColumna && (filtros.archived || filtros.blocked) ? (
           // Vista de archivados o bloqueados: una sola fila para volver a la bandeja (conserva la vista y los filtros que había).
           <button
             type="button"
@@ -257,68 +230,17 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             </span>
           </button>
         ) : null}
-        {/* Las vistas se acomodan en filas: nunca obligan a desplazarse de lado. Las principales siempre a la vista, el resto en «Más». */}
-        <div role="group" aria-label="Vistas de la bandeja" className={cn("flex flex-wrap gap-1.5", (filtros.archived || filtros.blocked) && "hidden")}>
-          {principales.map((v) => {
-            const activo = filtros.view === v;
-            return (
-              <Chip key={v} activo={activo} onClick={() => cambiar({ view: v })}>
-                {VIEW_LABEL[v]}
-                {conContador(v, activo)}
-              </Chip>
-            );
-          })}
-          {secundarias.length ? (
-            <DropdownMenu>
-              <DropdownTrigger asChild>
-                <Chip activo={secundariaActiva}>
-                  {secundariaActiva ? VIEW_LABEL[filtros.view] : "Más"}
-                  {secundariaActiva ? conContador(filtros.view, true) : null}
-                  <ChevronDown className="-mr-1 size-3.5" />
-                </Chip>
-              </DropdownTrigger>
-              <DropdownContent align="start">
-                {secundarias.map((v) => (
-                  <DropdownItem key={v} onSelect={() => cambiar({ view: v })}>
-                    {VIEW_LABEL[v]}
-                    {contador(v) ? <span className={cn("ml-auto tabular text-[11px]", v === "overdue" ? "text-danger" : "text-muted")}>{contador(v)}</span> : null}
-                  </DropdownItem>
-                ))}
-              </DropdownContent>
-            </DropdownMenu>
-          ) : null}
-        </div>
-        {filtros.archived || filtros.blocked ? null : <BarraDeListas etiquetas={tags} activas={etiquetasDelFiltro(filtros.tagId)} favoritos={!!filtros.favorite} onAlternar={(id) => cambiar({ tagId: alternarEtiqueta(filtros.favorite ? undefined : (new URLSearchParams(window.location.search).get("etiqueta") ?? undefined), id), favorite: undefined })} onTodas={() => cambiar({ tagId: undefined, favorite: undefined })} onFavoritos={() => cambiar({ favorite: true, tagId: undefined })} />}
-        {filtros.archived || filtros.blocked ? null : (
-          <button
-            type="button"
-            onClick={() => cambiar({ archived: true })}
-            className="flex h-8 w-full items-center gap-2 rounded-lg text-[13px] font-medium text-muted transition hover:text-foreground"
-          >
-            <Archive className="size-4" /> Archivadas
-            {counts && counts.archived > 0 ? (
-              // Misma burbuja que el número de «sin leer» de cada chat.
-              <span aria-label={`${counts.archived} archivados`} className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-white tabular">
-                {counts.archived}
-              </span>
-            ) : null}
-            <ChevronRight className={cn("size-4", !(counts && counts.archived > 0) && "ml-auto")} />
-          </button>
-        )}
-        {filtros.archived || filtros.blocked ? null : (
-          <button
-            type="button"
-            onClick={() => cambiar({ blocked: true })}
-            className="flex h-8 w-full items-center gap-2 rounded-lg text-[13px] font-medium text-muted transition hover:text-foreground"
-          >
-            <ShieldBan className="size-4" /> Bloqueados
-            {counts && counts.blocked > 0 ? (
-              <span aria-label={`${counts.blocked} bloqueados`} className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-white tabular">
-                {counts.blocked}
-              </span>
-            ) : null}
-            <ChevronRight className={cn("size-4", !(counts && counts.blocked > 0) && "ml-auto")} />
-          </button>
+        {conColumna || filtros.archived || filtros.blocked ? null : (
+          <PanelDeFiltros
+            vista={filtros.view}
+            permitidas={permitidas}
+            conteo={counts}
+            listaActiva={nombreDeLaLista}
+            onElegir={(v) => cambiar({ view: v })}
+            onArchivadas={() => cambiar({ archived: true })}
+            onBloqueados={() => cambiar({ blocked: true })}
+            listas={listas}
+          />
         )}
       </header>
       {seleccionando ? (
@@ -420,5 +342,6 @@ export function ConversationList({ activeId }: { activeId?: string }) {
       </Dialog>
       <NuevoContactoDialog open={nuevoContacto} onOpenChange={setNuevoContacto} />
     </section>
+    </>
   );
 }

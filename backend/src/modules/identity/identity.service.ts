@@ -241,6 +241,29 @@ export class IdentityService {
     return changed ? { result: 'Applied', personId } : { result: 'NoOp', personId };
   }
 
+  /**
+   * Anota el usuario de WhatsApp (@usuario) de una persona ya reconocida, solo para enseñarlo. Nunca entra en
+   * `resolvePerson`: un usuario puede cambiar o pasar a otra persona, así que no sirve para reconocer ni unir a nadie.
+   * Si la persona cambió de usuario, el anterior se retira (deja de mostrarse). Si ese usuario figuraba en otra persona
+   * (lo dejó libre y ahora lo tiene esta), se mueve a esta: en WhatsApp un usuario es de una sola persona a la vez.
+   * Devuelve false si el texto no tiene el formato de Meta (a-z, 0-9, «.» y «_»; de 3 a 35 caracteres).
+   */
+  async recordUsername(accountId: string, personId: string, raw: string): Promise<boolean> {
+    const username = raw.trim().replace(/^@/, '').toLowerCase();
+    if (!/^[a-z0-9._]{3,35}$/.test(username)) return false;
+    await this.prisma.$transaction(async (tx) => {
+      const key = { accountId, type: 'WA_USERNAME' as const, value: username, scope: '' };
+      const existing = await tx.personIdentifier.findUnique({ where: { accountId_type_value_scope: key } });
+      if (!existing) await tx.personIdentifier.create({ data: { ...key, personId, method: 'EXACT' } });
+      else if (existing.personId !== personId || existing.retiredAt) await tx.personIdentifier.update({ where: { id: existing.id }, data: { personId, retiredAt: null } });
+      await tx.personIdentifier.updateMany({
+        where: { accountId, personId, type: 'WA_USERNAME', retiredAt: null, NOT: { value: username } },
+        data: { retiredAt: new Date() },
+      });
+    });
+    return true;
+  }
+
   async attachIdentifiers(accountId: string, personId: string, identifiers: IdentifierInput[]) {
     for (const raw of identifiers) {
       const i = this.normalize(raw);
