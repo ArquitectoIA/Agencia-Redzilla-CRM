@@ -45,36 +45,48 @@ export function PanelDeFiltros({
 }) {
   const [abierto, setAbierto] = useState(false);
   const raiz = useRef<HTMLDivElement>(null);
+  const disparador = useRef<HTMLButtonElement>(null);
   const cantidad = (v: InboxView) => (conteo && v !== "all" ? conteo[v] : 0);
   const Activa = ICONO[vista];
 
-  // Escape lo cierra, y también tocar fuera de él (el menú de etiquetas vive en un portal: no cuenta como «fuera»).
+  // Cierra el panel y devuelve el foco a su botón (si no, quien usa el teclado lo pierde).
+  const cerrar = () => {
+    setAbierto(false);
+    disparador.current?.focus();
+  };
+
+  // Escape lo cierra (si hay un menú abierto, Escape cierra solo el menú), y también tocar fuera de él. El menú de
+  // etiquetas vive en un portal: no cuenta como «fuera». Se escucha en la fase de captura, antes de que el menú se cierre.
   useEffect(() => {
     if (!abierto) return;
-    const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && setAbierto(false);
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || document.querySelector("[role=menu]")) return;
+      cerrar();
+    };
     const alTocar = (e: PointerEvent) => {
       const el = e.target instanceof Element ? e.target : null;
       if (el && !raiz.current?.contains(el) && !el.closest("[role=menu]")) setAbierto(false);
     };
-    window.addEventListener("keydown", alTeclear);
+    window.addEventListener("keydown", alTeclear, true);
     window.addEventListener("pointerdown", alTocar);
     return () => {
-      window.removeEventListener("keydown", alTeclear);
+      window.removeEventListener("keydown", alTeclear, true);
       window.removeEventListener("pointerdown", alTocar);
     };
   }, [abierto]);
 
   const elegir = (v: InboxView) => {
-    setAbierto(false);
+    cerrar();
     onElegir(v);
   };
 
   return (
     <div ref={raiz}>
       <button
+        ref={disparador}
         type="button"
         aria-expanded={abierto}
-        aria-controls="panel-de-filtros"
+        aria-controls={abierto ? "panel-de-filtros" : undefined}
         onClick={() => setAbierto((a) => !a)}
         className="flex h-11 w-full items-center gap-3 rounded-xl border border-border bg-surface px-3 text-left transition hover:bg-surface-2"
       >

@@ -17,12 +17,12 @@ Los filtros de la Bandeja estaban repartidos (fichas, «Más», un botón de eti
 - [x] Pruebas de pantalla nuevas (`e2e/panel-de-filtros.spec.ts`): cerrado al inicio, orden y grupos del gerente y del asesor, vista activa marcada, elegir cierra y queda en la dirección, Escape, cantidades, Archivadas/Bloqueados, etiquetas dentro del panel, sin desplazamiento lateral. Evidencia: 20 de 20 en escritorio-1366 y movil-360.
 - [x] Componente `panel-de-filtros.tsx`, grupos en `lib/filters.ts`, `BarraDeListas` con variante «en panel»; se retiran las fichas y «Más».
 - [x] Pruebas anteriores adaptadas al nuevo recorrido (abrir el panel primero): filtros, listas-etiquetas, silenciar-favoritos, archivar, archivar-y-eliminar, bloquear-contacto, requiere-asesor, fila-menu, lote-pantalla.
-- [ ] Corrida de esas pruebas completa en escritorio y celular.
-- [ ] Revisión visual con capturas.
-- [ ] Revisión de un revisor independiente (nivel 1).
+- [x] Corrida de esas pruebas completa en escritorio-1366 y movil-360: 147 pasan, 3 omitidas (ya lo estaban).
+- [x] Revisión visual con capturas reales en escritorio y celular.
+- [x] Revisión de un revisor independiente (nivel 1). Aceptado y corregido con prueba en rojo primero: el foco se perdía al cerrar; Escape con el menú de etiquetas abierto cerraba también el panel; `aria-controls` apuntaba a un panel inexistente; la prueba de desplazamiento lateral medía el elemento equivocado (ahora mide el panel a 360 px). Añadidas pruebas de tocar fuera, Escape con menú y foco. No aceptado: Favoritos/«Todas» no cierran el panel (menor; la fila ya muestra la lista activa). El revisor no pudo ejecutar nada: leyó código y pruebas.
 
 ## Evidence
-`tsc` y `eslint` limpios en lo tocado. Las pruebas nuevas se escribieron antes que el componente, pero no se corrieron en rojo contra la pantalla anterior.
+`tsc` y `eslint` limpios en lo tocado. Las pruebas nuevas se escribieron antes que el componente, pero no se corrieron en rojo contra la pantalla anterior; las de la revisión sí se vieron en rojo (3) y luego en verde.
 
 ## Next
-Terminar la corrida, revisar capturas y abrir la PR con base `desarrollo`.
+Que la persona fusione la PR (base `desarrollo`). No se corrió la batería completa de toda la aplicación, solo las pruebas que tocan los filtros.

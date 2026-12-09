@@ -1,5 +1,5 @@
 import { abrir, expect, test } from "./fixtures";
-import { abrirFiltros, botonDeFiltros, elegirVista, panelDeFiltros } from "./ayudas-filtros";
+import { abrirFiltros, abrirListas, botonDeFiltros, elegirVista, panelDeFiltros } from "./ayudas-filtros";
 
 /**
  * Panel «Filtrando por» de la Bandeja: una sola fila que dice qué filtro está activo y se abre en una lista
@@ -71,11 +71,47 @@ test.describe("Panel de filtros", () => {
     await expect(app.getByRole("menuitem", { name: /Favoritos/ })).toBeVisible();
   });
 
-  test("no obliga a desplazarse de lado", async ({ app }) => {
+  test("no obliga a desplazarse de lado, ni a 360 px", async ({ app }) => {
+    await app.setViewportSize({ width: 360, height: 740 });
     await abrir(app, "/bandeja");
     await abrirFiltros(app);
-    const exceso = await panelDeFiltros(app).evaluate((el) => el.scrollWidth - el.clientWidth);
+    const contenedor = app.locator("#panel-de-filtros");
+    const exceso = await contenedor.evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(exceso).toBeLessThanOrEqual(0);
+  });
+
+  test("tocar fuera lo cierra", async ({ app }) => {
+    await abrir(app, "/bandeja");
+    await abrirFiltros(app);
+    await app.getByPlaceholder(/Buscar por nombre/).click();
+    await expect(panelDeFiltros(app)).toHaveCount(0);
+  });
+
+  test("Escape con el menú de etiquetas abierto cierra solo el menú", async ({ app }) => {
+    await abrir(app, "/bandeja");
+    await abrirListas(app);
+    await expect(app.getByRole("menu")).toBeVisible();
+    await app.keyboard.press("Escape");
+    await expect(app.getByRole("menu")).toHaveCount(0);
+    await expect(panelDeFiltros(app)).toBeVisible();
+    await app.keyboard.press("Escape");
+    await expect(panelDeFiltros(app)).toHaveCount(0);
+  });
+
+  test("al cerrar, el foco vuelve al botón «Filtrando por»", async ({ app }) => {
+    await abrir(app, "/bandeja");
+    await abrirFiltros(app);
+    await app.keyboard.press("Escape");
+    await expect(botonDeFiltros(app)).toBeFocused();
+    await elegirVista(app, /^Vencidas/);
+    await expect(botonDeFiltros(app)).toBeFocused();
+  });
+
+  test("el botón solo apunta al panel mientras existe", async ({ app }) => {
+    await abrir(app, "/bandeja");
+    await expect(botonDeFiltros(app)).not.toHaveAttribute("aria-controls", /.+/);
+    await abrirFiltros(app);
+    await expect(botonDeFiltros(app)).toHaveAttribute("aria-controls", "panel-de-filtros");
   });
 });
 
