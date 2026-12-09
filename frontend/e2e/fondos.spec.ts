@@ -8,8 +8,8 @@ const colorDelChat = (page: Page) => page.locator("div.chat-pattern").first().ev
 
 /** El panel de configuración visual se queda abierto al elegir: se abre solo si hace falta. */
 async function abrirPanel(page: Page) {
-  const panel = page.getByRole("dialog", { name: "Configuración visual" });
-  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Configuración visual" }).click();
+  const panel = page.getByRole("dialog", { name: "Configuración de la bandeja" });
+  if (!(await panel.isVisible())) await page.getByRole("button", { name: "Configuración de la bandeja" }).click();
   await expect(panel).toBeVisible();
   return panel;
 }

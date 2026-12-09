@@ -1,12 +1,13 @@
 "use client";
 
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Check, ImagePlus, LayoutList, Palette, Pipette, Trash2 } from "lucide-react";
+import { Bell, BellOff, Check, ImagePlus, LayoutList, Palette, Pipette, Settings, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover } from "@/components/ui/overlays";
 import { Input } from "@/components/ui/primitives";
 import { COLOR_DE_FONDO_VALIDO, DENSIDADES, FONDOS, useVista, type FondoChat } from "@/features/shell/store/vista.store";
+import { usePushPreferences } from "@/features/push/hooks/use-push-preferences";
 import { reducirImagen } from "@/lib/reducir-imagen";
 import { cn } from "@/lib/utils";
 
@@ -61,11 +62,16 @@ function Muestra({ nombre, elegida, onClick, estilo, children }: { nombre: strin
 }
 
 /**
- * La configuración visual de la Bandeja en un solo panel con dos tarjetas bien separadas: el fondo del chat (los de la
- * plataforma en miniatura, un color propio o una imagen propia que se puede aclarar u oscurecer) y la densidad de la
- * lista (compacta, normal o amplia). Se guarda en este navegador.
+ * La tuerca de la Bandeja: un solo panel con tarjetas bien separadas. «Avisos» silencia o reactiva el sonido y los avisos de
+ * todos los chats de esta persona (los silencios de cada chat se conservan; si no tiene esa preferencia, p. ej. rol
+ * observador, no se muestra). «Fondo del chat» ofrece los fondos en miniatura, un color propio o una imagen propia que se
+ * puede aclarar u oscurecer. «Densidad de la lista» es compacta, normal o amplia. Lo visual se guarda en este navegador.
+ * Con todo silenciado, la tuerca lo avisa con un punto naranja.
  */
-export function MenuVisual() {
+export function MenuConfiguracion() {
+  const { data: preferencias, change } = usePushPreferences();
+  const silencio = preferencias?.items.find((i) => i.key === "silencio");
+  const silenciado = silencio?.value === "ON";
   const densidad = useVista((s) => s.densidad);
   const setDensidad = useVista((s) => s.setDensidad);
   const fondo = useVista((s) => s.fondo);
@@ -101,14 +107,36 @@ export function MenuVisual() {
     <>
       <Popover
         align="end"
-        label="Configuración visual"
+        label="Configuración de la bandeja"
         className="max-h-[85vh] w-[22rem] max-w-[calc(100vw-1.5rem)] space-y-3 overflow-y-auto bg-surface p-3"
         trigger={
-          <Button variant="ghost" size="icon-sm" aria-label="Configuración visual" title="Configuración visual">
-            <Palette />
+          <Button variant="ghost" size="icon-sm" aria-label="Configuración de la bandeja" title="Configuración de la bandeja" className={cn("relative", silenciado && "bg-warning/15 text-[#b45309] dark:text-warning")}>
+            <Settings />
+            {silenciado ? <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-warning ring-2 ring-surface" /> : null}
           </Button>
         }
       >
+        {silencio ? (
+          <Seccion icono={silenciado ? <BellOff /> : <Bell />} titulo="Avisos">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={silenciado}
+              aria-label={silenciado ? "Activar todo" : "Silenciar todo"}
+              onClick={() => change({ key: "silencio", value: silenciado ? "OFF" : "ON" })}
+              className={cn("flex w-full cursor-pointer items-center gap-3 rounded-lg border-2 px-3 py-2 text-left transition", silenciado ? "border-warning bg-warning/15" : "border-border-input bg-surface hover:border-foreground/40")}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-semibold">{silenciado ? "Todo silenciado" : "Silenciar todo"}</span>
+                <span className="block text-[11.5px] text-muted">{silenciado ? "Toca para activar el sonido y los avisos de todos los chats" : "Apaga el sonido y los avisos de todos los chats"}</span>
+              </span>
+              <span aria-hidden className={cn("relative h-6 w-10 shrink-0 rounded-full transition", silenciado ? "bg-warning" : "bg-border-input")}>
+                <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", silenciado ? "left-[18px]" : "left-0.5")} />
+              </span>
+            </button>
+          </Seccion>
+        ) : null}
+
         <Seccion icono={<Palette />} titulo="Fondo del chat">
           <div className="grid grid-cols-4 gap-1.5">
             {FONDOS.map((f) => (

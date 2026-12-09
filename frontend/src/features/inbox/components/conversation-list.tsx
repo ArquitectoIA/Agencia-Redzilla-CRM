@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArrowLeft, ChevronDown, ChevronRight, Search, ShieldBan, SlidersHorizontal, UserPlus } from "lucide-react";
+import { Archive, ArrowLeft, ChevronDown, ChevronRight, ListChecks, Search, ShieldBan, SlidersHorizontal, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Input, Select, Skeleton, Tip } from "@/components/ui/primitives";
@@ -21,8 +21,7 @@ import { alternarEtiqueta, etiquetasDelFiltro, VACIO_DE_VISTA, VISTAS_PRINCIPALE
 import { VIEW_LABEL, type InboxView } from "../types";
 import { BarraDeListas } from "./barra-de-listas";
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
-import { MenuUtilidades } from "./menu-utilidades";
-import { MenuVisual } from "./menu-visual";
+import { MenuConfiguracion } from "./menu-configuracion";
 import { ConversationItem } from "./conversation-item";
 
 /** Botón de vista. Marcado con `aria-pressed` para que se distinga también sin mirar el color. */
@@ -171,16 +170,6 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         <div className="flex items-center justify-between">
           <h1 className="font-display text-xl font-bold">Bandeja</h1>
           <div className="flex items-center gap-1">
-            {account && account.role !== "VIEWER" ? (
-              <Tip content="Añadir contacto">
-                <Button variant="primary" size="sm" onClick={() => setNuevoContacto(true)} aria-label="Añadir contacto" className="mr-1 gap-1.5 px-2.5 shadow-sm">
-                  <UserPlus />
-                  <span className="hidden min-[420px]:inline">Añadir</span>
-                </Button>
-              </Tip>
-            ) : null}
-            <MenuUtilidades puedeElegir={puedeElegir} seleccionando={seleccionando} onAlternarSeleccion={() => (seleccionando ? salirDeSeleccion() : empezarASeleccionar())} />
-            <MenuVisual />
             <Popover
               align="end"
               trigger={
@@ -226,6 +215,29 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                 ) : null}
               </div>
             </Popover>
+            {puedeElegir ? (
+              <Tip content={seleccionando ? "Dejar de elegir" : "Elegir varios chats"}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => (seleccionando ? salirDeSeleccion() : empezarASeleccionar())}
+                  aria-label="Elegir varios chats"
+                  aria-pressed={seleccionando}
+                  className={cn(seleccionando && "bg-success/15 text-success")}
+                >
+                  <ListChecks />
+                </Button>
+              </Tip>
+            ) : null}
+            <MenuConfiguracion />
+            {account && account.role !== "VIEWER" ? (
+              <Tip content="Añadir contacto">
+                <Button variant="primary" size="sm" onClick={() => setNuevoContacto(true)} aria-label="Añadir contacto" className="ml-1 gap-1.5 px-2.5 shadow-sm">
+                  <UserPlus />
+                  <span className="hidden min-[420px]:inline">Añadir</span>
+                </Button>
+              </Tip>
+            ) : null}
           </div>
         </div>
         <div className="relative">
