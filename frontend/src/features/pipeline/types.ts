@@ -54,6 +54,8 @@ export interface BoardCard extends Opportunity {
   conversation: { id: string; channelType: CanalDelChat; channelName: string; assigneeId: string | null; lastMessageAt: string; lastInboundAt: string | null; aiEnabled: boolean; aiState: AiState } | null;
   /** ¿La marqué con la estrella? (la estrella es de cada persona) */
   favorite: boolean;
+  /** ¿La archivé yo? */
+  archived: boolean;
   person: { id: string; name: string | null; blockedAt: string | null; identifiers: { type: string; value: string }[]; tags: { tag: { id: string; name: string; color: string } }[] };
 }
 
@@ -92,4 +94,6 @@ export interface BoardQuery {
   tagId?: string;
   onlyStale?: boolean;
   onlyFavorites?: boolean;
+  onlyArchived?: boolean;
+  ai?: "on" | "off";
 }

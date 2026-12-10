@@ -46,6 +46,8 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
   if (filtros.escribio) pastillas.push({ clave: "escribio", texto: `Escribió: ${RANGOS.find((r) => r.value === filtros.escribio)?.label}` });
   if (filtros.estancadas) pastillas.push({ clave: "estancadas", texto: "Solo estancadas" });
   if (filtros.favoritos) pastillas.push({ clave: "favoritos", texto: "Solo favoritos" });
+  if (filtros.archivados) pastillas.push({ clave: "archivados", texto: "Solo archivados" });
+  if (filtros.ia) pastillas.push({ clave: "ia", texto: filtros.ia === "on" ? "Con IA" : "Sin IA" });
 
   return (
     <div className="space-y-2">
@@ -71,6 +73,11 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
               {CHANNEL_META[c].label}
             </option>
           ))}
+        </Select>
+        <Select value={filtros.ia} onChange={(e) => poner("ia", e.target.value as FiltrosEmbudo["ia"])} className="h-9 w-44" aria-label="Atención de la IA">
+          <option value="">Con y sin IA</option>
+          <option value="on">Con IA atendiendo</option>
+          <option value="off">Sin IA</option>
         </Select>
         <Popover
           align="start"
@@ -104,6 +111,10 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm">Solo mis favoritos</span>
             <Switch checked={filtros.favoritos} onCheckedChange={(v) => poner("favoritos", v)} label="Solo mis favoritos" />
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm">Solo los archivados</span>
+            <Switch checked={filtros.archivados} onCheckedChange={(v) => poner("archivados", v)} label="Solo los archivados" />
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm">Solo las estancadas</span>

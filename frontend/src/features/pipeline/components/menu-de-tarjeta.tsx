@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Archive, Eraser, IdCard, MoreVertical, ShieldBan, ShieldCheck, Star, StarOff, Tag, UserMinus } from "lucide-react";
+import { Archive, ArchiveRestore, Eraser, IdCard, MoreVertical, ShieldBan, ShieldCheck, Star, StarOff, Tag, UserMinus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -57,8 +57,9 @@ export function MenuDeTarjeta({ card, onInfo }: { card: BoardCard; onInfo: () =>
                 {card.favorite ? <StarOff /> : <Star />}
                 {card.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
               </DropdownItem>
-              <DropdownItem onSelect={() => personal.archivar.mutate(true)}>
-                <Archive /> Archivar contacto
+              <DropdownItem onSelect={() => personal.archivar.mutate(!card.archived)}>
+                {card.archived ? <ArchiveRestore /> : <Archive />}
+                {card.archived ? "Desarchivar contacto" : "Archivar contacto"}
               </DropdownItem>
               <DropdownSeparator />
               {bloqueado ? (
