@@ -139,6 +139,27 @@ test.describe("Embudo de ventas", () => {
     await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
   });
 
+  test("«Añadir» también funciona en Ganado y Perdido, igual que en las demás columnas", async ({ app }) => {
+    await abrir(app, "/pipeline");
+    const nombre = `Cierre ${Date.now() % 100000}`;
+    await crearEmbudo(app, nombre);
+    for (const columna of ["Ganado", "Perdido"]) {
+      await app.getByRole("button", { name: `Añadir a ${columna}` }).click();
+      const dialogo = app.getByRole("dialog");
+      const opciones = dialogo.getByRole("option");
+      await expect(opciones.first()).toBeVisible();
+      await opciones.first().click();
+      await dialogo.getByRole("button", { name: "Agregar", exact: true }).click();
+      await expect(dialogo).toHaveCount(0);
+      await expect(app.locator(`[data-columna="${columna}"]`).locator("[data-card]")).toHaveCount(1);
+    }
+    // Limpieza.
+    await app.getByRole("tab", { name: nombre }).click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
+    await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
+  });
+
   test("«Añadir» en una columna pone al contacto en esa columna y ya no se ofrece de nuevo", async ({ app }) => {
     // Embudo propio y vacío, para no depender de los datos de demostración.
     await abrir(app, "/pipeline");
