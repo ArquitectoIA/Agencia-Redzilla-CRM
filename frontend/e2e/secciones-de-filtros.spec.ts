@@ -21,6 +21,24 @@ test.describe("Secciones de los filtros", () => {
     await expect(app.getByRole("button", { name: /^Sin responder/ })).toBeVisible();
   });
 
+  test("los números de Atención van en rojo y los de Reparto en negro", async ({ app }) => {
+    await abrir(app, "/bandeja");
+    await abrirFiltros(app);
+    const fondo = (seccion: string) =>
+      seccionDeFiltros(app, seccion)
+        .locator("button[aria-pressed] span")
+        .filter({ hasText: /^\d+$/ })
+        .first()
+        .evaluate((e) => getComputedStyle(e).backgroundColor);
+    const rojoAtencion = await fondo("Atención");
+    const negroReparto = await fondo("Reparto");
+    expect(rojoAtencion).not.toBe(negroReparto);
+    // Rojo: domina el canal rojo sobre el verde y el azul.
+    const [r, g, b] = rojoAtencion.match(/\d+/g)!.map(Number);
+    expect(r).toBeGreaterThan(g + 80);
+    expect(r).toBeGreaterThan(b + 80);
+  });
+
   test("lo que se deja cerrado se recuerda al recargar", async ({ app }) => {
     await abrir(app, "/bandeja");
     await abrirFiltros(app);
