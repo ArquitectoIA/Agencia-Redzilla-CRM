@@ -87,6 +87,34 @@ export function SeccionDeEmbudos({ embudos, elegidos, onAlternar, onQuitar }: { 
   );
 }
 
+/**
+ * Las etapas de cada embudo como filtro: se marcan varias a la vez, de uno o de varios embudos. Con más de un embudo, las
+ * etapas van agrupadas bajo el nombre de su embudo. Pasa el chat de quien tenga una oportunidad en cualquiera de las elegidas.
+ */
+export function SeccionDeEtapas({ embudos, elegidas, onAlternar, onQuitar }: { embudos: Pipeline[] | undefined; elegidas: string[]; onAlternar: (id: string) => void; onQuitar: () => void }) {
+  const conEtapas = (embudos ?? []).filter((p) => p.stages?.length);
+  if (!conEtapas.length) return null;
+  return (
+    <Seccion id="etapas" titulo="Etapas" marcadas={elegidas.length} onQuitar={onQuitar}>
+      {conEtapas.map((p) => (
+        <div key={p.id} role="group" aria-label={p.name}>
+          {conEtapas.length > 1 ? <p className="truncate px-2.5 pt-1.5 pb-0.5 text-[11px] font-medium text-muted">{p.name}</p> : null}
+          {[...p.stages]
+            .sort((a, b) => a.position - b.position)
+            .map((e) => (
+              <button key={e.id} type="button" aria-pressed={elegidas.includes(e.id)} onClick={() => onAlternar(e.id)} title={conEtapas.length > 1 ? `${e.name} · ${p.name}` : e.name} className={FILA}>
+                <span aria-hidden className="grid size-[18px] shrink-0 place-items-center">
+                  <span className="size-2.5 rounded-full" style={{ background: e.color ?? "var(--color-muted)" }} />
+                </span>
+                <span className="min-w-0 flex-1 truncate">{e.name}</span>
+              </button>
+            ))}
+        </div>
+      ))}
+    </Seccion>
+  );
+}
+
 /** El botón de arriba de la lista: abre la administración de etiquetas (crear, renombrar, colorear, borrar). */
 export function BotonAdministrarEtiquetas({ onClick }: { onClick: () => void }) {
   return (

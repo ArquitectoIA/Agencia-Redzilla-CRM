@@ -40,11 +40,13 @@ export function leerFiltros(params: Parametros, vistaPorDefecto: InboxView, perm
   const responsable = params.get("responsable");
   const etiqueta = params.get("etiqueta");
   const embudo = params.get("embudo");
+  const etapa = params.get("etapa");
   const texto = params.get("q")?.trim();
   if (canal) filtros.channelId = canal;
   if (responsable) filtros.assigneeId = responsable;
   if (etiqueta) filtros.tagId = etiqueta;
   if (embudo) filtros.pipelineId = embudo;
+  if (etapa) filtros.stageId = etapa;
   if (texto) filtros.search = texto;
   if (params.get("favoritos") === "1") filtros.favorite = true;
   if (params.get("archivadas") === "1") filtros.archived = true;
@@ -63,6 +65,7 @@ export function escribirFiltros(filtros: InboxFilters, vistaPorDefecto: InboxVie
   if (filtros.assigneeId) params.set("responsable", filtros.assigneeId);
   if (filtros.tagId) params.set("etiqueta", filtros.tagId);
   if (filtros.pipelineId) params.set("embudo", filtros.pipelineId);
+  if (filtros.stageId) params.set("etapa", filtros.stageId);
   const texto = filtros.search?.trim();
   if (texto) params.set("q", texto);
   if (filtros.sort === "sla") params.set("orden", "sla");
