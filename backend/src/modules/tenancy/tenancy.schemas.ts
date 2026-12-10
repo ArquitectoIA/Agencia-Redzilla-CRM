@@ -41,6 +41,7 @@ export const updateAccountSettingsSchema = z.object({
   currency: z.string().length(3).optional(),
   timezone: z.string().optional(),
   monthlySalesGoal: z.coerce.number().nonnegative().optional(),
+  slaEnabled: z.boolean().optional(),
   slaNewLeadMinutes: z.coerce.number().int().min(1).max(240).optional(),
   slaOngoingMinutes: z.coerce.number().int().min(1).max(1440).optional(),
   slaResolutionHours: z.number().int().min(1).max(720).nullable().optional(),

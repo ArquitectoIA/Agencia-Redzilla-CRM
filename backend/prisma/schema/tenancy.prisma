@@ -33,6 +33,8 @@ model Account {
   saleLabel         String       @default("Oportunidad")
   niche             String?
   monthlySalesGoal  Decimal?     @db.Decimal(14, 2)
+  /// Interruptor de todos los tiempos de respuesta: apagado, no corre el reloj, no se reasigna y «Vencidas» queda vacía
+  slaEnabled        Boolean      @default(true)
   slaNewLeadMinutes Int          @default(5)
   slaOngoingMinutes Int          @default(15)
   /// Horas para resolver un chat desde que se abre; sin valor, la cuenta no tiene plazo de resolución

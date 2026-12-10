@@ -167,12 +167,16 @@ export class AnalyticsService {
     const now = new Date();
     const endOfDay = new Date(now);
     endOfDay.setHours(23, 59, 59, 999);
+    const sla = await this.prisma.account.findUnique({ where: { id: accountId }, select: { slaEnabled: true } });
+    const slaEncendido = sla?.slaEnabled !== false;
     const [overdueConversations, unassigned, overdueTasks, todayTasks, staleOpps, unanswered] = await Promise.all([
-      this.prisma.conversation.findMany({
-        where: { accountId, ...mine, slaDueAt: { lt: now }, status: 'OPEN' },
-        select: { id: true, slaDueAt: true, person: { select: { name: true } }, assigneeId: true },
-        take: 10,
-      }),
+      slaEncendido
+        ? this.prisma.conversation.findMany({
+            where: { accountId, ...mine, slaDueAt: { lt: now }, status: 'OPEN' },
+            select: { id: true, slaDueAt: true, person: { select: { name: true } }, assigneeId: true },
+            take: 10,
+          })
+        : Promise.resolve([]),
       scope.role === 'ADVISOR'
         ? Promise.resolve([])
         : this.prisma.conversation.findMany({
