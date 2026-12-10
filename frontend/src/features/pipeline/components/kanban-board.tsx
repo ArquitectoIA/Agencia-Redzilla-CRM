@@ -7,6 +7,7 @@ import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable 
 import { CSS } from "@dnd-kit/utilities";
 import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ArrowUpDown, ChevronsRight, Clock, GripHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
 import confetti from "./confetti";
+import campanita from "./sonido";
 import { Avatar } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -37,6 +38,8 @@ interface AccionesDeTarjeta {
   /** Contactos marcados con la casilla (para actuar sobre varios a la vez). */
   marcados: Set<string>;
   onMarcar: (id: string) => void;
+  /** La tarjeta que acaba de cambiar de columna: cae con una animación breve. */
+  recienMovida: string | null;
   /** Vista compacta: cada tarjeta ocupa solo un par de líneas. */
   compacta: boolean;
 }
@@ -84,12 +87,22 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
       {...(overlay ? {} : attributes)}
       data-card={card.id}
       onClick={abrir}
-      onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && abrir(e)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter") abrir(e);
+        // Espacio marca o desmarca la tarjeta (las flechas la recorren: ver el tablero).
+        else if (e.key === " " && !overlay) {
+          e.preventDefault();
+          acciones.onMarcar(card.id);
+        }
+      }}
       className={cn(
         "group relative cursor-pointer rounded-xl border bg-surface p-3.5 shadow-card transition select-none hover:border-brand/40 hover:shadow-pop active:cursor-grabbing",
         card.isStale ? "border-warning/60" : "border-border-input/50",
         nivel === 2 ? "border-l-[4px] border-l-danger" : nivel === 1 ? "border-l-[4px] border-l-warning" : "",
         marcado && "border-brand bg-brand-soft/40 ring-2 ring-brand/30",
+        acciones.recienMovida === card.id && "animate-tarjeta-cae motion-reduce:animate-none",
+        "outline-none focus-visible:ring-2 focus-visible:ring-brand/50",
         chatAbierto && "border-brand ring-2 ring-brand/25",
         isDragging && !overlay && "opacity-30",
         overlay && "rotate-2 cursor-grabbing shadow-pop",
@@ -340,7 +353,7 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
         </div>
         <p className="mt-1 flex items-center justify-between gap-2 text-[12px] text-muted tabular">
           <span>
-            {formatMoney(col.total, account?.currency, true)} {col.stage.kind === "OPEN" ? `· esperado ${formatMoney(col.expected, account?.currency, true)}` : ""}
+            <b className="text-[14px] font-bold text-foreground">{formatMoney(col.total, account?.currency, true)}</b> {col.stage.kind === "OPEN" ? `· esperado ${formatMoney(col.expected, account?.currency, true)}` : ""}
           </span>
           <span className="inline-flex items-center gap-1">
             <DropdownMenu>
@@ -374,7 +387,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
   /** Vista compacta (se recuerda en este navegador). */
   compacta: boolean;
   /** Dueño y administrador: agregar, renombrar y eliminar columnas. */
-  puedeEditarColumnas?: boolean; board: Board; query: BoardQuery; /** Abre «Añadir» en la columna; sin él (observador) no hay botón. */ onAnadir?: (stage: Board["columns"][number]["stage"]) => void } & Omit<AccionesDeTarjeta, "ultimoArrastre" | "marcados" | "onMarcar" | "compacta">) {
+  puedeEditarColumnas?: boolean; board: Board; query: BoardQuery; /** Abre «Añadir» en la columna; sin él (observador) no hay botón. */ onAnadir?: (stage: Board["columns"][number]["stage"]) => void } & Omit<AccionesDeTarjeta, "ultimoArrastre" | "marcados" | "onMarcar" | "compacta" | "recienMovida">) {
   const move = useMoveOpportunity(query);
   // Ratón: arrastra al mover 6 píxeles. Dedo: hay que mantener pulsado un momento, para que deslizar siga desplazando la pantalla.
   const sensors = useSensors(useSensor(RatonDelTablero), useSensor(DedoDelTablero));
@@ -402,10 +415,43 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
   // Orden de cada columna: se recuerda en este navegador.
   const [ordenesTxt, guardarOrdenes] = useAjusteLocal("redzy.embudo.orden", "{}");
   const ordenes: Record<string, Orden> = (() => { try { return JSON.parse(ordenesTxt) as Record<string, Orden>; } catch { return {}; } })();
+  // La tarjeta que acaba de caer en otra columna se anima un momento.
+  const [recienMovida, setRecienMovida] = useState<string | null>(null);
+  const destacar = (id: string) => {
+    setRecienMovida(id);
+    setTimeout(() => setRecienMovida((actual) => (actual === id ? null : actual)), 900);
+  };
+  const [sonido] = useAjusteLocal("redzy.embudo.sonido", "0");
+  // Con una tarjeta enfocada (Tab), las flechas recorren el tablero: arriba/abajo dentro de la columna, izquierda/derecha entre columnas.
+  function navegarConFlechas(e: React.KeyboardEvent<HTMLElement>) {
+    const t = e.target as HTMLElement;
+    if (!t.matches("[data-card]") || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    const columna = t.closest<HTMLElement>("[data-columna]");
+    if (!columna) return;
+    e.preventDefault();
+    const tarjetas = [...columna.querySelectorAll<HTMLElement>("[data-card]")];
+    const i = tarjetas.indexOf(t);
+    let destino: HTMLElement | undefined;
+    if (e.key === "ArrowDown") destino = tarjetas[i + 1];
+    else if (e.key === "ArrowUp") destino = tarjetas[i - 1];
+    else {
+      const columnas = [...(t.closest("[data-franja-tablero]")?.querySelectorAll<HTMLElement>("[data-columna]:not([data-colapsada])") ?? [])];
+      const paso = e.key === "ArrowRight" ? 1 : -1;
+      for (let k = columnas.indexOf(columna) + paso; k >= 0 && k < columnas.length; k += paso) {
+        const lista = columnas[k].querySelectorAll<HTMLElement>("[data-card]");
+        if (lista.length) {
+          destino = lista[Math.min(i, lista.length - 1)];
+          break;
+        }
+      }
+    }
+    destino?.focus();
+    destino?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
   const alternarMarca = (id: string) => setMarcados((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const [closing, setClosing] = useState<{ card: BoardCard; stageId: string; kind: "WON" | "LOST" } | null>(null);
   const ultimoArrastre = useRef(0);
-  const acciones: AccionesDeTarjeta = { onVerChat, onInfo, hrefContacto, chatAbiertoId, ultimoArrastre: () => ultimoArrastre.current, marcados, onMarcar: alternarMarca, compacta };
+  const acciones: AccionesDeTarjeta = { onVerChat, onInfo, hrefContacto, chatAbiertoId, ultimoArrastre: () => ultimoArrastre.current, marcados, onMarcar: alternarMarca, recienMovida, compacta };
 
   const franja = useRef<HTMLDivElement>(null);
 
@@ -467,7 +513,10 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
     if (!stageId || stageId === card.stageId) return;
     const stage = board.columns.find((c) => c.stage.id === stageId)?.stage;
     if (stage?.kind === "WON" || stage?.kind === "LOST") setClosing({ card, stageId, kind: stage.kind });
-    else move.mutate({ id: card.id, stageId });
+    else {
+      destacar(card.id);
+      move.mutate({ id: card.id, stageId });
+    }
   }
 
   return (
@@ -502,7 +551,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
         <div className="pointer-events-none absolute inset-x-4 top-1 flex h-[88px] items-center justify-center gap-3 rounded-2xl border border-dashed border-border-input/60 bg-foreground/[0.035] text-[13.5px] font-medium text-muted md:inset-x-8" aria-hidden>
           <ChevronsLeftRight className="size-6" /> Pasa el ratón por esta franja y usa la rueda para moverte entre las columnas
         </div>
-        <div ref={franja} data-franja-tablero className="scroll-thin flex h-full gap-8 overflow-x-auto px-4 pt-[104px] pb-4 md:px-8">
+        <div ref={franja} onKeyDown={navegarConFlechas} data-franja-tablero className="scroll-thin flex h-full gap-8 overflow-x-auto px-4 pt-[104px] pb-4 md:px-8">
           <SortableContext items={board.columns.map((c) => `col:${c.stage.id}`)} strategy={horizontalListSortingStrategy}>
           {board.columns.map((col) => (
             <Column
@@ -527,7 +576,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
         </div>
       </div>
       {elegidas.length > 0 ? <BarraDeSeleccion elegidas={elegidas} etapasAbiertas={board.columns.filter((c) => c.stage.kind === "OPEN").map((c) => c.stage)} onLimpiar={() => setMarcados(new Set())} /> : null}
-      <DragOverlay>{active ? <Card card={active} overlay acciones={acciones} abierta /> : null}</DragOverlay>
+      <DragOverlay dropAnimation={{ duration: 220, easing: "cubic-bezier(0.18, 0.67, 0.6, 1.22)" }}>{active ? <Card card={active} overlay acciones={acciones} abierta /> : null}</DragOverlay>
       {closing ? (
         <CloseDealDialog
           open
@@ -540,7 +589,11 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
               { id: closing.card.id, stageId: closing.stageId, ...v },
               {
                 onSuccess: () => {
-                  if (closing.kind === "WON") confetti();
+                  if (closing.kind === "WON") {
+                    confetti();
+                    if (sonido === "1") campanita();
+                  }
+                  destacar(closing.card.id);
                   setClosing(null);
                 },
               },

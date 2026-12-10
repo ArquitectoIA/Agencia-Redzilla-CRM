@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, LayoutGrid, List, Plus, Rows3 } from "lucide-react";
+import { ChevronRight, LayoutGrid, List, Plus, Rows3, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Segmented, Skeleton } from "@/components/ui/primitives";
 import { PageHeader } from "@/components/layout/page-header";
@@ -54,6 +54,9 @@ export function PipelinePage() {
   // Vista compacta: se recuerda en este navegador.
   const [compactaTxt, guardarCompacta] = useAjusteLocal("redzy.embudo.compacta", "0");
   const compacta = compactaTxt === "1";
+  // Sonido al ganar una venta (apagado por defecto).
+  const [sonidoTxt, guardarSonido] = useAjusteLocal("redzy.embudo.sonido", "0");
+  const conSonido = sonidoTxt === "1";
   // Filtro «Línea»: si ese número no tiene embudo, no se muestra ningún tablero.
   const [linea, setLinea] = useState("");
   const members = useMemberMap();
@@ -125,6 +128,18 @@ export function PipelinePage() {
                   className={cn("inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold transition", compacta ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface hover:bg-surface-2")}
                 >
                   <Rows3 className="size-4" /> Compacta
+                </button>
+              ) : null}
+              {view === "board" ? (
+                <button
+                  type="button"
+                  aria-pressed={conSonido}
+                  aria-label="Sonido al ganar una venta"
+                  onClick={() => guardarSonido(conSonido ? "0" : "1")}
+                  title={conSonido ? "Sonido activado al ganar una venta" : "Activar el sonido al ganar una venta"}
+                  className={cn("grid size-9 cursor-pointer place-items-center rounded-lg border transition", conSonido ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface text-muted hover:bg-surface-2")}
+                >
+                  {conSonido ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
                 </button>
               ) : null}
               <Segmented
