@@ -66,12 +66,7 @@ export const countActiveFilters = (f: ContactFilters) => f.tagIds.length + f.sta
 /** Cifras de la parte de arriba de la lista. */
 export interface ContactStats {
   total: number;
-  /** Contactos que llegaron por anuncios de Meta en los últimos 7 días, y en los 7 anteriores. */
-  metaAds7: number;
-  metaAdsPrev7: number;
-  /** Personas del equipo a quienes se les puede asignar. */
-  advisors: number;
-  channels: { id: string; type: string; name: string; displayIdentifier: string | null; /** Solo WhatsApp: por la API oficial o en coexistencia. */ mode: "API" | "COEXISTENCE" | null }[];
+  channels: { id: string; type: string; name: string; displayIdentifier: string | null; /** Contactos que han chateado por esta línea. */ total: number; /** Solo WhatsApp: por la API oficial o en coexistencia. */ mode: "API" | "COEXISTENCE" | null }[];
 }
 
 export interface ContactListItem {
@@ -85,6 +80,8 @@ export interface ContactListItem {
   statusChangedAt?: string | null;
   /** Marcado con la estrella «Seguimiento» */
   followUp?: boolean;
+  /** Línea a la que se cargó al importarlo. */
+  lineId?: string | null;
   source: PersonSource | null;
   city: string | null;
   score: number | null;
@@ -127,6 +124,18 @@ export interface PersonCall {
   durationSec: number | null;
   notes: string | null;
   calledAt: string;
+}
+
+/** Un mensaje destacado por el equipo en un chat de esta persona. */
+export interface MensajeDestacado {
+  id: string;
+  conversationId: string;
+  channelName: string;
+  direction: "IN" | "OUT";
+  type: string;
+  body: string | null;
+  at: string;
+  starredAt: string;
 }
 
 export type MediaKind = "image" | "video" | "audio" | "document" | "link";
@@ -264,6 +273,42 @@ export interface ImportSummary {
   rejected: { row: number; reason: "NO_PHONE" | "DUPLICATE" | "NOT_LOADED" }[];
   truncated: boolean;
   tag: { id: string; name: string };
+  /** La carga que se puede deshacer unos minutos (null si no creó contactos nuevos). */
+  batch?: ImportBatch | null;
+}
+
+/** Qué encontró la revisión de un archivo antes de importarlo. */
+export interface ImportCheck {
+  total: number;
+  willCreate: number;
+  existing: number;
+  noPhone: number;
+  invalid: number;
+  duplicates: number;
+  issues: { row: number; name: string; phone: string; reason: "NO_PHONE" | "INVALID" | "DUPLICATE" }[];
+  truncated: boolean;
+}
+
+/** Una línea del historial de cargas y descargas. */
+export interface Transfer {
+  id: string;
+  kind: "IMPORT" | "EXPORT" | "UNDO";
+  at: string;
+  userName: string | null;
+  file: string | null;
+  count: number;
+  created: number | null;
+  rejected: number | null;
+}
+
+/** Una carga de contactos que todavía se puede deshacer. */
+export interface ImportBatch {
+  id: string;
+  created: number;
+  createdAt: string;
+  expiresAt: string;
+  /** Segundos que quedan para deshacerla (con el reloj del servidor). */
+  remainingSeconds: number;
 }
 
 export const IDENTIFIER_LABEL: Record<string, string> = {

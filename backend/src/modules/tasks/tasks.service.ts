@@ -16,6 +16,8 @@ export interface CreateTaskInput {
   assigneeId?: string;
   isNextAction?: boolean;
   reason?: string;
+  isReminder?: boolean;
+  onlyIfNoReply?: boolean;
 }
 
 /** Seguimientos y «siguiente acción» de cada conversación (inspirado en Pipedrive). */
@@ -100,11 +102,30 @@ export class TasksService {
         isNextAction: input.isNextAction ?? false,
         suggestedByAi: input.suggestedByAi ?? false,
         reason: input.reason,
+        isReminder: input.isReminder ?? false,
+        onlyIfNoReply: (input.isReminder && input.onlyIfNoReply) ?? false,
       },
     });
     await this.events.publish(accountId, 'task.created', { taskId: task.id, conversationId: input.conversationId ?? null });
     this.realtime.toAccount(accountId, 'task.updated', task);
     return task;
+  }
+
+  /** Recordatorios que ya llegaron a su hora y todavía no avisaron (los más antiguos primero). */
+  dueReminders(now: Date, take: number) {
+    return this.prisma.task.findMany({ where: { isReminder: true, status: 'OPEN', remindedAt: null, dueAt: { lte: now } }, orderBy: { dueAt: 'asc' }, take });
+  }
+
+  /** Toma un recordatorio para avisarlo: si otro servidor lo tomó antes, devuelve falso. */
+  async claimReminder(taskId: string, now: Date): Promise<boolean> {
+    const claim = await this.prisma.task.updateMany({ where: { id: taskId, isReminder: true, remindedAt: null, status: 'OPEN' }, data: { remindedAt: now } });
+    return claim.count > 0;
+  }
+
+  /** Cierra un recordatorio que ya no hace falta avisar (sin que nadie lo atienda). */
+  async dismissReminder(accountId: string, taskId: string, reason: string, now: Date) {
+    const closed = await this.prisma.task.update({ where: { id: taskId }, data: { status: 'DISMISSED', completedAt: now, reason } });
+    this.realtime.toAccount(accountId, 'task.updated', closed);
   }
 
   async complete(taskId: string, status: 'DONE' | 'DISMISSED' = 'DONE') {

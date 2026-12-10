@@ -28,6 +28,12 @@ interface HandoffPayload {
   conversationId: string;
   assigneeId: string | null;
 }
+interface TaskDuePayload {
+  taskId: string;
+  personId: string | null;
+  userId: string;
+  title: string;
+}
 interface MentionedPayload {
   personId: string;
   noteId: string;
@@ -87,6 +93,19 @@ export class PushListener {
           tag: `mention-${noteId}`,
         });
       }
+    });
+  }
+
+  /** Llegó la hora de un recordatorio personal: avisa a quien lo creó (salvo con el silencio general encendido). */
+  @OnEvent(onDomain('task.due'))
+  async onTaskDue(event: DomainEventEnvelope<TaskDuePayload>) {
+    const { taskId, personId, userId, title } = event.payload;
+    await this.safely('task-due', event, async () => {
+      const members = await this.users.activeMembers(event.accountId, { userIds: [userId] });
+      if (members.length === 0) return;
+      const general = await this.preferences.valuesFor(event.accountId, members, 'silencio');
+      if (general.get(userId) === 'ON') return;
+      await this.push.sendToUser(event.accountId, userId, { title: 'Recordatorio', body: cleanText(title, 140), url: personId ? `/contactos?c=${encodeURIComponent(personId)}` : '/seguimientos', tag: `reminder-${taskId}` });
     });
   }
 

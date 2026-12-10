@@ -18,7 +18,7 @@ import { useMemberMap } from "@/features/team";
 import { SelectorDeAsesor } from "./selector-de-asesor";
 import { dayLabel } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
-import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useGuardarStickerDeMensaje, useMessages, useReaccionar } from "../hooks/use-inbox";
+import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useGuardarStickerDeMensaje, useMessages, useReaccionar, useDestacarMensaje } from "../hooks/use-inbox";
 import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-presencia";
 import type { Message } from "../types";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
@@ -71,6 +71,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const [citaElegida, setCitaElegida] = useState<{ conversationId: string; m: Message } | null>(null);
   const citado = citaElegida?.conversationId === conversationId ? citaElegida.m : null;
   const reaccionar = useReaccionar(conversationId);
+  const destacar = useDestacarMensaje(conversationId);
   const composer = useRef<ManejoDeComposer>(null);
   const [arrastrando, setArrastrando] = useState(false);
   const guardarSticker = useGuardarStickerDeMensaje();
@@ -225,6 +226,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         onCitar: (m) => setCitaElegida({ conversationId, m }),
         onReaccionar: (m, emoji) => reaccionar.mutate({ messageId: m.id, emoji }),
         onReenviar: (m) => setMarcados({ conversationId, ids: [m.id] }),
+        onDestacar: (m) => destacar.mutate({ messageId: m.id, starred: !m.starredAt }),
         onGuardarSticker: (m) =>
           guardarSticker.mutate(
             { conversationId, messageId: m.id },

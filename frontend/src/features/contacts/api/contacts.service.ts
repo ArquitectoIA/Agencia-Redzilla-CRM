@@ -1,5 +1,5 @@
 import { api } from "@/lib/api/client";
-import type { CallDirection, CallOutcome, PersonMedia, ContactSource, BulkAction, ContactFilters, ContactStats, ContactListItem, ContactProfile, ExportColumnKey, ExportMedia, ImportMapping, ImportPreview, ImportSummary, Person, PersonGender, PersonStatus } from "../types";
+import type { ImportCheck, Transfer, ImportBatch, CallDirection, CallOutcome, MensajeDestacado, PersonMedia, ContactSource, BulkAction, ContactFilters, ContactStats, ContactListItem, ContactProfile, ExportColumnKey, ExportMedia, ImportMapping, ImportPreview, ImportSummary, Person, PersonGender, PersonSource, PersonStatus } from "../types";
 
 /** Los filtros como van en la URL de la lista (las listas, separadas por comas). */
 /** Un día (AAAA-MM-DD) como instante: el inicio o el final de ese día en la hora de quien mira. */
@@ -34,6 +34,17 @@ export const filterBody = (f: Partial<ContactFilters>) => ({
 export const contactsService = {
   list: (filters: Partial<ContactFilters> & { take?: number }, cursor?: string) =>
     api.get<{ items: ContactListItem[]; nextCursor: string | null; total: number | null }>("/contacts", { query: { ...filterQuery(filters), cursor, take: filters.take } }),
+  plantilla: () => api.postFile("/contacts/import/template"),
+  /** Revisa el archivo con las columnas elegidas sin crear nada. */
+  revisarArchivo: (file: File, options: { mapping: ImportMapping }) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("options", JSON.stringify(options));
+    return api.post<ImportCheck>("/contacts/import/check", form);
+  },
+  historial: () => api.get<Transfer[]>("/contacts/transfers"),
+  ultimaCarga: () => api.get<ImportBatch | null>("/contacts/imports/recent"),
+  deshacerCarga: (id: string) => api.post<{ deleted: number; kept: number }>(`/contacts/imports/${id}/undo`, {}),
   stats: (channelId?: string) => api.get<ContactStats>("/contacts/stats", { query: { channelId: channelId || undefined } }),
   /** Acción sobre varios contactos: los elegidos (`ids`) o todos los que coinciden con los filtros (`filter`). */
   bulk: (target: { ids: string[] } | { filter: Partial<ContactFilters> }, action: BulkAction) =>
@@ -46,6 +57,9 @@ export const contactsService = {
   removeCall: (id: string, callId: string) => api.delete(`/contacts/${id}/calls/${callId}`),
   setEmail: (id: string, email: string) => api.put<{ email: string | null }>(`/contacts/${id}/email`, { email }),
   media: (id: string) => api.get<PersonMedia>(`/contacts/${id}/media`),
+  destacados: (id: string) => api.get<MensajeDestacado[]>(`/contacts/${id}/starred`),
+  /** Destaca (`true`) o quita el destacado (`false`) de un mensaje de un chat. */
+  destacar: (conversationId: string, messageId: string, starred: boolean) => api.put<{ id: string; starred: boolean }>(`/contacts/conversations/${conversationId}/messages/${messageId}/star`, { starred }),
   addNote: (id: string, body: string, pinned?: boolean, conversationId?: string, mentionIds?: string[]) => api.post(`/contacts/${id}/notes`, { body, pinned, conversationId, mentionIds }),
   pinNote: (id: string, noteId: string, pinned: boolean) => api.patch(`/contacts/${id}/notes/${noteId}`, { pinned }),
   removeNote: (id: string, noteId: string, conversationId?: string) => api.delete(`/contacts/${id}/notes/${noteId}`, conversationId ? { query: { conversationId } } : undefined),
@@ -62,7 +76,7 @@ export const contactsService = {
     return api.post<ImportPreview>("/contacts/import/preview", form);
   },
   /** Paso 2: crea los contactos con las columnas elegidas. */
-  importar: (file: File, options: { mapping: ImportMapping; tagId?: string }) => {
+  importar: (file: File, options: { mapping: ImportMapping; tagId?: string; origin?: PersonSource; ownerId?: string; channelId?: string }) => {
     const form = new FormData();
     form.append("options", JSON.stringify(options));
     form.append("file", file);
@@ -70,7 +84,7 @@ export const contactsService = {
   },
   fuentes: () => api.get<ContactSource[]>("/contacts/sources"),
   previsualizarFuente: (url: string) => api.post<ImportPreview & { kind: string }>("/contacts/sources/preview", { url }),
-  crearFuente: (body: { name: string; url: string; mapping: ImportMapping; tagId?: string; everyMinutes: number }) => api.post<ContactSource>("/contacts/sources", body),
+  crearFuente: (body: { name: string; url: string; mapping: ImportMapping; tagId?: string; origin?: PersonSource; channelId?: string; everyMinutes: number }) => api.post<ContactSource>("/contacts/sources", body),
   editarFuente: (id: string, body: { name?: string; everyMinutes?: number; enabled?: boolean }) => api.patch<ContactSource>(`/contacts/sources/${id}`, body),
   sincronizarFuente: (id: string) => api.post<ContactSource>(`/contacts/sources/${id}/run`),
   borrarFuente: (id: string) => api.delete(`/contacts/sources/${id}`),

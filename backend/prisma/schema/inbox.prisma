@@ -34,6 +34,8 @@ model ChannelConnection {
 
   account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
   conversations Conversation[]
+  /// Contactos cargados a esta línea al importarlos
+  people        Person[]       @relation("PersonLine")
   /// Su embudo (uno por número)
   pipeline      Pipeline?
 
@@ -83,12 +85,12 @@ model Conversation {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  account  Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  person   Person            @relation(fields: [personId], references: [id], onDelete: Cascade)
-  channel  ChannelConnection @relation(fields: [channelId], references: [id])
-  messages Message[]
+  account    Account                 @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  person     Person                  @relation(fields: [personId], references: [id], onDelete: Cascade)
+  channel    ChannelConnection       @relation(fields: [channelId], references: [id])
+  messages   Message[]
   userStates ConversationUserState[]
-  reminders ScheduledReminder[]
+  reminders  ScheduledReminder[]
 
   @@index([accountId, lastMessageAt])
   @@index([accountId, assigneeId])
@@ -186,15 +188,19 @@ model Message {
   errorCode      Int?
   /// Modelo de IA que escribió la respuesta
   aiModel        String?
+  /// Mensaje destacado por el equipo: aparece en la hoja de vida del contacto
+  starredAt      DateTime?
+  starredById    String?
   createdAt      DateTime         @default(now())
 
-  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversation Conversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   attachment   MessageAttachment?
   reactions    MessageReaction[]
 
   @@unique([accountId, externalId])
   @@unique([accountId, conversationId, clientId])
   @@index([conversationId, createdAt])
+  @@index([conversationId, starredAt])
   /// Búsqueda de la bandeja por texto dentro de los mensajes (necesita la extensión pg_trgm)
   @@index([body(ops: raw("gin_trgm_ops"))], type: Gin, map: "Message_body_trgm_idx")
 }
@@ -275,23 +281,23 @@ enum TemplateStatus {
 }
 
 model MessageTemplate {
-  id        String           @id @default(cuid())
-  accountId String
+  id              String           @id @default(cuid())
+  accountId       String
   /// Cuenta de WhatsApp (WABA) de la que se trajo. Vacío: plantilla local, solo para canales simulados.
-  wabaId    String           @default("")
-  name      String
-  language  String           @default("es")
-  category  TemplateCategory @default(UTILITY)
-  body      String
-  status    TemplateStatus   @default(APPROVED)
+  wabaId          String           @default("")
+  name            String
+  language        String           @default("es")
+  category        TemplateCategory @default(UTILITY)
+  body            String
+  status          TemplateStatus   @default(APPROVED)
   /// `components` tal como los entrega Meta; nulo en las locales.
   components      Json?
-  parameterFormat String   @default("POSITIONAL")
+  parameterFormat String           @default("POSITIONAL")
   /// Identificador de la plantilla en Meta: con él se edita y se borra.
   metaId          String?
   /// Motivo del rechazo, tal como lo da Meta (solo si está rechazada).
   rejectedReason  String?
-  createdAt DateTime         @default(now())
+  createdAt       DateTime         @default(now())
 
   media TemplateMedia?
 
@@ -300,17 +306,17 @@ model MessageTemplate {
 
 /// Copia del archivo del encabezado (imagen, video o documento) de una plantilla: se envía con ella cada vez.
 model TemplateMedia {
-  id         String         @id @default(cuid())
-  accountId  String
-  templateId String         @unique
-  kind       AttachmentKind
-  mimeType   String
-  fileName   String
-  sizeBytes  Int
-  data       Bytes
+  id          String         @id @default(cuid())
+  accountId   String
+  templateId  String         @unique
+  kind        AttachmentKind
+  mimeType    String
+  fileName    String
+  sizeBytes   Int
+  data        Bytes
   /// Por canal: el id que WhatsApp le dio al archivo y cuándo ({ [channelId]: { id, at } }). Se reutiliza mientras dure.
-  providerIds Json          @default("{}")
-  createdAt  DateTime       @default(now())
+  providerIds Json           @default("{}")
+  createdAt   DateTime       @default(now())
 
   template MessageTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
 

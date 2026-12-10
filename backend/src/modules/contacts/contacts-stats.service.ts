@@ -8,39 +8,31 @@ export function whatsappMode(settings: unknown): 'API' | 'COEXISTENCE' {
   return (settings as { mode?: string } | null)?.mode === 'COEXISTENCE' ? 'COEXISTENCE' : 'API';
 }
 
-const DAY = 24 * 60 * 60 * 1000;
-
 /** Cifras de la parte de arriba de Contactos: sobre toda la base que la persona puede ver, sin los filtros de la lista. */
 @Injectable()
 export class ContactsStatsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** `channelId`: las cifras de una sola línea (los asesores y los canales siguen siendo de toda la cuenta). */
-  async summary(channelId?: string, now = new Date()) {
+  /** `channelId`: las cifras de una sola línea. */
+  async summary(channelId?: string) {
     const scope = TenantContext.current();
     const base = personWhere(scope, { channelId });
     const count = (extra: object) => this.prisma.person.count({ where: { ...base, AND: [...(Array.isArray(base.AND) ? base.AND : []), extra] } });
-    const since = (days: number) => new Date(now.getTime() - days * DAY);
 
-    const [total, metaAds7, metaAdsPrev7, advisors, channels] = await Promise.all([
+    const [total, channels] = await Promise.all([
       count({}),
-      count({ source: 'META_AD', createdAt: { gte: since(7) } }),
-      count({ source: 'META_AD', createdAt: { gte: since(14), lt: since(7) } }),
-      // Personas del equipo a quienes se les puede asignar un contacto (activas y que no sean observadoras).
-      this.prisma.membership.count({ where: { accountId: scope.accountId, isActive: true, role: { not: 'VIEWER' } } }),
       this.prisma.channelConnection.findMany({
         where: { accountId: scope.accountId, status: 'CONNECTED' },
         select: { id: true, type: true, name: true, displayIdentifier: true, settings: true },
         orderBy: { createdAt: 'asc' },
       }),
     ]);
+    // Cuántos contactos ha tenido cada línea (para las pestañas de la lista).
+    const perChannel = await Promise.all(channels.map((c) => this.prisma.person.count({ where: personWhere(scope, { channelId: c.id }) })));
     return {
       total,
-      metaAds7,
-      metaAdsPrev7,
-      advisors,
       // Cómo está conectado cada WhatsApp: por la API oficial (lo normal) o en coexistencia con la app del teléfono.
-      channels: channels.map(({ settings, ...c }) => ({ ...c, mode: c.type === 'WHATSAPP' ? whatsappMode(settings) : null })),
+      channels: channels.map(({ settings, ...c }, i) => ({ ...c, total: perChannel[i], mode: c.type === 'WHATSAPP' ? whatsappMode(settings) : null })),
     };
   }
 }

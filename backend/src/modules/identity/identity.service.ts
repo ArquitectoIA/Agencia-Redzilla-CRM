@@ -392,7 +392,7 @@ export class IdentityService {
   async importContacts(
     accountId: string,
     rows: ImportContactRow[],
-    opts: { ownerId: string; tagId: string; restrictOwnerId?: string },
+    opts: { ownerId: string; tagId: string; restrictOwnerId?: string; source?: PersonSource },
   ): Promise<{ results: ImportContactResult[] }> {
     if (!(await this.prisma.tag.findFirst({ where: { id: opts.tagId, accountId }, select: { id: true } }))) throw new NotFoundException('Etiqueta no encontrada');
 
@@ -415,7 +415,7 @@ export class IdentityService {
     const fresh = todo.filter((t) => !found.has(t.phone));
     const createdPeople: { personId: string; phone: string }[] = [];
     for (const group of chunk(fresh, IMPORT_CREATE_BATCH)) {
-      const made = await this.createPeople(accountId, group, opts.ownerId);
+      const made = await this.createPeople(accountId, group, opts.ownerId, opts.source ?? 'IMPORT');
       for (const m of made) {
         found.set(m.phone, { id: m.personId, ownerId: opts.ownerId });
         created.add(m.phone);
@@ -445,12 +445,17 @@ export class IdentityService {
     return { results };
   }
 
+  /** Cuáles de estos teléfonos ya son de un contacto de la cuenta (para revisar una carga sin crear nada). */
+  async existingPhones(accountId: string, phones: string[]): Promise<Set<string>> {
+    return new Set((await this.existingByPhone(accountId, phones)).keys());
+  }
+
   /** Crea un grupo de personas nuevas con su teléfono en una sola transacción. Si choca (P2002), las rehace una por una. */
-  private async createPeople(accountId: string, group: { phone: string; name?: string }[], ownerId: string): Promise<{ personId: string; phone: string }[]> {
+  private async createPeople(accountId: string, group: { phone: string; name?: string }[], ownerId: string, source: PersonSource): Promise<{ personId: string; phone: string }[]> {
     const ids = group.map(() => randomUUID());
     try {
       await this.prisma.$transaction(async (tx) => {
-        await tx.person.createMany({ data: group.map((t, i) => ({ id: ids[i], accountId, name: t.name, ownerId, source: 'IMPORT' as const })) });
+        await tx.person.createMany({ data: group.map((t, i) => ({ id: ids[i], accountId, name: t.name, ownerId, source })) });
         await tx.personIdentifier.createMany({ data: group.map((t, i) => ({ accountId, personId: ids[i], type: 'PHONE' as const, value: t.phone, scope: '', method: 'MANUAL' as const })) });
       });
       return group.map((t, i) => ({ personId: ids[i], phone: t.phone }));
@@ -461,7 +466,7 @@ export class IdentityService {
     for (const t of group) {
       try {
         const person = await this.prisma.person.create({
-          data: { accountId, name: t.name, ownerId, source: 'IMPORT', identifiers: { create: [{ accountId, type: 'PHONE', value: t.phone, scope: '', method: 'MANUAL' }] } },
+          data: { accountId, name: t.name, ownerId, source, identifiers: { create: [{ accountId, type: 'PHONE', value: t.phone, scope: '', method: 'MANUAL' }] } },
           select: { id: true },
         });
         made.push({ personId: person.id, phone: t.phone });

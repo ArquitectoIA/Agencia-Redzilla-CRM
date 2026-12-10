@@ -7,9 +7,15 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Field, Select } from "@/components/ui/primitives";
 import { useSession } from "@/features/auth/store/session.store";
+import { toast } from "sonner";
+import { useMembers } from "@/features/team";
 import { contactsService } from "../api/contacts.service";
 import { useTags } from "../hooks/use-contacts";
-import { IMPORT_FIELD_LABEL, type ImportMapping, type ImportPreview, type ImportSummary } from "../types";
+import { descargarArchivo } from "../descargar-archivo";
+import { LineaCarga } from "./linea-carga";
+import { OrigenCarga } from "./origen-carga";
+import { RevisionCarga } from "./revision-carga";
+import { IMPORT_FIELD_LABEL, type PersonSource, type ImportMapping, type ImportPreview, type ImportSummary } from "../types";
 
 const CAMPOS: (keyof ImportMapping)[] = ["phone", "name", "email", "city", "tags"];
 const AYUDA: Record<keyof ImportMapping, string> = {
@@ -23,16 +29,13 @@ const MOTIVO = { NO_PHONE: "Sin teléfono", DUPLICATE: "Repetido en el archivo",
 const entero = (n: number) => new Intl.NumberFormat("es-CO").format(n);
 
 /** Un CSV de ejemplo (separado por punto y coma, con BOM) para que Excel lo abra bien y la persona vea el formato. */
-function descargarPlantilla() {
-  const csv = "﻿Nombre;Teléfono;Correo;Ciudad;Etiquetas\r\nMaría Pérez;300 123 4567;maria@correo.com;Medellín;Interesado, VIP\r\nJuan Gómez;+57 318 508 3892;juan@correo.com;Bogotá;\r\n";
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "plantilla-contactos.csv";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+async function descargarPlantilla() {
+  try {
+    const { blob, filename } = await contactsService.plantilla();
+    descargarArchivo(blob, filename ?? "plantilla-contactos.xlsx");
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : "No se pudo bajar la plantilla");
+  }
 }
 
 /**
@@ -48,6 +51,11 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const [vista, setVista] = useState<ImportPreview | null>(null);
   const [mapa, setMapa] = useState<ImportMapping | null>(null);
   const [tagId, setTagId] = useState("");
+  const [origen, setOrigen] = useState<PersonSource>("IMPORT");
+  const [asesorId, setAsesorId] = useState("");
+  const [lineaId, setLineaId] = useState("");
+  const { data: equipo } = useMembers();
+  const asesores = (equipo?.members ?? []).filter((m) => m.isActive && m.role !== "VIEWER");
   const [resultado, setResultado] = useState<ImportSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [arrastrando, setArrastrando] = useState(false);
@@ -65,7 +73,7 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     },
   });
   const importar = useMutation({
-    mutationFn: () => contactsService.importar(archivo!, { mapping: mapa!, tagId: tagId || undefined }),
+    mutationFn: () => contactsService.importar(archivo!, { mapping: mapa!, tagId: tagId || undefined, origin: origen !== "IMPORT" ? origen : undefined, ownerId: asesorId || undefined, channelId: lineaId || undefined }),
     onSuccess: (r) => {
       setResultado(r);
       setError(null);
@@ -80,6 +88,8 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     setVista(null);
     setMapa(null);
     setTagId("");
+    setAsesorId("");
+    setLineaId("");
     setResultado(null);
     setError(null);
   }
@@ -161,7 +171,7 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
               <p className="text-[12.5px] text-muted">Hasta 5 MB y 5 000 filas. La primera fila debe tener los títulos de las columnas.</p>
             </div>
             <Button variant="link" size="sm" onClick={descargarPlantilla}>
-              <Download /> Descargar plantilla de ejemplo (CSV)
+              <Download /> Descargar plantilla de Excel
             </Button>
           </>
         ) : null}
@@ -184,6 +194,18 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                   </Select>
                 </Field>
               ))}
+              <OrigenCarga value={origen} onChange={setOrigen} />
+              <LineaCarga value={lineaId} onChange={setLineaId} />
+              <Field label="Asignar a un asesor" hint="Los contactos nuevos quedan a su nombre. Los que ya existían conservan su responsable.">
+                <Select value={asesorId} onChange={(e) => setAsesorId(e.target.value)}>
+                  <option value="">Yo, quien importa</option>
+                  {asesores.map((m) => (
+                    <option key={m.userId} value={m.userId}>
+                      {m.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
               <Field label="Etiqueta para toda la carga" hint="Sirve para encontrar después a quienes entraron juntos.">
                 <Select value={tagId} onChange={(e) => setTagId(e.target.value)}>
                   <option value="">Automática (Importación + fecha)</option>
@@ -196,6 +218,7 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
               </Field>
             </div>
             {repetida ? <Aviso tone="warning">Cada columna solo puede usarse para un dato.</Aviso> : null}
+            {!sinTelefono && !repetida && archivo ? <RevisionCarga archivo={archivo} mapa={mapa} /> : null}
             {sinTelefono ? <Aviso tone="warning">Elige cuál columna trae el teléfono: es lo que identifica a cada persona.</Aviso> : null}
 
             <div tabIndex={0} role="region" aria-label="Muestra del archivo, se desplaza a los lados" className="max-w-full overflow-x-auto rounded-xl border border-border">

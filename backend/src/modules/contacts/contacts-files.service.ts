@@ -6,7 +6,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ImportReadError, readImportFile } from '../broadcasts/import-reader.js';
 import { IdentityService } from '../identity/identity.service.js';
-import { formatPhone, normalizePhone } from '../identity/phone.js';
+import { classifyImportedPhone, formatPhone, normalizePhone } from '../identity/phone.js';
 import { personWhere } from '../identity/person-filter.js';
 import { SOURCE_LABEL, STATUS_LABEL } from '../identity/person-source.js';
 import { filterBody, toPersonFilter } from './contacts-filter.js';
@@ -20,6 +20,28 @@ const PAGE = 1000;
 export const IMPORT_MAX_NEW_TAGS = 20;
 /** Cuántas filas rechazadas se devuelven con su motivo. */
 const REJECTED_LIST_CAP = 500;
+
+/** Cuántas filas con problemas se devuelven al revisar una carga. */
+const ISSUE_CAP = 500;
+
+export interface ImportIssue {
+  /** Posición de la fila entre los datos (1 = la primera después de los títulos). */
+  row: number;
+  name: string;
+  phone: string;
+  reason: 'NO_PHONE' | 'INVALID' | 'DUPLICATE';
+}
+
+export interface ImportCheck {
+  total: number;
+  willCreate: number;
+  existing: number;
+  noPhone: number;
+  invalid: number;
+  duplicates: number;
+  issues: ImportIssue[];
+  truncated: boolean;
+}
 
 export interface IncomingFile {
   buffer: Buffer;
@@ -73,11 +95,20 @@ export type ExportInput = z.infer<typeof exportSchema>;
 
 // ───────────── Carga
 
+/** Orígenes que se pueden asignar a toda una carga. */
+export const IMPORT_ORIGINS = ['IMPORT', 'META_AD', 'WHATSAPP', 'INSTAGRAM', 'MESSENGER', 'TELEGRAM', 'TIKTOK', 'WEBCHAT', 'MANUAL'] as const;
+
 const columnIndex = z.number().int().min(0).max(199).nullable();
 export const importOptionsSchema = z.object({
   mapping: z.object({ phone: columnIndex, name: columnIndex, email: columnIndex, city: columnIndex, tags: columnIndex }),
   /** Etiqueta que reciben todos los contactos de la carga; sin ella se usa «Importación AAAA-MM-DD». */
   tagId: z.string().min(1).optional(),
+  /** De dónde vienen estos contactos (cuenta en las cifras de origen); sin él, «Importación». */
+  origin: z.enum(IMPORT_ORIGINS).optional(),
+  /** Asesor a quien quedan asignados los contactos nuevos de la carga; sin él, quien importa. */
+  ownerId: z.string().min(1).optional(),
+  /** Línea (número o cuenta conectada) a la que se cargan los contactos. */
+  channelId: z.string().min(1).optional(),
 });
 export type ImportOptions = z.infer<typeof importOptionsSchema>;
 
@@ -89,6 +120,8 @@ export interface ImportSummary {
   rejected: { row: number; reason: 'NO_PHONE' | 'DUPLICATE' | 'NOT_LOADED' }[];
   truncated: boolean;
   tag: { id: string; name: string };
+  /** Quiénes se crearon en esta carga; solo si se pide (para poder deshacerla). */
+  createdIds?: string[];
 }
 
 @Injectable()
@@ -140,7 +173,7 @@ export class ContactsFilesService {
 
     const headers = columns.map((key) => EXPORT_COLUMNS[key].label);
     const stamp = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date());
-    await this.audit.log('contacts.exported', 'Person', undefined, { rows: rows.length, columns, format: input.format, scoped: !!input.ids, media: input.media ?? null });
+    await this.audit.log('contacts.exported', 'Person', undefined, { file: input.media && hasMedia(input.media) ? `contactos-${stamp}.zip` : `contactos-${stamp}.${input.format}`, rows: rows.length, columns, format: input.format, scoped: !!input.ids, media: input.media ?? null });
     if (input.media && hasMedia(input.media)) {
       // Con mensajes o archivos: un .zip con la hoja de datos y una carpeta por contacto.
       const hoja = input.format === 'csv' ? { name: 'contactos.csv', data: buildCsv(headers, rows) } : { name: 'contactos.xlsx', data: buildXlsx(headers, rows) };
@@ -165,7 +198,72 @@ export class ContactsFilesService {
     };
   }
 
-  async import(file: IncomingFile | undefined, rawOptions: string): Promise<ImportSummary> {
+  /** Hoja de Excel de ejemplo con las columnas que entiende la carga, para que la persona la llene y la suba. */
+  template(): { filename: string; contentType: string; buffer: Buffer } {
+    const headers = ['Nombre', 'Teléfono', 'Correo', 'Ciudad', 'Etiquetas'];
+    const rows = [
+      ['María Pérez', '300 123 4567', 'maria@correo.com', 'Medellín', 'Interesado, VIP'],
+      ['Juan Gómez', '+57 318 508 3892', 'juan@correo.com', 'Bogotá', ''],
+    ];
+    return { filename: 'plantilla-contactos.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: buildXlsx(headers, rows, 'Contactos') };
+  }
+
+  /**
+   * Revisa el archivo con las columnas elegidas SIN crear nada: cuántos contactos serían nuevos, cuántos ya existen y qué filas
+   * traen problemas (sin teléfono, teléfono inválido o repetido en el archivo), con lo que hay que corregir.
+   */
+  async check(file: IncomingFile | undefined, rawOptions: string): Promise<ImportCheck> {
+    const scope = TenantContext.current();
+    let options: ImportOptions;
+    try {
+      options = importOptionsSchema.parse(JSON.parse(rawOptions));
+    } catch {
+      throw new BadRequestException('Las opciones de la carga no son válidas');
+    }
+    const read = await this.read(file);
+    const { mapping } = options;
+    if (mapping.phone === null) throw new BadRequestException('Elige la columna del teléfono');
+    if (mapping.phone >= read.columns.length) throw new BadRequestException('La columna elegida no existe en el archivo');
+    const cell = (row: string[], field: keyof ImportMapping) => (mapping[field] === null || (mapping[field] as number) >= read.columns.length ? '' : (row[mapping[field] as number] ?? '').trim());
+
+    const issues: ImportIssue[] = [];
+    const seen = new Set<string>();
+    const phones: string[] = [];
+    let noPhone = 0;
+    let invalid = 0;
+    let duplicates = 0;
+    read.rows.forEach((row, i) => {
+      const phone = cell(row, 'phone');
+      const parsed = classifyImportedPhone(phone);
+      const base = { row: i + 1, name: cell(row, 'name'), phone };
+      if (parsed.kind === 'empty') {
+        noPhone++;
+        if (issues.length < ISSUE_CAP) issues.push({ ...base, reason: 'NO_PHONE' });
+      } else if (parsed.kind === 'invalid') {
+        invalid++;
+        if (issues.length < ISSUE_CAP) issues.push({ ...base, reason: 'INVALID' });
+      } else if (seen.has(parsed.phone)) {
+        duplicates++;
+        if (issues.length < ISSUE_CAP) issues.push({ ...base, reason: 'DUPLICATE' });
+      } else {
+        seen.add(parsed.phone);
+        phones.push(parsed.phone);
+      }
+    });
+    const existing = (await this.identity.existingPhones(scope.accountId, phones)).size;
+    return {
+      total: read.rows.length,
+      willCreate: phones.length - existing,
+      existing,
+      noPhone,
+      invalid,
+      duplicates,
+      issues,
+      truncated: noPhone + invalid + duplicates > issues.length,
+    };
+  }
+
+  async import(file: IncomingFile | undefined, rawOptions: string, manual = false): Promise<ImportSummary> {
     const scope = TenantContext.current();
     let options: ImportOptions;
     try {
@@ -181,13 +279,15 @@ export class ContactsFilesService {
     if (new Set(chosen).size !== chosen.length) throw new BadRequestException('Cada columna solo puede usarse para un dato');
 
     const tag = await this.loadTag(scope.accountId, options.tagId);
+    const ownerId = await this.loadOwner(scope.accountId, scope.userId, options.ownerId);
+    const lineId = await this.loadLine(scope.accountId, options.channelId);
     const cell = (row: string[], field: keyof ImportMapping) => (mapping[field] === null ? undefined : (row[mapping[field] as number] ?? '').trim());
     // Sin duplicados: si el correo de una fila ya es de un contacto, el teléfono nuevo se le suma a esa persona en vez de crear otra.
     const emailOwners = await this.linkPhonesByEmail(scope.accountId, read.rows.map((row, i) => ({ row: i + 1, phone: cell(row, 'phone'), email: cleanEmail(cell(row, 'email')) ?? undefined })));
     const { results } = await this.identity.importContacts(
       scope.accountId,
       read.rows.map((row, i) => ({ row: i + 1, phone: cell(row, 'phone'), name: cell(row, 'name') })),
-      { ownerId: scope.userId, tagId: tag.id },
+      { ownerId, tagId: tag.id, source: options.origin },
     );
 
     // Correo y teléfono de dos personas distintas: no se funden solas; queda la sugerencia para que una persona decida.
@@ -201,9 +301,25 @@ export class ContactsFilesService {
     const accepted = results.flatMap((r) => (r.personId ? [{ personId: r.personId, row: read.rows[r.row - 1] }] : []));
     await this.applyExtras(scope.accountId, scope.userId, accepted, (row, f) => cell(row, f));
 
+    // Los contactos que ya estaban y solo decían «Importación» o no tenían origen pasan a tener el de esta carga.
+    if (options.origin && options.origin !== 'IMPORT' && accepted.length) {
+      const ids = [...new Set(accepted.map((a) => a.personId))];
+      for (let i = 0; i < ids.length; i += 1000) {
+        await this.prisma.person.updateMany({ where: { accountId: scope.accountId, id: { in: ids.slice(i, i + 1000) }, OR: [{ source: null }, { source: 'IMPORT' }] }, data: { source: options.origin } });
+      }
+    }
+
+    // Quedan en la pestaña de esa línea. Quien ya tenía otra línea de carga la conserva.
+    if (lineId && accepted.length) {
+      const ids = [...new Set(accepted.map((a) => a.personId))];
+      for (let i = 0; i < ids.length; i += 1000) {
+        await this.prisma.person.updateMany({ where: { accountId: scope.accountId, id: { in: ids.slice(i, i + 1000) }, lineId: null }, data: { lineId } });
+      }
+    }
+
     const rejected = results.flatMap((r) => (r.reason ? [{ row: r.row, reason: r.reason }] : []));
     const created = results.filter((r) => r.created).length;
-    await this.audit.log('contacts.imported', 'Person', undefined, { accepted: accepted.length, created, rejected: rejected.length, tagId: tag.id });
+    await this.audit.log('contacts.imported', 'Person', undefined, { accepted: accepted.length, created, rejected: rejected.length, tagId: tag.id, ownerId, lineId, manual, file: manual ? (file?.originalname?.slice(0, 120) ?? null) : null, origin: options.origin ?? 'IMPORT' });
     return {
       accepted: accepted.length,
       created,
@@ -212,6 +328,7 @@ export class ContactsFilesService {
       rejected: rejected.slice(0, REJECTED_LIST_CAP),
       truncated: rejected.length > REJECTED_LIST_CAP,
       tag,
+      ...(manual ? { createdIds: results.flatMap((r) => (r.created && r.personId ? [r.personId] : [])) } : {}),
     };
   }
 
@@ -252,6 +369,22 @@ export class ContactsFilesService {
       if (error instanceof ImportReadError) throw new UnprocessableEntityException({ message: error.message, code: error.code });
       throw error;
     }
+  }
+
+  /** La línea elegida: tiene que ser una conexión de esta cuenta. */
+  private async loadLine(accountId: string, channelId?: string): Promise<string | null> {
+    if (!channelId) return null;
+    const line = await this.prisma.channelConnection.findFirst({ where: { id: channelId, accountId }, select: { id: true } });
+    if (!line) throw new BadRequestException('Elige una línea conectada de tu cuenta');
+    return line.id;
+  }
+
+  /** El asesor elegido para la carga: tiene que ser una persona activa del equipo que pueda tener contactos (no una observadora). Sin elegir, quien importa. */
+  private async loadOwner(accountId: string, me: string, ownerId?: string): Promise<string> {
+    if (!ownerId || ownerId === me) return me;
+    const member = await this.prisma.membership.findFirst({ where: { accountId, userId: ownerId, isActive: true, role: { not: 'VIEWER' } }, select: { userId: true } });
+    if (!member) throw new BadRequestException('Elige a una persona activa del equipo para asignar los contactos');
+    return member.userId;
   }
 
   /** La etiqueta elegida, o «Importación AAAA-MM-DD» (se reutiliza si ya existe, para no repetir una por carga del mismo día). */

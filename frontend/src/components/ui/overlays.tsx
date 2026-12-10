@@ -13,6 +13,7 @@ export function Dialog({
   children,
   footer,
   className,
+  centered = false,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -21,6 +22,8 @@ export function Dialog({
   children?: ReactNode;
   footer?: ReactNode;
   className?: string;
+  /** El título (y la descripción) van centrados respecto a la ventana. */
+  centered?: boolean;
 }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -32,12 +35,12 @@ export function Dialog({
             className,
           )}
         >
-          <div className="flex items-start justify-between gap-4 px-6 pt-5">
-            <div>
+          <div className={cn("flex items-start justify-between gap-4 px-6 pt-5", centered && "relative justify-center")}>
+            <div className={cn(centered && "px-8 text-center")}>
               <DialogPrimitive.Title className="font-display text-lg font-bold">{title}</DialogPrimitive.Title>
               {description ? <DialogPrimitive.Description className="mt-1 text-sm text-muted">{description}</DialogPrimitive.Description> : null}
             </div>
-            <DialogPrimitive.Close className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-foreground" aria-label="Cerrar">
+            <DialogPrimitive.Close className={cn("rounded-md p-1 text-muted hover:bg-surface-2 hover:text-foreground", centered && "absolute top-5 right-5")} aria-label="Cerrar">
               <X className="size-4" />
             </DialogPrimitive.Close>
           </div>

@@ -403,6 +403,8 @@ export interface AccionesDeMensaje {
   onReaccionar: (m: Message, emoji: string | null) => void;
   /** «Reenviar»: entra en el modo de selección con este mensaje marcado. No hace falta poder responder: se escribe a otros chats. */
   onReenviar?: (m: Message) => void;
+  /** «Destacar»: lo guarda en la hoja de vida del contacto (o le quita el destacado). */
+  onDestacar?: (m: Message) => void;
   /** «Añadir a mis stickers»: solo para mensajes que son un sticker. */
   onGuardarSticker?: (m: Message) => void;
 }
@@ -452,7 +454,8 @@ function AtajosAlLado({ m, acciones, inbound }: { m: Message; acciones: Acciones
   const mia = m.reactions?.find((r) => r.actor === "USER")?.emoji;
   const puedeReaccionar = acciones.puedeResponder && acciones.puedeReaccionar && !m.optimistic && m.status !== "FAILED" && m.status !== "PENDING";
   const puedeReenviar = Boolean(acciones.onReenviar) && esReenviable(m);
-  if (!puedeReaccionar && !puedeReenviar) return null;
+  const puedeDestacar = Boolean(acciones.onDestacar) && m.type !== "NOTE" && !m.optimistic;
+  if (!puedeReaccionar && !puedeReenviar && !puedeDestacar) return null;
   const boton = "inline-flex size-8 items-center justify-center rounded-full bg-surface text-muted shadow-card transition hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
   return (
     // El relleno (no un margen) une el grupo con la burbuja: al mover el mouse hacia los botones no se pierde el "encima".
@@ -486,6 +489,11 @@ function AtajosAlLado({ m, acciones, inbound }: { m: Message; acciones: Acciones
             ))}
           </div>
         </Popover>
+      ) : null}
+      {puedeDestacar ? (
+        <button type="button" aria-label={m.starredAt ? "Quitar destacado" : "Destacar este mensaje"} title={m.starredAt ? "Quitar destacado" : "Destacar"} onClick={() => acciones.onDestacar?.(m)} className={boton}>
+          <Star className={cn("size-[18px]", m.starredAt && "fill-amber-400 text-amber-500")} />
+        </button>
       ) : null}
       {puedeReenviar ? (
         <button type="button" aria-label="Reenviar este mensaje" title="Reenviar" onClick={() => acciones.onReenviar?.(m)} className={boton}>
@@ -557,6 +565,18 @@ function MenuDeMensaje({ m, acciones }: { m: Message; acciones: AccionesDeMensaj
           className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium hover:bg-surface-2"
         >
           <Forward className="size-4" /> Reenviar
+        </button>
+      ) : null}
+      {acciones.onDestacar && m.type !== "NOTE" && !m.optimistic ? (
+        <button
+          type="button"
+          onClick={() => {
+            acciones.onDestacar?.(m);
+            setAbierto(false);
+          }}
+          className="mt-1 flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-medium hover:bg-surface-2"
+        >
+          <Star className={cn("size-4 text-amber-500", m.starredAt && "fill-amber-400")} /> {m.starredAt ? "Quitar destacado" : "Destacar mensaje"}
         </button>
       ) : null}
       {acciones.onGuardarSticker && esStickerGuardable(m) ? (
@@ -689,12 +709,13 @@ export function MessageBubble({ m, authorName, contactName, acciones, seleccion 
         {m.type === "TEMPLATE" ? <BotonesDePlantilla payload={m.payload} /> : null}
         <div className="mt-0.5 flex items-center justify-end gap-1 text-[10.5px] text-muted">
           {m.aiModel ? <span className="mr-1 opacity-70">{m.aiModel}</span> : null}
+          {m.starredAt ? <Star className="size-3 fill-amber-400 text-amber-500" aria-label="Mensaje destacado" /> : null}
           {time}
           {!inbound ? <StatusIcon status={m.status} /> : null}
         </div>
         {m.status === "FAILED" && m.error ? <p className="mt-1 text-[11px] text-danger">{m.error}</p> : null}
         {acciones && !seleccion && m.type !== "TEMPLATE" ? <AtajosAlLado m={m} acciones={acciones} inbound={inbound} /> : null}
-        {acciones && !seleccion && m.type !== "TEMPLATE" && (acciones.puedeResponder || esStickerGuardable(m) || (acciones.onReenviar && esReenviable(m))) ? <MenuDeMensaje m={m} acciones={acciones} /> : null}
+        {acciones && !seleccion && m.type !== "TEMPLATE" && (acciones.puedeResponder || esStickerGuardable(m) || (acciones.onReenviar && esReenviable(m)) || acciones.onDestacar) ? <MenuDeMensaje m={m} acciones={acciones} /> : null}
         {reacciones.length > 0 ? (
           <span className={cn("absolute -bottom-3.5 flex gap-1", inbound ? "left-2" : "right-2")}>
             {reacciones.map((r) => (

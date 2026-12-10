@@ -50,20 +50,20 @@ model AgencyMember {
 }
 
 model Membership {
-  id             String      @id @default(cuid())
-  accountId      String
-  userId         String
-  role           AccountRole
-  presence       Presence    @default(OFFLINE)
+  id                 String      @id @default(cuid())
+  accountId          String
+  userId             String
+  role               AccountRole
+  presence           Presence    @default(OFFLINE)
   /// Puntaje de atención 0-100 (ordena el reparto)
-  attentionScore Int         @default(100)
-  isActive       Boolean     @default(true)
+  attentionScore     Int         @default(100)
+  isActive           Boolean     @default(true)
   /// Puede crear, editar y borrar plantillas de WhatsApp. Propietario y administrador siempre pueden.
-  canManageTemplates Boolean @default(false)
+  canManageTemplates Boolean     @default(false)
   /// Puede crear y enviar difusiones. Propietario y administrador siempre pueden; el observador, nunca.
-  canSendBroadcasts  Boolean @default(false)
-  lastSeenAt     DateTime?
-  createdAt      DateTime    @default(now())
+  canSendBroadcasts  Boolean     @default(false)
+  lastSeenAt         DateTime?
+  createdAt          DateTime    @default(now())
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)

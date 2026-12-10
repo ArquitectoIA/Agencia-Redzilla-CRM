@@ -20,6 +20,7 @@ export type DomainEventType =
   | 'opportunity.won'
   | 'opportunity.lost'
   | 'task.created'
+  | 'task.due'
   | 'person.mentioned'
   | 'sla.breached';
 

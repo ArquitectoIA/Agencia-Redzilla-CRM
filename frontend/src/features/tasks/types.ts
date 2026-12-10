@@ -10,6 +10,10 @@ export interface Task {
   isNextAction: boolean;
   suggestedByAi: boolean;
   reason: string | null;
+  /** Recordatorio personal: avisa a su responsable a la hora indicada. */
+  isReminder?: boolean;
+  /** Solo avisa si el cliente no ha escrito desde que se creó. */
+  onlyIfNoReply?: boolean;
   completedAt: string | null;
   person?: { id: string; name: string | null } | null;
 }
@@ -27,4 +31,6 @@ export interface CreateTaskInput {
   assigneeId?: string;
   isNextAction?: boolean;
   reason?: string;
+  isReminder?: boolean;
+  onlyIfNoReply?: boolean;
 }

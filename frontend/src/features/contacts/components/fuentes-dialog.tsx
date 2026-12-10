@@ -9,7 +9,9 @@ import { Aviso, Field, Input, Select } from "@/components/ui/primitives";
 import { useSession } from "@/features/auth/store/session.store";
 import { contactsService } from "../api/contacts.service";
 import { useTags } from "../hooks/use-contacts";
-import { IMPORT_FIELD_LABEL, SOURCE_INTERVALS, type ContactSource, type ImportMapping, type ImportPreview } from "../types";
+import { LineaCarga } from "./linea-carga";
+import { OrigenCarga } from "./origen-carga";
+import { IMPORT_FIELD_LABEL, SOURCE_INTERVALS, type PersonSource, type ContactSource, type ImportMapping, type ImportPreview } from "../types";
 
 const CAMPOS: (keyof ImportMapping)[] = ["phone", "name", "email", "city", "tags"];
 const cuando = (iso: string | null) => (iso ? new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)) : "—");
@@ -24,6 +26,8 @@ export function FuentesDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   const [nombre, setNombre] = useState("");
   const [cada, setCada] = useState(60);
   const [tagId, setTagId] = useState("");
+  const [origen, setOrigen] = useState<PersonSource>("IMPORT");
+  const [lineaId, setLineaId] = useState("");
   const [vista, setVista] = useState<ImportPreview | null>(null);
   const [mapa, setMapa] = useState<ImportMapping | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +56,7 @@ export function FuentesDialog({ open, onOpenChange }: { open: boolean; onOpenCha
     onError: (e) => setError(e.message),
   });
   const crear = useMutation({
-    mutationFn: () => contactsService.crearFuente({ name: nombre.trim(), url: url.trim(), mapping: mapa!, tagId: tagId || undefined, everyMinutes: cada }),
+    mutationFn: () => contactsService.crearFuente({ name: nombre.trim(), url: url.trim(), mapping: mapa!, tagId: tagId || undefined, origin: origen !== "IMPORT" ? origen : undefined, channelId: lineaId || undefined, everyMinutes: cada }),
     onSuccess: () => {
       reiniciar();
       refrescar();
@@ -131,6 +135,8 @@ export function FuentesDialog({ open, onOpenChange }: { open: boolean; onOpenCha
                     ))}
                   </Select>
                 </Field>
+                <OrigenCarga value={origen} onChange={setOrigen} />
+                <LineaCarga value={lineaId} onChange={setLineaId} />
                 <Field label="Etiqueta" hint="Para encontrar a quienes entran por aquí.">
                   <Select value={tagId} onChange={(e) => setTagId(e.target.value)}>
                     <option value="">Automática («Fuente: nombre»)</option>

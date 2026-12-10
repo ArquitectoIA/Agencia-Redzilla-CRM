@@ -138,6 +138,21 @@ export function useReaccionar(conversationId: string) {
   });
 }
 
+/** Destacar un mensaje (o quitarle el destacado): se refleja al instante y se vuelve a pedir la hoja de vida del contacto. */
+export function useDestacarMensaje(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ messageId, starred }: { messageId: string; starred: boolean }) => inboxService.star(conversationId, messageId, starred),
+    onSuccess: (r) => {
+      qc.setQueryData<Message[]>(inboxKeys.messages(acc, conversationId), (old) => old?.map((m) => (m.id === r.id ? { ...m, starredAt: r.starred ? new Date().toISOString() : null } : m)));
+      qc.invalidateQueries({ queryKey: ["contacts", acc] });
+      toast.success(r.starred ? "Mensaje destacado: lo verás en la hoja de vida del contacto" : "Se quitó el destacado");
+    },
+    onError: (error) => toast.error(error.message),
+  });
+}
+
 /** Envío optimista: el mensaje aparece al instante y se confirma después (umbral de Doherty). */
 export function useSendMessage(conversationId: string) {
   const acc = useAcc();

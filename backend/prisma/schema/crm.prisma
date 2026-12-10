@@ -105,12 +105,18 @@ model Task {
   suggestedByAi  Boolean    @default(false)
   reason         String?
   completedAt    DateTime?
+  /// Recordatorio personal: a su hora avisa a quien lo creó
+  isReminder     Boolean    @default(false)
+  /// Solo avisa si el cliente no ha escrito desde que se creó
+  onlyIfNoReply  Boolean    @default(false)
+  remindedAt     DateTime?
   createdAt      DateTime   @default(now())
 
   person Person? @relation(fields: [personId], references: [id], onDelete: Cascade)
 
   @@index([accountId, assigneeId, status, dueAt])
   @@index([conversationId])
+  @@index([isReminder, status, dueAt])
 }
 
 enum TagSource {
