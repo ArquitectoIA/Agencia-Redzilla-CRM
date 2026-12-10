@@ -28,16 +28,22 @@ export async function elegirVista(page: Page, nombre: string | RegExp) {
 }
 
 /** Una sección de la columna (o del desplegable): «Asesores», «Etiquetas», «Canales y números». */
-export const seccionDeFiltros = (page: Page, titulo: string) => panelDeFiltros(page).getByRole("region", { name: titulo });
+export const seccionDeFiltros = (page: Page, titulo: string) => page.getByRole("region", { name: titulo, exact: true });
+
+/** Las filas que se marcan de una sección (no el título, que la abre y la cierra). */
+export const filasDeSeccion = (page: Page, titulo: string) => seccionDeFiltros(page, titulo).locator("button[aria-pressed]");
 
 /** Una opción de una sección (un asesor, una etiqueta, un canal), con el panel a la vista. */
 export async function opcionDeFiltro(page: Page, titulo: string, nombre: string | RegExp) {
   await abrirFiltros(page);
-  return seccionDeFiltros(page, titulo).getByRole("button", { name: nombre });
+  return filasDeSeccion(page, titulo).filter({ hasText: nombre });
 }
 
-/** La fila suelta «Favoritos», justo bajo «Todas». */
-export const filaDeFavoritos = (page: Page) => panelDeFiltros(page).getByRole("button", { name: /^Favoritos/ });
+/** La fila «Favoritos», en la sección «Otros» del final (con Archivadas y Bloqueados). */
+export const filaDeFavoritos = (page: Page) => seccionDeFiltros(page, "Otros").getByRole("button", { name: /^Favoritos/ });
+
+/** El título de una sección, que la abre y la cierra. */
+export const tituloDeSeccion = (page: Page, titulo: string) => page.getByRole("heading", { name: titulo }).getByRole("button");
 
 /** Marca o desmarca una etiqueta como filtro (el panel no se cierra: se pueden marcar varias seguidas). */
 export async function marcarEtiqueta(page: Page, nombre: string | RegExp) {
