@@ -152,6 +152,44 @@ test.describe("Embudo de ventas", () => {
     }
   });
 
+  test("se agregan contactos a mano a un embudo y ya no se ofrecen en ese embudo", async ({ app }) => {
+    // Embudo propio y vacío, para no depender de los datos de demostración.
+    await abrir(app, "/pipeline");
+    const vacio = app.getByRole("button", { name: "Crear embudo" });
+    const mas = app.getByRole("button", { name: "Nuevo embudo" });
+    await expect(vacio.or(mas)).toBeVisible();
+    if (await vacio.isVisible()) await vacio.click();
+    await expect(mas).toBeVisible();
+    const nombre = `Manual ${Date.now() % 100000}`;
+    await mas.click();
+    await app.getByPlaceholder(/Postventa/).fill(nombre);
+    await app.getByRole("button", { name: "Crear", exact: true }).click();
+    await expect(app.getByRole("tab", { name: nombre })).toHaveAttribute("aria-selected", "true");
+    await expect(tarjetas(app)).toHaveCount(0);
+
+    await app.getByRole("button", { name: "Agregar contactos" }).click();
+    const dialogo = app.getByRole("dialog");
+    const opciones = dialogo.getByRole("option");
+    await expect(opciones.first()).toBeVisible();
+    const elegido = ((await opciones.first().locator("span.font-medium").textContent()) ?? "").trim();
+    await opciones.first().click();
+    await dialogo.getByRole("button", { name: "Agregar", exact: true }).click();
+    await expect(dialogo).toHaveCount(0);
+    await expect(tarjetas(app)).toHaveCount(1);
+    await expect(tarjetas(app).first()).toContainText(elegido);
+
+    // Ya está en el embudo: no se vuelve a ofrecer.
+    await app.getByRole("button", { name: "Agregar contactos" }).click();
+    if (elegido !== "Sin nombre") await expect(app.getByRole("dialog").getByRole("option").filter({ hasText: elegido })).toHaveCount(0);
+    await app.keyboard.press("Escape");
+
+    // Limpieza.
+    await app.getByRole("tab", { name: nombre }).click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
+    await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
+  });
+
   test("la tarjeta muestra canal, asesor e IA; las etiquetas se despliegan; el menú ⋮ trae las opciones", async ({ app }) => {
     await abrirEmbudo(app);
     const tarjeta = conChat(app).first();

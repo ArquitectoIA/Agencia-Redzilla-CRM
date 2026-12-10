@@ -106,6 +106,14 @@ export function usePipelineMutations() {
       },
       onSettled: refresh,
     }),
+    addContacts: useMutation({
+      mutationFn: (v: { pipelineId: string; personIds: string[] }) => pipelineService.addContacts(v.pipelineId, v.personIds),
+      onSuccess: (r) => {
+        refresh();
+        toast.success(r.added === 1 ? "Contacto agregado al embudo" : `${r.added} contactos agregados al embudo`, r.skipped ? { description: `${r.skipped} ya estaba(n) en el embudo.` } : undefined);
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     removeOpportunity: useMutation({
       mutationFn: pipelineService.removeOpportunity,
       onSuccess: () => {

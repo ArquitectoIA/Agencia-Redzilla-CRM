@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, LayoutGrid, List, Plus } from "lucide-react";
+import { ChevronRight, LayoutGrid, List, Plus, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Segmented, Skeleton } from "@/components/ui/primitives";
 import { PageHeader } from "@/components/layout/page-header";
@@ -18,6 +18,7 @@ import { consultaDeFiltros, filtrosAUrl, filtrosDeUrl, type FiltrosEmbudo } from
 import type { BoardCard } from "../types";
 import { BarraDeFiltros } from "./barra-de-filtros";
 import { KanbanBoard } from "./kanban-board";
+import { AgregarContactosDialog } from "./agregar-contactos-dialog";
 import { NewOpportunityDialog } from "./new-opportunity-dialog";
 import { SelectorDeEmbudos } from "./selector-de-embudos";
 
@@ -40,6 +41,7 @@ export function PipelinePage() {
   const pathname = usePathname();
   const [view, setView] = useState<"board" | "list">("board");
   const [tab, setTab] = useState<Tab>("open");
+  const [agregando, setAgregando] = useState(false);
   const [creating, setCreating] = useState(() => params.get("nueva") === "1");
   const [filtros, setFiltros] = useState<FiltrosEmbudo>(() => filtrosDeUrl(params));
   const [embudoElegido, setEmbudoElegido] = useState<string>(() => params.get("embudo") ?? "");
@@ -92,6 +94,11 @@ export function PipelinePage() {
                   { value: "list", label: <List className="size-4" /> },
                 ]}
               />
+              {account?.role !== "VIEWER" && embudoActivo ? (
+                <Button variant="secondary" onClick={() => setAgregando(true)}>
+                  <UserPlus /> Agregar contactos
+                </Button>
+              ) : null}
               {account?.role !== "VIEWER" ? (
                 <Button variant="primary" onClick={() => setCreating(true)}>
                   <Plus /> Nueva {account?.saleLabel?.toLowerCase()}
@@ -192,6 +199,7 @@ export function PipelinePage() {
           </aside>
         ) : null}
       </div>
+      {embudoActivo ? <AgregarContactosDialog open={agregando} onOpenChange={setAgregando} pipelineId={embudoActivo.id} pipelineName={embudoActivo.name} /> : null}
       <NewOpportunityDialog open={creating} onOpenChange={setCreating} pipelineId={embudoActivo?.id} />
     </div>
   );

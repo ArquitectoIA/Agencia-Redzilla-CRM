@@ -216,6 +216,57 @@ export class PipelineService {
     return this.pipelines();
   }
 
+  // ───────────── Agregar contactos a mano ─────────────
+
+  /** Contactos de la cuenta que todavía no están (abiertos) en este embudo, para poder ponerlos a mano. */
+  async availableContacts(pipelineId: string, search?: string) {
+    const scope = TenantContext.current();
+    const pipeline = await this.prisma.pipeline.findFirst({ where: { id: pipelineId, accountId: scope.accountId }, select: { id: true } });
+    if (!pipeline) throw new NotFoundException('Embudo no encontrado');
+    const texto = search?.trim();
+    const where: Prisma.PersonWhereInput = {
+      accountId: scope.accountId,
+      mergedIntoId: null,
+      opportunities: { none: { pipelineId, stage: { kind: 'OPEN' } } },
+    };
+    if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
+    if (texto) where.OR = [{ name: { contains: texto, mode: 'insensitive' } }, { identifiers: { some: { value: { contains: texto, mode: 'insensitive' } } } }];
+    return this.prisma.person.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      select: { id: true, name: true, avatarUrl: true, identifiers: { where: { type: { in: ['PHONE', 'EMAIL'] } }, select: { type: true, value: true }, take: 2 } },
+    });
+  }
+
+  /**
+   * Pone varios contactos en la primera etapa del embudo. Cada uno queda enlazado con su chat más reciente (si lo tiene),
+   * así la tarjeta abre el chat. Los que ya estaban en el embudo se saltan sin error.
+   */
+  async addContacts(pipelineId: string, personIds: string[]) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede agregar contactos al embudo');
+    const ids = [...new Set(personIds)];
+    const people = await this.prisma.person.findMany({
+      where: { accountId: scope.accountId, id: { in: ids }, mergedIntoId: null, ...(isAdvisorScoped(scope) ? { ownerId: scope.userId } : {}) },
+      select: { id: true, name: true },
+    });
+    if (people.length !== ids.length) throw new BadRequestException('Alguno de los contactos no existe o no es tuyo');
+    let added = 0;
+    let skipped = 0;
+    for (const p of people) {
+      const chat = await this.prisma.conversation.findFirst({ where: { accountId: scope.accountId, personId: p.id }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
+      try {
+        await this.create({ personId: p.id, title: p.name ?? 'Contacto', pipelineId, conversationId: chat?.id });
+        added += 1;
+      } catch (e) {
+        if (!(e instanceof ConflictException)) throw e;
+        skipped += 1;
+      }
+    }
+    return { added, skipped };
+  }
+
   /** Saca una oportunidad del embudo (el contacto y su chat siguen donde estaban). */
   async removeOpportunity(opportunityId: string) {
     const scope = TenantContext.current();

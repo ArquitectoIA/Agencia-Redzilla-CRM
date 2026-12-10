@@ -59,6 +59,9 @@ const boardQuery = z.object({
   ai: z.enum(['on', 'off']).optional(),
 });
 
+const addContactsSchema = z.object({ personIds: z.array(z.string()).min(1).max(100) });
+const availableQuery = z.object({ search: z.string().max(100).optional() });
+
 const orderSchema = z.object({ ids: z.array(z.string()).min(1) });
 
 const pipelineNameSchema = z.object({ name: z.string().trim().min(1).max(60) });
@@ -99,6 +102,18 @@ export class PipelineController {
   @Post()
   createPipeline(@Body({ schema: pipelineNameSchema }) body: z.infer<typeof pipelineNameSchema>) {
     return this.pipeline.createPipeline(body.name);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Get(':pipelineId/available-contacts')
+  availableContacts(@Param('pipelineId') pipelineId: string, @Query({ schema: availableQuery }) q: z.infer<typeof availableQuery>) {
+    return this.pipeline.availableContacts(pipelineId, q.search);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':pipelineId/contacts')
+  addContacts(@Param('pipelineId') pipelineId: string, @Body({ schema: addContactsSchema }) body: z.infer<typeof addContactsSchema>) {
+    return this.pipeline.addContacts(pipelineId, body.personIds);
   }
 
   @AccountScoped('OWNER', 'ADMIN')
