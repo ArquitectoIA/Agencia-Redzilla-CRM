@@ -1,13 +1,16 @@
 "use client";
 
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft, Bell, BellOff, Check, ChevronRight, ImagePlus, LayoutList, Palette, Pipette, Settings, Trash2 } from "lucide-react";
+import { ArrowLeft, Bell, BellOff, Check, ChevronRight, ImagePlus, LayoutList, Palette, Pipette, Settings, Timer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover } from "@/components/ui/overlays";
 import { Input } from "@/components/ui/primitives";
 import { COLOR_DE_FONDO_VALIDO, DENSIDADES, FONDOS, useVista, type FondoChat } from "@/features/shell/store/vista.store";
 import { usePushPreferences } from "@/features/push/hooks/use-push-preferences";
+import { useActiveAccount } from "@/features/auth/store/session.store";
+import { useAccountSettings } from "@/features/settings/hooks/use-settings";
+import { resumenDeTiempos, TiemposDeRespuesta } from "./tiempos-de-respuesta";
 import { reducirImagen } from "@/lib/reducir-imagen";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +49,7 @@ function Muestra({ nombre, elegida, onClick, estilo, children }: { nombre: strin
   );
 }
 
-type Vista = "inicio" | "avisos" | "fondo" | "densidad";
+type Vista = "inicio" | "avisos" | "fondo" | "densidad" | "tiempos";
 
 /** Una fila del menú de la tuerca, como en WhatsApp: ícono, nombre, cómo está ahora y una flecha; al tocarla se abren sus opciones. */
 function Opcion({ icono, titulo, detalle, onClick }: { icono: ReactNode; titulo: string; detalle: string; onClick: () => void }) {
@@ -86,6 +89,10 @@ export function MenuConfiguracion() {
   const setFondoBrillo = useVista((s) => s.setFondoBrillo);
   const fondoColor = useVista((s) => s.fondoColor);
   const setFondoColor = useVista((s) => s.setFondoColor);
+  // Los tiempos de «Vencidas» son de la cuenta: solo los puede cambiar quien administra (el servidor lo exige también).
+  const rol = useActiveAccount()?.role;
+  const puedeCambiarTiempos = rol === "OWNER" || rol === "ADMIN";
+  const { data: cuenta } = useAccountSettings();
   const selectorDeFondo = useRef<HTMLInputElement>(null);
   const [vista, setVista] = useState<Vista>("inicio");
   const [abierto, setAbierto] = useState(false);
@@ -110,7 +117,7 @@ export function MenuConfiguracion() {
   const elegir = (id: FondoChat) => setFondo(id);
   const nombreDelFondo = fondo === "propio" ? "Mi imagen" : fondo === "color" ? "Color propio" : (FONDOS.find((f) => f.id === fondo)?.nombre ?? "");
   const nombreDeLaDensidad = DENSIDADES.find((d) => d.id === densidad)?.nombre ?? "";
-  const titulos: Record<Exclude<Vista, "inicio">, string> = { avisos: "Avisos", fondo: "Fondo del chat", densidad: "Densidad de la lista" };
+  const titulos: Record<Exclude<Vista, "inicio">, string> = { avisos: "Avisos", fondo: "Fondo del chat", densidad: "Densidad de la lista", tiempos: "Tiempos de respuesta" };
 
   return (
     <>
@@ -137,6 +144,7 @@ export function MenuConfiguracion() {
             {silencio ? <Opcion icono={silenciado ? <BellOff /> : <Bell />} titulo="Avisos" detalle={silenciado ? "Todo silenciado" : "Sonido y avisos activados"} onClick={() => setVista("avisos")} /> : null}
             <Opcion icono={<Palette />} titulo="Fondo del chat" detalle={nombreDelFondo} onClick={() => setVista("fondo")} />
             <Opcion icono={<LayoutList />} titulo="Densidad de la lista" detalle={nombreDeLaDensidad} onClick={() => setVista("densidad")} />
+            {puedeCambiarTiempos ? <Opcion icono={<Timer />} titulo="Tiempos de respuesta" detalle={resumenDeTiempos(cuenta)} onClick={() => setVista("tiempos")} /> : null}
           </div>
         ) : (
           <div className="space-y-3">
@@ -240,6 +248,8 @@ export function MenuConfiguracion() {
                 </div>
               </div>
             ) : null}
+
+            {vista === "tiempos" && puedeCambiarTiempos ? <TiemposDeRespuesta /> : null}
 
             {vista === "densidad" ? (
               <div role="radiogroup" aria-label="Densidad de la lista" className="grid grid-cols-3 gap-1.5">
