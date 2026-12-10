@@ -23,6 +23,7 @@ import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-prese
 import type { Message } from "../types";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
 import { CHANNEL_META } from "./channel-icon";
+import { ChannelIcon } from "./channel-icon";
 import { DatosDelCliente } from "./datos-del-cliente";
 import { MenuDelChat } from "./menu-del-chat";
 import { Composer, type ManejoDeComposer } from "./composer";
@@ -293,37 +294,19 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           <Avatar name={conversation.person.name} size={40} />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1.5">
+              {/* El canal, antes del nombre: con el nombre de la cuenta al pasar el mouse. */}
+              <span data-testid="cuenta-del-chat" role="img" title={cuenta} aria-label={cuenta} className="grid size-5 shrink-0 place-items-center">
+                <ChannelIcon type={conversation.channel.type} className="size-4" />
+              </span>
               <Link href={hrefContacto ?? `/contactos/${conversation.personId}`} title={conversation.person.name ?? undefined} className="min-w-0 truncate font-semibold hover:underline">
                 {conversation.person.name ?? "Sin nombre"}
               </Link>
               {/* Lo que antes decía la campana: si el chat está silenciado o en favoritos. */}
               {conversation.muted ? <BellOff role="img" aria-label="Chat silenciado" className="size-3.5 shrink-0 text-muted" /> : null}
+              {conversation.favorite ? <Star role="img" aria-label="Chat favorito" className="size-3.5 shrink-0 fill-current text-[#b45309] dark:text-warning" /> : null}
             </div>
-            <DatosDelCliente identificadores={conversation.person.identifiers} canal={conversation.channel.type} cuenta={cuenta} />
+            <DatosDelCliente identificadores={conversation.person.identifiers} canal={conversation.channel.type} />
           </div>
-          <div className="hidden items-center gap-2 min-[1700px]:flex">
-            <InsigniasDePlazo conversation={conversation} />
-            {botAtiende(conversation) ? (
-              <Badge tone="info">
-                <Bot /> IA atendiendo
-              </Badge>
-            ) : null}
-            <WindowCountdown window={conversation.window} />
-          </div>
-          {/* Favoritos a la vista: un toque lo marca o lo quita (también está en el menú ⋮). */}
-          {!readOnly ? (
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              onClick={() => personal.favorito.mutate(!conversation.favorite)}
-              aria-label={conversation.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
-              aria-pressed={conversation.favorite}
-              title={conversation.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
-              className={cn(conversation.favorite && "text-[#b45309] dark:text-warning")}
-            >
-              <Star className={cn(conversation.favorite && "fill-current")} />
-            </Button>
-          ) : null}
           {!readOnly ? (
             <Button size="sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" title="Etiquetas de esta conversación">
               <Tag />
@@ -357,8 +340,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         <EtiquetasDialogo persona={conversation.person} open={etiquetando} onOpenChange={setEtiquetando} />
         {reenviando?.conversationId === conversationId ? <ReenviarDialogo conversationId={conversationId} messageIds={reenviando.ids} open onOpenChange={(v) => !v && setReenviando(null)} onTerminado={salirDeSeleccion} /> : null}
 
-        {/* En pantallas medianas el estado (SLA, IA, ventana) baja a su propia franja */}
-        <div className="flex items-center gap-2 border-b border-border bg-surface px-4 py-1.5 min-[1700px]:hidden empty:hidden">
+        {/* El estado (plazo, IA, ventana) va siempre en su propia franja bajo el encabezado: así la fila de arriba no se amontona. */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-1.5 empty:hidden">
           <InsigniasDePlazo conversation={conversation} />
           {botAtiende(conversation) ? (
             <Badge tone="info">

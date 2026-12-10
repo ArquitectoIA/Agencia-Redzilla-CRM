@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
 
 /**
- * Encabezado del chat: la estrella de favoritos a la vista, el cronómetro que dice que es la ventana de 24 h, y el selector
+ * Encabezado del chat: el chat favorito marcado junto al nombre, el cronómetro que dice que es la ventana de 24 h, y el selector
  * de asesores (yo, el equipo con su estado y sus chats abiertos reales, y «Sin asignar»). Cada prueba deja todo como estaba.
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
@@ -18,20 +18,24 @@ async function abrirChat(page: Page) {
 }
 
 test.describe("Encabezado del chat: favoritos y cronómetro", () => {
-  test("la estrella de favoritos está a la vista, marca y desmarca con un toque y la fila se entera", async ({ app }) => {
+  test("no hay estrella suelta: favoritos se maneja desde el menú ⋮ y el chat favorito lo muestra con una estrellita junto al nombre", async ({ app }) => {
     await abrirChat(app);
-    const agregar = cab(app).getByRole("button", { name: "Agregar a favoritos" });
-    await expect(agregar).toHaveAttribute("aria-pressed", "false");
+    await expect(cab(app).getByRole("button", { name: /favoritos/i })).toHaveCount(0);
+    await expect(cab(app).getByRole("img", { name: "Chat favorito" })).toHaveCount(0);
+    const mas = cab(app).getByRole("button", { name: "Más opciones del chat" });
     try {
-      await agregar.click();
-      await expect(cab(app).getByRole("button", { name: "Quitar de favoritos" })).toHaveAttribute("aria-pressed", "true");
+      await mas.click();
+      await app.getByRole("menuitem", { name: "Agregar a favoritos" }).click();
+      await expect(cab(app).getByRole("img", { name: "Chat favorito" })).toBeVisible();
       // En el celular la lista queda tapada por el chat: la fila solo se ve en pantallas anchas.
       if ((app.viewportSize()?.width ?? 1280) >= 768) await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toBeVisible();
     } finally {
-      const quitar = cab(app).getByRole("button", { name: "Quitar de favoritos" });
+      await mas.click();
+      const quitar = app.getByRole("menuitem", { name: "Quitar de favoritos" });
       if (await quitar.count()) await quitar.click();
+      else await app.keyboard.press("Escape");
     }
-    await expect(cab(app).getByRole("button", { name: "Agregar a favoritos" })).toHaveAttribute("aria-pressed", "false");
+    await expect(cab(app).getByRole("img", { name: "Chat favorito" })).toHaveCount(0);
     if ((app.viewportSize()?.width ?? 1280) >= 768) await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toHaveCount(0);
   });
 
