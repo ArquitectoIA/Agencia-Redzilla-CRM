@@ -110,5 +110,4 @@ export interface BoardQuery {
   onlyStale?: boolean;
   onlyFavorites?: boolean;
   onlyArchived?: boolean;
-  ai?: "on" | "off";
 }

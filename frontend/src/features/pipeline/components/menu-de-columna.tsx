@@ -42,6 +42,10 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
   const [nombre, setNombre] = useState(stage.name);
   const [color, setColor] = useState(stage.color ?? COLORES[0]);
   const personalizado = !COLORES.includes(color);
+  // Probabilidad de compra de la etapa (solo en las abiertas): con ella se calcula el «esperado».
+  const [probTxt, setProbTxt] = useState(String(stage.probability));
+  const probabilidad = Math.min(100, Math.max(0, Math.round(Number(probTxt) || 0)));
+  const cambios = { stageId: stage.id, name: nombre.trim(), color, ...(stage.kind === "OPEN" ? { probability: probabilidad } : {}) };
   const [destino, setDestino] = useState("");
   // Contactos marcados para «Mover contactos…».
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
@@ -68,6 +72,7 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
             onSelect={() => {
               setNombre(stage.name);
               setColor(stage.color ?? COLORES[0]);
+              setProbTxt(String(stage.probability));
               setDialogo("renombrar");
             }}
           >
@@ -102,13 +107,13 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
         open={dialogo === "renombrar"}
         onOpenChange={(v) => !v && cerrar()}
         title="Personalizar la columna"
-        description="Cambia el nombre y elige su color."
+        description="Cambia el nombre, el color de fondo y la probabilidad de compra."
         footer={
           <>
             <Button variant="ghost" onClick={cerrar}>
               Cancelar
             </Button>
-            <Button variant="primary" disabled={!nombre.trim()} loading={renameStage.isPending} onClick={() => renameStage.mutate({ stageId: stage.id, name: nombre.trim(), color }, { onSuccess: cerrar })}>
+            <Button variant="primary" disabled={!nombre.trim()} loading={renameStage.isPending} onClick={() => renameStage.mutate(cambios, { onSuccess: cerrar })}>
               Guardar
             </Button>
           </>
@@ -116,7 +121,7 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
       >
         <div className="space-y-4">
           <Field label="Nombre">
-            <Input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={40} aria-label="Nombre de la columna" onKeyDown={(e) => e.key === "Enter" && nombre.trim() && renameStage.mutate({ stageId: stage.id, name: nombre.trim(), color }, { onSuccess: cerrar })} />
+            <Input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={40} aria-label="Nombre de la columna" onKeyDown={(e) => e.key === "Enter" && nombre.trim() && renameStage.mutate(cambios, { onSuccess: cerrar })} />
           </Field>
           <div>
             <p className="mb-1.5 text-[13px] font-semibold">Color</p>
@@ -137,9 +142,19 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
               </label>
             </div>
           </div>
+          {stage.kind === "OPEN" ? (
+            <Field label="¿Qué tan probable es que las personas en esta etapa realicen una compra?" hint="Con este porcentaje se calcula el «esperado» de la columna: el total por esta probabilidad.">
+              <div className="flex items-center gap-2">
+                <input type="range" min={0} max={100} step={5} value={probabilidad} onChange={(e) => setProbTxt(e.target.value)} aria-label="Probabilidad de compra (barra)" className="h-2 min-w-0 flex-1 cursor-pointer accent-[var(--color-primary,#e11d2e)]" />
+                <Input type="number" inputMode="numeric" min={0} max={100} value={probTxt} onChange={(e) => setProbTxt(e.target.value)} aria-label="Probabilidad de compra (%)" className="w-20 text-right" />
+                <span className="text-sm text-muted">%</span>
+              </div>
+            </Field>
+          ) : null}
           <div className="overflow-hidden rounded-xl border border-border" aria-hidden>
-            <div className="h-1.5" style={{ background: color }} />
-            <p className="px-3 py-2 text-[14px] font-bold">{nombre || "Nombre de la columna"}</p>
+            <p className="px-3 py-3 text-[14px] font-bold" style={{ backgroundImage: `linear-gradient(color-mix(in srgb, ${color} 16%, transparent), color-mix(in srgb, ${color} 16%, transparent))` }}>
+              {nombre || "Nombre de la columna"}
+            </p>
           </div>
         </div>
       </Dialog>
@@ -247,11 +262,14 @@ export function BotonAgregarColumna({ pipelineId }: { pipelineId: string }) {
   const { addStage } = usePipelineMutations();
   const [abierto, setAbierto] = useState(false);
   const [nombre, setNombre] = useState("");
+  const [probTxt, setProbTxt] = useState("10");
+  const probabilidad = Math.min(100, Math.max(0, Math.round(Number(probTxt) || 0)));
   const cerrar = () => {
     setAbierto(false);
     setNombre("");
+    setProbTxt("10");
   };
-  const guardar = () => nombre.trim() && addStage.mutate({ pipelineId, name: nombre.trim() }, { onSuccess: cerrar });
+  const guardar = () => nombre.trim() && addStage.mutate({ pipelineId, name: nombre.trim(), probability: probabilidad }, { onSuccess: cerrar });
   return (
     <>
       <button
@@ -277,7 +295,16 @@ export function BotonAgregarColumna({ pipelineId }: { pipelineId: string }) {
           </>
         }
       >
-        <Input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={40} placeholder="Ej.: Seguimiento, Demo agendada…" aria-label="Nombre de la columna" onKeyDown={(e) => e.key === "Enter" && guardar()} />
+        <div className="space-y-4">
+          <Input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={40} placeholder="Ej.: Seguimiento, Demo agendada…" aria-label="Nombre de la columna" onKeyDown={(e) => e.key === "Enter" && guardar()} />
+          <Field label="¿Qué tan probable es que las personas en esta etapa realicen una compra?" hint="Con este porcentaje se calcula el «esperado» de la columna: el total por esta probabilidad.">
+            <div className="flex items-center gap-2">
+              <input type="range" min={0} max={100} step={5} value={probabilidad} onChange={(e) => setProbTxt(e.target.value)} aria-label="Probabilidad de compra (barra)" className="h-2 min-w-0 flex-1 cursor-pointer accent-[var(--color-primary,#e11d2e)]" />
+              <Input type="number" inputMode="numeric" min={0} max={100} value={probTxt} onChange={(e) => setProbTxt(e.target.value)} aria-label="Probabilidad de compra (%)" className="w-20 text-right" />
+              <span className="text-sm text-muted">%</span>
+            </div>
+          </Field>
+        </div>
       </Dialog>
     </>
   );
