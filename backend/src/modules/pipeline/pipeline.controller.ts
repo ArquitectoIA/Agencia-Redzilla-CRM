@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { PipelineService } from './pipeline.service.js';
@@ -41,7 +41,25 @@ const stagesSchema = z.object({
     .min(1),
 });
 
+const boardQuery = z.object({
+  pipelineId: z.string().optional(),
+  ownerId: z.string().optional(),
+  search: z.string().optional(),
+  createdFrom: z.string().optional(),
+  createdTo: z.string().optional(),
+  interactionFrom: z.string().optional(),
+  interactionTo: z.string().optional(),
+  seenFrom: z.string().optional(),
+  seenTo: z.string().optional(),
+  channel: z.enum(['WHATSAPP', 'WEBCHAT', 'INSTAGRAM', 'MESSENGER', 'TELEGRAM', 'TIKTOK']).optional(),
+  tagId: z.string().optional(),
+  onlyStale: z.enum(['true', 'false']).optional(),
+});
+
+const pipelineNameSchema = z.object({ name: z.string().trim().min(1).max(60) });
+
 const listQuery = z.object({
+  pipelineId: z.string().optional(),
   status: z.enum(['open', 'won', 'lost', 'all']).optional(),
   ownerId: z.string().optional(),
   from: z.string().optional(),
@@ -68,8 +86,26 @@ export class PipelineController {
 
   @AccountScoped()
   @Get('board')
-  board(@Query('pipelineId') pipelineId?: string, @Query('ownerId') ownerId?: string, @Query('search') search?: string) {
-    return this.pipeline.board({ pipelineId, ownerId, search });
+  board(@Query({ schema: boardQuery }) q: z.infer<typeof boardQuery>) {
+    return this.pipeline.board({ ...q, onlyStale: q.onlyStale === 'true' });
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Post()
+  createPipeline(@Body({ schema: pipelineNameSchema }) body: z.infer<typeof pipelineNameSchema>) {
+    return this.pipeline.createPipeline(body.name);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Patch(':pipelineId')
+  renamePipeline(@Param('pipelineId') pipelineId: string, @Body({ schema: pipelineNameSchema }) body: z.infer<typeof pipelineNameSchema>) {
+    return this.pipeline.renamePipeline(pipelineId, body.name);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Delete(':pipelineId')
+  deletePipeline(@Param('pipelineId') pipelineId: string) {
+    return this.pipeline.deletePipeline(pipelineId);
   }
 
   @AccountScoped()

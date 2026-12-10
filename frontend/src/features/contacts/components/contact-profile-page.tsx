@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ArrowLeft, CalendarClock, Fingerprint, Maximize2, MessageCircle, Phone, Star, StickyNote, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,16 @@ const TIMELINE_ICON = {
   call: Phone,
 };
 
+/**
+ * Si se llegó desde el embudo, la flecha de arriba regresa al embudo (con sus filtros) y no a Contactos.
+ * Solo se acepta una dirección interna (empieza con una sola «/»): nunca una que lleve a otro sitio.
+ */
+function useDestinoDeVuelta(): { href: string; nombre: string } | null {
+  const volver = useSearchParams().get("volver");
+  if (!volver || !volver.startsWith("/") || volver.startsWith("//") || volver.startsWith("/\\")) return null;
+  return { href: volver, nombre: volver.startsWith("/pipeline") ? "Embudo de ventas" : "Volver" };
+}
+
 /** Contenedor: la página completa o el panel lateral (en ambos, las columnas se acomodan según el ancho disponible, no el de la pantalla). */
 function Shell({ variant, className, children }: { variant: "page" | "panel"; className?: string; children: React.ReactNode }) {
   return variant === "panel" ? <div className={cn("@container p-5 pt-14 sm:p-8 sm:pt-14", className)}>{children}</div> : <PageContainer className={cn("@container", className)}>{children}</PageContainer>;
@@ -41,6 +52,7 @@ function Shell({ variant, className, children }: { variant: "page" | "panel"; cl
 /** Hoja de vida: todo lo que la plataforma sabe de la persona en una sola página. */
 export function ContactProfilePage({ personId, variant = "page" }: { personId: string; /** `panel`: dentro del panel lateral de la lista (sin barra de regreso). */ variant?: "page" | "panel" }) {
   const account = useActiveAccount();
+  const volver = useDestinoDeVuelta();
   const { data, isPending } = useContactProfile(personId);
   const [filter, setFilter] = useState<string>("all");
   const [agendando, setAgendando] = useState(false);
@@ -76,8 +88,8 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
           <Maximize2 className="size-3.5" /> Abrir en página completa
         </Link>
       ) : (
-        <Link href="/contactos" className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
-          <ArrowLeft className="size-4" /> Contactos
+        <Link href={volver?.href ?? "/contactos"} className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
+          <ArrowLeft className="size-4" /> {volver?.nombre ?? "Contactos"}
         </Link>
       )}
 

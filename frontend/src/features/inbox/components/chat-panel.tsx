@@ -50,7 +50,11 @@ function InsigniasDePlazo({ conversation }: { conversation: Parameters<typeof pl
 /** ¿Lo que se arrastra son archivos y cae dentro del propio chat (no en una ventana emergente que también lo reciba)? */
 const esArrastreDeArchivos = (e: DragEvent<HTMLElement>) => e.currentTarget.contains(e.target as Node) && Array.from(e.dataTransfer.types).includes("Files");
 
-export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada = false }: { conversationId: string; volverHref?: string; archivada?: boolean }) {
+/**
+ * `enPanel`: el chat vive dentro de un panel lateral (por ejemplo, el del embudo). Ahí la ficha se abre sobre el chat,
+ * la «×» cierra el panel en vez de volver a la lista y el nombre lleva al contacto con la vuelta marcada.
+ */
+export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada = false, enPanel = false, onCerrar, hrefContacto }: { conversationId: string; volverHref?: string; archivada?: boolean; enPanel?: boolean; onCerrar?: () => void; hrefContacto?: string }) {
   const { data: conversation, isPending } = useConversation(conversationId);
   const { data: messages } = useMessages(conversationId);
   const actions = useConversationActions(conversationId);
@@ -97,8 +101,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   // La ficha: columna fija en pantallas anchas, panel sobre el chat en las medianas y pantalla completa en el celular.
   // En pantallas anchas se queda como la dejó la persona (abierta o cerrada) al cambiar de contacto, hasta que pulse la flecha
   // otra vez; al recargar la página arranca cerrada. En medianas y celular se abre solo para el chat donde se pulsó.
-  const hayColumna = useMediaQuery(ANCHO.columna);
-  const hayEscritorio = useMediaQuery(ANCHO.escritorio);
+  const hayColumna = useMediaQuery(ANCHO.columna) && !enPanel;
+  const hayEscritorio = useMediaQuery(ANCHO.escritorio) || enPanel;
   const fichaEnColumna = useVista((s) => s.ficha) ?? false;
   const setFichaEnColumna = useVista((s) => s.setFicha);
   const [fichaAbiertaDe, setFichaAbiertaDe] = useState<string | null>(null);
@@ -277,13 +281,19 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         </button>
         {/* Con la ficha abierta en pantallas de 1366 px el encabezado va justo: menos aire entre botones hasta 1536 px para no cortar el nombre ni la cuenta. */}
         <header className="flex h-16 shrink-0 items-center gap-1.5 border-b border-border bg-surface px-2 sm:gap-2 sm:px-3 min-[1536px]:gap-3 md:px-4">
-          <Link href={volverHref} className="rounded-md p-1.5 text-muted hover:bg-surface-2 md:hidden" aria-label="Volver">
-            <ArrowLeft className="size-5" />
-          </Link>
+          {enPanel ? (
+            <button onClick={onCerrar} className="cursor-pointer rounded-md p-1.5 text-muted hover:bg-surface-2" aria-label="Cerrar el chat">
+              <X className="size-5" />
+            </button>
+          ) : (
+            <Link href={volverHref} className="rounded-md p-1.5 text-muted hover:bg-surface-2 md:hidden" aria-label="Volver">
+              <ArrowLeft className="size-5" />
+            </Link>
+          )}
           <Avatar name={conversation.person.name} size={40} />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1.5">
-              <Link href={`/contactos/${conversation.personId}`} title={conversation.person.name ?? undefined} className="min-w-0 truncate font-semibold hover:underline">
+              <Link href={hrefContacto ?? `/contactos/${conversation.personId}`} title={conversation.person.name ?? undefined} className="min-w-0 truncate font-semibold hover:underline">
                 {conversation.person.name ?? "Sin nombre"}
               </Link>
               {/* Lo que antes decía la campana: si el chat está silenciado o en favoritos. */}

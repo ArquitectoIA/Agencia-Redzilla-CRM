@@ -1,38 +1,78 @@
 "use client";
 
-import { useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { LayoutGrid, List, Plus, Search } from "lucide-react";
+import { LayoutGrid, List, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge, Input, Segmented, Select, Skeleton } from "@/components/ui/primitives";
+import { Badge, Segmented, Skeleton } from "@/components/ui/primitives";
 import { PageHeader } from "@/components/layout/page-header";
 import { useActiveAccount } from "@/features/auth/store/session.store";
-import { useMemberMap, useMembers } from "@/features/team";
+import { ChatPanel } from "@/features/inbox/components/chat-panel";
+import { useMemberMap } from "@/features/team";
+import { useMediaQuery } from "@/lib/use-media";
 import { formatMoney, timeAgo } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { pipelineService } from "../api/pipeline.service";
-import { useBoard } from "../hooks/use-pipeline";
+import { useBoard, usePipelines } from "../hooks/use-pipeline";
+import { consultaDeFiltros, filtrosAUrl, filtrosDeUrl, type FiltrosEmbudo } from "../lib/filtros";
+import type { BoardCard } from "../types";
+import { BarraDeFiltros } from "./barra-de-filtros";
 import { KanbanBoard } from "./kanban-board";
 import { NewOpportunityDialog } from "./new-opportunity-dialog";
+import { SelectorDeEmbudos } from "./selector-de-embudos";
 
 type Tab = "all" | "open" | "won" | "lost";
+
+/** Lo que se escribe en el buscador tarda un momento en ir al servidor (no se pregunta a cada letra). */
+function useRetardado<T>(valor: T, ms = 300): T {
+  const [v, setV] = useState(valor);
+  useEffect(() => {
+    const t = setTimeout(() => setV(valor), ms);
+    return () => clearTimeout(t);
+  }, [valor, ms]);
+  return v;
+}
 
 export function PipelinePage() {
   const account = useActiveAccount();
   const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const [view, setView] = useState<"board" | "list">("board");
   const [tab, setTab] = useState<Tab>("open");
-  const [search, setSearch] = useState("");
-  const [ownerId, setOwnerId] = useState("");
   const [creating, setCreating] = useState(() => params.get("nueva") === "1");
-  const query = { search: search || undefined, ownerId: ownerId || undefined };
-  const { data: board, isPending } = useBoard(query);
-  const { data: team } = useMembers();
+  const [filtros, setFiltros] = useState<FiltrosEmbudo>(() => filtrosDeUrl(params));
+  const [embudoElegido, setEmbudoElegido] = useState<string>(() => params.get("embudo") ?? "");
+  const [chat, setChat] = useState<{ id: string; personId: string } | null>(null);
+  const { data: pipelines } = usePipelines();
   const members = useMemberMap();
-  const list = useQuery({ queryKey: ["pipeline", account?.id, "list", tab, ownerId], queryFn: () => pipelineService.list({ status: tab, ownerId: ownerId || undefined }), enabled: view === "list" });
-  const isAdvisor = account?.role === "ADVISOR";
+  const hayEspacioParaPanel = useMediaQuery("(min-width: 1024px)");
+
+  const embudoActivo = pipelines?.find((p) => p.id === embudoElegido) ?? pipelines?.find((p) => p.isDefault) ?? pipelines?.[0];
+  const buscado = useRetardado(filtros.search);
+  const query = useMemo(() => consultaDeFiltros({ ...filtros, search: buscado }, embudoActivo?.id), [filtros, buscado, embudoActivo?.id]);
+  const { data: board, isPending } = useBoard(query);
+  const list = useQuery({ queryKey: ["pipeline", account?.id, "list", embudoActivo?.id, tab, filtros.ownerId], queryFn: () => pipelineService.list({ pipelineId: embudoActivo?.id, status: tab, ownerId: filtros.ownerId || undefined }), enabled: view === "list" && !!embudoActivo });
   const openTotal = board?.columns.filter((c) => c.stage.kind === "OPEN").reduce((s, c) => s + c.total, 0) ?? 0;
   const expected = board?.columns.reduce((s, c) => s + (c.stage.kind === "OPEN" ? c.expected : 0), 0) ?? 0;
+
+  // Los filtros y el embudo elegido viven en la dirección: así, al volver desde un contacto, todo sigue como estaba.
+  const consultaDeUrl = useMemo(() => {
+    const p = filtrosAUrl({ ...filtros, search: buscado }, new URLSearchParams());
+    if (embudoActivo && !embudoActivo.isDefault) p.set("embudo", embudoActivo.id);
+    return p.toString();
+  }, [filtros, buscado, embudoActivo]);
+  const miDireccion = consultaDeUrl ? `${pathname}?${consultaDeUrl}` : pathname;
+  useEffect(() => {
+    if (!embudoActivo) return;
+    router.replace(miDireccion, { scroll: false });
+  }, [miDireccion, router, embudoActivo]);
+
+  // Si cambias de embudo o de filtros, el chat abierto puede ya no estar en el tablero; se cierra para no confundir.
+  const chatVisible = chat && board?.columns.some((c) => c.cards.some((k) => k.conversation?.id === chat.id)) ? chat : null;
+  const abrirChat = (card: BoardCard) => card.conversation && setChat({ id: card.conversation.id, personId: card.personId });
+  const hrefContacto = (personId: string) => `/contactos/${personId}?volver=${encodeURIComponent(miDireccion)}`;
 
   return (
     <div className="flex h-full flex-col">
@@ -58,21 +98,9 @@ export function PipelinePage() {
             </>
           }
         />
-        <div className="mt-4 flex flex-wrap gap-2">
-          <div className="relative w-full max-w-xs">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar" className="h-9 pl-9" />
-          </div>
-          {!isAdvisor ? (
-            <Select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className="h-9 w-48">
-              <option value="">Todo el equipo</option>
-              {team?.members.map((m) => (
-                <option key={m.userId} value={m.userId}>
-                  {m.name}
-                </option>
-              ))}
-            </Select>
-          ) : null}
+        <div className="mt-4 space-y-3">
+          {pipelines && embudoActivo ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo.id} onElegir={setEmbudoElegido} /> : null}
+          <BarraDeFiltros filtros={filtros} onCambiar={setFiltros} />
           {view === "list" ? (
             <Segmented
               value={tab}
@@ -87,49 +115,61 @@ export function PipelinePage() {
           ) : null}
         </div>
       </div>
-      <div className="min-h-0 flex-1">
-        {view === "board" ? (
-          isPending || !board ? (
-            <div className="flex gap-4 px-8">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-96 w-[290px] rounded-2xl" />
-              ))}
-            </div>
+      <div className="flex min-h-0 flex-1">
+        <div className="min-h-0 min-w-0 flex-1">
+          {view === "board" ? (
+            isPending || !board ? (
+              <div className="flex gap-4 px-8">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <Skeleton key={i} className="h-96 w-[304px] rounded-2xl" />
+                ))}
+              </div>
+            ) : (
+              <KanbanBoard board={board} query={query} onVerChat={abrirChat} hrefContacto={hrefContacto} chatAbiertoId={chatVisible?.id ?? null} />
+            )
           ) : (
-            <KanbanBoard board={board} query={query} />
-          )
-        ) : (
-          <div className="px-4 pb-8 md:px-8">
-            <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-surface-2/80 text-left text-[12px] text-muted">
-                  <tr>
-                    <th className="px-4 py-2.5 font-medium">Oportunidad</th>
-                    <th className="px-4 py-2.5 font-medium">Etapa</th>
-                    <th className="px-4 py-2.5 font-medium">Responsable</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Valor</th>
-                    <th className="px-4 py-2.5 font-medium">Actualizada</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.data?.map((o) => (
-                    <tr key={o.id} className="border-t border-border/70 hover:bg-surface-2/50">
-                      <td className="px-4 py-3 font-medium">{o.title}</td>
-                      <td className="px-4 py-3">
-                        <Badge tone={o.stage?.kind === "WON" ? "success" : o.stage?.kind === "LOST" ? "danger" : "neutral"}>{o.stage?.name}</Badge>
-                      </td>
-                      <td className="px-4 py-3 text-muted">{o.ownerId ? members.get(o.ownerId)?.name : "—"}</td>
-                      <td className="px-4 py-3 text-right font-semibold tabular">{formatMoney(o.value, account?.currency)}</td>
-                      <td className="px-4 py-3 text-muted">{timeAgo(o.updatedAt)}</td>
+            <div className="px-4 pb-8 md:px-8">
+              <div className="overflow-hidden rounded-2xl border border-border bg-surface">
+                <table className="w-full text-sm">
+                  <thead className="sticky top-0 bg-surface-2/80 text-left text-[12px] text-muted">
+                    <tr>
+                      <th className="px-4 py-2.5 font-medium">Oportunidad</th>
+                      <th className="px-4 py-2.5 font-medium">Etapa</th>
+                      <th className="px-4 py-2.5 font-medium">Responsable</th>
+                      <th className="px-4 py-2.5 text-right font-medium">Valor</th>
+                      <th className="px-4 py-2.5 font-medium">Actualizada</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {list.data?.map((o) => (
+                      <tr key={o.id} className="border-t border-border/70 hover:bg-surface-2/50">
+                        <td className="px-4 py-3 font-medium">{o.title}</td>
+                        <td className="px-4 py-3">
+                          <Badge tone={o.stage?.kind === "WON" ? "success" : o.stage?.kind === "LOST" ? "danger" : "neutral"}>{o.stage?.name}</Badge>
+                        </td>
+                        <td className="px-4 py-3 text-muted">{o.ownerId ? members.get(o.ownerId)?.name : "—"}</td>
+                        <td className="px-4 py-3 text-right font-semibold tabular">{formatMoney(o.value, account?.currency)}</td>
+                        <td className="px-4 py-3 text-muted">{timeAgo(o.updatedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
+        {/* El chat se abre aquí al lado: en pantallas anchas empuja el tablero; en las chicas lo cubre entero. */}
+        {chatVisible && view === "board" ? (
+          <aside
+            aria-label="Chat del contacto"
+            data-panel-chat
+            className={cn("relative z-30 flex min-h-0 flex-col border-l border-border bg-surface shadow-pop", hayEspacioParaPanel ? "w-[min(520px,45vw)] shrink-0" : "fixed inset-0")}
+          >
+            <ChatPanel key={chatVisible.id} conversationId={chatVisible.id} enPanel onCerrar={() => setChat(null)} hrefContacto={hrefContacto(chatVisible.personId)} />
+          </aside>
+        ) : null}
       </div>
-      <NewOpportunityDialog open={creating} onOpenChange={setCreating} />
+      <NewOpportunityDialog open={creating} onOpenChange={setCreating} pipelineId={embudoActivo?.id} />
     </div>
   );
 }
