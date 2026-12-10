@@ -128,7 +128,15 @@ export class PipelineService {
       },
     });
     // Datos del chat y usuario de WhatsApp de cada tarjeta (canal, asesor asignado, última actividad).
-    const convIds = [...new Set(opportunities.map((o) => o.conversationId).filter((x): x is string => !!x))];
+    // Una oportunidad creada a mano puede no traer el chat vinculado: se usa el último chat de esa persona, para que la tarjeta lo abra.
+    const sinChat = [...new Set(opportunities.filter((o) => !o.conversationId).map((o) => o.personId))];
+    const chatsDePersona = new Map<string, string>();
+    if (sinChat.length) {
+      const filas = await this.prisma.conversation.findMany({ where: { accountId: scope.accountId, personId: { in: sinChat } }, orderBy: { lastMessageAt: 'desc' }, select: { id: true, personId: true } });
+      for (const f of filas) if (!chatsDePersona.has(f.personId)) chatsDePersona.set(f.personId, f.id);
+    }
+    const chatDe = (o: { conversationId: string | null; personId: string }) => o.conversationId ?? chatsDePersona.get(o.personId) ?? null;
+    const convIds = [...new Set(opportunities.map((o) => chatDe(o)).filter((x): x is string => !!x))];
     const convRows = convIds.length
       ? await this.prisma.conversation.findMany({ where: { id: { in: convIds } }, select: { id: true, assigneeId: true, lastMessageAt: true, lastInboundAt: true, aiEnabled: true, aiState: true, channel: { select: { type: true, name: true } } } })
       : [];
@@ -145,7 +153,8 @@ export class PipelineService {
         .filter((o) => o.stageId === stage.id)
         .map((o) => {
           const daysInStage = Math.floor((now - o.stageEnteredAt.getTime()) / DAY);
-          const conv = o.conversationId ? convById.get(o.conversationId) : undefined;
+          const chatId = chatDe(o);
+          const conv = chatId ? convById.get(chatId) : undefined;
           return {
             ...o,
             value: Number(o.value),
@@ -153,8 +162,8 @@ export class PipelineService {
             isStale: stage.kind === 'OPEN' && daysInStage > stage.staleDays,
             waUsername: usernameByPerson.get(o.personId) ?? null,
             conversation: conv ? { id: conv.id, channelType: conv.channel.type, channelName: conv.channel.name, assigneeId: conv.assigneeId, lastMessageAt: conv.lastMessageAt, lastInboundAt: conv.lastInboundAt, aiEnabled: conv.aiEnabled, aiState: conv.aiState } : null,
-            favorite: !!(o.conversationId && favoriteIds.has(o.conversationId)),
-            archived: !!(o.conversationId && archivedIds.has(o.conversationId)),
+            favorite: !!(chatId && favoriteIds.has(chatId)),
+            archived: !!(chatId && archivedIds.has(chatId)),
           };
         })
         .filter((c) => !params.onlyStale || c.isStale);
@@ -533,8 +542,8 @@ export class PipelineService {
     return this.pipelines();
   }
 
-  /** Pasa de una vez todas las oportunidades de una columna a otra columna abierta. */
-  async moveAllFromStage(stageId: string, toStageId: string) {
+  /** Pasa oportunidades de una columna a otra columna abierta: las elegidas (`opportunityIds`) o, sin lista, todas. */
+  async moveAllFromStage(stageId: string, toStageId: string, opportunityIds?: string[]) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede mover oportunidades');
     const from = await this.prisma.stage.findFirst({ where: { id: stageId, accountId: scope.accountId } });
@@ -542,7 +551,7 @@ export class PipelineService {
     const to = await this.prisma.stage.findFirst({ where: { id: toStageId, pipelineId: from.pipelineId } });
     if (!to || to.id === from.id) throw new BadRequestException('Elige otra columna del mismo embudo');
     if (to.kind !== 'OPEN') throw new BadRequestException('Para cerrar como ganadas o perdidas, muévelas una por una (piden valor o motivo)');
-    const where: Prisma.OpportunityWhereInput = { stageId, accountId: scope.accountId, ...(isAdvisorScoped(scope) ? { ownerId: scope.userId } : {}) };
+    const where: Prisma.OpportunityWhereInput = { stageId, accountId: scope.accountId, ...(opportunityIds ? { id: { in: opportunityIds } } : {}), ...(isAdvisorScoped(scope) ? { ownerId: scope.userId } : {}) };
     const { count } = await this.prisma.opportunity.updateMany({ where, data: { stageId: to.id, stageEnteredAt: new Date(), closedAt: null, lostReason: null, lostNote: null } });
     await this.audit.log('stage.bulk_moved', 'Stage', stageId, { from: from.name, to: to.name, count });
     this.realtime.toAccount(scope.accountId, 'opportunity.updated', {});

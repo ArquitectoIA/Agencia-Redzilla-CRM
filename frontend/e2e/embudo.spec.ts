@@ -271,7 +271,7 @@ test.describe("Embudo de ventas", () => {
     await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
   });
 
-  test("manteniendo pulsado el encabezado se arrastra la columna y el orden se guarda; también se mueven todos sus contactos", async ({ app, isMobile }) => {
+  test("la franja «Mover columna» arrastra la columna al instante y el orden se guarda; «Mover contactos» deja elegir todos o algunos", async ({ app, isMobile }) => {
     test.skip(isMobile, "el arrastre con ratón es de escritorio");
     await abrir(app, "/pipeline");
     const nombre = `Orden col ${Date.now() % 100000}`;
@@ -283,7 +283,6 @@ test.describe("Embudo de ventas", () => {
     const destino = (await app.locator(`[data-columna="${antes[2]}"] [data-manija-columna]`).boundingBox())!;
     await app.mouse.move(origen.x + origen.width / 2, origen.y + 12);
     await app.mouse.down();
-    await app.waitForTimeout(400); // se mantiene pulsado
     await app.mouse.move(destino.x + destino.width / 2, destino.y + 12, { steps: 15 });
     await app.mouse.up();
     await expect.poll(columnas).not.toEqual(antes);
@@ -292,16 +291,48 @@ test.describe("Embudo de ventas", () => {
     await app.reload();
     await expect.poll(columnas).toEqual(nuevo);
 
-    // «Mover todos los contactos…» ofrece las otras columnas abiertas.
-    await app.getByRole("button", { name: `Opciones de la columna ${antes[0]}` }).click();
-    await app.getByRole("menuitem", { name: "Mover todos los contactos…" }).click();
-    await expect(app.getByRole("dialog").getByLabel("Columna de destino")).toBeVisible();
-    await app.keyboard.press("Escape");
+    await expect(app.getByRole("button", { name: /^Mover la columna/ }).first()).toBeVisible();
 
     await app.getByRole("tab", { name: nombre }).click({ button: "right" });
     await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
     await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
     await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
+  });
+
+  test("«Mover contactos» lista los contactos de la columna: se marcan todos o solo algunos", async ({ app, isMobile }) => {
+    test.skip(isMobile, "el menú de columna se prueba en escritorio");
+    await abrirEmbudo(app);
+    const conContactos = app.locator("[data-columna]").filter({ has: app.locator("[data-card]") }).first();
+    const nombre = (await conContactos.getAttribute("data-columna"))!;
+    await app.getByRole("button", { name: `Opciones de la columna ${nombre}` }).click();
+    await app.getByRole("menuitem", { name: "Mover contactos…" }).click();
+    const dialogo = app.getByRole("dialog");
+    const lista = dialogo.getByRole("list", { name: "Contactos de la columna" }).getByRole("checkbox");
+    const total = await lista.count();
+    expect(total).toBeGreaterThan(0);
+    const mover = dialogo.getByRole("button", { name: /^Mover/ });
+    await expect(mover).toBeDisabled();
+    await lista.first().check();
+    await expect(dialogo.getByText(`1 de ${total}`)).toBeVisible();
+    await expect(mover).toBeEnabled();
+    await dialogo.getByLabel("Seleccionar todos").check();
+    await expect(dialogo.getByText(`${total} de ${total}`)).toBeVisible();
+    await expect(dialogo.getByLabel("Columna de destino")).toBeVisible();
+    await app.keyboard.press("Escape");
+  });
+
+  test("un número sin embudo en el filtro «Línea» no muestra tablero", async ({ app, isMobile }) => {
+    test.skip(isMobile, "la barra de pestañas se prueba en escritorio");
+    await abrir(app, "/pipeline");
+    const selector = app.getByLabel("Línea");
+    await expect(selector).toBeVisible();
+    const sin = await selector.locator("option").evaluateAll((o) => (o as HTMLOptionElement[]).filter((e) => /sin embudo/.test(e.text)).map((e) => e.value));
+    test.skip(!sin.length, "todos los números ya tienen embudo");
+    await selector.selectOption(sin[0]);
+    await expect(app.getByText("Este número todavía no tiene embudo").first()).toBeVisible();
+    await expect(app.locator("[data-columna]")).toHaveCount(0);
+    await selector.selectOption("");
+    await expect(app.locator("[data-columna]").first()).toBeVisible();
   });
 
   test("el filtro de línea deja ver solo el embudo de un número", async ({ app, isMobile }) => {

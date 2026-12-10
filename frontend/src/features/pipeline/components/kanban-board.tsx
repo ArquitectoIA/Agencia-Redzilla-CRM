@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { closestCenter, DndContext, DragOverlay, MouseSensor, rectIntersection, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ChevronsRight, Clock, Plus, Star } from "lucide-react";
+import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ChevronsRight, Clock, GripHorizontal, Plus, Star } from "lucide-react";
 import confetti from "./confetti";
 import { Avatar } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -52,10 +52,12 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
 
   // Un clic rápido en cualquier parte de la tarjeta abre su chat. Los enlaces, botones y menús conservan lo suyo.
   function abrir(e: { target: EventTarget | null }) {
-    if (overlay || !card.conversation) return;
+    if (overlay) return;
     if ((e.target as HTMLElement).closest("a,button,[role=menuitem],[role=dialog]")) return;
     if (Date.now() - acciones.ultimoArrastre() < 300) return;
-    acciones.onVerChat(card);
+    // Sin chat con ese contacto no hay nada que abrir a la derecha: se abre su ficha.
+    if (card.conversation) acciones.onVerChat(card);
+    else acciones.onInfo(card);
   }
 
   return (
@@ -178,19 +180,19 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
 }
 
 /**
- * Dos formas de agarrar: la tarjeta se arrastra al mover unos píxeles; la columna, manteniendo pulsado su encabezado
- * (`data-manija-columna`). dnd-kit solo deja un sensor por tipo de evento, así que cada sensor decide su condición de
+ * Dos formas de agarrar: la tarjeta se arrastra al mover unos píxeles; la columna, desde su franja «Mover columna»
+ * (`data-manija-columna`), sin esperar. dnd-kit solo deja un sensor por tipo de evento, así que cada sensor decide su condición de
  * arranque según el punto pulsado.
  */
 const enManija = (e: Event) => !!(e.target as HTMLElement | null)?.closest("[data-manija-columna]");
 class RatonDelTablero extends MouseSensor {
   constructor(props: ConstructorParameters<typeof MouseSensor>[0]) {
-    super({ ...props, options: { ...props.options, activationConstraint: enManija(props.event) ? { delay: 250, tolerance: 6 } : { distance: 6 } } });
+    super({ ...props, options: { ...props.options, activationConstraint: { distance: enManija(props.event) ? 4 : 6 } } });
   }
 }
 class DedoDelTablero extends TouchSensor {
   constructor(props: ConstructorParameters<typeof TouchSensor>[0]) {
-    super({ ...props, options: { ...props.options, activationConstraint: enManija(props.event) ? { delay: 350, tolerance: 8 } : { delay: 220, tolerance: 8 } } });
+    super({ ...props, options: { ...props.options, activationConstraint: enManija(props.event) ? { distance: 4 } : { delay: 220, tolerance: 8 } } });
   }
 }
 
@@ -214,8 +216,13 @@ function Column({ col, children, onAnadir, edicion }: { col: Board["columns"][nu
       className={cn("flex w-[304px] shrink-0 flex-col overflow-hidden rounded-2xl border border-border-input/40 bg-surface shadow-card", isDragging && "relative z-30 opacity-90 shadow-pop ring-2 ring-brand/40")}
       data-columna={col.stage.name}
     >
-      {/* El encabezado es la manija: manteniéndolo pulsado se arrastra la columna con todos sus contactos. */}
-      <div {...(edicion ? manija : {})} data-manija-columna={edicion ? "" : undefined} title={edicion ? "Mantén pulsado para mover la columna" : undefined} className={cn("border-t-[5px] px-3.5 pt-3 pb-2.5", edicion && (isDragging ? "cursor-grabbing" : "cursor-grab"))} style={{ borderTopColor: color }}>
+      {/* Franja para mover la columna (con todos sus contactos): se pulsa y se arrastra, sin esperar. */}
+      {edicion ? (
+        <div {...manija} data-manija-columna="" role="button" aria-label={`Mover la columna ${col.stage.name}`} title="Pulsa aquí y arrastra para mover la columna" className={cn("flex touch-none items-center justify-center gap-2 py-1.5 text-[11.5px] font-bold tracking-wide text-white uppercase select-none", isDragging ? "cursor-grabbing" : "cursor-grab")} style={{ background: color }}>
+          <GripHorizontal className="size-4" /> Mover columna
+        </div>
+      ) : null}
+      <div className={cn("px-3.5 pt-3 pb-2.5", !edicion && "border-t-[5px]")} style={edicion ? undefined : { borderTopColor: color }}>
         <div className="flex items-center gap-2">
           <h3 className="text-[14px] font-bold">{col.stage.name}</h3>
           <span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold text-white tabular" style={{ background: color }}>
@@ -231,7 +238,7 @@ function Column({ col, children, onAnadir, edicion }: { col: Board["columns"][nu
               <Plus className="size-3.5" /> Añadir
             </button>
           ) : null}
-          {edicion ? <span className={onAnadir ? "" : "ml-auto"}><MenuDeColumna stage={col.stage} cuantas={col.count} otrasAbiertas={edicion.otrasAbiertas} abiertasEnTotal={edicion.abiertasEnTotal} /></span> : null}
+          {edicion ? <span className={onAnadir ? "" : "ml-auto"}><MenuDeColumna stage={col.stage} cards={col.cards} otrasAbiertas={edicion.otrasAbiertas} abiertasEnTotal={edicion.abiertasEnTotal} /></span> : null}
         </div>
         <p className="mt-1 flex items-center justify-between gap-2 text-[12px] text-muted tabular">
           <span>

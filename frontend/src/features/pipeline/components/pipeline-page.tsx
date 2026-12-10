@@ -49,6 +49,8 @@ export function PipelinePage() {
   const [chat, setChat] = useState<{ id: string; personId: string } | null>(null);
   const { data: pipelines } = usePipelines();
   const [crearPedido, setCrearPedido] = useState(0);
+  // Filtro «Línea»: si ese número no tiene embudo, no se muestra ningún tablero.
+  const [linea, setLinea] = useState("");
   const members = useMemberMap();
 
   const embudoActivo = pipelines?.find((p) => p.id === embudoElegido) ?? pipelines?.find((p) => p.isDefault) ?? pipelines?.[0];
@@ -57,6 +59,7 @@ export function PipelinePage() {
   const { data: board, isPending } = useBoard(query);
   const list = useQuery({ queryKey: ["pipeline", account?.id, "list", embudoActivo?.id, tab, filtros.ownerId], queryFn: () => pipelineService.list({ pipelineId: embudoActivo?.id, status: tab, ownerId: filtros.ownerId || undefined }), enabled: view === "list" && !!embudoActivo });
   const openTotal = board?.columns.filter((c) => c.stage.kind === "OPEN").reduce((s, c) => s + c.total, 0) ?? 0;
+  const lineaSinEmbudo = !!pipelines && !!linea && !pipelines.some((p) => (linea === "sin" ? !p.channelId : p.channelId === linea));
   const expected = board?.columns.reduce((s, c) => s + (c.stage.kind === "OPEN" ? c.expected : 0), 0) ?? 0;
 
   // Los filtros y el embudo elegido viven en la dirección: así, al volver desde un contacto, todo sigue como estaba.
@@ -83,7 +86,7 @@ export function PipelinePage() {
       <div className="px-4 pt-6 pb-4 md:px-8 md:pt-8">
         <PageHeader
           title="Embudo de ventas"
-          description={board ? `${formatMoney(openTotal, account?.currency)} abiertos · ${formatMoney(expected, account?.currency)} esperado según la probabilidad de cada etapa` : undefined}
+          description={board && !lineaSinEmbudo ? `${formatMoney(openTotal, account?.currency)} abiertos · ${formatMoney(expected, account?.currency)} esperado según la probabilidad de cada etapa` : undefined}
           actions={
             <>
               <Segmented
@@ -98,7 +101,7 @@ export function PipelinePage() {
           }
         />
         <div className="mt-4 space-y-3">
-          {pipelines ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo?.id ?? ""} onElegir={setEmbudoElegido} crearPedido={crearPedido} /> : null}
+          {pipelines ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo?.id ?? ""} onElegir={setEmbudoElegido} crearPedido={crearPedido} linea={linea} onLinea={setLinea} /> : null}
           <BarraDeFiltros filtros={filtros} onCambiar={setFiltros} />
           {view === "list" ? (
             <Segmented
@@ -128,6 +131,18 @@ export function PipelinePage() {
                 ) : (
                   <p className="text-sm text-muted">Pídele a un administrador que cree uno.</p>
                 )}
+              </div>
+            </div>
+          ) : lineaSinEmbudo ? (
+            <div className="mx-4 grid place-items-center rounded-2xl border border-dashed border-border px-6 py-16 text-center md:mx-8">
+              <div className="max-w-sm space-y-3">
+                <p className="font-display text-lg font-bold">Este número todavía no tiene embudo</p>
+                <p className="text-sm text-muted">Cada número tiene su propio embudo. Crea el de este número para empezar a organizar sus contactos.</p>
+                {account?.role === "OWNER" || account?.role === "ADMIN" ? (
+                  <Button variant="primary" onClick={() => setCrearPedido((n) => n + 1)}>
+                    <Plus /> Crear embudo para este número
+                  </Button>
+                ) : null}
               </div>
             </div>
           ) : view === "board" ? (

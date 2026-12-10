@@ -271,5 +271,9 @@ describe('PipelineService: columnas desde el tablero', () => {
     expect(r).toEqual({ moved: 4 });
     expect(updateMany).toHaveBeenCalledWith({ where: { stageId: 'a', accountId: 'acc-1' }, data: { stageId: 'b', stageEnteredAt: expect.any(Date), closedAt: null, lostReason: null, lostNote: null } });
     await expect(TenantContext.run(dueno, () => servicio(prisma).moveAllFromStage('a', 'w'))).rejects.toThrow(/una por una/);
+    // Solo algunas: la lista de ids acota qué oportunidades se pasan.
+    prisma.stage.findFirst.mockResolvedValueOnce(etapas[0]).mockResolvedValueOnce(etapas[1]);
+    await TenantContext.run(dueno, () => servicio(prisma).moveAllFromStage('a', 'b', ['o1', 'o2']));
+    expect(updateMany).toHaveBeenLastCalledWith({ where: { stageId: 'a', accountId: 'acc-1', id: { in: ['o1', 'o2'] } }, data: expect.objectContaining({ stageId: 'b' }) });
   });
 });
