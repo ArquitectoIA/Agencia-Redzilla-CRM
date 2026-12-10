@@ -107,4 +107,53 @@ test.describe("Embudo de ventas", () => {
     await app.getByRole("dialog").getByRole("button", { name: "Borrar" }).click();
     await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
   });
+
+  test("la rueda del ratón fuera de las columnas mueve el tablero de lado; sobre una columna no", async ({ app, isMobile }) => {
+    test.skip(isMobile, "la rueda es de escritorio");
+    await abrirEmbudo(app);
+    const franja = app.locator("[data-franja-tablero]");
+    const posicion = () => franja.evaluate((e) => e.scrollLeft);
+    const columnas = app.locator("[data-columna]");
+    const primera = (await columnas.nth(0).boundingBox())!;
+    const segunda = (await columnas.nth(1).boundingBox())!;
+    // El hueco entre la primera y la segunda columna.
+    const hueco = { x: (primera.x + primera.width + segunda.x) / 2, y: primera.y + 200 };
+    expect(segunda.x - (primera.x + primera.width)).toBeGreaterThanOrEqual(24);
+    await app.mouse.move(hueco.x, hueco.y);
+    await app.mouse.wheel(0, 300);
+    await expect.poll(posicion).toBeGreaterThan(100);
+    const tras = await posicion();
+    // Tras desplazarse, el hueco está en otro sitio: se busca de nuevo antes de rodar hacia arriba (hacia la izquierda).
+    const a = (await columnas.nth(1).boundingBox())!;
+    const b = (await columnas.nth(2).boundingBox())!;
+    await app.mouse.move((a.x + a.width + b.x) / 2, a.y + 200);
+    await app.mouse.wheel(0, -200);
+    await expect.poll(posicion).toBeLessThan(tras);
+    const antes = await posicion();
+    const dentro = (await columnas.nth(1).boundingBox())!;
+    await app.mouse.move(dentro.x + dentro.width / 2, dentro.y + 200);
+    await app.mouse.wheel(0, 300);
+    await app.waitForTimeout(300);
+    expect(await posicion()).toBe(antes);
+  });
+
+  test("el chat ocupa toda la derecha con la misma medida y se oculta con el botón del borde", async ({ app, isMobile }) => {
+    test.skip(isMobile, "en el celular el chat cubre la pantalla");
+    await abrirEmbudo(app);
+    await conChat(app).first().getByRole("button", { name: "Ver chat" }).click();
+    const panel = app.locator("[data-panel-chat]");
+    await expect(panel).toBeVisible();
+    const alto = app.viewportSize()!.height;
+    const caja = (await panel.boundingBox())!;
+    expect(caja.y).toBe(0);
+    expect(Math.round(caja.height)).toBe(alto);
+    expect(Math.round(caja.x + caja.width)).toBe(app.viewportSize()!.width);
+    // La página no crece ni se desplaza por el chat.
+    expect(await app.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true);
+    const ocultar = panel.getByRole("button", { name: "Ocultar el chat" });
+    const boton = (await ocultar.boundingBox())!;
+    expect(Math.abs(boton.y + boton.height / 2 - alto / 2)).toBeLessThan(4);
+    await ocultar.click();
+    await expect(panel).toHaveCount(0);
+  });
 });

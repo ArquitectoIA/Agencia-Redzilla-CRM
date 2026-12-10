@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { AlertTriangle, Clock, MessageCircle, UserRound } from "lucide-react";
 import confetti from "./confetti";
@@ -166,6 +166,23 @@ export function KanbanBoard({ board, query, onVerChat, hrefContacto, chatAbierto
   const [closing, setClosing] = useState<{ card: BoardCard; stageId: string; kind: "WON" | "LOST" } | null>(null);
   const acciones: AccionesDeTarjeta = { onVerChat, hrefContacto, chatAbiertoId };
 
+  // Con el ratón fuera de las columnas (en el espacio entre ellas o a los lados), la rueda desplaza el tablero de lado a lado:
+  // hacia abajo, a la derecha; hacia arriba, a la izquierda. Sobre una columna, la rueda sigue moviendo sus tarjetas de arriba abajo.
+  const franja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = franja.current;
+    if (!el) return;
+    const alRodar = (e: WheelEvent) => {
+      if ((e.target as HTMLElement).closest("[data-columna]") || e.ctrlKey) return;
+      const paso = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (!paso) return;
+      e.preventDefault();
+      el.scrollBy({ left: e.deltaMode === 1 ? paso * 32 : paso });
+    };
+    el.addEventListener("wheel", alRodar, { passive: false });
+    return () => el.removeEventListener("wheel", alRodar);
+  }, []);
+
   function onDragStart(e: DragStartEvent) {
     setActive(e.active.data.current as BoardCard);
   }
@@ -181,7 +198,7 @@ export function KanbanBoard({ board, query, onVerChat, hrefContacto, chatAbierto
 
   return (
     <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
-      <div className="scroll-thin flex h-full gap-4 overflow-x-auto px-4 pb-4 md:px-8">
+      <div ref={franja} data-franja-tablero className="scroll-thin flex h-full gap-8 overflow-x-auto px-4 pb-4 md:px-8">
         {board.columns.map((col) => (
           <Column key={col.stage.id} col={col}>
             {col.cards.map((card) => (
@@ -189,6 +206,7 @@ export function KanbanBoard({ board, query, onVerChat, hrefContacto, chatAbierto
             ))}
           </Column>
         ))}
+        <div aria-hidden className="w-4 shrink-0" />
       </div>
       <DragOverlay>{active ? <Card card={active} overlay acciones={acciones} /> : null}</DragOverlay>
       {closing ? (
