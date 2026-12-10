@@ -123,7 +123,7 @@ export function usePipelineMutations() {
       onError: (e) => toast.error(e.message),
     }),
     renameStage: useMutation({
-      mutationFn: (v: { stageId: string; name: string }) => pipelineService.renameStage(v.stageId, v.name),
+      mutationFn: (v: { stageId: string; name?: string; color?: string }) => pipelineService.renameStage(v.stageId, { name: v.name, color: v.color }),
       onSuccess: refresh,
       onError: (e) => toast.error(e.message),
     }),

@@ -8,7 +8,7 @@ import { abrir, expect, test } from "./fixtures";
 const tarjetas = (page: Page) => page.locator("[data-card]");
 const conChat = (page: Page) => tarjetas(page).filter({ hasNotText: /Sin chat vinculado/ });
 /** Un clic rápido en una parte neutra de la tarjeta (no en el nombre ni en un botón) abre su chat. */
-const abrirChatDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.getByText(/Hoy en la etapa|días? en la etapa/).click();
+const abrirChatDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.getByText(/en la etapa/).click();
 
 /** Elige el primer número sin embudo del selector (si no hay números en la cuenta, no hay selector). */
 async function elegirNumeroLibre(page: Page) {
@@ -42,7 +42,7 @@ test.describe("Embudo de ventas", () => {
   test("cada tarjeta muestra canal e IA, y las columnas se distinguen del fondo", async ({ app }) => {
     await abrirEmbudo(app);
     const tarjeta = conChat(app).first();
-    await expect(tarjeta.getByText(/WhatsApp|Instagram|Messenger|Telegram|TikTok|Chat web/).first()).toBeVisible();
+    await expect(tarjeta.getByLabel(/WhatsApp|Instagram|Messenger|Telegram|TikTok|Chat web/).first()).toBeVisible(); // el icono del canal va sobre el avatar
     // El asesor solo aparece si lo tiene; lo que siempre se ve es si la IA atiende el chat.
     await expect(tarjeta.getByText(/IA atendiendo|Sin IA/)).toBeVisible();
     await expect(app.locator("[data-columna]").first()).toBeVisible();
@@ -243,7 +243,7 @@ test.describe("Embudo de ventas", () => {
     expect(despues.indexOf("Seguimiento")).toBeLessThan(despues.indexOf("Ganado"));
 
     await app.getByRole("button", { name: "Opciones de la columna Seguimiento" }).click();
-    await app.getByRole("menuitem", { name: "Cambiar nombre" }).click();
+    await app.getByRole("menuitem", { name: "Personalizar columna…" }).click();
     await app.getByRole("dialog").getByLabel("Nombre de la columna").fill("Demo agendada");
     await app.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
     await expect(app.locator('[data-columna="Demo agendada"]')).toBeVisible();
@@ -364,6 +364,43 @@ test.describe("Embudo de ventas", () => {
     await expect(barra.getByRole("status")).toContainText("1 marcado");
     await barra.getByRole("button", { name: "Quitar la selección" }).click();
     await expect(barra).toHaveCount(0);
+  });
+
+  test("la vista compacta achica las tarjetas y se recuerda; una columna se contrae y se vuelve a expandir", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    await abrirEmbudo(app);
+    const tarjeta = tarjetas(app).first();
+    const alta = (await tarjeta.boundingBox())!.height;
+    await app.getByRole("button", { name: "Compacta" }).click();
+    await expect.poll(async () => (await tarjetas(app).first().boundingBox())!.height).toBeLessThan(alta - 40);
+    await app.reload();
+    await expect(app.getByRole("button", { name: "Compacta" })).toHaveAttribute("aria-pressed", "true");
+    await app.getByRole("button", { name: "Compacta" }).click();
+    await expect(app.getByRole("button", { name: "Compacta" })).toHaveAttribute("aria-pressed", "false");
+
+    const nombre = (await app.locator("[data-columna]").first().getAttribute("data-columna"))!;
+    await app.getByRole("button", { name: `Contraer la columna ${nombre}` }).click();
+    await expect(app.locator(`[data-columna="${nombre}"][data-colapsada]`)).toBeVisible();
+    await app.getByRole("button", { name: `Expandir la columna ${nombre}` }).click();
+    await expect(app.locator(`[data-columna="${nombre}"][data-colapsada]`)).toHaveCount(0);
+  });
+
+  test("personalizar una columna manda el nombre con icono y el color al servidor", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    const envios: string[] = [];
+    await app.route(/\/api\/pipeline\/stages\/[a-z0-9]+$/, (route) => {
+      envios.push(route.request().postData() ?? "");
+      return route.fulfill({ status: 200, json: [] });
+    });
+    await abrirEmbudo(app);
+    const nombre = (await app.locator("[data-columna]").first().getAttribute("data-columna"))!;
+    await app.getByRole("button", { name: `Opciones de la columna ${nombre}` }).click();
+    await app.getByRole("menuitem", { name: "Personalizar columna…" }).click();
+    await app.getByRole("button", { name: "Añadir 🔥" }).click();
+    await app.getByRole("radio", { name: "Color #8b5cf6" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
+    await expect.poll(() => envios.length).toBeGreaterThan(0);
+    expect(JSON.parse(envios[0]!)).toEqual({ name: `${nombre} 🔥`, color: "#8b5cf6" });
   });
 
   test("el filtro de línea deja ver solo el embudo de un número", async ({ app, isMobile }) => {

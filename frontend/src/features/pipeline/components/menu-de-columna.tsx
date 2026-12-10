@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRightLeft, ChevronDown, MoreVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, Check, ChevronDown, MoreVertical, Palette, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { Field, Input } from "@/components/ui/primitives";
 import { usePipelineMutations } from "../hooks/use-pipeline";
+import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/primitives";
 import type { BoardCard, Stage } from "../types";
 
@@ -32,11 +33,15 @@ function Desplegable({ value, onChange, children, label }: { value: string; onCh
  * El ⋮ de una columna: cambiarle el nombre, pasar todos sus contactos a otra columna y eliminarla (cualquier columna, también
  * Ganado y Perdido; solo hace falta que quede al menos una abierta).
  */
+const COLORES = ["#71717a", "#ef4444", "#f97316", "#f59e0b", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#8b5cf6", "#ec4899"];
+const ICONOS = ["🔥", "⭐", "✅", "❌", "📞", "💬", "🤖", "📦", "💰", "⏳", "🎯", "👀"];
+
 export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: { stage: Stage; cards: BoardCard[]; otrasAbiertas: Stage[]; abiertasEnTotal: number }) {
   const cuantas = cards.length;
   const { renameStage, deleteStage, moveAllFromStage } = usePipelineMutations();
   const [dialogo, setDialogo] = useState<"renombrar" | "mover" | "eliminar" | null>(null);
   const [nombre, setNombre] = useState(stage.name);
+  const [color, setColor] = useState(stage.color ?? COLORES[0]);
   const [destino, setDestino] = useState("");
   // Contactos marcados para «Mover contactos…».
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
@@ -62,10 +67,11 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
           <DropdownItem
             onSelect={() => {
               setNombre(stage.name);
+              setColor(stage.color ?? COLORES[0]);
               setDialogo("renombrar");
             }}
           >
-            <Pencil /> Cambiar nombre
+            <Palette /> Personalizar columna…
           </DropdownItem>
           {otrasAbiertas.length > 0 ? (
             <DropdownItem
@@ -95,19 +101,48 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
       <Dialog
         open={dialogo === "renombrar"}
         onOpenChange={(v) => !v && cerrar()}
-        title="Cambiar nombre de la columna"
+        title="Personalizar la columna"
+        description="Cambia el nombre, ponle un icono y elige su color."
         footer={
           <>
             <Button variant="ghost" onClick={cerrar}>
               Cancelar
             </Button>
-            <Button variant="primary" disabled={!nombre.trim()} loading={renameStage.isPending} onClick={() => renameStage.mutate({ stageId: stage.id, name: nombre.trim() }, { onSuccess: cerrar })}>
+            <Button variant="primary" disabled={!nombre.trim()} loading={renameStage.isPending} onClick={() => renameStage.mutate({ stageId: stage.id, name: nombre.trim(), color }, { onSuccess: cerrar })}>
               Guardar
             </Button>
           </>
         }
       >
-        <Input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={40} aria-label="Nombre de la columna" onKeyDown={(e) => e.key === "Enter" && nombre.trim() && renameStage.mutate({ stageId: stage.id, name: nombre.trim() }, { onSuccess: cerrar })} />
+        <div className="space-y-4">
+          <Field label="Nombre">
+            <Input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={40} aria-label="Nombre de la columna" onKeyDown={(e) => e.key === "Enter" && nombre.trim() && renameStage.mutate({ stageId: stage.id, name: nombre.trim(), color }, { onSuccess: cerrar })} />
+          </Field>
+          <div>
+            <p className="mb-1.5 text-[13px] font-semibold">Icono <span className="font-normal text-muted">(se añade al nombre)</span></p>
+            <div className="flex flex-wrap gap-1.5">
+              {ICONOS.map((i) => (
+                <button key={i} type="button" onClick={() => setNombre((n) => (n.includes(i) || n.length + i.length + 1 > 40 ? n : `${n.trim()} ${i}`))} aria-label={`Añadir ${i}`} className="grid size-9 cursor-pointer place-items-center rounded-lg border border-border bg-surface text-lg transition hover:border-brand hover:bg-surface-2">
+                  {i}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="mb-1.5 text-[13px] font-semibold">Color</p>
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Color de la columna">
+              {COLORES.map((c) => (
+                <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={`Color ${c}`} onClick={() => setColor(c)} className={cn("grid size-8 cursor-pointer place-items-center rounded-full text-white transition", color === c ? "ring-2 ring-foreground ring-offset-2 ring-offset-surface" : "hover:scale-110")} style={{ background: c }}>
+                  {color === c ? <Check className="size-4" /> : null}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="overflow-hidden rounded-xl border border-border" aria-hidden>
+            <div className="h-1.5" style={{ background: color }} />
+            <p className="px-3 py-2 text-[14px] font-bold">{nombre || "Nombre de la columna"}</p>
+          </div>
+        </div>
       </Dialog>
 
       <Dialog

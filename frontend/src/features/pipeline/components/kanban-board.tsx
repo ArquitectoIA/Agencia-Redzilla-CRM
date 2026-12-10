@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import { closestCenter, DndContext, DragOverlay, MouseSensor, rectIntersection, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ChevronsRight, Clock, GripHorizontal, Plus, Star } from "lucide-react";
+import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ChevronsRight, Clock, GripHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
 import confetti from "./confetti";
 import { Avatar } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
-import { CHANNEL_META, ChannelIcon } from "@/features/inbox/components/channel-icon";
+import { ChannelIcon } from "@/features/inbox/components/channel-icon";
 import { botAtiende } from "@/features/inbox/lib/resumen";
 import { useMemberMap } from "@/features/team";
 import { formatMoney, formatPhone, timeAgo } from "@/lib/format";
@@ -20,7 +20,8 @@ import { CloseDealDialog } from "./close-deal-dialog";
 import { BotonAgregarColumna, MenuDeColumna } from "./menu-de-columna";
 import { MenuDeTarjeta } from "./menu-de-tarjeta";
 import { BarraDeSeleccion } from "./barra-de-seleccion";
-import { avisosDeTarjeta, UltimoMensaje } from "./ultimo-mensaje";
+import { autorDelMensaje, avisosDeTarjeta, textoDelMensaje, UltimoMensaje } from "./ultimo-mensaje";
+import { useAjusteLocal } from "../hooks/use-ajuste-local";
 
 interface AccionesDeTarjeta {
   /** Abre el chat en el panel lateral, sin salir del embudo. */
@@ -35,6 +36,8 @@ interface AccionesDeTarjeta {
   /** Contactos marcados con la casilla (para actuar sobre varios a la vez). */
   marcados: Set<string>;
   onMarcar: (id: string) => void;
+  /** Vista compacta: cada tarjeta ocupa solo un par de líneas. */
+  compacta: boolean;
 }
 
 /**
@@ -53,7 +56,10 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
   const chatAbierto = !!card.conversation && acciones.chatAbiertoId === card.conversation.id;
   const [verEtiquetas, setVerEtiquetas] = useState(false);
   const etiquetas = card.person.tags;
+  const miembros = useMemberMap();
+  const autor = autorDelMensaje(card, miembros);
   const marcado = acciones.marcados.has(card.id);
+  const compacta = acciones.compacta;
   const hayMarcados = acciones.marcados.size > 0;
   const { avisos, nivel } = avisosDeTarjeta(card, abierta);
   const conIA = card.conversation ? botAtiende(card.conversation) : false;
@@ -125,20 +131,31 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
         {overlay ? null : <MenuDeTarjeta card={card} onInfo={() => acciones.onInfo(card)} />}
       </div>
 
+      {compacta ? (
+        <div className="mt-1.5 flex items-center gap-2 text-[12px]">
+          <span className="font-display shrink-0 text-[13.5px] font-bold tabular">{formatMoney(card.value, account?.currency)}</span>
+          {avisos.some((a) => a.tono !== "gris") ? <span aria-label={avisos[0].texto} title={avisos.map((a) => a.texto).join(" · ")} className={cn("size-2 shrink-0 rounded-full", nivel === 2 ? "bg-danger" : "bg-warning")} /> : null}
+          {autor && card.lastMessage ? (
+            <span className="min-w-0 flex-1 truncate text-muted" title={textoDelMensaje(card.lastMessage)}>
+              <b className={cn("font-semibold", autor.tipo === "ia" ? "text-violet-600" : autor.tipo === "asesor" ? "text-success" : autor.tipo === "nota" ? "text-warning" : "text-foreground")}>{autor.quien}:</b> {textoDelMensaje(card.lastMessage)}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {compacta ? null : (
+      <>
       <div className="mt-3 flex items-center gap-2">
         <span className="font-display text-[16px] font-bold tabular">{formatMoney(card.value, account?.currency)}</span>
         {card.score != null ? <span className="rounded bg-surface-2 px-1.5 text-[11px] font-semibold text-muted">{card.score} pts</span> : null}
+        <span className={cn("ml-auto text-[11.5px]", card.isStale ? "font-semibold text-warning" : "text-muted")} title={card.isStale ? "Lleva más días de los esperados en esta etapa" : "Tiempo en esta etapa"}>
+          {card.daysInStage === 0 ? "Hoy" : `${card.daysInStage} d`} en la etapa
+        </span>
       </div>
 
       <UltimoMensaje card={card} />
 
       {/* Por defecto solo lo esencial: por qué canal viene, quién lo atiende y si la IA lo está atendiendo. */}
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11.5px]">
-        {canal ? (
-          <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-1 font-medium" title={card.conversation?.channelName}>
-            <ChannelIcon type={canal} className="size-3.5" /> {CHANNEL_META[canal].label}
-          </span>
-        ) : null}
         {asesor ? (
           <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-surface-2 px-1.5 py-1 font-medium" title={`Asesor: ${asesor.name}`}>
             <Avatar name={asesor.name} size={16} />
@@ -171,43 +188,39 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
       ) : null}
 
       {etiquetas.length ? (
-        <div className="mt-2">
-          <button
-            type="button"
-            aria-expanded={verEtiquetas}
-            onClick={() => setVerEtiquetas((v) => !v)}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[11.5px] font-medium text-muted hover:bg-surface-2 hover:text-foreground"
-          >
-            Etiquetas ({etiquetas.length}) <ChevronDown className={cn("size-3.5 transition", verEtiquetas && "rotate-180")} />
-          </button>
-          {verEtiquetas ? (
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {etiquetas.map((t) => (
-                <span key={t.tag.id} className="max-w-[140px] truncate rounded-md px-1.5 py-1 text-[11.5px] font-medium" style={{ background: `${t.tag.color}1f`, color: t.tag.color }}>
-                  {t.tag.name}
-                </span>
-              ))}
-            </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {(verEtiquetas ? etiquetas : etiquetas.slice(0, 2)).map((t) => (
+            <span key={t.tag.id} className="max-w-[130px] truncate rounded-md px-1.5 py-1 text-[11.5px] font-semibold" style={{ background: `${t.tag.color}26`, color: t.tag.color }} title={t.tag.name}>
+              {t.tag.name}
+            </span>
+          ))}
+          {etiquetas.length > 2 ? (
+            <button
+              type="button"
+              aria-expanded={verEtiquetas}
+              aria-label={`Etiquetas (${etiquetas.length})`}
+              onClick={() => setVerEtiquetas((v) => !v)}
+              className="inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-surface-2 px-1.5 py-1 text-[11.5px] font-semibold text-muted hover:text-foreground"
+            >
+              {verEtiquetas ? "menos" : `+${etiquetas.length - 2}`} <ChevronDown className={cn("size-3.5 transition", verEtiquetas && "rotate-180")} />
+            </button>
           ) : null}
         </div>
       ) : null}
 
-      <div className="mt-2.5 space-y-0.5 text-[11.5px] text-muted">
-        {card.isStale ? (
-          <p className="inline-flex items-center gap-1 font-semibold text-warning">
-            <AlertTriangle className="size-3" /> Estancada · {card.daysInStage} días en la etapa
-          </p>
-        ) : (
-          <p>{card.daysInStage === 0 ? "Hoy en la etapa" : `${card.daysInStage} días en la etapa`}</p>
-        )}
-        {card.conversation && !card.lastMessage ? (
-          <p className="inline-flex items-center gap-1">
-            <Clock className="size-3" /> Último mensaje {timeAgo(card.conversation.lastMessageAt)}
-          </p>
-        ) : !card.conversation ? (
-          <p>Sin chat vinculado</p>
-        ) : null}
-      </div>
+      {(card.conversation && !card.lastMessage) || !card.conversation ? (
+        <p className="mt-2 inline-flex items-center gap-1 text-[11.5px] text-muted">
+          {card.conversation ? (
+            <>
+              <Clock className="size-3" /> Último mensaje {timeAgo(card.conversation.lastMessageAt)}
+            </>
+          ) : (
+            "Sin chat vinculado"
+          )}
+        </p>
+      ) : null}
+      </>
+      )}
     </div>
   );
 }
@@ -236,12 +249,28 @@ const colisiones: CollisionDetection = (args) => {
   return esColumna ? closestCenter({ ...args, droppableContainers: soloDelTipo }) : rectIntersection({ ...args, droppableContainers: soloDelTipo });
 };
 
-function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas }: { col: Board["columns"][number]; /** Cuántas de sus tarjetas están marcadas. */ marcadas: number; onMarcarTodas: (marcar: boolean) => void; children: React.ReactNode; onAnadir?: () => void; /** Solo quien administra: el ⋮ y el arrastre para reordenar la columna. */ edicion?: { otrasAbiertas: Stage[]; abiertasEnTotal: number } }) {
+function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, colapsada, onColapsar }: { /** Columna contraída a una barra angosta (se recuerda en este navegador). */ colapsada: boolean; onColapsar: () => void; col: Board["columns"][number]; /** Cuántas de sus tarjetas están marcadas. */ marcadas: number; onMarcarTodas: (marcar: boolean) => void; children: React.ReactNode; onAnadir?: () => void; /** Solo quien administra: el ⋮ y el arrastre para reordenar la columna. */ edicion?: { otrasAbiertas: Stage[]; abiertasEnTotal: number } }) {
   const account = useActiveAccount();
   const { setNodeRef, isOver } = useDroppable({ id: col.stage.id, data: { type: "stage" } });
   const { setNodeRef: setColumnaRef, listeners: manija, transform, transition, isDragging } = useSortable({ id: `col:${col.stage.id}`, data: { type: "column" }, disabled: !edicion });
   const kindTone = col.stage.kind === "WON" ? "bg-success/[0.09]" : col.stage.kind === "LOST" ? "bg-danger/[0.07]" : "bg-foreground/[0.055]";
   const color = col.stage.color ?? "var(--muted)";
+  if (colapsada) {
+    return (
+      <div ref={setColumnaRef} style={{ transform: CSS.Translate.toString(transform), transition }} className="flex w-14 shrink-0 flex-col overflow-hidden rounded-2xl border border-border-input/40 bg-surface shadow-card" data-columna={col.stage.name} data-colapsada="">
+        <div className="h-[5px] shrink-0" style={{ background: color }} />
+        <div ref={setNodeRef} className={cn("flex flex-1 flex-col items-center gap-2.5 py-3 transition", kindTone, isOver && "bg-brand-soft ring-2 ring-brand/40 ring-inset")}>
+          <button type="button" onClick={onColapsar} aria-label={`Expandir la columna ${col.stage.name}`} title="Expandir columna" className="grid size-8 cursor-pointer place-items-center rounded-full text-muted transition hover:bg-foreground/10 hover:text-foreground">
+            <PanelLeftOpen className="size-4" />
+          </button>
+          <span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold text-white tabular" style={{ background: color }}>
+            {col.count}
+          </span>
+          <span className="rotate-180 text-[13px] font-bold [writing-mode:vertical-rl]">{col.stage.name}</span>
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       ref={setColumnaRef}
@@ -284,7 +313,10 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas }: {
               <Plus className="size-3.5" /> Añadir
             </button>
           ) : null}
-          {edicion ? <span className={onAnadir ? "" : "ml-auto"}><MenuDeColumna stage={col.stage} cards={col.cards} otrasAbiertas={edicion.otrasAbiertas} abiertasEnTotal={edicion.abiertasEnTotal} /></span> : null}
+          <button type="button" onClick={onColapsar} aria-label={`Contraer la columna ${col.stage.name}`} title="Contraer columna" className={cn("grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-muted transition hover:bg-foreground/10 hover:text-foreground", !onAnadir && "ml-auto")}>
+            <PanelLeftClose className="size-4" />
+          </button>
+          {edicion ? <span><MenuDeColumna stage={col.stage} cards={col.cards} otrasAbiertas={edicion.otrasAbiertas} abiertasEnTotal={edicion.abiertasEnTotal} /></span> : null}
         </div>
         <p className="mt-1 flex items-center justify-between gap-2 text-[12px] text-muted tabular">
           <span>
@@ -301,9 +333,11 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas }: {
   );
 }
 
-export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, chatAbiertoId, onAnadir, puedeEditarColumnas }: {
+export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, chatAbiertoId, onAnadir, puedeEditarColumnas, compacta }: {
+  /** Vista compacta (se recuerda en este navegador). */
+  compacta: boolean;
   /** Dueño y administrador: agregar, renombrar y eliminar columnas. */
-  puedeEditarColumnas?: boolean; board: Board; query: BoardQuery; /** Abre «Añadir» en la columna; sin él (observador) no hay botón. */ onAnadir?: (stage: Board["columns"][number]["stage"]) => void } & Omit<AccionesDeTarjeta, "ultimoArrastre" | "marcados" | "onMarcar">) {
+  puedeEditarColumnas?: boolean; board: Board; query: BoardQuery; /** Abre «Añadir» en la columna; sin él (observador) no hay botón. */ onAnadir?: (stage: Board["columns"][number]["stage"]) => void } & Omit<AccionesDeTarjeta, "ultimoArrastre" | "marcados" | "onMarcar" | "compacta">) {
   const move = useMoveOpportunity(query);
   // Ratón: arrastra al mover 6 píxeles. Dedo: hay que mantener pulsado un momento, para que deslizar siga desplazando la pantalla.
   const sensors = useSensors(useSensor(RatonDelTablero), useSensor(DedoDelTablero));
@@ -320,10 +354,18 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
     window.addEventListener("keydown", alSoltarTecla);
     return () => window.removeEventListener("keydown", alSoltarTecla);
   }, [marcadosIds.size]);
+  // Columnas contraídas: se recuerdan en este navegador, por columna.
+  const [contraidasTxt, guardarContraidas] = useAjusteLocal("redzy.embudo.colapsadas", "[]");
+  const contraidas = new Set<string>((() => { try { return JSON.parse(contraidasTxt) as string[]; } catch { return []; } })());
+  const alternarColapso = (id: string) => {
+    const n = new Set(contraidas);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    guardarContraidas(JSON.stringify([...n]));
+  };
   const alternarMarca = (id: string) => setMarcados((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const [closing, setClosing] = useState<{ card: BoardCard; stageId: string; kind: "WON" | "LOST" } | null>(null);
   const ultimoArrastre = useRef(0);
-  const acciones: AccionesDeTarjeta = { onVerChat, onInfo, hrefContacto, chatAbiertoId, ultimoArrastre: () => ultimoArrastre.current, marcados, onMarcar: alternarMarca };
+  const acciones: AccionesDeTarjeta = { onVerChat, onInfo, hrefContacto, chatAbiertoId, ultimoArrastre: () => ultimoArrastre.current, marcados, onMarcar: alternarMarca, compacta };
 
   const franja = useRef<HTMLDivElement>(null);
 
@@ -427,6 +469,8 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
               key={col.stage.id}
               col={col}
               edicion={puedeEditarColumnas ? { otrasAbiertas: board.columns.filter((c) => c.stage.kind === "OPEN" && c.stage.id !== col.stage.id).map((c) => c.stage), abiertasEnTotal: board.columns.filter((c) => c.stage.kind === "OPEN").length } : undefined}
+              colapsada={contraidas.has(col.stage.id)}
+              onColapsar={() => alternarColapso(col.stage.id)}
               marcadas={col.cards.filter((c) => marcados.has(c.id)).length}
               onMarcarTodas={(marcar) => setMarcados((m) => { const n = new Set(m); for (const c of col.cards) { if (marcar) n.add(c.id); else n.delete(c.id); } return n; })}
               onAnadir={onAnadir && col.stage.kind === "OPEN" ? () => onAnadir(col.stage) : undefined}>
