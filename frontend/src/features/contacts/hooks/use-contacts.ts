@@ -39,6 +39,8 @@ export function useContactMutations(personId?: string) {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: contactKeys.all(acc) });
     qc.invalidateQueries({ queryKey: ["inbox", acc] });
+    // Las tarjetas del embudo muestran etiquetas y datos del contacto.
+    qc.invalidateQueries({ queryKey: ["pipeline", acc] });
   };
   return {
     create: useMutation({ mutationFn: contactsService.create, onSuccess: refresh, onError: (e) => toast.error(e.message) }),

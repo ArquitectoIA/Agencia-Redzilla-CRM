@@ -8,6 +8,7 @@ describe('PipelineService.board: identificadores de la persona', () => {
     const prisma = {
       pipeline: { findFirst: vi.fn(async () => ({ id: 'pl1', stages: [] })) },
       opportunity: { findMany },
+      conversationUserState: { findMany: vi.fn(async () => []) },
     };
     const service = new PipelineService(prisma as never, {} as never, {} as never, {} as never);
     await TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'OWNER', isPlatformAdmin: false }, () => service.board({}));

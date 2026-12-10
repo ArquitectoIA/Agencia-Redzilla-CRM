@@ -45,6 +45,7 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
   if (filtros.interaccion) pastillas.push({ clave: "interaccion", texto: `Última interacción: ${RANGOS.find((r) => r.value === filtros.interaccion)?.label}` });
   if (filtros.escribio) pastillas.push({ clave: "escribio", texto: `Escribió: ${RANGOS.find((r) => r.value === filtros.escribio)?.label}` });
   if (filtros.estancadas) pastillas.push({ clave: "estancadas", texto: "Solo estancadas" });
+  if (filtros.favoritos) pastillas.push({ clave: "favoritos", texto: "Solo favoritos" });
 
   return (
     <div className="space-y-2">
@@ -100,6 +101,10 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
               ))}
             </Select>
           </Field>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm">Solo mis favoritos</span>
+            <Switch checked={filtros.favoritos} onCheckedChange={(v) => poner("favoritos", v)} label="Solo mis favoritos" />
+          </div>
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm">Solo las estancadas</span>
             <Switch checked={filtros.estancadas} onCheckedChange={(v) => poner("estancadas", v)} label="Solo las estancadas" />

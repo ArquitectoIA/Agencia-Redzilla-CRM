@@ -11,6 +11,8 @@ export const pipelineService = {
   update: (id: string, data: { title?: string; value?: number; ownerId?: string | null }) => api.patch<Opportunity>(`/pipeline/opportunities/${id}`, data),
   createPipeline: (name: string) => api.post<Pipeline[]>("/pipeline", { name }),
   renamePipeline: (id: string, name: string) => api.patch<Pipeline[]>(`/pipeline/${id}`, { name }),
+  reorderPipelines: (ids: string[]) => api.put<Pipeline[]>("/pipeline/order", { ids }),
+  removeOpportunity: (id: string) => api.delete<{ ok: true }>(`/pipeline/opportunities/${id}`),
   deletePipeline: (id: string) => api.delete<Pipeline[]>(`/pipeline/${id}`),
   saveStages: (pipelineId: string, stages: { id?: string; name: string; probability: number; staleDays: number; isQualified?: boolean; color?: string | null }[]) =>
     api.put<Pipeline[]>(`/pipeline/${pipelineId}/stages`, { stages }),

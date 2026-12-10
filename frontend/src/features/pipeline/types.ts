@@ -1,3 +1,5 @@
+import type { AiState } from "@/features/inbox/types";
+
 export type StageKind = "OPEN" | "WON" | "LOST";
 
 export interface Stage {
@@ -16,7 +18,10 @@ export interface Pipeline {
   id: string;
   name: string;
   isDefault: boolean;
+  position?: number;
   stages: Stage[];
+  /** Cuántas oportunidades tiene (para avisar al borrarlo). */
+  _count?: { opportunities: number };
 }
 
 export interface Opportunity {
@@ -46,8 +51,10 @@ export interface BoardCard extends Opportunity {
   /** Usuario de WhatsApp (sin @), si la persona lo tiene. */
   waUsername: string | null;
   /** El chat vinculado: canal, asesor asignado y últimas actividades. */
-  conversation: { id: string; channelType: CanalDelChat; channelName: string; assigneeId: string | null; lastMessageAt: string; lastInboundAt: string | null } | null;
-  person: { id: string; name: string | null; identifiers: { type: string; value: string }[]; tags: { tag: { id: string; name: string; color: string } }[] };
+  conversation: { id: string; channelType: CanalDelChat; channelName: string; assigneeId: string | null; lastMessageAt: string; lastInboundAt: string | null; aiEnabled: boolean; aiState: AiState } | null;
+  /** ¿La marqué con la estrella? (la estrella es de cada persona) */
+  favorite: boolean;
+  person: { id: string; name: string | null; blockedAt: string | null; identifiers: { type: string; value: string }[]; tags: { tag: { id: string; name: string; color: string } }[] };
 }
 
 export interface BoardColumn {
@@ -84,4 +91,5 @@ export interface BoardQuery {
   channel?: CanalDelChat;
   tagId?: string;
   onlyStale?: boolean;
+  onlyFavorites?: boolean;
 }

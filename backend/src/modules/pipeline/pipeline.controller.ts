@@ -54,7 +54,10 @@ const boardQuery = z.object({
   channel: z.enum(['WHATSAPP', 'WEBCHAT', 'INSTAGRAM', 'MESSENGER', 'TELEGRAM', 'TIKTOK']).optional(),
   tagId: z.string().optional(),
   onlyStale: z.enum(['true', 'false']).optional(),
+  onlyFavorites: z.enum(['true', 'false']).optional(),
 });
+
+const orderSchema = z.object({ ids: z.array(z.string()).min(1) });
 
 const pipelineNameSchema = z.object({ name: z.string().trim().min(1).max(60) });
 
@@ -87,13 +90,19 @@ export class PipelineController {
   @AccountScoped()
   @Get('board')
   board(@Query({ schema: boardQuery }) q: z.infer<typeof boardQuery>) {
-    return this.pipeline.board({ ...q, onlyStale: q.onlyStale === 'true' });
+    return this.pipeline.board({ ...q, onlyStale: q.onlyStale === 'true', onlyFavorites: q.onlyFavorites === 'true' });
   }
 
   @AccountScoped('OWNER', 'ADMIN')
   @Post()
   createPipeline(@Body({ schema: pipelineNameSchema }) body: z.infer<typeof pipelineNameSchema>) {
     return this.pipeline.createPipeline(body.name);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Put('order')
+  reorderPipelines(@Body({ schema: orderSchema }) body: z.infer<typeof orderSchema>) {
+    return this.pipeline.reorderPipelines(body.ids);
   }
 
   @AccountScoped('OWNER', 'ADMIN')
@@ -124,6 +133,12 @@ export class PipelineController {
   @Patch('opportunities/:id/stage')
   move(@Param('id') id: string, @Body({ schema: moveSchema }) body: z.infer<typeof moveSchema>) {
     return this.pipeline.move(id, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Delete('opportunities/:id')
+  removeOpportunity(@Param('id') id: string) {
+    return this.pipeline.removeOpportunity(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')

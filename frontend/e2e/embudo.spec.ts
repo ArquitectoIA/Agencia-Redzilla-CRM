@@ -6,7 +6,9 @@ import { abrir, expect, test } from "./fixtures";
  * chat en un panel al lado (sin salir) y vuelta al embudo desde un contacto. Usa la base de demostración.
  */
 const tarjetas = (page: Page) => page.locator("[data-card]");
-const conChat = (page: Page) => tarjetas(page).filter({ has: page.getByRole("button", { name: /Ver chat|Chat abierto/ }) });
+const conChat = (page: Page) => tarjetas(page).filter({ hasText: /Último mensaje/ });
+/** Un clic rápido en una parte neutra de la tarjeta (no en el nombre ni en un botón) abre su chat. */
+const abrirChatDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.getByText(/Último mensaje/).click();
 
 async function abrirEmbudo(page: Page) {
   await abrir(page, "/pipeline");
@@ -16,18 +18,19 @@ async function abrirEmbudo(page: Page) {
 test.describe("Embudo de ventas", () => {
   test.use({ rol: "propietario" });
 
-  test("cada tarjeta muestra canal y asesor, y las columnas se distinguen del fondo", async ({ app }) => {
+  test("cada tarjeta muestra canal e IA, y las columnas se distinguen del fondo", async ({ app }) => {
     await abrirEmbudo(app);
     const tarjeta = conChat(app).first();
     await expect(tarjeta.getByText(/WhatsApp|Instagram|Messenger|Telegram|TikTok|Chat web/).first()).toBeVisible();
-    await expect(tarjeta.getByTitle(/Asesor:|Sin asesor asignado/)).toBeVisible();
+    // El asesor solo aparece si lo tiene; lo que siempre se ve es si la IA atiende el chat.
+    await expect(tarjeta.getByText(/IA atendiendo|Sin IA/)).toBeVisible();
     await expect(app.locator("[data-columna]").first()).toBeVisible();
   });
 
-  test("«Ver chat» abre el chat en un panel al lado y se cierra sin salir del embudo", async ({ app }) => {
+  test("un clic rápido en la tarjeta abre el chat en un panel al lado y se cierra sin salir del embudo", async ({ app }) => {
     await abrirEmbudo(app);
     const url = new URL(app.url());
-    await conChat(app).first().getByRole("button", { name: "Ver chat" }).click();
+    await abrirChatDe(conChat(app).first());
     const panel = app.locator("[data-panel-chat]");
     await expect(panel).toBeVisible();
     await expect(panel.getByRole("button", { name: "Cerrar el chat" })).toBeVisible();
@@ -102,10 +105,71 @@ test.describe("Embudo de ventas", () => {
     const pestana = app.getByRole("tab", { name: nombre });
     await expect(pestana).toHaveAttribute("aria-selected", "true");
     await expect(app.locator("[data-columna]").first()).toBeVisible();
-    await app.getByRole("button", { name: "Opciones del embudo" }).click();
-    await app.getByRole("menuitem", { name: "Borrar embudo" }).click();
-    await app.getByRole("dialog").getByRole("button", { name: "Borrar" }).click();
+    // Clic derecho en la pestaña: «Eliminar embudo».
+    await pestana.click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
     await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
+  });
+
+  test("las pestañas se reordenan manteniéndolas pulsadas y el orden se guarda", async ({ app, isMobile }) => {
+    test.skip(isMobile, "el arrastre con ratón es de escritorio");
+    await abrirEmbudo(app);
+    const nombre = `Orden ${Date.now() % 100000}`;
+    await app.getByRole("button", { name: "Nuevo embudo" }).click();
+    await app.getByPlaceholder(/Postventa/).fill(nombre);
+    await app.getByRole("button", { name: "Crear", exact: true }).click();
+    const nueva = app.getByRole("tab", { name: nombre });
+    await expect(nueva).toBeVisible();
+    const nombres = () => app.getByRole("tab").evaluateAll((el) => el.map((e) => e.getAttribute("data-pestana")));
+    expect((await nombres()).at(-1)).toBe(nombre);
+    const primera = app.getByRole("tab").first();
+    const a = (await nueva.boundingBox())!;
+    const b = (await primera.boundingBox())!;
+    await app.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await app.mouse.down();
+    await app.waitForTimeout(350);
+    await app.mouse.move(b.x + 10, b.y + b.height / 2, { steps: 12 });
+    await app.mouse.up();
+    await expect.poll(async () => (await nombres())[0]).toBe(nombre);
+    await app.reload();
+    await expect.poll(async () => (await nombres())[0]).toBe(nombre);
+    // Limpieza: se elimina la pestaña de prueba.
+    await app.getByRole("tab", { name: nombre }).click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
+    await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
+  });
+
+  test("la tarjeta muestra canal, asesor e IA; las etiquetas se despliegan; el menú ⋮ trae las opciones", async ({ app }) => {
+    await abrirEmbudo(app);
+    const tarjeta = conChat(app).first();
+    await expect(tarjeta.getByText(/IA atendiendo|Sin IA/)).toBeVisible();
+    await expect(tarjeta.getByRole("button", { name: "Ver chat" })).toHaveCount(0);
+    const conEtiquetas = tarjetas(app).filter({ has: app.getByRole("button", { name: /^Etiquetas \(/ }) }).first();
+    if (await conEtiquetas.count()) {
+      const boton = conEtiquetas.getByRole("button", { name: /^Etiquetas \(/ });
+      await expect(boton).toHaveAttribute("aria-expanded", "false");
+      await boton.click();
+      await expect(boton).toHaveAttribute("aria-expanded", "true");
+    }
+    await tarjeta.getByRole("button", { name: /^Opciones de/ }).click();
+    for (const op of [/Info del contacto/, /Etiquetas/, /favoritos/, /Archivar contacto/, /Bloquear contacto|Desbloquear contacto/, /Vaciar chat/, /Eliminar del embudo/]) {
+      await expect(app.getByRole("menuitem", { name: op })).toBeVisible();
+    }
+    await app.keyboard.press("Escape");
+  });
+
+  test("la flecha de la esquina lleva al final del tablero y desde allí aparece la que regresa al inicio", async ({ app, isMobile }) => {
+    test.skip(isMobile, "la flecha es de escritorio");
+    await abrirEmbudo(app);
+    const franja = app.locator("[data-franja-tablero]");
+    const desborda = await franja.evaluate((el) => el.scrollWidth - el.clientWidth > 8);
+    test.skip(!desborda, "el tablero cabe entero en esta pantalla");
+    await app.getByRole("button", { name: "Ir a la esquina derecha" }).click();
+    await expect.poll(() => franja.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft)).toBeLessThan(10);
+    await app.getByRole("button", { name: "Ir a la esquina izquierda" }).click();
+    await expect.poll(() => franja.evaluate((el) => el.scrollLeft)).toBe(0);
   });
 
   test("la rueda del ratón fuera de las columnas mueve el tablero de lado; sobre una columna no", async ({ app, isMobile }) => {
@@ -146,7 +210,7 @@ test.describe("Embudo de ventas", () => {
   test("el chat ocupa toda la derecha con la misma medida y se oculta con el botón del borde", async ({ app, isMobile }) => {
     test.skip(isMobile, "en el celular el chat cubre la pantalla");
     await abrirEmbudo(app);
-    await conChat(app).first().getByRole("button", { name: "Ver chat" }).click();
+    await abrirChatDe(conChat(app).first());
     const panel = app.locator("[data-panel-chat]");
     await expect(panel).toBeVisible();
     const alto = app.viewportSize()!.height;

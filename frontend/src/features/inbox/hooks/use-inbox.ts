@@ -376,6 +376,8 @@ export function useEstadoPersonal(conversationId: string) {
     qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
     qc.invalidateQueries({ queryKey: inboxKeys.counts(acc) });
     qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, conversationId) });
+    // Favorito, archivado y bloqueo también se ven en las tarjetas del embudo.
+    qc.invalidateQueries({ queryKey: ["pipeline", acc] });
   };
   return {
     marcarLeida: useMutation({ mutationFn: () => inboxService.markRead(conversationId), onSuccess: refrescar, onError: (e) => toast.error(e.message) }),
@@ -417,6 +419,7 @@ export function useEstadoPersonal(conversationId: string) {
       onSuccess: () => {
         qc.invalidateQueries({ queryKey: ["inbox", acc] });
         qc.invalidateQueries({ queryKey: ["contacts", acc] });
+        qc.invalidateQueries({ queryKey: ["pipeline", acc] });
         toast("Chat vaciado");
       },
       onError: (e) => toast.error(e.message),
