@@ -39,10 +39,12 @@ export function leerFiltros(params: Parametros, vistaPorDefecto: InboxView, perm
   const canal = params.get("canal");
   const responsable = params.get("responsable");
   const etiqueta = params.get("etiqueta");
+  const etapa = params.get("etapa");
   const texto = params.get("q")?.trim();
   if (canal) filtros.channelId = canal;
   if (responsable) filtros.assigneeId = responsable;
   if (etiqueta) filtros.tagId = etiqueta;
+  if (etapa) filtros.stageId = etapa;
   if (texto) filtros.search = texto;
   if (params.get("favoritos") === "1") filtros.favorite = true;
   if (params.get("archivadas") === "1") filtros.archived = true;
@@ -60,6 +62,7 @@ export function escribirFiltros(filtros: InboxFilters, vistaPorDefecto: InboxVie
   if (filtros.channelId) params.set("canal", filtros.channelId);
   if (filtros.assigneeId) params.set("responsable", filtros.assigneeId);
   if (filtros.tagId) params.set("etiqueta", filtros.tagId);
+  if (filtros.stageId) params.set("etapa", filtros.stageId);
   const texto = filtros.search?.trim();
   if (texto) params.set("q", texto);
   if (filtros.sort === "sla") params.set("orden", "sla");
@@ -96,7 +99,7 @@ export const VACIO_DE_VISTA: Record<InboxView, { titulo: string; descripcion?: s
   all: { titulo: "Todavía no hay conversaciones", descripcion: "Cuando un cliente escriba, aparecerá aquí." },
 };
 
-/** Canales y responsables se guardan igual que las etiquetas: una o varias ids separadas por coma. */
+/** Canales, responsables y etapas se guardan igual que las etiquetas: una o varias ids separadas por coma. */
 export const idsDelFiltro = (valor: string | undefined): string[] => etiquetasDelFiltro(valor);
 export const alternarIdDelFiltro = (valor: string | undefined, id: string): string | undefined => alternarEtiqueta(valor, id);
 

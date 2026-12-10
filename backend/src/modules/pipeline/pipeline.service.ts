@@ -128,11 +128,32 @@ export class PipelineService {
       },
     });
     // Datos del chat y usuario de WhatsApp de cada tarjeta (canal, asesor asignado, última actividad).
-    const convIds = [...new Set(opportunities.map((o) => o.conversationId).filter((x): x is string => !!x))];
+    // Una oportunidad creada a mano puede no traer el chat vinculado: se usa el último chat de esa persona, para que la tarjeta lo abra.
+    const sinChat = [...new Set(opportunities.filter((o) => !o.conversationId).map((o) => o.personId))];
+    const chatsDePersona = new Map<string, string>();
+    if (sinChat.length) {
+      const filas = await this.prisma.conversation.findMany({ where: { accountId: scope.accountId, personId: { in: sinChat } }, orderBy: { lastMessageAt: 'desc' }, select: { id: true, personId: true } });
+      for (const f of filas) if (!chatsDePersona.has(f.personId)) chatsDePersona.set(f.personId, f.id);
+    }
+    const chatDe = (o: { conversationId: string | null; personId: string }) => o.conversationId ?? chatsDePersona.get(o.personId) ?? null;
+    const convIds = [...new Set(opportunities.map((o) => chatDe(o)).filter((x): x is string => !!x))];
     const convRows = convIds.length
       ? await this.prisma.conversation.findMany({ where: { id: { in: convIds } }, select: { id: true, assigneeId: true, lastMessageAt: true, lastInboundAt: true, aiEnabled: true, aiState: true, channel: { select: { type: true, name: true } } } })
       : [];
     const convById = new Map(convRows.map((c) => [c.id, c]));
+    // Último mensaje de cada chat (quién lo escribió y cuándo) y la próxima tarea abierta de cada oportunidad.
+    const ultimos = new Map<string, { type: string; body: string | null; direction: string; senderType: string; senderUserId: string | null; createdAt: Date }>();
+    if (convIds.length) {
+      const filas = await this.prisma.$queryRaw<{ conversationId: string; type: string; body: string | null; direction: string; senderType: string; senderUserId: string | null; createdAt: Date }[]>`
+        SELECT DISTINCT ON ("conversationId") "conversationId", "type"::text AS "type", "body", "direction"::text AS "direction", "senderType"::text AS "senderType", "senderUserId", "createdAt"
+        FROM "Message" WHERE "conversationId" = ANY(${convIds}::text[]) ORDER BY "conversationId", "createdAt" DESC`;
+      for (const f of filas) ultimos.set(f.conversationId, f);
+    }
+    const oppIds = opportunities.map((o) => o.id);
+    const tareas = oppIds.length
+      ? await this.prisma.task.findMany({ where: { accountId: scope.accountId, status: 'OPEN', OR: [{ opportunityId: { in: oppIds } }, { personId: { in: [...new Set(opportunities.map((o) => o.personId))] } }] }, orderBy: { dueAt: 'asc' }, select: { opportunityId: true, personId: true, title: true, dueAt: true } })
+      : [];
+    const proximaTarea = (o: { id: string; personId: string }) => tareas.find((t) => t.opportunityId === o.id) ?? tareas.find((t) => t.personId === o.personId) ?? null;
     const personIds = [...new Set(opportunities.map((o) => o.personId))];
     const userRows = personIds.length
       ? await this.prisma.personIdentifier.findMany({ where: { accountId: scope.accountId, personId: { in: personIds }, type: 'WA_USERNAME', retiredAt: null }, select: { personId: true, value: true } })
@@ -145,7 +166,8 @@ export class PipelineService {
         .filter((o) => o.stageId === stage.id)
         .map((o) => {
           const daysInStage = Math.floor((now - o.stageEnteredAt.getTime()) / DAY);
-          const conv = o.conversationId ? convById.get(o.conversationId) : undefined;
+          const chatId = chatDe(o);
+          const conv = chatId ? convById.get(chatId) : undefined;
           return {
             ...o,
             value: Number(o.value),
@@ -153,8 +175,10 @@ export class PipelineService {
             isStale: stage.kind === 'OPEN' && daysInStage > stage.staleDays,
             waUsername: usernameByPerson.get(o.personId) ?? null,
             conversation: conv ? { id: conv.id, channelType: conv.channel.type, channelName: conv.channel.name, assigneeId: conv.assigneeId, lastMessageAt: conv.lastMessageAt, lastInboundAt: conv.lastInboundAt, aiEnabled: conv.aiEnabled, aiState: conv.aiState } : null,
-            favorite: !!(o.conversationId && favoriteIds.has(o.conversationId)),
-            archived: !!(o.conversationId && archivedIds.has(o.conversationId)),
+            lastMessage: chatId && ultimos.has(chatId) ? { type: ultimos.get(chatId)!.type, preview: (ultimos.get(chatId)!.body ?? '').slice(0, 160), direction: ultimos.get(chatId)!.direction, senderType: ultimos.get(chatId)!.senderType, senderUserId: ultimos.get(chatId)!.senderUserId, createdAt: ultimos.get(chatId)!.createdAt } : null,
+            nextTask: (() => { const t = proximaTarea(o); return t ? { title: t.title, dueAt: t.dueAt } : null; })(),
+            favorite: !!(chatId && favoriteIds.has(chatId)),
+            archived: !!(chatId && archivedIds.has(chatId)),
           };
         })
         .filter((c) => !params.onlyStale || c.isStale);
@@ -484,40 +508,83 @@ export class PipelineService {
     return this.pipelines();
   }
 
-  async renameStage(stageId: string, name: string) {
+  async renameStage(stageId: string, input: { name?: string; color?: string }) {
     const { accountId } = TenantContext.current();
     const stage = await this.prisma.stage.findFirst({ where: { id: stageId, accountId }, select: { id: true } });
     if (!stage) throw new NotFoundException('Columna no encontrada');
-    await this.prisma.stage.update({ where: { id: stageId }, data: { name } });
+    await this.prisma.stage.update({ where: { id: stageId }, data: { ...(input.name ? { name: input.name } : {}), ...(input.color ? { color: input.color } : {}) } });
     return this.pipelines();
   }
 
   /**
-   * Quita una columna abierta. Si tiene oportunidades hay que decir a qué otra columna abierta pasan. Ganado y Perdido no se
-   * quitan, y tiene que quedar al menos una columna abierta.
+   * Quita una columna (cualquiera, también Ganado y Perdido), pero tiene que quedar al menos una columna abierta para recibir
+   * contactos nuevos. Si la columna tiene oportunidades: `moveTo` = otra columna abierta (pasan allí) o `'none'` (salen del
+   * embudo; el contacto y su chat no se tocan).
    */
   async deleteStage(stageId: string, moveToStageId?: string) {
     const { accountId } = TenantContext.current();
     const stage = await this.prisma.stage.findFirst({ where: { id: stageId, accountId } });
     if (!stage) throw new NotFoundException('Columna no encontrada');
-    if (stage.kind !== 'OPEN') throw new BadRequestException('Las columnas Ganado y Perdido no se pueden quitar');
     const hermanas = await this.prisma.stage.findMany({ where: { pipelineId: stage.pipelineId }, orderBy: { position: 'asc' } });
-    if (hermanas.filter((s) => s.kind === 'OPEN').length <= 1) throw new BadRequestException('El embudo tiene que tener al menos una columna abierta');
+    if (stage.kind === 'OPEN' && hermanas.filter((s) => s.kind === 'OPEN').length <= 1) throw new BadRequestException('El embudo tiene que tener al menos una columna abierta');
     const cuantas = await this.prisma.opportunity.count({ where: { stageId } });
     let destino: string | undefined;
-    if (cuantas > 0) {
+    const sacar = moveToStageId === 'none';
+    if (cuantas > 0 && !sacar) {
       const otra = hermanas.find((s) => s.id === moveToStageId && s.id !== stageId && s.kind === 'OPEN');
-      if (!otra) throw new BadRequestException(`La columna tiene ${cuantas} ${cuantas === 1 ? 'oportunidad' : 'oportunidades'}: elige a qué columna abierta pasan`);
+      if (!otra) throw new BadRequestException(`La columna tiene ${cuantas} ${cuantas === 1 ? 'oportunidad' : 'oportunidades'}: elige a qué columna abierta pasan o sácalas del embudo`);
       destino = otra.id;
     }
     await this.prisma.$transaction(async (tx) => {
-      if (destino) await tx.opportunity.updateMany({ where: { stageId }, data: { stageId: destino, stageEnteredAt: new Date() } });
+      if (destino) await tx.opportunity.updateMany({ where: { stageId }, data: { stageId: destino, stageEnteredAt: new Date(), closedAt: null, lostReason: null, lostNote: null } });
+      else if (cuantas > 0) await tx.opportunity.deleteMany({ where: { stageId } });
       await tx.stage.delete({ where: { id: stageId } });
       await this.renumberStages(tx, hermanas.filter((s) => s.id !== stageId).map((s) => s.id));
     });
-    await this.audit.log('stage.deleted', 'Stage', stageId, { name: stage.name, moved: cuantas, to: destino ?? null });
+    await this.audit.log('stage.deleted', 'Stage', stageId, { name: stage.name, count: cuantas, to: destino ?? null, removed: sacar && cuantas > 0 });
     this.realtime.toAccount(accountId, 'opportunity.updated', {});
     return this.pipelines();
+  }
+
+  /** Nuevo orden de las columnas del embudo: la lista trae todas sus etapas en el orden elegido. */
+  async reorderStages(pipelineId: string, ids: string[]) {
+    const { accountId } = TenantContext.current();
+    const stages = await this.prisma.stage.findMany({ where: { pipelineId, accountId }, select: { id: true } });
+    if (!stages.length) throw new NotFoundException('Embudo no encontrado');
+    if (ids.length !== stages.length || new Set(ids).size !== ids.length || !ids.every((id) => stages.some((s) => s.id === id))) throw new BadRequestException('La lista tiene que traer todas las columnas del embudo');
+    await this.prisma.$transaction(async (tx) => this.renumberStages(tx, ids));
+    this.realtime.toAccount(accountId, 'opportunity.updated', {});
+    return this.pipelines();
+  }
+
+  /** Pasa las oportunidades elegidas (de cualquier columna del mismo embudo) a una columna abierta. */
+  async moveMany(opportunityIds: string[], toStageId: string) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede mover oportunidades');
+    const to = await this.prisma.stage.findFirst({ where: { id: toStageId, accountId: scope.accountId } });
+    if (!to) throw new NotFoundException('Columna no encontrada');
+    if (to.kind !== 'OPEN') throw new BadRequestException('Para cerrar como ganadas o perdidas, muévelas una por una (piden valor o motivo)');
+    const where: Prisma.OpportunityWhereInput = { id: { in: opportunityIds }, accountId: scope.accountId, pipelineId: to.pipelineId, stageId: { not: to.id }, ...(isAdvisorScoped(scope) ? { ownerId: scope.userId } : {}) };
+    const { count } = await this.prisma.opportunity.updateMany({ where, data: { stageId: to.id, stageEnteredAt: new Date(), closedAt: null, lostReason: null, lostNote: null } });
+    await this.audit.log('opportunity.bulk_moved', 'Stage', to.id, { to: to.name, count });
+    this.realtime.toAccount(scope.accountId, 'opportunity.updated', {});
+    return { moved: count };
+  }
+
+  /** Pasa oportunidades de una columna a otra columna abierta: las elegidas (`opportunityIds`) o, sin lista, todas. */
+  async moveAllFromStage(stageId: string, toStageId: string, opportunityIds?: string[]) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede mover oportunidades');
+    const from = await this.prisma.stage.findFirst({ where: { id: stageId, accountId: scope.accountId } });
+    if (!from) throw new NotFoundException('Columna no encontrada');
+    const to = await this.prisma.stage.findFirst({ where: { id: toStageId, pipelineId: from.pipelineId } });
+    if (!to || to.id === from.id) throw new BadRequestException('Elige otra columna del mismo embudo');
+    if (to.kind !== 'OPEN') throw new BadRequestException('Para cerrar como ganadas o perdidas, muévelas una por una (piden valor o motivo)');
+    const where: Prisma.OpportunityWhereInput = { stageId, accountId: scope.accountId, ...(opportunityIds ? { id: { in: opportunityIds } } : {}), ...(isAdvisorScoped(scope) ? { ownerId: scope.userId } : {}) };
+    const { count } = await this.prisma.opportunity.updateMany({ where, data: { stageId: to.id, stageEnteredAt: new Date(), closedAt: null, lostReason: null, lostNote: null } });
+    await this.audit.log('stage.bulk_moved', 'Stage', stageId, { from: from.name, to: to.name, count });
+    this.realtime.toAccount(scope.accountId, 'opportunity.updated', {});
+    return { moved: count };
   }
 
   // ───────────── Ajustes del embudo ─────────────

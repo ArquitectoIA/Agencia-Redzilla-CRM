@@ -7,6 +7,9 @@ import { gruposPara } from "../lib/filters";
 import { Cantidad, FILA, Seccion } from "./panel-de-filtros-base";
 import { VIEW_LABEL, type InboxCounts, type InboxView } from "../types";
 
+/** Las vistas de «Atención»: lo que está esperando a una persona. Su número va en rojo, como el de «Vencidas». */
+const ATENCION = new Set<InboxView>(["unanswered", "unread", "handoff", "overdue"]);
+
 const ICONO: Record<InboxView, LucideIcon> = {
   unanswered: Reply,
   unread: Mail,
@@ -24,7 +27,7 @@ function IconoDeFiltro({ icono: Ic }: { icono: LucideIcon }) {
 }
 
 /** Lo que se arma fuera del panel: «Favoritos» (fila suelta) y las secciones de asesores, etiquetas y canales. */
-export type Secciones = { favoritos: ReactNode; asesores: ReactNode; etiquetas: ReactNode; canales: ReactNode };
+export type Secciones = { favoritos: ReactNode; asesores: ReactNode; etiquetas: ReactNode; sistema: ReactNode; etapas: ReactNode; canales: ReactNode };
 
 /**
  * Los filtros de la Bandeja en un solo lugar: una fila que dice cuál está activo («Filtrando por: Sin responder») y que
@@ -46,7 +49,7 @@ export function PanelDeFiltros({
   conteo: InboxCounts | undefined;
   /** Lo que filtran las listas, si algo («Favoritos», «Interesados», «2 etiquetas»): se ve aunque el panel esté cerrado. */
   listaActiva?: string;
-  /** Favoritos, asesores, etiquetas y canales: llegan armados, cada uno con sus datos. */
+  /** Favoritos, asesores, etiquetas, etapas y canales: llegan armados, cada uno con sus datos. */
   secciones: Secciones;
   onElegir: (v: InboxView) => void;
   onArchivadas: () => void;
@@ -142,7 +145,7 @@ function ContenidoDeFiltros({ vista, permitidas, conteo, secciones, onElegir, on
       <button key={v} type="button" aria-pressed={activo} onClick={() => onElegir(v)} className={FILA}>
         <IconoDeFiltro icono={ICONO[v]} />
         {VIEW_LABEL[v]}
-        {n > 0 ? <Cantidad n={n} peligro={v === "overdue"} /> : null}
+        {n > 0 ? <Cantidad n={n} peligro={ATENCION.has(v)} /> : null}
       </button>
     );
   };
@@ -158,7 +161,9 @@ function ContenidoDeFiltros({ vista, permitidas, conteo, secciones, onElegir, on
             {g.vistas.map(fila)}
           </Seccion>
         ))}
+        {secciones.sistema}
         {secciones.etiquetas}
+        {secciones.etapas}
       </div>
       {/* Lo que no es un filtro de trabajo: Favoritos, Archivadas y Bloqueados, todos como filas iguales a las demás. */}
       <Seccion id="otros" titulo="Otros">

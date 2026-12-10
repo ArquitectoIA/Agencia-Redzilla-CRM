@@ -27,6 +27,8 @@ export interface AccountSettings {
   saleLabel: string;
   niche: string | null;
   monthlySalesGoal: string | null;
+  /** Interruptor de todos los tiempos de respuesta. */
+  slaEnabled: boolean;
   slaNewLeadMinutes: number;
   slaOngoingMinutes: number;
   slaResolutionHours: number | null;
@@ -37,6 +39,8 @@ export interface Tag {
   name: string;
   color: string;
   category: string | null;
+  /** Etiqueta «del sistema» (la pone la IA; se renombra y recolorea, no se borra). Nula en las del equipo. */
+  systemKey?: string | null;
 }
 
 export const settingsService = {
@@ -49,4 +53,5 @@ export const settingsService = {
   createTag: (data: { name: string; color?: string; category?: string }) => api.post<Tag>("/tags", data),
   updateTag: (id: string, data: { name?: string; color?: string }) => api.patch<Tag>(`/tags/${id}`, data),
   deleteTag: (id: string) => api.delete<void>(`/tags/${id}`),
+  restoreTag: (id: string) => api.post<Tag>(`/tags/${id}/restaurar`),
 };

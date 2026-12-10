@@ -209,6 +209,8 @@ export interface InboxFilters {
   channelId?: string;
   assigneeId?: string;
   tagId?: string;
+  /** Una o varias etapas de embudo separadas por coma. */
+  stageId?: string;
   search?: string;
   sort?: "recent" | "sla";
   /** Ver solo los chats que esta persona archivó. */

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { InboxService } from '../inbox/inbox.service.js';
+import { extractLinks } from './contacts-media.service.js';
 
 /** Qué se lleva cada contacto además de sus datos: los mensajes escritos y/o los archivos del chat por tipo. */
 export const exportMediaSchema = z.object({
@@ -11,6 +12,8 @@ export const exportMediaSchema = z.object({
   videos: z.boolean().optional(),
   audios: z.boolean().optional(),
   documents: z.boolean().optional(),
+  /** Los enlaces (http…) que aparecen en los mensajes, en `enlaces.txt`. */
+  links: z.boolean().optional(),
 });
 export type ExportMediaInput = z.infer<typeof exportMediaSchema>;
 
@@ -119,6 +122,11 @@ export class ContactsExportMediaService {
           return `[${formatoFecha.format(m.createdAt)}] ${quien} (${m.conversation.channel.name}): ${adjunto}${m.body ?? ''}`.trimEnd();
         });
         parts.push({ name: `${carpeta}/mensajes.txt`, data: Buffer.from(`${lines.join('\n')}\n`, 'utf8') });
+      }
+
+      if (media.links) {
+        const enlaces = messages.flatMap((m) => extractLinks(m.body).map((url) => `[${formatoFecha.format(m.createdAt)}] ${m.direction === 'INBOUND' ? (person.name ?? 'Cliente') : 'Equipo'}: ${url}`));
+        if (enlaces.length) parts.push({ name: `${carpeta}/enlaces.txt`, data: Buffer.from(`${[...new Set(enlaces)].join('\n')}\n`, 'utf8') });
       }
 
       if (!wanted.size) continue;

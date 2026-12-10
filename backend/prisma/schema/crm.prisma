@@ -131,12 +131,15 @@ model Tag {
   color     String   @default("#71717a")
   /// servicio, intención, objeción, origen…
   category  String?
+  /// Etiqueta «del sistema»: clave estable de fábrica (nula en las que crea el equipo). No se borran; se pueden renombrar.
+  systemKey String?
   createdAt DateTime @default(now())
 
   account Account     @relation(fields: [accountId], references: [id], onDelete: Cascade)
   persons PersonTag[]
 
   @@unique([accountId, name])
+  @@unique([accountId, systemKey])
 }
 
 model PersonTag {

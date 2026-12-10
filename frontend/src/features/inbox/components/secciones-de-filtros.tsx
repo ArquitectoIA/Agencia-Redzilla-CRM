@@ -1,9 +1,10 @@
 "use client";
 
-import { Settings2, Star } from "lucide-react";
+import { Settings2, Sparkles, Star } from "lucide-react";
 import { Avatar } from "@/components/ui/primitives";
 import type { Channel } from "@/features/settings/api/settings.service";
 import type { Member } from "@/features/team/types";
+import type { Pipeline } from "@/features/pipeline/types";
 import { useConteoFavoritos, useConteoPorEtiqueta } from "../hooks/use-inbox";
 import { ChannelIcon } from "./channel-icon";
 import { FILA, Cantidad, Seccion } from "./panel-de-filtros-base";
@@ -56,6 +57,27 @@ export function SeccionDeEtiquetas({ etiquetas, elegidas, onAlternar, onQuitar }
   );
 }
 
+/**
+ * Las etiquetas «del sistema»: las pone la IA sola, en español. Van aparte de las del equipo, con una nota y una chispa
+ * del color de cada etiqueta en lugar del punto, para que se distingan a simple vista. Se marcan varias a la vez.
+ */
+export function SeccionDeEtiquetasDelSistema({ etiquetas, elegidas, onAlternar, onQuitar }: { etiquetas: { id: string; name: string; color: string }[] | undefined; elegidas: string[]; onAlternar: (id: string) => void; onQuitar: () => void }) {
+  const { data: conteo } = useConteoPorEtiqueta();
+  if (!etiquetas?.length) return null;
+  return (
+    <Seccion id="sistema" titulo="Etiquetas del sistema" marcadas={elegidas.length} onQuitar={onQuitar}>
+      <p className="px-2.5 pb-1 text-[11.5px] leading-snug text-muted">Las pone la IA sola. Puedes cambiarles el nombre y el color.</p>
+      {etiquetas.map((t) => (
+        <button key={t.id} type="button" aria-pressed={elegidas.includes(t.id)} onClick={() => onAlternar(t.id)} className={FILA}>
+          <Sparkles aria-hidden className="size-[18px] shrink-0" strokeWidth={2} style={{ color: t.color }} />
+          <span className="min-w-0 flex-1 truncate">{t.name}</span>
+          {conteo?.[t.id] ? <Cantidad n={conteo[t.id]!} /> : null}
+        </button>
+      ))}
+    </Seccion>
+  );
+}
+
 /** Los canales y números como filtro: se marcan varios a la vez. */
 export function SeccionDeCanales({ canales, elegidos, onAlternar, onQuitar }: { canales: Channel[]; elegidos: string[]; onAlternar: (id: string) => void; onQuitar: () => void }) {
   if (!canales.length) return null;
@@ -66,6 +88,34 @@ export function SeccionDeCanales({ canales, elegidos, onAlternar, onQuitar }: { 
           <ChannelIcon type={c.type} className="size-[18px] shrink-0" />
           <span className="min-w-0 flex-1 truncate">{c.name}</span>
         </button>
+      ))}
+    </Seccion>
+  );
+}
+
+/**
+ * Las etapas de cada embudo como filtro: se marcan varias a la vez, de uno o de varios embudos. Con más de un embudo, las
+ * etapas van agrupadas bajo el nombre de su embudo. Pasa el chat de quien tenga una oportunidad en cualquiera de las elegidas.
+ */
+export function SeccionDeEtapas({ embudos, elegidas, onAlternar, onQuitar }: { embudos: Pipeline[] | undefined; elegidas: string[]; onAlternar: (id: string) => void; onQuitar: () => void }) {
+  const conEtapas = (embudos ?? []).filter((p) => p.stages?.length);
+  if (!conEtapas.length) return null;
+  return (
+    <Seccion id="etapas" titulo="Etapas" marcadas={elegidas.length} onQuitar={onQuitar}>
+      {conEtapas.map((p) => (
+        <div key={p.id} role="group" aria-label={p.name}>
+          {conEtapas.length > 1 ? <p className="truncate px-2.5 pt-1.5 pb-0.5 text-[11px] font-medium text-muted">{p.name}</p> : null}
+          {[...p.stages]
+            .sort((a, b) => a.position - b.position)
+            .map((e) => (
+              <button key={e.id} type="button" aria-pressed={elegidas.includes(e.id)} onClick={() => onAlternar(e.id)} title={conEtapas.length > 1 ? `${e.name} · ${p.name}` : e.name} className={FILA}>
+                <span aria-hidden className="grid size-[18px] shrink-0 place-items-center">
+                  <span className="size-2.5 rounded-full" style={{ background: e.color ?? "var(--color-muted)" }} />
+                </span>
+                <span className="min-w-0 flex-1 truncate">{e.name}</span>
+              </button>
+            ))}
+        </div>
       ))}
     </Seccion>
   );

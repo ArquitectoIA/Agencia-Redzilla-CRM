@@ -27,6 +27,7 @@ const listQuery = z.object({
   channelId: z.string().max(1000).optional(),
   assigneeId: z.string().max(1000).optional(),
   tagId: z.string().max(1000).optional(),
+  stageId: z.string().max(1000).optional(),
   personId: z.string().optional(),
   search: z.string().max(80).optional(),
   sort: z.enum(['recent', 'sla']).optional(),

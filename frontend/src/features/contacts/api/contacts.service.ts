@@ -88,7 +88,7 @@ export const contactsService = {
   editarFuente: (id: string, body: { name?: string; everyMinutes?: number; enabled?: boolean }) => api.patch<ContactSource>(`/contacts/sources/${id}`, body),
   sincronizarFuente: (id: string) => api.post<ContactSource>(`/contacts/sources/${id}/run`),
   borrarFuente: (id: string) => api.delete(`/contacts/sources/${id}`),
-  tags: () => api.get<{ id: string; name: string; color: string; category: string | null }[]>("/tags"),
+  tags: () => api.get<{ id: string; name: string; color: string; category: string | null; systemKey?: string | null }[]>("/tags"),
   tag: (personId: string, tagId: string) => api.post(`/tags/persons/${personId}/${tagId}`),
   untag: (personId: string, tagId: string) => api.delete(`/tags/persons/${personId}/${tagId}`),
 };

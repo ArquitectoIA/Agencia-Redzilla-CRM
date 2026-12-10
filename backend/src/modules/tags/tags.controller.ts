@@ -33,6 +33,13 @@ export class TagsController {
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post(':id/restaurar')
+  @HttpCode(200)
+  restore(@Param('id') id: string) {
+    return this.tags.restore(id);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @Delete(':id')
   @HttpCode(204)
   remove(@Param('id') id: string) {
