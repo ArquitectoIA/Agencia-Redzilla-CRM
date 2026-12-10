@@ -22,7 +22,7 @@ import { CloseDealDialog } from "./close-deal-dialog";
 import { BotonAgregarColumna, MenuDeColumna } from "./menu-de-columna";
 import { MenuDeTarjeta } from "./menu-de-tarjeta";
 import { BarraDeSeleccion } from "./barra-de-seleccion";
-import { autorDelMensaje, avisosDeTarjeta, textoDelMensaje } from "./ultimo-mensaje";
+import { avisosDeTarjeta } from "./ultimo-mensaje";
 import { useAjusteLocal } from "../hooks/use-ajuste-local";
 
 interface AccionesDeTarjeta {
@@ -60,8 +60,6 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
   const chatAbierto = !!card.conversation && acciones.chatAbiertoId === card.conversation.id;
   const [verEtiquetas, setVerEtiquetas] = useState(false);
   const etiquetas = card.person.tags;
-  const miembros = useMemberMap();
-  const autor = autorDelMensaje(card, miembros);
   const marcado = acciones.marcados.has(card.id);
   const compacta = acciones.compacta;
   const hayMarcados = acciones.marcados.size > 0;
@@ -159,11 +157,6 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
         <div className="mt-1.5 flex items-center gap-2 text-[12px]">
           <span className="font-display shrink-0 text-[13.5px] font-bold tabular">{formatMoney(card.value, account?.currency)}</span>
           {avisos.some((a) => a.tono !== "gris") ? <span aria-label={avisos[0].texto} title={avisos.map((a) => a.texto).join(" · ")} className={cn("size-2 shrink-0 rounded-full", nivel === 2 ? "bg-danger" : "bg-warning")} /> : null}
-          {autor && card.lastMessage ? (
-            <span className="min-w-0 flex-1 truncate text-muted" title={textoDelMensaje(card.lastMessage)}>
-              <b className={cn("font-semibold", autor.tipo === "ia" ? "text-violet-600" : autor.tipo === "asesor" ? "text-success" : autor.tipo === "nota" ? "text-warning" : "text-foreground")}>{autor.quien}:</b> {textoDelMensaje(card.lastMessage)}
-            </span>
-          ) : null}
         </div>
       ) : null}
       {compacta ? null : (
