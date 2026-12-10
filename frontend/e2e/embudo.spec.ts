@@ -350,7 +350,7 @@ test.describe("Embudo de ventas", () => {
     const nombre = (await columna.getAttribute("data-columna"))!;
     const total = await columna.locator("[data-card]").count();
     await app.getByLabel(`Marcar todos los de ${nombre}`).check();
-    const barra = app.getByRole("toolbar", { name: "Acciones para los contactos marcados" });
+    const barra = app.locator("[role=toolbar][aria-label=\"Acciones para los contactos marcados\"]"); // por CSS: con un menú abierto la barra queda oculta al lector de pantalla
     await expect(barra).toBeVisible();
     await expect(barra.getByRole("status")).toContainText(`${total} ${total === 1 ? "marcado" : "marcados"}`);
     await barra.getByRole("button", { name: "Cambiar columna" }).click();
@@ -472,6 +472,39 @@ test.describe("Embudo de ventas", () => {
     await expect(app.getByRole("button", { name: `Ordenar la columna ${nombre}` })).toContainText("Mayor valor");
     await app.getByRole("button", { name: `Ordenar la columna ${nombre}` }).click();
     await app.getByRole("menuitem", { name: /Más antiguas/ }).click();
+  });
+
+  test("con una tarjeta enfocada, las flechas recorren el tablero y Espacio la marca", async ({ app, isMobile }) => {
+    test.skip(isMobile, "las flechas son de teclado");
+    await abrirEmbudo(app);
+    const columna = app.locator("[data-columna]").filter({ has: app.locator("[data-card]") }).first();
+    const tarjetasDeLaColumna = columna.locator("[data-card]");
+    const total = await tarjetasDeLaColumna.count();
+    await tarjetasDeLaColumna.first().focus();
+    await expect(tarjetasDeLaColumna.first()).toBeFocused();
+    if (total > 1) {
+      await app.keyboard.press("ArrowDown");
+      await expect(tarjetasDeLaColumna.nth(1)).toBeFocused();
+      await app.keyboard.press("ArrowUp");
+      await expect(tarjetasDeLaColumna.first()).toBeFocused();
+    }
+    await app.keyboard.press(" ");
+    await expect(app.getByRole("toolbar", { name: "Acciones para los contactos marcados" }).getByRole("status")).toContainText("1 marcado");
+    await app.keyboard.press(" ");
+    await expect(app.getByRole("toolbar", { name: "Acciones para los contactos marcados" })).toHaveCount(0);
+  });
+
+  test("el sonido al ganar se enciende y se recuerda; los totales de columna van en negrita", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    await abrirEmbudo(app);
+    const boton = app.getByRole("button", { name: "Sonido al ganar una venta" });
+    await expect(boton).toHaveAttribute("aria-pressed", "false");
+    await boton.click();
+    await app.reload();
+    await expect(app.getByRole("button", { name: "Sonido al ganar una venta" })).toHaveAttribute("aria-pressed", "true");
+    await app.getByRole("button", { name: "Sonido al ganar una venta" }).click();
+    const peso = await app.locator("[data-columna] b").first().evaluate((el) => Number(getComputedStyle(el).fontWeight));
+    expect(peso).toBeGreaterThanOrEqual(700);
   });
 
   test("el filtro de línea deja ver solo el embudo de un número", async ({ app, isMobile }) => {
