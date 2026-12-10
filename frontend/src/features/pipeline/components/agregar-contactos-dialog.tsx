@@ -13,7 +13,7 @@ import { pipelineService } from "../api/pipeline.service";
 import { usePipelineMutations } from "../hooks/use-pipeline";
 
 /** Pone a mano en el embudo a contactos que todavía no están en él (entran en la primera etapa, con su chat si lo tienen). */
-export function AgregarContactosDialog({ open, onOpenChange, pipelineId, pipelineName }: { open: boolean; onOpenChange: (v: boolean) => void; pipelineId: string; pipelineName: string }) {
+export function AgregarContactosDialog({ open, onOpenChange, pipelineId, pipelineName, stageId, stageName }: { open: boolean; onOpenChange: (v: boolean) => void; pipelineId: string; pipelineName: string; stageId?: string; stageName?: string }) {
   const account = useActiveAccount();
   const [texto, setTexto] = useState("");
   const [buscado, setBuscado] = useState("");
@@ -44,14 +44,14 @@ export function AgregarContactosDialog({ open, onOpenChange, pipelineId, pipelin
     <Dialog
       open={open}
       onOpenChange={cerrar}
-      title="Agregar contactos al embudo"
-      description={`Elige los contactos que aún no están en «${pipelineName}». Entran en la primera etapa.`}
+      title={stageName ? `Añadir a «${stageName}»` : "Agregar contactos al embudo"}
+      description={`Elige los contactos que aún no están en «${pipelineName}». Quedan registrados en ${stageName ? `la columna «${stageName}»` : "la primera etapa"}.`}
       footer={
         <>
           <Button variant="ghost" onClick={() => cerrar(false)}>
             Cancelar
           </Button>
-          <Button variant="primary" disabled={!elegidos.length} loading={addContacts.isPending} onClick={() => addContacts.mutate({ pipelineId, personIds: elegidos }, { onSuccess: () => cerrar(false) })}>
+          <Button variant="primary" disabled={!elegidos.length} loading={addContacts.isPending} onClick={() => addContacts.mutate({ pipelineId, personIds: elegidos, stageId }, { onSuccess: () => cerrar(false) })}>
             {elegidos.length > 1 ? `Agregar ${elegidos.length} contactos` : "Agregar"}
           </Button>
         </>

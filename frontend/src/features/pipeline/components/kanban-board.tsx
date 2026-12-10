@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ChevronsRight, Clock, Star } from "lucide-react";
+import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ChevronsRight, Clock, Plus, Star } from "lucide-react";
 import confetti from "./confetti";
 import { Avatar } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -174,7 +174,7 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
   );
 }
 
-function Column({ col, children }: { col: Board["columns"][number]; children: React.ReactNode }) {
+function Column({ col, children, onAnadir }: { col: Board["columns"][number]; children: React.ReactNode; onAnadir?: () => void }) {
   const account = useActiveAccount();
   const { setNodeRef, isOver } = useDroppable({ id: col.stage.id });
   const kindTone = col.stage.kind === "WON" ? "bg-success/[0.09]" : col.stage.kind === "LOST" ? "bg-danger/[0.07]" : "bg-foreground/[0.055]";
@@ -187,10 +187,22 @@ function Column({ col, children }: { col: Board["columns"][number]; children: Re
           <span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold text-white tabular" style={{ background: color }}>
             {col.count}
           </span>
-          <span className="ml-auto text-[11px] font-medium text-muted">{col.stage.probability}%</span>
+          {onAnadir ? (
+            <button
+              type="button"
+              onClick={onAnadir}
+              aria-label={`Añadir a ${col.stage.name}`}
+              className="ml-auto inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-brand px-2.5 text-[12px] font-semibold text-brand-foreground transition hover:bg-brand/90"
+            >
+              <Plus className="size-3.5" /> Añadir
+            </button>
+          ) : null}
         </div>
-        <p className="mt-1 text-[12px] text-muted tabular">
-          {formatMoney(col.total, account?.currency, true)} {col.stage.kind === "OPEN" ? `· esperado ${formatMoney(col.expected, account?.currency, true)}` : ""}
+        <p className="mt-1 flex items-center justify-between gap-2 text-[12px] text-muted tabular">
+          <span>
+            {formatMoney(col.total, account?.currency, true)} {col.stage.kind === "OPEN" ? `· esperado ${formatMoney(col.expected, account?.currency, true)}` : ""}
+          </span>
+          <span className="text-[11px] font-medium">{col.stage.probability}%</span>
         </p>
       </div>
       <div ref={setNodeRef} className={cn("scroll-thin min-h-0 flex-1 space-y-2.5 overflow-y-auto border-t border-border p-2.5 transition", kindTone, isOver && "bg-brand-soft ring-2 ring-brand/40 ring-inset")}>
@@ -201,7 +213,7 @@ function Column({ col, children }: { col: Board["columns"][number]; children: Re
   );
 }
 
-export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, chatAbiertoId }: { board: Board; query: BoardQuery } & Omit<AccionesDeTarjeta, "ultimoArrastre">) {
+export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, chatAbiertoId, onAnadir }: { board: Board; query: BoardQuery; /** Abre «Añadir» en la columna; sin él (observador) no hay botón. */ onAnadir?: (stage: Board["columns"][number]["stage"]) => void } & Omit<AccionesDeTarjeta, "ultimoArrastre">) {
   const move = useMoveOpportunity(query);
   // Ratón: arrastra al mover 6 píxeles. Dedo: hay que mantener pulsado un momento, para que deslizar siga desplazando la pantalla.
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }));
@@ -293,12 +305,12 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
           </button>
         ) : null}
         {/* Franja libre entre los filtros y las columnas: con el ratón aquí, la rueda mueve el tablero de lado a lado sin chocar con ninguna columna. */}
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 flex h-14 items-center gap-2 px-4 text-[12px] text-muted md:px-8">
-          <ChevronsLeftRight className="size-4" /> Pasa el ratón por esta franja y usa la rueda para moverte entre las columnas
+        <div className="pointer-events-none absolute inset-x-4 top-1 flex h-[88px] items-center justify-center gap-3 rounded-2xl border border-dashed border-border-input/60 bg-foreground/[0.035] text-[13.5px] font-medium text-muted md:inset-x-8" aria-hidden>
+          <ChevronsLeftRight className="size-6" /> Pasa el ratón por esta franja y usa la rueda para moverte entre las columnas
         </div>
-        <div ref={franja} data-franja-tablero className="scroll-thin flex h-full gap-8 overflow-x-auto px-4 pt-14 pb-4 md:px-8">
+        <div ref={franja} data-franja-tablero className="scroll-thin flex h-full gap-8 overflow-x-auto px-4 pt-[104px] pb-4 md:px-8">
           {board.columns.map((col) => (
-            <Column key={col.stage.id} col={col}>
+            <Column key={col.stage.id} col={col} onAnadir={onAnadir && col.stage.kind === "OPEN" ? () => onAnadir(col.stage) : undefined}>
               {col.cards.map((card) => (
                 <Card key={card.id} card={card} acciones={acciones} />
               ))}

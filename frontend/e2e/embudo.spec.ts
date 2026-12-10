@@ -152,7 +152,7 @@ test.describe("Embudo de ventas", () => {
     }
   });
 
-  test("se agregan contactos a mano a un embudo y ya no se ofrecen en ese embudo", async ({ app }) => {
+  test("«Añadir» en una columna pone al contacto en esa columna y ya no se ofrece de nuevo", async ({ app }) => {
     // Embudo propio y vacío, para no depender de los datos de demostración.
     await abrir(app, "/pipeline");
     const vacio = app.getByRole("button", { name: "Crear embudo" });
@@ -167,7 +167,9 @@ test.describe("Embudo de ventas", () => {
     await expect(app.getByRole("tab", { name: nombre })).toHaveAttribute("aria-selected", "true");
     await expect(tarjetas(app)).toHaveCount(0);
 
-    await app.getByRole("button", { name: "Agregar contactos" }).click();
+    // Ya no hay botón «Nueva oportunidad» arriba: se añade desde cada columna.
+    await expect(app.getByRole("button", { name: /^Nueva (venta|oportunidad)/ })).toHaveCount(0);
+    await app.getByRole("button", { name: "Añadir a Calificado" }).click();
     const dialogo = app.getByRole("dialog");
     const opciones = dialogo.getByRole("option");
     await expect(opciones.first()).toBeVisible();
@@ -176,10 +178,12 @@ test.describe("Embudo de ventas", () => {
     await dialogo.getByRole("button", { name: "Agregar", exact: true }).click();
     await expect(dialogo).toHaveCount(0);
     await expect(tarjetas(app)).toHaveCount(1);
+    // Queda en la columna desde la que se añadió.
+    await expect(app.locator('[data-columna="Calificado"]').locator("[data-card]")).toHaveCount(1);
     await expect(tarjetas(app).first()).toContainText(elegido);
 
     // Ya está en el embudo: no se vuelve a ofrecer.
-    await app.getByRole("button", { name: "Agregar contactos" }).click();
+    await app.getByRole("button", { name: "Añadir a Nuevo" }).click();
     if (elegido !== "Sin nombre") await expect(app.getByRole("dialog").getByRole("option").filter({ hasText: elegido })).toHaveCount(0);
     await app.keyboard.press("Escape");
 
@@ -253,7 +257,7 @@ test.describe("Embudo de ventas", () => {
     const hueco = { x: (primera.x + primera.width + segunda.x) / 2, y: primera.y + 200 };
     expect(segunda.x - (primera.x + primera.width)).toBeGreaterThanOrEqual(24);
     // La franja libre entre los filtros y las columnas también desplaza de lado (sobre la primera columna, justo encima de ella).
-    await app.mouse.move(primera.x + primera.width / 2, primera.y - 25);
+    await app.mouse.move(primera.x + primera.width / 2, primera.y - 50);
     await app.mouse.wheel(0, 200);
     await expect.poll(posicion).toBeGreaterThan(100);
     await app.mouse.wheel(0, -400);

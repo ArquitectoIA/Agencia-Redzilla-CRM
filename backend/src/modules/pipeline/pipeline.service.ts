@@ -240,12 +240,17 @@ export class PipelineService {
   }
 
   /**
-   * Pone varios contactos en la primera etapa del embudo. Cada uno queda enlazado con su chat más reciente (si lo tiene),
+   * Pone varios contactos en la etapa elegida del embudo (la primera si no se elige). Cada uno queda enlazado con su chat más reciente (si lo tiene),
    * así la tarjeta abre el chat. Los que ya estaban en el embudo se saltan sin error.
    */
-  async addContacts(pipelineId: string, personIds: string[]) {
+  async addContacts(pipelineId: string, personIds: string[], stageId?: string) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede agregar contactos al embudo');
+    if (stageId) {
+      const etapa = await this.prisma.stage.findFirst({ where: { id: stageId, pipelineId, accountId: scope.accountId }, select: { kind: true } });
+      if (!etapa) throw new BadRequestException('La etapa no es de ese embudo');
+      if (etapa.kind !== 'OPEN') throw new BadRequestException('Solo se puede añadir a una etapa abierta');
+    }
     const ids = [...new Set(personIds)];
     const people = await this.prisma.person.findMany({
       where: { accountId: scope.accountId, id: { in: ids }, mergedIntoId: null, ...(isAdvisorScoped(scope) ? { ownerId: scope.userId } : {}) },
@@ -257,7 +262,7 @@ export class PipelineService {
     for (const p of people) {
       const chat = await this.prisma.conversation.findFirst({ where: { accountId: scope.accountId, personId: p.id }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
       try {
-        await this.create({ personId: p.id, title: p.name ?? 'Contacto', pipelineId, conversationId: chat?.id });
+        await this.create({ personId: p.id, title: p.name ?? 'Contacto', pipelineId, stageId, conversationId: chat?.id });
         added += 1;
       } catch (e) {
         if (!(e instanceof ConflictException)) throw e;
