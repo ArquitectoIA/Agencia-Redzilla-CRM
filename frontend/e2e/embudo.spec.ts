@@ -372,11 +372,12 @@ test.describe("Embudo de ventas", () => {
     const nombre = (await app.locator("[data-columna]").first().getAttribute("data-columna"))!;
     await app.getByRole("button", { name: `Opciones de la columna ${nombre}` }).click();
     await app.getByRole("menuitem", { name: "Personalizar columna…" }).click();
-    await app.getByRole("button", { name: "Añadir 🔥" }).click();
+    await expect(app.getByRole("dialog").getByRole("button", { name: /^Añadir / })).toHaveCount(0); // ya no hay iconos
     await app.getByRole("radio", { name: "Color #8b5cf6" }).click();
+    await app.getByLabel("Color personalizado").fill("#12ab34"); // la paleta libre
     await app.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
     await expect.poll(() => envios.length).toBeGreaterThan(0);
-    expect(JSON.parse(envios[0]!)).toEqual({ name: `${nombre} 🔥`, color: "#8b5cf6" });
+    expect(JSON.parse(envios[0]!)).toEqual({ name: nombre, color: "#12ab34" });
   });
 
   test("el título del embudo dice cuántos contactos hay", async ({ app }) => {

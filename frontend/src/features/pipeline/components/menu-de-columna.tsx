@@ -34,7 +34,6 @@ function Desplegable({ value, onChange, children, label }: { value: string; onCh
  * Ganado y Perdido; solo hace falta que quede al menos una abierta).
  */
 const COLORES = ["#71717a", "#ef4444", "#f97316", "#f59e0b", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#8b5cf6", "#ec4899"];
-const ICONOS = ["🔥", "⭐", "✅", "❌", "📞", "💬", "🤖", "📦", "💰", "⏳", "🎯", "👀"];
 
 export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: { stage: Stage; cards: BoardCard[]; otrasAbiertas: Stage[]; abiertasEnTotal: number }) {
   const cuantas = cards.length;
@@ -42,6 +41,7 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
   const [dialogo, setDialogo] = useState<"renombrar" | "mover" | "eliminar" | null>(null);
   const [nombre, setNombre] = useState(stage.name);
   const [color, setColor] = useState(stage.color ?? COLORES[0]);
+  const personalizado = !COLORES.includes(color);
   const [destino, setDestino] = useState("");
   // Contactos marcados para «Mover contactos…».
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
@@ -102,7 +102,7 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
         open={dialogo === "renombrar"}
         onOpenChange={(v) => !v && cerrar()}
         title="Personalizar la columna"
-        description="Cambia el nombre, ponle un icono y elige su color."
+        description="Cambia el nombre y elige su color."
         footer={
           <>
             <Button variant="ghost" onClick={cerrar}>
@@ -119,16 +119,6 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
             <Input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={40} aria-label="Nombre de la columna" onKeyDown={(e) => e.key === "Enter" && nombre.trim() && renameStage.mutate({ stageId: stage.id, name: nombre.trim(), color }, { onSuccess: cerrar })} />
           </Field>
           <div>
-            <p className="mb-1.5 text-[13px] font-semibold">Icono <span className="font-normal text-muted">(se añade al nombre)</span></p>
-            <div className="flex flex-wrap gap-1.5">
-              {ICONOS.map((i) => (
-                <button key={i} type="button" onClick={() => setNombre((n) => (n.includes(i) || n.length + i.length + 1 > 40 ? n : `${n.trim()} ${i}`))} aria-label={`Añadir ${i}`} className="grid size-9 cursor-pointer place-items-center rounded-lg border border-border bg-surface text-lg transition hover:border-brand hover:bg-surface-2">
-                  {i}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
             <p className="mb-1.5 text-[13px] font-semibold">Color</p>
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Color de la columna">
               {COLORES.map((c) => (
@@ -136,6 +126,15 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
                   {color === c ? <Check className="size-4" /> : null}
                 </button>
               ))}
+              {/* Color a gusto: abre la paleta del navegador. */}
+              <label
+                title="Elegir otro color"
+                className={cn("relative grid size-8 cursor-pointer place-items-center overflow-hidden rounded-full text-white transition", personalizado ? "ring-2 ring-foreground ring-offset-2 ring-offset-surface" : "hover:scale-110")}
+                style={{ background: personalizado ? color : "conic-gradient(#ef4444, #f59e0b, #22c55e, #3b82f6, #8b5cf6, #ec4899, #ef4444)" }}
+              >
+                {personalizado ? <Check className="pointer-events-none size-4" /> : <Plus className="pointer-events-none size-4 drop-shadow" />}
+                <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Color personalizado" className="absolute inset-0 size-full cursor-pointer opacity-0" />
+              </label>
             </div>
           </div>
           <div className="overflow-hidden rounded-xl border border-border" aria-hidden>
