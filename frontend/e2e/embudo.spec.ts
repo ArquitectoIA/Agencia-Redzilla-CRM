@@ -532,6 +532,35 @@ test.describe("Embudo de ventas", () => {
     await expect.poll(() => franja.evaluate((el) => el.scrollLeft)).toBe(0);
   });
 
+  test("la barrita de arriba se arrastra, las flechas mueven una columna, el teclado también, y la página no se desplaza sola", async ({ app, isMobile }) => {
+    await abrirEmbudo(app);
+    const franja = app.locator("[data-franja-tablero]");
+    const desborda = await franja.evaluate((el) => el.scrollWidth - el.clientWidth > 8);
+    test.skip(!desborda, "el embudo cabe entero en la pantalla");
+    const posicion = () => franja.evaluate((e) => e.scrollLeft);
+    // Ninguna otra barra: ni la de la página ni la del tablero abajo.
+    expect(await app.locator("main").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    const barra = app.getByRole("slider", { name: "Moverse por el embudo" });
+    await expect(barra).toBeVisible();
+    await app.getByRole("button", { name: "Columna siguiente" }).click();
+    await expect.poll(posicion).toBeGreaterThan(150);
+    await app.getByRole("button", { name: "Columna anterior" }).click();
+    await expect.poll(posicion).toBeLessThan(5);
+    if (!isMobile) {
+      await app.locator("main").click({ position: { x: 5, y: 5 } });
+      await app.keyboard.press("ArrowRight");
+      await expect.poll(posicion).toBeGreaterThan(150);
+      await app.keyboard.press("ArrowLeft");
+      await expect.poll(posicion).toBeLessThan(5);
+      const caja = (await barra.boundingBox())!;
+      await app.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
+      await app.mouse.down();
+      await app.mouse.move(caja.x + caja.width / 2 + 120, caja.y + caja.height / 2, { steps: 8 });
+      await app.mouse.up();
+      await expect.poll(posicion).toBeGreaterThan(100);
+    }
+  });
+
   test("la rueda del ratón fuera de las columnas mueve el tablero de lado; sobre una columna no", async ({ app, isMobile }) => {
     test.skip(isMobile, "la rueda es de escritorio");
     await abrirEmbudo(app);

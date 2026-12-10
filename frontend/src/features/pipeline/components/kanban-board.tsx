@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { closestCenter, DndContext, DragOverlay, MouseSensor, rectIntersection, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ArrowUpDown, ChevronsRight, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
+import { AlertTriangle, Archive, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ArrowUpDown, ChevronsRight, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
 import confetti from "./confetti";
 import campanita from "./sonido";
 import { Avatar } from "@/components/ui/primitives";
@@ -431,11 +431,21 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
 
   // Flechas a las esquinas: la de la derecha lleva al final del tablero; ya en el final, aparece la de la izquierda que regresa al inicio.
   const [posicion, setPosicion] = useState({ desborda: false, alFinal: false });
+  // La barrita de arriba: qué parte del tablero se ve (ancho) y dónde está (pos), de 0 a 1.
+  const [barra, setBarra] = useState({ ancho: 1, pos: 0 });
+  const pista = useRef<HTMLDivElement>(null);
+  const agarre = useRef<{ x: number; desde: number } | null>(null);
   useEffect(() => {
     const el = franja.current;
     if (!el) return;
     const medir = () => {
       const desborda = el.scrollWidth - el.clientWidth > 8;
+      const resto = el.scrollWidth - el.clientWidth;
+      setBarra((b) => {
+        const ancho = Math.max(el.clientWidth / el.scrollWidth, 0.08);
+        const pos = resto > 0 ? Math.min(Math.max(el.scrollLeft / resto, 0), 1) : 0;
+        return Math.abs(b.ancho - ancho) < 0.001 && Math.abs(b.pos - pos) < 0.001 ? b : { ancho, pos };
+      });
       setPosicion((p) => {
         const alFinal = desborda && el.scrollLeft >= el.scrollWidth - el.clientWidth - 8;
         return p.desborda === desborda && p.alFinal === alFinal ? p : { desborda, alFinal };
@@ -466,6 +476,47 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
     el.addEventListener("wheel", alRodar, { passive: false });
     return () => el.removeEventListener("wheel", alRodar);
   }, []);
+
+  // Un paso = una columna (con su separación).
+  const paso = () => (franja.current?.querySelector<HTMLElement>("[data-columna]")?.offsetWidth ?? 280) + 10;
+  const mover = (dir: 1 | -1) => franja.current?.scrollBy({ left: dir * paso(), behavior: "smooth" });
+
+  // Teclado: ← y → mueven el tablero una columna cuando no estás escribiendo ni tienes una tarjeta enfocada (esa usa las flechas para recorrer las tarjetas).
+  useEffect(() => {
+    const alPulsar = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input,textarea,select,[contenteditable=true],[role=dialog],[role=menu],[role=listbox]")) return;
+      if (document.querySelector("[role=dialog]")) return;
+      e.preventDefault();
+      franja.current?.scrollBy({ left: (e.key === "ArrowRight" ? 1 : -1) * ((franja.current.querySelector<HTMLElement>("[data-columna]")?.offsetWidth ?? 280) + 10), behavior: "smooth" });
+    };
+    window.addEventListener("keydown", alPulsar);
+    return () => window.removeEventListener("keydown", alPulsar);
+  }, []);
+
+  // Arrastrar la barrita: lo que se mueve la barrita es proporcional a lo que se mueve el tablero.
+  function agarrar(e: React.PointerEvent<HTMLDivElement>) {
+    const el = franja.current;
+    if (!el) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    agarre.current = { x: e.clientX, desde: el.scrollLeft };
+  }
+  function arrastrarBarra(e: React.PointerEvent<HTMLDivElement>) {
+    const el = franja.current;
+    const a = agarre.current;
+    const largo = pista.current?.clientWidth;
+    if (!el || !a || !largo) return;
+    const libre = largo - barra.ancho * largo;
+    if (libre > 0) el.scrollLeft = a.desde + ((e.clientX - a.x) * (el.scrollWidth - el.clientWidth)) / libre;
+  }
+  function saltarEnPista(e: React.PointerEvent<HTMLDivElement>) {
+    const el = franja.current;
+    if (!el || e.target !== e.currentTarget) return;
+    const caja = e.currentTarget.getBoundingClientRect();
+    el.scrollTo({ left: ((e.clientX - caja.left) / caja.width) * el.scrollWidth - el.clientWidth / 2, behavior: "smooth" });
+  }
 
   function onDragStart(e: DragStartEvent) {
     if (e.active.data.current?.type === "column") return;
@@ -498,7 +549,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
         ultimoArrastre.current = Date.now();
         setActive(null);
       }}>
-      <div className="relative h-full">
+      <div className="relative flex h-full flex-col">
         {posicion.desborda && !posicion.alFinal ? (
           <button
             type="button"
@@ -521,7 +572,34 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
             <ChevronsLeft className="size-8" strokeWidth={2.5} />
           </button>
         ) : null}
-        <div ref={franja} onKeyDown={navegarConFlechas} data-franja-tablero className="scroll-thin flex h-full gap-2.5 overflow-x-auto px-4 pt-1 pb-4 md:px-8">
+        {/* Barrita para recorrer el embudo: se agarra y se arrastra; las flechas de los lados mueven una columna. */}
+        {posicion.desborda ? (
+          <div className="flex shrink-0 items-center gap-1.5 px-4 pt-1 pb-1.5 md:px-8">
+            <button type="button" onClick={() => mover(-1)} aria-label="Columna anterior" title="Una columna a la izquierda" className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full border border-border-input bg-surface text-muted transition hover:bg-surface-2 hover:text-foreground">
+              <ChevronLeft className="size-4" />
+            </button>
+            <div ref={pista} onPointerDown={saltarEnPista} className="relative h-3.5 min-w-0 flex-1 cursor-pointer rounded-full bg-foreground/10">
+              <div
+                role="slider"
+                tabIndex={0}
+                aria-label="Moverse por el embudo"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(barra.pos * 100)}
+                onPointerDown={agarrar}
+                onPointerMove={arrastrarBarra}
+                onPointerUp={() => (agarre.current = null)}
+                onPointerCancel={() => (agarre.current = null)}
+                className="absolute inset-y-0 cursor-grab touch-none rounded-full bg-foreground/45 transition-colors hover:bg-foreground/60 active:cursor-grabbing active:bg-foreground/70"
+                style={{ width: `${barra.ancho * 100}%`, left: `${barra.pos * (1 - barra.ancho) * 100}%` }}
+              />
+            </div>
+            <button type="button" onClick={() => mover(1)} aria-label="Columna siguiente" title="Una columna a la derecha" className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full border border-border-input bg-surface text-muted transition hover:bg-surface-2 hover:text-foreground">
+              <ChevronRight className="size-4" />
+            </button>
+          </div>
+        ) : null}
+        <div ref={franja} onKeyDown={navegarConFlechas} data-franja-tablero className="relative flex min-h-0 flex-1 gap-2.5 overflow-x-auto px-4 pt-1 pb-4 md:px-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <SortableContext items={board.columns.map((c) => `col:${c.stage.id}`)} strategy={horizontalListSortingStrategy}>
           {board.columns.map((col) => (
             <Column
