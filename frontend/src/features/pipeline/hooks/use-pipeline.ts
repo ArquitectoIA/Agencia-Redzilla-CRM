@@ -114,6 +114,27 @@ export function usePipelineMutations() {
       },
       onError: (e) => toast.error(e.message),
     }),
+    addStage: useMutation({
+      mutationFn: (v: { pipelineId: string; name: string }) => pipelineService.addStage(v.pipelineId, v.name),
+      onSuccess: () => {
+        refresh();
+        toast.success("Columna agregada");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    renameStage: useMutation({
+      mutationFn: (v: { stageId: string; name: string }) => pipelineService.renameStage(v.stageId, v.name),
+      onSuccess: refresh,
+      onError: (e) => toast.error(e.message),
+    }),
+    deleteStage: useMutation({
+      mutationFn: (v: { stageId: string; moveTo?: string }) => pipelineService.deleteStage(v.stageId, v.moveTo),
+      onSuccess: () => {
+        refresh();
+        toast.success("Columna eliminada");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     removeOpportunity: useMutation({
       mutationFn: pipelineService.removeOpportunity,
       onSuccess: () => {

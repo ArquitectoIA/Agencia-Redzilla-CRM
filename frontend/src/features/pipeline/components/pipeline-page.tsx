@@ -138,7 +138,7 @@ export function PipelinePage() {
                 ))}
               </div>
             ) : (
-              <KanbanBoard board={board} query={query} onVerChat={abrirChat} onInfo={verInfo} onAnadir={account?.role !== "VIEWER" ? (s) => setAgregando({ id: s.id, name: s.name }) : undefined} hrefContacto={hrefContacto} chatAbiertoId={chatVisible?.id ?? null} />
+              <KanbanBoard board={board} query={query} onVerChat={abrirChat} onInfo={verInfo} puedeEditarColumnas={account?.role === "OWNER" || account?.role === "ADMIN"} onAnadir={account?.role !== "VIEWER" ? (s) => setAgregando({ id: s.id, name: s.name }) : undefined} hrefContacto={hrefContacto} chatAbiertoId={chatVisible?.id ?? null} />
             )
           ) : (
             <div className="px-4 pb-8 md:px-8">

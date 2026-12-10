@@ -59,7 +59,7 @@ function crc32(data: Buffer): number {
 }
 
 /** Arma un `.zip` con las partes dadas (todas comprimidas con deflate). */
-function zip(parts: { name: string; data: Buffer }[]): Buffer {
+export function zip(parts: { name: string; data: Buffer }[]): Buffer {
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;

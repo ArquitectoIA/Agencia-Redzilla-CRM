@@ -10,7 +10,8 @@ import { formatPhone, normalizePhone } from '../identity/phone.js';
 import { personWhere } from '../identity/person-filter.js';
 import { SOURCE_LABEL, STATUS_LABEL } from '../identity/person-source.js';
 import { filterBody, toPersonFilter } from './contacts-filter.js';
-import { IMPORT_FIELDS, buildCsv, buildXlsx, cleanEmail, splitTagNames, suggestMapping, type ImportMapping } from './contacts-files.js';
+import { IMPORT_FIELDS, buildCsv, buildXlsx, cleanEmail, splitTagNames, suggestMapping, zip, type ImportMapping } from './contacts-files.js';
+import { ContactsExportMediaService, exportMediaSchema, hasMedia, type PersonaDeExportacion } from './contacts-export-media.service.js';
 
 /** Tope de filas de una exportación: más que eso se hace por partes (filtrando por etiqueta o responsable). */
 export const EXPORT_MAX_ROWS = 20000;
@@ -65,6 +66,8 @@ export const exportSchema = filterBody.extend({
   format: z.enum(['xlsx', 'csv']).default('xlsx'),
   /** Solo estas personas (las elegidas en la lista). Sin esto se exporta todo lo que coincide con los filtros. */
   ids: z.array(z.string().min(1)).min(1).max(5000).optional(),
+  /** Mensajes y archivos del chat de cada contacto. Con alguno marcado, la descarga es un .zip con una carpeta por contacto. */
+  media: exportMediaSchema.optional(),
 });
 export type ExportInput = z.infer<typeof exportSchema>;
 
@@ -94,6 +97,7 @@ export class ContactsFilesService {
     private readonly prisma: PrismaService,
     private readonly identity: IdentityService,
     private readonly audit: AuditService,
+    private readonly exportMedia: ContactsExportMediaService,
   ) {}
 
   // ───────────── Exportar
@@ -112,6 +116,7 @@ export class ContactsFilesService {
     }
 
     const rows: string[][] = [];
+    const people: PersonaDeExportacion[] = [];
     let cursor: string | undefined;
     while (rows.length < EXPORT_MAX_ROWS) {
       const page = await this.prisma.person.findMany({
@@ -125,14 +130,23 @@ export class ContactsFilesService {
         },
       });
       if (!page.length) break;
-      for (const person of page) rows.push(columns.map((key) => EXPORT_COLUMNS[key].value(person, owners)));
+      for (const person of page) {
+        rows.push(columns.map((key) => EXPORT_COLUMNS[key].value(person, owners)));
+        if (hasMedia(input.media)) people.push({ id: person.id, name: person.name, phone: phoneOf(person) });
+      }
       cursor = page[page.length - 1].id;
       if (page.length < PAGE) break;
     }
 
     const headers = columns.map((key) => EXPORT_COLUMNS[key].label);
     const stamp = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date());
-    await this.audit.log('contacts.exported', 'Person', undefined, { rows: rows.length, columns, format: input.format, scoped: !!input.ids });
+    await this.audit.log('contacts.exported', 'Person', undefined, { rows: rows.length, columns, format: input.format, scoped: !!input.ids, media: input.media ?? null });
+    if (input.media && hasMedia(input.media)) {
+      // Con mensajes o archivos: un .zip con la hoja de datos y una carpeta por contacto.
+      const hoja = input.format === 'csv' ? { name: 'contactos.csv', data: buildCsv(headers, rows) } : { name: 'contactos.xlsx', data: buildXlsx(headers, rows) };
+      const partes = await this.exportMedia.armar(people, input.media);
+      return { filename: `contactos-${stamp}.zip`, contentType: 'application/zip', buffer: zip([hoja, ...partes]), rows: rows.length };
+    }
     return input.format === 'csv'
       ? { filename: `contactos-${stamp}.csv`, contentType: 'text/csv; charset=utf-8', buffer: buildCsv(headers, rows), rows: rows.length }
       : { filename: `contactos-${stamp}.xlsx`, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: buildXlsx(headers, rows), rows: rows.length };

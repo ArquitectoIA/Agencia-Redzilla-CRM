@@ -1,5 +1,5 @@
 import { api } from "@/lib/api/client";
-import type { CallDirection, CallOutcome, PersonMedia, ContactSource, BulkAction, ContactFilters, ContactStats, ContactListItem, ContactProfile, ExportColumnKey, ImportMapping, ImportPreview, ImportSummary, Person, PersonGender, PersonStatus } from "../types";
+import type { CallDirection, CallOutcome, PersonMedia, ContactSource, BulkAction, ContactFilters, ContactStats, ContactListItem, ContactProfile, ExportColumnKey, ExportMedia, ImportMapping, ImportPreview, ImportSummary, Person, PersonGender, PersonStatus } from "../types";
 
 /** Los filtros como van en la URL de la lista (las listas, separadas por comas). */
 /** Un día (AAAA-MM-DD) como instante: el inicio o el final de ese día en la hora de quien mira. */
@@ -54,7 +54,7 @@ export const contactsService = {
   optOut: (id: string) => api.post(`/contacts/${id}/opt-out`),
   resolveSuggestion: (suggestionId: string, accept: boolean) => api.post(`/contacts/suggestions/${suggestionId}`, { accept }),
   /** Descarga la lista en Excel o CSV con los datos elegidos. Con `ids` va solo lo elegido; sin ellos, todo lo que coincide con los filtros. */
-  exportar: (input: { columns: ExportColumnKey[]; format: "xlsx" | "csv"; ids?: string[]; filters?: Partial<ContactFilters> }) => api.postFile("/contacts/export", { columns: input.columns, format: input.format, ids: input.ids, ...(input.ids ? {} : filterBody(input.filters ?? {})) }),
+  exportar: (input: { columns: ExportColumnKey[]; format: "xlsx" | "csv"; ids?: string[]; filters?: Partial<ContactFilters>; media?: ExportMedia }) => api.postFile("/contacts/export", { columns: input.columns, format: input.format, ids: input.ids, media: input.media, ...(input.ids ? {} : filterBody(input.filters ?? {})) }),
   /** Paso 1 de la carga: lee el archivo y propone las columnas. No guarda nada. */
   previsualizarArchivo: (file: File) => {
     const form = new FormData();

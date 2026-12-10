@@ -62,6 +62,9 @@ const boardQuery = z.object({
 const addContactsSchema = z.object({ personIds: z.array(z.string()).min(1).max(100), stageId: z.string().optional() });
 const availableQuery = z.object({ search: z.string().max(100).optional() });
 
+const stageNameSchema = z.object({ name: z.string().trim().min(1).max(40) });
+const deleteStageQuery = z.object({ moveTo: z.string().optional() });
+
 const orderSchema = z.object({ ids: z.array(z.string()).min(1) });
 
 const pipelineNameSchema = z.object({ name: z.string().trim().min(1).max(60) });
@@ -116,6 +119,24 @@ export class PipelineController {
   @Post(':pipelineId/contacts')
   addContacts(@Param('pipelineId') pipelineId: string, @Body({ schema: addContactsSchema }) body: z.infer<typeof addContactsSchema>) {
     return this.pipeline.addContacts(pipelineId, body.personIds, body.stageId);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Post(':pipelineId/stages')
+  addStage(@Param('pipelineId') pipelineId: string, @Body({ schema: stageNameSchema }) body: z.infer<typeof stageNameSchema>) {
+    return this.pipeline.addStage(pipelineId, body.name);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Patch('stages/:stageId')
+  renameStage(@Param('stageId') stageId: string, @Body({ schema: stageNameSchema }) body: z.infer<typeof stageNameSchema>) {
+    return this.pipeline.renameStage(stageId, body.name);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Delete('stages/:stageId')
+  deleteStage(@Param('stageId') stageId: string, @Query({ schema: deleteStageQuery }) q: z.infer<typeof deleteStageQuery>) {
+    return this.pipeline.deleteStage(stageId, q.moveTo);
   }
 
   @AccountScoped('OWNER', 'ADMIN')
