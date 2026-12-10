@@ -207,6 +207,8 @@ export interface InboxFilters {
   channelId?: string;
   assigneeId?: string;
   tagId?: string;
+  /** Uno o varios embudos separados por coma («a,b»). */
+  pipelineId?: string;
   search?: string;
   sort?: "recent" | "sla";
   /** Ver solo los chats que esta persona archivó. */
