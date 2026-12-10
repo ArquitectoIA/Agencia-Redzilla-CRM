@@ -22,7 +22,7 @@ test.describe("Filtros de la bandeja (columna y desplegable)", () => {
     expect(n.filter((x) => deVistas.has(x))).toEqual(["Todas", "Sin responder", "No leídas", "Requiere asesor", "Vencidas", "Asignadas a mí", "Sin asignar", "Con la IA"]);
   });
 
-  test("el orden de arriba abajo: Todas, Canales, Asesores, Atención, Reparto, Etiquetas y Otros", async ({ app }) => {
+  test("el orden de arriba abajo: Todas, Canales, Asesores, Atención, Reparto, Etiquetas del sistema, Etiquetas y Otros", async ({ app }) => {
     await abrir(app, "/bandeja");
     await abrirFiltros(app);
     const y = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!.y;
@@ -32,11 +32,12 @@ test.describe("Filtros de la bandeja (columna y desplegable)", () => {
       await y(app.getByRole("heading", { name: "Asesores" })),
       await y(app.getByRole("heading", { name: "Atención" })),
       await y(app.getByRole("heading", { name: "Reparto" })),
-      await y(app.getByRole("heading", { name: "Etiquetas" })),
+      await y(app.getByRole("heading", { name: "Etiquetas del sistema", exact: true })),
+      await y(app.getByRole("heading", { name: "Etiquetas", exact: true })),
       await y(app.getByRole("heading", { name: "Otros" })),
     ];
     expect(ys).toEqual([...ys].sort((p, q) => p - q));
-    expect(new Set(ys).size).toBe(7);
+    expect(new Set(ys).size).toBe(8);
     // «Otros» junta Favoritos, Archivadas y Bloqueados como filas iguales a las demás, sin flechas.
     for (const nombre of [/^Favoritos/, /^Archivadas/, /^Bloqueados/]) await expect(seccionDeFiltros(app, "Otros").getByRole("button", { name: nombre })).toBeVisible();
     await expect(seccionDeFiltros(app, "Otros").locator("svg.lucide-chevron-right")).toHaveCount(0);

@@ -6,7 +6,7 @@ tags: [sdd, plan]
 timestamp: 2026-12-10T12:30:00Z
 topic: sdd
 slug: bandeja-etiquetas-del-sistema
-status: draft
+status: approved-autopilot
 branch: feat/bandeja-etiquetas-del-sistema
 ---
 

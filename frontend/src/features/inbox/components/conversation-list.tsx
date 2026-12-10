@@ -160,7 +160,8 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   const alternarEtiquetaDelFiltro = (id: string) =>
     cambiar({ tagId: alternarEtiqueta(filtros.favorite ? undefined : (new URLSearchParams(window.location.search).get("etiqueta") ?? undefined), id), favorite: undefined });
   const quitarEtiquetas = (esDelGrupo: (id: string) => boolean) => {
-    const resto = etiquetasElegidas.filter((id) => !esDelGrupo(id));
+    // Igual que al marcar: se parte de lo que dice la barra de direcciones, no de la última pantalla pintada.
+    const resto = etiquetasDelFiltro(new URLSearchParams(window.location.search).get("etiqueta") ?? undefined).filter((id) => !esDelGrupo(id));
     cambiar({ tagId: resto.length ? resto.join(",") : undefined });
   };
   const secciones: Secciones = {

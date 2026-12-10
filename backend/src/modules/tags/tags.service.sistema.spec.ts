@@ -51,9 +51,10 @@ describe('Etiquetas del sistema: editar', () => {
 });
 
 describe('Etiquetas del sistema: restaurar el nombre de fábrica', () => {
-  it('vuelve al nombre original', async () => {
-    const { service, as, update } = setup({ systemKey: 'URGENTE' });
+  it('vuelve al nombre original, comprobando el nombre solo dentro de la cuenta', async () => {
+    const { service, as, update, count } = setup({ systemKey: 'URGENTE' });
     await as(() => service.restore('t1'));
+    expect(count).toHaveBeenCalledWith({ where: { accountId: 'acc-1', name: 'Urgente', NOT: { id: 't1' } } });
     expect(update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { name: 'Urgente' } });
   });
 

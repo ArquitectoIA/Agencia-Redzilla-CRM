@@ -161,8 +161,8 @@ function ContenidoDeFiltros({ vista, permitidas, conteo, secciones, onElegir, on
             {g.vistas.map(fila)}
           </Seccion>
         ))}
-        {secciones.etiquetas}
         {secciones.sistema}
+        {secciones.etiquetas}
         {secciones.embudos}
       </div>
       {/* Lo que no es un filtro de trabajo: Favoritos, Archivadas y Bloqueados, todos como filas iguales a las demás. */}
