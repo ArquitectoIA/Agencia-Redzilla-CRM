@@ -118,6 +118,8 @@ export interface ListConversationsParams {
   tagId?: string;
   /** Uno o varios embudos separados por coma: pasa el chat de quien tenga una oportunidad en cualquiera de ellos. */
   pipelineId?: string;
+  /** Una o varias etapas de embudo separadas por coma: pasa el chat de quien tenga una oportunidad en cualquiera de ellas. */
+  stageId?: string;
   search?: string;
   personId?: string;
   sort?: 'recent' | 'sla';
@@ -411,6 +413,8 @@ export class InboxService {
     // Embudos: un cliente puede estar en varios; basta con tener una oportunidad en cualquiera de los elegidos.
     const embudos = etiquetasDelFiltro(params.pipelineId);
     if (embudos.length) and.push({ person: { opportunities: { some: { pipelineId: { in: embudos } } } } });
+    const etapas = etiquetasDelFiltro(params.stageId);
+    if (etapas.length) and.push({ person: { opportunities: { some: { stageId: { in: etapas } } } } });
     const term = params.search?.trim();
     if (term) and.push(condicionesDeBusqueda(term, scope.accountId));
     const orderBy: Prisma.ConversationOrderByWithRelationInput[] =
