@@ -50,8 +50,11 @@ export const settingsService = {
   createChannel: (data: { type: ChannelType; name: string; externalId?: string; displayIdentifier?: string; accessToken?: string; wabaId?: string; simulated?: boolean }) =>
     api.post<Channel>("/channels", data),
   updateChannel: (id: string, data: { name?: string; status?: "CONNECTED" | "DISCONNECTED"; accessToken?: string; wabaId?: string }) => api.patch<Channel>(`/channels/${id}`, data),
-  createTag: (data: { name: string; color?: string; category?: string }) => api.post<Tag>("/tags", data),
+  createTag: (data: { name: string; color?: string; category?: string; system?: boolean }) => api.post<Tag>("/tags", data),
   updateTag: (id: string, data: { name?: string; color?: string }) => api.patch<Tag>(`/tags/${id}`, data),
   deleteTag: (id: string) => api.delete<void>(`/tags/${id}`),
   restoreTag: (id: string) => api.post<Tag>(`/tags/${id}/restaurar`),
 };
+
+/** Las cinco etiquetas del sistema de fábrica no se pueden borrar ni dejan de ser del sistema; las que crea la persona (clave «PROPIA_…») sí se borran. */
+export const esDeFabrica = (t: { systemKey?: string | null }): boolean => !!t.systemKey && !t.systemKey.startsWith("PROPIA_");

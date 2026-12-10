@@ -15,9 +15,10 @@ import { SelectorDeContactos } from "./selector-de-contactos";
 /**
  * Crear una etiqueta nueva, como «Crea una nueva lista» de WhatsApp: su nombre, su color y, si se quiere, los contactos a
  * los que se les pone desde ya (con buscador). El catálogo es cerrado y lo usa también el agente de IA, así que solo se
- * crea aquí. Solo dueño, administrador y gerente.
+ * crea aquí. Con `delSistema` nace como etiqueta del sistema (va al grupo «Del sistema»; la IA la ve en su catálogo igual que las demás).
+ * Solo dueño, administrador y gerente.
  */
-export function NuevaEtiqueta({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
+export function NuevaEtiqueta({ open, onOpenChange, delSistema = false }: { open: boolean; onOpenChange: (v: boolean) => void; delSistema?: boolean }) {
   const { createTag } = useSettingsMutations();
   const qc = useQueryClient();
   const acc = useSession((s) => s.activeAccountId);
@@ -39,7 +40,7 @@ export function NuevaEtiqueta({ open, onOpenChange }: { open: boolean; onOpenCha
     if (!limpio || guardando) return;
     setGuardando(true);
     createTag.mutate(
-      { name: limpio, color },
+      { name: limpio, color, ...(delSistema && { system: true }) },
       {
         onSuccess: async (nueva) => {
           const ids = [...elegidos.keys()];
@@ -57,10 +58,10 @@ export function NuevaEtiqueta({ open, onOpenChange }: { open: boolean; onOpenCha
   }
 
   return (
-    <Dialog open={open} onOpenChange={cerrar} title="Nueva etiqueta" description="Ponle nombre y color, y elige a quién se la pones (opcional)." className="max-w-md">
+    <Dialog open={open} onOpenChange={cerrar} title={delSistema ? "Nueva etiqueta del sistema" : "Nueva etiqueta"} description={delSistema ? "Ponle nombre y color. La IA la podrá usar sola, y tú también a mano." : "Ponle nombre y color, y elige a quién se la pones (opcional)."} className="max-w-md">
       <div className="space-y-4">
         <div className="space-y-2">
-          <Input value={nombre} onChange={(e) => setNombre(e.target.value)} onKeyDown={(e) => e.key === "Enter" && crear()} placeholder="Ej.: 💰 Por pagar" maxLength={40} aria-label="Nombre de la nueva etiqueta" autoFocus />
+          <Input value={nombre} onChange={(e) => setNombre(e.target.value)} onKeyDown={(e) => e.key === "Enter" && crear()} placeholder="Ej.: 💰 Por pagar" maxLength={40} aria-label={delSistema ? "Nombre de la nueva etiqueta del sistema" : "Nombre de la nueva etiqueta"} autoFocus />
           <SelectorDeColor color={color} onChange={setColor} />
         </div>
         <div className="space-y-2 border-t border-border pt-3">
@@ -71,7 +72,7 @@ export function NuevaEtiqueta({ open, onOpenChange }: { open: boolean; onOpenCha
           <Button variant="ghost" onClick={() => cerrar(false)} disabled={guardando}>
             Cancelar
           </Button>
-          <Button variant="primary" onClick={crear} disabled={!nombre.trim() || guardando} loading={guardando} aria-label="Crear etiqueta">
+          <Button variant="primary" onClick={crear} disabled={!nombre.trim() || guardando} loading={guardando} aria-label={delSistema ? "Crear etiqueta del sistema" : "Crear etiqueta"}>
             Crear etiqueta
           </Button>
         </div>

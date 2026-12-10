@@ -12,7 +12,7 @@ import { contactsService } from "@/features/contacts/api/contacts.service";
 import { useContacts, useTags } from "@/features/contacts/hooks/use-contacts";
 import { useConteoPorEtiqueta } from "../hooks/use-inbox";
 import { useSettingsMutations } from "@/features/settings/hooks/use-settings";
-import type { Tag } from "@/features/settings/api/settings.service";
+import { esDeFabrica, type Tag } from "@/features/settings/api/settings.service";
 import type { ContactListItem } from "@/features/contacts/types";
 import { cn } from "@/lib/utils";
 import { NuevaEtiqueta } from "./nueva-etiqueta";
@@ -23,6 +23,7 @@ import { datoDelContacto, nombreDelContacto } from "./selector-de-contactos";
 function Fila({ tag, chats, onVerChats }: { tag: Tag; chats: number | undefined; onVerChats: () => void }) {
   const { updateTag, deleteTag, restoreTag } = useSettingsMutations();
   const delSistema = !!tag.systemKey;
+  const defabrica = esDeFabrica(tag);
   const [modo, setModo] = useState<"ver" | "editar" | "borrar">("ver");
   const [nombre, setNombre] = useState(tag.name);
   const [color, setColor] = useState(tag.color);
@@ -95,7 +96,7 @@ function Fila({ tag, chats, onVerChats }: { tag: Tag; chats: number | undefined;
       <Button variant="ghost" size="icon-sm" aria-label={`Editar ${tag.name}`} title="Cambiar nombre o color" onClick={empezarAEditar}>
         <Pencil />
       </Button>
-      {delSistema ? (
+      {defabrica ? (
         <Button variant="ghost" size="icon-sm" aria-label={`Restaurar el nombre de ${tag.name}`} title="Devolverle su nombre original" onClick={() => restoreTag.mutate(tag.id)} disabled={restoreTag.isPending}>
           <RotateCcw />
         </Button>
@@ -257,6 +258,7 @@ export function AdministrarEtiquetas({ open, onOpenChange }: { open: boolean; on
   const { data: conteo } = useConteoPorEtiqueta();
   const [elegida, setElegida] = useState<string | null>(null);
   const [creando, setCreando] = useState(false);
+  const [creandoDelSistema, setCreandoDelSistema] = useState(false);
   const tag = catalogo?.find((t) => t.id === elegida);
   return (
     <Dialog
@@ -285,7 +287,7 @@ export function AdministrarEtiquetas({ open, onOpenChange }: { open: boolean; on
               {catalogo.some((t) => !!t.systemKey) ? (
                 <section aria-label="Etiquetas del sistema" className="space-y-2">
                   <p className="text-xs text-muted">
-                    <strong className="text-foreground">Del sistema.</strong> Las pone la IA sola. Puedes cambiarles el nombre y el color, y devolverles su nombre original; no se pueden borrar.
+                    <strong className="text-foreground">Del sistema.</strong> Las pone la IA sola. Puedes cambiarles el nombre y el color. Las cinco de fábrica se pueden devolver a su nombre original y no se borran; las que crees tú, sí.
                   </p>
                   <ul className="space-y-2" aria-label="Del sistema">
                     {catalogo.filter((t) => !!t.systemKey).map((t) => (
@@ -299,13 +301,19 @@ export function AdministrarEtiquetas({ open, onOpenChange }: { open: boolean; on
             <p className="text-sm text-muted">Todavía no hay etiquetas. Crea la primera con «Nueva etiqueta».</p>
           )}
           <div className="mt-4 border-t border-border pt-4">
-            <Button variant="ghost" size="sm" className="w-full border border-border-input" onClick={() => setCreando(true)}>
-              <Plus /> Nueva etiqueta
-            </Button>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="ghost" size="sm" className="w-full border border-border-input" onClick={() => setCreando(true)}>
+                <Plus /> Nueva etiqueta
+              </Button>
+              <Button variant="ghost" size="sm" className="w-full border border-border-input" onClick={() => setCreandoDelSistema(true)}>
+                <Sparkles /> Nueva del sistema
+              </Button>
+            </div>
           </div>
         </>
       )}
       <NuevaEtiqueta open={creando} onOpenChange={setCreando} />
+      <NuevaEtiqueta open={creandoDelSistema} onOpenChange={setCreandoDelSistema} delSistema />
     </Dialog>
   );
 }

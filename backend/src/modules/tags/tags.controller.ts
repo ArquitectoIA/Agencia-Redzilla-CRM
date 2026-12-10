@@ -9,6 +9,8 @@ const tagSchema = z.object({
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
   category: z.string().max(30).optional(),
 });
+/** Al crear, `system: true` la hace una etiqueta del sistema propia. Solo se manda al crear: editar no la cambia de grupo. */
+const crearSchema = tagSchema.extend({ system: z.boolean().optional() });
 
 @Controller('tags')
 export class TagsController {
@@ -22,7 +24,7 @@ export class TagsController {
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @Post()
-  create(@Body({ schema: tagSchema }) body: z.infer<typeof tagSchema>) {
+  create(@Body({ schema: crearSchema }) body: z.infer<typeof crearSchema>) {
     return this.tags.create(body);
   }
 
