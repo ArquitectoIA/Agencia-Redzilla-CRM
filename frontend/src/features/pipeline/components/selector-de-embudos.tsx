@@ -101,8 +101,8 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra }: { pi
   const { createPipeline, renamePipeline, deletePipeline, reorderPipelines } = usePipelineMutations();
   const [dialogo, setDialogo] = useState<{ tipo: "crear" | "renombrar" | "borrar"; p?: Pipeline } | null>(null);
   const [nombre, setNombre] = useState("");
-  // Mantener pulsado un momento para arrastrar: así un clic normal solo elige la pestaña.
-  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { delay: 180, tolerance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }));
+  // Ratón: se arrastra al pulsar y mover unos píxeles (como en Chrome); un clic normal solo elige la pestaña. Dedo: mantener pulsado un momento.
+  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 5 } }), useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }));
 
   const cerrar = () => {
     setDialogo(null);
