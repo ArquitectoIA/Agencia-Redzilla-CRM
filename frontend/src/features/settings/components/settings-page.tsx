@@ -17,7 +17,7 @@ import { usePushMembers } from "@/features/push";
 import { PRESENCE_COLOR, PRESENCE_LABEL, useMembers, useTeamMutations } from "@/features/team";
 import { timeAgo } from "@/lib/format";
 import { useAccountSettings, useChannels, useSettingsMutations } from "../hooks/use-settings";
-import type { AccountSettings, Channel } from "../api/settings.service";
+import { esDeFabrica, type AccountSettings, type Channel } from "../api/settings.service";
 import { PlantillasCard } from "./plantillas-card";
 import { ConectarCanal } from "./conectar-canal";
 import { EditarCanal, esNumeroReal } from "./editar-canal";
@@ -381,7 +381,7 @@ function TagsTab() {
             <span className="size-3 rounded-full" style={{ background: t.color }} />
             <span className="flex-1 text-sm font-medium">{t.name}</span>
             <span className="text-[11px] text-muted">{t.category}</span>
-            {t.systemKey ? null : (
+            {esDeFabrica(t) ? null : (
               <button onClick={() => deleteTag.mutate(t.id)} className="text-muted hover:text-danger" aria-label={`Eliminar ${t.name}`}>
                 <Trash2 className="size-4" />
               </button>

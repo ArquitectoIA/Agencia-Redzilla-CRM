@@ -12,3 +12,8 @@ export const SYSTEM_TAGS: { key: string; name: string; color: string }[] = [
 
 /** Categoría con la que se crean, para agruparlas en el catálogo. */
 export const SYSTEM_TAG_CATEGORY = 'sistema';
+
+/** Las etiquetas del sistema que crea una persona llevan una clave que empieza así; las cinco de fábrica llevan la suya de arriba. */
+export const PROPIA_PREFIX = 'PROPIA_';
+/** ¿Es una de las cinco de fábrica? Esas no se pueden borrar. */
+export const esDeFabrica = (systemKey: string | null | undefined): boolean => !!systemKey && SYSTEM_TAGS.some((t) => t.key === systemKey);

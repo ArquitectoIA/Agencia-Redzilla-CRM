@@ -2,13 +2,8 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@ne
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
+import { crearSchema, tagSchema } from './tags.schemas.js';
 import { TagsService } from './tags.service.js';
-
-const tagSchema = z.object({
-  name: z.string().trim().min(1).max(40),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
-  category: z.string().max(30).optional(),
-});
 
 @Controller('tags')
 export class TagsController {
@@ -22,7 +17,7 @@ export class TagsController {
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @Post()
-  create(@Body({ schema: tagSchema }) body: z.infer<typeof tagSchema>) {
+  create(@Body({ schema: crearSchema }) body: z.infer<typeof crearSchema>) {
     return this.tags.create(body);
   }
 

@@ -5,7 +5,8 @@ import { EventsService } from '../events/events.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import type { TagSource } from '../../generated/prisma/client.js';
-import { SYSTEM_TAGS } from './system-tags.js';
+import { randomBytes } from 'node:crypto';
+import { esDeFabrica, PROPIA_PREFIX, SYSTEM_TAG_CATEGORY, SYSTEM_TAGS } from './system-tags.js';
 
 /** Catálogo cerrado de etiquetas por cuenta: el agente de IA no inventa nombres. */
 @Injectable()
@@ -32,11 +33,14 @@ export class TagsService {
     return (await this.prisma.tag.findMany({ where: { accountId, id: { in: ids } }, select: { id: true } })).map((t) => t.id);
   }
 
-  async create(data: { name: string; color?: string; category?: string }) {
+  /** `system: true` crea una etiqueta del sistema propia: va al grupo «Del sistema» y la IA la ve en su catálogo. */
+  async create(data: { name: string; color?: string; category?: string; system?: boolean }) {
     const { accountId } = TenantContext.current();
     const exists = await this.prisma.tag.count({ where: { accountId, name: data.name } });
     if (exists) throw new ConflictException('Ya existe una etiqueta con ese nombre');
-    return this.prisma.tag.create({ data: { ...data, accountId } });
+    const { system, ...resto } = data;
+    const delSistema = system ? { category: SYSTEM_TAG_CATEGORY, systemKey: PROPIA_PREFIX + randomBytes(8).toString('hex') } : {};
+    return this.prisma.tag.create({ data: { ...resto, ...delSistema, accountId } });
   }
 
   async update(id: string, data: { name?: string; color?: string; category?: string }) {
@@ -55,7 +59,7 @@ export class TagsService {
 
   async remove(id: string) {
     const tag = await this.ensure(id);
-    if (tag.systemKey) throw new ConflictException('Las etiquetas del sistema no se pueden borrar');
+    if (esDeFabrica(tag.systemKey)) throw new ConflictException('Las etiquetas del sistema no se pueden borrar');
     await this.prisma.tag.delete({ where: { id } });
   }
 
