@@ -1,6 +1,6 @@
 import type { Page, Request } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
-import { abrirFiltros, elegirVista, opcionDeFiltro, seccionDeFiltros } from "./ayudas-filtros";
+import { abrirFiltros, elegirVista, filasDeSeccion, opcionDeFiltro, seccionDeFiltros } from "./ayudas-filtros";
 
 /**
  * Filtros de canales y números, y de asesores, en la columna de filtros (o en el desplegable «Filtrando por»), con varios
@@ -43,7 +43,7 @@ test.describe("Filtros: canales y asesores", () => {
     await expect(canales(app).getByRole("button", { name: "WhatsApp Ventas" })).toBeVisible();
     await expect(canales(app).getByRole("button", { name: "WhatsApp Soporte" })).toBeVisible();
     await expect(canales(app).getByRole("button", { name: "Instagram" })).toBeVisible();
-    await expect(asesores(app).getByRole("button").first()).toBeVisible();
+    await expect(filasDeSeccion(app, "Asesores").first()).toBeVisible();
     await expect(app.getByRole("button", { name: "Filtros", exact: true })).toHaveCount(0);
   });
 
@@ -97,7 +97,7 @@ test.describe("Filtros: canales y asesores", () => {
     await canales(app).getByRole("button", { name: /WhatsApp Ventas/ }).click();
     await canales(app).getByRole("button", { name: /WhatsApp Soporte/ }).click();
     await canales(app).getByRole("button", { name: /Instagram/ }).click();
-    await asesores(app).getByRole("button").first().click();
+    await filasDeSeccion(app, "Asesores").first().click();
     await expect(app).toHaveURL(/canal=c-ventas%2Cc-soporte%2Cc-insta/);
     await expect(app).toHaveURL(/responsable=/);
   });

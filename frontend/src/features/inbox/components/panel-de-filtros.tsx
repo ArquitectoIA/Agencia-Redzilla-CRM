@@ -1,10 +1,10 @@
-"use client";
+  "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Archive, Bot, ChevronDown, ChevronRight, Clock, Hand, Inbox, Mail, Reply, ShieldBan, UserCheck, UserX, type LucideIcon } from "lucide-react";
+import { Archive, Bot, ChevronDown, Clock, Hand, Inbox, Mail, Reply, ShieldBan, UserCheck, UserX, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { gruposPara } from "../lib/filters";
-import { Cantidad, FILA } from "./panel-de-filtros-base";
+import { Cantidad, FILA, Seccion } from "./panel-de-filtros-base";
 import { VIEW_LABEL, type InboxCounts, type InboxView } from "../types";
 
 const ICONO: Record<InboxView, LucideIcon> = {
@@ -149,26 +149,23 @@ function ContenidoDeFiltros({ vista, permitidas, conteo, secciones, onElegir, on
   return (
     <>
       <div role="group" aria-label="Vistas de la bandeja">
-        {/* «Todas» va primero y «Favoritos» justo debajo, sueltos: no son grupos, son el punto de partida y un atajo aparte. */}
-        <div className="pb-1">
-          {permitidas.includes("all") ? fila("all") : null}
-          {secciones.favoritos}
-        </div>
-        {/* Asesores va primero entre los grupos: es lo que más se usa para repartir el trabajo. */}
+        {/* «Todas» va primero y siempre a la vista (no se cierra): es el punto de partida; lo demás son recortes de ella. */}
+        {permitidas.includes("all") ? <div className="pb-1">{fila("all")}</div> : null}
+        {secciones.canales}
         {secciones.asesores}
         {gruposPara(permitidas).map((g) => (
-          <section key={g.titulo} className="mt-1 border-t border-border pt-1">
-            <h2 className="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">{g.titulo}</h2>
+          <Seccion key={g.titulo} id={g.titulo === "Atención" ? "atencion" : "reparto"} titulo={g.titulo}>
             {g.vistas.map(fila)}
-          </section>
+          </Seccion>
         ))}
         {secciones.etiquetas}
-        {secciones.canales}
       </div>
-      <div className="mt-1 border-t border-border pt-1.5">
+      {/* Lo que no es un filtro de trabajo: Favoritos, Archivadas y Bloqueados, todos como filas iguales a las demás. */}
+      <Seccion id="otros" titulo="Otros">
+        {secciones.favoritos}
         <FilaAparte icono={Archive} texto="Archivadas" plural="archivados" n={conteo?.archived ?? 0} activa={aparte === "archivadas"} onClick={onArchivadas} />
         <FilaAparte icono={ShieldBan} texto="Bloqueados" plural="bloqueados" n={conteo?.blocked ?? 0} activa={aparte === "bloqueados"} onClick={onBloqueados} />
-      </div>
+      </Seccion>
     </>
   );
 }
@@ -189,7 +186,7 @@ function FilaAparte({ icono: Icono, texto, plural, n, activa, onClick }: { icono
   return (
     <button type="button" aria-pressed={activa} onClick={onClick} className={FILA}>
       <IconoDeFiltro icono={Icono} /> {texto}
-      {n > 0 ? <Cantidad n={n} etiqueta={`${n} ${plural}`} /> : <ChevronRight className="ml-auto size-4 text-muted" />}
+      {n > 0 ? <Cantidad n={n} etiqueta={`${n} ${plural}`} /> : null}
     </button>
   );
 }

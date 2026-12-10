@@ -15,26 +15,31 @@ test.describe("Filtros de la bandeja (columna y desplegable)", () => {
     await expect(app.getByRole("heading", { name: "Atención" })).toBeVisible();
     await expect(app.getByRole("heading", { name: "Reparto" })).toBeVisible();
     const vistas = await panelDeFiltros(app).getByRole("button").allInnerTexts();
-    // «Todas» va primero y «Favoritos» justo debajo, sueltos; después Atención y Reparto.
+    // «Todas» va primero y sola; después Atención y Reparto.
     const n = nombres(vistas);
-    expect(n.slice(0, 2)).toEqual(["Todas", "Favoritos"]);
+    expect(n[0]).toBe("Todas");
     const deVistas = new Set(["Todas", "Sin responder", "No leídas", "Requiere asesor", "Vencidas", "Asignadas a mí", "Sin asignar", "Con la IA"]);
     expect(n.filter((x) => deVistas.has(x))).toEqual(["Todas", "Sin responder", "No leídas", "Requiere asesor", "Vencidas", "Asignadas a mí", "Sin asignar", "Con la IA"]);
   });
 
-  test("el orden de arriba abajo: Todas, Favoritos, Asesores, Atención, Reparto, Etiquetas y Canales", async ({ app }) => {
+  test("el orden de arriba abajo: Todas, Canales, Asesores, Atención, Reparto, Etiquetas y Otros", async ({ app }) => {
     await abrir(app, "/bandeja");
     await abrirFiltros(app);
     const y = async (l: import("@playwright/test").Locator) => (await l.boundingBox())!.y;
-    const todas = await y(panelDeFiltros(app).getByRole("button", { name: /^Todas/ }));
-    const favoritos = await y(filaDeFavoritos(app));
-    const asesores = await y(app.getByRole("heading", { name: "Asesores" }));
-    const atencion = await y(app.getByRole("heading", { name: "Atención" }));
-    const reparto = await y(app.getByRole("heading", { name: "Reparto" }));
-    const etiquetas = await y(app.getByRole("heading", { name: "Etiquetas" }));
-    const canales = await y(app.getByRole("heading", { name: "Canales y números" }));
-    expect([todas, favoritos, asesores, atencion, reparto, etiquetas, canales]).toEqual([todas, favoritos, asesores, atencion, reparto, etiquetas, canales].toSorted((a, b) => a - b));
-    expect(new Set([todas, favoritos, asesores, atencion, reparto, etiquetas, canales]).size).toBe(7);
+    const ys = [
+      await y(panelDeFiltros(app).getByRole("button", { name: /^Todas/ })),
+      await y(app.getByRole("heading", { name: "Canales y números" })),
+      await y(app.getByRole("heading", { name: "Asesores" })),
+      await y(app.getByRole("heading", { name: "Atención" })),
+      await y(app.getByRole("heading", { name: "Reparto" })),
+      await y(app.getByRole("heading", { name: "Etiquetas" })),
+      await y(app.getByRole("heading", { name: "Otros" })),
+    ];
+    expect(ys).toEqual([...ys].sort((p, q) => p - q));
+    expect(new Set(ys).size).toBe(7);
+    // «Otros» junta Favoritos, Archivadas y Bloqueados como filas iguales a las demás, sin flechas.
+    for (const nombre of [/^Favoritos/, /^Archivadas/, /^Bloqueados/]) await expect(seccionDeFiltros(app, "Otros").getByRole("button", { name: nombre })).toBeVisible();
+    await expect(seccionDeFiltros(app, "Otros").locator("svg.lucide-chevron-right")).toHaveCount(0);
   });
 
   test("la vista activa va marcada, y al entrar es «Todas»", async ({ app }) => {

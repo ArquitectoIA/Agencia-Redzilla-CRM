@@ -4,7 +4,7 @@ import { abrirFiltros, columnaDeFiltros, enColumna, esperarVista, panelDeFiltros
 
 /**
  * Al entrar a la Bandeja: la vista es «Todas» (primera de los filtros) y, en pantalla grande, ya hay un chat abierto (el
- * de arriba), una sola vez por visita. Los filtros son sobrios: íconos de línea en gris, números sin bolita, y solo el
+ * de arriba), una sola vez por visita. Los filtros son sobrios: íconos de línea en gris, números en círculo, y solo el
  * filtro activo lleva color y barrita.
  */
 const esMovil = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
@@ -58,9 +58,11 @@ test.describe("Filtros ordenados y sobrios", () => {
     await expect(columnaDeFiltros(app).getByText("Filtros", { exact: true })).toHaveCount(0);
   });
 
-  test("íconos sin recuadro de color, números sin bolita, y solo el activo resalta", async ({ app }) => {
+  test("íconos sin recuadro de color, números en círculo oscuro, y solo el activo resalta", async ({ app }) => {
     await abrir(app, "/bandeja");
     await abrirFiltros(app);
+    // Los números llegan un instante después de abrir: se espera al primero.
+    await expect(panelDeFiltros(app).getByRole("button", { name: /^Sin responder\s*\d+/ })).toBeVisible();
     const filas = panelDeFiltros(app).getByRole("button");
     const n = await filas.count();
     let conNumero = 0;
@@ -81,7 +83,7 @@ test.describe("Filtros ordenados y sobrios", () => {
       expect(datos.cajaDeColor).toBe("rgba(0, 0, 0, 0)");
       if (datos.fondoDeLaCifra !== null) {
         conNumero++;
-        expect(datos.fondoDeLaCifra).toBe("rgba(0, 0, 0, 0)");
+        expect(datos.fondoDeLaCifra).not.toBe("rgba(0, 0, 0, 0)");
       }
       if (activo) expect(datos.fondoDeLaFila).not.toBe("rgba(0, 0, 0, 0)");
       else expect(datos.fondoDeLaFila).toBe("rgba(0, 0, 0, 0)");
