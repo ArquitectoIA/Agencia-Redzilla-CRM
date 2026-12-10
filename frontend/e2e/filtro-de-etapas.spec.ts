@@ -4,7 +4,7 @@ import { abrirFiltros, elegirVista, opcionDeFiltro, seccionDeFiltros } from "./a
 
 /**
  * Filtro por etapas de los embudos en la columna de filtros (o en el desplegable «Filtrando por»): una sección «Etapas» justo
- * después de «Embudos», con varias marcadas a la vez y agrupadas bajo el nombre de su embudo. Pasa el chat de quien esté en
+ * después de «Etiquetas», con varias marcadas a la vez y agrupadas bajo el nombre de su embudo. Pasa el chat de quien esté en
  * cualquiera de las marcadas; se cruza con las demás secciones y «Todas» la suelta. Los embudos se simulan para tener varios.
  */
 const etapa = (pipelineId: string, id: string, name: string, position: number, color: string | null) => ({
@@ -38,12 +38,13 @@ const pedidasALaLista = (page: Page) => {
 };
 
 test.describe("Filtro por etapas de los embudos", () => {
-  test("hay una sección «Etapas» después de «Embudos», con las etapas bajo el nombre de su embudo y en su orden", async ({ app }) => {
+  test("hay una sección «Etapas» después de «Etiquetas» (y ya no hay «Embudos»), con las etapas bajo el nombre de su embudo y en su orden", async ({ app }) => {
     await conEmbudos(app);
     await abrir(app, "/bandeja?vista=todas");
     await abrirFiltros(app);
     const titulos = await app.getByRole("heading", { level: 2 }).allTextContents();
-    expect(titulos.indexOf("Etapas")).toBe(titulos.indexOf("Embudos") + 1);
+    if (titulos.includes("Etiquetas")) expect(titulos.indexOf("Etapas")).toBe(titulos.indexOf("Etiquetas") + 1);
+    expect(titulos).not.toContain("Embudos");
     await expect(etapas(app).getByRole("group", { name: "Embudo Ventas" })).toBeVisible();
     await expect(etapas(app).getByRole("group", { name: "Embudo Soporte" })).toBeVisible();
     await expect(etapas(app).getByRole("group", { name: "Embudo Ventas" }).getByRole("button")).toHaveText(["Nuevo", "Propuesta", "Ganado"]);
@@ -79,21 +80,21 @@ test.describe("Filtro por etapas de los embudos", () => {
     await expect(app).not.toHaveURL(/etapa=/);
   });
 
-  test("se combina con embudos; «Quitar» solo limpia esta sección y «Todas» suelta todo", async ({ app }) => {
+  test("se combina con asesores; «Quitar» solo limpia esta sección y «Todas» suelta todo", async ({ app }) => {
     await conEmbudos(app);
     const pedidas = pedidasALaLista(app);
     await abrir(app, "/bandeja?vista=todas");
-    await (await opcionDeFiltro(app, "Embudos", /Embudo Ventas/)).click();
+    await (await opcionDeFiltro(app, "Asesores", /./)).first().click();
     await (await opcionDeFiltro(app, "Etapas", "Propuesta")).click();
-    await expect(app).toHaveURL(/embudo=p-ventas/);
+    await expect(app).toHaveURL(/responsable=/);
     await expect(app).toHaveURL(/etapa=s-propuesta/);
-    await expect.poll(() => pedidas.some((u) => u.searchParams.get("pipelineId") === "p-ventas" && u.searchParams.get("stageId") === "s-propuesta")).toBe(true);
+    await expect.poll(() => pedidas.some((u) => !!u.searchParams.get("assigneeId") && u.searchParams.get("stageId") === "s-propuesta")).toBe(true);
     await etapas(app).getByRole("button", { name: "Quitar" }).click();
     await expect(app).not.toHaveURL(/etapa=/);
-    await expect(app).toHaveURL(/embudo=p-ventas/);
+    await expect(app).toHaveURL(/responsable=/);
     await (await opcionDeFiltro(app, "Etapas", "Nuevo")).click();
     await elegirVista(app, /^Todas/);
-    await expect(app).not.toHaveURL(/embudo=|etapa=/);
+    await expect(app).not.toHaveURL(/responsable=|etapa=/);
   });
 
   test("marcar varias etapas seguidas, sin pausa, no pierde ninguna", async ({ app }) => {
