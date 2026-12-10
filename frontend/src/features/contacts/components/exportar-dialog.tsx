@@ -8,7 +8,7 @@ import { Dialog } from "@/components/ui/overlays";
 import { Aviso } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { contactsService } from "../api/contacts.service";
-import { EMPTY_FILTERS, EXPORT_BASICOS, EXPORT_GROUPS, countActiveFilters, type ContactFilters, type ExportColumnKey } from "../types";
+import { EMPTY_FILTERS, EXPORT_BASICOS, EXPORT_GROUPS, EXPORT_MEDIA_OPCIONES, countActiveFilters, type ContactFilters, type ExportColumnKey, type ExportMedia } from "../types";
 
 const TODAS = EXPORT_GROUPS.flatMap((g) => g.columns.map((c) => c.key));
 
@@ -36,6 +36,8 @@ export function ExportarDialog(props: Props) {
 
 function ExportarContenido({ open, onOpenChange, elegidos, filtros }: Props) {
   const [datos, setDatos] = useState<ExportColumnKey[]>(EXPORT_BASICOS);
+  const [medios, setMedios] = useState<ExportMedia>({});
+  const conMedios = Object.values(medios).some(Boolean);
   const formato = "xlsx";
   const alcance = elegidos.length > 0 ? "elegidos" : "filtrados";
   const [error, setError] = useState<string | null>(null);
@@ -53,12 +55,13 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros }: Props) {
       const { blob, filename } = await contactsService.exportar({
         columns,
         format: formato,
+        media: conMedios ? medios : undefined,
         ...(alcance === "elegidos" ? { ids: elegidos } : { filters: filtros }),
       });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = filename ?? `contactos.${formato}`;
+      a.download = filename ?? `contactos.${conMedios ? "zip" : formato}`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -106,6 +109,18 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros }: Props) {
             </fieldset>
           ))}
         </div>
+        <fieldset className="space-y-1.5">
+          <legend className="mb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">Mensajes y archivos del chat</legend>
+          <div className="grid gap-x-4 gap-y-1.5 sm:grid-cols-3">
+            {EXPORT_MEDIA_OPCIONES.map((o) => (
+              <label key={o.key} className="flex cursor-pointer items-center gap-2 text-sm">
+                <input type="checkbox" checked={!!medios[o.key]} onChange={() => setMedios((m) => ({ ...m, [o.key]: !m[o.key] }))} className="size-4 cursor-pointer accent-[var(--color-primary,#e11d2e)]" />
+                {o.label}
+              </label>
+            ))}
+          </div>
+          {conMedios ? <p className="text-[12.5px] text-muted">Se descarga un archivo .zip con la hoja de datos y una carpeta por contacto con lo que marcaste.</p> : null}
+        </fieldset>
         <div className="flex flex-wrap gap-2 text-[13px]">
           <Pildora activa={igual(datos, EXPORT_BASICOS)} onClick={() => setDatos(EXPORT_BASICOS)}>Datos Básicos</Pildora>
           <Pildora activa={igual(datos, TODAS)} onClick={() => setDatos(TODAS)}>Marcar todo</Pildora>
@@ -116,7 +131,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros }: Props) {
           <div className="space-y-1.5">
             <p className="text-[12px] font-semibold tracking-wide text-muted uppercase">Formato</p>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Formato del archivo">
-              <Pildora activa>Excel (.xlsx)</Pildora>
+              <Pildora activa>{conMedios ? "ZIP (.zip)" : "Excel (.xlsx)"}</Pildora>
             </div>
           </div>
           <div className="space-y-1.5">
@@ -130,7 +145,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros }: Props) {
             </div>
           </div>
         </div>
-        <p className="text-[12.5px] text-muted">Hasta 20.000 contactos por archivo. Si tienes más, filtra por etiqueta o responsable y descarga por partes.</p>
+        <p className="text-[12.5px] text-muted">Hasta 20.000 contactos por archivo{conMedios ? " (con mensajes y archivos del chat, hasta 300 contactos y unos 250 MB por descarga)" : ""}. Si tienes más, filtra por etiqueta o responsable y descarga por partes.</p>
       </div>
     </Dialog>
   );

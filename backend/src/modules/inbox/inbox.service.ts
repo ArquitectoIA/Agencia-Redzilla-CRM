@@ -667,7 +667,7 @@ export class InboxService {
    * El archivo de un mensaje recibido, pedido al canal en el momento. Imágenes, stickers, audios y videos, solo con un tipo
    * seguro de su clase (nunca algo que el navegador pueda ejecutar). Quien no tiene acceso a la conversación no llega aquí (`get`).
    */
-  async getMedia(conversationId: string, messageId: string): Promise<{ data: Uint8Array; mimeType: string }> {
+  async getMedia(conversationId: string, messageId: string, paraGuardar = false): Promise<{ data: Uint8Array; mimeType: string }> {
     const scope = TenantContext.current();
     await this.get(conversationId);
     const message = await this.prisma.message.findFirst({
@@ -677,12 +677,13 @@ export class InboxService {
     const attachment = message?.attachment;
     if (!attachment?.providerMediaId && !attachment?.storageRef) throw new NotFoundException('Este mensaje no tiene un archivo disponible');
     const permitidos = TIPOS_SEGUROS[attachment.kind];
-    if (!permitidos) throw new UnprocessableEntityException('Este tipo de archivo no se puede abrir desde aquí');
+    // Para guardarlo en un archivo de exportación (no se muestra en pantalla) valen todos los tipos, documentos incluidos.
+    if (!permitidos && !paraGuardar) throw new UnprocessableEntityException('Este tipo de archivo no se puede abrir desde aquí');
 
     // Lo que envió el equipo está en el disco de la cuenta: no hace falta pedírselo a WhatsApp.
     if (attachment.storageRef) {
       const tipoGuardado = attachment.mimeType.split(';')[0].trim().toLowerCase();
-      if (!permitidos.includes(tipoGuardado)) throw new UnprocessableEntityException('El archivo no es de un tipo que se pueda mostrar');
+      if (!paraGuardar && !permitidos?.includes(tipoGuardado)) throw new UnprocessableEntityException('El archivo no es de un tipo que se pueda mostrar');
       return { data: await this.storage.read(scope.accountId, attachment.storageRef), mimeType: tipoGuardado };
     }
     if (!attachment.providerMediaId) throw new NotFoundException('Este mensaje no tiene un archivo disponible');
@@ -697,7 +698,7 @@ export class InboxService {
       throw new NotFoundException((err as Error).message);
     }
     const tipo = file.mimeType.split(';')[0].trim().toLowerCase();
-    if (!permitidos.includes(tipo)) throw new UnprocessableEntityException('El archivo no es de un tipo que se pueda mostrar');
+    if (!paraGuardar && !permitidos?.includes(tipo)) throw new UnprocessableEntityException('El archivo no es de un tipo que se pueda mostrar');
     return { data: file.data, mimeType: tipo };
   }
 

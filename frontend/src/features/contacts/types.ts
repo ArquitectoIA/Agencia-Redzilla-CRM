@@ -160,6 +160,23 @@ export interface ContactProfile {
 }
 
 /** Datos que se pueden llevar a un archivo al exportar; las llaves son las del servidor. */
+/** Lo que se lleva cada contacto además de sus datos: mensajes y archivos del chat. */
+export interface ExportMedia {
+  messages?: boolean;
+  images?: boolean;
+  videos?: boolean;
+  audios?: boolean;
+  documents?: boolean;
+}
+
+export const EXPORT_MEDIA_OPCIONES: { key: keyof ExportMedia; label: string }[] = [
+  { key: "messages", label: "Mensajes de texto" },
+  { key: "images", label: "Imágenes" },
+  { key: "videos", label: "Videos" },
+  { key: "audios", label: "Audios" },
+  { key: "documents", label: "Documentos" },
+];
+
 export type ExportColumnKey = "status" | "source" | "name" | "firstName" | "lastName" | "gender" | "phone" | "email" | "city" | "language" | "tags" | "owner" | "createdAt" | "updatedAt" | "consent" | "optedOut";
 
 export const EXPORT_GROUPS: { title: string; columns: { key: ExportColumnKey; label: string }[] }[] = [

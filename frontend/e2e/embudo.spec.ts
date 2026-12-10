@@ -224,6 +224,68 @@ test.describe("Embudo de ventas", () => {
     expect((await libres()).length).toBe(antes.length);
   });
 
+  test("se agregan, renombran y eliminan columnas desde el tablero", async ({ app, isMobile }) => {
+    test.skip(isMobile, "el tablero se edita en escritorio");
+    await abrir(app, "/pipeline");
+    const nombre = `Columnas ${Date.now() % 100000}`;
+    await crearEmbudo(app, nombre);
+    const columnas = () => app.locator("[data-columna]").evaluateAll((el) => el.map((e) => e.getAttribute("data-columna")));
+    await expect(app.locator("[data-columna]").first()).toBeVisible();
+    const antes = await columnas();
+
+    await app.getByRole("button", { name: "Agregar columna" }).click();
+    await app.getByRole("dialog").getByLabel("Nombre de la columna").fill("Seguimiento");
+    await app.getByRole("dialog").getByRole("button", { name: "Agregar", exact: true }).click();
+    await expect(app.locator('[data-columna="Seguimiento"]')).toBeVisible();
+    const despues = await columnas();
+    expect(despues.length).toBe(antes.length + 1);
+    // Queda con las abiertas, antes de Ganado y Perdido.
+    expect(despues.indexOf("Seguimiento")).toBeLessThan(despues.indexOf("Ganado"));
+
+    await app.getByRole("button", { name: "Opciones de la columna Seguimiento" }).click();
+    await app.getByRole("menuitem", { name: "Cambiar nombre" }).click();
+    await app.getByRole("dialog").getByLabel("Nombre de la columna").fill("Demo agendada");
+    await app.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
+    await expect(app.locator('[data-columna="Demo agendada"]')).toBeVisible();
+    await expect(app.locator('[data-columna="Seguimiento"]')).toHaveCount(0);
+
+    await app.getByRole("button", { name: "Opciones de la columna Demo agendada" }).click();
+    await app.getByRole("menuitem", { name: "Eliminar columna" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Eliminar columna" }).click();
+    await expect(app.locator('[data-columna="Demo agendada"]')).toHaveCount(0);
+    expect(await columnas()).toEqual(antes);
+
+    // Ganado y Perdido solo se renombran: no ofrecen eliminar.
+    await app.getByRole("button", { name: "Opciones de la columna Ganado" }).click();
+    await expect(app.getByRole("menuitem", { name: "Eliminar columna" })).toHaveCount(0);
+    await app.keyboard.press("Escape");
+
+    await app.getByRole("tab", { name: nombre }).click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
+    await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
+  });
+
+  test("el filtro de línea deja ver solo el embudo de un número", async ({ app, isMobile }) => {
+    test.skip(isMobile, "la barra de pestañas se prueba en escritorio");
+    await abrir(app, "/pipeline");
+    const nombre = `Linea ${Date.now() % 100000}`;
+    await crearEmbudo(app, nombre);
+    const selector = app.getByLabel("Línea");
+    await expect(selector).toBeVisible();
+    const total = await app.getByRole("tab").count();
+    const valor = await selector.locator("option").evaluateAll((o) => (o as HTMLOptionElement[]).map((e) => e.value).filter((v) => v && v !== "sin"));
+    expect(valor.length).toBeGreaterThan(0);
+    await selector.selectOption(valor[valor.length - 1]);
+    await expect(app.getByRole("tab")).toHaveCount(1);
+    await selector.selectOption("");
+    await expect(app.getByRole("tab")).toHaveCount(total);
+    await app.getByRole("tab", { name: nombre }).click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
+    await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
+  });
+
   test("la tarjeta muestra canal, asesor e IA; las etiquetas se despliegan; el menú ⋮ trae las opciones", async ({ app }) => {
     await abrirEmbudo(app);
     const tarjeta = conChat(app).first();

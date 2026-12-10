@@ -109,6 +109,16 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
   const [pedidoAtendido, setPedidoAtendido] = useState(0);
   const dialogo: { tipo: "crear" | "renombrar" | "borrar"; p?: Pipeline } | null = crearPedido && crearPedido !== pedidoAtendido ? { tipo: "crear" } : dialogoElegido;
   const [nombre, setNombre] = useState("");
+  // «Línea»: ver solo el embudo de un número (o los que no tienen número).
+  const [linea, setLinea] = useState("");
+  const visibles = linea === "" ? pipelines : pipelines.filter((p) => (linea === "sin" ? !p.channelId : p.channelId === linea));
+  const lineasConEmbudo = (canales ?? []).filter((c) => pipelines.some((p) => p.channelId === c.id));
+  const haySinNumero = pipelines.some((p) => !p.channelId);
+  const cambiarLinea = (v: string) => {
+    setLinea(v);
+    const lista = v === "" ? pipelines : pipelines.filter((p) => (v === "sin" ? !p.channelId : p.channelId === v));
+    if (lista.length && !lista.some((p) => p.id === activoId)) onElegir(lista[0].id);
+  };
   // Ratón: se arrastra al pulsar y mover unos píxeles (como en Chrome); un clic normal solo elige la pestaña. Dedo: mantener pulsado un momento.
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 5 } }), useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }));
 
@@ -135,9 +145,11 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
 
   function alSoltar(e: DragEndEvent) {
     if (!e.over || e.active.id === e.over.id) return;
-    const ids = pipelines.map((p) => p.id);
-    const nuevo = arrayMove(ids, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id)));
-    reorderPipelines.mutate(nuevo);
+    // Con la línea filtrada se reordena entre las pestañas que se ven; las demás conservan su sitio.
+    const vistos = visibles.map((p) => p.id);
+    const reordenados = arrayMove(vistos, vistos.indexOf(String(e.active.id)), vistos.indexOf(String(e.over.id)));
+    let k = 0;
+    reorderPipelines.mutate(pipelines.map((p) => (vistos.includes(p.id) ? reordenados[k++] : p.id)));
   }
 
   // Un número solo puede tener un embudo: se ofrecen los que están libres (y, al editar, el propio del embudo).
@@ -150,9 +162,9 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
   return (
     <div className="flex items-end gap-1 border-b border-border" role="tablist" aria-label="Embudos de venta">
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={alSoltar}>
-        <SortableContext items={pipelines.map((p) => p.id)} strategy={horizontalListSortingStrategy}>
+        <SortableContext items={visibles.map((p) => p.id)} strategy={horizontalListSortingStrategy}>
           <div className="flex min-w-0 items-end overflow-x-auto pt-1 [scrollbar-width:none]">
-            {pipelines.map((p) => (
+            {visibles.map((p) => (
               <Pestana key={p.id} p={p} activa={p.id === activoId} puedeAdministrar={puedeAdministrar} onElegir={() => onElegir(p.id)} acciones={acciones} />
             ))}
           </div>
@@ -168,6 +180,17 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
         >
           <Plus className="size-4" />
         </button>
+      ) : null}
+      {lineasConEmbudo.length > 0 ? (
+        <Select value={linea} onChange={(e) => cambiarLinea(e.target.value)} className="mr-1 mb-1 ml-auto h-8 w-52 shrink-0 text-[13px]" aria-label="Línea">
+          <option value="">Línea: todas</option>
+          {lineasConEmbudo.map((c) => (
+            <option key={c.id} value={c.id}>
+              {CHANNEL_META[c.type].label} · {c.displayIdentifier ?? c.name}
+            </option>
+          ))}
+          {haySinNumero ? <option value="sin">Sin número</option> : null}
+        </Select>
       ) : null}
       {extra}
 

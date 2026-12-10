@@ -463,6 +463,63 @@ export class PipelineService {
     return { ...updated, value: Number(updated.value) };
   }
 
+  // ───────────── Columnas (etapas) desde el tablero ─────────────
+
+  /** Pone las etapas en posiciones 0..n-1 siguiendo el orden dado. */
+  private async renumberStages(tx: Pick<PrismaService, 'stage'>, orderedIds: string[]) {
+    for (const [position, id] of orderedIds.entries()) await tx.stage.update({ where: { id }, data: { position } });
+  }
+
+  /** Columna nueva al final de las abiertas (antes de Ganado y Perdido). */
+  async addStage(pipelineId: string, name: string) {
+    const { accountId } = TenantContext.current();
+    const pipeline = await this.prisma.pipeline.findFirst({ where: { id: pipelineId, accountId }, include: { stages: { orderBy: { position: 'asc' } } } });
+    if (!pipeline) throw new NotFoundException('Embudo no encontrado');
+    await this.prisma.$transaction(async (tx) => {
+      const abiertas = pipeline.stages.filter((s) => s.kind === 'OPEN');
+      const cierres = pipeline.stages.filter((s) => s.kind !== 'OPEN');
+      const nueva = await tx.stage.create({ data: { accountId, pipelineId, name, position: pipeline.stages.length, probability: 10, staleDays: 7 } });
+      await this.renumberStages(tx, [...abiertas.map((s) => s.id), nueva.id, ...cierres.map((s) => s.id)]);
+    });
+    return this.pipelines();
+  }
+
+  async renameStage(stageId: string, name: string) {
+    const { accountId } = TenantContext.current();
+    const stage = await this.prisma.stage.findFirst({ where: { id: stageId, accountId }, select: { id: true } });
+    if (!stage) throw new NotFoundException('Columna no encontrada');
+    await this.prisma.stage.update({ where: { id: stageId }, data: { name } });
+    return this.pipelines();
+  }
+
+  /**
+   * Quita una columna abierta. Si tiene oportunidades hay que decir a qué otra columna abierta pasan. Ganado y Perdido no se
+   * quitan, y tiene que quedar al menos una columna abierta.
+   */
+  async deleteStage(stageId: string, moveToStageId?: string) {
+    const { accountId } = TenantContext.current();
+    const stage = await this.prisma.stage.findFirst({ where: { id: stageId, accountId } });
+    if (!stage) throw new NotFoundException('Columna no encontrada');
+    if (stage.kind !== 'OPEN') throw new BadRequestException('Las columnas Ganado y Perdido no se pueden quitar');
+    const hermanas = await this.prisma.stage.findMany({ where: { pipelineId: stage.pipelineId }, orderBy: { position: 'asc' } });
+    if (hermanas.filter((s) => s.kind === 'OPEN').length <= 1) throw new BadRequestException('El embudo tiene que tener al menos una columna abierta');
+    const cuantas = await this.prisma.opportunity.count({ where: { stageId } });
+    let destino: string | undefined;
+    if (cuantas > 0) {
+      const otra = hermanas.find((s) => s.id === moveToStageId && s.id !== stageId && s.kind === 'OPEN');
+      if (!otra) throw new BadRequestException(`La columna tiene ${cuantas} ${cuantas === 1 ? 'oportunidad' : 'oportunidades'}: elige a qué columna abierta pasan`);
+      destino = otra.id;
+    }
+    await this.prisma.$transaction(async (tx) => {
+      if (destino) await tx.opportunity.updateMany({ where: { stageId }, data: { stageId: destino, stageEnteredAt: new Date() } });
+      await tx.stage.delete({ where: { id: stageId } });
+      await this.renumberStages(tx, hermanas.filter((s) => s.id !== stageId).map((s) => s.id));
+    });
+    await this.audit.log('stage.deleted', 'Stage', stageId, { name: stage.name, moved: cuantas, to: destino ?? null });
+    this.realtime.toAccount(accountId, 'opportunity.updated', {});
+    return this.pipelines();
+  }
+
   // ───────────── Ajustes del embudo ─────────────
 
   async upsertStages(pipelineId: string, stages: { id?: string; name: string; probability: number; staleDays: number; isQualified?: boolean; color?: string }[]) {

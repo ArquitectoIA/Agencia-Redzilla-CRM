@@ -13,8 +13,9 @@ import { useMemberMap } from "@/features/team";
 import { formatMoney, formatPhone, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useMoveOpportunity } from "../hooks/use-pipeline";
-import type { Board, BoardCard, BoardQuery } from "../types";
+import type { Board, BoardCard, BoardQuery, Stage } from "../types";
 import { CloseDealDialog } from "./close-deal-dialog";
+import { BotonAgregarColumna, MenuDeColumna } from "./menu-de-columna";
 import { MenuDeTarjeta } from "./menu-de-tarjeta";
 
 interface AccionesDeTarjeta {
@@ -174,7 +175,7 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
   );
 }
 
-function Column({ col, children, onAnadir }: { col: Board["columns"][number]; children: React.ReactNode; onAnadir?: () => void }) {
+function Column({ col, children, onAnadir, edicion }: { col: Board["columns"][number]; children: React.ReactNode; onAnadir?: () => void; /** Solo quien administra: el ⋮ para renombrar/eliminar la columna. */ edicion?: { otrasAbiertas: Stage[]; abiertasEnTotal: number } }) {
   const account = useActiveAccount();
   const { setNodeRef, isOver } = useDroppable({ id: col.stage.id });
   const kindTone = col.stage.kind === "WON" ? "bg-success/[0.09]" : col.stage.kind === "LOST" ? "bg-danger/[0.07]" : "bg-foreground/[0.055]";
@@ -197,6 +198,7 @@ function Column({ col, children, onAnadir }: { col: Board["columns"][number]; ch
               <Plus className="size-3.5" /> Añadir
             </button>
           ) : null}
+          {edicion ? <span className={onAnadir ? "" : "ml-auto"}><MenuDeColumna stage={col.stage} cuantas={col.count} otrasAbiertas={edicion.otrasAbiertas} abiertasEnTotal={edicion.abiertasEnTotal} /></span> : null}
         </div>
         <p className="mt-1 flex items-center justify-between gap-2 text-[12px] text-muted tabular">
           <span>
@@ -213,7 +215,9 @@ function Column({ col, children, onAnadir }: { col: Board["columns"][number]; ch
   );
 }
 
-export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, chatAbiertoId, onAnadir }: { board: Board; query: BoardQuery; /** Abre «Añadir» en la columna; sin él (observador) no hay botón. */ onAnadir?: (stage: Board["columns"][number]["stage"]) => void } & Omit<AccionesDeTarjeta, "ultimoArrastre">) {
+export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, chatAbiertoId, onAnadir, puedeEditarColumnas }: {
+  /** Dueño y administrador: agregar, renombrar y eliminar columnas. */
+  puedeEditarColumnas?: boolean; board: Board; query: BoardQuery; /** Abre «Añadir» en la columna; sin él (observador) no hay botón. */ onAnadir?: (stage: Board["columns"][number]["stage"]) => void } & Omit<AccionesDeTarjeta, "ultimoArrastre">) {
   const move = useMoveOpportunity(query);
   // Ratón: arrastra al mover 6 píxeles. Dedo: hay que mantener pulsado un momento, para que deslizar siga desplazando la pantalla.
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }));
@@ -310,12 +314,17 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
         </div>
         <div ref={franja} data-franja-tablero className="scroll-thin flex h-full gap-8 overflow-x-auto px-4 pt-[104px] pb-4 md:px-8">
           {board.columns.map((col) => (
-            <Column key={col.stage.id} col={col} onAnadir={onAnadir && col.stage.kind === "OPEN" ? () => onAnadir(col.stage) : undefined}>
+            <Column
+              key={col.stage.id}
+              col={col}
+              edicion={puedeEditarColumnas ? { otrasAbiertas: board.columns.filter((c) => c.stage.kind === "OPEN" && c.stage.id !== col.stage.id).map((c) => c.stage), abiertasEnTotal: board.columns.filter((c) => c.stage.kind === "OPEN").length } : undefined}
+              onAnadir={onAnadir && col.stage.kind === "OPEN" ? () => onAnadir(col.stage) : undefined}>
               {col.cards.map((card) => (
                 <Card key={card.id} card={card} acciones={acciones} />
               ))}
             </Column>
           ))}
+          {puedeEditarColumnas && query.pipelineId ? <BotonAgregarColumna pipelineId={query.pipelineId} /> : null}
           <div aria-hidden className="w-4 shrink-0" />
         </div>
       </div>

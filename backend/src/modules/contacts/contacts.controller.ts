@@ -12,6 +12,7 @@ import { ContactsMediaService } from './contacts-media.service.js';
 import { ContactsSourcesService, createSourceSchema, previewSourceSchema, updateSourceSchema, type CreateSourceInput, type UpdateSourceInput } from './contacts-sources.service.js';
 import { ContactsBulkService, bulkSchema, type BulkInput } from './contacts-bulk.service.js';
 import { STATUSES, filterQuery, toPersonFilter } from './contacts-filter.js';
+import { ContactsExportMediaService } from './contacts-export-media.service.js';
 import { ContactsFilesService, exportSchema, type ExportInput, type IncomingFile } from './contacts-files.service.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { InboxModule } from '../inbox/inbox.module.js';
@@ -302,6 +303,6 @@ export class ContactsController {
 @Module({
   imports: [IdentityModule, InboxModule, PipelineModule, TasksModule],
   controllers: [ContactsController],
-  providers: [ContactsFilesService, ContactsBulkService, ContactsStatsService, ContactsSourcesService, ContactsMediaService, ContactsCallsService],
+  providers: [ContactsFilesService, ContactsExportMediaService, ContactsBulkService, ContactsStatsService, ContactsSourcesService, ContactsMediaService, ContactsCallsService],
 })
 export class ContactsModule {}
