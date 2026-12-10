@@ -27,10 +27,29 @@ export async function elegirVista(page: Page, nombre: string | RegExp) {
   await panelDeFiltros(page).getByRole("button", { name: nombre }).click();
 }
 
-/** Abre el desplegable de Favoritos y etiquetas (dentro del desplegable de filtros o de la columna). */
-export async function abrirListas(page: Page) {
+/** Una sección de la columna (o del desplegable): «Asesores», «Etiquetas», «Canales y números». */
+export const seccionDeFiltros = (page: Page, titulo: string) => panelDeFiltros(page).getByRole("region", { name: titulo });
+
+/** Una opción de una sección (un asesor, una etiqueta, un canal), con el panel a la vista. */
+export async function opcionDeFiltro(page: Page, titulo: string, nombre: string | RegExp) {
   await abrirFiltros(page);
-  await page.getByRole("button", { name: /^(Filtrar por etiqueta|Etiquetas?: |Etiqueta: )/ }).click();
+  return seccionDeFiltros(page, titulo).getByRole("button", { name: nombre });
+}
+
+/** La fila suelta «Favoritos», justo bajo «Todas». */
+export const filaDeFavoritos = (page: Page) => panelDeFiltros(page).getByRole("button", { name: /^Favoritos/ });
+
+/** Marca o desmarca una etiqueta como filtro (el panel no se cierra: se pueden marcar varias seguidas). */
+export async function marcarEtiqueta(page: Page, nombre: string | RegExp) {
+  await (await opcionDeFiltro(page, "Etiquetas", nombre)).click();
+}
+
+/** Abre la ventana «Administrar etiquetas» con el botón «Etiquetas» de arriba de la lista. */
+export async function abrirAdministrador(page: Page) {
+  await page.getByRole("button", { name: "Administrar etiquetas", exact: true }).click();
+  const dialogo = page.getByRole("dialog", { name: "Administrar etiquetas" });
+  await expect(dialogo).toBeVisible();
+  return dialogo;
 }
 
 /** La vista activa es esta: en la columna la marca (aria-pressed), en el desplegable la dice la fila «Filtrando por». */
@@ -44,10 +63,13 @@ export async function esperarVista(page: Page, nombre: string, activa = true) {
   }
 }
 
-/** Lo que filtran las listas (Favoritos, una etiqueta, «2 etiquetas»): lo dice el botón de etiquetas en la columna y la fila «Filtrando por» en el desplegable. */
+/** Lo que filtran las listas (Favoritos, una etiqueta, «2 etiquetas»): en la columna lo dicen las filas marcadas y en el desplegable la fila «Filtrando por». */
 export async function esperarLista(page: Page, texto: string) {
   if (enColumna(page)) {
-    await expect(page.getByRole("button", { name: /^(Etiquetas?: |Etiqueta: )/ })).toContainText(texto);
+    const cuantas = /^(\d+) etiquetas$/.exec(texto);
+    if (texto === "Favoritos") await expect(filaDeFavoritos(page)).toHaveAttribute("aria-pressed", "true");
+    else if (cuantas) await expect(seccionDeFiltros(page, "Etiquetas").locator('button[aria-pressed="true"]')).toHaveCount(Number(cuantas[1]));
+    else await expect(seccionDeFiltros(page, "Etiquetas").getByRole("button", { name: new RegExp(texto) })).toHaveAttribute("aria-pressed", "true");
   } else {
     await expect(botonDeFiltros(page)).toContainText(texto);
   }

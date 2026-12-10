@@ -30,7 +30,7 @@ async function estaSilenciado(page: import("@playwright/test").Page, esperado?: 
   return silenciado;
 }
 import { abrir, expect, test } from "./fixtures";
-import { abrirListas, esperarLista } from "./ayudas-filtros";
+import { abrirFiltros, elegirVista, esperarLista, filaDeFavoritos } from "./ayudas-filtros";
 
 /**
  * Sonido, silenciar y favoritos (todo personal de cada cuenta).
@@ -159,18 +159,16 @@ test.describe("Favoritos", () => {
       await menu.getByRole("menuitem", { name: "Agregar a favoritos" }).click();
       await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toBeVisible();
 
-      await abrirListas(app);
-      const lista = app.getByRole("menu");
-      await expect(lista.getByRole("menuitem", { name: /Favoritos/ })).toBeVisible();
-      await lista.getByRole("menuitem", { name: /Favoritos/ }).click();
+      await abrirFiltros(app);
+      await expect(filaDeFavoritos(app)).toBeVisible();
+      await filaDeFavoritos(app).click();
       await expect(app).toHaveURL(/favoritos=1/);
       await esperarLista(app, "Favoritos");
       await expect(fila(app, maria)).toBeVisible();
       await expect(fila(app, /Carlos Andrés Pérez/)).toHaveCount(0);
 
       // «Todas» quita el filtro.
-      await abrirListas(app);
-      await app.getByRole("menuitem", { name: /^Todas/ }).click();
+      await elegirVista(app, /^Todas/);
       await expect(app).not.toHaveURL(/favoritos=1/);
       await expect(fila(app, /Carlos Andrés Pérez/)).toBeVisible();
     } finally {

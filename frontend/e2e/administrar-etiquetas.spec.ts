@@ -1,5 +1,5 @@
 import { abrir, expect, test } from "./fixtures";
-import { abrirListas } from "./ayudas-filtros";
+import { abrirAdministrador as abrirVentana } from "./ayudas-filtros";
 
 /**
  * «Administrar etiquetas»: cambiar nombre y color o borrar una etiqueta del catálogo. El servidor se simula: no se toca
@@ -7,11 +7,7 @@ import { abrirListas } from "./ayudas-filtros";
  */
 const abrirAdministrador = async (page: import("@playwright/test").Page) => {
   await abrir(page, "/bandeja?vista=todas");
-  await abrirListas(page);
-  await page.getByRole("menuitem", { name: "Administrar etiquetas" }).click();
-  const dialogo = page.getByRole("dialog", { name: "Administrar etiquetas" });
-  await expect(dialogo).toBeVisible();
-  return dialogo;
+  return abrirVentana(page);
 };
 
 test.describe("Administrar etiquetas", () => {
@@ -82,8 +78,8 @@ test.describe("Administrar etiquetas", () => {
       return route.fulfill({ status: 200, json: {} });
     });
     await abrir(app, "/bandeja?vista=todas");
-    await abrirListas(app);
-    await app.getByRole("menuitem", { name: "Nueva etiqueta" }).click();
+    await abrirVentana(app);
+    await app.getByRole("button", { name: "Nueva etiqueta" }).click();
     const dialogo = app.getByRole("dialog", { name: "Nueva etiqueta" });
     await expect(dialogo.getByRole("button", { name: "Crear etiqueta" })).toBeDisabled();
     await dialogo.getByPlaceholder(/Por pagar/).fill("Por pagar");
