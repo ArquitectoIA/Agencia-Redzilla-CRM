@@ -5,9 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { closestCenter, DndContext, DragOverlay, MouseSensor, rectIntersection, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ChevronsRight, Clock, GripHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
+import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ArrowUpDown, ChevronsRight, Clock, GripHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
 import confetti from "./confetti";
 import { Avatar } from "@/components/ui/primitives";
+import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ChannelIcon } from "@/features/inbox/components/channel-icon";
 import { botAtiende } from "@/features/inbox/lib/resumen";
@@ -249,7 +250,26 @@ const colisiones: CollisionDetection = (args) => {
   return esColumna ? closestCenter({ ...args, droppableContainers: soloDelTipo }) : rectIntersection({ ...args, droppableContainers: soloDelTipo });
 };
 
-function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, colapsada, onColapsar }: { /** Columna contraída a una barra angosta (se recuerda en este navegador). */ colapsada: boolean; onColapsar: () => void; col: Board["columns"][number]; /** Cuántas de sus tarjetas están marcadas. */ marcadas: number; onMarcarTodas: (marcar: boolean) => void; children: React.ReactNode; onAnadir?: () => void; /** Solo quien administra: el ⋮ y el arrastre para reordenar la columna. */ edicion?: { otrasAbiertas: Stage[]; abiertasEnTotal: number } }) {
+/** Cómo se ordenan las tarjetas de una columna (por defecto, las que llevan más tiempo en la etapa van primero). */
+const ORDENES = [
+  { key: "antiguas", label: "Más antiguas en la etapa primero" },
+  { key: "recientes", label: "Más recientes primero" },
+  { key: "valor", label: "Mayor valor primero" },
+  { key: "sinrespuesta", label: "Esperando respuesta primero" },
+] as const;
+type Orden = (typeof ORDENES)[number]["key"];
+
+function ordenar(cards: BoardCard[], orden: Orden): BoardCard[] {
+  if (orden === "antiguas") return cards;
+  const copia = [...cards];
+  if (orden === "recientes") return copia.sort((a, b) => +new Date(b.stageEnteredAt) - +new Date(a.stageEnteredAt));
+  if (orden === "valor") return copia.sort((a, b) => b.value - a.value);
+  // Los que escribieron y siguen sin respuesta, del que lleva más esperando al que menos; después, el resto.
+  const espera = (c: BoardCard) => (c.lastMessage?.senderType === "CONTACT" && c.lastMessage.type !== "NOTE" ? +new Date(c.lastMessage.createdAt) : Infinity);
+  return copia.sort((a, b) => espera(a) - espera(b));
+}
+
+function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, colapsada, onColapsar, orden, onOrden }: { /** Orden elegido para esta columna. */ orden: Orden; onOrden: (o: Orden) => void; /** Columna contraída a una barra angosta (se recuerda en este navegador). */ colapsada: boolean; onColapsar: () => void; col: Board["columns"][number]; /** Cuántas de sus tarjetas están marcadas. */ marcadas: number; onMarcarTodas: (marcar: boolean) => void; children: React.ReactNode; onAnadir?: () => void; /** Solo quien administra: el ⋮ y el arrastre para reordenar la columna. */ edicion?: { otrasAbiertas: Stage[]; abiertasEnTotal: number } }) {
   const account = useActiveAccount();
   const { setNodeRef, isOver } = useDroppable({ id: col.stage.id, data: { type: "stage" } });
   const { setNodeRef: setColumnaRef, listeners: manija, transform, transition, isDragging } = useSortable({ id: `col:${col.stage.id}`, data: { type: "column" }, disabled: !edicion });
@@ -322,7 +342,24 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
           <span>
             {formatMoney(col.total, account?.currency, true)} {col.stage.kind === "OPEN" ? `· esperado ${formatMoney(col.expected, account?.currency, true)}` : ""}
           </span>
-          <span className="text-[11px] font-medium">{col.stage.probability}%</span>
+          <span className="inline-flex items-center gap-1">
+            <DropdownMenu>
+              <DropdownTrigger asChild>
+                <button type="button" aria-label={`Ordenar la columna ${col.stage.name}`} title="Ordenar esta columna" className={cn("inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold transition hover:bg-foreground/10 hover:text-foreground", orden === "antiguas" ? "text-muted" : "bg-brand-soft text-brand")}>
+                  <ArrowUpDown className="size-3" /> {orden === "antiguas" ? "Orden" : ORDENES.find((o) => o.key === orden)?.label.replace(" primero", "")}
+                </button>
+              </DropdownTrigger>
+              <DropdownContent align="end">
+                {ORDENES.map((o) => (
+                  <DropdownItem key={o.key} onSelect={() => onOrden(o.key)}>
+                    {o.key === orden ? "✓ " : ""}
+                    {o.label}
+                  </DropdownItem>
+                ))}
+              </DropdownContent>
+            </DropdownMenu>
+            <span className="text-[11px] font-medium">{col.stage.probability}%</span>
+          </span>
         </p>
       </div>
       <div ref={setNodeRef} className={cn("scroll-thin min-h-0 flex-1 space-y-2.5 overflow-y-auto border-t border-border p-2.5 transition", kindTone, isOver && "bg-brand-soft ring-2 ring-brand/40 ring-inset")}>
@@ -362,6 +399,9 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
     if (n.has(id)) n.delete(id); else n.add(id);
     guardarContraidas(JSON.stringify([...n]));
   };
+  // Orden de cada columna: se recuerda en este navegador.
+  const [ordenesTxt, guardarOrdenes] = useAjusteLocal("redzy.embudo.orden", "{}");
+  const ordenes: Record<string, Orden> = (() => { try { return JSON.parse(ordenesTxt) as Record<string, Orden>; } catch { return {}; } })();
   const alternarMarca = (id: string) => setMarcados((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const [closing, setClosing] = useState<{ card: BoardCard; stageId: string; kind: "WON" | "LOST" } | null>(null);
   const ultimoArrastre = useRef(0);
@@ -469,12 +509,14 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
               key={col.stage.id}
               col={col}
               edicion={puedeEditarColumnas ? { otrasAbiertas: board.columns.filter((c) => c.stage.kind === "OPEN" && c.stage.id !== col.stage.id).map((c) => c.stage), abiertasEnTotal: board.columns.filter((c) => c.stage.kind === "OPEN").length } : undefined}
+              orden={ordenes[col.stage.id] ?? "antiguas"}
+              onOrden={(o) => guardarOrdenes(JSON.stringify({ ...ordenes, [col.stage.id]: o }))}
               colapsada={contraidas.has(col.stage.id)}
               onColapsar={() => alternarColapso(col.stage.id)}
               marcadas={col.cards.filter((c) => marcados.has(c.id)).length}
               onMarcarTodas={(marcar) => setMarcados((m) => { const n = new Set(m); for (const c of col.cards) { if (marcar) n.add(c.id); else n.delete(c.id); } return n; })}
               onAnadir={onAnadir && col.stage.kind === "OPEN" ? () => onAnadir(col.stage) : undefined}>
-              {col.cards.map((card) => (
+              {ordenar(col.cards, ordenes[col.stage.id] ?? "antiguas").map((card) => (
                 <Card key={card.id} card={card} acciones={acciones} abierta={col.stage.kind === "OPEN"} />
               ))}
             </Column>
