@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlarmClock, AlertCircle, AlertTriangle, BellOff, Bot, BotOff, Check, CheckCheck, Clock, MoreHorizontal, Pin, Star, UserCheck } from "lucide-react";
+import { AlarmClock, AlertCircle, AlertTriangle, BellOff, Bot, BotOff, Check, CheckCheck, Clock, MoreHorizontal, Pin, Star } from "lucide-react";
 import { autorDelUltimo, botAtiende, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
 import { Avatar } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -11,6 +11,7 @@ import { useVista, type DensidadLista } from "@/features/shell/store/vista.store
 import { cn } from "@/lib/utils";
 import { useConversationActions } from "../hooks/use-inbox";
 import { ChannelIcon } from "./channel-icon";
+import { ChipDeAsesor } from "./chip-de-asesor";
 import { MenuDelChat } from "./menu-del-chat";
 import { TextoResaltado } from "./texto-resaltado";
 import { datosDelCliente } from "../lib/datos-del-cliente";
@@ -37,6 +38,7 @@ export function ConversationItem({
   c,
   active,
   assigneeName,
+  asignadaAMi = false,
   consulta,
   busqueda,
   archivada = false,
@@ -45,6 +47,8 @@ export function ConversationItem({
   c: ConversationListItem;
   active: boolean;
   assigneeName?: string;
+  /** El chat es de quien tiene la sesión: sale «Tú». */
+  asignadaAMi?: boolean;
   consulta?: string;
   busqueda?: string;
   archivada?: boolean;
@@ -263,11 +267,7 @@ export function ConversationItem({
                 {t.tag.name}
               </span>
             ))}
-            {assigneeName ? (
-              <span className="ml-auto inline-flex shrink-0 items-center gap-1">
-                <UserCheck className="size-3" /> {assigneeName.split(" ")[0]}
-              </span>
-            ) : null}
+            {c.assigneeId ? <ChipDeAsesor nombre={assigneeName} yo={asignadaAMi} /> : null}
           </div>
         </div>
       </Link>
