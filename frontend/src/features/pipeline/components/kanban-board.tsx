@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { closestCenter, DndContext, DragOverlay, MouseSensor, rectIntersection, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ArrowUpDown, ChevronsRight, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
+import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ArrowUpDown, ChevronsRight, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
 import confetti from "./confetti";
 import campanita from "./sonido";
 import { Avatar } from "@/components/ui/primitives";
@@ -395,7 +395,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
     setRecienMovida(id);
     setTimeout(() => setRecienMovida((actual) => (actual === id ? null : actual)), 900);
   };
-  const [sonido] = useAjusteLocal("redzy.embudo.sonido", "0");
+  const [sonido] = useAjusteLocal("redzy.embudo.sonido", "1");
   // Con una tarjeta enfocada (Tab), las flechas recorren el tablero: arriba/abajo dentro de la columna, izquierda/derecha entre columnas.
   function navegarConFlechas(e: React.KeyboardEvent<HTMLElement>) {
     const t = e.target as HTMLElement;
@@ -505,7 +505,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
             onClick={() => franja.current?.scrollTo({ left: franja.current.scrollWidth, behavior: "smooth" })}
             aria-label="Ir a la esquina derecha"
             title="Ir al final del embudo"
-            className="absolute top-1/2 right-3 z-20 grid size-14 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-2 border-white bg-brand text-brand-foreground shadow-[0_6px_20px_rgb(0_0_0/0.3)] ring-4 ring-brand/25 transition hover:scale-110 hover:bg-brand/90"
+            className="absolute top-1/2 right-3 z-20 grid size-11 md:size-14 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-2 border-white bg-brand text-brand-foreground shadow-[0_6px_20px_rgb(0_0_0/0.3)] ring-4 ring-brand/25 transition hover:scale-110 hover:bg-brand/90"
           >
             <ChevronsRight className="size-8" strokeWidth={2.5} />
           </button>
@@ -516,16 +516,12 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
             onClick={() => franja.current?.scrollTo({ left: 0, behavior: "smooth" })}
             aria-label="Ir a la esquina izquierda"
             title="Volver al inicio del embudo"
-            className="absolute top-1/2 left-3 z-20 grid size-14 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-2 border-white bg-brand text-brand-foreground shadow-[0_6px_20px_rgb(0_0_0/0.3)] ring-4 ring-brand/25 transition hover:scale-110 hover:bg-brand/90"
+            className="absolute top-1/2 left-3 z-20 grid size-11 md:size-14 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-2 border-white bg-brand text-brand-foreground shadow-[0_6px_20px_rgb(0_0_0/0.3)] ring-4 ring-brand/25 transition hover:scale-110 hover:bg-brand/90"
           >
             <ChevronsLeft className="size-8" strokeWidth={2.5} />
           </button>
         ) : null}
-        {/* Franja libre entre los filtros y las columnas: con el ratón aquí, la rueda mueve el tablero de lado a lado sin chocar con ninguna columna. */}
-        <div className="pointer-events-none absolute inset-x-4 top-1 flex h-[88px] items-center justify-center gap-3 rounded-2xl border border-dashed border-border-input/60 bg-foreground/[0.035] text-[13.5px] font-medium text-muted md:inset-x-8" aria-hidden>
-          <ChevronsLeftRight className="size-6" /> Pasa el ratón por esta franja y usa la rueda para moverte entre las columnas
-        </div>
-        <div ref={franja} onKeyDown={navegarConFlechas} data-franja-tablero className="scroll-thin flex h-full gap-2.5 overflow-x-auto px-4 pt-[104px] pb-4 md:px-8">
+        <div ref={franja} onKeyDown={navegarConFlechas} data-franja-tablero className="scroll-thin flex h-full gap-2.5 overflow-x-auto px-4 pt-1 pb-4 md:px-8">
           <SortableContext items={board.columns.map((c) => `col:${c.stage.id}`)} strategy={horizontalListSortingStrategy}>
           {board.columns.map((col) => (
             <Column

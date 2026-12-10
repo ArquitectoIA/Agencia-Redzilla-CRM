@@ -8,7 +8,6 @@ import { useActiveAccount } from "@/features/auth/store/session.store";
 import { CHANNEL_META } from "@/features/inbox/components/channel-icon";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { useMemberMap, useMembers } from "@/features/team";
-import { VistasGuardadas } from "./vistas-guardadas";
 import { cuantosFiltros, RANGOS, SIN_FILTROS, type FiltrosEmbudo, type Rango } from "../lib/filtros";
 import type { CanalDelChat } from "../types";
 
@@ -53,13 +52,13 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full max-w-xs">
+        <div className="relative min-w-0 flex-1 md:w-full md:max-w-xs md:flex-none">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
           <Input id="buscar-embudo" value={filtros.search} onChange={(e) => poner("search", e.target.value)} placeholder="Buscar por nombre u oportunidad" className="h-9 pr-9 pl-9" />
           {filtros.search ? null : <kbd aria-hidden title="Atajo: pulsa / para buscar" className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded border border-border-input bg-surface-2 px-1.5 text-[11px] font-semibold text-muted">/</kbd>}
         </div>
         {!esAsesor ? (
-          <Select value={filtros.ownerId} onChange={(e) => poner("ownerId", e.target.value)} className="h-9 w-44" aria-label="Responsable">
+          <Select value={filtros.ownerId} onChange={(e) => poner("ownerId", e.target.value)} className="hidden h-9 w-44 md:block" aria-label="Responsable">
             <option value="">Todo el equipo</option>
             {team?.members.map((m) => (
               <option key={m.userId} value={m.userId}>
@@ -68,7 +67,7 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
             ))}
           </Select>
         ) : null}
-        <Select value={filtros.canal} onChange={(e) => poner("canal", e.target.value as CanalDelChat | "")} className="h-9 w-48" aria-label="Canal">
+        <Select value={filtros.canal} onChange={(e) => poner("canal", e.target.value as CanalDelChat | "")} className="hidden h-9 w-48 md:block" aria-label="Canal">
           <option value="">Todos los canales</option>
           {CANALES.map((c) => (
             <option key={c} value={c}>
@@ -76,7 +75,7 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
             </option>
           ))}
         </Select>
-        <Select value={filtros.ia} onChange={(e) => poner("ia", e.target.value as FiltrosEmbudo["ia"])} className="h-9 w-44" aria-label="Atención de la IA">
+        <Select value={filtros.ia} onChange={(e) => poner("ia", e.target.value as FiltrosEmbudo["ia"])} className="hidden h-9 w-44 md:block" aria-label="Atención de la IA">
           <option value="">Con y sin IA</option>
           <option value="on">Con IA atendiendo</option>
           <option value="off">Sin IA</option>
@@ -91,6 +90,38 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
             </Button>
           }
         >
+          {/* En el celular los selectores van aquí dentro para que la pantalla quede limpia. */}
+          <div className="space-y-3 md:hidden">
+            {!esAsesor ? (
+              <Field label="Responsable">
+                <Select value={filtros.ownerId} onChange={(e) => poner("ownerId", e.target.value)} aria-label="Responsable (celular)">
+                  <option value="">Todo el equipo</option>
+                  {team?.members.map((m) => (
+                    <option key={m.userId} value={m.userId}>
+                      {m.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : null}
+            <Field label="Canal">
+              <Select value={filtros.canal} onChange={(e) => poner("canal", e.target.value as CanalDelChat | "")} aria-label="Canal (celular)">
+                <option value="">Todos los canales</option>
+                {CANALES.map((c) => (
+                  <option key={c} value={c}>
+                    {CHANNEL_META[c].label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Atención de la IA">
+              <Select value={filtros.ia} onChange={(e) => poner("ia", e.target.value as FiltrosEmbudo["ia"])} aria-label="Atención de la IA (celular)">
+                <option value="">Con y sin IA</option>
+                <option value="on">Con IA atendiendo</option>
+                <option value="off">Sin IA</option>
+              </Select>
+            </Field>
+          </div>
           <Field label="Cuándo se creó">
             <SelectorDeRango value={filtros.creada} onChange={(v) => poner("creada", v)} nombre="Cuándo se creó" vacio="Cualquier fecha" />
           </Field>
@@ -123,7 +154,6 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
             <Switch checked={filtros.estancadas} onCheckedChange={(v) => poner("estancadas", v)} label="Solo las estancadas" />
           </div>
         </Popover>
-        <VistasGuardadas filtros={filtros} onAplicar={onCambiar} />
         {activos || filtros.search ? (
           <Button variant="ghost" size="sm" className="h-9" onClick={() => onCambiar(SIN_FILTROS)}>
             Limpiar

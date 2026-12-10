@@ -22,7 +22,6 @@ import { KanbanBoard } from "./kanban-board";
 import { AgregarContactosDialog } from "./agregar-contactos-dialog";
 import { NewOpportunityDialog } from "./new-opportunity-dialog";
 import { SelectorDeEmbudos } from "./selector-de-embudos";
-import { ResumenDelEmbudo } from "./resumen-del-embudo";
 
 type Tab = "all" | "open" | "won" | "lost";
 
@@ -55,7 +54,7 @@ export function PipelinePage() {
   const [compactaTxt, guardarCompacta] = useAjusteLocal("redzy.embudo.compacta", "0");
   const compacta = compactaTxt === "1";
   // Sonido al ganar una venta (apagado por defecto).
-  const [sonidoTxt, guardarSonido] = useAjusteLocal("redzy.embudo.sonido", "0");
+  const [sonidoTxt, guardarSonido] = useAjusteLocal("redzy.embudo.sonido", "1");
   const conSonido = sonidoTxt === "1";
   // Filtro «Línea»: si ese número no tiene embudo, no se muestra ningún tablero.
   const [linea, setLinea] = useState("");
@@ -66,6 +65,7 @@ export function PipelinePage() {
   const query = useMemo(() => consultaDeFiltros({ ...filtros, search: buscado }, embudoActivo?.id), [filtros, buscado, embudoActivo?.id]);
   const { data: board, isPending } = useBoard(query);
   const list = useQuery({ queryKey: ["pipeline", account?.id, "list", embudoActivo?.id, tab, filtros.ownerId], queryFn: () => pipelineService.list({ pipelineId: embudoActivo?.id, status: tab, ownerId: filtros.ownerId || undefined }), enabled: view === "list" && !!embudoActivo });
+  const total = board?.columns.reduce((s, c) => s + c.count, 0) ?? 0;
   const openTotal = board?.columns.filter((c) => c.stage.kind === "OPEN").reduce((s, c) => s + c.total, 0) ?? 0;
   const lineaSinEmbudo = !!pipelines && !!linea && !pipelines.some((p) => (linea === "sin" ? !p.channelId : p.channelId === linea));
   // Atajos de teclado (solo sin escribir en un campo ni tener un cuadro abierto): «/» busca, «N» añade a la primera columna abierta, «C» alterna la vista compacta.
@@ -116,7 +116,7 @@ export function PipelinePage() {
       <div className="px-4 pt-6 pb-4 md:px-8 md:pt-8">
         <PageHeader
           title="Embudo de ventas"
-          description={board && !lineaSinEmbudo ? `${formatMoney(openTotal, account?.currency)} abiertos · ${formatMoney(expected, account?.currency)} esperado según la probabilidad de cada etapa` : undefined}
+          description={board && !lineaSinEmbudo ? `${total} ${total === 1 ? "contacto" : "contactos"} · ${formatMoney(openTotal, account?.currency)} abiertos · ${formatMoney(expected, account?.currency)} esperado` : undefined}
           actions={
             <>
               {view === "board" ? (
@@ -127,7 +127,7 @@ export function PipelinePage() {
                   title={compacta ? "Volver a las tarjetas completas (C)" : "Tarjetas compactas: caben más en la pantalla (C)"}
                   className={cn("inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold transition", compacta ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface hover:bg-surface-2")}
                 >
-                  <Rows3 className="size-4" /> Compacta
+                  <Rows3 className="size-4" /> <span className="hidden sm:inline">Compacta</span><span className="sr-only sm:hidden">Compacta</span>
                 </button>
               ) : null}
               {view === "board" ? (
@@ -156,7 +156,6 @@ export function PipelinePage() {
         <div className="mt-4 space-y-3">
           {pipelines ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo?.id ?? ""} onElegir={setEmbudoElegido} crearPedido={crearPedido} linea={linea} onLinea={setLinea} /> : null}
           <BarraDeFiltros filtros={filtros} onCambiar={setFiltros} />
-          {view === "board" && board && !lineaSinEmbudo ? <ResumenDelEmbudo board={board} /> : null}
           {view === "list" ? (
             <Segmented
               value={tab}
