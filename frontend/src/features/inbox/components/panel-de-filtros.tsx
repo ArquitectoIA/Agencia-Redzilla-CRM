@@ -161,9 +161,9 @@ function ContenidoDeFiltros({ vista, permitidas, conteo, secciones, onElegir, on
             {g.vistas.map(fila)}
           </Seccion>
         ))}
-        {secciones.sistema}
         {secciones.etiquetas}
         {secciones.etapas}
+        {secciones.sistema}
       </div>
       {/* Lo que no es un filtro de trabajo: Favoritos, Archivadas y Bloqueados, todos como filas iguales a las demás. */}
       <Seccion id="otros" titulo="Otros">
