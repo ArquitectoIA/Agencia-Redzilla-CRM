@@ -112,33 +112,44 @@ test.describe("Embudo de ventas", () => {
     await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
   });
 
-  test("las pestañas se reordenan manteniéndolas pulsadas y el orden se guarda", async ({ app, isMobile }) => {
+  test("las pestañas se reordenan arrastrándolas y el orden se guarda", async ({ app, isMobile }) => {
     test.skip(isMobile, "el arrastre con ratón es de escritorio");
-    await abrirEmbudo(app);
-    const nombre = `Orden ${Date.now() % 100000}`;
-    await app.getByRole("button", { name: "Nuevo embudo" }).click();
-    await app.getByPlaceholder(/Postventa/).fill(nombre);
-    await app.getByRole("button", { name: "Crear", exact: true }).click();
-    const nueva = app.getByRole("tab", { name: nombre });
-    await expect(nueva).toBeVisible();
+    // No depende de las tarjetas: crea sus propias pestañas (y si la cuenta no tenía ninguna, parte del estado vacío).
+    await abrir(app, "/pipeline");
+    const vacio = app.getByRole("button", { name: "Crear embudo" });
+    const mas = app.getByRole("button", { name: "Nuevo embudo" });
+    await expect(vacio.or(mas)).toBeVisible();
+    if (await vacio.isVisible()) await vacio.click();
+    await expect(mas).toBeVisible();
+    const sello = Date.now() % 100000;
+    const primero = `Uno ${sello}`;
+    const segundo = `Dos ${sello}`;
+    for (const nombre of [primero, segundo]) {
+      await mas.click();
+      await app.getByPlaceholder(/Postventa/).fill(nombre);
+      await app.getByRole("button", { name: "Crear", exact: true }).click();
+      await expect(app.getByRole("tab", { name: nombre })).toHaveAttribute("aria-selected", "true");
+    }
     const nombres = () => app.getByRole("tab").evaluateAll((el) => el.map((e) => e.getAttribute("data-pestana")));
-    expect((await nombres()).at(-1)).toBe(nombre);
-    const primera = app.getByRole("tab").first();
-    const a = (await nueva.boundingBox())!;
-    const b = (await primera.boundingBox())!;
-    await app.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    const orden = await nombres();
+    expect(orden.slice(-2)).toEqual([primero, segundo]);
+    const origen = (await app.getByRole("tab", { name: segundo }).boundingBox())!;
+    const destino = (await app.getByRole("tab", { name: primero }).boundingBox())!;
+    await app.mouse.move(origen.x + origen.width / 2, origen.y + origen.height / 2);
+    // Arrastre rápido, sin esperar: pulsar y mover ya arrastra la pestaña.
     await app.mouse.down();
-    await app.waitForTimeout(350);
-    await app.mouse.move(b.x + 10, b.y + b.height / 2, { steps: 12 });
+    await app.mouse.move(destino.x + 10, destino.y + destino.height / 2, { steps: 12 });
     await app.mouse.up();
-    await expect.poll(async () => (await nombres())[0]).toBe(nombre);
+    await expect.poll(async () => (await nombres()).slice(-2)).toEqual([segundo, primero]);
     await app.reload();
-    await expect.poll(async () => (await nombres())[0]).toBe(nombre);
-    // Limpieza: se elimina la pestaña de prueba.
-    await app.getByRole("tab", { name: nombre }).click({ button: "right" });
-    await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
-    await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
-    await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
+    await expect.poll(async () => (await nombres()).slice(-2)).toEqual([segundo, primero]);
+    // Limpieza: se eliminan las pestañas de prueba.
+    for (const nombre of [primero, segundo]) {
+      await app.getByRole("tab", { name: nombre }).click({ button: "right" });
+      await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
+      await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
+      await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
+    }
   });
 
   test("la tarjeta muestra canal, asesor e IA; las etiquetas se despliegan; el menú ⋮ trae las opciones", async ({ app }) => {
