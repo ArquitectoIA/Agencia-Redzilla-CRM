@@ -49,7 +49,7 @@ export class PipelineService {
   async pipelines() {
     return this.prisma.pipeline.findMany({
       where: { accountId: TenantContext.current().accountId },
-      include: { stages: { orderBy: { position: 'asc' } }, _count: { select: { opportunities: true } } },
+      include: { stages: { orderBy: { position: 'asc' } }, channel: { select: { id: true, type: true, name: true, displayIdentifier: true } }, _count: { select: { opportunities: true } } },
       orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
     });
   }
@@ -167,21 +167,37 @@ export class PipelineService {
   // ───────────── Varios embudos ─────────────
 
   /** Embudo nuevo con las etapas por defecto, al final de las pestañas; el primero que existe queda como principal. */
-  async createPipeline(name: string) {
+  async createPipeline(name: string, channelId?: string | null) {
     const { accountId } = TenantContext.current();
+    await this.checkNumber(accountId, channelId ?? null);
     const existing = await this.prisma.pipeline.findMany({ where: { accountId }, select: { position: true } });
     const position = existing.reduce((max, p) => Math.max(max, p.position + 1), 0);
-    const pipeline = await this.prisma.pipeline.create({ data: { accountId, name, position, isDefault: existing.length === 0 } });
+    const pipeline = await this.prisma.pipeline.create({ data: { accountId, name, position, channelId: channelId ?? null, isDefault: existing.length === 0 } });
     await this.prisma.stage.createMany({ data: DEFAULT_STAGES.map((s, i) => ({ ...s, accountId, pipelineId: pipeline.id, position: i })) });
     return this.pipelines();
   }
 
-  async renamePipeline(pipelineId: string, name: string) {
+  /** Un número (canal) solo puede tener un embudo: debe ser de la cuenta y no estar usado por otro embudo. */
+  private async checkNumber(accountId: string, channelId: string | null, exceptPipelineId?: string) {
+    if (!channelId) return;
+    const channel = await this.prisma.channelConnection.findFirst({ where: { id: channelId, accountId }, select: { id: true } });
+    if (!channel) throw new BadRequestException('Ese número no es de esta cuenta');
+    const usado = await this.prisma.pipeline.findFirst({ where: { channelId, ...(exceptPipelineId ? { id: { not: exceptPipelineId } } : {}) }, select: { name: true } });
+    if (usado) throw new ConflictException(`Ese número ya tiene su embudo («${usado.name}»). Solo puede haber un embudo por número`);
+  }
+
+  /** Cambia el nombre y/o el número del embudo (con `channelId: null` se le quita el número). */
+  async updatePipeline(pipelineId: string, data: { name?: string; channelId?: string | null }) {
     const { accountId } = TenantContext.current();
     const found = await this.prisma.pipeline.findFirst({ where: { id: pipelineId, accountId } });
     if (!found) throw new NotFoundException('Embudo no encontrado');
-    await this.prisma.pipeline.update({ where: { id: pipelineId }, data: { name } });
+    if (data.channelId !== undefined) await this.checkNumber(accountId, data.channelId, pipelineId);
+    await this.prisma.pipeline.update({ where: { id: pipelineId }, data: { ...(data.name !== undefined ? { name: data.name } : {}), ...(data.channelId !== undefined ? { channelId: data.channelId } : {}) } });
     return this.pipelines();
+  }
+
+  async renamePipeline(pipelineId: string, name: string) {
+    return this.updatePipeline(pipelineId, { name });
   }
 
   /**
@@ -529,7 +545,11 @@ export class PipelineService {
     if (open > 0) return;
     const person = await this.prisma.person.findUnique({ where: { id: e.payload.personId }, select: { name: true } });
     const referral = e.payload.referral;
+    // El chat va al embudo del número por el que escribió; si ese número no tiene embudo, al principal.
+    const chat = await this.prisma.conversation.findUnique({ where: { id: e.payload.conversationId }, select: { channelId: true } });
+    const delNumero = chat ? await this.prisma.pipeline.findFirst({ where: { accountId: e.accountId, channelId: chat.channelId }, select: { id: true } }) : null;
     await this.createForSystem(e.accountId, {
+      pipelineId: delNumero?.id,
       personId: e.payload.personId,
       conversationId: e.payload.conversationId,
       title: person?.name ?? 'Nuevo lead',

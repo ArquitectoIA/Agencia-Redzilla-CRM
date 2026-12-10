@@ -13,9 +13,12 @@ model Pipeline {
   isDefault Boolean  @default(false)
   /// Orden de las pestañas del embudo (se cambia arrastrando)
   position  Int      @default(0)
+  /// El número (canal) al que pertenece: cada número tiene como máximo un embudo. Sin número = embudo antiguo.
+  channelId String?  @unique
   createdAt DateTime @default(now())
 
-  account       Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account       Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  channel       ChannelConnection? @relation(fields: [channelId], references: [id], onDelete: SetNull)
   stages        Stage[]
   opportunities Opportunity[]
 

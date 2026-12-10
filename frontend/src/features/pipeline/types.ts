@@ -19,6 +19,9 @@ export interface Pipeline {
   name: string;
   isDefault: boolean;
   position?: number;
+  /** El número (canal) del embudo: cada número tiene como máximo uno. */
+  channelId?: string | null;
+  channel?: { id: string; type: CanalDelChat; name: string; displayIdentifier: string | null } | null;
   stages: Stage[];
   /** Cuántas oportunidades tiene (para avisar al borrarlo). */
   _count?: { opportunities: number };

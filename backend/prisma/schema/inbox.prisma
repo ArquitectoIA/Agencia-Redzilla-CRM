@@ -34,6 +34,8 @@ model ChannelConnection {
 
   account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
   conversations Conversation[]
+  /// Su embudo (uno por número)
+  pipeline      Pipeline?
 
   @@unique([type, externalId])
   @@index([accountId])

@@ -51,7 +51,7 @@ describe('PipelineService: varios embudos', () => {
     const prisma = { pipeline: { findMany: vi.fn(async () => [{ position: 0 }, { position: 1 }]), create }, stage: { createMany } };
     // La segunda lectura (la lista final) también pasa por findMany.
     await TenantContext.run(dueno, () => servicio(prisma).createPipeline('Postventa'));
-    expect(create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Postventa', position: 2, isDefault: false } });
+    expect(create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Postventa', position: 2, channelId: null, isDefault: false } });
     const data = createMany.mock.calls[0]![0].data;
     expect(data).toHaveLength(6);
     expect(data.every((s) => s.accountId === 'acc-1' && s.pipelineId === 'nuevo')).toBe(true);
@@ -61,7 +61,7 @@ describe('PipelineService: varios embudos', () => {
     const create = vi.fn(async (_args: unknown) => ({ id: 'primero' }));
     const prisma = { pipeline: { findMany: vi.fn(async () => []), create }, stage: { createMany: vi.fn(async () => ({ count: 6 })) } };
     await TenantContext.run(dueno, () => servicio(prisma).createPipeline('Ventas'));
-    expect(create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Ventas', position: 0, isDefault: true } });
+    expect(create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Ventas', position: 0, channelId: null, isDefault: true } });
   });
 
   it('se puede borrar cualquier embudo, también con oportunidades: se van sus oportunidades y etapas', async () => {
@@ -175,5 +175,39 @@ describe('PipelineService: agregar contactos a mano', () => {
     const prisma = { person: { findMany: vi.fn(async () => [{ id: 'a', name: 'Ana' }]) } };
     await expect(TenantContext.run(dueno, () => servicio(prisma).addContacts('p', ['a', 'ajeno']))).rejects.toThrow(/no existe/);
     await expect(TenantContext.run({ ...dueno, role: 'VIEWER' as never }, () => servicio(prisma).addContacts('p', ['a']))).rejects.toThrow(/observador/);
+  });
+});
+
+describe('PipelineService: un embudo por número', () => {
+  const servicio = (prisma: object) => new PipelineService(prisma as never, { toAccount: vi.fn() } as never, {} as never, { log: vi.fn(async () => undefined) } as never);
+  const base = (usado: { name: string } | null, canalDeLaCuenta = true) => ({
+    channelConnection: { findFirst: vi.fn(async () => (canalDeLaCuenta ? { id: 'n1' } : null)) },
+    pipeline: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => usado), create: vi.fn(async (_a: unknown) => ({ id: 'nuevo' })), update: vi.fn(async () => ({})) },
+    stage: { createMany: vi.fn(async () => ({ count: 6 })) },
+  });
+
+  it('crea el embudo ligado al número elegido', async () => {
+    const prisma = base(null);
+    await TenantContext.run(dueno, () => servicio(prisma).createPipeline('Ventas 1', 'n1'));
+    expect(prisma.pipeline.create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Ventas 1', position: 0, channelId: 'n1', isDefault: true } });
+  });
+
+  it('no deja crear un segundo embudo para el mismo número', async () => {
+    const prisma = base({ name: 'Ventas 1' });
+    await expect(TenantContext.run(dueno, () => servicio(prisma).createPipeline('Otro', 'n1'))).rejects.toThrow(/ya tiene su embudo/);
+    expect(prisma.pipeline.create).not.toHaveBeenCalled();
+  });
+
+  it('no acepta un número de otra cuenta', async () => {
+    const prisma = base(null, false);
+    await expect(TenantContext.run(dueno, () => servicio(prisma).createPipeline('X', 'ajeno'))).rejects.toThrow(/no es de esta cuenta/);
+  });
+
+  it('al editar, cambiar a un número ya usado por otro embudo falla; quitarlo (null) sí se puede', async () => {
+    const prisma = { ...base({ name: 'Otro' }), };
+    prisma.pipeline.findFirst = vi.fn().mockResolvedValueOnce({ id: 'p' }).mockResolvedValueOnce({ name: 'Otro' }).mockResolvedValueOnce({ id: 'p' });
+    await expect(TenantContext.run(dueno, () => servicio(prisma).updatePipeline('p', { channelId: 'n1' }))).rejects.toThrow(/Solo puede haber un embudo por número/);
+    await TenantContext.run(dueno, () => servicio(prisma).updatePipeline('p', { channelId: null }));
+    expect(prisma.pipeline.update).toHaveBeenCalledWith({ where: { id: 'p' }, data: { channelId: null } });
   });
 });
