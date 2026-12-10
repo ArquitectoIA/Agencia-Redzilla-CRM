@@ -51,7 +51,7 @@ export function PipelinePage() {
   const { data: pipelines } = usePipelines();
   const [crearPedido, setCrearPedido] = useState(0);
   // Vista compacta: se recuerda en este navegador.
-  const [compactaTxt, guardarCompacta] = useAjusteLocal("redzy.embudo.compacta", "0");
+  const [compactaTxt, guardarCompacta] = useAjusteLocal("redzy.embudo.compacta", "1");
   const compacta = compactaTxt === "1";
   // Sonidos del embudo (activos por defecto).
   const [sonidoTxt, guardarSonido] = useAjusteLocal("redzy.embudo.sonido", "1");

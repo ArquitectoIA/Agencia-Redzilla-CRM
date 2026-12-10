@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { closestCenter, DndContext, DragOverlay, MouseSensor, rectIntersection, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, Archive, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ArrowUpDown, ChevronsRight, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
+import { AlertTriangle, Archive, Bot, BotOff, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ArrowUpDown, ChevronsRight, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
 import confetti from "./confetti";
 import campanita, { sonidoColumna, sonidoSoltar } from "./sonido";
 import { Avatar } from "@/components/ui/primitives";
@@ -142,6 +142,16 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
           ) : null}
           {card.title !== nombre ? <p className="truncate text-[12px] text-muted">{card.title}</p> : null}
         </div>
+        {card.conversation ? (
+          <span
+            role="img"
+            aria-label={conIA ? "IA atendiendo" : "Sin IA"}
+            title={conIA ? "La IA está atendiendo este chat" : "La IA NO está atendiendo este chat"}
+            className={cn("grid size-6 shrink-0 place-items-center rounded-full", conIA ? "bg-success/15 text-success" : "bg-foreground/[0.07] text-muted")}
+          >
+            {conIA ? <Bot className="size-4" /> : <BotOff className="size-4" />}
+          </span>
+        ) : null}
         {overlay ? null : <MenuDeTarjeta card={card} onInfo={() => acciones.onInfo(card)} />}
       </div>
 
@@ -162,11 +172,6 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
         <span className="font-display text-[14.5px] font-bold tabular">{formatMoney(card.value, account?.currency)}</span>
         {card.score != null ? <span className="rounded bg-surface-2 px-1.5 text-[11px] font-semibold text-muted">{card.score} pts</span> : null}
         <span className="ml-auto flex items-center gap-1.5">
-          {card.conversation ? (
-            <span className={cn("grid size-5 place-items-center rounded-md", conIA ? "bg-brand-soft text-brand" : "text-muted/60")} role="img" aria-label={conIA ? "IA atendiendo" : "Sin IA"} title={conIA ? "El agente de IA está atendiendo este chat" : "La IA no está atendiendo este chat"}>
-              <Bot className="size-3.5" />
-            </span>
-          ) : null}
           {card.archived ? <Archive role="img" aria-label="Archivado" className="size-3.5 text-warning" /> : null}
           {asesor ? <span title={`Asesor: ${asesor.name}`}><Avatar name={asesor.name} size={20} /></span> : null}
           <span className={cn("text-[11.5px]", card.isStale ? "font-semibold text-warning" : "text-muted")} title={card.isStale ? "Lleva más días de los esperados en esta etapa" : "Tiempo en esta etapa"}>
@@ -175,13 +180,7 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
         </span>
       </div>
 
-      {autor && card.lastMessage ? (
-        <p className="mt-1.5 truncate text-[12px] text-muted" title={textoDelMensaje(card.lastMessage)}>
-          <b className={cn("font-semibold", autor.tipo === "ia" ? "text-violet-600" : autor.tipo === "asesor" ? "text-success" : autor.tipo === "nota" ? "text-warning" : "text-foreground")}>{autor.quien}:</b> {textoDelMensaje(card.lastMessage)}
-        </p>
-      ) : !card.conversation ? (
-        <p className="mt-1.5 text-[12px] text-muted">Sin chat vinculado</p>
-      ) : null}
+      {!card.conversation ? <p className="mt-1.5 text-[12px] text-muted">Sin chat vinculado</p> : null}
 
       {avisos.some((x) => x.tono !== "gris") || etiquetas.length ? (
         <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px]">

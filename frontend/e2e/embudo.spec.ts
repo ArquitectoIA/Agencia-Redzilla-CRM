@@ -8,7 +8,8 @@ import { abrir, expect, test } from "./fixtures";
 const tarjetas = (page: Page) => page.locator("[data-card]");
 const conChat = (page: Page) => tarjetas(page).filter({ hasNotText: /Sin chat vinculado/ });
 /** Un clic rápido en una parte neutra de la tarjeta (no en el nombre ni en un botón) abre su chat. */
-const abrirChatDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.getByText(/en la etapa/).click();
+// Un clic en el valor de la tarjeta (no es botón ni enlace) abre su chat, tanto en la vista compacta como en la normal.
+const abrirChatDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.locator(".font-display").first().click();
 
 /** Elige el primer número sin embudo del selector (si no hay números en la cuenta, no hay selector). */
 async function elegirNumeroLibre(page: Page) {
@@ -356,8 +357,12 @@ test.describe("Embudo de ventas", () => {
     await abrirEmbudo(app);
     const conMensaje = tarjetas(app).filter({ hasText: /(respondió|escribió|Nota interna)/ }).first();
     await expect(conMensaje).toBeVisible();
-    await expect(conMensaje.getByText(/(IA respondió|escribió|respondió|Nota interna)/).first()).toBeVisible();
-    await expect(app.getByText(/Sin tarea|Tarea vencida|Sin respuesta/).first()).toBeVisible();
+    await expect(conMensaje.getByText(/(IA respondió|escribió|respondió|Nota interna)/).first()).toBeVisible(); // la vista compacta (por defecto) muestra el último mensaje
+    // La vista normal ya no lo muestra; trae los avisos de seguimiento.
+    await app.getByRole("button", { name: "Compacta" }).click();
+    await expect(app.getByText(/Tarea vencida|Sin respuesta/).first()).toBeVisible();
+    await expect(tarjetas(app).filter({ hasText: /Nota interna:/ })).toHaveCount(0);
+    await app.getByRole("button", { name: "Compacta" }).click();
   });
 
   test("al marcar contactos aparece la barra de acciones; marcar una columna entera y Escape la quitan", async ({ app, isMobile }) => {
@@ -388,13 +393,15 @@ test.describe("Embudo de ventas", () => {
     test.skip(isMobile, "se prueba en escritorio");
     await abrirEmbudo(app);
     const tarjeta = tarjetas(app).first();
-    const alta = (await tarjeta.boundingBox())!.height;
-    await app.getByRole("button", { name: "Compacta" }).click();
-    await expect.poll(async () => (await tarjetas(app).first().boundingBox())!.height).toBeLessThan(alta - 40);
-    await app.reload();
+    // La compacta viene puesta por defecto; la vista normal es más alta.
     await expect(app.getByRole("button", { name: "Compacta" })).toHaveAttribute("aria-pressed", "true");
+    const baja = (await tarjeta.boundingBox())!.height;
     await app.getByRole("button", { name: "Compacta" }).click();
+    await expect.poll(async () => (await tarjetas(app).first().boundingBox())!.height).toBeGreaterThan(baja + 20);
+    await app.reload();
     await expect(app.getByRole("button", { name: "Compacta" })).toHaveAttribute("aria-pressed", "false");
+    await app.getByRole("button", { name: "Compacta" }).click();
+    await expect(app.getByRole("button", { name: "Compacta" })).toHaveAttribute("aria-pressed", "true");
 
     const nombre = (await app.locator("[data-columna]").first().getAttribute("data-columna"))!;
     await app.getByRole("button", { name: `Contraer la columna ${nombre}` }).click();
