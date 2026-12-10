@@ -18,11 +18,11 @@ import { useAccionesEnLote, useConversations, useInboxCounts } from "../hooks/us
 import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
 import { ATAJOS, atajoDeTecla, chatVecino } from "../lib/atajos";
 import { alternarEtiqueta, alternarIdDelFiltro, etiquetasDelFiltro, idsDelFiltro, VACIO_DE_VISTA } from "../lib/filters";
-import { BarraDeListas } from "./barra-de-listas";
-import { ColumnaDeFiltros, PanelDeFiltros } from "./panel-de-filtros";
+import { AdministrarEtiquetas } from "./administrar-etiquetas";
+import { ColumnaDeFiltros, PanelDeFiltros, type Secciones } from "./panel-de-filtros";
+import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionDeCanales, SeccionDeEtiquetas } from "./secciones-de-filtros";
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
 import { MenuConfiguracion } from "./menu-configuracion";
-import { MenuDeFiltros } from "./menu-de-filtros";
 import { ConversationItem } from "./conversation-item";
 
 export function ConversationList({ activeId }: { activeId?: string }) {
@@ -147,17 +147,38 @@ export function ConversationList({ activeId }: { activeId?: string }) {
 
   // Desde 1280 px los filtros van en una columna fija a la izquierda; por debajo, en el desplegable «Filtrando por».
   const conColumna = useMediaQuery(ANCHO.columna);
-  const listas = (
-    <BarraDeListas
-      enPanel
-      etiquetas={tags}
-      activas={etiquetasDelFiltro(filtros.tagId)}
-      favoritos={!!filtros.favorite}
-      onAlternar={(id) => cambiar({ tagId: alternarEtiqueta(filtros.favorite ? undefined : (new URLSearchParams(window.location.search).get("etiqueta") ?? undefined), id), favorite: undefined })}
-      onTodas={() => cambiar({ tagId: undefined, favorite: undefined })}
-      onFavoritos={() => cambiar({ favorite: true, tagId: undefined })}
-    />
-  );
+  // «Todas» es volver al punto de partida: además de la vista, suelta asesores, etiquetas, favoritos y canales (la búsqueda se queda).
+  const soltarFiltros = { assigneeId: undefined, tagId: undefined, favorite: undefined, channelId: undefined };
+  const [administrandoEtiquetas, setAdministrandoEtiquetas] = useState(false);
+  const puedeAdministrarEtiquetas = !!account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
+  const secciones: Secciones = {
+    favoritos: <FilaDeFavoritos activa={!!filtros.favorite} onClick={() => cambiar({ favorite: filtros.favorite ? undefined : true, tagId: undefined })} />,
+    // Un asesor solo ve lo suyo y no filtra por responsable.
+    asesores: esAsesor ? null : (
+      <SeccionDeAsesores
+        miembros={team?.members ?? []}
+        elegidos={idsDelFiltro(filtros.assigneeId)}
+        onAlternar={(id) => cambiar((actuales) => ({ assigneeId: alternarIdDelFiltro(actuales.assigneeId, id) }))}
+        onQuitar={() => cambiar({ assigneeId: undefined })}
+      />
+    ),
+    etiquetas: (
+      <SeccionDeEtiquetas
+        etiquetas={tags}
+        elegidas={etiquetasDelFiltro(filtros.tagId)}
+        onAlternar={(id) => cambiar({ tagId: alternarEtiqueta(filtros.favorite ? undefined : (new URLSearchParams(window.location.search).get("etiqueta") ?? undefined), id), favorite: undefined })}
+        onQuitar={() => cambiar({ tagId: undefined })}
+      />
+    ),
+    canales: (
+      <SeccionDeCanales
+        canales={channels ?? []}
+        elegidos={idsDelFiltro(filtros.channelId)}
+        onAlternar={(id) => cambiar((actuales) => ({ channelId: alternarIdDelFiltro(actuales.channelId, id) }))}
+        onQuitar={() => cambiar({ channelId: undefined })}
+      />
+    ),
+  };
 
   const quitarFiltros = { channelId: undefined, assigneeId: undefined, tagId: undefined, favorite: undefined, search: undefined };
 
@@ -179,28 +200,19 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         permitidas={permitidas}
         conteo={counts}
         aparte={filtros.archived ? "archivadas" : filtros.blocked ? "bloqueados" : undefined}
-        onElegir={(v) => cambiar({ view: v, archived: undefined, blocked: undefined })}
+        onElegir={(v) => cambiar({ view: v, archived: undefined, blocked: undefined, ...(v === "all" ? soltarFiltros : {}) })}
         onArchivadas={() => cambiar({ archived: true, blocked: undefined })}
         onBloqueados={() => cambiar({ blocked: true, archived: undefined })}
-        listas={listas}
+        secciones={secciones}
       />
     ) : null}
-    <section className="flex h-full w-full flex-col border-r border-border bg-surface md:w-[360px] md:shrink-0 lg:w-[400px] xl:w-[380px] 2xl:w-[440px]">
+    {puedeAdministrarEtiquetas ? <AdministrarEtiquetas open={administrandoEtiquetas} onOpenChange={setAdministrandoEtiquetas} /> : null}
+    <section className="flex h-full w-full flex-col border-r border-border bg-surface md:w-[360px] md:shrink-0 lg:w-[400px] xl:w-[340px] 2xl:w-[400px]">
       <header className="space-y-3 px-4 pt-4 pb-3">
         <div className="flex items-center justify-between gap-2">
           <h1 className="sr-only">Bandeja</h1>
           <div className="flex items-center gap-1.5">
-            <MenuDeFiltros
-              canales={channels ?? []}
-              miembros={esAsesor ? null : (team?.members ?? [])}
-              canalesElegidos={idsDelFiltro(filtros.channelId)}
-              responsablesElegidos={idsDelFiltro(filtros.assigneeId)}
-              onCanal={(id) => cambiar((actuales) => ({ channelId: alternarIdDelFiltro(actuales.channelId, id) }))}
-              onResponsable={(id) => cambiar((actuales) => ({ assigneeId: alternarIdDelFiltro(actuales.assigneeId, id) }))}
-              onQuitarCanales={() => cambiar({ channelId: undefined })}
-              onQuitarResponsables={() => cambiar({ assigneeId: undefined })}
-              onLimpiar={() => cambiar({ channelId: undefined, assigneeId: undefined })}
-            />
+            {puedeAdministrarEtiquetas ? <BotonAdministrarEtiquetas onClick={() => setAdministrandoEtiquetas(true)} /> : null}
             {puedeElegir ? (
               <Tip content={seleccionando ? "Terminar de elegir chats" : "Marca varios chats para archivarlos, fijarlos, etiquetarlos o asignarlos a la vez"}>
                 <Button
@@ -223,7 +235,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
               <Tip content="Añadir contacto">
                 <Button variant="primary" size="sm" onClick={() => setNuevoContacto(true)} aria-label="Añadir contacto" className="ml-1 gap-1.5 px-2.5 shadow-sm">
                   <UserPlus />
-                  <span className="hidden min-[420px]:inline">Añadir</span>
+                  <span className="hidden min-[420px]:inline xl:max-2xl:hidden">Añadir</span>
                 </Button>
               </Tip>
             ) : null}
@@ -252,10 +264,10 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             permitidas={permitidas}
             conteo={counts}
             listaActiva={nombreDeLaLista}
-            onElegir={(v) => cambiar({ view: v })}
+            onElegir={(v) => cambiar({ view: v, ...(v === "all" ? soltarFiltros : {}) })}
             onArchivadas={() => cambiar({ archived: true })}
             onBloqueados={() => cambiar({ blocked: true })}
-            listas={listas}
+            secciones={secciones}
           />
         )}
       </header>

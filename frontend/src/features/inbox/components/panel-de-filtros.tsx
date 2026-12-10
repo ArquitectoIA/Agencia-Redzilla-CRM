@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Archive, Bot, ChevronDown, ChevronRight, Clock, Hand, Inbox, Mail, Reply, ShieldBan, UserCheck, UserX, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { gruposPara } from "../lib/filters";
+import { Cantidad, FILA } from "./panel-de-filtros-base";
 import { VIEW_LABEL, type InboxCounts, type InboxView } from "../types";
 
 const ICONO: Record<InboxView, LucideIcon> = {
@@ -22,17 +23,8 @@ function IconoDeFiltro({ icono: Ic }: { icono: LucideIcon }) {
   return <Ic aria-hidden className="size-[18px] shrink-0 text-muted transition-colors group-hover:text-foreground group-aria-pressed:text-brand" strokeWidth={1.75} />;
 }
 
-/** Una fila de filtro: hover suave, y el activo con fondo tenue y una barrita de la marca a la izquierda. */
-const FILA = "group relative flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm transition-colors before:absolute before:top-1.5 before:bottom-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-transparent before:transition-colors aria-pressed:bg-brand/10 aria-pressed:font-semibold aria-pressed:text-brand aria-pressed:before:bg-brand font-medium text-foreground hover:bg-surface-2 aria-pressed:hover:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand";
-
-/** La cantidad: un número sencillo a la derecha, sin bolita. En «Vencidas» va en rojo y en el filtro activo, en el color de la marca. */
-function Cantidad({ n, peligro, etiqueta }: { n: number; peligro?: boolean; etiqueta?: string }) {
-  return (
-    <span aria-label={etiqueta} className={cn("ml-auto tabular text-xs font-semibold", peligro ? "text-danger" : "text-muted group-aria-pressed:text-brand")}>
-      {n}
-    </span>
-  );
-}
+/** Lo que se arma fuera del panel: «Favoritos» (fila suelta) y las secciones de asesores, etiquetas y canales. */
+export type Secciones = { favoritos: ReactNode; asesores: ReactNode; etiquetas: ReactNode; canales: ReactNode };
 
 /**
  * Los filtros de la Bandeja en un solo lugar: una fila que dice cuál está activo («Filtrando por: Sin responder») y que
@@ -44,7 +36,7 @@ export function PanelDeFiltros({
   permitidas,
   conteo,
   listaActiva,
-  listas,
+  secciones,
   onElegir,
   onArchivadas,
   onBloqueados,
@@ -54,8 +46,8 @@ export function PanelDeFiltros({
   conteo: InboxCounts | undefined;
   /** Lo que filtran las listas, si algo («Favoritos», «Interesados», «2 etiquetas»): se ve aunque el panel esté cerrado. */
   listaActiva?: string;
-  /** Favoritos y etiquetas (el desplegable de siempre). */
-  listas: ReactNode;
+  /** Favoritos, asesores, etiquetas y canales: llegan armados, cada uno con sus datos. */
+  secciones: Secciones;
   onElegir: (v: InboxView) => void;
   onArchivadas: () => void;
   onBloqueados: () => void;
@@ -121,7 +113,7 @@ export function PanelDeFiltros({
       </button>
       {abierto ? (
         <div id="panel-de-filtros" className="scroll-thin mt-2 max-h-[60vh] overflow-y-auto rounded-xl border border-border bg-surface p-1.5">
-          <ContenidoDeFiltros vista={vista} permitidas={permitidas} conteo={conteo} listas={listas} onElegir={elegir} onArchivadas={onArchivadas} onBloqueados={onBloqueados} />
+          <ContenidoDeFiltros vista={vista} permitidas={permitidas} conteo={conteo} secciones={secciones} onElegir={elegir} onArchivadas={onArchivadas} onBloqueados={onBloqueados} />
         </div>
       ) : null}
     </div>
@@ -132,7 +124,7 @@ type PropsContenido = {
   vista: InboxView;
   permitidas: readonly InboxView[];
   conteo: InboxCounts | undefined;
-  listas: ReactNode;
+  secciones: Secciones;
   onElegir: (v: InboxView) => void;
   onArchivadas: () => void;
   onBloqueados: () => void;
@@ -141,7 +133,7 @@ type PropsContenido = {
 };
 
 /** Las vistas en sus dos grupos, las listas y, aparte, Archivadas y Bloqueados: lo mismo en el desplegable y en la columna fija. */
-function ContenidoDeFiltros({ vista, permitidas, conteo, listas, onElegir, onArchivadas, onBloqueados, aparte }: PropsContenido) {
+function ContenidoDeFiltros({ vista, permitidas, conteo, secciones, onElegir, onArchivadas, onBloqueados, aparte }: PropsContenido) {
   const cantidad = (v: InboxView) => (conteo && v !== "all" ? conteo[v] : 0);
   const fila = (v: InboxView) => {
     const activo = v === vista && !aparte;
@@ -157,17 +149,23 @@ function ContenidoDeFiltros({ vista, permitidas, conteo, listas, onElegir, onArc
   return (
     <>
       <div role="group" aria-label="Vistas de la bandeja">
-        {/* «Todas» va primero y sola: es el punto de partida; lo demás son recortes de ella. */}
-        {permitidas.includes("all") ? <div className="pb-1">{fila("all")}</div> : null}
-        {gruposPara(permitidas).map((g, i) => (
-          <section key={g.titulo} className={cn("mt-1 pt-1", (i > 0 || permitidas.includes("all")) && "border-t border-border")}>
+        {/* «Todas» va primero y «Favoritos» justo debajo, sueltos: no son grupos, son el punto de partida y un atajo aparte. */}
+        <div className="pb-1">
+          {permitidas.includes("all") ? fila("all") : null}
+          {secciones.favoritos}
+        </div>
+        {/* Asesores va primero entre los grupos: es lo que más se usa para repartir el trabajo. */}
+        {secciones.asesores}
+        {gruposPara(permitidas).map((g) => (
+          <section key={g.titulo} className="mt-1 border-t border-border pt-1">
             <h2 className="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">{g.titulo}</h2>
             {g.vistas.map(fila)}
           </section>
         ))}
+        {secciones.etiquetas}
+        {secciones.canales}
       </div>
       <div className="mt-1 border-t border-border pt-1.5">
-        <div className="px-1 pb-1">{listas}</div>
         <FilaAparte icono={Archive} texto="Archivadas" plural="archivados" n={conteo?.archived ?? 0} activa={aparte === "archivadas"} onClick={onArchivadas} />
         <FilaAparte icono={ShieldBan} texto="Bloqueados" plural="bloqueados" n={conteo?.blocked ?? 0} activa={aparte === "bloqueados"} onClick={onBloqueados} />
       </div>
@@ -181,7 +179,7 @@ function ContenidoDeFiltros({ vista, permitidas, conteo, listas, onElegir, onArc
  */
 export function ColumnaDeFiltros(props: PropsContenido) {
   return (
-    <nav aria-label="Filtros de la bandeja" className="scroll-thin flex h-full w-[224px] shrink-0 flex-col overflow-y-auto border-r border-border bg-surface p-2 pt-3">
+    <nav aria-label="Filtros de la bandeja" className="scroll-thin flex h-full w-[272px] shrink-0 flex-col overflow-y-auto border-r border-border bg-surface p-2 pt-3">
       <ContenidoDeFiltros {...props} />
     </nav>
   );
