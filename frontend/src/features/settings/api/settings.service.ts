@@ -27,6 +27,8 @@ export interface AccountSettings {
   saleLabel: string;
   niche: string | null;
   monthlySalesGoal: string | null;
+  /** Interruptor de todos los tiempos de respuesta. */
+  slaEnabled: boolean;
   slaNewLeadMinutes: number;
   slaOngoingMinutes: number;
   slaResolutionHours: number | null;

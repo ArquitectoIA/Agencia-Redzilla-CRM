@@ -54,14 +54,13 @@ describe('Filtrar la Bandeja por varias etapas', () => {
     expect(deEtapas(conversationFindMany.mock.calls[0]![0])[0].in).toHaveLength(20);
   });
 
-  it('se cruza con embudo, canal, asesor y etiqueta', async () => {
+  it('se cruza con canal, asesor y etiqueta', async () => {
     const { service, as, conversationFindMany } = setup();
-    await as(() => service.list({ view: 'all', stageId: 's1', pipelineId: 'p1', channelId: 'c1', assigneeId: 'u2', tagId: 't1' }));
+    await as(() => service.list({ view: 'all', stageId: 's1', channelId: 'c1', assigneeId: 'u2', tagId: 't1' }));
     const and = conversationFindMany.mock.calls[0]![0].where.AND as Record<string, any>[];
     expect(and).toContainEqual({ channelId: { in: ['c1'] } });
     expect(and).toContainEqual({ assigneeId: { in: ['u2'] } });
     expect(and).toContainEqual({ person: { tags: { some: { tagId: { in: ['t1'] } } } } });
     expect(and).toContainEqual({ person: { opportunities: { some: { stageId: { in: ['s1'] } } } } });
-    expect(and).toContainEqual({ person: { opportunities: { some: { pipelineId: { in: ['p1'] } } } } });
   });
 });

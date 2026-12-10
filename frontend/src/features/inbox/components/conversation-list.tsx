@@ -21,7 +21,7 @@ import { ATAJOS, atajoDeTecla, chatVecino } from "../lib/atajos";
 import { alternarEtiqueta, alternarIdDelFiltro, etiquetasDelFiltro, idsDelFiltro, VACIO_DE_VISTA } from "../lib/filters";
 import { AdministrarEtiquetas } from "./administrar-etiquetas";
 import { ColumnaDeFiltros, PanelDeFiltros, type Secciones } from "./panel-de-filtros";
-import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionDeCanales, SeccionDeEmbudos, SeccionDeEtapas, SeccionDeEtiquetas, SeccionDeEtiquetasDelSistema } from "./secciones-de-filtros";
+import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionDeCanales, SeccionDeEtapas, SeccionDeEtiquetas, SeccionDeEtiquetasDelSistema } from "./secciones-de-filtros";
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
 import { MenuConfiguracion } from "./menu-configuracion";
 import { ConversationItem } from "./conversation-item";
@@ -102,7 +102,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     window.addEventListener("keydown", alTeclear);
     return () => window.removeEventListener("keydown", alTeclear);
   });
-  const filtrosAvanzados = [filtros.channelId, filtros.assigneeId, filtros.tagId, filtros.pipelineId, filtros.stageId, filtros.favorite].filter(Boolean).length;
+  const filtrosAvanzados = [filtros.channelId, filtros.assigneeId, filtros.tagId, filtros.stageId, filtros.favorite].filter(Boolean).length;
   const etiquetasElegidas = etiquetasDelFiltro(filtros.tagId);
   const nombreDeLaLista = filtros.favorite ? "Favoritos" : etiquetasElegidas.length > 1 ? `${etiquetasElegidas.length} etiquetas` : etiquetasElegidas.length === 1 ? tags?.find((t) => t.id === etiquetasElegidas[0])?.name : undefined;
   const hayFiltros = filtrosAvanzados > 0 || !!filtros.search;
@@ -150,7 +150,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   // Desde 1280 px los filtros van en una columna fija a la izquierda; por debajo, en el desplegable «Filtrando por».
   const conColumna = useMediaQuery(ANCHO.columna);
   // «Todas» es volver al punto de partida: además de la vista, suelta asesores, etiquetas, favoritos y canales (la búsqueda se queda).
-  const soltarFiltros = { assigneeId: undefined, tagId: undefined, pipelineId: undefined, stageId: undefined, favorite: undefined, channelId: undefined };
+  const soltarFiltros = { assigneeId: undefined, tagId: undefined, stageId: undefined, favorite: undefined, channelId: undefined };
   const [administrandoEtiquetas, setAdministrandoEtiquetas] = useState(false);
   const puedeAdministrarEtiquetas = !!account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
   // Las etiquetas del sistema van en su sección; el resto, en «Etiquetas». Las dos usan el mismo filtro (varias a la vez, «cualquiera»).
@@ -191,14 +191,6 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         onQuitar={() => quitarEtiquetas((id) => idsDelSistema.has(id))}
       />
     ),
-    embudos: (
-      <SeccionDeEmbudos
-        embudos={embudos}
-        elegidos={idsDelFiltro(filtros.pipelineId)}
-        onAlternar={(id) => cambiar((actuales) => ({ pipelineId: alternarIdDelFiltro(actuales.pipelineId, id) }))}
-        onQuitar={() => cambiar({ pipelineId: undefined })}
-      />
-    ),
     etapas: (
       <SeccionDeEtapas
         embudos={embudos}
@@ -217,7 +209,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     ),
   };
 
-  const quitarFiltros = { channelId: undefined, assigneeId: undefined, tagId: undefined, pipelineId: undefined, stageId: undefined, favorite: undefined, search: undefined };
+  const quitarFiltros = { channelId: undefined, assigneeId: undefined, tagId: undefined, stageId: undefined, favorite: undefined, search: undefined };
 
   const vacio = filtros.search
     ? { titulo: `Nada coincide con «${filtros.search}»`, descripcion: "Prueba con otra palabra del nombre, el teléfono o el mensaje." }

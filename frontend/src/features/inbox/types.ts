@@ -207,8 +207,6 @@ export interface InboxFilters {
   channelId?: string;
   assigneeId?: string;
   tagId?: string;
-  /** Uno o varios embudos separados por coma («a,b»). */
-  pipelineId?: string;
   /** Una o varias etapas de embudo separadas por coma. */
   stageId?: string;
   search?: string;
