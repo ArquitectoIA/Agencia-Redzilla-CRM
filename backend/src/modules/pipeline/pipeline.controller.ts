@@ -65,6 +65,8 @@ const availableQuery = z.object({ search: z.string().max(100).optional() });
 const orderSchema = z.object({ ids: z.array(z.string()).min(1) });
 
 const pipelineNameSchema = z.object({ name: z.string().trim().min(1).max(60) });
+const pipelineCreateSchema = pipelineNameSchema.extend({ channelId: z.string().nullish() });
+const pipelineUpdateSchema = z.object({ name: z.string().trim().min(1).max(60).optional(), channelId: z.string().nullable().optional() });
 
 const listQuery = z.object({
   pipelineId: z.string().optional(),
@@ -100,8 +102,8 @@ export class PipelineController {
 
   @AccountScoped('OWNER', 'ADMIN')
   @Post()
-  createPipeline(@Body({ schema: pipelineNameSchema }) body: z.infer<typeof pipelineNameSchema>) {
-    return this.pipeline.createPipeline(body.name);
+  createPipeline(@Body({ schema: pipelineCreateSchema }) body: z.infer<typeof pipelineCreateSchema>) {
+    return this.pipeline.createPipeline(body.name, body.channelId);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
@@ -124,8 +126,8 @@ export class PipelineController {
 
   @AccountScoped('OWNER', 'ADMIN')
   @Patch(':pipelineId')
-  renamePipeline(@Param('pipelineId') pipelineId: string, @Body({ schema: pipelineNameSchema }) body: z.infer<typeof pipelineNameSchema>) {
-    return this.pipeline.renamePipeline(pipelineId, body.name);
+  updatePipeline(@Param('pipelineId') pipelineId: string, @Body({ schema: pipelineUpdateSchema }) body: z.infer<typeof pipelineUpdateSchema>) {
+    return this.pipeline.updatePipeline(pipelineId, body);
   }
 
   @AccountScoped('OWNER', 'ADMIN')

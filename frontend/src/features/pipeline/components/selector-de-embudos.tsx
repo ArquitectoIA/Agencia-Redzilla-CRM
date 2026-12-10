@@ -8,7 +8,9 @@ import { CSS } from "@dnd-kit/utilities";
 import { MoreVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
-import { Input } from "@/components/ui/primitives";
+import { Field, Input, Select } from "@/components/ui/primitives";
+import { CHANNEL_META, ChannelIcon } from "@/features/inbox/components/channel-icon";
+import { useChannels } from "@/features/settings/hooks/use-settings";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { cn } from "@/lib/utils";
 import { usePipelineMutations } from "../hooks/use-pipeline";
@@ -44,7 +46,8 @@ function Pestana({ p, activa, puedeAdministrar, onElegir, acciones }: { p: Pipel
       )}
     >
       {activa ? <span aria-hidden className="absolute inset-x-3 top-0 h-[3px] rounded-b-full bg-brand" /> : null}
-      <span className="min-w-0 flex-1 truncate">{p.name}</span>
+      {p.channel ? <ChannelIcon type={p.channel.type} className="size-3.5 shrink-0" /> : null}
+      <span className="min-w-0 flex-1 truncate" title={p.channel ? `${p.name} · ${p.channel.displayIdentifier ?? p.channel.name}` : p.name}>{p.name}</span>
       {activa && puedeAdministrar ? (
         <DropdownMenu>
           <DropdownTrigger asChild>
@@ -60,7 +63,7 @@ function Pestana({ p, activa, puedeAdministrar, onElegir, acciones }: { p: Pipel
           </DropdownTrigger>
           <DropdownContent align="start">
             <DropdownItem onSelect={() => acciones.onRenombrar(p)}>
-              <Pencil /> Cambiar nombre
+              <Pencil /> Editar embudo
             </DropdownItem>
             <DropdownItem onSelect={() => acciones.onBorrar(p)} className="text-danger data-[highlighted]:bg-danger/10 [&_svg]:text-danger">
               <Trash2 /> Eliminar embudo
@@ -79,7 +82,7 @@ function Pestana({ p, activa, puedeAdministrar, onElegir, acciones }: { p: Pipel
       <ContextMenu.Portal>
         <ContextMenu.Content className="z-50 min-w-48 animate-fade-in rounded-xl border border-border bg-surface p-1 shadow-pop">
           <ContextMenu.Item className={claseItemContexto} onSelect={() => acciones.onRenombrar(p)}>
-            <Pencil /> Cambiar nombre
+            <Pencil /> Editar embudo
           </ContextMenu.Item>
           <ContextMenu.Item className={cn(claseItemContexto, "text-danger data-[highlighted]:bg-danger/10 [&_svg]:text-danger")} onSelect={() => acciones.onBorrar(p)}>
             <Trash2 /> Eliminar embudo
@@ -95,22 +98,30 @@ function Pestana({ p, activa, puedeAdministrar, onElegir, acciones }: { p: Pipel
  * con «+», cambiar el nombre o eliminar (clic derecho) y reordenar arrastrando una pestaña mantenida pulsada.
  * Se pueden eliminar todos los embudos.
  */
-export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra }: { pipelines: Pipeline[]; activoId: string; onElegir: (id: string) => void; extra?: ReactNode }) {
+export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearPedido }: { pipelines: Pipeline[]; activoId: string; onElegir: (id: string) => void; extra?: ReactNode; /** Cada vez que sube este número se abre «Nuevo embudo» (lo usa el estado vacío de la página). */ crearPedido?: number }) {
   const account = useActiveAccount();
   const puedeAdministrar = account?.role === "OWNER" || account?.role === "ADMIN";
-  const { createPipeline, renamePipeline, deletePipeline, reorderPipelines } = usePipelineMutations();
-  const [dialogo, setDialogo] = useState<{ tipo: "crear" | "renombrar" | "borrar"; p?: Pipeline } | null>(null);
+  const { createPipeline, updatePipeline, deletePipeline, reorderPipelines } = usePipelineMutations();
+  const { data: canales } = useChannels();
+  const [numero, setNumero] = useState("");
+  const [dialogoElegido, setDialogo] = useState<{ tipo: "crear" | "renombrar" | "borrar"; p?: Pipeline } | null>(null);
+  // Una petición de «Nuevo embudo» desde fuera abre el diálogo hasta que se cierra.
+  const [pedidoAtendido, setPedidoAtendido] = useState(0);
+  const dialogo: { tipo: "crear" | "renombrar" | "borrar"; p?: Pipeline } | null = crearPedido && crearPedido !== pedidoAtendido ? { tipo: "crear" } : dialogoElegido;
   const [nombre, setNombre] = useState("");
   // Ratón: se arrastra al pulsar y mover unos píxeles (como en Chrome); un clic normal solo elige la pestaña. Dedo: mantener pulsado un momento.
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 5 } }), useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }));
 
   const cerrar = () => {
     setDialogo(null);
+    setPedidoAtendido(crearPedido ?? 0);
     setNombre("");
+    setNumero("");
   };
   const acciones: AccionesDePestana = {
     onRenombrar: (p) => {
       setNombre(p.name);
+      setNumero(p.channelId ?? "");
       setDialogo({ tipo: "renombrar", p });
     },
     onBorrar: (p) => setDialogo({ tipo: "borrar", p }),
@@ -118,8 +129,8 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra }: { pi
 
   function guardar() {
     if (!nombre.trim()) return;
-    if (dialogo?.tipo === "crear") createPipeline.mutate(nombre.trim(), { onSuccess: (lista) => (onElegir(lista[lista.length - 1].id), cerrar()) });
-    else if (dialogo?.p) renamePipeline.mutate({ id: dialogo.p.id, name: nombre.trim() }, { onSuccess: cerrar });
+    if (dialogo?.tipo === "crear") createPipeline.mutate({ name: nombre.trim(), channelId: numero || null }, { onSuccess: (lista) => (onElegir(lista[lista.length - 1].id), cerrar()) });
+    else if (dialogo?.p) updatePipeline.mutate({ id: dialogo.p.id, name: nombre.trim(), channelId: numero || null }, { onSuccess: cerrar });
   }
 
   function alSoltar(e: DragEndEvent) {
@@ -129,6 +140,10 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra }: { pi
     reorderPipelines.mutate(nuevo);
   }
 
+  // Un número solo puede tener un embudo: se ofrecen los que están libres (y, al editar, el propio del embudo).
+  const libres = (canales ?? []).filter((c) => !pipelines.some((p) => p.channelId === c.id && p.id !== dialogo?.p?.id));
+  const sinNumerosLibres = dialogo?.tipo === "crear" && !!canales?.length && !libres.length;
+  const faltaNumero = dialogo?.tipo === "crear" && libres.length > 0 && !numero;
   const aBorrar = dialogo?.tipo === "borrar" ? dialogo.p : undefined;
   const cuantas = aBorrar?._count?.opportunities ?? 0;
 
@@ -159,8 +174,8 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra }: { pi
       <Dialog
         open={dialogo?.tipo === "crear" || dialogo?.tipo === "renombrar"}
         onOpenChange={(v) => !v && cerrar()}
-        title={dialogo?.tipo === "crear" ? "Nuevo embudo" : "Cambiar nombre"}
-        description={dialogo?.tipo === "crear" ? "Nace con las etapas de siempre (Nuevo, Calificado, Propuesta…). Luego las puedes ajustar." : undefined}
+        title={dialogo?.tipo === "crear" ? "Nuevo embudo" : "Editar embudo"}
+        description={dialogo?.tipo === "crear" ? "Cada número tiene un solo embudo. Nace con las etapas de siempre (Nuevo, Calificado, Propuesta…) y luego las puedes ajustar." : "Un número solo puede tener un embudo."}
         footer={
           <>
             <Button variant="ghost" onClick={cerrar}>
@@ -168,8 +183,8 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra }: { pi
             </Button>
             <Button
               variant="primary"
-              disabled={!nombre.trim()}
-              loading={createPipeline.isPending || renamePipeline.isPending}
+              disabled={!nombre.trim() || sinNumerosLibres || faltaNumero}
+              loading={createPipeline.isPending || updatePipeline.isPending}
               onClick={guardar}
             >
               {dialogo?.tipo === "crear" ? "Crear" : "Guardar"}
@@ -177,7 +192,23 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra }: { pi
           </>
         }
       >
-        <Input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} placeholder="Ej.: Postventa, Alianzas…" onKeyDown={(e) => e.key === "Enter" && nombre.trim() && guardar()} />
+        <div className="space-y-3">
+          <Input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} placeholder="Ej.: Postventa, Alianzas…" aria-label="Nombre del embudo" onKeyDown={(e) => e.key === "Enter" && nombre.trim() && !sinNumerosLibres && !faltaNumero && guardar()} />
+          {sinNumerosLibres ? (
+            <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">Todos tus números ya tienen su embudo. Conecta otro número o elimina un embudo para crear uno nuevo.</p>
+          ) : canales?.length ? (
+            <Field label="Número del embudo">
+              <Select value={numero} onChange={(e) => setNumero(e.target.value)} aria-label="Número del embudo">
+                <option value="">{dialogo?.tipo === "crear" ? "Elige un número…" : "Sin número"}</option>
+                {libres.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {CHANNEL_META[c.type].label} · {c.displayIdentifier ?? c.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : null}
+        </div>
       </Dialog>
 
       <Dialog

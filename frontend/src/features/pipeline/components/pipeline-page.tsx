@@ -13,7 +13,7 @@ import { useMemberMap } from "@/features/team";
 import { formatMoney, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { pipelineService } from "../api/pipeline.service";
-import { useBoard, usePipelineMutations, usePipelines } from "../hooks/use-pipeline";
+import { useBoard, usePipelines } from "../hooks/use-pipeline";
 import { consultaDeFiltros, filtrosAUrl, filtrosDeUrl, type FiltrosEmbudo } from "../lib/filtros";
 import type { BoardCard } from "../types";
 import { BarraDeFiltros } from "./barra-de-filtros";
@@ -48,8 +48,7 @@ export function PipelinePage() {
   const [embudoElegido, setEmbudoElegido] = useState<string>(() => params.get("embudo") ?? "");
   const [chat, setChat] = useState<{ id: string; personId: string } | null>(null);
   const { data: pipelines } = usePipelines();
-  const { createPipeline } = usePipelineMutations();
-  const crearEmbudoVacio = () => createPipeline.mutate("Ventas", { onSuccess: (l) => setEmbudoElegido(l[0]?.id ?? "") });
+  const [crearPedido, setCrearPedido] = useState(0);
   const members = useMemberMap();
 
   const embudoActivo = pipelines?.find((p) => p.id === embudoElegido) ?? pipelines?.find((p) => p.isDefault) ?? pipelines?.[0];
@@ -99,7 +98,7 @@ export function PipelinePage() {
           }
         />
         <div className="mt-4 space-y-3">
-          {pipelines && pipelines.length ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo?.id ?? ""} onElegir={setEmbudoElegido} /> : null}
+          {pipelines ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo?.id ?? ""} onElegir={setEmbudoElegido} crearPedido={crearPedido} /> : null}
           <BarraDeFiltros filtros={filtros} onCambiar={setFiltros} />
           {view === "list" ? (
             <Segmented
@@ -123,7 +122,7 @@ export function PipelinePage() {
                 <p className="font-display text-lg font-bold">No tienes embudos</p>
                 <p className="text-sm text-muted">Crea el primero para volver a organizar tus oportunidades por etapas.</p>
                 {account?.role === "OWNER" || account?.role === "ADMIN" ? (
-                  <Button variant="primary" onClick={() => crearEmbudoVacio()}>
+                  <Button variant="primary" onClick={() => setCrearPedido((n) => n + 1)}>
                     <Plus /> Crear embudo
                   </Button>
                 ) : (

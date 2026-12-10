@@ -85,8 +85,8 @@ export function usePipelineMutations() {
       },
       onError: (e) => toast.error(e.message),
     }),
-    renamePipeline: useMutation({
-      mutationFn: (v: { id: string; name: string }) => pipelineService.renamePipeline(v.id, v.name),
+    updatePipeline: useMutation({
+      mutationFn: (v: { id: string; name?: string; channelId?: string | null }) => pipelineService.updatePipeline(v.id, { name: v.name, channelId: v.channelId }),
       onSuccess: refresh,
       onError: (e) => toast.error(e.message),
     }),

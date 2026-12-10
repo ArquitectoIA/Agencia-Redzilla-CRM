@@ -10,6 +10,27 @@ const conChat = (page: Page) => tarjetas(page).filter({ hasText: /Último mensaj
 /** Un clic rápido en una parte neutra de la tarjeta (no en el nombre ni en un botón) abre su chat. */
 const abrirChatDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.getByText(/Último mensaje/).click();
 
+/** Elige el primer número sin embudo del selector (si no hay números en la cuenta, no hay selector). */
+async function elegirNumeroLibre(page: Page) {
+  const selector = page.getByRole("dialog").getByLabel("Número del embudo");
+  if (!(await selector.isVisible())) return;
+  const opciones = await selector.locator("option").evaluateAll((o) => o.map((e) => (e as HTMLOptionElement).value).filter(Boolean));
+  expect(opciones.length, "hace falta un número sin embudo para esta prueba").toBeGreaterThan(0);
+  await selector.selectOption(opciones[0]);
+}
+
+/** Crea un embudo con su número libre, desde el «+» o, si la cuenta no tiene ninguno, desde el estado vacío. */
+async function crearEmbudo(page: Page, nombre: string) {
+  const vacio = page.getByRole("button", { name: "Crear embudo" });
+  const mas = page.getByRole("button", { name: "Nuevo embudo" });
+  await expect(vacio.or(mas)).toBeVisible();
+  await (await vacio.isVisible() ? vacio : mas).click();
+  await page.getByPlaceholder(/Postventa/).fill(nombre);
+  await elegirNumeroLibre(page);
+  await page.getByRole("button", { name: "Crear", exact: true }).click();
+  await expect(page.getByRole("tab", { name: nombre })).toHaveAttribute("aria-selected", "true");
+}
+
 async function abrirEmbudo(page: Page) {
   await abrir(page, "/pipeline");
   await expect(tarjetas(page).first()).toBeVisible();
@@ -99,9 +120,7 @@ test.describe("Embudo de ventas", () => {
   test("se crea un embudo nuevo, aparece como pestaña y se puede borrar", async ({ app }) => {
     await abrirEmbudo(app);
     const nombre = `Prueba ${Date.now() % 100000}`;
-    await app.getByRole("button", { name: "Nuevo embudo" }).click();
-    await app.getByPlaceholder(/Postventa/).fill(nombre);
-    await app.getByRole("button", { name: "Crear", exact: true }).click();
+    await crearEmbudo(app, nombre);
     const pestana = app.getByRole("tab", { name: nombre });
     await expect(pestana).toHaveAttribute("aria-selected", "true");
     await expect(app.locator("[data-columna]").first()).toBeVisible();
@@ -116,19 +135,11 @@ test.describe("Embudo de ventas", () => {
     test.skip(isMobile, "el arrastre con ratón es de escritorio");
     // No depende de las tarjetas: crea sus propias pestañas (y si la cuenta no tenía ninguna, parte del estado vacío).
     await abrir(app, "/pipeline");
-    const vacio = app.getByRole("button", { name: "Crear embudo" });
-    const mas = app.getByRole("button", { name: "Nuevo embudo" });
-    await expect(vacio.or(mas)).toBeVisible();
-    if (await vacio.isVisible()) await vacio.click();
-    await expect(mas).toBeVisible();
     const sello = Date.now() % 100000;
     const primero = `Uno ${sello}`;
     const segundo = `Dos ${sello}`;
     for (const nombre of [primero, segundo]) {
-      await mas.click();
-      await app.getByPlaceholder(/Postventa/).fill(nombre);
-      await app.getByRole("button", { name: "Crear", exact: true }).click();
-      await expect(app.getByRole("tab", { name: nombre })).toHaveAttribute("aria-selected", "true");
+      await crearEmbudo(app, nombre);
     }
     const nombres = () => app.getByRole("tab").evaluateAll((el) => el.map((e) => e.getAttribute("data-pestana")));
     const orden = await nombres();
@@ -155,16 +166,8 @@ test.describe("Embudo de ventas", () => {
   test("«Añadir» en una columna pone al contacto en esa columna y ya no se ofrece de nuevo", async ({ app }) => {
     // Embudo propio y vacío, para no depender de los datos de demostración.
     await abrir(app, "/pipeline");
-    const vacio = app.getByRole("button", { name: "Crear embudo" });
-    const mas = app.getByRole("button", { name: "Nuevo embudo" });
-    await expect(vacio.or(mas)).toBeVisible();
-    if (await vacio.isVisible()) await vacio.click();
-    await expect(mas).toBeVisible();
     const nombre = `Manual ${Date.now() % 100000}`;
-    await mas.click();
-    await app.getByPlaceholder(/Postventa/).fill(nombre);
-    await app.getByRole("button", { name: "Crear", exact: true }).click();
-    await expect(app.getByRole("tab", { name: nombre })).toHaveAttribute("aria-selected", "true");
+    await crearEmbudo(app, nombre);
     await expect(tarjetas(app)).toHaveCount(0);
 
     // Ya no hay botón «Nueva oportunidad» arriba: se añade desde cada columna.
@@ -192,6 +195,33 @@ test.describe("Embudo de ventas", () => {
     await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
     await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
     await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
+  });
+
+  test("cada número tiene un solo embudo: el número usado deja de ofrecerse y se libera al borrar el embudo", async ({ app }) => {
+    await abrir(app, "/pipeline");
+    const nombre = `Numero ${Date.now() % 100000}`;
+    // Se mira qué números hay libres antes y después de crear.
+    const libres = async () => {
+      const vacio = app.getByRole("button", { name: "Crear embudo" });
+      const mas = app.getByRole("button", { name: "Nuevo embudo" });
+      await expect(vacio.or(mas)).toBeVisible();
+      await (await vacio.isVisible() ? vacio : mas).click();
+      const selector = app.getByRole("dialog").getByLabel("Número del embudo");
+      const valores = (await selector.isVisible()) ? await selector.locator("option").evaluateAll((o) => o.map((e) => (e as HTMLOptionElement).value).filter(Boolean)) : [];
+      await app.keyboard.press("Escape");
+      await expect(app.getByRole("dialog")).toHaveCount(0);
+      return valores;
+    };
+    const antes = await libres();
+    test.skip(antes.length === 0, "esta cuenta no tiene números libres");
+    await crearEmbudo(app, nombre);
+    const despues = await libres();
+    expect(despues.length).toBe(antes.length - 1);
+    await app.getByRole("tab", { name: nombre }).click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
+    await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
+    expect((await libres()).length).toBe(antes.length);
   });
 
   test("la tarjeta muestra canal, asesor e IA; las etiquetas se despliegan; el menú ⋮ trae las opciones", async ({ app }) => {
