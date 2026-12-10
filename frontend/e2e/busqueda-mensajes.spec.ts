@@ -7,7 +7,7 @@ import { abrir, expect, test } from "./fixtures";
  * es un mensaje viejo de «Laura Gómez»; su último mensaje es otro.
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
-const buscador = (page: Page) => page.getByPlaceholder(/Buscar por nombre/);
+const buscador = (page: Page) => page.getByPlaceholder(/Nombre, @usuario/);
 
 test.describe("Búsqueda en los mensajes", () => {
   test("encuentra una frase que no está en el último mensaje y muestra dónde", async ({ app }) => {
@@ -48,7 +48,8 @@ test.describe("Búsqueda en los mensajes", () => {
   test("abrir un resultado conserva la búsqueda y la vista", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas&q=cotizaci%C3%B3n");
     await fila(app, /Laura Gómez/).click();
-    await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+\?vista=todas&q=cotizaci/);
+    // «Todas» es la vista por defecto y no se escribe en la dirección: queda solo la búsqueda.
+    await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+\?q=cotizaci/);
   });
 
   test("sin resultados dice qué se buscó", async ({ app }) => {

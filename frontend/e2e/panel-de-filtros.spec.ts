@@ -15,11 +15,12 @@ test.describe("Filtros de la bandeja (columna y desplegable)", () => {
     await expect(app.getByRole("heading", { name: "Atención" })).toBeVisible();
     await expect(app.getByRole("heading", { name: "Reparto" })).toBeVisible();
     const vistas = await panelDeFiltros(app).getByRole("button").allInnerTexts();
-    expect(nombres(vistas)).toEqual(["Sin responder", "No leídas", "Requiere asesor", "Vencidas", "Asignadas a mí", "Sin asignar", "Con la IA", "Todas"]);
+    // «Todas» va primero, sola; después Atención y Reparto.
+    expect(nombres(vistas)).toEqual(["Todas", "Sin responder", "No leídas", "Requiere asesor", "Vencidas", "Asignadas a mí", "Sin asignar", "Con la IA"]);
   });
 
-  test("la vista activa va marcada", async ({ app }) => {
-    await abrir(app, "/bandeja?vista=todas");
+  test("la vista activa va marcada, y al entrar es «Todas»", async ({ app }) => {
+    await abrir(app, "/bandeja");
     await abrirFiltros(app);
     await expect(panelDeFiltros(app).getByRole("button", { name: /^Todas/ })).toHaveAttribute("aria-pressed", "true");
     await expect(panelDeFiltros(app).getByRole("button", { name: /^Sin responder/ })).toHaveAttribute("aria-pressed", "false");
@@ -74,7 +75,7 @@ test.describe("Filtros en columna fija (desde 1280 px)", () => {
     await expect(columnaDeFiltros(app)).toBeVisible();
     await expect(panelDeFiltros(app)).toBeVisible();
     await expect(botonDeFiltros(app)).toHaveCount(0);
-    await esperarVista(app, "Sin responder");
+    await esperarVista(app, "Todas");
   });
 
   test("elegir una vista la deja en la dirección y la columna sigue ahí", async ({ app }) => {
@@ -83,7 +84,7 @@ test.describe("Filtros en columna fija (desde 1280 px)", () => {
     await expect(app).toHaveURL(/vista=vencidas/);
     await expect(columnaDeFiltros(app)).toBeVisible();
     await esperarVista(app, "Vencidas");
-    await esperarVista(app, "Sin responder", false);
+    await esperarVista(app, "Todas", false);
   });
 
   test("la columna queda a la izquierda de la lista, con el menú de la app recortado a íconos", async ({ app }) => {
@@ -118,9 +119,9 @@ test.describe("Filtros en columna fija (desde 1280 px)", () => {
     await expect(columnaDeFiltros(app)).toBeVisible();
     await expect(panelDeFiltros(app).getByRole("button", { pressed: true })).toHaveCount(0);
     await expect(app.getByRole("button", { name: /Volver a la bandeja/ })).toHaveCount(0);
-    await elegirVista(app, /^Todas/);
+    await elegirVista(app, /^Vencidas/);
     await expect(app).not.toHaveURL(/archivadas/);
-    await expect(app).toHaveURL(/vista=todas/);
+    await expect(app).toHaveURL(/vista=vencidas/);
   });
 });
 
@@ -132,7 +133,7 @@ test.describe("Filtros en desplegable (bajo 1280 px)", () => {
   test("arranca cerrado y la fila dice qué filtro está activo", async ({ app }) => {
     await abrir(app, "/bandeja");
     await expect(botonDeFiltros(app)).toHaveAttribute("aria-expanded", "false");
-    await expect(botonDeFiltros(app)).toContainText("Sin responder");
+    await expect(botonDeFiltros(app)).toContainText("Todas");
     await expect(panelDeFiltros(app)).toHaveCount(0);
     await expect(columnaDeFiltros(app)).toHaveCount(0);
   });

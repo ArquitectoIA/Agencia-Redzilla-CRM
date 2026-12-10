@@ -9,7 +9,7 @@ test.describe("Bandeja: humo", () => {
   test("abre la bandeja con sesión y muestra las conversaciones de la demo", async ({ app }) => {
     await abrir(app, "/bandeja");
     await expect(app.getByRole("heading", { name: "Bandeja", exact: true })).toBeVisible();
-    await expect(app.getByPlaceholder(/Buscar por nombre/)).toBeVisible();
+    await expect(app.getByPlaceholder(/Nombre, @usuario/)).toBeVisible();
     // La demo trae conversaciones; con la vista inicial («Sin responder») hay al menos una.
     await expect(app.locator('a[href^="/bandeja/"]').first()).toBeVisible();
   });
@@ -18,7 +18,8 @@ test.describe("Bandeja: humo", () => {
     await abrir(app, "/bandeja");
     await app.locator('a[href^="/bandeja/"]').first().click();
     await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+/);
-    await expect(app.getByPlaceholder(/Escribe un mensaje/)).toBeVisible();
+    // El chat de arriba puede tener la ventana de 24 h cerrada: entonces en vez de la caja de escribir sale su aviso.
+    await expect(app.getByPlaceholder(/Escribe un mensaje/).or(app.getByText(/ventana de 24 horas está cerrada/))).toBeVisible();
   });
 
   test("la página no tiene desplazamiento horizontal", async ({ app }) => {

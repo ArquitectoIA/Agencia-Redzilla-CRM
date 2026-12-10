@@ -17,24 +17,19 @@ const ICONO: Record<InboxView, LucideIcon> = {
   all: Inbox,
 };
 
-// Cada filtro con su propio color: el ícono va en un recuadro de color para que se distinga de un vistazo.
-const COLOR: Record<string, string> = {
-  unanswered: "bg-rose-500/15 text-rose-600",
-  unread: "bg-sky-500/15 text-sky-600",
-  handoff: "bg-amber-500/20 text-amber-600",
-  overdue: "bg-red-500/15 text-red-600",
-  mine: "bg-emerald-500/15 text-emerald-600",
-  unassigned: "bg-slate-500/15 text-slate-600",
-  bot: "bg-violet-500/15 text-violet-600",
-  all: "bg-indigo-500/15 text-indigo-600",
-  archivadas: "bg-orange-500/15 text-orange-600",
-  bloqueados: "bg-fuchsia-500/15 text-fuchsia-600",
-};
+/** Ícono de línea fina, sin recuadro ni color: en gris, y en el color de la marca solo en el filtro activo (para no hacer ruido). */
+function IconoDeFiltro({ icono: Ic }: { icono: LucideIcon }) {
+  return <Ic aria-hidden className="size-[18px] shrink-0 text-muted transition-colors group-hover:text-foreground group-aria-pressed:text-brand" strokeWidth={1.75} />;
+}
 
-function Chip({ icono: Icono, clave, activo }: { icono: LucideIcon; clave: string; activo?: boolean }) {
+/** Una fila de filtro: hover suave, y el activo con fondo tenue y una barrita de la marca a la izquierda. */
+const FILA = "group relative flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm transition-colors before:absolute before:top-1.5 before:bottom-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-transparent before:transition-colors aria-pressed:bg-brand/10 aria-pressed:font-semibold aria-pressed:text-brand aria-pressed:before:bg-brand font-medium text-foreground hover:bg-surface-2 aria-pressed:hover:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand";
+
+/** La cantidad: un número sencillo a la derecha, sin bolita. En «Vencidas» va en rojo y en el filtro activo, en el color de la marca. */
+function Cantidad({ n, peligro, etiqueta }: { n: number; peligro?: boolean; etiqueta?: string }) {
   return (
-    <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-lg transition", activo ? "bg-brand text-white shadow-sm" : COLOR[clave])}>
-      <Icono className="size-[18px]" strokeWidth={2.25} />
+    <span aria-label={etiqueta} className={cn("ml-auto tabular text-xs font-semibold", peligro ? "text-danger" : "text-muted group-aria-pressed:text-brand")}>
+      {n}
     </span>
   );
 }
@@ -113,14 +108,14 @@ export function PanelDeFiltros({
         onClick={() => setAbierto((a) => !a)}
         className="flex h-11 w-full items-center gap-3 rounded-xl border border-border bg-surface px-3 text-left transition hover:bg-surface-2"
       >
-        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand text-brand-foreground">
-          <Activa className="size-4" />
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand">
+          <Activa className="size-[18px]" strokeWidth={1.75} />
         </span>
         <span className="flex min-w-0 flex-col leading-tight">
           <span className="text-[11px] font-medium text-muted">Filtrando por</span>
           <span className="truncate text-sm font-bold">{VIEW_LABEL[vista]}</span>
         </span>
-        {listaActiva ? <span className="ml-auto max-w-[40%] truncate rounded-full bg-foreground px-2 py-0.5 text-[11px] font-semibold text-background">{listaActiva}</span> : null}
+        {listaActiva ? <span className="ml-auto max-w-[40%] truncate rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-semibold text-brand">{listaActiva}</span> : null}
         {cantidad(vista) > 0 ? <span className={cn(!listaActiva && "ml-auto", "tabular text-xs font-bold", vista === "overdue" ? "text-danger" : "text-muted")}>{cantidad(vista)}</span> : listaActiva ? null : <span className="ml-auto" />}
         <ChevronDown className={cn("size-4 shrink-0 text-muted transition-transform", abierto && "rotate-180")} />
       </button>
@@ -148,37 +143,33 @@ type PropsContenido = {
 /** Las vistas en sus dos grupos, las listas y, aparte, Archivadas y Bloqueados: lo mismo en el desplegable y en la columna fija. */
 function ContenidoDeFiltros({ vista, permitidas, conteo, listas, onElegir, onArchivadas, onBloqueados, aparte }: PropsContenido) {
   const cantidad = (v: InboxView) => (conteo && v !== "all" ? conteo[v] : 0);
+  const fila = (v: InboxView) => {
+    const activo = v === vista && !aparte;
+    const n = cantidad(v);
+    return (
+      <button key={v} type="button" aria-pressed={activo} onClick={() => onElegir(v)} className={FILA}>
+        <IconoDeFiltro icono={ICONO[v]} />
+        {VIEW_LABEL[v]}
+        {n > 0 ? <Cantidad n={n} peligro={v === "overdue"} /> : null}
+      </button>
+    );
+  };
   return (
     <>
       <div role="group" aria-label="Vistas de la bandeja">
+        {/* «Todas» va primero y sola: es el punto de partida; lo demás son recortes de ella. */}
+        {permitidas.includes("all") ? <div className="pb-1">{fila("all")}</div> : null}
         {gruposPara(permitidas).map((g, i) => (
-          <section key={g.titulo} className={cn(i > 0 && "mt-1 border-t border-border pt-1")}>
-            <h2 className="px-2.5 pt-2 pb-1 text-[10.5px] font-extrabold tracking-wider text-muted uppercase">{g.titulo}</h2>
-            {g.vistas.map((v) => {
-              const Icono = ICONO[v];
-              const activo = v === vista && !aparte;
-              const n = cantidad(v);
-              return (
-                <button
-                  key={v}
-                  type="button"
-                  aria-pressed={activo}
-                  onClick={() => onElegir(v)}
-                  className={cn("flex h-10 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition", activo ? "bg-brand/10 font-bold text-brand" : "font-semibold text-foreground hover:bg-surface-2")}
-                >
-                  <Chip icono={Icono} clave={v} activo={activo} />
-                  {VIEW_LABEL[v]}
-                  {n > 0 ? <span className={cn("ml-auto tabular text-[11px] font-bold", v === "overdue" ? "text-danger" : activo ? "text-brand" : "text-muted")}>{n}</span> : null}
-                </button>
-              );
-            })}
+          <section key={g.titulo} className={cn("mt-1 pt-1", (i > 0 || permitidas.includes("all")) && "border-t border-border")}>
+            <h2 className="px-2.5 pt-1.5 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">{g.titulo}</h2>
+            {g.vistas.map(fila)}
           </section>
         ))}
       </div>
       <div className="mt-1 border-t border-border pt-1.5">
         <div className="px-1 pb-1">{listas}</div>
-        <FilaAparte clave="archivadas" icono={Archive} texto="Archivadas" plural="archivados" n={conteo?.archived ?? 0} activa={aparte === "archivadas"} onClick={onArchivadas} />
-        <FilaAparte clave="bloqueados" icono={ShieldBan} texto="Bloqueados" plural="bloqueados" n={conteo?.blocked ?? 0} activa={aparte === "bloqueados"} onClick={onBloqueados} />
+        <FilaAparte icono={Archive} texto="Archivadas" plural="archivados" n={conteo?.archived ?? 0} activa={aparte === "archivadas"} onClick={onArchivadas} />
+        <FilaAparte icono={ShieldBan} texto="Bloqueados" plural="bloqueados" n={conteo?.blocked ?? 0} activa={aparte === "bloqueados"} onClick={onBloqueados} />
       </div>
     </>
   );
@@ -190,24 +181,17 @@ function ContenidoDeFiltros({ vista, permitidas, conteo, listas, onElegir, onArc
  */
 export function ColumnaDeFiltros(props: PropsContenido) {
   return (
-    <nav aria-label="Filtros de la bandeja" className="scroll-thin flex h-full w-[224px] shrink-0 flex-col overflow-y-auto border-r border-border bg-surface p-2">
-      <p className="px-2 pt-2 pb-1 font-display text-2xl font-extrabold">Filtros</p>
+    <nav aria-label="Filtros de la bandeja" className="scroll-thin flex h-full w-[224px] shrink-0 flex-col overflow-y-auto border-r border-border bg-surface p-2 pt-3">
       <ContenidoDeFiltros {...props} />
     </nav>
   );
 }
 
-function FilaAparte({ clave, icono: Icono, texto, plural, n, activa, onClick }: { clave: string; icono: LucideIcon; texto: string; plural: string; n: number; activa?: boolean; onClick: () => void }) {
+function FilaAparte({ icono: Icono, texto, plural, n, activa, onClick }: { icono: LucideIcon; texto: string; plural: string; n: number; activa?: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-pressed={activa} onClick={onClick} className={cn("flex h-10 w-full items-center gap-2.5 rounded-lg px-2 text-sm transition", activa ? "bg-brand/10 font-bold text-brand" : "font-semibold text-foreground hover:bg-surface-2")}>
-      <Chip icono={Icono} clave={clave} activo={activa} /> {texto}
-      {n > 0 ? (
-        <span aria-label={`${n} ${plural}`} className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold text-white tabular">
-          {n}
-        </span>
-      ) : (
-        <ChevronRight className="ml-auto size-4 text-muted" />
-      )}
+    <button type="button" aria-pressed={activa} onClick={onClick} className={FILA}>
+      <IconoDeFiltro icono={Icono} /> {texto}
+      {n > 0 ? <Cantidad n={n} etiqueta={`${n} ${plural}`} /> : <ChevronRight className="ml-auto size-4 text-muted" />}
     </button>
   );
 }

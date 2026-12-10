@@ -76,7 +76,7 @@ export const VISTAS_ASESOR: InboxView[] = ["unread", "unanswered", "mine", "hand
 /** Cómo se agrupan las vistas en el panel «Filtrando por»: lo que pide acción, y cómo se reparte el trabajo. */
 export const GRUPOS_DE_VISTAS: { titulo: string; vistas: InboxView[] }[] = [
   { titulo: "Atención", vistas: ["unanswered", "unread", "handoff", "overdue"] },
-  { titulo: "Reparto", vistas: ["mine", "unassigned", "bot", "all"] },
+  { titulo: "Reparto", vistas: ["mine", "unassigned", "bot"] },
 ];
 
 /** Los grupos con solo las vistas que ese rol puede ver (sin grupos vacíos). */
