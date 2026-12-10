@@ -8,9 +8,10 @@ function setup(f: { existe?: boolean; nombreRepetido?: boolean } = {}) {
     if (args.where.NOT) return f.nombreRepetido ? 1 : 0;
     return f.existe === false ? 0 : 1;
   });
+  const findFirst = vi.fn(async () => (f.existe === false ? null : { id: 't1', systemKey: null }));
   const update = vi.fn(async (args: Record<string, any>) => ({ id: args.where.id, ...args.data }));
   const del = vi.fn(async () => ({}));
-  const prisma = { tag: { count, update, delete: del } };
+  const prisma = { tag: { findFirst, count, update, delete: del } };
   const service = new TagsService(prisma as never, {} as never);
   const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'MANAGER', isPlatformAdmin: false }, fn);
   return { service, as, count, update, del };
@@ -32,7 +33,7 @@ describe('Etiquetas: editar', () => {
   it('cambiar solo el color no revisa nombres', async () => {
     const { service, as, count } = setup({ nombreRepetido: true });
     await as(() => service.update('t1', { color: '#22c55e' }));
-    expect(count).toHaveBeenCalledTimes(1);
+    expect(count).not.toHaveBeenCalled();
   });
 
   it('una etiqueta de otra cuenta no se encuentra', async () => {

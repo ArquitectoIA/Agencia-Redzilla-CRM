@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, Check, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Check, Pencil, Plus, RotateCcw, Sparkles, Trash2, Users } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,8 @@ import { datoDelContacto, nombreDelContacto } from "./selector-de-contactos";
 
 /** Una etiqueta del catálogo: se ve normal, se edita (nombre y color) o pide confirmar antes de borrarse. */
 function Fila({ tag, chats, onVerChats }: { tag: Tag; chats: number | undefined; onVerChats: () => void }) {
-  const { updateTag, deleteTag } = useSettingsMutations();
+  const { updateTag, deleteTag, restoreTag } = useSettingsMutations();
+  const delSistema = !!tag.systemKey;
   const [modo, setModo] = useState<"ver" | "editar" | "borrar">("ver");
   const [nombre, setNombre] = useState(tag.name);
   const [color, setColor] = useState(tag.color);
@@ -83,7 +84,7 @@ function Fila({ tag, chats, onVerChats }: { tag: Tag; chats: number | undefined;
 
   return (
     <li className="flex items-center gap-3 rounded-xl border border-border px-3 py-2">
-      <span aria-hidden className="size-3.5 shrink-0 rounded-full" style={{ background: tag.color }} />
+      {delSistema ? <Sparkles aria-hidden className="size-4 shrink-0" style={{ color: tag.color }} /> : <span aria-hidden className="size-3.5 shrink-0 rounded-full" style={{ background: tag.color }} />}
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{tag.name}</span>
         <span className="block text-xs text-muted">{chats ? `${chats} ${chats === 1 ? "chat" : "chats"}` : "Sin chats"}</span>
@@ -94,9 +95,15 @@ function Fila({ tag, chats, onVerChats }: { tag: Tag; chats: number | undefined;
       <Button variant="ghost" size="icon-sm" aria-label={`Editar ${tag.name}`} title="Cambiar nombre o color" onClick={empezarAEditar}>
         <Pencil />
       </Button>
-      <Button variant="ghost" size="icon-sm" aria-label={`Borrar ${tag.name}`} title="Borrar etiqueta" onClick={() => setModo("borrar")} className={cn("text-danger hover:text-danger")}>
-        <Trash2 />
-      </Button>
+      {delSistema ? (
+        <Button variant="ghost" size="icon-sm" aria-label={`Restaurar el nombre de ${tag.name}`} title="Devolverle su nombre original" onClick={() => restoreTag.mutate(tag.id)} disabled={restoreTag.isPending}>
+          <RotateCcw />
+        </Button>
+      ) : (
+        <Button variant="ghost" size="icon-sm" aria-label={`Borrar ${tag.name}`} title="Borrar etiqueta" onClick={() => setModo("borrar")} className={cn("text-danger hover:text-danger")}>
+          <Trash2 />
+        </Button>
+      )}
     </li>
   );
 }
@@ -267,11 +274,27 @@ export function AdministrarEtiquetas({ open, onOpenChange }: { open: boolean; on
       ) : (
         <>
           {catalogo?.length ? (
-            <ul className="-mx-1 max-h-[60vh] space-y-2 overflow-y-auto px-1 py-0.5" aria-label="Etiquetas">
-              {catalogo.map((t) => (
-                <Fila key={t.id} tag={t} chats={conteo?.[t.id]} onVerChats={() => setElegida(t.id)} />
-              ))}
-            </ul>
+            <div className="-mx-1 max-h-[60vh] space-y-4 overflow-y-auto px-1 py-0.5">
+              {catalogo.some((t) => !t.systemKey) ? (
+                <ul className="space-y-2" aria-label="Etiquetas">
+                  {catalogo.filter((t) => !t.systemKey).map((t) => (
+                    <Fila key={t.id} tag={t} chats={conteo?.[t.id]} onVerChats={() => setElegida(t.id)} />
+                  ))}
+                </ul>
+              ) : null}
+              {catalogo.some((t) => !!t.systemKey) ? (
+                <section aria-label="Etiquetas del sistema" className="space-y-2">
+                  <p className="text-xs text-muted">
+                    <strong className="text-foreground">Del sistema.</strong> Las pone la IA sola. Puedes cambiarles el nombre y el color, y devolverles su nombre original; no se pueden borrar.
+                  </p>
+                  <ul className="space-y-2" aria-label="Del sistema">
+                    {catalogo.filter((t) => !!t.systemKey).map((t) => (
+                      <Fila key={t.id} tag={t} chats={conteo?.[t.id]} onVerChats={() => setElegida(t.id)} />
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+            </div>
           ) : (
             <p className="text-sm text-muted">Todavía no hay etiquetas. Crea la primera con «Nueva etiqueta».</p>
           )}

@@ -27,7 +27,7 @@ function IconoDeFiltro({ icono: Ic }: { icono: LucideIcon }) {
 }
 
 /** Lo que se arma fuera del panel: «Favoritos» (fila suelta) y las secciones de asesores, etiquetas y canales. */
-export type Secciones = { favoritos: ReactNode; asesores: ReactNode; etiquetas: ReactNode; embudos: ReactNode; canales: ReactNode };
+export type Secciones = { favoritos: ReactNode; asesores: ReactNode; etiquetas: ReactNode; sistema: ReactNode; embudos: ReactNode; canales: ReactNode };
 
 /**
  * Los filtros de la Bandeja en un solo lugar: una fila que dice cuál está activo («Filtrando por: Sin responder») y que
@@ -162,6 +162,7 @@ function ContenidoDeFiltros({ vista, permitidas, conteo, secciones, onElegir, on
           </Seccion>
         ))}
         {secciones.etiquetas}
+        {secciones.sistema}
         {secciones.embudos}
       </div>
       {/* Lo que no es un filtro de trabajo: Favoritos, Archivadas y Bloqueados, todos como filas iguales a las demás. */}

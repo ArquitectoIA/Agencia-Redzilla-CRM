@@ -65,6 +65,14 @@ export function useSettingsMutations() {
       },
       onError: (e) => toast.error(e.message),
     }),
+    restoreTag: useMutation({
+      mutationFn: settingsService.restoreTag,
+      onSuccess: () => {
+        refrescarEtiquetas();
+        toast.success("Nombre original restaurado");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     deleteTag: useMutation({
       mutationFn: settingsService.deleteTag,
       onSuccess: () => {
