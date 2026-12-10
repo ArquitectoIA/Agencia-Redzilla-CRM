@@ -12,7 +12,7 @@ function setup(f: { systemKey?: string | null; nombreOcupado?: boolean } = {}) {
   const del = vi.fn(async () => ({}));
   const service = new TagsService({ tag: { findFirst, count, update, delete: del } } as never, {} as never);
   const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'MANAGER', isPlatformAdmin: false }, fn);
-  return { service, as, update, del, count };
+  return { service, as, update, del, count, findFirst };
 }
 
 describe('Etiquetas del sistema: catálogo de fábrica', () => {
@@ -68,5 +68,16 @@ describe('Etiquetas del sistema: restaurar el nombre de fábrica', () => {
     const { service, as, update } = setup({ systemKey: null });
     await expect(as(() => service.restore('t1'))).rejects.toBeInstanceOf(BadRequestException);
     expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe('Etiquetas del sistema: solo las de mi cuenta', () => {
+  it('restaurar, editar y borrar buscan la etiqueta dentro de la cuenta de quien lo pide', async () => {
+    const { service, as, findFirst } = setup({ systemKey: 'URGENTE' });
+    await as(() => service.restore('t1'));
+    await as(() => service.update('t1', { name: 'Otra' } as never));
+    await as(() => service.remove('t1')).catch(() => undefined);
+    expect(findFirst).toHaveBeenCalledTimes(3);
+    for (const [args] of findFirst.mock.calls as unknown as [{ where: unknown }][]) expect(args.where).toEqual({ id: 't1', accountId: 'acc-1' });
   });
 });
