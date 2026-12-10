@@ -116,8 +116,6 @@ export interface ListConversationsParams {
   assigneeId?: string;
   /** Una o varias etiquetas separadas por coma: pasa quien tenga cualquiera de ellas. */
   tagId?: string;
-  /** Uno o varios embudos separados por coma: pasa el chat de quien tenga una oportunidad en cualquiera de ellos. */
-  pipelineId?: string;
   /** Una o varias etapas de embudo separadas por coma: pasa el chat de quien tenga una oportunidad en cualquiera de ellas. */
   stageId?: string;
   search?: string;
@@ -410,9 +408,7 @@ export class InboxService {
     if (params.personId) and.push({ personId: params.personId });
     const etiquetas = etiquetasDelFiltro(params.tagId);
     if (etiquetas.length) and.push({ person: { tags: { some: { tagId: { in: etiquetas } } } } });
-    // Embudos: un cliente puede estar en varios; basta con tener una oportunidad en cualquiera de los elegidos.
-    const embudos = etiquetasDelFiltro(params.pipelineId);
-    if (embudos.length) and.push({ person: { opportunities: { some: { pipelineId: { in: embudos } } } } });
+    // Etapas de embudo: un cliente puede estar en varios; basta con tener una oportunidad en cualquiera de las elegidas.
     const etapas = etiquetasDelFiltro(params.stageId);
     if (etapas.length) and.push({ person: { opportunities: { some: { stageId: { in: etapas } } } } });
     const term = params.search?.trim();

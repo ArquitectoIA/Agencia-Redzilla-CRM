@@ -1,6 +1,6 @@
 "use client";
 
-import { Filter, Settings2, Star } from "lucide-react";
+import { Settings2, Star } from "lucide-react";
 import { Avatar } from "@/components/ui/primitives";
 import type { Channel } from "@/features/settings/api/settings.service";
 import type { Member } from "@/features/team/types";
@@ -66,21 +66,6 @@ export function SeccionDeCanales({ canales, elegidos, onAlternar, onQuitar }: { 
         <button key={c.id} type="button" aria-pressed={elegidos.includes(c.id)} onClick={() => onAlternar(c.id)} title={c.displayIdentifier ? `${c.name} · ${c.displayIdentifier}` : c.name} className={FILA}>
           <ChannelIcon type={c.type} className="size-[18px] shrink-0" />
           <span className="min-w-0 flex-1 truncate">{c.name}</span>
-        </button>
-      ))}
-    </Seccion>
-  );
-}
-
-/** Los embudos de ventas como filtro: se marcan varios a la vez. Pasa el chat de quien esté en cualquiera de los elegidos. */
-export function SeccionDeEmbudos({ embudos, elegidos, onAlternar, onQuitar }: { embudos: Pipeline[] | undefined; elegidos: string[]; onAlternar: (id: string) => void; onQuitar: () => void }) {
-  if (!embudos?.length) return null;
-  return (
-    <Seccion id="embudos" titulo="Embudos" marcadas={elegidos.length} onQuitar={onQuitar}>
-      {embudos.map((p) => (
-        <button key={p.id} type="button" aria-pressed={elegidos.includes(p.id)} onClick={() => onAlternar(p.id)} title={p.channel?.displayIdentifier ? `${p.name} · ${p.channel.displayIdentifier}` : p.name} className={FILA}>
-          {p.channel ? <ChannelIcon type={p.channel.type} className="size-[18px] shrink-0" /> : <Filter aria-hidden className="size-[18px] shrink-0 text-muted transition-colors group-hover:text-foreground group-aria-pressed:text-brand" strokeWidth={1.75} />}
-          <span className="min-w-0 flex-1 truncate">{p.name}</span>
         </button>
       ))}
     </Seccion>
