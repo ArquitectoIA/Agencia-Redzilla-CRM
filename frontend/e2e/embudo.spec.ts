@@ -353,15 +353,13 @@ test.describe("Embudo de ventas", () => {
     await expect(app.locator("[data-columna]").first()).toBeVisible();
   });
 
-  test("la tarjeta muestra quién escribió lo último en el chat y avisos de seguimiento", async ({ app }) => {
+  test("la tarjeta no muestra el último mensaje en ninguna vista; la normal trae los avisos de seguimiento", async ({ app }) => {
     await abrirEmbudo(app);
-    const conMensaje = tarjetas(app).filter({ hasText: /(respondió|escribió|Nota interna)/ }).first();
-    await expect(conMensaje).toBeVisible();
-    await expect(conMensaje.getByText(/(IA respondió|escribió|respondió|Nota interna)/).first()).toBeVisible(); // la vista compacta (por defecto) muestra el último mensaje
-    // La vista normal ya no lo muestra; trae los avisos de seguimiento.
+    // Ni la compacta (por defecto) ni la normal enseñan quién escribió lo último.
+    await expect(app.getByText(/Nota interna:|IA respondió|Sistema:/)).toHaveCount(0);
     await app.getByRole("button", { name: "Compacta" }).click();
+    await expect(app.getByText(/Nota interna:|IA respondió|Sistema:/)).toHaveCount(0);
     await expect(app.getByText(/Tarea vencida|Sin respuesta/).first()).toBeVisible();
-    await expect(tarjetas(app).filter({ hasText: /Nota interna:/ })).toHaveCount(0);
     await app.getByRole("button", { name: "Compacta" }).click();
   });
 
