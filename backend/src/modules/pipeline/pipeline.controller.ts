@@ -59,7 +59,7 @@ const boardQuery = z.object({
   ai: z.enum(['on', 'off']).optional(),
 });
 
-const addContactsSchema = z.object({ personIds: z.array(z.string()).min(1).max(100) });
+const addContactsSchema = z.object({ personIds: z.array(z.string()).min(1).max(100), stageId: z.string().optional() });
 const availableQuery = z.object({ search: z.string().max(100).optional() });
 
 const orderSchema = z.object({ ids: z.array(z.string()).min(1) });
@@ -113,7 +113,7 @@ export class PipelineController {
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Post(':pipelineId/contacts')
   addContacts(@Param('pipelineId') pipelineId: string, @Body({ schema: addContactsSchema }) body: z.infer<typeof addContactsSchema>) {
-    return this.pipeline.addContacts(pipelineId, body.personIds);
+    return this.pipeline.addContacts(pipelineId, body.personIds, body.stageId);
   }
 
   @AccountScoped('OWNER', 'ADMIN')

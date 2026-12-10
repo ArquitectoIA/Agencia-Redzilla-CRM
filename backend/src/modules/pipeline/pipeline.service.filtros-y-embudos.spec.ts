@@ -156,8 +156,19 @@ describe('PipelineService: agregar contactos a mano', () => {
     const create = vi.spyOn(svc, 'create').mockResolvedValueOnce({} as never).mockRejectedValueOnce(new ConflictException('ya'));
     const r = await TenantContext.run(dueno, () => svc.addContacts('p', ['a', 'b', 'a']));
     expect(r).toEqual({ added: 1, skipped: 1 });
-    expect(create).toHaveBeenNthCalledWith(1, { personId: 'a', title: 'Ana', pipelineId: 'p', conversationId: 'c1' });
-    expect(create).toHaveBeenNthCalledWith(2, { personId: 'b', title: 'Contacto', pipelineId: 'p', conversationId: undefined });
+    expect(create).toHaveBeenNthCalledWith(1, { personId: 'a', title: 'Ana', pipelineId: 'p', stageId: undefined, conversationId: 'c1' });
+    expect(create).toHaveBeenNthCalledWith(2, { personId: 'b', title: 'Contacto', pipelineId: 'p', stageId: undefined, conversationId: undefined });
+  });
+
+  it('con una etapa elegida los deja en esa etapa; no acepta etapas ajenas ni cerradas', async () => {
+    const stage = { findFirst: vi.fn().mockResolvedValueOnce({ kind: 'OPEN' }).mockResolvedValueOnce(null).mockResolvedValueOnce({ kind: 'WON' }) };
+    const prisma = { stage, person: { findMany: vi.fn(async () => [{ id: 'a', name: 'Ana' }]) }, conversation: { findFirst: vi.fn(async () => null) } };
+    const svc = servicio(prisma);
+    const create = vi.spyOn(svc, 'create').mockResolvedValue({} as never);
+    await TenantContext.run(dueno, () => svc.addContacts('p', ['a'], 'e2'));
+    expect(create).toHaveBeenCalledWith({ personId: 'a', title: 'Ana', pipelineId: 'p', stageId: 'e2', conversationId: undefined });
+    await expect(TenantContext.run(dueno, () => svc.addContacts('p', ['a'], 'ajena'))).rejects.toThrow(/no es de ese embudo/);
+    await expect(TenantContext.run(dueno, () => svc.addContacts('p', ['a'], 'ganada'))).rejects.toThrow(/etapa abierta/);
   });
 
   it('rechaza contactos de otra cuenta y al observador', async () => {

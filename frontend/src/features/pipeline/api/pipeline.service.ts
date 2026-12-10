@@ -14,7 +14,7 @@ export const pipelineService = {
   reorderPipelines: (ids: string[]) => api.put<Pipeline[]>("/pipeline/order", { ids }),
   removeOpportunity: (id: string) => api.delete<{ ok: true }>(`/pipeline/opportunities/${id}`),
   availableContacts: (pipelineId: string, search: string) => api.get<ContactoDisponible[]>(`/pipeline/${pipelineId}/available-contacts`, { query: { search: search || undefined } }),
-  addContacts: (pipelineId: string, personIds: string[]) => api.post<{ added: number; skipped: number }>(`/pipeline/${pipelineId}/contacts`, { personIds }),
+  addContacts: (pipelineId: string, personIds: string[], stageId?: string) => api.post<{ added: number; skipped: number }>(`/pipeline/${pipelineId}/contacts`, { personIds, stageId }),
   deletePipeline: (id: string) => api.delete<Pipeline[]>(`/pipeline/${id}`),
   saveStages: (pipelineId: string, stages: { id?: string; name: string; probability: number; staleDays: number; isQualified?: boolean; color?: string | null }[]) =>
     api.put<Pipeline[]>(`/pipeline/${pipelineId}/stages`, { stages }),

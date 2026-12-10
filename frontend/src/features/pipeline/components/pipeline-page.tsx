@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, LayoutGrid, List, Plus, UserPlus } from "lucide-react";
+import { ChevronRight, LayoutGrid, List, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Segmented, Skeleton } from "@/components/ui/primitives";
 import { PageHeader } from "@/components/layout/page-header";
@@ -41,7 +41,8 @@ export function PipelinePage() {
   const pathname = usePathname();
   const [view, setView] = useState<"board" | "list">("board");
   const [tab, setTab] = useState<Tab>("open");
-  const [agregando, setAgregando] = useState(false);
+  // «Añadir» de una columna: los contactos que se elijan quedan en esa etapa.
+  const [agregando, setAgregando] = useState<{ id: string; name: string } | null>(null);
   const [creating, setCreating] = useState(() => params.get("nueva") === "1");
   const [filtros, setFiltros] = useState<FiltrosEmbudo>(() => filtrosDeUrl(params));
   const [embudoElegido, setEmbudoElegido] = useState<string>(() => params.get("embudo") ?? "");
@@ -94,16 +95,6 @@ export function PipelinePage() {
                   { value: "list", label: <List className="size-4" /> },
                 ]}
               />
-              {account?.role !== "VIEWER" && embudoActivo ? (
-                <Button variant="secondary" onClick={() => setAgregando(true)}>
-                  <UserPlus /> Agregar contactos
-                </Button>
-              ) : null}
-              {account?.role !== "VIEWER" ? (
-                <Button variant="primary" onClick={() => setCreating(true)}>
-                  <Plus /> Nueva {account?.saleLabel?.toLowerCase()}
-                </Button>
-              ) : null}
             </>
           }
         />
@@ -148,7 +139,7 @@ export function PipelinePage() {
                 ))}
               </div>
             ) : (
-              <KanbanBoard board={board} query={query} onVerChat={abrirChat} onInfo={verInfo} hrefContacto={hrefContacto} chatAbiertoId={chatVisible?.id ?? null} />
+              <KanbanBoard board={board} query={query} onVerChat={abrirChat} onInfo={verInfo} onAnadir={account?.role !== "VIEWER" ? (s) => setAgregando({ id: s.id, name: s.name }) : undefined} hrefContacto={hrefContacto} chatAbiertoId={chatVisible?.id ?? null} />
             )
           ) : (
             <div className="px-4 pb-8 md:px-8">
@@ -199,7 +190,7 @@ export function PipelinePage() {
           </aside>
         ) : null}
       </div>
-      {embudoActivo ? <AgregarContactosDialog open={agregando} onOpenChange={setAgregando} pipelineId={embudoActivo.id} pipelineName={embudoActivo.name} /> : null}
+      {embudoActivo ? <AgregarContactosDialog open={!!agregando} onOpenChange={(v) => !v && setAgregando(null)} pipelineId={embudoActivo.id} pipelineName={embudoActivo.name} stageId={agregando?.id} stageName={agregando?.name} /> : null}
       <NewOpportunityDialog open={creating} onOpenChange={setCreating} pipelineId={embudoActivo?.id} />
     </div>
   );

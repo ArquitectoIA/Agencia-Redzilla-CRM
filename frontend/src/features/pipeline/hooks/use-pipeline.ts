@@ -107,7 +107,7 @@ export function usePipelineMutations() {
       onSettled: refresh,
     }),
     addContacts: useMutation({
-      mutationFn: (v: { pipelineId: string; personIds: string[] }) => pipelineService.addContacts(v.pipelineId, v.personIds),
+      mutationFn: (v: { pipelineId: string; personIds: string[]; stageId?: string }) => pipelineService.addContacts(v.pipelineId, v.personIds, v.stageId),
       onSuccess: (r) => {
         refresh();
         toast.success(r.added === 1 ? "Contacto agregado al embudo" : `${r.added} contactos agregados al embudo`, r.skipped ? { description: `${r.skipped} ya estaba(n) en el embudo.` } : undefined);
