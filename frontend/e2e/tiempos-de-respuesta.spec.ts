@@ -1,5 +1,6 @@
 import { abrir, expect, test } from "./fixtures";
 import type { Page } from "@playwright/test";
+import { abrirFiltros, panelDeFiltros } from "./ayudas-filtros";
 
 /**
  * «Tiempos de respuesta» en el menú Ajustes de la bandeja: los plazos que deciden cuándo un chat está «Vencido». Solo quien
@@ -47,6 +48,55 @@ test.describe("Tiempos de respuesta (propietario)", () => {
         await expect(app.getByText("Ajustes guardados").first()).toBeVisible();
       }
     }
+  });
+
+  test("el interruptor apaga los tiempos: «Vencidas» queda sin chats y al encender vuelve todo", async ({ app }) => {
+    await abrir(app, "/bandeja");
+    const abrirTiempos = async () => {
+      const panel = await abrirAjustes(app);
+      if (!(await panel.getByRole("switch").isVisible())) await panel.getByRole("button", { name: /Tiempos de respuesta/ }).click();
+      return panel;
+    };
+    const interruptor = (panel: Awaited<ReturnType<typeof abrirAjustes>>) => panel.getByRole("switch", { name: "Activar los tiempos de respuesta" });
+    const conNumeroEnVencidas = () => panelDeFiltros(app).getByRole("button", { name: /^Vencidas\s*\d+/ });
+
+    // Encendido, la demo tiene chats vencidos.
+    await abrirFiltros(app);
+    await expect(conNumeroEnVencidas()).toBeVisible();
+    await app.keyboard.press("Escape");
+
+    try {
+      const panel = await abrirTiempos();
+      await expect(interruptor(panel)).toBeChecked();
+      await interruptor(panel).click();
+      await expect(panel.getByText("Tiempos desactivados")).toBeVisible();
+      await panel.getByRole("button", { name: "Guardar tiempos" }).click();
+      await expect(app.getByText("Ajustes guardados")).toBeVisible();
+      await app.reload();
+      await expect(await abrirAjustes(app).then((p) => p.getByRole("button", { name: /Tiempos de respuesta/ }))).toContainText("Desactivados");
+      await app.keyboard.press("Escape");
+      await abrirFiltros(app);
+      await expect(panelDeFiltros(app).getByRole("button", { name: /^Vencidas/ })).toBeVisible();
+      await expect(conNumeroEnVencidas()).toHaveCount(0);
+    } finally {
+      const panel = await abrirTiempos();
+      if (!(await interruptor(panel).isChecked())) {
+        await interruptor(panel).click();
+        await panel.getByRole("button", { name: "Guardar tiempos" }).click();
+        await expect(app.getByText("Ajustes guardados").first()).toBeVisible();
+      }
+    }
+    await app.reload();
+    await abrirFiltros(app);
+    await expect(conNumeroEnVencidas()).toBeVisible();
+  });
+
+  test("el plazo para resolver habla de archivar", async ({ app }) => {
+    await abrir(app, "/bandeja");
+    const panel = await abrirAjustes(app);
+    await panel.getByRole("button", { name: /Tiempos de respuesta/ }).click();
+    await expect(panel.getByRole("region", { name: "Plazo para resolver" })).toContainText("archivarlo");
+    await expect(panel.getByRole("region", { name: "Plazo para resolver" })).not.toContainText("cerrarlo");
   });
 
   test("el plazo para resolver se puede quitar y poner", async ({ app }) => {

@@ -158,8 +158,10 @@ export class RoutingService {
   async startSla(accountId: string, conversationId: string, isNewLead: boolean) {
     const account = await this.prisma.account.findUniqueOrThrow({
       where: { id: accountId },
-      select: { slaNewLeadMinutes: true, slaOngoingMinutes: true },
+      select: { slaEnabled: true, slaNewLeadMinutes: true, slaOngoingMinutes: true },
     });
+    // Con los tiempos de respuesta apagados no corre ningún reloj.
+    if (account.slaEnabled === false) return;
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation || conversation.status !== 'OPEN') return;
     const awaitingSince = conversation.awaitingSince ?? new Date();
@@ -176,6 +178,9 @@ export class RoutingService {
 
   /** Vence el tiempo máximo: pasa a otro asesor conectado y deja el registro. */
   async checkSla(accountId: string, conversationId: string, awaitingSinceIso: string) {
+    // Un aviso que ya estaba en cola no reasigna nada si la cuenta apagó los tiempos de respuesta.
+    const account = await this.prisma.account.findUnique({ where: { id: accountId }, select: { slaEnabled: true } });
+    if (account?.slaEnabled === false) return;
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation?.awaitingSince || conversation.status !== 'OPEN') return;
     if (conversation.awaitingSince.toISOString() !== awaitingSinceIso) return; // ya respondieron

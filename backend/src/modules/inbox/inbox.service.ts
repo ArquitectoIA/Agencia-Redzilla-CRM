@@ -264,7 +264,13 @@ export class InboxService {
   }
 
   private async resolveView(view: InboxView, scope: TenantScope): Promise<Prisma.ConversationWhereInput> {
-    const where = this.viewWhere(view, scope, view === 'overdue' ? await this.resolutionHours(scope) : null);
+    if (view === 'overdue') {
+      const sla = await this.slaConfig(scope);
+      // Con los tiempos de respuesta apagados nada vence: la vista queda vacía.
+      if (!sla.enabled) return { id: { in: [] } };
+      return this.viewWhere(view, scope, sla.hours);
+    }
+    const where = this.viewWhere(view, scope, null);
     if (view !== 'unread') return where;
     return { ...where, id: { in: await this.unreadIds(scope) } };
   }
@@ -282,10 +288,11 @@ export class InboxService {
     return rows.map((r) => r.id);
   }
 
-  /** Horas que la cuenta da para resolver un chat (sin valor: no tiene ese plazo). */
-  private async resolutionHours(scope: TenantScope): Promise<number | null> {
-    const account = await this.prisma.account.findUnique({ where: { id: scope.accountId }, select: { slaResolutionHours: true } });
-    return account?.slaResolutionHours ?? null;
+  /** Si la cuenta tiene encendidos los tiempos de respuesta y cuántas horas da para resolver un chat (sin valor: no tiene ese plazo). */
+  private async slaConfig(scope: TenantScope): Promise<{ enabled: boolean; hours: number | null }> {
+    const account = await this.prisma.account.findUnique({ where: { id: scope.accountId }, select: { slaEnabled: true, slaResolutionHours: true } });
+    const enabled = account?.slaEnabled !== false;
+    return { enabled, hours: enabled ? (account?.slaResolutionHours ?? null) : null };
   }
 
   /** Desde cuándo cuentan los mensajes para quien no tiene registro de lectura: desde que entró al equipo. */
@@ -321,13 +328,13 @@ export class InboxService {
   private async withPersonalState<T extends { id: string; createdAt: Date; status: 'BOT' | 'OPEN' | 'RESOLVED' }>(scope: TenantScope, items: T[]) {
     if (items.length === 0) return [] as (T & { unreadCount: number; markedUnread: boolean; pinned: boolean; favorite: boolean; muted: boolean; mutedUntil: Date | null; draft: string | null; resolutionDueAt: Date | null; reminders: ReminderSummary })[];
     const ids = items.map((i) => i.id);
-    const [states, since, horas, reminderRows] = await Promise.all([
+    const [states, since, sla, reminderRows] = await Promise.all([
       this.prisma.conversationUserState.findMany({
         where: { accountId: scope.accountId, userId: scope.userId, conversationId: { in: ids } },
         select: { conversationId: true, lastReadAt: true, markedUnread: true, pinnedAt: true, draft: true, favoritedAt: true, mutedUntil: true, mutedForever: true },
       }),
       this.memberSince(scope),
-      this.resolutionHours(scope),
+      this.slaConfig(scope),
       // Recordatorios del equipo: los que esperan su hora y los que fallaron (esos piden atención).
       this.prisma.scheduledReminder.findMany({
         where: { accountId: scope.accountId, conversationId: { in: ids }, status: { in: ['PENDING', 'SENDING', 'FAILED'] } },
@@ -370,7 +377,9 @@ export class InboxService {
         muted: isMuted(state, now),
         mutedUntil: !state?.mutedForever && state?.mutedUntil && state.mutedUntil > now ? state.mutedUntil : null,
         draft: state?.draft ?? null,
-        resolutionDueAt: resolutionDueAt(item.createdAt, horas, item.status),
+        resolutionDueAt: resolutionDueAt(item.createdAt, sla.hours, item.status),
+        // Con los tiempos apagados no se muestra ninguna hora límite de respuesta.
+        ...(sla.enabled ? {} : { slaDueAt: null }),
         reminders: reminders.get(item.id) ?? { pending: 0, failed: 0, nextAt: null },
       };
     });
