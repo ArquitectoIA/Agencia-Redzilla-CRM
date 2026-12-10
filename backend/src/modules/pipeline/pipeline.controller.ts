@@ -63,6 +63,8 @@ const addContactsSchema = z.object({ personIds: z.array(z.string()).min(1).max(1
 const availableQuery = z.object({ search: z.string().max(100).optional() });
 
 const stageNameSchema = z.object({ name: z.string().trim().min(1).max(40) });
+const stageOrderSchema = z.object({ ids: z.array(z.string()).min(1) });
+const moveAllSchema = z.object({ toStageId: z.string().min(1) });
 const deleteStageQuery = z.object({ moveTo: z.string().optional() });
 
 const orderSchema = z.object({ ids: z.array(z.string()).min(1) });
@@ -125,6 +127,18 @@ export class PipelineController {
   @Post(':pipelineId/stages')
   addStage(@Param('pipelineId') pipelineId: string, @Body({ schema: stageNameSchema }) body: z.infer<typeof stageNameSchema>) {
     return this.pipeline.addStage(pipelineId, body.name);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Put(':pipelineId/stages/order')
+  reorderStages(@Param('pipelineId') pipelineId: string, @Body({ schema: stageOrderSchema }) body: z.infer<typeof stageOrderSchema>) {
+    return this.pipeline.reorderStages(pipelineId, body.ids);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post('stages/:stageId/move-all')
+  moveAllFromStage(@Param('stageId') stageId: string, @Body({ schema: moveAllSchema }) body: z.infer<typeof moveAllSchema>) {
+    return this.pipeline.moveAllFromStage(stageId, body.toStageId);
   }
 
   @AccountScoped('OWNER', 'ADMIN')

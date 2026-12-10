@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
+import { closestCenter, DndContext, DragOverlay, MouseSensor, rectIntersection, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
+import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ChevronsRight, Clock, Plus, Star } from "lucide-react";
 import confetti from "./confetti";
 import { Avatar } from "@/components/ui/primitives";
@@ -12,7 +14,7 @@ import { botAtiende } from "@/features/inbox/lib/resumen";
 import { useMemberMap } from "@/features/team";
 import { formatMoney, formatPhone, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useMoveOpportunity } from "../hooks/use-pipeline";
+import { useMoveOpportunity, usePipelineMutations } from "../hooks/use-pipeline";
 import type { Board, BoardCard, BoardQuery, Stage } from "../types";
 import { CloseDealDialog } from "./close-deal-dialog";
 import { BotonAgregarColumna, MenuDeColumna } from "./menu-de-columna";
@@ -175,14 +177,45 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
   );
 }
 
-function Column({ col, children, onAnadir, edicion }: { col: Board["columns"][number]; children: React.ReactNode; onAnadir?: () => void; /** Solo quien administra: el ⋮ para renombrar/eliminar la columna. */ edicion?: { otrasAbiertas: Stage[]; abiertasEnTotal: number } }) {
+/**
+ * Dos formas de agarrar: la tarjeta se arrastra al mover unos píxeles; la columna, manteniendo pulsado su encabezado
+ * (`data-manija-columna`). dnd-kit solo deja un sensor por tipo de evento, así que cada sensor decide su condición de
+ * arranque según el punto pulsado.
+ */
+const enManija = (e: Event) => !!(e.target as HTMLElement | null)?.closest("[data-manija-columna]");
+class RatonDelTablero extends MouseSensor {
+  constructor(props: ConstructorParameters<typeof MouseSensor>[0]) {
+    super({ ...props, options: { ...props.options, activationConstraint: enManija(props.event) ? { delay: 250, tolerance: 6 } : { distance: 6 } } });
+  }
+}
+class DedoDelTablero extends TouchSensor {
+  constructor(props: ConstructorParameters<typeof TouchSensor>[0]) {
+    super({ ...props, options: { ...props.options, activationConstraint: enManija(props.event) ? { delay: 350, tolerance: 8 } : { delay: 220, tolerance: 8 } } });
+  }
+}
+
+/** Una tarjeta solo cae en una columna; una columna solo se coloca entre columnas. */
+const colisiones: CollisionDetection = (args) => {
+  const esColumna = args.active.data.current?.type === "column";
+  const soloDelTipo = args.droppableContainers.filter((c) => (c.data.current?.type === "column") === esColumna);
+  return esColumna ? closestCenter({ ...args, droppableContainers: soloDelTipo }) : rectIntersection({ ...args, droppableContainers: soloDelTipo });
+};
+
+function Column({ col, children, onAnadir, edicion }: { col: Board["columns"][number]; children: React.ReactNode; onAnadir?: () => void; /** Solo quien administra: el ⋮ y el arrastre para reordenar la columna. */ edicion?: { otrasAbiertas: Stage[]; abiertasEnTotal: number } }) {
   const account = useActiveAccount();
-  const { setNodeRef, isOver } = useDroppable({ id: col.stage.id });
+  const { setNodeRef, isOver } = useDroppable({ id: col.stage.id, data: { type: "stage" } });
+  const { setNodeRef: setColumnaRef, listeners: manija, transform, transition, isDragging } = useSortable({ id: `col:${col.stage.id}`, data: { type: "column" }, disabled: !edicion });
   const kindTone = col.stage.kind === "WON" ? "bg-success/[0.09]" : col.stage.kind === "LOST" ? "bg-danger/[0.07]" : "bg-foreground/[0.055]";
   const color = col.stage.color ?? "var(--muted)";
   return (
-    <div className="flex w-[304px] shrink-0 flex-col overflow-hidden rounded-2xl border border-border-input/40 bg-surface shadow-card" data-columna={col.stage.name}>
-      <div className="border-t-[5px] px-3.5 pt-3 pb-2.5" style={{ borderTopColor: color }}>
+    <div
+      ref={setColumnaRef}
+      style={{ transform: CSS.Translate.toString(transform), transition: transition }}
+      className={cn("flex w-[304px] shrink-0 flex-col overflow-hidden rounded-2xl border border-border-input/40 bg-surface shadow-card", isDragging && "relative z-30 opacity-90 shadow-pop ring-2 ring-brand/40")}
+      data-columna={col.stage.name}
+    >
+      {/* El encabezado es la manija: manteniéndolo pulsado se arrastra la columna con todos sus contactos. */}
+      <div {...(edicion ? manija : {})} data-manija-columna={edicion ? "" : undefined} title={edicion ? "Mantén pulsado para mover la columna" : undefined} className={cn("border-t-[5px] px-3.5 pt-3 pb-2.5", edicion && (isDragging ? "cursor-grabbing" : "cursor-grab"))} style={{ borderTopColor: color }}>
         <div className="flex items-center gap-2">
           <h3 className="text-[14px] font-bold">{col.stage.name}</h3>
           <span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold text-white tabular" style={{ background: color }}>
@@ -220,7 +253,8 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
   puedeEditarColumnas?: boolean; board: Board; query: BoardQuery; /** Abre «Añadir» en la columna; sin él (observador) no hay botón. */ onAnadir?: (stage: Board["columns"][number]["stage"]) => void } & Omit<AccionesDeTarjeta, "ultimoArrastre">) {
   const move = useMoveOpportunity(query);
   // Ratón: arrastra al mover 6 píxeles. Dedo: hay que mantener pulsado un momento, para que deslizar siga desplazando la pantalla.
-  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }));
+  const sensors = useSensors(useSensor(RatonDelTablero), useSensor(DedoDelTablero));
+  const { reorderStages } = usePipelineMutations();
   const [active, setActive] = useState<BoardCard | null>(null);
   const [closing, setClosing] = useState<{ card: BoardCard; stageId: string; kind: "WON" | "LOST" } | null>(null);
   const ultimoArrastre = useRef(0);
@@ -267,11 +301,20 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
   }, []);
 
   function onDragStart(e: DragStartEvent) {
+    if (e.active.data.current?.type === "column") return;
     setActive(e.active.data.current as BoardCard);
   }
   function onDragEnd(e: DragEndEvent) {
     ultimoArrastre.current = Date.now();
     setActive(null);
+    if (e.active.data.current?.type === "column") {
+      // Columna soltada entre otras: se guarda el nuevo orden de todas.
+      if (!e.over || e.active.id === e.over.id || !query.pipelineId) return;
+      const ids = board.columns.map((c) => `col:${c.stage.id}`);
+      const nuevo = arrayMove(ids, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id))).map((id) => id.slice(4));
+      reorderStages.mutate({ pipelineId: query.pipelineId, ids: nuevo });
+      return;
+    }
     const card = e.active.data.current as BoardCard;
     const stageId = e.over?.id as string | undefined;
     if (!stageId || stageId === card.stageId) return;
@@ -281,7 +324,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
   }
 
   return (
-    <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => {
+    <DndContext sensors={sensors} collisionDetection={colisiones} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => {
         ultimoArrastre.current = Date.now();
         setActive(null);
       }}>
@@ -313,6 +356,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
           <ChevronsLeftRight className="size-6" /> Pasa el ratón por esta franja y usa la rueda para moverte entre las columnas
         </div>
         <div ref={franja} data-franja-tablero className="scroll-thin flex h-full gap-8 overflow-x-auto px-4 pt-[104px] pb-4 md:px-8">
+          <SortableContext items={board.columns.map((c) => `col:${c.stage.id}`)} strategy={horizontalListSortingStrategy}>
           {board.columns.map((col) => (
             <Column
               key={col.stage.id}
@@ -324,6 +368,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
               ))}
             </Column>
           ))}
+          </SortableContext>
           {puedeEditarColumnas && query.pipelineId ? <BotonAgregarColumna pipelineId={query.pipelineId} /> : null}
           <div aria-hidden className="w-4 shrink-0" />
         </div>

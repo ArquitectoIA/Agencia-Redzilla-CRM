@@ -10,11 +10,13 @@ test.describe("Exportar contactos", () => {
     await expect(app.locator("tbody tr").first()).toBeVisible();
     await app.getByRole("button", { name: "Exportar", exact: true }).first().click();
     const dialogo = app.getByRole("dialog", { name: /Exportar Contactos/ });
-    for (const etiqueta of ["Mensajes de texto", "Imágenes", "Videos", "Audios", "Documentos"]) await expect(dialogo.getByLabel(etiqueta)).toBeVisible();
+    for (const etiqueta of ["Mensajes de texto", "Imágenes", "Videos", "Audios", "Documentos", "Enlaces"]) await expect(dialogo.getByLabel(etiqueta)).toBeVisible();
+    await expect(dialogo.getByRole("status")).toContainText(/contacto/); // cuántos se exportan
     await expect(dialogo.getByText("Excel (.xlsx)")).toBeVisible();
 
-    await dialogo.getByLabel("Mensajes de texto").check();
-    await dialogo.getByLabel("Imágenes").check();
+    await dialogo.getByText("Mensajes de texto", { exact: true }).click();
+    await dialogo.getByText("Imágenes", { exact: true }).click();
+    await dialogo.getByText("Enlaces", { exact: true }).click();
     await expect(dialogo.getByText("ZIP (.zip)")).toBeVisible();
 
     const respuesta = app.waitForResponse((r) => r.url().includes("/contacts/export") && r.request().method() === "POST");

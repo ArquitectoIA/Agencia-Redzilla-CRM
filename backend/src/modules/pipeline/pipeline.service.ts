@@ -493,31 +493,60 @@ export class PipelineService {
   }
 
   /**
-   * Quita una columna abierta. Si tiene oportunidades hay que decir a qué otra columna abierta pasan. Ganado y Perdido no se
-   * quitan, y tiene que quedar al menos una columna abierta.
+   * Quita una columna (cualquiera, también Ganado y Perdido), pero tiene que quedar al menos una columna abierta para recibir
+   * contactos nuevos. Si la columna tiene oportunidades: `moveTo` = otra columna abierta (pasan allí) o `'none'` (salen del
+   * embudo; el contacto y su chat no se tocan).
    */
   async deleteStage(stageId: string, moveToStageId?: string) {
     const { accountId } = TenantContext.current();
     const stage = await this.prisma.stage.findFirst({ where: { id: stageId, accountId } });
     if (!stage) throw new NotFoundException('Columna no encontrada');
-    if (stage.kind !== 'OPEN') throw new BadRequestException('Las columnas Ganado y Perdido no se pueden quitar');
     const hermanas = await this.prisma.stage.findMany({ where: { pipelineId: stage.pipelineId }, orderBy: { position: 'asc' } });
-    if (hermanas.filter((s) => s.kind === 'OPEN').length <= 1) throw new BadRequestException('El embudo tiene que tener al menos una columna abierta');
+    if (stage.kind === 'OPEN' && hermanas.filter((s) => s.kind === 'OPEN').length <= 1) throw new BadRequestException('El embudo tiene que tener al menos una columna abierta');
     const cuantas = await this.prisma.opportunity.count({ where: { stageId } });
     let destino: string | undefined;
-    if (cuantas > 0) {
+    const sacar = moveToStageId === 'none';
+    if (cuantas > 0 && !sacar) {
       const otra = hermanas.find((s) => s.id === moveToStageId && s.id !== stageId && s.kind === 'OPEN');
-      if (!otra) throw new BadRequestException(`La columna tiene ${cuantas} ${cuantas === 1 ? 'oportunidad' : 'oportunidades'}: elige a qué columna abierta pasan`);
+      if (!otra) throw new BadRequestException(`La columna tiene ${cuantas} ${cuantas === 1 ? 'oportunidad' : 'oportunidades'}: elige a qué columna abierta pasan o sácalas del embudo`);
       destino = otra.id;
     }
     await this.prisma.$transaction(async (tx) => {
-      if (destino) await tx.opportunity.updateMany({ where: { stageId }, data: { stageId: destino, stageEnteredAt: new Date() } });
+      if (destino) await tx.opportunity.updateMany({ where: { stageId }, data: { stageId: destino, stageEnteredAt: new Date(), closedAt: null, lostReason: null, lostNote: null } });
+      else if (cuantas > 0) await tx.opportunity.deleteMany({ where: { stageId } });
       await tx.stage.delete({ where: { id: stageId } });
       await this.renumberStages(tx, hermanas.filter((s) => s.id !== stageId).map((s) => s.id));
     });
-    await this.audit.log('stage.deleted', 'Stage', stageId, { name: stage.name, moved: cuantas, to: destino ?? null });
+    await this.audit.log('stage.deleted', 'Stage', stageId, { name: stage.name, count: cuantas, to: destino ?? null, removed: sacar && cuantas > 0 });
     this.realtime.toAccount(accountId, 'opportunity.updated', {});
     return this.pipelines();
+  }
+
+  /** Nuevo orden de las columnas del embudo: la lista trae todas sus etapas en el orden elegido. */
+  async reorderStages(pipelineId: string, ids: string[]) {
+    const { accountId } = TenantContext.current();
+    const stages = await this.prisma.stage.findMany({ where: { pipelineId, accountId }, select: { id: true } });
+    if (!stages.length) throw new NotFoundException('Embudo no encontrado');
+    if (ids.length !== stages.length || new Set(ids).size !== ids.length || !ids.every((id) => stages.some((s) => s.id === id))) throw new BadRequestException('La lista tiene que traer todas las columnas del embudo');
+    await this.prisma.$transaction(async (tx) => this.renumberStages(tx, ids));
+    this.realtime.toAccount(accountId, 'opportunity.updated', {});
+    return this.pipelines();
+  }
+
+  /** Pasa de una vez todas las oportunidades de una columna a otra columna abierta. */
+  async moveAllFromStage(stageId: string, toStageId: string) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede mover oportunidades');
+    const from = await this.prisma.stage.findFirst({ where: { id: stageId, accountId: scope.accountId } });
+    if (!from) throw new NotFoundException('Columna no encontrada');
+    const to = await this.prisma.stage.findFirst({ where: { id: toStageId, pipelineId: from.pipelineId } });
+    if (!to || to.id === from.id) throw new BadRequestException('Elige otra columna del mismo embudo');
+    if (to.kind !== 'OPEN') throw new BadRequestException('Para cerrar como ganadas o perdidas, muévelas una por una (piden valor o motivo)');
+    const where: Prisma.OpportunityWhereInput = { stageId, accountId: scope.accountId, ...(isAdvisorScoped(scope) ? { ownerId: scope.userId } : {}) };
+    const { count } = await this.prisma.opportunity.updateMany({ where, data: { stageId: to.id, stageEnteredAt: new Date(), closedAt: null, lostReason: null, lostNote: null } });
+    await this.audit.log('stage.bulk_moved', 'Stage', stageId, { from: from.name, to: to.name, count });
+    this.realtime.toAccount(scope.accountId, 'opportunity.updated', {});
+    return { moved: count };
   }
 
   // ───────────── Ajustes del embudo ─────────────

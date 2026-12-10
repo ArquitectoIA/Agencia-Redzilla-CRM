@@ -1,21 +1,44 @@
 "use client";
 
 import { useState } from "react";
-import { MoreVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowRightLeft, ChevronDown, MoreVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
-import { Field, Input, Select } from "@/components/ui/primitives";
+import { Field, Input } from "@/components/ui/primitives";
 import { usePipelineMutations } from "../hooks/use-pipeline";
 import type { Stage } from "../types";
 
-/** El ⋮ de una columna: cambiarle el nombre o eliminarla (las columnas Ganado y Perdido solo se pueden renombrar). */
+/** Lista desplegable bien visible: borde oscuro, flecha y fondo propio (para que se note que se puede abrir y elegir). */
+function Desplegable({ value, onChange, children, label }: { value: string; onChange: (v: string) => void; children: React.ReactNode; label: string }) {
+  return (
+    <div className="relative">
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label={label}
+        className="h-12 w-full cursor-pointer appearance-none rounded-xl border-2 border-foreground/40 bg-surface-2 pr-11 pl-4 text-[15px] font-semibold text-foreground shadow-sm transition outline-none hover:border-foreground/70 focus:border-brand focus:ring-4 focus:ring-brand/20"
+      >
+        {children}
+      </select>
+      <span aria-hidden className="pointer-events-none absolute inset-y-0 right-2 my-auto grid size-8 place-items-center rounded-lg bg-foreground/10">
+        <ChevronDown className="size-5" />
+      </span>
+    </div>
+  );
+}
+
+/**
+ * El ⋮ de una columna: cambiarle el nombre, pasar todos sus contactos a otra columna y eliminarla (cualquier columna, también
+ * Ganado y Perdido; solo hace falta que quede al menos una abierta).
+ */
 export function MenuDeColumna({ stage, cuantas, otrasAbiertas, abiertasEnTotal }: { stage: Stage; cuantas: number; otrasAbiertas: Stage[]; abiertasEnTotal: number }) {
-  const { renameStage, deleteStage } = usePipelineMutations();
-  const [dialogo, setDialogo] = useState<"renombrar" | "eliminar" | null>(null);
+  const { renameStage, deleteStage, moveAllFromStage } = usePipelineMutations();
+  const [dialogo, setDialogo] = useState<"renombrar" | "mover" | "eliminar" | null>(null);
   const [nombre, setNombre] = useState(stage.name);
   const [destino, setDestino] = useState("");
-  const puedeEliminar = stage.kind === "OPEN" && abiertasEnTotal > 1;
+  const puedeEliminar = stage.kind !== "OPEN" || abiertasEnTotal > 1;
   const cerrar = () => setDialogo(null);
+  const nombreDestino = otrasAbiertas.find((s) => s.id === destino)?.name;
 
   return (
     <>
@@ -38,10 +61,20 @@ export function MenuDeColumna({ stage, cuantas, otrasAbiertas, abiertasEnTotal }
           >
             <Pencil /> Cambiar nombre
           </DropdownItem>
+          {otrasAbiertas.length > 0 ? (
+            <DropdownItem
+              onSelect={() => {
+                setDestino(otrasAbiertas[0].id);
+                setDialogo("mover");
+              }}
+            >
+              <ArrowRightLeft /> Mover todos los contactos…
+            </DropdownItem>
+          ) : null}
           {puedeEliminar ? (
             <DropdownItem
               onSelect={() => {
-                setDestino(otrasAbiertas[0]?.id ?? "");
+                setDestino(otrasAbiertas[0]?.id ?? "none");
                 setDialogo("eliminar");
               }}
               className="text-danger data-[highlighted]:bg-danger/10 [&_svg]:text-danger"
@@ -71,10 +104,38 @@ export function MenuDeColumna({ stage, cuantas, otrasAbiertas, abiertasEnTotal }
       </Dialog>
 
       <Dialog
+        open={dialogo === "mover"}
+        onOpenChange={(v) => !v && cerrar()}
+        title={`Mover todos los contactos de «${stage.name}»`}
+        description={cuantas > 0 ? `Se pasan los ${cuantas} contactos de esta columna a la que elijas.` : "Se pasan todos los contactos de esta columna a la que elijas."}
+        footer={
+          <>
+            <Button variant="ghost" onClick={cerrar}>
+              Cancelar
+            </Button>
+            <Button variant="primary" disabled={!destino} loading={moveAllFromStage.isPending} onClick={() => moveAllFromStage.mutate({ stageId: stage.id, toStageId: destino }, { onSuccess: cerrar })}>
+              Mover todos
+            </Button>
+          </>
+        }
+      >
+        <Field label="Pasarlos a la columna">
+          <Desplegable value={destino} onChange={setDestino} label="Columna de destino">
+            {otrasAbiertas.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </Desplegable>
+        </Field>
+        <p className="mt-3 text-[12.5px] text-muted">Para cerrar contactos como ganados o perdidos, arrástralos uno por uno: piden el valor o el motivo.</p>
+      </Dialog>
+
+      <Dialog
         open={dialogo === "eliminar"}
         onOpenChange={(v) => !v && cerrar()}
         title={`¿Eliminar la columna «${stage.name}»?`}
-        description={cuantas > 0 ? `Tiene ${cuantas} ${cuantas === 1 ? "oportunidad" : "oportunidades"}. Elige a qué columna pasan; nada se borra.` : "Si tuviera oportunidades (por ejemplo, ocultas por los filtros), pasan a la columna que elijas; nada se borra."}
+        description={cuantas > 0 ? `Tiene ${cuantas} ${cuantas === 1 ? "contacto" : "contactos"}. Elige qué pasa con ellos; los contactos y sus chats nunca se borran.` : "Si tuviera contactos (por ejemplo, ocultos por los filtros), elige qué pasa con ellos; los contactos y sus chats nunca se borran."}
         footer={
           <>
             <Button variant="ghost" onClick={cerrar}>
@@ -86,17 +147,19 @@ export function MenuDeColumna({ stage, cuantas, otrasAbiertas, abiertasEnTotal }
           </>
         }
       >
-        {(
-          <Field label="Pasar las oportunidades a">
-            <Select value={destino} onChange={(e) => setDestino(e.target.value)} aria-label="Columna de destino">
-              {otrasAbiertas.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
+        <Field label="¿Qué pasa con los contactos de esta columna?">
+          <Desplegable value={destino} onChange={setDestino} label="Qué pasa con los contactos">
+            {otrasAbiertas.map((s) => (
+              <option key={s.id} value={s.id}>
+                Pasar a «{s.name}»
+              </option>
+            ))}
+            <option value="none">No pasar a ninguno</option>
+          </Desplegable>
+        </Field>
+        <p className={`mt-3 rounded-lg px-3 py-2 text-[13px] ${destino === "none" ? "bg-danger/10 text-danger" : "bg-surface-2 text-muted"}`}>
+          {destino === "none" ? "Los contactos de esta columna quedarán FUERA del embudo. Siguen en Contactos y en la Bandeja, con sus chats." : `Los contactos pasan a la columna «${nombreDestino ?? ""}».`}
+        </p>
       </Dialog>
     </>
   );
