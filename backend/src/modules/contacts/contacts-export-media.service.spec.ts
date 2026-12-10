@@ -60,6 +60,20 @@ describe('exportar medios', () => {
     expect(partes.find((p) => p.name === 'LEEME.txt')?.data.toString()).toContain('1 archivo(s) no se pudieron descargar');
   });
 
+  it('exporta los enlaces de los mensajes en enlaces.txt, sin repetir', async () => {
+    const conEnlaces = [
+      { ...base, id: 'e1', direction: 'INBOUND', senderType: 'CONTACT', type: 'TEXT', body: 'mira https://ejemplo.com/a.', createdAt: en('2026-12-10T15:00:00Z'), attachment: null },
+      { ...base, id: 'e2', direction: 'OUTBOUND', senderType: 'USER', type: 'TEXT', body: 'y también https://ejemplo.com/a', createdAt: en('2026-12-10T15:01:00Z'), attachment: null },
+    ];
+    const { svc, getMedia } = servicio(conEnlaces);
+    const partes = await TenantContext.run(dueno, () => svc.armar([{ id: 'p1', name: 'Ana', phone: '300' }], { links: true }));
+    expect(partes.map((p) => p.name)).toEqual(['Ana-300/enlaces.txt']);
+    const lineas = partes[0].data.toString('utf8').trim().split('\n');
+    expect(lineas).toHaveLength(2);
+    expect(lineas[0]).toContain('Ana: https://ejemplo.com/a');
+    expect(getMedia).not.toHaveBeenCalled();
+  });
+
   it('dos contactos con el mismo nombre y teléfono no pisan su carpeta; los que no tienen mensajes no crean carpeta', async () => {
     const prisma = { message: { findMany: vi.fn().mockResolvedValueOnce(mensajes.slice(0, 1)).mockResolvedValueOnce(mensajes.slice(0, 1)).mockResolvedValueOnce([]) } };
     const svc = new ContactsExportMediaService(prisma as never, { getMedia: vi.fn() } as never);

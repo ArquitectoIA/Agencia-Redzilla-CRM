@@ -112,7 +112,8 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
   // «Línea»: ver solo el embudo de un número (o los que no tienen número).
   const [linea, setLinea] = useState("");
   const visibles = linea === "" ? pipelines : pipelines.filter((p) => (linea === "sin" ? !p.channelId : p.channelId === linea));
-  const lineasConEmbudo = (canales ?? []).filter((c) => pipelines.some((p) => p.channelId === c.id));
+  // Todos los números de la cuenta, tengan o no embudo (así se ve cuáles faltan).
+  const lineas = canales ?? [];
   const haySinNumero = pipelines.some((p) => !p.channelId);
   const cambiarLinea = (v: string) => {
     setLinea(v);
@@ -181,12 +182,14 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
           <Plus className="size-4" />
         </button>
       ) : null}
-      {lineasConEmbudo.length > 0 ? (
-        <Select value={linea} onChange={(e) => cambiarLinea(e.target.value)} className="mr-1 mb-1 ml-auto h-8 w-52 shrink-0 text-[13px]" aria-label="Línea">
+      {linea && !visibles.length ? <span className="mb-2 px-3 text-[13px] text-muted">Este número todavía no tiene embudo. Pulsa «+» para crearlo.</span> : null}
+      {lineas.length > 0 ? (
+        <Select value={linea} onChange={(e) => cambiarLinea(e.target.value)} className="mr-1 mb-1 ml-auto h-9 w-72 shrink-0 border-2 border-foreground/30 bg-surface text-[13.5px] font-semibold" aria-label="Línea">
           <option value="">Línea: todas</option>
-          {lineasConEmbudo.map((c) => (
+          {lineas.map((c) => (
             <option key={c.id} value={c.id}>
               {CHANNEL_META[c.type].label} · {c.displayIdentifier ?? c.name}
+              {pipelines.some((p) => p.channelId === c.id) ? "" : " (sin embudo)"}
             </option>
           ))}
           {haySinNumero ? <option value="sin">Sin número</option> : null}

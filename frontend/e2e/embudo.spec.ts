@@ -73,7 +73,7 @@ test.describe("Embudo de ventas", () => {
     const caja = (await origen.boundingBox())!;
     const columnas = app.locator("[data-columna]");
     // La columna de «Proceso de cierre» (o la siguiente abierta) está a la derecha: se suelta dentro de ella.
-    const destino = (await columnas.nth(3).boundingBox())!;
+    const destino = (await columnas.nth(1).boundingBox())!; // la segunda columna (abierta, no pide motivo)
     await app.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
     await app.mouse.down();
     await app.mouse.move(caja.x + caja.width / 2 + 20, caja.y + caja.height / 2 + 20, { steps: 4 });
@@ -255,9 +255,47 @@ test.describe("Embudo de ventas", () => {
     await expect(app.locator('[data-columna="Demo agendada"]')).toHaveCount(0);
     expect(await columnas()).toEqual(antes);
 
-    // Ganado y Perdido solo se renombran: no ofrecen eliminar.
+    // Ganado también se puede eliminar: el desplegable ofrece pasar a otra columna o «No pasar a ninguno».
     await app.getByRole("button", { name: "Opciones de la columna Ganado" }).click();
-    await expect(app.getByRole("menuitem", { name: "Eliminar columna" })).toHaveCount(0);
+    await app.getByRole("menuitem", { name: "Eliminar columna" }).click();
+    const destinos = app.getByRole("dialog").getByLabel("Qué pasa con los contactos");
+    await expect(destinos.locator("option", { hasText: "No pasar a ninguno" })).toHaveCount(1);
+    await destinos.selectOption("none");
+    await expect(app.getByRole("dialog").getByText(/FUERA del embudo/)).toBeVisible();
+    await app.getByRole("dialog").getByRole("button", { name: "Eliminar columna" }).click();
+    await expect(app.locator('[data-columna="Ganado"]')).toHaveCount(0);
+
+    await app.getByRole("tab", { name: nombre }).click({ button: "right" });
+    await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
+    await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
+    await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
+  });
+
+  test("manteniendo pulsado el encabezado se arrastra la columna y el orden se guarda; también se mueven todos sus contactos", async ({ app, isMobile }) => {
+    test.skip(isMobile, "el arrastre con ratón es de escritorio");
+    await abrir(app, "/pipeline");
+    const nombre = `Orden col ${Date.now() % 100000}`;
+    await crearEmbudo(app, nombre);
+    const columnas = () => app.locator("[data-columna]").evaluateAll((el) => el.map((e) => e.getAttribute("data-columna")));
+    await expect(app.locator("[data-columna]").first()).toBeVisible();
+    const antes = await columnas();
+    const origen = (await app.locator(`[data-columna="${antes[0]}"] [data-manija-columna]`).boundingBox())!;
+    const destino = (await app.locator(`[data-columna="${antes[2]}"] [data-manija-columna]`).boundingBox())!;
+    await app.mouse.move(origen.x + origen.width / 2, origen.y + 12);
+    await app.mouse.down();
+    await app.waitForTimeout(400); // se mantiene pulsado
+    await app.mouse.move(destino.x + destino.width / 2, destino.y + 12, { steps: 15 });
+    await app.mouse.up();
+    await expect.poll(columnas).not.toEqual(antes);
+    const nuevo = await columnas();
+    expect(nuevo.indexOf(antes[0]!)).toBeGreaterThan(0);
+    await app.reload();
+    await expect.poll(columnas).toEqual(nuevo);
+
+    // «Mover todos los contactos…» ofrece las otras columnas abiertas.
+    await app.getByRole("button", { name: `Opciones de la columna ${antes[0]}` }).click();
+    await app.getByRole("menuitem", { name: "Mover todos los contactos…" }).click();
+    await expect(app.getByRole("dialog").getByLabel("Columna de destino")).toBeVisible();
     await app.keyboard.press("Escape");
 
     await app.getByRole("tab", { name: nombre }).click({ button: "right" });
@@ -274,7 +312,7 @@ test.describe("Embudo de ventas", () => {
     const selector = app.getByLabel("Línea");
     await expect(selector).toBeVisible();
     const total = await app.getByRole("tab").count();
-    const valor = await selector.locator("option").evaluateAll((o) => (o as HTMLOptionElement[]).map((e) => e.value).filter((v) => v && v !== "sin"));
+    const valor = await selector.locator("option").evaluateAll((o) => (o as HTMLOptionElement[]).filter((e) => e.value && e.value !== "sin" && !/sin embudo/.test(e.text)).map((e) => e.value));
     expect(valor.length).toBeGreaterThan(0);
     await selector.selectOption(valor[valor.length - 1]);
     await expect(app.getByRole("tab")).toHaveCount(1);

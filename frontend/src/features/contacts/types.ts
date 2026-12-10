@@ -167,6 +167,7 @@ export interface ExportMedia {
   videos?: boolean;
   audios?: boolean;
   documents?: boolean;
+  links?: boolean;
 }
 
 export const EXPORT_MEDIA_OPCIONES: { key: keyof ExportMedia; label: string }[] = [
@@ -175,6 +176,7 @@ export const EXPORT_MEDIA_OPCIONES: { key: keyof ExportMedia; label: string }[] 
   { key: "videos", label: "Videos" },
   { key: "audios", label: "Audios" },
   { key: "documents", label: "Documentos" },
+  { key: "links", label: "Enlaces" },
 ];
 
 export type ExportColumnKey = "status" | "source" | "name" | "firstName" | "lastName" | "gender" | "phone" | "email" | "city" | "language" | "tags" | "owner" | "createdAt" | "updatedAt" | "consent" | "optedOut";
