@@ -154,10 +154,30 @@ test.describe("Embudo de ventas", () => {
       await expect(boton).toHaveAttribute("aria-expanded", "true");
     }
     await tarjeta.getByRole("button", { name: /^Opciones de/ }).click();
-    for (const op of [/Info del contacto/, /Etiquetas/, /favoritos/, /Archivar contacto/, /Bloquear contacto|Desbloquear contacto/, /Vaciar chat/, /Eliminar del embudo/]) {
+    for (const op of [/Info del contacto/, /Etiquetas/, /favoritos/, /rchivar contacto/, /Bloquear contacto|Desbloquear contacto/, /Vaciar chat/, /Eliminar del embudo/]) {
       await expect(app.getByRole("menuitem", { name: op })).toBeVisible();
     }
     await app.keyboard.press("Escape");
+  });
+
+  test("«Info del contacto» abre la página del contacto, con la flecha de vuelta al embudo", async ({ app }) => {
+    await abrirEmbudo(app);
+    await conChat(app).first().getByRole("button", { name: /^Opciones de/ }).click();
+    await app.getByRole("menuitem", { name: /Info del contacto/ }).click();
+    await expect(app).toHaveURL(/\/contactos\/.+volver=/);
+    await expect(app.getByRole("link", { name: /Embudo de ventas/ })).toBeVisible();
+  });
+
+  test("el filtro de IA separa los chats con IA y sin IA, y se manda al servidor", async ({ app }) => {
+    await abrirEmbudo(app);
+    for (const [valor, texto] of [["on", /IA atendiendo/], ["off", /Sin IA/]] as const) {
+      const pedido = app.waitForRequest((r) => r.url().includes("/pipeline/board") && r.url().includes(`ai=${valor}`));
+      await app.getByLabel("Atención de la IA").selectOption(valor);
+      await pedido;
+      await expect(app).toHaveURL(new RegExp(`ia=${valor}`));
+      const tarjetasConChat = conChat(app);
+      if (await tarjetasConChat.count()) await expect(tarjetasConChat.first().getByText(texto)).toBeVisible();
+    }
   });
 
   test("la flecha de la esquina lleva al final del tablero y desde allí aparece la que regresa al inicio", async ({ app, isMobile }) => {

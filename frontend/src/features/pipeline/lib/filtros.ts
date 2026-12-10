@@ -24,12 +24,15 @@ export interface FiltrosEmbudo {
   escribio: Rango | "";
   estancadas: boolean;
   favoritos: boolean;
+  archivados: boolean;
+  /** Chats que atiende la IA («on») o que no («off»). */
+  ia: "" | "on" | "off";
 }
 
-export const SIN_FILTROS: FiltrosEmbudo = { search: "", ownerId: "", canal: "", tagId: "", creada: "", interaccion: "", escribio: "", estancadas: false, favoritos: false };
+export const SIN_FILTROS: FiltrosEmbudo = { search: "", ownerId: "", canal: "", tagId: "", creada: "", interaccion: "", escribio: "", estancadas: false, favoritos: false, archivados: false, ia: "" };
 
 const DAY = 86_400_000;
-const CLAVES: Record<keyof FiltrosEmbudo, string> = { search: "q", ownerId: "asesor", canal: "canal", tagId: "etiqueta", creada: "creada", interaccion: "interaccion", escribio: "escribio", estancadas: "estancadas", favoritos: "favoritos" };
+const CLAVES: Record<keyof FiltrosEmbudo, string> = { search: "q", ownerId: "asesor", canal: "canal", tagId: "etiqueta", creada: "creada", interaccion: "interaccion", escribio: "escribio", estancadas: "estancadas", favoritos: "favoritos", archivados: "archivados", ia: "ia" };
 
 export function filtrosDeUrl(p: URLSearchParams): FiltrosEmbudo {
   const rango = (k: string): Rango | "" => (RANGOS.some((r) => r.value === p.get(k)) ? (p.get(k) as Rango) : "");
@@ -43,6 +46,8 @@ export function filtrosDeUrl(p: URLSearchParams): FiltrosEmbudo {
     escribio: rango(CLAVES.escribio),
     estancadas: p.get(CLAVES.estancadas) === "1",
     favoritos: p.get(CLAVES.favoritos) === "1",
+    archivados: p.get(CLAVES.archivados) === "1",
+    ia: p.get(CLAVES.ia) === "on" ? "on" : p.get(CLAVES.ia) === "off" ? "off" : "",
   };
 }
 
@@ -58,7 +63,7 @@ export function filtrosAUrl(f: FiltrosEmbudo, base: URLSearchParams): URLSearchP
 }
 
 export function cuantosFiltros(f: FiltrosEmbudo): number {
-  return [f.ownerId, f.canal, f.tagId, f.creada, f.interaccion, f.escribio].filter(Boolean).length + (f.estancadas ? 1 : 0) + (f.favoritos ? 1 : 0);
+  return [f.ownerId, f.canal, f.tagId, f.creada, f.interaccion, f.escribio, f.ia].filter(Boolean).length + (f.estancadas ? 1 : 0) + (f.favoritos ? 1 : 0) + (f.archivados ? 1 : 0);
 }
 
 /** Pasa un rango a fechas. Se redondea a la hora para que la consulta no cambie a cada instante. */
@@ -88,5 +93,7 @@ export function consultaDeFiltros(f: FiltrosEmbudo, pipelineId: string | undefin
     seenTo: escribio.hasta,
     onlyStale: f.estancadas || undefined,
     onlyFavorites: f.favoritos || undefined,
+    onlyArchived: f.archivados || undefined,
+    ai: f.ia || undefined,
   };
 }

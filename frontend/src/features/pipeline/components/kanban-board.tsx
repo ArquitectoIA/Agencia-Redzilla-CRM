@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { AlertTriangle, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ChevronsRight, Clock, Star } from "lucide-react";
+import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ChevronsRight, Clock, Star } from "lucide-react";
 import confetti from "./confetti";
 import { Avatar } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -115,6 +115,11 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
           <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-surface-2 px-1.5 py-1 font-medium" title={`Asesor: ${asesor.name}`}>
             <Avatar name={asesor.name} size={16} />
             <span className="truncate">{asesor.name.split(" ")[0]}</span>
+          </span>
+        ) : null}
+        {card.archived ? (
+          <span className="inline-flex items-center gap-1 rounded-md bg-warning/15 px-1.5 py-1 font-medium text-warning" title="Archivaste este chat">
+            <Archive className="size-3.5" /> Archivado
           </span>
         ) : null}
         {card.conversation ? (
@@ -271,9 +276,9 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
             onClick={() => franja.current?.scrollTo({ left: franja.current.scrollWidth, behavior: "smooth" })}
             aria-label="Ir a la esquina derecha"
             title="Ir al final del embudo"
-            className="absolute top-1/2 right-3 z-20 grid size-11 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-border-input/60 bg-surface text-foreground shadow-pop transition hover:bg-brand hover:text-brand-foreground"
+            className="absolute top-1/2 right-3 z-20 grid size-14 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-2 border-white bg-brand text-brand-foreground shadow-[0_6px_20px_rgb(0_0_0/0.3)] ring-4 ring-brand/25 transition hover:scale-110 hover:bg-brand/90"
           >
-            <ChevronsRight className="size-6" />
+            <ChevronsRight className="size-8" strokeWidth={2.5} />
           </button>
         ) : null}
         {posicion.alFinal ? (
@@ -282,9 +287,9 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
             onClick={() => franja.current?.scrollTo({ left: 0, behavior: "smooth" })}
             aria-label="Ir a la esquina izquierda"
             title="Volver al inicio del embudo"
-            className="absolute top-1/2 left-3 z-20 grid size-11 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-border-input/60 bg-surface text-foreground shadow-pop transition hover:bg-brand hover:text-brand-foreground"
+            className="absolute top-1/2 left-3 z-20 grid size-14 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-2 border-white bg-brand text-brand-foreground shadow-[0_6px_20px_rgb(0_0_0/0.3)] ring-4 ring-brand/25 transition hover:scale-110 hover:bg-brand/90"
           >
-            <ChevronsLeft className="size-6" />
+            <ChevronsLeft className="size-8" strokeWidth={2.5} />
           </button>
         ) : null}
         {/* Franja libre entre los filtros y las columnas: con el ratón aquí, la rueda mueve el tablero de lado a lado sin chocar con ninguna columna. */}

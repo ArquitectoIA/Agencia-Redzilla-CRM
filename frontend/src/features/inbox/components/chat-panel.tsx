@@ -55,7 +55,7 @@ const esArrastreDeArchivos = (e: DragEvent<HTMLElement>) => e.currentTarget.cont
  * `enPanel`: el chat vive dentro de un panel lateral (por ejemplo, el del embudo). Ahí la ficha se abre sobre el chat,
  * la «×» cierra el panel en vez de volver a la lista y el nombre lleva al contacto con la vuelta marcada.
  */
-export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada = false, enPanel = false, onCerrar, hrefContacto, fichaInicial = false }: { conversationId: string; volverHref?: string; archivada?: boolean; enPanel?: boolean; onCerrar?: () => void; hrefContacto?: string; /** Abre la ficha del contacto desde el primer momento (solo en el panel). */ fichaInicial?: boolean }) {
+export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada = false, enPanel = false, onCerrar, hrefContacto }: { conversationId: string; volverHref?: string; archivada?: boolean; enPanel?: boolean; onCerrar?: () => void; hrefContacto?: string }) {
   const { data: conversation, isPending } = useConversation(conversationId);
   const { data: messages } = useMessages(conversationId);
   const actions = useConversationActions(conversationId);
@@ -106,7 +106,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const hayEscritorio = useMediaQuery(ANCHO.escritorio) || enPanel;
   const fichaEnColumna = useVista((s) => s.ficha) ?? false;
   const setFichaEnColumna = useVista((s) => s.setFicha);
-  const [fichaAbiertaDe, setFichaAbiertaDe] = useState<string | null>(fichaInicial ? conversationId : null);
+  const [fichaAbiertaDe, setFichaAbiertaDe] = useState<string | null>(null);
   const fichaAbierta = hayColumna ? fichaEnColumna : fichaAbiertaDe === conversationId;
   const modoFicha: ModoFicha = hayColumna ? "columna" : hayEscritorio ? "superpuesta" : "pantalla";
   const alternarFicha = () => (hayColumna ? setFichaEnColumna(!fichaEnColumna) : setFichaAbiertaDe((actual) => (actual === conversationId ? null : conversationId)));

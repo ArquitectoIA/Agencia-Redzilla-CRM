@@ -43,7 +43,7 @@ export function PipelinePage() {
   const [creating, setCreating] = useState(() => params.get("nueva") === "1");
   const [filtros, setFiltros] = useState<FiltrosEmbudo>(() => filtrosDeUrl(params));
   const [embudoElegido, setEmbudoElegido] = useState<string>(() => params.get("embudo") ?? "");
-  const [chat, setChat] = useState<{ id: string; personId: string; ficha: boolean } | null>(null);
+  const [chat, setChat] = useState<{ id: string; personId: string } | null>(null);
   const { data: pipelines } = usePipelines();
   const { createPipeline } = usePipelineMutations();
   const crearEmbudoVacio = () => createPipeline.mutate("Ventas", { onSuccess: (l) => setEmbudoElegido(l[0]?.id ?? "") });
@@ -71,10 +71,10 @@ export function PipelinePage() {
 
   // Si cambias de embudo o de filtros, el chat abierto puede ya no estar en el tablero; se cierra para no confundir.
   const chatVisible = chat && board?.columns.some((c) => c.cards.some((k) => k.conversation?.id === chat.id)) ? chat : null;
-  const abrirChat = (card: BoardCard) => card.conversation && setChat({ id: card.conversation.id, personId: card.personId, ficha: false });
+  const abrirChat = (card: BoardCard) => card.conversation && setChat({ id: card.conversation.id, personId: card.personId });
   const hrefContacto = (personId: string) => `/contactos/${personId}?volver=${encodeURIComponent(miDireccion)}`;
-  // «Info del contacto»: con chat, se abre el chat con la ficha desplegada; sin chat, la página del contacto (con la vuelta al embudo).
-  const verInfo = (card: BoardCard) => (card.conversation ? setChat({ id: card.conversation.id, personId: card.personId, ficha: true }) : router.push(hrefContacto(card.personId)));
+  // «Info del contacto»: la página del contacto, con la vuelta marcada para regresar a este embudo.
+  const verInfo = (card: BoardCard) => router.push(hrefContacto(card.personId));
 
   return (
     <div className={cn("flex h-full flex-col", chatVisible && view === "board" && "lg:pr-[min(560px,46vw)]")}>
@@ -187,7 +187,7 @@ export function PipelinePage() {
               <ChevronRight className="size-6" strokeWidth={3} />
             </button>
             <div className="flex h-full min-h-0 flex-col overflow-hidden border-l border-border bg-surface shadow-pop [&>*]:h-full [&>*]:min-h-0">
-              <ChatPanel key={`${chatVisible.id}-${chatVisible.ficha}`} conversationId={chatVisible.id} fichaInicial={chatVisible.ficha} enPanel onCerrar={() => setChat(null)} hrefContacto={hrefContacto(chatVisible.personId)} />
+              <ChatPanel key={chatVisible.id} conversationId={chatVisible.id} enPanel onCerrar={() => setChat(null)} hrefContacto={hrefContacto(chatVisible.personId)} />
             </div>
           </aside>
         ) : null}

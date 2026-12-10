@@ -31,6 +31,10 @@ export interface BoardFilters {
   onlyStale?: boolean;
   /** Solo los chats que esta persona marcó con la estrella. */
   onlyFavorites?: boolean;
+  /** Solo los chats archivados por quien consulta. */
+  onlyArchived?: boolean;
+  /** Chats que atiende la IA ('on') o que no ('off'). */
+  ai?: 'on' | 'off';
 }
 
 @Injectable()
@@ -94,6 +98,14 @@ export class PipelineService {
     const favoriteRows = await this.prisma.conversationUserState.findMany({ where: { accountId: scope.accountId, userId: scope.userId, favoritedAt: { not: null } }, select: { conversationId: true } });
     const favoriteIds = new Set(favoriteRows.map((r) => r.conversationId));
     if (params.onlyFavorites) and.push({ conversationId: { in: [...favoriteIds] } });
+    const archivedRows = await this.prisma.conversationUserState.findMany({ where: { accountId: scope.accountId, userId: scope.userId, archivedAt: { not: null } }, select: { conversationId: true } });
+    const archivedIds = new Set(archivedRows.map((r) => r.conversationId));
+    if (params.onlyArchived) and.push({ conversationId: { in: [...archivedIds] } });
+    if (params.ai) {
+      const conIa = await this.prisma.conversation.findMany({ where: { accountId: scope.accountId, aiEnabled: true, aiState: 'ATTENDING' }, select: { id: true } });
+      const ids = conIa.map((c) => c.id);
+      and.push(params.ai === 'on' ? { conversationId: { in: ids } } : { OR: [{ conversationId: null }, { conversationId: { notIn: ids } }] });
+    }
 
     // Filtros que viven en el chat: canal, última interacción y última vez que escribió el cliente.
     const convWhere: Prisma.ConversationWhereInput = {};
@@ -142,6 +154,7 @@ export class PipelineService {
             waUsername: usernameByPerson.get(o.personId) ?? null,
             conversation: conv ? { id: conv.id, channelType: conv.channel.type, channelName: conv.channel.name, assigneeId: conv.assigneeId, lastMessageAt: conv.lastMessageAt, lastInboundAt: conv.lastInboundAt, aiEnabled: conv.aiEnabled, aiState: conv.aiState } : null,
             favorite: !!(o.conversationId && favoriteIds.has(o.conversationId)),
+            archived: !!(o.conversationId && archivedIds.has(o.conversationId)),
           };
         })
         .filter((c) => !params.onlyStale || c.isStale);

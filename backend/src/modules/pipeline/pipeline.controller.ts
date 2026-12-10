@@ -55,6 +55,8 @@ const boardQuery = z.object({
   tagId: z.string().optional(),
   onlyStale: z.enum(['true', 'false']).optional(),
   onlyFavorites: z.enum(['true', 'false']).optional(),
+  onlyArchived: z.enum(['true', 'false']).optional(),
+  ai: z.enum(['on', 'off']).optional(),
 });
 
 const orderSchema = z.object({ ids: z.array(z.string()).min(1) });
@@ -90,7 +92,7 @@ export class PipelineController {
   @AccountScoped()
   @Get('board')
   board(@Query({ schema: boardQuery }) q: z.infer<typeof boardQuery>) {
-    return this.pipeline.board({ ...q, onlyStale: q.onlyStale === 'true', onlyFavorites: q.onlyFavorites === 'true' });
+    return this.pipeline.board({ ...q, onlyStale: q.onlyStale === 'true', onlyFavorites: q.onlyFavorites === 'true', onlyArchived: q.onlyArchived === 'true' });
   }
 
   @AccountScoped('OWNER', 'ADMIN')
