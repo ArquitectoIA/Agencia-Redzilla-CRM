@@ -231,6 +231,24 @@ describe('PipelineService: columnas desde el tablero', () => {
     expect(update.mock.calls.map((c) => (c as unknown as [{ where: { id: string }; data: { position: number } }])[0]).map((a) => [a.where.id, a.data.position])).toEqual([['a', 0], ['b', 1], ['n', 2], ['w', 3], ['l', 4]]);
   });
 
+  it('la columna nueva puede traer su probabilidad de compra (10 % si no se dice)', async () => {
+    const create = vi.fn(async () => ({ id: 'n' }));
+    const prisma = conTx({ stage: { create, update: vi.fn(async () => ({})) } });
+    await TenantContext.run(dueno, () => servicio(prisma).addStage('p', 'Demo', 60));
+    expect(create).toHaveBeenLastCalledWith({ data: expect.objectContaining({ name: 'Demo', probability: 60 }) });
+    await TenantContext.run(dueno, () => servicio(prisma).addStage('p', 'Otra'));
+    expect(create).toHaveBeenLastCalledWith({ data: expect.objectContaining({ probability: 10 }) });
+  });
+
+  it('la probabilidad de una columna abierta se edita; en Ganado y Perdido no', async () => {
+    const update = vi.fn(async () => ({}));
+    const findFirst = vi.fn().mockResolvedValueOnce({ id: 'a', kind: 'OPEN' }).mockResolvedValueOnce({ id: 'w', kind: 'WON' });
+    const prisma = conTx({ stage: { findFirst, update } });
+    await TenantContext.run(dueno, () => servicio(prisma).renameStage('a', { probability: 45 }));
+    expect(update).toHaveBeenCalledWith({ where: { id: 'a' }, data: { probability: 45 } });
+    await expect(TenantContext.run(dueno, () => servicio(prisma).renameStage('w', { probability: 45 }))).rejects.toThrow(/columnas abiertas/);
+  });
+
   it('Ganado y Perdido también se pueden quitar, pero no la última columna abierta', async () => {
     const del = vi.fn(async () => ({}));
     const prisma = conTx({ stage: { findFirst: vi.fn().mockResolvedValueOnce(etapas[2]).mockResolvedValueOnce(etapas[0]), findMany: vi.fn().mockResolvedValueOnce(etapas).mockResolvedValueOnce([etapas[0], etapas[2], etapas[3]]), delete: del, update: vi.fn(async () => ({})) }, opportunity: { count: vi.fn(async () => 0) } });

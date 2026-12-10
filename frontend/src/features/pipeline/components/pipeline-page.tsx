@@ -112,7 +112,7 @@ export function PipelinePage() {
   const verInfo = (card: BoardCard) => router.push(hrefContacto(card.personId));
 
   return (
-    <div className={cn("flex h-full flex-col", chatVisible && view === "board" && "lg:pr-[min(560px,46vw)]")}>
+    <div className={cn("flex h-full flex-col", chatVisible && view === "board" && "lg:pr-[min(760px,56vw)]")}>
       <div className="px-4 pt-6 pb-4 md:px-8 md:pt-8">
         <PageHeader
           title="Embudo de ventas"
@@ -241,7 +241,7 @@ export function PipelinePage() {
         </div>
         {/* El chat ocupa toda la derecha, de arriba a abajo, con la misma medida sin importar lo largo que sea. */}
         {chatVisible && view === "board" ? (
-          <aside aria-label="Chat del contacto" data-panel-chat className="fixed inset-y-0 right-0 z-40 w-full lg:w-[min(560px,46vw)]">
+          <aside aria-label="Chat del contacto" data-panel-chat className="fixed inset-y-0 right-0 z-40 w-full lg:w-[min(760px,56vw)]">
             <button
               type="button"
               onClick={() => setChat(null)}

@@ -5,14 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { closestCenter, DndContext, DragOverlay, MouseSensor, rectIntersection, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, Archive, Bot, BotOff, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ArrowUpDown, ChevronsRight, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
+import { AlertTriangle, Archive, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ArrowUpDown, ChevronsRight, PanelLeftClose, PanelLeftOpen, Plus, Star, UserRound } from "lucide-react";
 import confetti from "./confetti";
 import campanita, { sonidoColumna, sonidoSoltar } from "./sonido";
 import { Avatar } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ChannelIcon } from "@/features/inbox/components/channel-icon";
-import { botAtiende } from "@/features/inbox/lib/resumen";
 import { useMemberMap } from "@/features/team";
 import { formatMoney, formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -23,6 +22,8 @@ import { BotonAgregarColumna, MenuDeColumna } from "./menu-de-columna";
 import { MenuDeTarjeta } from "./menu-de-tarjeta";
 import { BarraDeSeleccion } from "./barra-de-seleccion";
 import { avisosDeTarjeta } from "./ultimo-mensaje";
+import { Bandera } from "./bandera";
+import { paisDeTelefono } from "../lib/pais";
 import { useAjusteLocal } from "../hooks/use-ajuste-local";
 
 interface AccionesDeTarjeta {
@@ -56,7 +57,11 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: card.id, data: card });
   const telefono = formatPhone(card.person.identifiers.find((i) => i.type === "PHONE")?.value);
   const canal = card.conversation?.channelType;
-  const nombre = card.person.name ?? card.title;
+  // Solo el nombre del cliente y, si tiene, su usuario de WhatsApp. El teléfono solo sale cuando no hay ni nombre ni usuario.
+  const usuario = card.waUsername ? `@${card.waUsername}` : null;
+  const nombre = card.person.name ?? usuario ?? (telefono || card.title);
+  const subUsuario = card.person.name ? usuario : null;
+  const iso = paisDeTelefono(card.person.identifiers.find((i) => i.type === "PHONE")?.value);
   const chatAbierto = !!card.conversation && acciones.chatAbiertoId === card.conversation.id;
   const [verEtiquetas, setVerEtiquetas] = useState(false);
   const etiquetas = card.person.tags;
@@ -64,7 +69,6 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
   const compacta = acciones.compacta;
   const hayMarcados = acciones.marcados.size > 0;
   const { avisos, nivel } = avisosDeTarjeta(card, abierta);
-  const conIA = card.conversation ? botAtiende(card.conversation) : false;
 
   // Un clic rápido en cualquier parte de la tarjeta abre su chat. Los enlaces, botones y menús conservan lo suyo.
   function abrir(e: { target: EventTarget | null }) {
@@ -117,7 +121,7 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
       )}
       <div className="flex items-start gap-2.5">
         <div className="relative shrink-0">
-          <Avatar name={card.person.name ?? card.title} size={30} />
+          <Avatar name={nombre} size={30} />
           {canal ? (
             <span className="absolute -right-1 -bottom-1">
               <ChannelIcon type={canal} badge />
@@ -125,57 +129,45 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
           ) : null}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <Link href={acciones.hrefContacto(card.personId)} className="block min-w-0 truncate text-[13.5px] leading-tight font-bold hover:text-brand hover:underline" title={nombre}>
               {nombre}
             </Link>
             {card.favorite ? <Star role="img" aria-label="Favorito" className="size-3.5 shrink-0 fill-warning text-warning" /> : null}
+            <Bandera iso={iso} />
           </div>
-          {card.waUsername ? (
+          {subUsuario ? (
             <p className="truncate text-[12px] font-medium text-[#128C7E]" title="Usuario de WhatsApp">
-              @{card.waUsername}
+              {subUsuario}
             </p>
-          ) : telefono ? (
-            <p className="truncate text-[12px] text-muted">{telefono}</p>
           ) : null}
-          {card.title !== nombre ? <p className="truncate text-[12px] text-muted">{card.title}</p> : null}
         </div>
-        {card.conversation ? (
-          <span
-            role="img"
-            aria-label={conIA ? "IA atendiendo" : "Sin IA"}
-            title={conIA ? "La IA está atendiendo este chat" : "La IA NO está atendiendo este chat"}
-            className={cn("grid size-6 shrink-0 place-items-center rounded-full", conIA ? "bg-success/15 text-success" : "bg-foreground/[0.07] text-muted")}
-          >
-            {conIA ? <Bot className="size-4" /> : <BotOff className="size-4" />}
-          </span>
-        ) : null}
         {overlay ? null : <MenuDeTarjeta card={card} onInfo={() => acciones.onInfo(card)} />}
       </div>
 
-      {compacta ? (
-        <div className="mt-1.5 flex items-center gap-2 text-[12px]">
-          <span className="font-display shrink-0 text-[13.5px] font-bold tabular">{formatMoney(card.value, account?.currency)}</span>
-          {avisos.some((a) => a.tono !== "gris") ? <span aria-label={avisos[0].texto} title={avisos.map((a) => a.texto).join(" · ")} className={cn("size-2 shrink-0 rounded-full", nivel === 2 ? "bg-danger" : "bg-warning")} /> : null}
-        </div>
-      ) : null}
-      {compacta ? null : (
-      <>
+      {/* Todas las tarjetas traen lo mismo: valor, asesor y tiempo en la etapa. */}
       <div className="mt-2 flex items-center gap-2 text-[12px]">
         <span className="font-display text-[14.5px] font-bold tabular">{formatMoney(card.value, account?.currency)}</span>
         {card.score != null ? <span className="rounded bg-surface-2 px-1.5 text-[11px] font-semibold text-muted">{card.score} pts</span> : null}
+        {compacta && avisos.some((a) => a.tono !== "gris") ? <span aria-label={avisos[0].texto} title={avisos.map((a) => a.texto).join(" · ")} className={cn("size-2 shrink-0 rounded-full", nivel === 2 ? "bg-danger" : "bg-warning")} /> : null}
         <span className="ml-auto flex items-center gap-1.5">
           {card.archived ? <Archive role="img" aria-label="Archivado" className="size-3.5 text-warning" /> : null}
-          {asesor ? <span title={`Asesor: ${asesor.name}`}><Avatar name={asesor.name} size={20} /></span> : null}
+          {asesor ? (
+            <span title={`Asesor: ${asesor.name}`}>
+              <Avatar name={asesor.name} size={20} />
+            </span>
+          ) : (
+            <span title="Sin asesor" className="grid size-5 place-items-center rounded-full border border-dashed border-border-input text-muted">
+              <UserRound className="size-3" />
+            </span>
+          )}
           <span className={cn("text-[11.5px]", card.isStale ? "font-semibold text-warning" : "text-muted")} title={card.isStale ? "Lleva más días de los esperados en esta etapa" : "Tiempo en esta etapa"}>
             {card.daysInStage === 0 ? "Hoy" : `${card.daysInStage} d`}<span className="sr-only"> en la etapa</span>
           </span>
         </span>
       </div>
 
-      {!card.conversation ? <p className="mt-1.5 text-[12px] text-muted">Sin chat vinculado</p> : null}
-
-      {avisos.some((x) => x.tono !== "gris") || etiquetas.length ? (
+      {compacta ? null : avisos.some((x) => x.tono !== "gris") || etiquetas.length ? (
         <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px]">
           {avisos.filter((x) => x.tono !== "gris").map((x) => (
             <span key={x.texto} title={x.titulo} className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold", x.tono === "rojo" ? "bg-danger/12 text-danger" : "bg-warning/15 text-warning")}>
@@ -200,8 +192,6 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
           ) : null}
         </div>
       ) : null}
-      </>
-      )}
     </div>
   );
 }
@@ -255,6 +245,8 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
   const { setNodeRef: setColumnaRef, listeners: manija, transform, transition, isDragging } = useSortable({ id: `col:${col.stage.id}`, data: { type: "column" }, disabled: !edicion });
   const kindTone = col.stage.kind === "WON" ? "bg-success/[0.09]" : col.stage.kind === "LOST" ? "bg-danger/[0.07]" : "bg-foreground/[0.055]";
   const color = col.stage.color ?? "var(--muted)";
+  // El color de la columna es su fondo (un tono suave), no un borde.
+  const tinte = `color-mix(in srgb, ${color} 16%, transparent)`;
   if (colapsada) {
     return (
       <div ref={setColumnaRef} style={{ transform: CSS.Translate.toString(transform), transition }} className="flex w-14 shrink-0 flex-col overflow-hidden rounded-2xl border border-border-input/40 bg-surface shadow-card" data-columna={col.stage.name} data-colapsada="">
@@ -274,7 +266,7 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
   return (
     <div
       ref={setColumnaRef}
-      style={{ transform: CSS.Translate.toString(transform), transition: transition }}
+      style={{ transform: CSS.Translate.toString(transform), transition: transition, backgroundImage: `linear-gradient(${tinte}, ${tinte})` }}
       className={cn("group/col flex w-[288px] shrink-0 flex-col overflow-hidden rounded-xl bg-surface-2/60 ring-1 ring-border/70", isDragging && "relative z-30 opacity-90 shadow-pop ring-2 ring-brand/40")}
       data-columna={col.stage.name}
     >
@@ -282,8 +274,7 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
       <div
         {...(edicion ? manija : {})}
         {...(edicion ? { "data-manija-columna": "", role: "button", "aria-label": `Mover la columna ${col.stage.name}`, title: "Arrastra la cabecera para mover la columna" } : {})}
-        className={cn("border-t-[3px] px-3 pt-2.5 pb-2", edicion && "touch-none select-none", edicion && (isDragging ? "cursor-grabbing" : "cursor-grab"))}
-        style={{ borderTopColor: color }}
+        className={cn("px-3 pt-2.5 pb-2", edicion && "touch-none select-none", edicion && (isDragging ? "cursor-grabbing" : "cursor-grab"))}
       >
         <div className="flex items-center gap-2">
           {col.cards.length > 0 ? (
@@ -318,30 +309,32 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
           </button>
           {edicion ? <span><MenuDeColumna stage={col.stage} cards={col.cards} otrasAbiertas={edicion.otrasAbiertas} abiertasEnTotal={edicion.abiertasEnTotal} /></span> : null}
         </div>
-        <p className="mt-1 flex items-center justify-between gap-2 text-[12px] text-muted tabular">
-          <span>
-            <b className="text-[14px] font-bold text-foreground">{formatMoney(col.total, account?.currency, true)}</b> {col.stage.kind === "OPEN" ? `· esperado ${formatMoney(col.expected, account?.currency, true)}` : ""}
-          </span>
-          <span className="inline-flex items-center gap-1">
+        {/* Siempre dos líneas, para que todas las cabeceras midan lo mismo: el total con «Ordenar» y el esperado. */}
+        <div className="mt-1 text-[12px] text-muted tabular">
+          <div className="flex items-center justify-between gap-2">
+            <b className="text-[15px] font-bold text-foreground">{formatMoney(col.total, account?.currency, true)}</b>
             <DropdownMenu>
-              <DropdownTrigger asChild>
-                <button type="button" aria-label={`Ordenar la columna ${col.stage.name}`} title="Ordenar esta columna" className={cn("inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[12px] font-semibold transition hover:bg-foreground/10 hover:text-foreground", orden === "antiguas" ? "border-border-input bg-surface text-foreground/70" : "border-transparent bg-brand-soft text-brand")}>
-                  <ArrowUpDown className="size-3.5" /> {orden === "antiguas" ? "Ordenar" : ORDENES.find((o) => o.key === orden)?.label.replace(" primero", "")}
-                </button>
-              </DropdownTrigger>
-              <DropdownContent align="end">
-                {ORDENES.map((o) => (
-                  <DropdownItem key={o.key} onSelect={() => onOrden(o.key)}>
-                    {o.key === orden ? "✓ " : ""}
-                    {o.label}
-                  </DropdownItem>
-                ))}
-              </DropdownContent>
-            </DropdownMenu>
-          </span>
-        </p>
+                <DropdownTrigger asChild>
+                  <button type="button" aria-label={`Ordenar la columna ${col.stage.name}`} title="Ordenar esta columna" className={cn("inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[12px] font-semibold transition hover:bg-foreground/10 hover:text-foreground", orden === "antiguas" ? "border-border-input bg-surface text-foreground/70" : "border-transparent bg-brand-soft text-brand")}>
+                    <ArrowUpDown className="size-3.5" /> {orden === "antiguas" ? "Ordenar" : ORDENES.find((o) => o.key === orden)?.label.replace(" primero", "")}
+                  </button>
+                </DropdownTrigger>
+                <DropdownContent align="end">
+                  {ORDENES.map((o) => (
+                    <DropdownItem key={o.key} onSelect={() => onOrden(o.key)}>
+                      {o.key === orden ? "✓ " : ""}
+                      {o.label}
+                    </DropdownItem>
+                  ))}
+                </DropdownContent>
+              </DropdownMenu>
+          </div>
+          <p className="mt-0.5 h-4 truncate" title={col.stage.kind === "OPEN" ? "Lo que se espera vender: el total por la probabilidad de compra de esta etapa" : undefined}>
+            {col.stage.kind === "OPEN" ? `esperado ${formatMoney(col.expected, account?.currency, true)} · ${col.stage.probability} %` : col.stage.kind === "WON" ? "ventas cerradas" : "no se concretaron"}
+          </p>
+        </div>
       </div>
-      <div ref={setNodeRef} className={cn("scroll-thin min-h-0 flex-1 space-y-2.5 overflow-y-auto border-t border-border p-2.5 transition", kindTone, isOver && "bg-brand-soft ring-2 ring-brand/40 ring-inset")}>
+      <div ref={setNodeRef} className={cn("scroll-thin min-h-0 flex-1 space-y-2.5 overflow-y-auto p-2.5 transition", isOver && "bg-brand-soft ring-2 ring-brand/40 ring-inset")}>
         {children}
         {col.cards.length === 0 ? <p className="rounded-xl border border-dashed border-border-input/60 py-8 text-center text-[12.5px] text-muted">Arrastra aquí</p> : null}
       </div>
@@ -583,9 +576,32 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
             <ChevronsLeft className="size-8" strokeWidth={2.5} />
           </button>
         ) : null}
-        {/* Barrita para recorrer el embudo: se agarra y se arrastra; las flechas de los lados mueven una columna. */}
+        <div ref={franja} onKeyDown={navegarConFlechas} data-franja-tablero className="relative flex min-h-0 flex-1 gap-2.5 overflow-x-auto px-4 pt-1 pb-4 md:px-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <SortableContext items={board.columns.map((c) => `col:${c.stage.id}`)} strategy={horizontalListSortingStrategy}>
+          {board.columns.map((col) => (
+            <Column
+              key={col.stage.id}
+              col={col}
+              edicion={puedeEditarColumnas ? { otrasAbiertas: board.columns.filter((c) => c.stage.kind === "OPEN" && c.stage.id !== col.stage.id).map((c) => c.stage), abiertasEnTotal: board.columns.filter((c) => c.stage.kind === "OPEN").length } : undefined}
+              orden={ordenes[col.stage.id] ?? "antiguas"}
+              onOrden={(o) => guardarOrdenes(JSON.stringify({ ...ordenes, [col.stage.id]: o }))}
+              colapsada={contraidas.has(col.stage.id)}
+              onColapsar={() => alternarColapso(col.stage.id)}
+              marcadas={col.cards.filter((c) => marcados.has(c.id)).length}
+              onMarcarTodas={(marcar) => setMarcados((m) => { const n = new Set(m); for (const c of col.cards) { if (marcar) n.add(c.id); else n.delete(c.id); } return n; })}
+              onAnadir={onAnadir ? () => onAnadir(col.stage) : undefined}>
+              {ordenar(col.cards, ordenes[col.stage.id] ?? "antiguas").map((card) => (
+                <Card key={card.id} card={card} acciones={acciones} abierta={col.stage.kind === "OPEN"} />
+              ))}
+            </Column>
+          ))}
+          </SortableContext>
+          {puedeEditarColumnas && query.pipelineId ? <BotonAgregarColumna pipelineId={query.pipelineId} /> : null}
+          <div aria-hidden className="w-4 shrink-0" />
+        </div>
+        {/* Barrita para recorrer el embudo (debajo de las columnas): se agarra y se arrastra; las flechas de los lados mueven una columna. */}
         {posicion.desborda ? (
-          <div ref={filaDeLaBarra} className="flex shrink-0 items-center gap-1.5 px-4 pt-1 pb-1.5 md:px-8">
+          <div ref={filaDeLaBarra} className="flex shrink-0 items-center gap-1.5 px-4 pt-0.5 pb-2 md:px-8">
             <button type="button" onClick={() => mover(-1)} aria-label="Columna anterior" title="Una columna a la izquierda" className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full border border-border-input bg-surface text-muted transition hover:bg-surface-2 hover:text-foreground">
               <ChevronLeft className="size-4" />
             </button>
@@ -610,29 +626,6 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
             </button>
           </div>
         ) : null}
-        <div ref={franja} onKeyDown={navegarConFlechas} data-franja-tablero className="relative flex min-h-0 flex-1 gap-2.5 overflow-x-auto px-4 pt-1 pb-4 md:px-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <SortableContext items={board.columns.map((c) => `col:${c.stage.id}`)} strategy={horizontalListSortingStrategy}>
-          {board.columns.map((col) => (
-            <Column
-              key={col.stage.id}
-              col={col}
-              edicion={puedeEditarColumnas ? { otrasAbiertas: board.columns.filter((c) => c.stage.kind === "OPEN" && c.stage.id !== col.stage.id).map((c) => c.stage), abiertasEnTotal: board.columns.filter((c) => c.stage.kind === "OPEN").length } : undefined}
-              orden={ordenes[col.stage.id] ?? "antiguas"}
-              onOrden={(o) => guardarOrdenes(JSON.stringify({ ...ordenes, [col.stage.id]: o }))}
-              colapsada={contraidas.has(col.stage.id)}
-              onColapsar={() => alternarColapso(col.stage.id)}
-              marcadas={col.cards.filter((c) => marcados.has(c.id)).length}
-              onMarcarTodas={(marcar) => setMarcados((m) => { const n = new Set(m); for (const c of col.cards) { if (marcar) n.add(c.id); else n.delete(c.id); } return n; })}
-              onAnadir={onAnadir ? () => onAnadir(col.stage) : undefined}>
-              {ordenar(col.cards, ordenes[col.stage.id] ?? "antiguas").map((card) => (
-                <Card key={card.id} card={card} acciones={acciones} abierta={col.stage.kind === "OPEN"} />
-              ))}
-            </Column>
-          ))}
-          </SortableContext>
-          {puedeEditarColumnas && query.pipelineId ? <BotonAgregarColumna pipelineId={query.pipelineId} /> : null}
-          <div aria-hidden className="w-4 shrink-0" />
-        </div>
       </div>
       {elegidas.length > 0 ? <BarraDeSeleccion elegidas={elegidas} etapasAbiertas={board.columns.filter((c) => c.stage.kind === "OPEN").map((c) => c.stage)} onLimpiar={() => setMarcados(new Set())} /> : null}
       <DragOverlay dropAnimation={{ duration: 220, easing: "cubic-bezier(0.18, 0.67, 0.6, 1.22)" }}>{active ? <Card card={active} overlay acciones={acciones} abierta /> : null}</DragOverlay>

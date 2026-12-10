@@ -47,7 +47,6 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
   if (filtros.estancadas) pastillas.push({ clave: "estancadas", texto: "Solo estancadas" });
   if (filtros.favoritos) pastillas.push({ clave: "favoritos", texto: "Solo favoritos" });
   if (filtros.archivados) pastillas.push({ clave: "archivados", texto: "Solo archivados" });
-  if (filtros.ia) pastillas.push({ clave: "ia", texto: filtros.ia === "on" ? "Con IA" : "Sin IA" });
 
   return (
     <div className="space-y-2">
@@ -74,11 +73,6 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
               {CHANNEL_META[c].label}
             </option>
           ))}
-        </Select>
-        <Select value={filtros.ia} onChange={(e) => poner("ia", e.target.value as FiltrosEmbudo["ia"])} className="hidden h-9 w-44 md:block" aria-label="Atención de la IA">
-          <option value="">Con y sin IA</option>
-          <option value="on">Con IA atendiendo</option>
-          <option value="off">Sin IA</option>
         </Select>
         <Popover
           align="start"
@@ -112,13 +106,6 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
                     {CHANNEL_META[c].label}
                   </option>
                 ))}
-              </Select>
-            </Field>
-            <Field label="Atención de la IA">
-              <Select value={filtros.ia} onChange={(e) => poner("ia", e.target.value as FiltrosEmbudo["ia"])} aria-label="Atención de la IA (celular)">
-                <option value="">Con y sin IA</option>
-                <option value="on">Con IA atendiendo</option>
-                <option value="off">Sin IA</option>
               </Select>
             </Field>
           </div>
