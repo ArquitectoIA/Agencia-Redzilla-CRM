@@ -7,6 +7,9 @@ import { gruposPara } from "../lib/filters";
 import { Cantidad, FILA, Seccion } from "./panel-de-filtros-base";
 import { VIEW_LABEL, type InboxCounts, type InboxView } from "../types";
 
+/** Las vistas de «Atención»: lo que está esperando a una persona. Su número va en rojo, como el de «Vencidas». */
+const ATENCION = new Set<InboxView>(["unanswered", "unread", "handoff", "overdue"]);
+
 const ICONO: Record<InboxView, LucideIcon> = {
   unanswered: Reply,
   unread: Mail,
@@ -142,7 +145,7 @@ function ContenidoDeFiltros({ vista, permitidas, conteo, secciones, onElegir, on
       <button key={v} type="button" aria-pressed={activo} onClick={() => onElegir(v)} className={FILA}>
         <IconoDeFiltro icono={ICONO[v]} />
         {VIEW_LABEL[v]}
-        {n > 0 ? <Cantidad n={n} peligro={v === "overdue"} /> : null}
+        {n > 0 ? <Cantidad n={n} peligro={ATENCION.has(v)} /> : null}
       </button>
     );
   };
