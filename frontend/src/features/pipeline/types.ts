@@ -59,6 +59,14 @@ export interface BoardCard extends Opportunity {
   person: { id: string; name: string | null; blockedAt: string | null; identifiers: { type: string; value: string }[]; tags: { tag: { id: string; name: string; color: string } }[] };
 }
 
+/** Un contacto que aún no está en el embudo y se puede agregar a mano. */
+export interface ContactoDisponible {
+  id: string;
+  name: string | null;
+  avatarUrl: string | null;
+  identifiers: { type: string; value: string }[];
+}
+
 export interface BoardColumn {
   stage: Stage;
   cards: BoardCard[];

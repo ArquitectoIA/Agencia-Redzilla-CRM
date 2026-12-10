@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { PipelineService } from './pipeline.service.js';
 
@@ -129,5 +130,39 @@ describe('PipelineService: quitar una oportunidad del embudo', () => {
     await expect(TenantContext.run({ ...dueno, role: 'ADVISOR' as never }, () => servicio(prisma).removeOpportunity('o'))).rejects.toThrow(/tu oportunidad/);
     await expect(TenantContext.run({ ...dueno, role: 'VIEWER' as never }, () => servicio(prisma).removeOpportunity('o'))).rejects.toThrow(/observador/);
     expect(prisma.opportunity.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe('PipelineService: agregar contactos a mano', () => {
+  const servicio = (prisma: object) => new PipelineService(prisma as never, { toAccount: vi.fn() } as never, {} as never, { log: vi.fn(async () => undefined) } as never);
+
+  it('ofrece solo los contactos que no están abiertos en ese embudo y busca por nombre o dato', async () => {
+    const findMany = vi.fn(async (_args: unknown) => []);
+    const prisma = { pipeline: { findFirst: vi.fn(async () => ({ id: 'p' })) }, person: { findMany } };
+    await TenantContext.run(dueno, () => servicio(prisma).availableContacts('p', 'ana'));
+    const where = (findMany.mock.calls[0]![0] as { where: Record<string, unknown> }).where;
+    expect(where.accountId).toBe('acc-1');
+    expect(where.mergedIntoId).toBeNull();
+    expect(where.opportunities).toEqual({ none: { pipelineId: 'p', stage: { kind: 'OPEN' } } });
+    expect(where.OR).toHaveLength(2);
+  });
+
+  it('agrega cada contacto enlazado a su chat más reciente y cuenta los que ya estaban', async () => {
+    const prisma = {
+      person: { findMany: vi.fn(async () => [{ id: 'a', name: 'Ana' }, { id: 'b', name: null }]) },
+      conversation: { findFirst: vi.fn().mockResolvedValueOnce({ id: 'c1' }).mockResolvedValueOnce(null) },
+    };
+    const svc = servicio(prisma);
+    const create = vi.spyOn(svc, 'create').mockResolvedValueOnce({} as never).mockRejectedValueOnce(new ConflictException('ya'));
+    const r = await TenantContext.run(dueno, () => svc.addContacts('p', ['a', 'b', 'a']));
+    expect(r).toEqual({ added: 1, skipped: 1 });
+    expect(create).toHaveBeenNthCalledWith(1, { personId: 'a', title: 'Ana', pipelineId: 'p', conversationId: 'c1' });
+    expect(create).toHaveBeenNthCalledWith(2, { personId: 'b', title: 'Contacto', pipelineId: 'p', conversationId: undefined });
+  });
+
+  it('rechaza contactos de otra cuenta y al observador', async () => {
+    const prisma = { person: { findMany: vi.fn(async () => [{ id: 'a', name: 'Ana' }]) } };
+    await expect(TenantContext.run(dueno, () => servicio(prisma).addContacts('p', ['a', 'ajeno']))).rejects.toThrow(/no existe/);
+    await expect(TenantContext.run({ ...dueno, role: 'VIEWER' as never }, () => servicio(prisma).addContacts('p', ['a']))).rejects.toThrow(/observador/);
   });
 });

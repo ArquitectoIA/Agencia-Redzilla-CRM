@@ -1,5 +1,5 @@
 import { api } from "@/lib/api/client";
-import type { Board, BoardQuery, MoveInput, Opportunity, Pipeline } from "../types";
+import type { Board, BoardQuery, ContactoDisponible, MoveInput, Opportunity, Pipeline } from "../types";
 
 export const pipelineService = {
   pipelines: () => api.get<Pipeline[]>("/pipeline"),
@@ -13,6 +13,8 @@ export const pipelineService = {
   renamePipeline: (id: string, name: string) => api.patch<Pipeline[]>(`/pipeline/${id}`, { name }),
   reorderPipelines: (ids: string[]) => api.put<Pipeline[]>("/pipeline/order", { ids }),
   removeOpportunity: (id: string) => api.delete<{ ok: true }>(`/pipeline/opportunities/${id}`),
+  availableContacts: (pipelineId: string, search: string) => api.get<ContactoDisponible[]>(`/pipeline/${pipelineId}/available-contacts`, { query: { search: search || undefined } }),
+  addContacts: (pipelineId: string, personIds: string[]) => api.post<{ added: number; skipped: number }>(`/pipeline/${pipelineId}/contacts`, { personIds }),
   deletePipeline: (id: string) => api.delete<Pipeline[]>(`/pipeline/${id}`),
   saveStages: (pipelineId: string, stages: { id?: string; name: string; probability: number; staleDays: number; isQualified?: boolean; color?: string | null }[]) =>
     api.put<Pipeline[]>(`/pipeline/${pipelineId}/stages`, { stages }),
