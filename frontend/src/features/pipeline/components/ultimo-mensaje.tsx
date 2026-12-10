@@ -24,6 +24,17 @@ export function textoDelMensaje(m: NonNullable<BoardCard["lastMessage"]>): strin
   return m.preview ? `${tipo} · ${m.preview}` : tipo;
 }
 
+/** Quién escribió el último mensaje del chat y cómo llamarlo: `tipo` decide el color y `quien` el nombre corto. */
+export function autorDelMensaje(card: BoardCard, miembros: ReturnType<typeof useMemberMap>) {
+  const m = card.lastMessage;
+  if (!m) return null;
+  const nota = m.type === "NOTE";
+  const tipo = nota ? "nota" : m.senderType === "CONTACT" ? "cliente" : m.senderType === "AI" ? "ia" : "asesor";
+  const asesor = m.senderUserId ? miembros.get(m.senderUserId) : undefined;
+  const quien = nota ? "Nota interna" : tipo === "cliente" ? (card.person.name?.split(" ")[0] ?? "Cliente") : tipo === "ia" ? "IA" : m.senderType === "SYSTEM" ? "Sistema" : (asesor?.name.split(" ")[0] ?? "Equipo");
+  return { tipo: tipo as "nota" | "cliente" | "ia" | "asesor", quien };
+}
+
 /**
  * El último mensaje del chat a simple vista: quién lo escribió (cliente, IA, un asesor con su nombre o una nota interna),
  * con color propio, el texto y hace cuánto.

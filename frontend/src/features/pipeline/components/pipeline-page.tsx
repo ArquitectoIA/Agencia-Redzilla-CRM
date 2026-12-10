@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, LayoutGrid, List, Plus } from "lucide-react";
+import { ChevronRight, LayoutGrid, List, Plus, Rows3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Segmented, Skeleton } from "@/components/ui/primitives";
 import { PageHeader } from "@/components/layout/page-header";
@@ -13,6 +13,7 @@ import { useMemberMap } from "@/features/team";
 import { formatMoney, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { pipelineService } from "../api/pipeline.service";
+import { useAjusteLocal } from "../hooks/use-ajuste-local";
 import { useBoard, usePipelines } from "../hooks/use-pipeline";
 import { consultaDeFiltros, filtrosAUrl, filtrosDeUrl, type FiltrosEmbudo } from "../lib/filtros";
 import type { BoardCard } from "../types";
@@ -49,6 +50,9 @@ export function PipelinePage() {
   const [chat, setChat] = useState<{ id: string; personId: string } | null>(null);
   const { data: pipelines } = usePipelines();
   const [crearPedido, setCrearPedido] = useState(0);
+  // Vista compacta: se recuerda en este navegador.
+  const [compactaTxt, guardarCompacta] = useAjusteLocal("redzy.embudo.compacta", "0");
+  const compacta = compactaTxt === "1";
   // Filtro «Línea»: si ese número no tiene embudo, no se muestra ningún tablero.
   const [linea, setLinea] = useState("");
   const members = useMemberMap();
@@ -89,6 +93,17 @@ export function PipelinePage() {
           description={board && !lineaSinEmbudo ? `${formatMoney(openTotal, account?.currency)} abiertos · ${formatMoney(expected, account?.currency)} esperado según la probabilidad de cada etapa` : undefined}
           actions={
             <>
+              {view === "board" ? (
+                <button
+                  type="button"
+                  aria-pressed={compacta}
+                  onClick={() => guardarCompacta(compacta ? "0" : "1")}
+                  title={compacta ? "Volver a las tarjetas completas" : "Tarjetas compactas: caben más en la pantalla"}
+                  className={cn("inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold transition", compacta ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface hover:bg-surface-2")}
+                >
+                  <Rows3 className="size-4" /> Compacta
+                </button>
+              ) : null}
               <Segmented
                 value={view}
                 onChange={setView}
@@ -153,7 +168,7 @@ export function PipelinePage() {
                 ))}
               </div>
             ) : (
-              <KanbanBoard board={board} query={query} onVerChat={abrirChat} onInfo={verInfo} puedeEditarColumnas={account?.role === "OWNER" || account?.role === "ADMIN"} onAnadir={account?.role !== "VIEWER" ? (s) => setAgregando({ id: s.id, name: s.name }) : undefined} hrefContacto={hrefContacto} chatAbiertoId={chatVisible?.id ?? null} />
+              <KanbanBoard board={board} query={query} onVerChat={abrirChat} onInfo={verInfo} puedeEditarColumnas={account?.role === "OWNER" || account?.role === "ADMIN"} onAnadir={account?.role !== "VIEWER" ? (s) => setAgregando({ id: s.id, name: s.name }) : undefined} hrefContacto={hrefContacto} chatAbiertoId={chatVisible?.id ?? null} compacta={compacta} />
             )
           ) : (
             <div className="px-4 pb-8 md:px-8">

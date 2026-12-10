@@ -508,11 +508,11 @@ export class PipelineService {
     return this.pipelines();
   }
 
-  async renameStage(stageId: string, name: string) {
+  async renameStage(stageId: string, input: { name?: string; color?: string }) {
     const { accountId } = TenantContext.current();
     const stage = await this.prisma.stage.findFirst({ where: { id: stageId, accountId }, select: { id: true } });
     if (!stage) throw new NotFoundException('Columna no encontrada');
-    await this.prisma.stage.update({ where: { id: stageId }, data: { name } });
+    await this.prisma.stage.update({ where: { id: stageId }, data: { ...(input.name ? { name: input.name } : {}), ...(input.color ? { color: input.color } : {}) } });
     return this.pipelines();
   }
 
