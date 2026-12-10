@@ -160,7 +160,7 @@ describe('PipelineService: agregar contactos a mano', () => {
     expect(create).toHaveBeenNthCalledWith(2, { personId: 'b', title: 'Contacto', pipelineId: 'p', stageId: undefined, conversationId: undefined });
   });
 
-  it('con una etapa elegida los deja en esa etapa; no acepta etapas ajenas ni cerradas', async () => {
+  it('con una etapa elegida los deja en esa etapa; no acepta etapas ajenas; también deja añadir a Ganado o Perdido', async () => {
     const stage = { findFirst: vi.fn().mockResolvedValueOnce({ kind: 'OPEN' }).mockResolvedValueOnce(null).mockResolvedValueOnce({ kind: 'WON' }) };
     const prisma = { stage, person: { findMany: vi.fn(async () => [{ id: 'a', name: 'Ana' }]) }, conversation: { findFirst: vi.fn(async () => null) } };
     const svc = servicio(prisma);
@@ -168,7 +168,8 @@ describe('PipelineService: agregar contactos a mano', () => {
     await TenantContext.run(dueno, () => svc.addContacts('p', ['a'], 'e2'));
     expect(create).toHaveBeenCalledWith({ personId: 'a', title: 'Ana', pipelineId: 'p', stageId: 'e2', conversationId: undefined });
     await expect(TenantContext.run(dueno, () => svc.addContacts('p', ['a'], 'ajena'))).rejects.toThrow(/no es de ese embudo/);
-    await expect(TenantContext.run(dueno, () => svc.addContacts('p', ['a'], 'ganada'))).rejects.toThrow(/etapa abierta/);
+    await TenantContext.run(dueno, () => svc.addContacts('p', ['a'], 'ganada'));
+    expect(create).toHaveBeenLastCalledWith({ personId: 'a', title: 'Ana', pipelineId: 'p', stageId: 'ganada', conversationId: undefined });
   });
 
   it('rechaza contactos de otra cuenta y al observador', async () => {

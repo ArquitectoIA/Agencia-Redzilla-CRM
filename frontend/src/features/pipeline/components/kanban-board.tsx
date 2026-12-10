@@ -612,7 +612,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
               onColapsar={() => alternarColapso(col.stage.id)}
               marcadas={col.cards.filter((c) => marcados.has(c.id)).length}
               onMarcarTodas={(marcar) => setMarcados((m) => { const n = new Set(m); for (const c of col.cards) { if (marcar) n.add(c.id); else n.delete(c.id); } return n; })}
-              onAnadir={onAnadir && col.stage.kind === "OPEN" ? () => onAnadir(col.stage) : undefined}>
+              onAnadir={onAnadir ? () => onAnadir(col.stage) : undefined}>
               {ordenar(col.cards, ordenes[col.stage.id] ?? "antiguas").map((card) => (
                 <Card key={card.id} card={card} acciones={acciones} abierta={col.stage.kind === "OPEN"} />
               ))}

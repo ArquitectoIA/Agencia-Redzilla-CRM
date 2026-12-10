@@ -289,7 +289,6 @@ export class PipelineService {
     if (stageId) {
       const etapa = await this.prisma.stage.findFirst({ where: { id: stageId, pipelineId, accountId: scope.accountId }, select: { kind: true } });
       if (!etapa) throw new BadRequestException('La etapa no es de ese embudo');
-      if (etapa.kind !== 'OPEN') throw new BadRequestException('Solo se puede añadir a una etapa abierta');
     }
     const ids = [...new Set(personIds)];
     const people = await this.prisma.person.findMany({
@@ -393,10 +392,13 @@ export class PipelineService {
       include: { stages: { orderBy: { position: 'asc' }, take: 1 } },
     });
     if (!pipeline) throw new BadRequestException(input.pipelineId ? 'El embudo no existe' : 'La cuenta no tiene embudo');
+    let tipoEtapa: string | undefined;
     if (input.pipelineId) {
       if (!pipeline.stages.length) throw new BadRequestException('El embudo no tiene etapas');
-      if (input.stageId && !(await this.prisma.stage.findFirst({ where: { id: input.stageId, pipelineId: pipeline.id } }))) {
-        throw new BadRequestException('La etapa no es de ese embudo');
+      if (input.stageId) {
+        const elegida = await this.prisma.stage.findFirst({ where: { id: input.stageId, pipelineId: pipeline.id } });
+        if (!elegida) throw new BadRequestException('La etapa no es de ese embudo');
+        tipoEtapa = elegida.kind;
       }
       // Una persona está una sola vez (abierta) en cada embudo; para estar en otro, se elige otro embudo.
       const yaEsta = await this.prisma.opportunity.findFirst({
@@ -416,6 +418,8 @@ export class PipelineService {
         ownerId: input.ownerId ?? null,
         title: input.title,
         value: input.value ?? 0,
+        // Añadir a mano a Ganado o Perdido: queda cerrada desde ya (cuenta en los informes con su fecha).
+        closedAt: tipoEtapa === 'WON' || tipoEtapa === 'LOST' ? new Date() : undefined,
         attribution: (input.attribution ?? undefined) as Prisma.InputJsonValue | undefined,
       },
     });
