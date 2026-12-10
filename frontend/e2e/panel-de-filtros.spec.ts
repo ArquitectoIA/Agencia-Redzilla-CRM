@@ -91,7 +91,7 @@ test.describe("Filtros en columna fija (desde 1280 px)", () => {
     await expect(columnaDeFiltros(app)).toBeVisible();
     const menu = await app.locator("aside").first().boundingBox();
     const columna = await columnaDeFiltros(app).boundingBox();
-    const lista = await app.getByRole("heading", { name: "Bandeja" }).boundingBox();
+    const lista = await app.getByPlaceholder(/Nombre, @usuario/).boundingBox();
     expect(menu!.width).toBeLessThanOrEqual(70);
     expect(columna!.x).toBeGreaterThanOrEqual(menu!.x + menu!.width - 1);
     expect(lista!.x).toBeGreaterThan(columna!.x + columna!.width - 1);

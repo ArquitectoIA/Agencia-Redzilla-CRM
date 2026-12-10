@@ -80,8 +80,9 @@ export function MenuDeFiltros({ canales, miembros, canalesElegidos, responsables
       label="Filtros de la bandeja"
       className="w-[22rem] max-w-[calc(100vw-1.5rem)] space-y-3"
       trigger={
-        <Button variant={total ? "subtle" : "ghost"} size="icon-sm" aria-label="Filtros" className="relative">
+        <Button variant={total ? "subtle" : "secondary"} size="sm" aria-label="Filtros" className="relative gap-1.5 px-2.5">
           <SlidersHorizontal />
+          Filtrar
           {total ? <span aria-hidden className="absolute -top-1 -right-1 grid min-w-4 place-items-center rounded-full bg-brand px-1 text-[10px] leading-4 font-bold text-white">{total}</span> : null}
         </Button>
       }

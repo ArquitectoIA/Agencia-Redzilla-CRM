@@ -174,9 +174,9 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     ) : null}
     <section className="flex h-full w-full flex-col border-r border-border bg-surface md:w-[360px] md:shrink-0 lg:w-[400px] xl:w-[380px] 2xl:w-[440px]">
       <header className="space-y-3 px-4 pt-4 pb-3">
-        <div className="flex items-center justify-between">
-          <h1 className="font-display text-xl font-bold">Bandeja</h1>
-          <div className="flex items-center gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="sr-only">Bandeja</h1>
+          <div className="flex items-center gap-1.5">
             <MenuDeFiltros
               canales={channels ?? []}
               miembros={esAsesor ? null : (team?.members ?? [])}
@@ -204,6 +204,8 @@ export function ConversationList({ activeId }: { activeId?: string }) {
               </Tip>
             ) : null}
             <MenuConfiguracion />
+          </div>
+          <div className="flex items-center">
             {account && account.role !== "VIEWER" ? (
               <Tip content="Añadir contacto">
                 <Button variant="primary" size="sm" onClick={() => setNuevoContacto(true)} aria-label="Añadir contacto" className="ml-1 gap-1.5 px-2.5 shadow-sm">
