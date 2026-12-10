@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { AlertTriangle, Clock, MessageCircle, UserRound } from "lucide-react";
+import { AlertTriangle, ChevronsLeftRight, Clock, MessageCircle, UserRound } from "lucide-react";
 import confetti from "./confetti";
 import { Avatar } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -198,15 +198,21 @@ export function KanbanBoard({ board, query, onVerChat, hrefContacto, chatAbierto
 
   return (
     <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
-      <div ref={franja} data-franja-tablero className="scroll-thin flex h-full gap-8 overflow-x-auto px-4 pb-4 md:px-8">
-        {board.columns.map((col) => (
-          <Column key={col.stage.id} col={col}>
-            {col.cards.map((card) => (
-              <Card key={card.id} card={card} acciones={acciones} />
-            ))}
-          </Column>
-        ))}
-        <div aria-hidden className="w-4 shrink-0" />
+      <div className="relative h-full">
+        {/* Franja libre entre los filtros y las columnas: con el ratón aquí, la rueda mueve el tablero de lado a lado sin chocar con ninguna columna. */}
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 flex h-14 items-center gap-2 px-4 text-[12px] text-muted md:px-8">
+          <ChevronsLeftRight className="size-4" /> Pasa el ratón por esta franja y usa la rueda para moverte entre las columnas
+        </div>
+        <div ref={franja} data-franja-tablero className="scroll-thin flex h-full gap-8 overflow-x-auto px-4 pt-14 pb-4 md:px-8">
+          {board.columns.map((col) => (
+            <Column key={col.stage.id} col={col}>
+              {col.cards.map((card) => (
+                <Card key={card.id} card={card} acciones={acciones} />
+              ))}
+            </Column>
+          ))}
+          <div aria-hidden className="w-4 shrink-0" />
+        </div>
       </div>
       <DragOverlay>{active ? <Card card={active} overlay acciones={acciones} /> : null}</DragOverlay>
       {closing ? (

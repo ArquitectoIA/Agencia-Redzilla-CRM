@@ -119,6 +119,12 @@ test.describe("Embudo de ventas", () => {
     // El hueco entre la primera y la segunda columna.
     const hueco = { x: (primera.x + primera.width + segunda.x) / 2, y: primera.y + 200 };
     expect(segunda.x - (primera.x + primera.width)).toBeGreaterThanOrEqual(24);
+    // La franja libre entre los filtros y las columnas también desplaza de lado (sobre la primera columna, justo encima de ella).
+    await app.mouse.move(primera.x + primera.width / 2, primera.y - 25);
+    await app.mouse.wheel(0, 200);
+    await expect.poll(posicion).toBeGreaterThan(100);
+    await app.mouse.wheel(0, -400);
+    await expect.poll(posicion).toBe(0);
     await app.mouse.move(hueco.x, hueco.y);
     await app.mouse.wheel(0, 300);
     await expect.poll(posicion).toBeGreaterThan(100);
