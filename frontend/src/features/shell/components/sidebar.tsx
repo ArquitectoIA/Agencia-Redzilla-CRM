@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -68,7 +69,14 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const preferido = useVista((s) => s.menuCompacto);
   const setMenuCompacto = useVista((s) => s.setMenuCompacto);
   const enBandeja = pathname.startsWith("/bandeja");
-  const compacto = enBandeja || (preferido ?? false);
+  // En la Bandeja arranca SIEMPRE contraído; el botón lo expande solo mientras la persona sigue ahí (no se guarda).
+  const [expandidoAqui, setExpandidoAqui] = useState(false);
+  const [estabaEnBandeja, setEstabaEnBandeja] = useState(enBandeja);
+  if (estabaEnBandeja !== enBandeja) {
+    setEstabaEnBandeja(enBandeja);
+    setExpandidoAqui(false);
+  }
+  const compacto = enBandeja ? !expandidoAqui : (preferido ?? false);
 
   const badges = { inbox: counts ? (role === "ADVISOR" ? counts.mine : counts.unanswered) : 0, tasks: taskCounts?.overdue ?? 0 };
   const secondary = entradasVisibles(SECONDARY_NAV, role, { difusiones });
@@ -166,21 +174,19 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
       </nav>
 
       <div className="space-y-1 border-t border-white/5 p-3">
-        {enBandeja ? null : (
-          <button
-            type="button"
-            onClick={() => setMenuCompacto(!compacto)}
-            aria-label={compacto ? "Expandir menú" : "Contraer menú"}
-            title={compacto ? "Expandir menú" : "Contraer menú"}
-            className={cn(
-              "flex h-8 w-full items-center rounded-lg text-[12.5px] text-sidebar-foreground/60 transition hover:bg-white/5 hover:text-white",
-              compacto ? "justify-center" : "gap-2.5 px-3",
-            )}
-          >
-            {compacto ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
-            {compacto ? null : "Contraer menú"}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => (enBandeja ? setExpandidoAqui(!expandidoAqui) : setMenuCompacto(!compacto))}
+          aria-label={compacto ? "Expandir menú" : "Contraer menú"}
+          title={compacto ? "Expandir menú" : "Contraer menú"}
+          className={cn(
+            "flex h-8 w-full items-center rounded-lg text-[12.5px] text-sidebar-foreground/60 transition hover:bg-white/5 hover:text-white",
+            compacto ? "justify-center" : "gap-2.5 px-3",
+          )}
+        >
+          {compacto ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+          {compacto ? null : "Contraer menú"}
+        </button>
         <UserMenu
           aria-label={compacto ? "Mi perfil" : undefined}
           triggerClassName={cn("flex w-full items-center rounded-xl py-2 text-left transition hover:bg-white/5", compacto ? "justify-center" : "gap-2.5 px-2")}
