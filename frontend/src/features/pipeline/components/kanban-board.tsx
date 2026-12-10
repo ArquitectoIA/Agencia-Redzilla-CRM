@@ -333,8 +333,8 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
           <span className="inline-flex items-center gap-1">
             <DropdownMenu>
               <DropdownTrigger asChild>
-                <button type="button" aria-label={`Ordenar la columna ${col.stage.name}`} title="Ordenar esta columna" className={cn("inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold transition hover:bg-foreground/10 hover:text-foreground", orden === "antiguas" ? "text-muted opacity-0 group-hover/col:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100" : "bg-brand-soft text-brand")}>
-                  <ArrowUpDown className="size-3" /> {orden === "antiguas" ? <span className="sr-only">Orden</span> : ORDENES.find((o) => o.key === orden)?.label.replace(" primero", "")}
+                <button type="button" aria-label={`Ordenar la columna ${col.stage.name}`} title="Ordenar esta columna" className={cn("inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[12px] font-semibold transition hover:bg-foreground/10 hover:text-foreground", orden === "antiguas" ? "border-border-input bg-surface text-foreground/70" : "border-transparent bg-brand-soft text-brand")}>
+                  <ArrowUpDown className="size-3.5" /> {orden === "antiguas" ? "Ordenar" : ORDENES.find((o) => o.key === orden)?.label.replace(" primero", "")}
                 </button>
               </DropdownTrigger>
               <DropdownContent align="end">
@@ -434,6 +434,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
   // La barrita de arriba: qué parte del tablero se ve (ancho) y dónde está (pos), de 0 a 1.
   const [barra, setBarra] = useState({ ancho: 1, pos: 0 });
   const pista = useRef<HTMLDivElement>(null);
+  const filaDeLaBarra = useRef<HTMLDivElement>(null);
   const agarre = useRef<{ x: number; desde: number } | null>(null);
   useEffect(() => {
     const el = franja.current;
@@ -476,6 +477,22 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
     el.addEventListener("wheel", alRodar, { passive: false });
     return () => el.removeEventListener("wheel", alRodar);
   }, []);
+
+  // Con el ratón sobre la barrita (o sus flechas), la rueda mueve el tablero de lado a lado.
+  useEffect(() => {
+    const fila = filaDeLaBarra.current;
+    const el = franja.current;
+    if (!fila || !el) return;
+    const alRodar = (e: WheelEvent) => {
+      if (e.ctrlKey) return;
+      const paso = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (!paso) return;
+      e.preventDefault();
+      el.scrollBy({ left: e.deltaMode === 1 ? paso * 32 : paso });
+    };
+    fila.addEventListener("wheel", alRodar, { passive: false });
+    return () => fila.removeEventListener("wheel", alRodar);
+  }, [posicion.desborda]);
 
   // Un paso = una columna (con su separación).
   const paso = () => (franja.current?.querySelector<HTMLElement>("[data-columna]")?.offsetWidth ?? 280) + 10;
@@ -574,7 +591,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
         ) : null}
         {/* Barrita para recorrer el embudo: se agarra y se arrastra; las flechas de los lados mueven una columna. */}
         {posicion.desborda ? (
-          <div className="flex shrink-0 items-center gap-1.5 px-4 pt-1 pb-1.5 md:px-8">
+          <div ref={filaDeLaBarra} className="flex shrink-0 items-center gap-1.5 px-4 pt-1 pb-1.5 md:px-8">
             <button type="button" onClick={() => mover(-1)} aria-label="Columna anterior" title="Una columna a la izquierda" className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full border border-border-input bg-surface text-muted transition hover:bg-surface-2 hover:text-foreground">
               <ChevronLeft className="size-4" />
             </button>
