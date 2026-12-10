@@ -235,7 +235,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
               <Tip content="Añadir contacto">
                 <Button variant="primary" size="sm" onClick={() => setNuevoContacto(true)} aria-label="Añadir contacto" className="ml-1 gap-1.5 px-2.5 shadow-sm">
                   <UserPlus />
-                  <span className="hidden min-[420px]:inline xl:max-2xl:hidden">Añadir</span>
+                  <span className="hidden min-[420px]:inline xl:hidden">Añadir</span>
                 </Button>
               </Tip>
             ) : null}
