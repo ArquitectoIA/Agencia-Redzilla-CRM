@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
+import { SYSTEM_TAGS, SYSTEM_TAG_CATEGORY } from '../tags/system-tags.js';
 
 /** Valores por defecto que ya funcionan para una cuenta nueva (PDF: «valores por defecto que ya funcionan»). */
 export const DEFAULT_STAGES = [
@@ -40,6 +41,7 @@ export async function bootstrapAccountDefaults(prisma: PrismaClient, accountId: 
       });
       await tx.lostReason.createMany({ data: DEFAULT_LOST_REASONS.map((label) => ({ accountId, label })) });
       await tx.tag.createMany({ data: DEFAULT_TAGS.map((t) => ({ ...t, accountId })) });
+      await tx.tag.createMany({ data: SYSTEM_TAGS.map((t) => ({ name: t.name, color: t.color, systemKey: t.key, category: SYSTEM_TAG_CATEGORY, accountId })) });
       await tx.aiAgentConfig.create({
         data: {
           accountId,

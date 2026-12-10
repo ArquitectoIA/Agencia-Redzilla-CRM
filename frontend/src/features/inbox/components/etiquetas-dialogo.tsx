@@ -39,8 +39,17 @@ export function EtiquetasDialogo({ persona, open, onOpenChange }: { persona: Per
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title="Etiquetas" description={persona.name ? `Para ${persona.name}` : undefined} className="max-w-sm">
       {catalogo?.length ? (
-        <ul className="-mx-2 max-h-72 space-y-0.5 overflow-y-auto">
-          {catalogo.map((t) => {
+        <div className="-mx-2 max-h-72 overflow-y-auto">
+          {[
+            { clave: "normales", titulo: null, lista: catalogo.filter((t) => !t.systemKey) },
+            { clave: "sistema", titulo: "Del sistema", lista: catalogo.filter((t) => !!t.systemKey) },
+          ]
+            .filter((g) => g.lista.length)
+            .map((g) => (
+              <div key={g.clave} role="group" aria-label={g.titulo ?? "Etiquetas"}>
+                {g.titulo ? <p className="px-2 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-muted uppercase">{g.titulo} · las pone la IA</p> : null}
+                <ul className="space-y-0.5">
+          {g.lista.map((t) => {
             const puesta = puestas.has(t.id);
             return (
               <li key={t.id}>
@@ -58,7 +67,10 @@ export function EtiquetasDialogo({ persona, open, onOpenChange }: { persona: Per
               </li>
             );
           })}
-        </ul>
+                </ul>
+              </div>
+            ))}
+        </div>
       ) : (
         <p className="text-sm text-muted">Todavía no hay etiquetas{puedeCrear ? ". Crea la primera en «Administrar etiquetas»." : ". Pídele a un administrador que cree algunas."}</p>
       )}

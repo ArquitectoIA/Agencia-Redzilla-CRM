@@ -1,10 +1,11 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { EventsService } from '../events/events.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import type { TagSource } from '../../generated/prisma/client.js';
+import { SYSTEM_TAGS } from './system-tags.js';
 
 /** Catálogo cerrado de etiquetas por cuenta: el agente de IA no inventa nombres. */
 @Injectable()
@@ -39,7 +40,9 @@ export class TagsService {
   }
 
   async update(id: string, data: { name?: string; color?: string; category?: string }) {
-    await this.ensure(id);
+    const tag = await this.ensure(id);
+    // En las del sistema solo se cambian nombre y color: la categoría es de fábrica.
+    const cambios = tag.systemKey ? { ...(data.name !== undefined && { name: data.name }), ...(data.color !== undefined && { color: data.color }) } : data;
     // Renombrar no puede chocar con otra etiqueta de la cuenta (el nombre es único). El cambio de nombre o color
     // vale para todos los contactos: cada persona apunta a la etiqueta por su id, no copia el nombre.
     if (data.name) {
@@ -47,12 +50,24 @@ export class TagsService {
       const otra = await this.prisma.tag.count({ where: { accountId, name: data.name, NOT: { id } } });
       if (otra) throw new ConflictException('Ya existe una etiqueta con ese nombre');
     }
-    return this.prisma.tag.update({ where: { id }, data });
+    return this.prisma.tag.update({ where: { id }, data: cambios });
   }
 
   async remove(id: string) {
-    await this.ensure(id);
+    const tag = await this.ensure(id);
+    if (tag.systemKey) throw new ConflictException('Las etiquetas del sistema no se pueden borrar');
     await this.prisma.tag.delete({ where: { id } });
+  }
+
+  /** Devuelve a una etiqueta del sistema su nombre de fábrica (el color lo decide la persona). */
+  async restore(id: string) {
+    const tag = await this.ensure(id);
+    const fabrica = SYSTEM_TAGS.find((t) => t.key === tag.systemKey);
+    if (!fabrica) throw new BadRequestException('Solo las etiquetas del sistema tienen nombre de fábrica');
+    const { accountId } = TenantContext.current();
+    const ocupado = await this.prisma.tag.count({ where: { accountId, name: fabrica.name, NOT: { id } } });
+    if (ocupado) throw new ConflictException('Otra etiqueta ya usa el nombre original');
+    return this.prisma.tag.update({ where: { id }, data: { name: fabrica.name } });
   }
 
   /** Pone una etiqueta a una persona (manual o por IA, con su confianza). */
@@ -82,8 +97,9 @@ export class TagsService {
   }
 
   private async ensure(id: string) {
-    const exists = await this.prisma.tag.count({ where: { id, accountId: TenantContext.current().accountId } });
-    if (!exists) throw new NotFoundException('Etiqueta no encontrada');
+    const tag = await this.prisma.tag.findFirst({ where: { id, accountId: TenantContext.current().accountId } });
+    if (!tag) throw new NotFoundException('Etiqueta no encontrada');
+    return tag;
   }
 
   @OnEvent(IDENTITY_MERGING, { promisify: true })

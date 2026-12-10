@@ -21,7 +21,7 @@ import { ATAJOS, atajoDeTecla, chatVecino } from "../lib/atajos";
 import { alternarEtiqueta, alternarIdDelFiltro, etiquetasDelFiltro, idsDelFiltro, VACIO_DE_VISTA } from "../lib/filters";
 import { AdministrarEtiquetas } from "./administrar-etiquetas";
 import { ColumnaDeFiltros, PanelDeFiltros, type Secciones } from "./panel-de-filtros";
-import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionDeCanales, SeccionDeEtapas, SeccionDeEtiquetas } from "./secciones-de-filtros";
+import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionDeCanales, SeccionDeEtapas, SeccionDeEtiquetas, SeccionDeEtiquetasDelSistema } from "./secciones-de-filtros";
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
 import { MenuConfiguracion } from "./menu-configuracion";
 import { ConversationItem } from "./conversation-item";
@@ -153,6 +153,17 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   const soltarFiltros = { assigneeId: undefined, tagId: undefined, stageId: undefined, favorite: undefined, channelId: undefined };
   const [administrandoEtiquetas, setAdministrandoEtiquetas] = useState(false);
   const puedeAdministrarEtiquetas = !!account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
+  // Las etiquetas del sistema van en su sección; el resto, en «Etiquetas». Las dos usan el mismo filtro (varias a la vez, «cualquiera»).
+  const normales = tags?.filter((t) => !t.systemKey);
+  const delSistema = tags?.filter((t) => !!t.systemKey);
+  const idsDelSistema = new Set((delSistema ?? []).map((t) => t.id));
+  const alternarEtiquetaDelFiltro = (id: string) =>
+    cambiar({ tagId: alternarEtiqueta(filtros.favorite ? undefined : (new URLSearchParams(window.location.search).get("etiqueta") ?? undefined), id), favorite: undefined });
+  const quitarEtiquetas = (esDelGrupo: (id: string) => boolean) => {
+    // Igual que al marcar: se parte de lo que dice la barra de direcciones, no de la última pantalla pintada.
+    const resto = etiquetasDelFiltro(new URLSearchParams(window.location.search).get("etiqueta") ?? undefined).filter((id) => !esDelGrupo(id));
+    cambiar({ tagId: resto.length ? resto.join(",") : undefined });
+  };
   const secciones: Secciones = {
     favoritos: <FilaDeFavoritos activa={!!filtros.favorite} onClick={() => cambiar({ favorite: filtros.favorite ? undefined : true, tagId: undefined })} />,
     // Un asesor solo ve lo suyo y no filtra por responsable.
@@ -166,10 +177,18 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     ),
     etiquetas: (
       <SeccionDeEtiquetas
-        etiquetas={tags}
-        elegidas={etiquetasDelFiltro(filtros.tagId)}
-        onAlternar={(id) => cambiar({ tagId: alternarEtiqueta(filtros.favorite ? undefined : (new URLSearchParams(window.location.search).get("etiqueta") ?? undefined), id), favorite: undefined })}
-        onQuitar={() => cambiar({ tagId: undefined })}
+        etiquetas={normales}
+        elegidas={etiquetasElegidas.filter((id) => !idsDelSistema.has(id))}
+        onAlternar={alternarEtiquetaDelFiltro}
+        onQuitar={() => quitarEtiquetas((id) => !idsDelSistema.has(id))}
+      />
+    ),
+    sistema: (
+      <SeccionDeEtiquetasDelSistema
+        etiquetas={delSistema}
+        elegidas={etiquetasElegidas.filter((id) => idsDelSistema.has(id))}
+        onAlternar={alternarEtiquetaDelFiltro}
+        onQuitar={() => quitarEtiquetas((id) => idsDelSistema.has(id))}
       />
     ),
     etapas: (

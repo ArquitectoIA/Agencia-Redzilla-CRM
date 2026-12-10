@@ -1,6 +1,6 @@
 "use client";
 
-import { Settings2, Star } from "lucide-react";
+import { Settings2, Sparkles, Star } from "lucide-react";
 import { Avatar } from "@/components/ui/primitives";
 import type { Channel } from "@/features/settings/api/settings.service";
 import type { Member } from "@/features/team/types";
@@ -49,6 +49,27 @@ export function SeccionDeEtiquetas({ etiquetas, elegidas, onAlternar, onQuitar }
           <span aria-hidden className="grid size-[18px] shrink-0 place-items-center">
             <span className="size-2.5 rounded-full" style={{ background: t.color }} />
           </span>
+          <span className="min-w-0 flex-1 truncate">{t.name}</span>
+          {conteo?.[t.id] ? <Cantidad n={conteo[t.id]!} /> : null}
+        </button>
+      ))}
+    </Seccion>
+  );
+}
+
+/**
+ * Las etiquetas «del sistema»: las pone la IA sola, en español. Van aparte de las del equipo, con una nota y una chispa
+ * del color de cada etiqueta en lugar del punto, para que se distingan a simple vista. Se marcan varias a la vez.
+ */
+export function SeccionDeEtiquetasDelSistema({ etiquetas, elegidas, onAlternar, onQuitar }: { etiquetas: { id: string; name: string; color: string }[] | undefined; elegidas: string[]; onAlternar: (id: string) => void; onQuitar: () => void }) {
+  const { data: conteo } = useConteoPorEtiqueta();
+  if (!etiquetas?.length) return null;
+  return (
+    <Seccion id="sistema" titulo="Etiquetas del sistema" marcadas={elegidas.length} onQuitar={onQuitar}>
+      <p className="px-2.5 pb-1 text-[11.5px] leading-snug text-muted">Las pone la IA sola. Puedes cambiarles el nombre y el color.</p>
+      {etiquetas.map((t) => (
+        <button key={t.id} type="button" aria-pressed={elegidas.includes(t.id)} onClick={() => onAlternar(t.id)} className={FILA}>
+          <Sparkles aria-hidden className="size-[18px] shrink-0" strokeWidth={2} style={{ color: t.color }} />
           <span className="min-w-0 flex-1 truncate">{t.name}</span>
           {conteo?.[t.id] ? <Cantidad n={conteo[t.id]!} /> : null}
         </button>

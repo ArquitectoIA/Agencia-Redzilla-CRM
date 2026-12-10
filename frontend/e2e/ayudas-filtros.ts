@@ -43,7 +43,7 @@ export async function opcionDeFiltro(page: Page, titulo: string, nombre: string 
 export const filaDeFavoritos = (page: Page) => seccionDeFiltros(page, "Otros").getByRole("button", { name: /^Favoritos/ });
 
 /** El título de una sección, que la abre y la cierra. */
-export const tituloDeSeccion = (page: Page, titulo: string) => page.getByRole("heading", { name: titulo }).getByRole("button");
+export const tituloDeSeccion = (page: Page, titulo: string) => page.getByRole("heading", { name: new RegExp(`^${titulo}(?! del sistema)`) }).getByRole("button");
 
 /** Marca o desmarca una etiqueta como filtro (el panel no se cierra: se pueden marcar varias seguidas). */
 export async function marcarEtiqueta(page: Page, nombre: string | RegExp) {
