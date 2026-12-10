@@ -353,6 +353,7 @@ test.describe("Embudo de ventas", () => {
     await barra.getByRole("button", { name: "Cambiar columna" }).click();
     await expect(app.getByRole("menuitem").first()).toBeVisible();
     await app.keyboard.press("Escape");
+    await expect(app.locator("[role=menu]")).toHaveCount(0); // el menú termina de cerrarse antes del segundo Escape
     await app.keyboard.press("Escape");
     await expect(barra).toHaveCount(0);
     // Marcar de uno en uno.
@@ -440,6 +441,8 @@ test.describe("Embudo de ventas", () => {
     await abrirEmbudo(app);
     const columna = app.locator("[data-columna]").filter({ has: app.locator("[data-card]") }).first();
     const nombre = (await columna.getAttribute("data-columna"))!;
+    await expect(app.getByRole("button", { name: `Ordenar la columna ${nombre}` })).toBeVisible(); // siempre a la vista, sin pasar el ratón
+    await expect(app.getByRole("button", { name: `Ordenar la columna ${nombre}` })).toContainText("Ordenar");
     await app.getByRole("button", { name: `Ordenar la columna ${nombre}` }).click();
     await expect(app.getByRole("menuitem")).toHaveCount(4);
     await app.getByRole("menuitem", { name: /Mayor valor primero/ }).click();
@@ -564,6 +567,15 @@ test.describe("Embudo de ventas", () => {
     expect(await app.locator("main").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     const barra = app.getByRole("slider", { name: "Moverse por el embudo" });
     await expect(barra).toBeVisible();
+    if (!isMobile) {
+      // La rueda sobre la barrita mueve el tablero de lado a lado.
+      const caja = (await barra.boundingBox())!;
+      await app.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
+      await app.mouse.wheel(0, 300);
+      await expect.poll(posicion).toBeGreaterThan(100);
+      await app.mouse.wheel(0, -600);
+      await expect.poll(posicion).toBeLessThan(5);
+    }
     await app.getByRole("button", { name: "Columna siguiente" }).click();
     await expect.poll(posicion).toBeGreaterThan(150);
     await app.getByRole("button", { name: "Columna anterior" }).click();
