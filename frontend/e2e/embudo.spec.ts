@@ -44,7 +44,7 @@ test.describe("Embudo de ventas", () => {
     const tarjeta = conChat(app).first();
     await expect(tarjeta.getByLabel(/WhatsApp|Instagram|Messenger|Telegram|TikTok|Chat web/).first()).toBeVisible(); // el icono del canal va sobre el avatar
     // El asesor solo aparece si lo tiene; lo que siempre se ve es si la IA atiende el chat.
-    await expect(tarjeta.getByText(/IA atendiendo|Sin IA/)).toBeVisible();
+    await expect(tarjeta.getByLabel(/IA atendiendo|Sin IA/)).toBeVisible();
     await expect(app.locator("[data-columna]").first()).toBeVisible();
   });
 
@@ -530,7 +530,7 @@ test.describe("Embudo de ventas", () => {
   test("la tarjeta muestra canal, asesor e IA; las etiquetas se despliegan; el menú ⋮ trae las opciones", async ({ app }) => {
     await abrirEmbudo(app);
     const tarjeta = conChat(app).first();
-    await expect(tarjeta.getByText(/IA atendiendo|Sin IA/)).toBeVisible();
+    await expect(tarjeta.getByLabel(/IA atendiendo|Sin IA/)).toBeVisible();
     await expect(tarjeta.getByRole("button", { name: "Ver chat" })).toHaveCount(0);
     const conEtiquetas = tarjetas(app).filter({ has: app.getByRole("button", { name: /^Etiquetas \(/ }) }).first();
     if (await conEtiquetas.count()) {
@@ -562,7 +562,7 @@ test.describe("Embudo de ventas", () => {
       await pedido;
       await expect(app).toHaveURL(new RegExp(`ia=${valor}`));
       const tarjetasConChat = conChat(app);
-      if (await tarjetasConChat.count()) await expect(tarjetasConChat.first().getByText(texto)).toBeVisible();
+      if (await tarjetasConChat.count()) await expect(tarjetasConChat.first().getByLabel(texto)).toBeVisible();
     }
   });
 
@@ -588,7 +588,7 @@ test.describe("Embudo de ventas", () => {
     const segunda = (await columnas.nth(1).boundingBox())!;
     // El hueco entre la primera y la segunda columna.
     const hueco = { x: (primera.x + primera.width + segunda.x) / 2, y: primera.y + 200 };
-    expect(segunda.x - (primera.x + primera.width)).toBeGreaterThanOrEqual(24);
+    expect(segunda.x - (primera.x + primera.width)).toBeGreaterThanOrEqual(6); // las columnas van casi pegadas
     // La franja libre entre los filtros y las columnas también desplaza de lado (sobre la primera columna, justo encima de ella).
     await app.mouse.move(primera.x + primera.width / 2, primera.y - 50);
     await app.mouse.wheel(0, 200);
