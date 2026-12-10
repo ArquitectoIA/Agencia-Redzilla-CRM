@@ -31,6 +31,14 @@ async function crearEmbudo(page: Page, nombre: string) {
   await expect(page.getByRole("tab", { name: nombre })).toHaveAttribute("aria-selected", "true");
 }
 
+/** Los selectores de asesor, canal e IA están en la barra en escritorio y dentro de «Filtros» en el celular. */
+async function elegirFiltro(app: Page, etiqueta: string, valor: string, esMovil: boolean) {
+  if (!esMovil) return app.getByLabel(etiqueta, { exact: true }).selectOption(valor);
+  await app.getByRole("button", { name: /^Filtros/ }).click();
+  await app.getByLabel(`${etiqueta} (celular)`, { exact: true }).selectOption(valor);
+  await app.keyboard.press("Escape");
+}
+
 async function abrirEmbudo(page: Page) {
   await abrir(page, "/pipeline");
   await expect(tarjetas(page).first()).toBeVisible();
@@ -82,10 +90,10 @@ test.describe("Embudo de ventas", () => {
     await expect.poll(() => movimientos.length).toBeGreaterThan(0);
   });
 
-  test("filtrar por canal lo manda al servidor y queda en la dirección", async ({ app }) => {
+  test("filtrar por canal lo manda al servidor y queda en la dirección", async ({ app, isMobile }) => {
     await abrirEmbudo(app);
     const pedido = app.waitForRequest((r) => r.url().includes("/api/pipeline/board") && r.url().includes("channel=WHATSAPP"));
-    await app.getByLabel("Canal").selectOption("WHATSAPP");
+    await elegirFiltro(app, "Canal", "WHATSAPP", isMobile);
     await pedido;
     await expect(app).toHaveURL(/canal=WHATSAPP/);
   });
@@ -106,9 +114,9 @@ test.describe("Embudo de ventas", () => {
     await expect(app).not.toHaveURL(/interaccion=/);
   });
 
-  test("al abrir un contacto desde el embudo, la flecha de arriba regresa al embudo con sus filtros", async ({ app }) => {
+  test("al abrir un contacto desde el embudo, la flecha de arriba regresa al embudo con sus filtros", async ({ app, isMobile }) => {
     await abrirEmbudo(app);
-    await app.getByLabel("Canal").selectOption("WHATSAPP");
+    await elegirFiltro(app, "Canal", "WHATSAPP", isMobile);
     await expect(app).toHaveURL(/canal=WHATSAPP/);
     await expect(tarjetas(app).first()).toBeVisible();
     await tarjetas(app).first().getByRole("link").first().click();
@@ -129,38 +137,6 @@ test.describe("Embudo de ventas", () => {
     await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
     await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
     await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
-  });
-
-  test("las pestañas se reordenan arrastrándolas y el orden se guarda", async ({ app, isMobile }) => {
-    test.skip(isMobile, "el arrastre con ratón es de escritorio");
-    // No depende de las tarjetas: crea sus propias pestañas (y si la cuenta no tenía ninguna, parte del estado vacío).
-    await abrir(app, "/pipeline");
-    const sello = Date.now() % 100000;
-    const primero = `Uno ${sello}`;
-    const segundo = `Dos ${sello}`;
-    for (const nombre of [primero, segundo]) {
-      await crearEmbudo(app, nombre);
-    }
-    const nombres = () => app.getByRole("tab").evaluateAll((el) => el.map((e) => e.getAttribute("data-pestana")));
-    const orden = await nombres();
-    expect(orden.slice(-2)).toEqual([primero, segundo]);
-    const origen = (await app.getByRole("tab", { name: segundo }).boundingBox())!;
-    const destino = (await app.getByRole("tab", { name: primero }).boundingBox())!;
-    await app.mouse.move(origen.x + origen.width / 2, origen.y + origen.height / 2);
-    // Arrastre rápido, sin esperar: pulsar y mover ya arrastra la pestaña.
-    await app.mouse.down();
-    await app.mouse.move(destino.x + 10, destino.y + destino.height / 2, { steps: 12 });
-    await app.mouse.up();
-    await expect.poll(async () => (await nombres()).slice(-2)).toEqual([segundo, primero]);
-    await app.reload();
-    await expect.poll(async () => (await nombres()).slice(-2)).toEqual([segundo, primero]);
-    // Limpieza: se eliminan las pestañas de prueba.
-    for (const nombre of [primero, segundo]) {
-      await app.getByRole("tab", { name: nombre }).click({ button: "right" });
-      await app.getByRole("menuitem", { name: "Eliminar embudo" }).click();
-      await app.getByRole("dialog").getByRole("button", { name: "Eliminar", exact: true }).click();
-      await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
-    }
   });
 
   test("«Añadir» en una columna pone al contacto en esa columna y ya no se ofrece de nuevo", async ({ app }) => {
@@ -403,33 +379,11 @@ test.describe("Embudo de ventas", () => {
     expect(JSON.parse(envios[0]!)).toEqual({ name: `${nombre} 🔥`, color: "#8b5cf6" });
   });
 
-  test("el resumen del embudo muestra totales y el reparto por columna", async ({ app }) => {
+  test("el título del embudo dice cuántos contactos hay", async ({ app }) => {
     await abrirEmbudo(app);
-    const resumen = app.getByRole("region", { name: "Resumen del embudo" });
-    await expect(resumen).toBeVisible();
-    await expect(resumen.getByText("Contactos")).toBeVisible();
-    await expect(resumen.getByText("Dinero abierto")).toBeVisible();
-    await expect(resumen.getByRole("img")).toBeVisible();
-  });
-
-  test("las vistas guardan los filtros con un nombre, los vuelven a poner y se borran", async ({ app, isMobile }) => {
-    test.skip(isMobile, "se prueba en escritorio");
-    await abrirEmbudo(app);
-    await app.getByLabel("Atención de la IA").selectOption("off");
-    await app.getByRole("button", { name: /^Vistas/ }).click();
-    await app.getByLabel("Nombre de la vista").fill("Solo sin IA");
-    await app.getByRole("button", { name: "Guardar", exact: true }).click();
-    await expect(app.getByRole("button", { name: /^Solo sin IA/ })).toBeVisible();
-    await app.keyboard.press("Escape");
-    await app.getByRole("button", { name: "Limpiar" }).click();
-    await expect(app.getByLabel("Atención de la IA")).toHaveValue("");
-    await app.getByRole("button", { name: /^Vistas/ }).click();
-    await app.getByRole("button", { name: /^Solo sin IA/ }).click();
-    await expect(app.getByLabel("Atención de la IA")).toHaveValue("off");
-    const borrar = app.getByRole("button", { name: "Borrar la vista Solo sin IA" });
-    if (!(await borrar.isVisible())) await app.getByRole("button", { name: /^Vistas/ }).click(); // el panel puede seguir abierto
-    await borrar.click();
-    await expect(app.getByRole("button", { name: /^Solo sin IA/ })).toHaveCount(0);
+    await expect(app.getByText(/\d+ contactos? · .* abiertos · .* esperado/)).toBeVisible();
+    await expect(app.getByRole("region", { name: "Resumen del embudo" })).toHaveCount(0);
+    await expect(app.getByRole("button", { name: /^Vistas/ })).toHaveCount(0);
   });
 
   test("atajos: «/» busca, «N» abre «Añadir» con la opción de contacto nuevo, que crea y lo deja en la columna", async ({ app, isMobile }) => {
@@ -498,10 +452,10 @@ test.describe("Embudo de ventas", () => {
     test.skip(isMobile, "se prueba en escritorio");
     await abrirEmbudo(app);
     const boton = app.getByRole("button", { name: "Sonido al ganar una venta" });
-    await expect(boton).toHaveAttribute("aria-pressed", "false");
+    await expect(boton).toHaveAttribute("aria-pressed", "true"); // viene activo
     await boton.click();
     await app.reload();
-    await expect(app.getByRole("button", { name: "Sonido al ganar una venta" })).toHaveAttribute("aria-pressed", "true");
+    await expect(app.getByRole("button", { name: "Sonido al ganar una venta" })).toHaveAttribute("aria-pressed", "false");
     await app.getByRole("button", { name: "Sonido al ganar una venta" }).click();
     const peso = await app.locator("[data-columna] b").first().evaluate((el) => Number(getComputedStyle(el).fontWeight));
     expect(peso).toBeGreaterThanOrEqual(700);
@@ -554,11 +508,11 @@ test.describe("Embudo de ventas", () => {
     await expect(app.getByRole("link", { name: /Embudo de ventas/ })).toBeVisible();
   });
 
-  test("el filtro de IA separa los chats con IA y sin IA, y se manda al servidor", async ({ app }) => {
+  test("el filtro de IA separa los chats con IA y sin IA, y se manda al servidor", async ({ app, isMobile }) => {
     await abrirEmbudo(app);
     for (const [valor, texto] of [["on", /IA atendiendo/], ["off", /Sin IA/]] as const) {
       const pedido = app.waitForRequest((r) => r.url().includes("/pipeline/board") && r.url().includes(`ai=${valor}`));
-      await app.getByLabel("Atención de la IA").selectOption(valor);
+      await elegirFiltro(app, "Atención de la IA", valor, isMobile);
       await pedido;
       await expect(app).toHaveURL(new RegExp(`ia=${valor}`));
       const tarjetasConChat = conChat(app);
@@ -589,12 +543,6 @@ test.describe("Embudo de ventas", () => {
     // El hueco entre la primera y la segunda columna.
     const hueco = { x: (primera.x + primera.width + segunda.x) / 2, y: primera.y + 200 };
     expect(segunda.x - (primera.x + primera.width)).toBeGreaterThanOrEqual(6); // las columnas van casi pegadas
-    // La franja libre entre los filtros y las columnas también desplaza de lado (sobre la primera columna, justo encima de ella).
-    await app.mouse.move(primera.x + primera.width / 2, primera.y - 50);
-    await app.mouse.wheel(0, 200);
-    await expect.poll(posicion).toBeGreaterThan(100);
-    await app.mouse.wheel(0, -400);
-    await expect.poll(posicion).toBe(0);
     await app.mouse.move(hueco.x, hueco.y);
     await app.mouse.wheel(0, 300);
     await expect.poll(posicion).toBeGreaterThan(100);

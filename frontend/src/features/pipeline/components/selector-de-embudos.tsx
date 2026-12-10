@@ -2,9 +2,6 @@
 
 import { useState, type ReactNode } from "react";
 import { ContextMenu } from "radix-ui";
-import { closestCenter, DndContext, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 import { MoreVertical, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
@@ -24,15 +21,10 @@ interface AccionesDePestana {
   onBorrar: (p: Pipeline) => void;
 }
 
-/** Una pestaña: se pulsa para elegirla, con clic derecho ofrece cambiar el nombre o eliminarla, y manteniéndola pulsada se arrastra. */
+/** Una pestaña: se pulsa para elegirla, con clic derecho ofrece cambiar el nombre o eliminarla */
 function Pestana({ p, activa, puedeAdministrar, onElegir, acciones }: { p: Pipeline; activa: boolean; puedeAdministrar: boolean; onElegir: () => void; acciones: AccionesDePestana }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: p.id, disabled: !puedeAdministrar });
   const pestana = (
     <div
-      ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
-      {...attributes}
-      {...listeners}
       role="tab"
       aria-selected={activa}
       tabIndex={0}
@@ -42,7 +34,6 @@ function Pestana({ p, activa, puedeAdministrar, onElegir, acciones }: { p: Pipel
       className={cn(
         "group relative -mb-px flex max-w-[220px] min-w-[120px] cursor-pointer items-center gap-1 rounded-t-xl border border-b-0 px-4 py-2.5 text-[13.5px] transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand",
         activa ? "z-10 border-border bg-surface font-bold text-foreground shadow-[0_-2px_6px_rgb(0_0_0/0.04)]" : "border-transparent font-medium text-muted hover:bg-foreground/[0.06] hover:text-foreground",
-        isDragging && "z-20 cursor-grabbing opacity-80 shadow-pop",
       )}
     >
       {activa ? <span aria-hidden className="absolute inset-x-3 top-0 h-[3px] rounded-b-full bg-brand" /> : null}
@@ -101,7 +92,7 @@ function Pestana({ p, activa, puedeAdministrar, onElegir, acciones }: { p: Pipel
 export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearPedido, linea, onLinea }: { /** Número elegido en el filtro «Línea» (vive en la página para ocultar el tablero si ese número no tiene embudo). */ linea: string; onLinea: (v: string) => void; pipelines: Pipeline[]; activoId: string; onElegir: (id: string) => void; extra?: ReactNode; /** Cada vez que sube este número se abre «Nuevo embudo» (lo usa el estado vacío de la página). */ crearPedido?: number }) {
   const account = useActiveAccount();
   const puedeAdministrar = account?.role === "OWNER" || account?.role === "ADMIN";
-  const { createPipeline, updatePipeline, deletePipeline, reorderPipelines } = usePipelineMutations();
+  const { createPipeline, updatePipeline, deletePipeline } = usePipelineMutations();
   const { data: canales } = useChannels();
   const [numero, setNumero] = useState("");
   const [dialogoElegido, setDialogo] = useState<{ tipo: "crear" | "renombrar" | "borrar"; p?: Pipeline } | null>(null);
@@ -119,8 +110,6 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
     const lista = v === "" ? pipelines : pipelines.filter((p) => (v === "sin" ? !p.channelId : p.channelId === v));
     if (lista.length && !lista.some((p) => p.id === activoId)) onElegir(lista[0].id);
   };
-  // Ratón: se arrastra al pulsar y mover unos píxeles (como en Chrome); un clic normal solo elige la pestaña. Dedo: mantener pulsado un momento.
-  const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 5 } }), useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }));
 
   const cerrar = () => {
     setDialogo(null);
@@ -143,15 +132,6 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
     else if (dialogo?.p) updatePipeline.mutate({ id: dialogo.p.id, name: nombre.trim(), channelId: numeroSel || null }, { onSuccess: cerrar });
   }
 
-  function alSoltar(e: DragEndEvent) {
-    if (!e.over || e.active.id === e.over.id) return;
-    // Con la línea filtrada se reordena entre las pestañas que se ven; las demás conservan su sitio.
-    const vistos = visibles.map((p) => p.id);
-    const reordenados = arrayMove(vistos, vistos.indexOf(String(e.active.id)), vistos.indexOf(String(e.over.id)));
-    let k = 0;
-    reorderPipelines.mutate(pipelines.map((p) => (vistos.includes(p.id) ? reordenados[k++] : p.id)));
-  }
-
   // Un número solo puede tener un embudo: se ofrecen los que están libres (y, al editar, el propio del embudo).
   const libres = (canales ?? []).filter((c) => !pipelines.some((p) => p.channelId === c.id && p.id !== dialogo?.p?.id));
   // Si el filtro «Línea» está en un número sin embudo, ese número viene elegido al crear.
@@ -162,16 +142,12 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
   const cuantas = aBorrar?._count?.opportunities ?? 0;
 
   return (
-    <div className="flex items-end gap-1 border-b border-border" role="tablist" aria-label="Embudos de venta">
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={alSoltar}>
-        <SortableContext items={visibles.map((p) => p.id)} strategy={horizontalListSortingStrategy}>
-          <div className="flex min-w-0 items-end overflow-x-auto pt-1 [scrollbar-width:none]">
-            {visibles.map((p) => (
-              <Pestana key={p.id} p={p} activa={p.id === activoId} puedeAdministrar={puedeAdministrar} onElegir={() => onElegir(p.id)} acciones={acciones} />
-            ))}
-          </div>
-        </SortableContext>
-      </DndContext>
+    <div className="flex flex-wrap items-end gap-1 border-b border-border" role="tablist" aria-label="Embudos de venta">
+      <div className="flex min-w-0 items-end overflow-x-auto pt-1 [scrollbar-width:none]">
+        {visibles.map((p) => (
+          <Pestana key={p.id} p={p} activa={p.id === activoId} puedeAdministrar={puedeAdministrar} onElegir={() => onElegir(p.id)} acciones={acciones} />
+        ))}
+      </div>
       {puedeAdministrar ? (
         <button
           type="button"
@@ -187,7 +163,7 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
         </button>
       ) : null}
       {lineas.length > 0 ? (
-        <Select value={linea} onChange={(e) => cambiarLinea(e.target.value)} className="mr-1 mb-1 ml-auto h-9 w-72 shrink-0 border-2 border-foreground/30 bg-surface text-[13.5px] font-semibold" aria-label="Línea">
+        <Select value={linea} onChange={(e) => cambiarLinea(e.target.value)} className="mr-1 mb-1 h-9 w-full shrink-0 md:ml-auto md:w-72 border-2 border-foreground/30 bg-surface text-[13.5px] font-semibold" aria-label="Línea">
           <option value="">Línea: todas</option>
           {lineas.map((c) => (
             <option key={c.id} value={c.id}>
