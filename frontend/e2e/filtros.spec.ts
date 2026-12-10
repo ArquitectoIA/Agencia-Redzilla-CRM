@@ -18,19 +18,22 @@ async function volverALaLista(page: Page) {
 }
 
 test.describe("Filtros en la dirección", () => {
+  // En pantallas grandes la Bandeja abre sola el chat de arriba: la dirección puede traer un id de chat entre medias.
+  const conChatOpcional = (consulta: string) => new RegExp(`\\/bandeja(\\/[a-z0-9]+)?${consulta}$`);
+
   test("la vista elegida queda en la dirección y marcada", async ({ app }) => {
     await abrir(app, "/bandeja");
-    await elegirVista(app, /^Todas/);
-    await expect(app).toHaveURL(/\/bandeja\?vista=todas$/);
-    await esperarVista(app, "Todas");
-    await expect(fila(app, carlos)).toBeVisible();
+    await elegirVista(app, /^Vencidas/);
+    await expect(app).toHaveURL(conChatOpcional("\\?vista=vencidas"));
+    await esperarVista(app, "Vencidas");
+    await esperarVista(app, "Todas", false);
   });
 
-  test("abrir un chat desde «Todas» no devuelve a «Sin responder» (Word, punto 3)", async ({ app }) => {
+  test("al entrar la vista es «Todas», y abrir un chat no la cambia (Word, punto 3)", async ({ app }) => {
     await abrir(app, "/bandeja");
-    await elegirVista(app, /^Todas/);
+    await esperarVista(app, "Todas");
     await fila(app, carlos).click();
-    await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+\?vista=todas$/);
+    await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+$/);
     await volverALaLista(app);
     await esperarVista(app, "Todas");
     await esperarVista(app, "Sin responder", false);
@@ -40,18 +43,17 @@ test.describe("Filtros en la dirección", () => {
 
   test("el botón atrás del navegador vuelve a la lista con sus filtros", async ({ app }) => {
     await abrir(app, "/bandeja");
-    await elegirVista(app, /^Todas/);
     await fila(app, carlos).click();
     await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+/);
     await app.goBack();
-    await expect(app).toHaveURL(/\/bandeja\?vista=todas$/);
+    await expect(app).toHaveURL(conChatOpcional(""));
     await esperarVista(app, "Todas");
     await expect(fila(app, carlos)).toBeVisible();
   });
 
   test("recargar conserva la vista y la búsqueda", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas&q=Laura");
-    await expect(app.getByPlaceholder(/Buscar por nombre/)).toHaveValue("Laura");
+    await expect(app.getByPlaceholder(/Nombre, @usuario/)).toHaveValue("Laura");
     await esperarVista(app, "Todas");
     await expect(fila(app, /Laura Gómez/)).toBeVisible();
     await expect(fila(app, carlos)).toHaveCount(0);
@@ -59,7 +61,7 @@ test.describe("Filtros en la dirección", () => {
 
   test("escribir en la búsqueda la deja en la dirección", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    await app.getByPlaceholder(/Buscar por nombre/).fill("Laura");
+    await app.getByPlaceholder(/Nombre, @usuario/).fill("Laura");
     await expect(app).toHaveURL(/q=Laura/);
     await expect(fila(app, carlos)).toHaveCount(0);
   });
@@ -67,7 +69,7 @@ test.describe("Filtros en la dirección", () => {
   test("al cambiar de vista no se llena el historial: atrás sale de la Bandeja, no recorre los filtros", async ({ app }) => {
     await abrir(app, "/inicio");
     await app.goto("/bandeja");
-    await elegirVista(app, /^Todas/);
+    await elegirVista(app, /^Vencidas/);
     await elegirVista(app, /^No leídas/);
     await app.goBack();
     await expect(app).toHaveURL(/\/inicio$/);
@@ -80,14 +82,14 @@ test.describe("Vistas vacías", () => {
     await expect(app.getByRole("heading", { name: /zzzz-sin-resultados/ })).toBeVisible();
     await app.getByRole("button", { name: "Limpiar filtros" }).click();
     await expect(app).toHaveURL(/\/bandeja(\?vista=todas)?$/);
-    await expect(app.getByPlaceholder(/Buscar por nombre/)).toHaveValue("");
+    await expect(app.getByPlaceholder(/Nombre, @usuario/)).toHaveValue("");
     await expect(fila(app, carlos)).toBeVisible();
   });
 
   test("una vista vacía nombra la vista y ofrece «Ver todas»", async ({ app }) => {
     await abrir(app, "/bandeja?vista=vencidas&q=zzzz-sin-resultados&canal=inventado");
     await app.getByRole("button", { name: "Ver todas" }).click();
-    await expect(app).toHaveURL(/vista=todas/);
+    await expect(app).not.toHaveURL(/vista=vencidas/);
     await esperarVista(app, "Todas");
     await expect(fila(app, carlos)).toBeVisible();
   });

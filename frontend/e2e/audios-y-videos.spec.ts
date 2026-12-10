@@ -97,7 +97,10 @@ async function abrirConMedios(page: Page, pedidos: string[]) {
     if (id === "v2") return route.fulfill({ status: 200, contentType: "audio/wav", body: wavDeSilencio() });
     await route.fulfill({ status: 200, contentType: "video/webm", body: video });
   });
-  await page.locator('a[href^="/bandeja/"]').first().click();
+  // En pantalla grande la Bandeja ya abrió sola el chat de arriba, antes de poner estos datos falsos: se recarga para que
+  // lo pida con ellos. En el celular no se abre nada solo y se toca el primero.
+  await page.reload();
+  if (!/\/bandeja\/[a-z0-9]+/.test(page.url())) await page.locator('a[href^="/bandeja/"]').first().click();
   await expect(page.getByText("Les mando un audio y un video")).toBeVisible();
 }
 

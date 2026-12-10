@@ -17,7 +17,8 @@ export function useFiltrosBandeja() {
   const account = useActiveAccount();
   const esAsesor = account?.role === "ADVISOR";
   const permitidas = esAsesor ? VISTAS_ASESOR : VISTAS_EQUIPO;
-  const porDefecto: InboxView = esAsesor ? "mine" : "unanswered";
+  // Al entrar: el equipo ve todo («Todas», arriba del todo en los filtros); el asesor, lo suyo (no tiene «Todas»).
+  const porDefecto: InboxView = esAsesor ? "mine" : "all";
 
   const filtros = useMemo(() => leerFiltros(params, porDefecto, permitidas), [params, porDefecto, permitidas]);
   /** Cadena de consulta actual (sin «?»): se agrega a los enlaces para no perder la vista al abrir un chat. */
