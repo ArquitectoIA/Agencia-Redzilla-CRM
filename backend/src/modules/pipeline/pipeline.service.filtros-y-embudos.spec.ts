@@ -230,24 +230,59 @@ describe('PipelineService: columnas desde el tablero', () => {
     expect(update.mock.calls.map((c) => (c as unknown as [{ where: { id: string }; data: { position: number } }])[0]).map((a) => [a.where.id, a.data.position])).toEqual([['a', 0], ['b', 1], ['n', 2], ['w', 3], ['l', 4]]);
   });
 
-  it('no se quita Ganado/Perdido ni la última columna abierta', async () => {
-    const stage = { findFirst: vi.fn().mockResolvedValueOnce(etapas[2]).mockResolvedValueOnce(etapas[0]), findMany: vi.fn(async () => [etapas[0], etapas[2], etapas[3]]) };
-    const prisma = { stage };
-    await expect(TenantContext.run(dueno, () => servicio(prisma).deleteStage('w'))).rejects.toThrow(/Ganado y Perdido/);
+  it('Ganado y Perdido también se pueden quitar, pero no la última columna abierta', async () => {
+    const del = vi.fn(async () => ({}));
+    const prisma = conTx({ stage: { findFirst: vi.fn().mockResolvedValueOnce(etapas[2]).mockResolvedValueOnce(etapas[0]), findMany: vi.fn().mockResolvedValueOnce(etapas).mockResolvedValueOnce([etapas[0], etapas[2], etapas[3]]), delete: del, update: vi.fn(async () => ({})) }, opportunity: { count: vi.fn(async () => 0) } });
+    await TenantContext.run(dueno, () => servicio(prisma).deleteStage('w'));
+    expect(del).toHaveBeenCalledWith({ where: { id: 'w' } });
     await expect(TenantContext.run(dueno, () => servicio(prisma).deleteStage('a'))).rejects.toThrow(/al menos una columna abierta/);
   });
 
-  it('con oportunidades pide el destino; con destino las mueve y quita la columna', async () => {
+  it('con oportunidades pide el destino; con destino las pasa; con «none» las saca del embudo', async () => {
     const updateMany = vi.fn(async () => ({}));
+    const deleteMany = vi.fn(async () => ({}));
     const del = vi.fn(async () => ({}));
     const update = vi.fn(async () => ({}));
-    const base = { stage: { findFirst: vi.fn(async () => etapas[0]), findMany: vi.fn(async () => etapas), delete: del, update }, opportunity: { count: vi.fn(async () => 2), updateMany } };
+    const base = { stage: { findFirst: vi.fn(async () => etapas[0]), findMany: vi.fn(async () => etapas), delete: del, update }, opportunity: { count: vi.fn(async () => 2), updateMany, deleteMany } };
     const prisma = conTx(base);
     await expect(TenantContext.run(dueno, () => servicio(prisma).deleteStage('a'))).rejects.toThrow(/elige a qué columna/);
     await expect(TenantContext.run(dueno, () => servicio(prisma).deleteStage('a', 'w'))).rejects.toThrow(/elige a qué columna/);
     await TenantContext.run(dueno, () => servicio(prisma).deleteStage('a', 'b'));
-    expect(updateMany).toHaveBeenCalledWith({ where: { stageId: 'a' }, data: { stageId: 'b', stageEnteredAt: expect.any(Date) } });
-    expect(del).toHaveBeenCalledWith({ where: { id: 'a' } });
-    expect(update).toHaveBeenCalledTimes(3);
+    expect(updateMany).toHaveBeenCalledWith({ where: { stageId: 'a' }, data: { stageId: 'b', stageEnteredAt: expect.any(Date), closedAt: null, lostReason: null, lostNote: null } });
+    expect(deleteMany).not.toHaveBeenCalled();
+    await TenantContext.run(dueno, () => servicio(prisma).deleteStage('a', 'none'));
+    expect(deleteMany).toHaveBeenCalledWith({ where: { stageId: 'a' } });
+    expect(del).toHaveBeenCalledTimes(2);
+  });
+
+  it('reordena las columnas con la lista completa y rechaza listas incompletas', async () => {
+    const update = vi.fn(async () => ({}));
+    const prisma = conTx({ stage: { findMany: vi.fn(async () => etapas.map((e) => ({ id: e.id }))), update } });
+    await TenantContext.run(dueno, () => servicio(prisma).reorderStages('p', ['b', 'a', 'l', 'w']));
+    expect(update).toHaveBeenNthCalledWith(1, { where: { id: 'b' }, data: { position: 0 } });
+    expect(update).toHaveBeenNthCalledWith(4, { where: { id: 'w' }, data: { position: 3 } });
+    await expect(TenantContext.run(dueno, () => servicio(prisma).reorderStages('p', ['a', 'b']))).rejects.toThrow(/todas las columnas/);
+  });
+
+  it('mueve todas las oportunidades de una columna a otra abierta, y no a una cerrada', async () => {
+    const updateMany = vi.fn(async () => ({ count: 4 }));
+    const prisma = { stage: { findFirst: vi.fn().mockResolvedValueOnce(etapas[0]).mockResolvedValueOnce(etapas[1]).mockResolvedValueOnce(etapas[0]).mockResolvedValueOnce(etapas[2]) }, opportunity: { updateMany } };
+    const r = await TenantContext.run(dueno, () => servicio(prisma).moveAllFromStage('a', 'b'));
+    expect(r).toEqual({ moved: 4 });
+    expect(updateMany).toHaveBeenCalledWith({ where: { stageId: 'a', accountId: 'acc-1' }, data: { stageId: 'b', stageEnteredAt: expect.any(Date), closedAt: null, lostReason: null, lostNote: null } });
+    await expect(TenantContext.run(dueno, () => servicio(prisma).moveAllFromStage('a', 'w'))).rejects.toThrow(/una por una/);
+    // Solo algunas: la lista de ids acota qué oportunidades se pasan.
+    prisma.stage.findFirst.mockResolvedValueOnce(etapas[0]).mockResolvedValueOnce(etapas[1]);
+    await TenantContext.run(dueno, () => servicio(prisma).moveAllFromStage('a', 'b', ['o1', 'o2']));
+    expect(updateMany).toHaveBeenLastCalledWith({ where: { stageId: 'a', accountId: 'acc-1', id: { in: ['o1', 'o2'] } }, data: expect.objectContaining({ stageId: 'b' }) });
+  });
+
+  it('mueve oportunidades elegidas (de varias columnas) a una columna abierta del mismo embudo, no a una cerrada', async () => {
+    const updateMany = vi.fn(async () => ({ count: 3 }));
+    const prisma = { stage: { findFirst: vi.fn().mockResolvedValueOnce(etapas[1]).mockResolvedValueOnce(etapas[2]) }, opportunity: { updateMany } };
+    const r = await TenantContext.run(dueno, () => servicio(prisma).moveMany(['o1', 'o2', 'o3'], 'b'));
+    expect(r).toEqual({ moved: 3 });
+    expect(updateMany).toHaveBeenCalledWith({ where: { id: { in: ['o1', 'o2', 'o3'] }, accountId: 'acc-1', pipelineId: etapas[1].pipelineId, stageId: { not: 'b' } }, data: expect.objectContaining({ stageId: 'b' }) });
+    await expect(TenantContext.run(dueno, () => servicio(prisma).moveMany(['o1'], 'w'))).rejects.toThrow(/una por una/);
   });
 });

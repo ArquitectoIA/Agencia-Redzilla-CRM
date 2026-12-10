@@ -5,7 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
-import { Avatar, Input } from "@/components/ui/primitives";
+import { Avatar, Input, Segmented } from "@/components/ui/primitives";
+import { toast } from "sonner";
+import { contactsService } from "@/features/contacts/api/contacts.service";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -18,6 +20,22 @@ export function AgregarContactosDialog({ open, onOpenChange, pipelineId, pipelin
   const [texto, setTexto] = useState("");
   const [buscado, setBuscado] = useState("");
   const [elegidos, setElegidos] = useState<string[]>([]);
+  // «Nuevo»: crea el contacto con solo nombre y teléfono y lo deja en la columna.
+  const [modo, setModo] = useState<"existente" | "nuevo">("existente");
+  const [nuevoNombre, setNuevoNombre] = useState("");
+  const [nuevoTelefono, setNuevoTelefono] = useState("");
+  const [creando, setCreando] = useState(false);
+  async function crearYAgregar() {
+    setCreando(true);
+    try {
+      const r = await contactsService.create({ firstName: nuevoNombre.trim(), phone: nuevoTelefono.trim() || undefined });
+      addContacts.mutate({ pipelineId, personIds: [r.personId], stageId }, { onSuccess: () => cerrar(false) });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No se pudo crear el contacto");
+    } finally {
+      setCreando(false);
+    }
+  }
   const { addContacts } = usePipelineMutations();
 
   useEffect(() => {
@@ -36,6 +54,9 @@ export function AgregarContactosDialog({ open, onOpenChange, pipelineId, pipelin
     if (!v) {
       setTexto("");
       setElegidos([]);
+      setNuevoNombre("");
+      setNuevoTelefono("");
+      setModo("existente");
     }
   };
   const alternar = (id: string) => setElegidos((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
@@ -51,14 +72,28 @@ export function AgregarContactosDialog({ open, onOpenChange, pipelineId, pipelin
           <Button variant="ghost" onClick={() => cerrar(false)}>
             Cancelar
           </Button>
-          <Button variant="primary" disabled={!elegidos.length} loading={addContacts.isPending} onClick={() => addContacts.mutate({ pipelineId, personIds: elegidos, stageId }, { onSuccess: () => cerrar(false) })}>
-            {elegidos.length > 1 ? `Agregar ${elegidos.length} contactos` : "Agregar"}
-          </Button>
+          {modo === "nuevo" ? (
+            <Button variant="primary" disabled={!nuevoNombre.trim()} loading={creando || addContacts.isPending} onClick={crearYAgregar}>
+              Crear y añadir
+            </Button>
+          ) : (
+            <Button variant="primary" disabled={!elegidos.length} loading={addContacts.isPending} onClick={() => addContacts.mutate({ pipelineId, personIds: elegidos, stageId }, { onSuccess: () => cerrar(false) })}>
+              {elegidos.length > 1 ? `Agregar ${elegidos.length} contactos` : "Agregar"}
+            </Button>
+          )}
         </>
       }
     >
-      <Input autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Busca por nombre, teléfono o correo" aria-label="Buscar contacto" />
-      <div className="mt-3 max-h-72 space-y-1 overflow-y-auto" role="listbox" aria-multiselectable aria-label="Contactos disponibles">
+      <Segmented value={modo} onChange={setModo} label="Origen del contacto" className="mb-3" options={[{ value: "existente", label: "Ya existe" }, { value: "nuevo", label: "Contacto nuevo" }]} />
+      {modo === "nuevo" ? (
+        <div className="space-y-3">
+          <Input autoFocus value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)} placeholder="Nombre" aria-label="Nombre del contacto nuevo" maxLength={80} />
+          <Input value={nuevoTelefono} onChange={(e) => setNuevoTelefono(e.target.value)} placeholder="Teléfono (con código del país, opcional)" aria-label="Teléfono del contacto nuevo" inputMode="tel" onKeyDown={(e) => e.key === "Enter" && nuevoNombre.trim() && crearYAgregar()} />
+          <p className="text-[12.5px] text-muted">Se crea el contacto y queda en esta columna. Si el teléfono ya existe, se usa ese contacto.</p>
+        </div>
+      ) : null}
+      {modo === "nuevo" ? null : <Input autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Busca por nombre, teléfono o correo" aria-label="Buscar contacto" />}
+      <div className={cn("mt-3 max-h-72 space-y-1 overflow-y-auto", modo === "nuevo" && "hidden")} role="listbox" aria-multiselectable aria-label="Contactos disponibles">
         {isPending ? <p className="px-3 py-6 text-center text-sm text-muted">Buscando…</p> : null}
         {data && !data.length ? <p className="px-3 py-6 text-center text-sm text-muted">{buscado ? "Ningún contacto coincide." : "Todos tus contactos ya están en este embudo."}</p> : null}
         {data?.map((c) => {

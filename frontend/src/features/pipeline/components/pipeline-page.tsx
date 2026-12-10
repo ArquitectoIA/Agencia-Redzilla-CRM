@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, LayoutGrid, List, Plus } from "lucide-react";
+import { ChevronRight, LayoutGrid, List, Plus, Rows3, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Segmented, Skeleton } from "@/components/ui/primitives";
 import { PageHeader } from "@/components/layout/page-header";
@@ -13,6 +13,7 @@ import { useMemberMap } from "@/features/team";
 import { formatMoney, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { pipelineService } from "../api/pipeline.service";
+import { useAjusteLocal } from "../hooks/use-ajuste-local";
 import { useBoard, usePipelines } from "../hooks/use-pipeline";
 import { consultaDeFiltros, filtrosAUrl, filtrosDeUrl, type FiltrosEmbudo } from "../lib/filtros";
 import type { BoardCard } from "../types";
@@ -21,6 +22,7 @@ import { KanbanBoard } from "./kanban-board";
 import { AgregarContactosDialog } from "./agregar-contactos-dialog";
 import { NewOpportunityDialog } from "./new-opportunity-dialog";
 import { SelectorDeEmbudos } from "./selector-de-embudos";
+import { ResumenDelEmbudo } from "./resumen-del-embudo";
 
 type Tab = "all" | "open" | "won" | "lost";
 
@@ -49,6 +51,14 @@ export function PipelinePage() {
   const [chat, setChat] = useState<{ id: string; personId: string } | null>(null);
   const { data: pipelines } = usePipelines();
   const [crearPedido, setCrearPedido] = useState(0);
+  // Vista compacta: se recuerda en este navegador.
+  const [compactaTxt, guardarCompacta] = useAjusteLocal("redzy.embudo.compacta", "0");
+  const compacta = compactaTxt === "1";
+  // Sonido al ganar una venta (apagado por defecto).
+  const [sonidoTxt, guardarSonido] = useAjusteLocal("redzy.embudo.sonido", "0");
+  const conSonido = sonidoTxt === "1";
+  // Filtro «Línea»: si ese número no tiene embudo, no se muestra ningún tablero.
+  const [linea, setLinea] = useState("");
   const members = useMemberMap();
 
   const embudoActivo = pipelines?.find((p) => p.id === embudoElegido) ?? pipelines?.find((p) => p.isDefault) ?? pipelines?.[0];
@@ -57,6 +67,29 @@ export function PipelinePage() {
   const { data: board, isPending } = useBoard(query);
   const list = useQuery({ queryKey: ["pipeline", account?.id, "list", embudoActivo?.id, tab, filtros.ownerId], queryFn: () => pipelineService.list({ pipelineId: embudoActivo?.id, status: tab, ownerId: filtros.ownerId || undefined }), enabled: view === "list" && !!embudoActivo });
   const openTotal = board?.columns.filter((c) => c.stage.kind === "OPEN").reduce((s, c) => s + c.total, 0) ?? 0;
+  const lineaSinEmbudo = !!pipelines && !!linea && !pipelines.some((p) => (linea === "sin" ? !p.channelId : p.channelId === linea));
+  // Atajos de teclado (solo sin escribir en un campo ni tener un cuadro abierto): «/» busca, «N» añade a la primera columna abierta, «C» alterna la vista compacta.
+  const primeraAbierta = board?.columns.find((c) => c.stage.kind === "OPEN")?.stage;
+  const puedeAnadir = account?.role !== "VIEWER";
+  useEffect(() => {
+    const alPulsar = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input,textarea,select,[contenteditable=true],[role=dialog],[role=menu]")) return;
+      if (document.querySelector("[role=dialog]")) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        document.getElementById("buscar-embudo")?.focus();
+      } else if ((e.key === "n" || e.key === "N") && view === "board" && primeraAbierta && puedeAnadir) {
+        e.preventDefault();
+        setAgregando({ id: primeraAbierta.id, name: primeraAbierta.name });
+      } else if ((e.key === "c" || e.key === "C") && view === "board") {
+        guardarCompacta(compacta ? "0" : "1");
+      }
+    };
+    window.addEventListener("keydown", alPulsar);
+    return () => window.removeEventListener("keydown", alPulsar);
+  }, [view, primeraAbierta, puedeAnadir, compacta, guardarCompacta]);
   const expected = board?.columns.reduce((s, c) => s + (c.stage.kind === "OPEN" ? c.expected : 0), 0) ?? 0;
 
   // Los filtros y el embudo elegido viven en la dirección: así, al volver desde un contacto, todo sigue como estaba.
@@ -83,9 +116,32 @@ export function PipelinePage() {
       <div className="px-4 pt-6 pb-4 md:px-8 md:pt-8">
         <PageHeader
           title="Embudo de ventas"
-          description={board ? `${formatMoney(openTotal, account?.currency)} abiertos · ${formatMoney(expected, account?.currency)} esperado según la probabilidad de cada etapa` : undefined}
+          description={board && !lineaSinEmbudo ? `${formatMoney(openTotal, account?.currency)} abiertos · ${formatMoney(expected, account?.currency)} esperado según la probabilidad de cada etapa` : undefined}
           actions={
             <>
+              {view === "board" ? (
+                <button
+                  type="button"
+                  aria-pressed={compacta}
+                  onClick={() => guardarCompacta(compacta ? "0" : "1")}
+                  title={compacta ? "Volver a las tarjetas completas (C)" : "Tarjetas compactas: caben más en la pantalla (C)"}
+                  className={cn("inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold transition", compacta ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface hover:bg-surface-2")}
+                >
+                  <Rows3 className="size-4" /> Compacta
+                </button>
+              ) : null}
+              {view === "board" ? (
+                <button
+                  type="button"
+                  aria-pressed={conSonido}
+                  aria-label="Sonido al ganar una venta"
+                  onClick={() => guardarSonido(conSonido ? "0" : "1")}
+                  title={conSonido ? "Sonido activado al ganar una venta" : "Activar el sonido al ganar una venta"}
+                  className={cn("grid size-9 cursor-pointer place-items-center rounded-lg border transition", conSonido ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface text-muted hover:bg-surface-2")}
+                >
+                  {conSonido ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+                </button>
+              ) : null}
               <Segmented
                 value={view}
                 onChange={setView}
@@ -98,8 +154,9 @@ export function PipelinePage() {
           }
         />
         <div className="mt-4 space-y-3">
-          {pipelines ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo?.id ?? ""} onElegir={setEmbudoElegido} crearPedido={crearPedido} /> : null}
+          {pipelines ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo?.id ?? ""} onElegir={setEmbudoElegido} crearPedido={crearPedido} linea={linea} onLinea={setLinea} /> : null}
           <BarraDeFiltros filtros={filtros} onCambiar={setFiltros} />
+          {view === "board" && board && !lineaSinEmbudo ? <ResumenDelEmbudo board={board} /> : null}
           {view === "list" ? (
             <Segmented
               value={tab}
@@ -130,6 +187,18 @@ export function PipelinePage() {
                 )}
               </div>
             </div>
+          ) : lineaSinEmbudo ? (
+            <div className="mx-4 grid place-items-center rounded-2xl border border-dashed border-border px-6 py-16 text-center md:mx-8">
+              <div className="max-w-sm space-y-3">
+                <p className="font-display text-lg font-bold">Este número todavía no tiene embudo</p>
+                <p className="text-sm text-muted">Cada número tiene su propio embudo. Crea el de este número para empezar a organizar sus contactos.</p>
+                {account?.role === "OWNER" || account?.role === "ADMIN" ? (
+                  <Button variant="primary" onClick={() => setCrearPedido((n) => n + 1)}>
+                    <Plus /> Crear embudo para este número
+                  </Button>
+                ) : null}
+              </div>
+            </div>
           ) : view === "board" ? (
             isPending || !board ? (
               <div className="flex gap-4 px-8">
@@ -138,7 +207,7 @@ export function PipelinePage() {
                 ))}
               </div>
             ) : (
-              <KanbanBoard board={board} query={query} onVerChat={abrirChat} onInfo={verInfo} puedeEditarColumnas={account?.role === "OWNER" || account?.role === "ADMIN"} onAnadir={account?.role !== "VIEWER" ? (s) => setAgregando({ id: s.id, name: s.name }) : undefined} hrefContacto={hrefContacto} chatAbiertoId={chatVisible?.id ?? null} />
+              <KanbanBoard board={board} query={query} onVerChat={abrirChat} onInfo={verInfo} puedeEditarColumnas={account?.role === "OWNER" || account?.role === "ADMIN"} onAnadir={account?.role !== "VIEWER" ? (s) => setAgregando({ id: s.id, name: s.name }) : undefined} hrefContacto={hrefContacto} chatAbiertoId={chatVisible?.id ?? null} compacta={compacta} />
             )
           ) : (
             <div className="px-4 pb-8 md:px-8">

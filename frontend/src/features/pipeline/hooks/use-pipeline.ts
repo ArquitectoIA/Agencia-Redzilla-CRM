@@ -123,8 +123,40 @@ export function usePipelineMutations() {
       onError: (e) => toast.error(e.message),
     }),
     renameStage: useMutation({
-      mutationFn: (v: { stageId: string; name: string }) => pipelineService.renameStage(v.stageId, v.name),
+      mutationFn: (v: { stageId: string; name?: string; color?: string }) => pipelineService.renameStage(v.stageId, { name: v.name, color: v.color }),
       onSuccess: refresh,
+      onError: (e) => toast.error(e.message),
+    }),
+    // Las columnas cambian de sitio al instante en el tablero; si el servidor falla, vuelven.
+    reorderStages: useMutation({
+      mutationFn: (v: { pipelineId: string; ids: string[] }) => pipelineService.reorderStages(v.pipelineId, v.ids),
+      onMutate: async (v) => {
+        const clave = ["pipeline", acc, "board"];
+        await qc.cancelQueries({ queryKey: clave });
+        const previos = qc.getQueriesData<Board>({ queryKey: clave });
+        qc.setQueriesData<Board>({ queryKey: clave }, (b) => (b ? { ...b, columns: v.ids.map((id) => b.columns.find((c) => c.stage.id === id)).filter((c): c is Board["columns"][number] => !!c) } : b));
+        return { previos };
+      },
+      onError: (e, _v, ctx) => {
+        for (const [k, d] of ctx?.previos ?? []) qc.setQueryData(k, d);
+        toast.error(e.message);
+      },
+      onSettled: refresh,
+    }),
+    moveMany: useMutation({
+      mutationFn: (v: { ids: string[]; toStageId: string }) => pipelineService.moveMany(v.ids, v.toStageId),
+      onSuccess: (r) => {
+        refresh();
+        toast.success(r.moved === 1 ? "1 contacto movido" : `${r.moved} contactos movidos`);
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    moveAllFromStage: useMutation({
+      mutationFn: (v: { stageId: string; toStageId: string; opportunityIds?: string[] }) => pipelineService.moveAllFromStage(v.stageId, v.toStageId, v.opportunityIds),
+      onSuccess: (r) => {
+        refresh();
+        toast.success(r.moved === 1 ? "1 contacto movido" : `${r.moved} contactos movidos`);
+      },
       onError: (e) => toast.error(e.message),
     }),
     deleteStage: useMutation({

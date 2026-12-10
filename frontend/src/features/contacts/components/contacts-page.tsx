@@ -239,7 +239,7 @@ export function ContactsPage() {
         <>
           <ImportarDialog open={importando} onOpenChange={setImportando} />
           <FuentesDialog open={automatica} onOpenChange={setAutomatica} />
-          <ExportarDialog open={exportando} onOpenChange={setExportando} elegidos={todoFiltrado ? [] : elegidosVisibles} filtros={filtros} />
+          <ExportarDialog open={exportando} onOpenChange={setExportando} elegidos={todoFiltrado ? [] : elegidosVisibles} filtros={filtros} total={total} />
         </>
       ) : null}
       <Dialog
