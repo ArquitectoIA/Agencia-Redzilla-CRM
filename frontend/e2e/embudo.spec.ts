@@ -39,6 +39,22 @@ async function elegirFiltro(app: Page, etiqueta: string, valor: string, esMovil:
   await app.keyboard.press("Escape");
 }
 
+/** Cuenta cuántas notas se tocaron con el audio del navegador (para comprobar que los sonidos suenan). Va antes de abrir la página. */
+async function contarNotas(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __notas: number };
+    w.__notas = 0;
+    const Clase = window.AudioContext;
+    if (!Clase) return;
+    const crear = Clase.prototype.createOscillator;
+    Clase.prototype.createOscillator = function (this: AudioContext) {
+      w.__notas += 1;
+      return crear.call(this);
+    };
+  });
+}
+const notas = (page: Page) => page.evaluate(() => (window as unknown as { __notas: number }).__notas);
+
 async function abrirEmbudo(page: Page) {
   await abrir(page, "/pipeline");
   await expect(tarjetas(page).first()).toBeVisible();
@@ -76,6 +92,7 @@ test.describe("Embudo de ventas", () => {
       movimientos.push(route.request().postData() ?? "");
       return route.fulfill({ status: 200, json: {} });
     });
+    await contarNotas(app);
     await abrirEmbudo(app);
     const origen = tarjetas(app).first();
     const caja = (await origen.boundingBox())!;
@@ -88,6 +105,7 @@ test.describe("Embudo de ventas", () => {
     await app.mouse.move(destino.x + destino.width / 2, destino.y + 200, { steps: 12 });
     await app.mouse.up();
     await expect.poll(() => movimientos.length).toBeGreaterThan(0);
+    await expect.poll(() => notas(app)).toBeGreaterThan(0); // suena al dejar la tarjeta en otra columna
   });
 
   test("filtrar por canal lo manda al servidor y queda en la dirección", async ({ app, isMobile }) => {
@@ -270,6 +288,7 @@ test.describe("Embudo de ventas", () => {
 
   test("la franja «Mover columna» arrastra la columna al instante y el orden se guarda; «Mover contactos» deja elegir todos o algunos", async ({ app, isMobile }) => {
     test.skip(isMobile, "el arrastre con ratón es de escritorio");
+    await contarNotas(app);
     await abrir(app, "/pipeline");
     const nombre = `Orden col ${Date.now() % 100000}`;
     await crearEmbudo(app, nombre);
@@ -283,6 +302,7 @@ test.describe("Embudo de ventas", () => {
     await app.mouse.move(destino.x + destino.width / 2, destino.y + 12, { steps: 15 });
     await app.mouse.up();
     await expect.poll(columnas).not.toEqual(antes);
+    await expect.poll(() => notas(app)).toBeGreaterThan(0); // suena al soltar la columna
     const nuevo = await columnas();
     expect(nuevo.indexOf(antes[0]!)).toBeGreaterThan(0);
     await app.reload();
@@ -473,15 +493,15 @@ test.describe("Embudo de ventas", () => {
     await expect(app.getByRole("toolbar", { name: "Acciones para los contactos marcados" })).toHaveCount(0);
   });
 
-  test("el sonido al ganar se enciende y se recuerda; los totales de columna van en negrita", async ({ app, isMobile }) => {
+  test("los sonidos del embudo vienen activos, se apagan y se recuerdan; los totales de columna van en negrita", async ({ app, isMobile }) => {
     test.skip(isMobile, "se prueba en escritorio");
     await abrirEmbudo(app);
-    const boton = app.getByRole("button", { name: "Sonido al ganar una venta" });
+    const boton = app.getByRole("button", { name: "Sonidos del embudo" });
     await expect(boton).toHaveAttribute("aria-pressed", "true"); // viene activo
     await boton.click();
     await app.reload();
-    await expect(app.getByRole("button", { name: "Sonido al ganar una venta" })).toHaveAttribute("aria-pressed", "false");
-    await app.getByRole("button", { name: "Sonido al ganar una venta" }).click();
+    await expect(app.getByRole("button", { name: "Sonidos del embudo" })).toHaveAttribute("aria-pressed", "false");
+    await app.getByRole("button", { name: "Sonidos del embudo" }).click();
     const peso = await app.locator("[data-columna] b").first().evaluate((el) => Number(getComputedStyle(el).fontWeight));
     expect(peso).toBeGreaterThanOrEqual(700);
   });

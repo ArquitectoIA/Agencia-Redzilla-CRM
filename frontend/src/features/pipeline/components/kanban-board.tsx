@@ -7,7 +7,7 @@ import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable 
 import { CSS } from "@dnd-kit/utilities";
 import { AlertTriangle, Archive, Bot, ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ArrowUpDown, ChevronsRight, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
 import confetti from "./confetti";
-import campanita from "./sonido";
+import campanita, { sonidoColumna, sonidoSoltar } from "./sonido";
 import { Avatar } from "@/components/ui/primitives";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -548,6 +548,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
       const ids = board.columns.map((c) => `col:${c.stage.id}`);
       const nuevo = arrayMove(ids, ids.indexOf(String(e.active.id)), ids.indexOf(String(e.over.id))).map((id) => id.slice(4));
       reorderStages.mutate({ pipelineId: query.pipelineId, ids: nuevo });
+      if (sonido === "1") sonidoColumna();
       return;
     }
     const card = e.active.data.current as BoardCard;
@@ -557,6 +558,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
     if (stage?.kind === "WON" || stage?.kind === "LOST") setClosing({ card, stageId, kind: stage.kind });
     else {
       destacar(card.id);
+      if (sonido === "1") sonidoSoltar();
       move.mutate({ id: card.id, stageId });
     }
   }
@@ -657,7 +659,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
                   if (closing.kind === "WON") {
                     confetti();
                     if (sonido === "1") campanita();
-                  }
+                  } else if (sonido === "1") sonidoSoltar();
                   destacar(closing.card.id);
                   setClosing(null);
                 },
