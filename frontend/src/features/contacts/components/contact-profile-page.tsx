@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ArrowLeft, CalendarClock, Fingerprint, MessageCircle, StickyNote, Trophy, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,9 +24,20 @@ const TIMELINE_ICON = {
   identity: Fingerprint,
 };
 
+/**
+ * Si se llegó desde el embudo, la flecha de arriba regresa al embudo (con sus filtros) y no a Contactos.
+ * Solo se acepta una dirección interna (empieza con una sola «/»): nunca una que lleve a otro sitio.
+ */
+function useDestinoDeVuelta(): { href: string; nombre: string } | null {
+  const volver = useSearchParams().get("volver");
+  if (!volver || !volver.startsWith("/") || volver.startsWith("//") || volver.startsWith("/\\")) return null;
+  return { href: volver, nombre: volver.startsWith("/pipeline") ? "Embudo de ventas" : "Volver" };
+}
+
 /** Hoja de vida: todo lo que la plataforma sabe de la persona en una sola página. */
 export function ContactProfilePage({ personId }: { personId: string }) {
   const account = useActiveAccount();
+  const volver = useDestinoDeVuelta();
   const { data, isPending } = useContactProfile(personId);
   const members = useMemberMap();
   const mutations = useContactMutations(personId);
@@ -52,8 +64,8 @@ export function ContactProfilePage({ personId }: { personId: string }) {
 
   return (
     <PageContainer className="space-y-5">
-      <Link href="/contactos" className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
-        <ArrowLeft className="size-4" /> Contactos
+      <Link href={volver?.href ?? "/contactos"} className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
+        <ArrowLeft className="size-4" /> {volver?.nombre ?? "Contactos"}
       </Link>
 
       {/* Encabezado: nombre grande, etapa, dueño, puntaje y accesos directos */}

@@ -38,9 +38,15 @@ export interface Opportunity {
   stage?: Stage;
 }
 
+export type CanalDelChat = "WHATSAPP" | "WEBCHAT" | "INSTAGRAM" | "MESSENGER" | "TELEGRAM" | "TIKTOK";
+
 export interface BoardCard extends Opportunity {
   daysInStage: number;
   isStale: boolean;
+  /** Usuario de WhatsApp (sin @), si la persona lo tiene. */
+  waUsername: string | null;
+  /** El chat vinculado: canal, asesor asignado y últimas actividades. */
+  conversation: { id: string; channelType: CanalDelChat; channelName: string; assigneeId: string | null; lastMessageAt: string; lastInboundAt: string | null } | null;
   person: { id: string; name: string | null; identifiers: { type: string; value: string }[]; tags: { tag: { id: string; name: string; color: string } }[] };
 }
 
@@ -62,4 +68,20 @@ export interface MoveInput {
   value?: number;
   lostReason?: string;
   lostNote?: string;
+}
+
+/** Filtros del tablero tal como los pide el servidor. */
+export interface BoardQuery {
+  pipelineId?: string;
+  ownerId?: string;
+  search?: string;
+  createdFrom?: string;
+  createdTo?: string;
+  interactionFrom?: string;
+  interactionTo?: string;
+  seenFrom?: string;
+  seenTo?: string;
+  channel?: CanalDelChat;
+  tagId?: string;
+  onlyStale?: boolean;
 }

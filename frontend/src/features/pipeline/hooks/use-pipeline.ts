@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
 import { pipelineService } from "../api/pipeline.service";
-import type { Board, MoveInput } from "../types";
+import type { Board, BoardQuery, MoveInput } from "../types";
 
 export const pipelineKeys = {
   all: (acc: string | null) => ["pipeline", acc] as const,
@@ -13,7 +13,7 @@ export const pipelineKeys = {
   lostReasons: (acc: string | null) => ["pipeline", acc, "lost-reasons"] as const,
 };
 
-export function useBoard(q: { ownerId?: string; search?: string }) {
+export function useBoard(q: BoardQuery) {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: pipelineKeys.board(acc, q), queryFn: () => pipelineService.board(q), enabled: !!acc });
 }
@@ -77,6 +77,27 @@ export function usePipelineMutations() {
       onError: (e) => toast.error(e.message),
     }),
     update: useMutation({ mutationFn: (v: { id: string; title?: string; value?: number; ownerId?: string | null }) => pipelineService.update(v.id, v), onSuccess: refresh }),
+    createPipeline: useMutation({
+      mutationFn: pipelineService.createPipeline,
+      onSuccess: () => {
+        refresh();
+        toast.success("Embudo creado");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    renamePipeline: useMutation({
+      mutationFn: (v: { id: string; name: string }) => pipelineService.renamePipeline(v.id, v.name),
+      onSuccess: refresh,
+      onError: (e) => toast.error(e.message),
+    }),
+    deletePipeline: useMutation({
+      mutationFn: pipelineService.deletePipeline,
+      onSuccess: () => {
+        refresh();
+        toast.success("Embudo borrado");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     saveStages: useMutation({
       mutationFn: (v: { pipelineId: string; stages: Parameters<typeof pipelineService.saveStages>[1] }) => pipelineService.saveStages(v.pipelineId, v.stages),
       onSuccess: () => {

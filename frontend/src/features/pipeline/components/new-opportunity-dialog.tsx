@@ -4,20 +4,23 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
-import { Field, Input } from "@/components/ui/primitives";
+import { Field, Input, Select } from "@/components/ui/primitives";
 import { contactsService } from "@/features/contacts/api/contacts.service";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { usePipelineMutations } from "../hooks/use-pipeline";
+import { usePipelineMutations, usePipelines } from "../hooks/use-pipeline";
 
-export function NewOpportunityDialog({ open, onOpenChange, personId: fixedPerson }: { open: boolean; onOpenChange: (v: boolean) => void; personId?: string }) {
+export function NewOpportunityDialog({ open, onOpenChange, personId: fixedPerson, pipelineId: embudoInicial }: { open: boolean; onOpenChange: (v: boolean) => void; personId?: string; pipelineId?: string }) {
   const account = useActiveAccount();
   const [search, setSearch] = useState("");
   const [personId, setPersonId] = useState(fixedPerson ?? "");
   const [title, setTitle] = useState("");
   const [value, setValue] = useState("");
   const { create } = usePipelineMutations();
+  const { data: embudos } = usePipelines();
+  const [embudoElegido, setEmbudoElegido] = useState("");
+  const embudoId = embudoElegido || embudoInicial || embudos?.find((p) => p.isDefault)?.id || "";
   const { data } = useQuery({
     queryKey: ["opp-contacts", account?.id, search],
     queryFn: () => contactsService.list({ search, take: 6 }),
@@ -40,7 +43,7 @@ export function NewOpportunityDialog({ open, onOpenChange, personId: fixedPerson
             loading={create.isPending}
             onClick={() =>
               create.mutate(
-                { personId, title, value: Number(value.replace(/[^\d]/g, "")) || 0 },
+                { personId, title, value: Number(value.replace(/[^\d]/g, "")) || 0, pipelineId: embudoId || undefined },
                 {
                   onSuccess: () => {
                     onOpenChange(false);
@@ -75,6 +78,17 @@ export function NewOpportunityDialog({ open, onOpenChange, personId: fixedPerson
                 </button>
               ))}
             </div>
+          </Field>
+        ) : null}
+        {embudos && embudos.length > 1 ? (
+          <Field label="Embudo">
+            <Select value={embudoId} onChange={(e) => setEmbudoElegido(e.target.value)}>
+              {embudos.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
           </Field>
         ) : null}
         <Field label="Título">

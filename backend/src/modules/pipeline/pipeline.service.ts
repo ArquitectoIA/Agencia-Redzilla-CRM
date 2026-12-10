@@ -7,9 +7,29 @@ import { AuditService } from '../audit/audit.service.js';
 import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
-import type { Prisma, StageKind } from '../../generated/prisma/client.js';
+import { DEFAULT_STAGES } from '../tenancy/account-bootstrap.service.js';
+import type { ChannelType, Prisma, StageKind } from '../../generated/prisma/client.js';
 
 const DAY = 86_400_000;
+
+/** Filtros del tablero: todos opcionales y se pueden combinar. */
+export interface BoardFilters {
+  pipelineId?: string;
+  ownerId?: string;
+  search?: string;
+  /** Cuándo se creó la oportunidad. */
+  createdFrom?: string;
+  createdTo?: string;
+  /** Última interacción: último mensaje del chat (de cualquiera de los dos lados). */
+  interactionFrom?: string;
+  interactionTo?: string;
+  /** Última vez que escribió el cliente. */
+  seenFrom?: string;
+  seenTo?: string;
+  channel?: ChannelType;
+  tagId?: string;
+  onlyStale?: boolean;
+}
 
 @Injectable()
 export class PipelineService {
@@ -50,7 +70,7 @@ export class PipelineService {
   }
 
   /** Tablero Kanban: columnas con total, valor esperado y tarjetas estancadas resaltadas. */
-  async board(params: { pipelineId?: string; ownerId?: string; search?: string }) {
+  async board(params: BoardFilters) {
     const scope = TenantContext.current();
     const pipeline = await this.prisma.pipeline.findFirst({
       where: { accountId: scope.accountId, ...(params.pipelineId ? { id: params.pipelineId } : { isDefault: true }) },
@@ -62,9 +82,22 @@ export class PipelineService {
     if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
     else if (params.ownerId) where.ownerId = params.ownerId;
     if (params.search) where.OR = [{ title: { contains: params.search, mode: 'insensitive' } }, { person: { name: { contains: params.search, mode: 'insensitive' } } }];
+    if (params.createdFrom || params.createdTo) where.createdAt = { gte: params.createdFrom ? new Date(params.createdFrom) : undefined, lte: params.createdTo ? new Date(params.createdTo) : undefined };
+    if (params.tagId) where.person = { tags: { some: { tagId: params.tagId } } };
     // Las columnas de ganado/perdido solo muestran los cierres de los últimos 30 días.
     const recent = new Date(Date.now() - 30 * DAY);
-    where.AND = [{ OR: [{ closedAt: null }, { closedAt: { gte: recent } }] }];
+    const and: Prisma.OpportunityWhereInput[] = [{ OR: [{ closedAt: null }, { closedAt: { gte: recent } }] }];
+
+    // Filtros que viven en el chat: canal, última interacción y última vez que escribió el cliente.
+    const convWhere: Prisma.ConversationWhereInput = {};
+    if (params.channel) convWhere.channel = { type: params.channel };
+    if (params.interactionFrom || params.interactionTo) convWhere.lastMessageAt = { gte: params.interactionFrom ? new Date(params.interactionFrom) : undefined, lte: params.interactionTo ? new Date(params.interactionTo) : undefined };
+    if (params.seenFrom || params.seenTo) convWhere.lastInboundAt = { gte: params.seenFrom ? new Date(params.seenFrom) : undefined, lte: params.seenTo ? new Date(params.seenTo) : undefined };
+    if (Object.keys(convWhere).length) {
+      const convs = await this.prisma.conversation.findMany({ where: { accountId: scope.accountId, ...convWhere }, select: { id: true } });
+      and.push({ conversationId: { in: convs.map((c) => c.id) } });
+    }
+    where.AND = and;
 
     const opportunities = await this.prisma.opportunity.findMany({
       where,
@@ -75,25 +108,77 @@ export class PipelineService {
         },
       },
     });
+    // Datos del chat y usuario de WhatsApp de cada tarjeta (canal, asesor asignado, última actividad).
+    const convIds = [...new Set(opportunities.map((o) => o.conversationId).filter((x): x is string => !!x))];
+    const convRows = convIds.length
+      ? await this.prisma.conversation.findMany({ where: { id: { in: convIds } }, select: { id: true, assigneeId: true, lastMessageAt: true, lastInboundAt: true, channel: { select: { type: true, name: true } } } })
+      : [];
+    const convById = new Map(convRows.map((c) => [c.id, c]));
+    const personIds = [...new Set(opportunities.map((o) => o.personId))];
+    const userRows = personIds.length
+      ? await this.prisma.personIdentifier.findMany({ where: { accountId: scope.accountId, personId: { in: personIds }, type: 'WA_USERNAME', retiredAt: null }, select: { personId: true, value: true } })
+      : [];
+    const usernameByPerson = new Map(userRows.map((u) => [u.personId, u.value]));
+
     const now = Date.now();
     const columns = pipeline.stages.map((stage) => {
       const cards = opportunities
         .filter((o) => o.stageId === stage.id)
         .map((o) => {
           const daysInStage = Math.floor((now - o.stageEnteredAt.getTime()) / DAY);
-          return { ...o, value: Number(o.value), daysInStage, isStale: stage.kind === 'OPEN' && daysInStage > stage.staleDays };
-        });
+          const conv = o.conversationId ? convById.get(o.conversationId) : undefined;
+          return {
+            ...o,
+            value: Number(o.value),
+            daysInStage,
+            isStale: stage.kind === 'OPEN' && daysInStage > stage.staleDays,
+            waUsername: usernameByPerson.get(o.personId) ?? null,
+            conversation: conv ? { id: conv.id, channelType: conv.channel.type, channelName: conv.channel.name, assigneeId: conv.assigneeId, lastMessageAt: conv.lastMessageAt, lastInboundAt: conv.lastInboundAt } : null,
+          };
+        })
+        .filter((c) => !params.onlyStale || c.isStale);
       const total = cards.reduce((sum, c) => sum + c.value, 0);
       return { stage, cards, count: cards.length, total, expected: Math.round((total * stage.probability) / 100) };
     });
     return { pipeline, columns };
   }
 
-  async list(params: { status?: 'open' | 'won' | 'lost' | 'all'; ownerId?: string; from?: string; to?: string; minValue?: number; maxValue?: number }) {
+  // ───────────── Varios embudos ─────────────
+
+  /** Embudo nuevo con las etapas por defecto; luego se ajustan desde Ajustes del embudo. */
+  async createPipeline(name: string) {
+    const { accountId } = TenantContext.current();
+    const pipeline = await this.prisma.pipeline.create({ data: { accountId, name } });
+    await this.prisma.stage.createMany({ data: DEFAULT_STAGES.map((s, position) => ({ ...s, accountId, pipelineId: pipeline.id, position })) });
+    return this.pipelines();
+  }
+
+  async renamePipeline(pipelineId: string, name: string) {
+    const { accountId } = TenantContext.current();
+    const found = await this.prisma.pipeline.findFirst({ where: { id: pipelineId, accountId } });
+    if (!found) throw new NotFoundException('Embudo no encontrado');
+    await this.prisma.pipeline.update({ where: { id: pipelineId }, data: { name } });
+    return this.pipelines();
+  }
+
+  /** Solo se borra un embudo que no es el principal y está vacío: nada se pierde por accidente. */
+  async deletePipeline(pipelineId: string) {
+    const { accountId } = TenantContext.current();
+    const found = await this.prisma.pipeline.findFirst({ where: { id: pipelineId, accountId } });
+    if (!found) throw new NotFoundException('Embudo no encontrado');
+    if (found.isDefault) throw new BadRequestException('El embudo principal no se puede borrar');
+    if ((await this.prisma.opportunity.count({ where: { pipelineId } })) > 0) throw new BadRequestException('Este embudo todavía tiene oportunidades. Muévelas a otro embudo antes de borrarlo');
+    await this.prisma.stage.deleteMany({ where: { pipelineId } });
+    await this.prisma.pipeline.delete({ where: { id: pipelineId } });
+    return this.pipelines();
+  }
+
+  async list(params: { pipelineId?: string; status?: 'open' | 'won' | 'lost' | 'all'; ownerId?: string; from?: string; to?: string; minValue?: number; maxValue?: number }) {
     const scope = TenantContext.current();
     const where: Prisma.OpportunityWhereInput = { accountId: scope.accountId };
     if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
     else if (params.ownerId) where.ownerId = params.ownerId;
+    if (params.pipelineId) where.pipelineId = params.pipelineId;
     if (params.status === 'open') where.stage = { kind: 'OPEN' };
     if (params.status === 'won') where.stage = { kind: 'WON' };
     if (params.status === 'lost') where.stage = { kind: 'LOST' };
