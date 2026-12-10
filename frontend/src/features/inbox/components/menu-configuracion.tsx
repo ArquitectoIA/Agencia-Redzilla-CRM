@@ -127,7 +127,7 @@ export function MenuConfiguracion() {
         trigger={
           <Button variant="secondary" size="sm" aria-label="Configuración de la bandeja" title="Configuración de la bandeja" className={cn("relative gap-1.5 px-2.5", silenciado && "bg-warning/15 text-[#b45309] dark:text-warning")}>
             <Settings />
-            <span className="hidden max-md:min-[480px]:inline 2xl:inline">Configuración</span>
+            <span className="hidden max-md:min-[480px]:inline 2xl:inline">Ajustes</span>
             {silenciado ? <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-warning ring-2 ring-surface" /> : null}
           </Button>
         }
