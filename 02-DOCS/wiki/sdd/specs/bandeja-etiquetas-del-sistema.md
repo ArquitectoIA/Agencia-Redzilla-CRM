@@ -30,7 +30,7 @@ Crear esas cinco etiquetas como etiquetas normales y pedirle al equipo que las u
 
 ## Non-goals / out of scope
 - Que la IA decida **cuándo** poner cada etiqueta (reglas o instrucciones nuevas para el agente): se hace aparte. Esta entrega no cambia las instrucciones del agente.
-- Contadores por etiqueta en la columna.
+- Contadores nuevos: las del sistema muestran cuántos chats tienen igual que las normales, porque reutilizan el mismo dato (no es trabajo nuevo).
 - Crear etiquetas del sistema nuevas desde la pantalla (las cinco vienen de fábrica).
 - Que una etiqueta pueda estar en las dos secciones a la vez.
 
@@ -74,6 +74,5 @@ Una etiqueta del sistema es una etiqueta de la cuenta marcada como «del sistema
 - **suposición tomada** — la IA ya puede ponerlas sola porque lee el catálogo de etiquetas de la cuenta; no se cambia su instrucción en este ciclo. *Base:* el agente recibe hoy los nombres del catálogo. *Riesgo:* empezaría a usarlas antes de lo previsto; se confirma con la persona.
 - **suposición tomada** — «Quien puede administrar etiquetas hoy» es quien puede editar las del sistema. *Base:* es la regla que ya existe. *Riesgo:* si se quiere solo al gerente, cambia el criterio.
 - **suposición tomada** — se llaman las cinco como arriba, con esos colores. *Base:* elección de la persona de un grupo corto; nombres propuestos por el asistente. *Riesgo:* nombres a ajustar (se pueden cambiar desde la pantalla).
-- **decisión diferida** — contadores por etiqueta en la columna.
 - **decisión diferida** — reglas para que la IA decida cuándo ponerlas.
 - **área no formulable** — más etiquetas del sistema (por canal, por etapa) cuando se vea qué usa la IA.
