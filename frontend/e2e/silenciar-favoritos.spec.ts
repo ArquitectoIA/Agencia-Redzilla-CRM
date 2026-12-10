@@ -185,9 +185,10 @@ test.describe("Favoritos", () => {
   test("también se marca desde el chat y la estrella aparece y desaparece en la fila", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await fila(app, maria).click();
-    // La estrella está a la vista en el encabezado, sin abrir ningún menú.
-    await app.getByRole("button", { name: "Agregar a favoritos" }).click();
-    await expect(app.getByRole("button", { name: "Quitar de favoritos" })).toHaveAttribute("aria-pressed", "true");
+    // Se marca desde el menú ⋮ del encabezado; el chat favorito muestra una estrellita junto al nombre.
+    await app.getByRole("button", { name: "Más opciones del chat" }).click();
+    await app.getByRole("menuitem", { name: "Agregar a favoritos" }).click();
+    await expect(app.getByRole("img", { name: "Chat favorito" })).toBeVisible();
     try {
       await abrir(app, "/bandeja?vista=todas");
       await expect(fila(app, maria).getByRole("img", { name: "Favorita" })).toBeVisible();

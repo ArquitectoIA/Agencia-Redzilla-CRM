@@ -81,11 +81,11 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     await abrirChat(app);
     const nombre = app.locator('header a[href^="/contactos/"]');
     try {
-      await expect(app.getByRole("button", { name: "Agregar a favoritos" })).toHaveAttribute("aria-pressed", "false");
+      await expect(app.getByRole("img", { name: "Chat favorito" })).toHaveCount(0);
       await mas(app).click();
       await app.getByRole("menuitem", { name: "Agregar a favoritos" }).click();
-      // La estrella del encabezado se entera: queda marcada.
-      await expect(app.getByRole("button", { name: "Quitar de favoritos" })).toHaveAttribute("aria-pressed", "true");
+      // El encabezado se entera: sale la estrellita junto al nombre.
+      await expect(app.getByRole("img", { name: "Chat favorito" })).toBeVisible();
       expect(await nombre.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
       await mas(app).click();
       await app.getByRole("menuitem", { name: "Silenciar notificaciones" }).click();
@@ -105,7 +105,7 @@ test.describe("Encabezado del chat: botón ⋮", () => {
       if (await activar.count()) await activar.click();
       else await app.keyboard.press("Escape");
     }
-    await expect(app.getByRole("button", { name: "Agregar a favoritos" })).toHaveAttribute("aria-pressed", "false");
+    await expect(app.getByRole("img", { name: "Chat favorito" })).toHaveCount(0);
     await expect(app.getByRole("img", { name: "Chat silenciado" })).toHaveCount(0);
   });
 });

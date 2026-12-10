@@ -28,7 +28,7 @@ async function abrirChat(page: Page) {
 }
 
 test.describe("Encabezado del chat: datos del cliente", () => {
-  test("debajo del nombre salen el canal, el teléfono y el ID, en ese orden", async ({ app }) => {
+  test("el canal va antes del nombre y debajo salen el teléfono y el ID, en ese orden", async ({ app }) => {
     await conIdentificadores(app, [
       { type: "PHONE", value: "573001234567" },
       { type: "BSUID", value: "CO.13491208655302741918" },
@@ -39,15 +39,19 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     const telefono = datos.getByRole("button", { name: /Copiar teléfono/i });
     const id = datos.getByRole("button", { name: /Copiar ID/i });
     await expect(telefono).toContainText("+57 300 123 4567");
-    await expect(id).toContainText("ID CO.134…1918");
+    await expect(id).toContainText("CO.134…1918");
     // Se lee completo al pasar el mouse.
     await expect(id).toHaveAttribute("title", /CO\.13491208655302741918/);
     const yNombre = (await nombre.boundingBox())!;
     const yCuenta = (await app.getByTestId("cuenta-del-chat").boundingBox())!;
     const yTelefono = (await telefono.boundingBox())!;
     const yId = (await id.boundingBox())!;
-    expect(yCuenta.y).toBeGreaterThanOrEqual(yNombre.y + yNombre.height - 2);
-    expect(yCuenta.x).toBeLessThan(yTelefono.x);
+    // El canal, antes del nombre y en su misma línea; los datos del cliente, debajo.
+    expect(yCuenta.x).toBeLessThan(yNombre.x);
+    expect(Math.abs(yCuenta.y + yCuenta.height / 2 - (yNombre.y + yNombre.height / 2))).toBeLessThanOrEqual(6);
+    expect(yTelefono.y).toBeGreaterThanOrEqual(yNombre.y + yNombre.height - 2);
+    // La pastilla del ID no repite la palabra «ID»: empieza directamente por el código.
+    await expect(id).not.toContainText(/^s*ID/);
     expect(yTelefono.x).toBeLessThan(yId.x);
     // En la misma línea y dentro del encabezado, sin hacerlo más alto.
     expect(Math.abs(yTelefono.y - yId.y)).toBeLessThanOrEqual(2);
@@ -86,7 +90,7 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     await app.unroute(/\/api\/conversations\/[a-z0-9]+(\?.*)?$/);
     await conIdentificadores(app, [{ type: "BSUID", value: "CO.abc" }]);
     await app.reload();
-    await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar ID/i })).toContainText("ID CO.abc");
+    await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar ID/i })).toContainText("CO.abc");
     await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar teléfono/i })).toHaveCount(0);
 
     await app.unroute(/\/api\/conversations\/[a-z0-9]+(\?.*)?$/);
@@ -169,11 +173,11 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     await conIdentificadores(app, [{ type: "BSUID", value: "ABCDEFGHIJKLMN" }]);
     await abrirChat(app);
     const id = () => app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar ID/i });
-    await expect(id()).toContainText("ID ABCDEFGHIJKLMN");
+    await expect(id()).toContainText("ABCDEFGHIJKLMN");
     await app.unroute(/\/api\/conversations\/[a-z0-9]+(\?.*)?$/);
     await conIdentificadores(app, [{ type: "BSUID", value: "ABCDEFGHIJKLMNO" }]);
     await app.reload();
-    await expect(id()).toContainText("ID ABCDEF…LMNO");
+    await expect(id()).toContainText("ABCDEF…LMNO");
   });
 
   test("cada plataforma enseña su propio ID (Telegram, Messenger, TikTok, chat web)", async ({ app }) => {
@@ -187,7 +191,7 @@ test.describe("Encabezado del chat: datos del cliente", () => {
       // Un ID de otro tipo, al lado, no debe colarse.
       await conIdentificadores(app, [{ type: "BSUID", value: "OTRO-NO-DEBE-SALIR" }, { type: c.tipo, value: c.valor }], c.canal);
       await abrirChat(app);
-      await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar ID/i }), c.canal).toContainText(`ID ${c.valor}`);
+      await expect(app.getByTestId("datos-del-cliente").getByRole("button", { name: /Copiar ID/i }), c.canal).toContainText(c.valor);
       await app.unroute(/\/api\/conversations\/[a-z0-9]+(\?.*)?$/);
     }
   });
