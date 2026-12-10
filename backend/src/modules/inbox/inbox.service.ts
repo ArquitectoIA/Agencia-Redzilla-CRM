@@ -116,6 +116,8 @@ export interface ListConversationsParams {
   assigneeId?: string;
   /** Una o varias etiquetas separadas por coma: pasa quien tenga cualquiera de ellas. */
   tagId?: string;
+  /** Uno o varios embudos separados por coma: pasa el chat de quien tenga una oportunidad en cualquiera de ellos. */
+  pipelineId?: string;
   search?: string;
   personId?: string;
   sort?: 'recent' | 'sla';
@@ -406,6 +408,9 @@ export class InboxService {
     if (params.personId) and.push({ personId: params.personId });
     const etiquetas = etiquetasDelFiltro(params.tagId);
     if (etiquetas.length) and.push({ person: { tags: { some: { tagId: { in: etiquetas } } } } });
+    // Embudos: un cliente puede estar en varios; basta con tener una oportunidad en cualquiera de los elegidos.
+    const embudos = etiquetasDelFiltro(params.pipelineId);
+    if (embudos.length) and.push({ person: { opportunities: { some: { pipelineId: { in: embudos } } } } });
     const term = params.search?.trim();
     if (term) and.push(condicionesDeBusqueda(term, scope.accountId));
     const orderBy: Prisma.ConversationOrderByWithRelationInput[] =

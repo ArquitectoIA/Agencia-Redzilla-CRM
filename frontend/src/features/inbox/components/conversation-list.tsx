@@ -11,6 +11,7 @@ import { useActiveAccount, useSession } from "@/features/auth/store/session.stor
 import { useMemberMap, useMembers } from "@/features/team";
 import { NuevoContactoDialog } from "@/features/contacts/components/nuevo-contacto-dialog";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
+import { usePipelines } from "@/features/pipeline/hooks/use-pipeline";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
@@ -20,7 +21,7 @@ import { ATAJOS, atajoDeTecla, chatVecino } from "../lib/atajos";
 import { alternarEtiqueta, alternarIdDelFiltro, etiquetasDelFiltro, idsDelFiltro, VACIO_DE_VISTA } from "../lib/filters";
 import { AdministrarEtiquetas } from "./administrar-etiquetas";
 import { ColumnaDeFiltros, PanelDeFiltros, type Secciones } from "./panel-de-filtros";
-import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionDeCanales, SeccionDeEtiquetas } from "./secciones-de-filtros";
+import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionDeCanales, SeccionDeEmbudos, SeccionDeEtiquetas } from "./secciones-de-filtros";
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
 import { MenuConfiguracion } from "./menu-configuracion";
 import { ConversationItem } from "./conversation-item";
@@ -36,6 +37,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   const { data: team } = useMembers();
   const { data: tags } = useTags();
   const { data: channels } = useChannels();
+  const { data: embudos } = usePipelines();
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
 
   // Elegir varios chats para actuar sobre todos a la vez. Se sale al cambiar de vista o de filtro, al terminar y con Escape.
@@ -100,7 +102,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     window.addEventListener("keydown", alTeclear);
     return () => window.removeEventListener("keydown", alTeclear);
   });
-  const filtrosAvanzados = [filtros.channelId, filtros.assigneeId, filtros.tagId, filtros.favorite].filter(Boolean).length;
+  const filtrosAvanzados = [filtros.channelId, filtros.assigneeId, filtros.tagId, filtros.pipelineId, filtros.favorite].filter(Boolean).length;
   const etiquetasElegidas = etiquetasDelFiltro(filtros.tagId);
   const nombreDeLaLista = filtros.favorite ? "Favoritos" : etiquetasElegidas.length > 1 ? `${etiquetasElegidas.length} etiquetas` : etiquetasElegidas.length === 1 ? tags?.find((t) => t.id === etiquetasElegidas[0])?.name : undefined;
   const hayFiltros = filtrosAvanzados > 0 || !!filtros.search;
@@ -148,7 +150,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   // Desde 1280 px los filtros van en una columna fija a la izquierda; por debajo, en el desplegable «Filtrando por».
   const conColumna = useMediaQuery(ANCHO.columna);
   // «Todas» es volver al punto de partida: además de la vista, suelta asesores, etiquetas, favoritos y canales (la búsqueda se queda).
-  const soltarFiltros = { assigneeId: undefined, tagId: undefined, favorite: undefined, channelId: undefined };
+  const soltarFiltros = { assigneeId: undefined, tagId: undefined, pipelineId: undefined, favorite: undefined, channelId: undefined };
   const [administrandoEtiquetas, setAdministrandoEtiquetas] = useState(false);
   const puedeAdministrarEtiquetas = !!account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
   const secciones: Secciones = {
@@ -170,6 +172,14 @@ export function ConversationList({ activeId }: { activeId?: string }) {
         onQuitar={() => cambiar({ tagId: undefined })}
       />
     ),
+    embudos: (
+      <SeccionDeEmbudos
+        embudos={embudos}
+        elegidos={idsDelFiltro(filtros.pipelineId)}
+        onAlternar={(id) => cambiar((actuales) => ({ pipelineId: alternarIdDelFiltro(actuales.pipelineId, id) }))}
+        onQuitar={() => cambiar({ pipelineId: undefined })}
+      />
+    ),
     canales: (
       <SeccionDeCanales
         canales={channels ?? []}
@@ -180,7 +190,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     ),
   };
 
-  const quitarFiltros = { channelId: undefined, assigneeId: undefined, tagId: undefined, favorite: undefined, search: undefined };
+  const quitarFiltros = { channelId: undefined, assigneeId: undefined, tagId: undefined, pipelineId: undefined, favorite: undefined, search: undefined };
 
   const vacio = filtros.search
     ? { titulo: `Nada coincide con «${filtros.search}»`, descripcion: "Prueba con otra palabra del nombre, el teléfono o el mensaje." }
