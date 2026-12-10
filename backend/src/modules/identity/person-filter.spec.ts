@@ -59,7 +59,7 @@ describe('personWhere', () => {
   });
 
   it('una línea: solo quienes han tenido chats por ese canal', () => {
-    expect(personWhere(manager, { channelId: 'c1' }).AND).toEqual([{ conversations: { some: { channelId: 'c1' } } }]);
+    expect(personWhere(manager, { channelId: 'c1' }).AND).toEqual([{ OR: [{ conversations: { some: { channelId: 'c1' } } }, { lineId: 'c1' }] }]);
   });
 
   it('rango de fechas: por ingreso del contacto o por su último mensaje', () => {

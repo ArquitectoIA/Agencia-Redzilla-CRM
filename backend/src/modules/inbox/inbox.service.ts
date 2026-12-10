@@ -603,6 +603,11 @@ export class InboxService {
     return Object.fromEntries(rows.map((r) => [r.assigneeId as string, r._count._all]));
   }
 
+  /** ¿La persona escribió por algún canal después de este momento? */
+  async hasInboundSince(accountId: string, personId: string, since: Date): Promise<boolean> {
+    return (await this.prisma.conversation.count({ where: { accountId, personId, lastInboundAt: { gt: since } } })) > 0;
+  }
+
   async get(conversationId: string) {
     const scope = TenantContext.current();
     const conversation = await this.prisma.conversation.findFirst({

@@ -6,9 +6,12 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { IMPORT_LIMITS } from '../broadcasts/import-reader.js';
 import { FileTooLargeFilter } from '../broadcasts/imports.controller.js';
 import { IdentityModule } from '../identity/identity.module.js';
+import { ContactsImportBatchService } from './contacts-import-batch.service.js';
 import { ContactsStatsService } from './contacts-stats.service.js';
 import { ContactsCallsService, createCallSchema, updateCallSchema, type CreateCallInput, type UpdateCallInput } from './contacts-calls.service.js';
 import { ContactsMediaService } from './contacts-media.service.js';
+import { ContactsRemindersService } from './contacts-reminders.service.js';
+import { ContactsStarredService } from './contacts-starred.service.js';
 import { ContactsSourcesService, createSourceSchema, previewSourceSchema, updateSourceSchema, type CreateSourceInput, type UpdateSourceInput } from './contacts-sources.service.js';
 import { ContactsBulkService, bulkSchema, type BulkInput } from './contacts-bulk.service.js';
 import { STATUSES, filterQuery, toPersonFilter } from './contacts-filter.js';
@@ -71,10 +74,12 @@ export class ContactsController {
     private readonly pipeline: PipelineService,
     private readonly tasks: TasksService,
     private readonly files: ContactsFilesService,
+    private readonly batches: ContactsImportBatchService,
     private readonly bulk: ContactsBulkService,
     private readonly stats: ContactsStatsService,
     private readonly sources: ContactsSourcesService,
     private readonly mediaService: ContactsMediaService,
+    private readonly starred: ContactsStarredService,
     private readonly callsService: ContactsCallsService,
   ) {}
 
@@ -170,8 +175,50 @@ export class ContactsController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: IMPORT_LIMITS.maxBytes, files: 1, fields: 1, parts: 3 } }))
   @HttpCode(200)
   @Post('import')
-  import(@UploadedFile() file: IncomingFile | undefined, @Body({ schema: z.object({ options: z.string().max(2000) }) }) body: { options: string }) {
-    return this.files.import(file, body.options);
+  async import(@UploadedFile() file: IncomingFile | undefined, @Body({ schema: z.object({ options: z.string().max(2000) }) }) body: { options: string }) {
+    const { createdIds, ...summary } = await this.files.import(file, body.options, true);
+    return { ...summary, batch: await this.batches.record(createdIds ?? []) };
+  }
+
+  /** Plantilla de Excel para llenar y subir. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @HttpCode(200)
+  @Post('import/template')
+  importTemplate() {
+    const file = this.files.template();
+    return new StreamableFile(file.buffer, { type: file.contentType, disposition: `attachment; filename="${file.filename}"` });
+  }
+
+  /** Revisa el archivo con las columnas elegidas sin crear nada: cuántos serían nuevos y qué filas traen problemas. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @UseFilters(FileTooLargeFilter)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: IMPORT_LIMITS.maxBytes, files: 1, fields: 1, parts: 3 } }))
+  @HttpCode(200)
+  @Post('import/check')
+  importCheck(@UploadedFile() file: IncomingFile | undefined, @Body({ schema: z.object({ options: z.string().max(2000) }) }) body: { options: string }) {
+    return this.files.check(file, body.options);
+  }
+
+  /** Las últimas cargas, descargas y cargas deshechas. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('transfers')
+  transfers() {
+    return this.batches.history();
+  }
+
+  /** La carga más reciente que todavía se puede deshacer (unos minutos). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('imports/recent')
+  recentImport() {
+    return this.batches.recent();
+  }
+
+  /** Deshace una carga: borra a quienes creó y todavía no tienen chats, notas, llamadas, oportunidades ni tareas. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @HttpCode(200)
+  @Post('imports/:batchId/undo')
+  undoImport(@Param('batchId') batchId: string) {
+    return this.batches.undo(batchId);
   }
 
   /** Hoja de vida: todo lo que la plataforma sabe de la persona en una página. */
@@ -281,6 +328,22 @@ export class ContactsController {
     return this.mediaService.forPerson(id);
   }
 
+  /** Mensajes destacados de los chats de esta persona. */
+  @AccountScoped()
+  @Get(':id/starred')
+  async starredMessages(@Param('id') id: string) {
+    await this.identity.get(id); // mismo permiso que ver la ficha
+    return this.starred.forPerson(id);
+  }
+
+  /** Destaca (`starred: true`) o quita el destacado de un mensaje de un chat. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Put('conversations/:conversationId/messages/:messageId/star')
+  async star(@Param('conversationId') conversationId: string, @Param('messageId') messageId: string, @Body({ schema: z.object({ starred: z.boolean() }) }) body: { starred: boolean }) {
+    await this.inbox.get(conversationId); // mismo permiso que ver el chat
+    return this.starred.set(conversationId, messageId, body.starred);
+  }
+
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Post(':id/opt-out')
   optOut(@Param('id') id: string) {
@@ -303,6 +366,6 @@ export class ContactsController {
 @Module({
   imports: [IdentityModule, InboxModule, PipelineModule, TasksModule],
   controllers: [ContactsController],
-  providers: [ContactsFilesService, ContactsExportMediaService, ContactsBulkService, ContactsStatsService, ContactsSourcesService, ContactsMediaService, ContactsCallsService],
+  providers: [ContactsImportBatchService, ContactsFilesService, ContactsExportMediaService, ContactsBulkService, ContactsStatsService, ContactsSourcesService, ContactsMediaService, ContactsStarredService, ContactsRemindersService, ContactsCallsService],
 })
 export class ContactsModule {}

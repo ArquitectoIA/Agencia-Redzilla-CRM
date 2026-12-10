@@ -11,7 +11,7 @@ import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ChannelIcon } from "@/features/inbox/components/channel-icon";
 import { formatPhone, fullDate, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { useContactMutations, useContactProfile } from "../hooks/use-contacts";
+import { useContactMutations, useContactProfile, useContactStats } from "../hooks/use-contacts";
 import { IDENTIFIER_LABEL, SOURCE_LABEL, type PersonCall } from "../types";
 import { AgendaDialog, SeguimientosCard } from "./agenda";
 import { AsignadosCelda } from "./asignados-celda";
@@ -22,6 +22,7 @@ import { FuentesCampanas } from "./fuentes-campanas";
 import { EstadoSelect } from "./estado-origen";
 import { LlamadasCard, RegistroLlamadaDialog } from "./llamadas";
 import { MediosArchivos } from "./medios-archivos";
+import { MensajesDestacados } from "./mensajes-destacados";
 import { Observaciones } from "./observaciones";
 import { OrigenIcono } from "./origen-icono";
 
@@ -60,6 +61,7 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
   const [llamadaAbierta, setLlamadaAbierta] = useState<PersonCall | null>(null);
   const [ahora] = useState(() => Date.now());
   const mutaciones = useContactMutations(personId);
+  const { data: lineas } = useContactStats("");
 
   if (isPending || !data) {
     return (
@@ -74,6 +76,7 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
   }
 
   const { person, conversations, timeline } = data;
+  const lineaCarga = person.lineId ? lineas?.channels.find((c) => c.id === person.lineId) : undefined;
   const puedeEditar = account?.role !== "VIEWER";
   const telefono = person.identifiers.find((i) => i.type === "PHONE" && !i.retiredAt)?.value;
   // En WhatsApp el nombre lo pone la persona en su perfil, y su identificador de usuario (BSUID) es su «@id».
@@ -94,10 +97,10 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
       )}
 
       {/* Encabezado: nombre grande, etapa, dueño, puntaje y accesos directos */}
-      <Card className="flex flex-wrap items-center gap-5 p-5">
+      <Card className="flex flex-wrap items-start gap-4 p-5 sm:items-center sm:gap-5">
         <Avatar name={person.name} size={64} />
         <div className="min-w-0 flex-1">
-          <h1 className="font-display text-2xl font-bold">{person.name ?? "Sin nombre"}</h1>
+          <h1 className="font-display text-xl font-bold sm:text-2xl">{person.name ?? "Sin nombre"}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted">
             <EstadoSelect personId={person.id} status={person.status} puedeEditar={puedeEditar} />
             {person.source ? (
@@ -126,7 +129,7 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
           {telefono ? (
             <Button variant="secondary" asChild>
               {/* Abre la llamada en el teléfono y la deja registrada al instante; después se anota cómo le fue. */}
-              <a href={`tel:+${telefono.replace(/D/g, "")}`} onClick={() => mutaciones.logCall.mutate({ direction: "OUTBOUND", outcome: "STARTED" })}>
+              <a href={`tel:+${telefono.replace(/\D/g, "")}`} onClick={() => mutaciones.logCall.mutate({ direction: "OUTBOUND", outcome: "STARTED" })}>
                 <Phone /> Llamar
               </a>
             </Button>
@@ -145,7 +148,7 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
       <div className="grid gap-5 @3xl:grid-cols-[1fr_1.6fr]">
         <div className="space-y-5">
           <Card>
-            <CardHeader title="Resumen de la relación" description="Escrito por la IA con cada conversación" />
+            <CardHeader title="Resumen Cliente" description="Escrito por la IA con cada conversación" />
             <p className="px-5 pt-2 pb-5 text-[14px] leading-relaxed text-foreground/90">{person.summary ?? "Todavía no hay suficiente información para un resumen."}</p>
           </Card>
 
@@ -172,6 +175,12 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
             <CardHeader title="Contacto e identificadores" />
             {/* Conexión uniforme: una línea une los identificadores de la misma persona */}
             <ul className="mx-5 mt-3 mb-5 space-y-2 border-l-2 border-brand/30 pl-4 text-[13px]">
+              {lineaCarga ? (
+                <li>
+                  <span className="text-muted">Línea de carga</span>
+                  <p className="font-medium">{lineaCarga.displayIdentifier ?? lineaCarga.name}</p>
+                </li>
+              ) : null}
               {tieneWhatsApp && person.name ? (
                 <li>
                   <span className="text-muted">Nombre en WhatsApp</span>
@@ -215,6 +224,8 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
           />
 
           <Observaciones person={person} puedeEditar={puedeEditar} />
+
+          <MensajesDestacados personId={person.id} puedeEditar={puedeEditar} />
 
           <MediosArchivos personId={person.id} />
 

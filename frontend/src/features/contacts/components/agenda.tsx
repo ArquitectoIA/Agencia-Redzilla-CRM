@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, CalendarPlus, Check } from "lucide-react";
+import { Bell, CalendarClock, CalendarPlus, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Card, CardHeader, Field, Input, Select } from "@/components/ui/primitives";
@@ -46,6 +46,9 @@ function AgendaContenido({ onOpenChange, personId, tareas, llamadas }: { onOpenC
   const [hora, setHora] = useState("09:00");
   const [titulo, setTitulo] = useState("");
   const [responsable, setResponsable] = useState("");
+  // «Avísame»: además de quedar agendado, llega una notificación a la hora; opcionalmente solo si el cliente no ha escrito.
+  const [avisar, setAvisar] = useState(false);
+  const [soloSiNoResponde, setSoloSiNoResponde] = useState(false);
 
   const abiertas = tareas.filter((t) => t.status === "OPEN");
   const marcados = useMemo(() => new Set([...abiertas.map((t) => claveDia(new Date(t.dueAt))), ...llamadas.map((c) => claveDia(new Date(c.calledAt)))]), [abiertas, llamadas]);
@@ -63,7 +66,7 @@ function AgendaContenido({ onOpenChange, personId, tareas, llamadas }: { onOpenC
 
   function agendar() {
     create.mutate(
-      { title: titulo.trim(), dueAt: cuando.toISOString(), personId, assigneeId: responsable || undefined },
+      { title: titulo.trim(), dueAt: cuando.toISOString(), personId, assigneeId: responsable || undefined, isReminder: avisar || undefined, onlyIfNoReply: avisar && soloSiNoResponde ? true : undefined },
       {
         onSuccess: () => {
           qc.invalidateQueries({ queryKey: contactKeys.all(acc) });
@@ -77,7 +80,7 @@ function AgendaContenido({ onOpenChange, personId, tareas, llamadas }: { onOpenC
     <Dialog
       open
       onOpenChange={onOpenChange}
-      title="Agendar seguimiento"
+      title="Agendar Seguimiento"
       description="Elige el día en el calendario, la hora y qué hay que hacer."
       className="max-w-2xl"
       footer={
@@ -124,7 +127,7 @@ function AgendaContenido({ onOpenChange, personId, tareas, llamadas }: { onOpenC
           <Field label="Hora">
             <Input type="time" value={hora} onChange={(e) => setHora(e.target.value || "09:00")} />
           </Field>
-          <Field label="¿Qué hay que hacer?">
+          <Field label="Descripción">
             <Input value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={200} placeholder="Ej. Llamar para confirmar la cotización" autoFocus />
           </Field>
           <Field label="Responsable">
@@ -137,6 +140,23 @@ function AgendaContenido({ onOpenChange, personId, tareas, llamadas }: { onOpenC
               ))}
             </Select>
           </Field>
+          <div className="space-y-1.5 rounded-xl border border-border p-3">
+            <label className="flex cursor-pointer items-start gap-2.5 text-[13px]">
+              <input type="checkbox" checked={avisar} onChange={(e) => setAvisar(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-primary,#e11d2e)]" />
+              <span>
+                <span className="flex items-center gap-1.5 font-medium">
+                  <Bell className="size-3.5 text-brand" /> Avisarme a esa hora
+                </span>
+                <span className="block text-[12px] text-muted">Te llega una notificación para que no se te pase.</span>
+              </span>
+            </label>
+            {avisar ? (
+              <label className="ml-6.5 flex cursor-pointer items-start gap-2.5 text-[12.5px]">
+                <input type="checkbox" checked={soloSiNoResponde} onChange={(e) => setSoloSiNoResponde(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-primary,#e11d2e)]" />
+                <span>Solo si el cliente no ha respondido para entonces</span>
+              </label>
+            ) : null}
+          </div>
           {enPasado ? <p className="text-[12.5px] text-warning">Elige una hora que todavía no haya pasado.</p> : null}
         </div>
       </div>
@@ -173,12 +193,12 @@ export function SeguimientosCard({ tareas, puedeEditar, onAgendar, personId }: {
           const vencido = new Date(t.dueAt).getTime() < ahora;
           return (
             <div key={t.id} className={cn("flex items-center gap-3 rounded-xl border px-3 py-2.5", vencido ? "border-danger/40 bg-danger/5" : "border-border")}>
-              <CalendarClock className={cn("size-4 shrink-0", vencido ? "text-danger" : "text-muted")} />
+              {t.isReminder ? <Bell className={cn("size-4 shrink-0", vencido ? "text-danger" : "text-brand")} aria-label="Con aviso" /> : <CalendarClock className={cn("size-4 shrink-0", vencido ? "text-danger" : "text-muted")} />}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13.5px] font-medium">{t.title}</p>
                 <p className={cn("text-[12px]", vencido ? "text-danger" : "text-muted")}>
                   {FECHA_CORTA.format(new Date(t.dueAt))} · {HORA.format(new Date(t.dueAt))}
-                  {vencido ? " · Vencido" : ""} · {miembros.get(t.assigneeId)?.name ?? "Sin responsable"}
+                  {vencido ? " · Vencido" : ""}{t.isReminder ? (t.onlyIfNoReply ? " · Aviso si no responde" : " · Con aviso") : ""} · {miembros.get(t.assigneeId)?.name ?? "Sin responsable"}
                 </p>
               </div>
               {puedeEditar ? (

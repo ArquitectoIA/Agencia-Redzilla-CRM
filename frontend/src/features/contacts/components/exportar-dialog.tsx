@@ -16,7 +16,7 @@ const TODAS = EXPORT_GROUPS.flatMap((g) => g.columns.map((c) => c.key));
  * Exportar contactos a Excel (.xlsx): la persona elige qué datos lleva el archivo y si
  * se descarga solo lo elegido en la lista o todo lo que coincide con los filtros.
  */
-type Props = { open: boolean; onOpenChange: (v: boolean) => void; elegidos: string[]; filtros: Partial<ContactFilters> };
+type Props = { open: boolean; onOpenChange: (v: boolean) => void; elegidos: string[]; filtros: Partial<ContactFilters>; /** Cuántos contactos coinciden con los filtros de la lista (para decir cuántos se exportan). */ cantidad?: number };
 
 const igual = (a: ExportColumnKey[], b: ExportColumnKey[]) => a.length === b.length && b.every((k) => a.includes(k));
 
@@ -34,7 +34,7 @@ export function ExportarDialog(props: Props) {
   return props.open ? <ExportarContenido {...props} /> : null;
 }
 
-function ExportarContenido({ open, onOpenChange, elegidos, filtros }: Props) {
+function ExportarContenido({ open, onOpenChange, elegidos, filtros, cantidad }: Props) {
   const [datos, setDatos] = useState<ExportColumnKey[]>(EXPORT_BASICOS);
   const [medios, setMedios] = useState<ExportMedia>({});
   const conMedios = Object.values(medios).some(Boolean);
@@ -140,7 +140,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros }: Props) {
               {elegidos.length > 0 ? (
                 <Pildora activa>Seleccionados ({elegidos.length})</Pildora>
               ) : (
-                <Pildora activa>{hayFiltros ? "Seleccionados" : "Todos los contactos"}</Pildora>
+                <Pildora activa>{hayFiltros ? (cantidad != null ? `Seleccionados (${new Intl.NumberFormat("es-CO").format(cantidad)})` : "Seleccionados") : "Todos los contactos"}</Pildora>
               )}
             </div>
           </div>

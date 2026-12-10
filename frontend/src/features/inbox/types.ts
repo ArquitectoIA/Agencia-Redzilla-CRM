@@ -90,6 +90,8 @@ export interface Message {
   status: "PENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED" | "RECEIVED";
   error: string | null;
   aiModel: string | null;
+  /** Destacado por el equipo: queda guardado en la hoja de vida del contacto */
+  starredAt?: string | null;
   createdAt: string;
   /** Solo en mensajes optimistas */
   optimistic?: boolean;

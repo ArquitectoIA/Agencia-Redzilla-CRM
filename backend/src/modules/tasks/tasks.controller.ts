@@ -12,6 +12,9 @@ const createSchema = z.object({
   assigneeId: z.string().optional(),
   isNextAction: z.boolean().optional(),
   reason: z.string().max(300).optional(),
+  /** Recordatorio personal: avisa a su hora. `onlyIfNoReply`: solo si el cliente no ha escrito para entonces. */
+  isReminder: z.boolean().optional(),
+  onlyIfNoReply: z.boolean().optional(),
 });
 
 const listQuery = z.object({

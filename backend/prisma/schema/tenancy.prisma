@@ -20,27 +20,27 @@ model Agency {
 }
 
 model Account {
-  id                String       @id @default(cuid())
-  agencyId          String
-  name              String
-  slug              String       @unique
-  status            TenantStatus @default(ACTIVE)
+  id                 String       @id @default(cuid())
+  agencyId           String
+  name               String
+  slug               String       @unique
+  status             TenantStatus @default(ACTIVE)
   /// { primaryColor, logoUrl }
-  branding          Json?
-  timezone          String       @default("America/Bogota")
-  currency          String       @default("COP")
+  branding           Json?
+  timezone           String       @default("America/Bogota")
+  currency           String       @default("COP")
   /// Nombre que la cuenta da a la venta: Oportunidad, Pedido, Negocio, Cotización
-  saleLabel         String       @default("Oportunidad")
-  niche             String?
-  monthlySalesGoal  Decimal?     @db.Decimal(14, 2)
-  slaNewLeadMinutes Int          @default(5)
-  slaOngoingMinutes Int          @default(15)
+  saleLabel          String       @default("Oportunidad")
+  niche              String?
+  monthlySalesGoal   Decimal?     @db.Decimal(14, 2)
+  slaNewLeadMinutes  Int          @default(5)
+  slaOngoingMinutes  Int          @default(15)
   /// Horas para resolver un chat desde que se abre; sin valor, la cuenta no tiene plazo de resolución
   slaResolutionHours Int?
   /// { mon: [["08:00","18:00"]], ... }
-  businessHours     Json?
-  createdAt         DateTime     @default(now())
-  updatedAt         DateTime     @updatedAt
+  businessHours      Json?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
 
   agency                  Agency                   @relation(fields: [agencyId], references: [id])
   memberships             Membership[]
@@ -48,6 +48,7 @@ model Account {
   persons                 Person[]
   channels                ChannelConnection[]
   contactImportSources    ContactImportSource[]
+  contactImportBatches    ContactImportBatch[]
   conversations           Conversation[]
   pipelines               Pipeline[]
   tags                    Tag[]

@@ -12,7 +12,7 @@ import { STATUS_COLOR, STATUS_LABEL, STATUS_ORDER, type PersonSource, type Perso
 export function EstadoChip({ status, className, children }: { status: PersonStatus; className?: string; children?: ReactNode }) {
   const c = STATUS_COLOR[status];
   return (
-    <span className={cn("inline-flex h-7 items-center gap-1.5 rounded-full border-2 px-3 text-[12.5px] font-semibold whitespace-nowrap", className)} style={{ borderColor: c, color: c }}>
+    <span className={cn("inline-flex h-7 items-center gap-1.5 rounded-full border-[1.6px] px-3 text-[12.5px] font-semibold whitespace-nowrap", className)} style={{ borderColor: c, color: c }}>
       {STATUS_LABEL[status]}
       {children}
     </span>

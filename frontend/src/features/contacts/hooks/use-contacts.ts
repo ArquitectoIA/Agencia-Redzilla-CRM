@@ -33,6 +33,11 @@ export function useContactMedia(id: string | undefined) {
   return useQuery({ queryKey: [...contactKeys.profile(acc, id ?? ""), "media"], queryFn: () => contactsService.media(id!), enabled: !!acc && !!id, staleTime: 30_000 });
 }
 
+export function useMensajesDestacados(id: string | undefined) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: [...contactKeys.profile(acc, id ?? ""), "destacados"], queryFn: () => contactsService.destacados(id!), enabled: !!acc && !!id, staleTime: 15_000 });
+}
+
 export function useContactMutations(personId?: string) {
   const qc = useQueryClient();
   const acc = useSession((s) => s.activeAccountId);
@@ -196,6 +201,25 @@ export function useBulk() {
 }
 
 /** Cifras de la parte de arriba de Contactos (se refrescan solas cuando algo cambia en la lista). */
+/** La última carga que todavía se puede deshacer (se vuelve a mirar cada medio minuto). */
+export function useUltimaCarga(enabled: boolean) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: [...contactKeys.all(acc), "ultima-carga"], queryFn: () => contactsService.ultimaCarga(), enabled: !!acc && enabled, refetchInterval: 30_000 });
+}
+
+export function useDeshacerCarga() {
+  const acc = useSession((s) => s.activeAccountId);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => contactsService.deshacerCarga(id),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: contactKeys.all(acc) });
+      toast.success(r.kept > 0 ? `Carga deshecha: ${r.deleted} eliminados. ${r.kept} se conservaron porque ya tienen movimiento.` : `Carga deshecha: ${r.deleted} contactos eliminados`);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
 export function useContactStats(channelId?: string) {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: [...contactKeys.all(acc), "stats", channelId ?? ""], queryFn: () => contactsService.stats(channelId), placeholderData: (prev) => prev, enabled: !!acc, staleTime: 30_000 });

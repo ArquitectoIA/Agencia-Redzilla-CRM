@@ -59,43 +59,46 @@ enum PersonSource {
 }
 
 model Person {
-  id           String    @id @default(cuid())
-  accountId    String
+  id              String        @id @default(cuid())
+  accountId       String
   /// Nombre para mostrar. Los canales lo traen completo (el del perfil); en el alta manual es «nombre apellidos»
-  name         String?
+  name            String?
   /// Nombre y apellidos tal como se escribieron en el alta manual (aparte de `name`, que es para mostrar)
-  firstName    String?
-  lastName     String?
-  gender       PersonGender?
-  avatarUrl    String?
-  ownerId      String?
+  firstName       String?
+  lastName        String?
+  gender          PersonGender?
+  avatarUrl       String?
+  ownerId         String?
+  /// Línea a la que se cargó al importarlo (null = solo cuenta la línea por la que chatea)
+  lineId          String?
   /// Estado del cliente (Nuevo, Interesado, Cliente, Perdido)
-  status       PersonStatus @default(NEW)
+  status          PersonStatus  @default(NEW)
   /// Desde cuándo está en ese estado (null = desde que se creó)
   statusChangedAt DateTime?
   /// Marcado con la estrella «Seguimiento»: el equipo lo tiene en la mira
-  followUp     Boolean   @default(false)
+  followUp        Boolean       @default(false)
   /// Origen: de dónde llegó la primera vez. `null` = no se sabe (contactos anteriores a este dato sin chat ni carga)
-  source       PersonSource?
-  city         String?
-  language     String?
+  source          PersonSource?
+  city            String?
+  language        String?
   /// Campos personalizados de la ficha
-  customFields Json      @default("{}")
+  customFields    Json          @default("{}")
   /// Resumen de la relación escrito por la IA
-  summary      String?
+  summary         String?
   /// Respuestas de precalificación: [{ criterion, answer, source, quote }]
-  qualification Json?
-  score        Int?
-  consentAt    DateTime?
-  optedOutAt   DateTime?
+  qualification   Json?
+  score           Int?
+  consentAt       DateTime?
+  optedOutAt      DateTime?
   /// Bloqueada en el CRM: no se le escribe ni suena su chat. Va por persona, en todos sus canales.
-  blockedAt    DateTime?
-  blockedById  String?
-  mergedIntoId String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  blockedAt       DateTime?
+  blockedById     String?
+  mergedIntoId    String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   account       Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  line          ChannelConnection? @relation("PersonLine", fields: [lineId], references: [id], onDelete: SetNull)
   identifiers   PersonIdentifier[]
   conversations Conversation[]
   opportunities Opportunity[]
@@ -110,6 +113,7 @@ model Person {
   @@index([accountId, ownerId])
   @@index([accountId, status])
   @@index([accountId, followUp])
+  @@index([accountId, lineId])
   @@index([accountId, source])
 }
 
@@ -176,7 +180,7 @@ model PersonAssignee {
 /// Fuente de importación automática: una hoja de Google Sheets (compartida con «cualquiera con el enlace») o un enlace a un
 /// CSV/XLSX. Cada `everyMinutes` se vuelve a leer y se cargan los contactos nuevos con el mismo proceso que la carga manual.
 model ContactImportSource {
-  id           String    @id @default(cuid())
+  id           String        @id @default(cuid())
   accountId    String
   name         String
   /// El enlace tal como lo pegó la persona
@@ -185,10 +189,14 @@ model ContactImportSource {
   kind         String
   /// Qué columna es cada dato: { phone, name, email, city, tags } → índice o null
   mapping      Json
+  /// Origen que reciben los contactos nuevos de la fuente (null = «Importación»)
+  origin       PersonSource?
+  /// Línea a la que se cargan los contactos de la fuente
+  channelId    String?
   tagId        String
   createdById  String
-  everyMinutes Int       @default(60)
-  enabled      Boolean   @default(true)
+  everyMinutes Int           @default(60)
+  enabled      Boolean       @default(true)
   nextRunAt    DateTime
   lastRunAt    DateTime?
   /// OK | ERROR
@@ -197,9 +205,9 @@ model ContactImportSource {
   /// { accepted, created, existing, rejectedCount }
   lastSummary  Json?
   /// Fallos seguidos: a los 5 la fuente se pausa sola
-  failures     Int       @default(0)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  failures     Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
@@ -240,4 +248,20 @@ model PersonCall {
 
   @@index([personId, calledAt])
   @@index([accountId, userId])
+}
+
+/// Una carga manual de contactos: a quiénes creó, para deshacerla durante unos minutos
+model ContactImportBatch {
+  id          String    @id @default(cuid())
+  accountId   String
+  createdById String
+  /// Las personas que esa carga creó (no las que ya existían)
+  personIds   String[]
+  created     Int
+  undoneAt    DateTime?
+  createdAt   DateTime  @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
 }

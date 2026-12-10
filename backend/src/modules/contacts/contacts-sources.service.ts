@@ -7,6 +7,7 @@ import type { ContactImportSource, Prisma } from '../../generated/prisma/client.
 import { AuditService } from '../audit/audit.service.js';
 import { ImportReadError, readImportFile } from '../broadcasts/import-reader.js';
 import { IMPORT_FIELDS, type ImportMapping } from './contacts-files.js';
+import { IMPORT_ORIGINS } from './contacts-files.service.js';
 import { ContactsFilesService } from './contacts-files.service.js';
 import { SourceError, fetchPublicFile, normalizeSourceUrl } from './source-url.js';
 
@@ -29,6 +30,8 @@ export const createSourceSchema = z.object({
   url: z.string().trim().min(1).max(2000),
   mapping: mappingSchema,
   tagId: z.string().min(1).optional(),
+  origin: z.enum(IMPORT_ORIGINS).optional(),
+  channelId: z.string().min(1).optional(),
   everyMinutes: interval,
 });
 export const updateSourceSchema = z.object({ name: z.string().trim().min(1).max(60).optional(), everyMinutes: interval.optional(), enabled: z.boolean().optional() });
@@ -41,6 +44,8 @@ export interface SourceView {
   url: string;
   kind: string;
   tag: { id: string; name: string } | null;
+  origin: string | null;
+  channelId: string | null;
   everyMinutes: number;
   enabled: boolean;
   nextRunAt: Date;
@@ -108,9 +113,10 @@ export class ContactsSourcesService {
     if (chosen.some((i) => i >= read.columns.length)) throw new BadRequestException('Una de las columnas elegidas no existe en la fuente');
     if (new Set(chosen).size !== chosen.length) throw new BadRequestException('Cada columna solo puede usarse para un dato');
 
+    if (input.channelId && !(await this.prisma.channelConnection.findFirst({ where: { id: input.channelId, accountId }, select: { id: true } }))) throw new BadRequestException('Elige una línea conectada de tu cuenta');
     const tag = await this.tagFor(accountId, input.name, input.tagId);
     const row = await this.prisma.contactImportSource.create({
-      data: { accountId, name: input.name, url: input.url, kind, mapping: mapping as unknown as Prisma.InputJsonValue, tagId: tag.id, createdById: userId, everyMinutes: input.everyMinutes, nextRunAt: new Date(Date.now() + input.everyMinutes * 60_000) },
+      data: { accountId, name: input.name, url: input.url, kind, mapping: mapping as unknown as Prisma.InputJsonValue, origin: input.origin && input.origin !== 'IMPORT' ? input.origin : null, channelId: input.channelId ?? null, tagId: tag.id, createdById: userId, everyMinutes: input.everyMinutes, nextRunAt: new Date(Date.now() + input.everyMinutes * 60_000) },
     });
     await this.audit.log('contacts.source.created', 'ContactImportSource', row.id, { kind, everyMinutes: input.everyMinutes });
     // Primera lectura de una vez, para que se vea que funciona.
@@ -187,7 +193,7 @@ export class ContactsSourcesService {
       const { fetchUrl } = normalizeSourceUrl(source.url);
       const buffer = await this.download(fetchUrl);
       const scope = { userId: source.createdById, accountId: source.accountId, role: 'MANAGER' as const, isPlatformAdmin: false };
-      const summary = await TenantContext.run(scope, () => this.files.import({ buffer, originalname: 'fuente' }, JSON.stringify({ mapping: source.mapping, tagId: source.tagId })));
+      const summary = await TenantContext.run(scope, () => this.files.import({ buffer, originalname: 'fuente' }, JSON.stringify({ mapping: source.mapping, tagId: source.tagId, origin: source.origin ?? undefined, channelId: source.channelId ?? undefined })));
       return await this.prisma.contactImportSource.update({
         where: { id: source.id },
         data: { lastRunAt: startedAt, lastStatus: 'OK', lastError: null, failures: 0, lastSummary: { accepted: summary.accepted, created: summary.created, existing: summary.existing, rejectedCount: summary.rejectedCount } },
@@ -240,6 +246,8 @@ export class ContactsSourcesService {
       url: r.url,
       kind: r.kind,
       tag: byId.get(r.tagId) ?? null,
+      origin: r.origin,
+      channelId: r.channelId,
       everyMinutes: r.everyMinutes,
       enabled: r.enabled,
       nextRunAt: r.nextRunAt,

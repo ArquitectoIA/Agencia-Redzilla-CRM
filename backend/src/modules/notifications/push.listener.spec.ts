@@ -272,3 +272,22 @@ describe('silencio: un chat silenciado y el silencio general no avisan', () => {
     expect(push.sendToUser).toHaveBeenCalledWith('a1', 'm1', expect.objectContaining({ badge: 4, body: expect.stringContaining('Hola') }));
   });
 });
+
+describe('recordatorio personal', () => {
+  const due = { taskId: 't1', personId: 'p1', userId: 'u1', title: 'Escribirle a María' };
+  it('avisa a quien lo creó y abre la hoja de vida del contacto', async () => {
+    const { listener, push } = build();
+    await listener.onTaskDue(envelope('task.due', due));
+    expect(push.sendToUser).toHaveBeenCalledWith('a1', 'u1', expect.objectContaining({ title: 'Recordatorio', body: 'Escribirle a María', url: '/contactos?c=p1', tag: 'reminder-t1' }));
+  });
+  it('con el silencio general encendido no avisa', async () => {
+    const { listener, push } = build({ values: { silencio: { u1: 'ON' } } });
+    await listener.onTaskDue(envelope('task.due', due));
+    expect(push.sendToUser).not.toHaveBeenCalled();
+  });
+  it('si la persona ya no está activa, no avisa', async () => {
+    const { listener, push } = build({ members: [] });
+    await listener.onTaskDue(envelope('task.due', due));
+    expect(push.sendToUser).not.toHaveBeenCalled();
+  });
+});

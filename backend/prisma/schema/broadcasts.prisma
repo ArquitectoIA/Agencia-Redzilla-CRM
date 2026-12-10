@@ -137,7 +137,7 @@ model ContactImport {
 
 /// Una fila de una carga: sus valores por columna y, al confirmarse, la persona a la que corresponde
 model ContactImportRow {
-  id        String  @id @default(cuid())
+  id        String   @id @default(cuid())
   accountId String
   importId  String
   rowNumber Int

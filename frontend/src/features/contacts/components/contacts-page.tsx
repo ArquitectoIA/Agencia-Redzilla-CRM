@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Download, Plus, RefreshCw, Star, Upload } from "lucide-react";
+import { History, Plus, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Skeleton } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
@@ -24,6 +24,9 @@ import { AccionesMasivas } from "./acciones-masivas";
 import { ContactProfilePage } from "./contact-profile-page";
 import { EstadoSelect, OrigenChip } from "./estado-origen";
 import { FiltrosContactos } from "./filtros-contactos";
+import { PestanasContactos } from "./pestanas-contactos";
+import { DeshacerCarga } from "./deshacer-carga";
+import { HistorialDialog } from "./historial-dialog";
 import { ResumenContactos } from "./resumen-contactos";
 import { EMPTY_FILTERS, countActiveFilters, type ContactFilters } from "../types";
 
@@ -43,6 +46,7 @@ export function ContactsPage() {
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
   const [importando, setImportando] = useState(false);
   const [exportando, setExportando] = useState(false);
+  const [historial, setHistorial] = useState(false);
 
   // Eliminar, reasignar, importar y exportar contactos es de quien gestiona el equipo. Etiquetar, de cualquiera que no sea observador.
   const puedeEliminar = ["OWNER", "ADMIN", "MANAGER"].includes(account?.role ?? "");
@@ -76,17 +80,9 @@ export function ContactsPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {puedeEliminar ? (
-              <>
-                <Button variant="secondary" onClick={() => setImportando(true)}>
-                  <Upload /> Importar
-                </Button>
-                <Button variant="secondary" onClick={() => setAutomatica(true)}>
-                  <RefreshCw /> Automática
-                </Button>
-                <Button variant="secondary" onClick={() => setExportando(true)}>
-                  <Download /> Exportar
-                </Button>
-              </>
+              <Button variant="secondary" onClick={() => setHistorial(true)}>
+                <History /> Historial
+              </Button>
             ) : null}
             {account?.role !== "VIEWER" ? (
               <Button variant="primary" onClick={() => setCreating(true)}>
@@ -96,7 +92,9 @@ export function ContactsPage() {
           </div>
         }
       />
-      <ResumenContactos channelId={filtros.channelId} onChannel={(id) => cambiarFiltros({ ...filtros, channelId: id })} />
+      {puedeEliminar ? <ResumenContactos onImportar={() => setImportando(true)} onAutomatica={() => setAutomatica(true)} onExportar={() => setExportando(true)} /> : null}
+      <DeshacerCarga activo={puedeEliminar} />
+      <PestanasContactos filtros={filtros} onChange={cambiarFiltros} />
       <FiltrosContactos filtros={filtros} onChange={cambiarFiltros} etiquetas={tags ?? []} puedeFiltrarResponsable={puedeEliminar} />
 
       {puedeEliminar && (elegidosVisibles.length > 0 || todoFiltrado) ? (
@@ -173,7 +171,7 @@ export function ContactsPage() {
                       />
                     </td>
                   ) : null}
-                  <td className="px-2 py-3 sm:px-4">
+                  <td className="max-w-[10.5rem] px-2 py-3 sm:max-w-none sm:px-4">
                     <FichaRapida contacto={c}>
                       <Link
                         href={`/contactos/${c.id}`}
@@ -239,7 +237,8 @@ export function ContactsPage() {
         <>
           <ImportarDialog open={importando} onOpenChange={setImportando} />
           <FuentesDialog open={automatica} onOpenChange={setAutomatica} />
-          <ExportarDialog open={exportando} onOpenChange={setExportando} elegidos={todoFiltrado ? [] : elegidosVisibles} filtros={filtros} />
+          <HistorialDialog open={historial} onOpenChange={setHistorial} />
+          <ExportarDialog open={exportando} onOpenChange={setExportando} elegidos={todoFiltrado ? [] : elegidosVisibles} filtros={filtros} cantidad={total ?? undefined} />
         </>
       ) : null}
       <Dialog

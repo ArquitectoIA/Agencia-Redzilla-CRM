@@ -55,9 +55,12 @@ export function MediosArchivos({ personId }: { personId: string }) {
     <Card>
       <CardHeader title="Medios y archivos" description="Lo que se ha compartido en sus conversaciones" />
       <div className="space-y-3 px-5 pt-3 pb-5">
+        {/* Sin nada compartido no hay qué filtrar; con algo, solo se ofrecen los tipos que existen. */}
+        {total > 0 ? (
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Tipo de archivo">
           {FILTROS.map((f) => {
             const n = f.value === "all" ? total : (data?.counts[f.value] ?? 0);
+            if (f.value !== "all" && n === 0) return null;
             const on = filtro === f.value;
             return (
               <button
@@ -77,6 +80,7 @@ export function MediosArchivos({ personId }: { personId: string }) {
             );
           })}
         </div>
+        ) : null}
 
         {isPending ? <Skeleton className="h-24 rounded-xl" /> : null}
         {isError ? <p className="text-sm text-danger">No se pudieron cargar los archivos.</p> : null}

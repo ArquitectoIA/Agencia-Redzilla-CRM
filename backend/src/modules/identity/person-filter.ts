@@ -45,7 +45,8 @@ export function personWhere(scope: TenantScope, f: PersonFilter): Prisma.PersonW
     and.push(f.dateField === 'lastMessage' ? { conversations: { some: { lastMessageAt: range } } } : { createdAt: range });
   }
 
-  if (f.channelId) and.push({ conversations: { some: { channelId: f.channelId } } });
+  // Una línea: quienes han chateado por ella y quienes se cargaron a ella al importarlos.
+  if (f.channelId) and.push({ OR: [{ conversations: { some: { channelId: f.channelId } } }, { lineId: f.channelId }] });
 
   const tagIds = [...new Set(f.tagIds ?? [])];
   if (tagIds.length) {
