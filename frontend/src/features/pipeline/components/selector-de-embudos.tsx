@@ -98,7 +98,7 @@ function Pestana({ p, activa, puedeAdministrar, onElegir, acciones }: { p: Pipel
  * con «+», cambiar el nombre o eliminar (clic derecho) y reordenar arrastrando una pestaña mantenida pulsada.
  * Se pueden eliminar todos los embudos.
  */
-export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearPedido }: { pipelines: Pipeline[]; activoId: string; onElegir: (id: string) => void; extra?: ReactNode; /** Cada vez que sube este número se abre «Nuevo embudo» (lo usa el estado vacío de la página). */ crearPedido?: number }) {
+export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearPedido, linea, onLinea }: { /** Número elegido en el filtro «Línea» (vive en la página para ocultar el tablero si ese número no tiene embudo). */ linea: string; onLinea: (v: string) => void; pipelines: Pipeline[]; activoId: string; onElegir: (id: string) => void; extra?: ReactNode; /** Cada vez que sube este número se abre «Nuevo embudo» (lo usa el estado vacío de la página). */ crearPedido?: number }) {
   const account = useActiveAccount();
   const puedeAdministrar = account?.role === "OWNER" || account?.role === "ADMIN";
   const { createPipeline, updatePipeline, deletePipeline, reorderPipelines } = usePipelineMutations();
@@ -110,13 +110,12 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
   const dialogo: { tipo: "crear" | "renombrar" | "borrar"; p?: Pipeline } | null = crearPedido && crearPedido !== pedidoAtendido ? { tipo: "crear" } : dialogoElegido;
   const [nombre, setNombre] = useState("");
   // «Línea»: ver solo el embudo de un número (o los que no tienen número).
-  const [linea, setLinea] = useState("");
   const visibles = linea === "" ? pipelines : pipelines.filter((p) => (linea === "sin" ? !p.channelId : p.channelId === linea));
   // Todos los números de la cuenta, tengan o no embudo (así se ve cuáles faltan).
   const lineas = canales ?? [];
   const haySinNumero = pipelines.some((p) => !p.channelId);
   const cambiarLinea = (v: string) => {
-    setLinea(v);
+    onLinea(v);
     const lista = v === "" ? pipelines : pipelines.filter((p) => (v === "sin" ? !p.channelId : p.channelId === v));
     if (lista.length && !lista.some((p) => p.id === activoId)) onElegir(lista[0].id);
   };
@@ -140,8 +139,8 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
 
   function guardar() {
     if (!nombre.trim()) return;
-    if (dialogo?.tipo === "crear") createPipeline.mutate({ name: nombre.trim(), channelId: numero || null }, { onSuccess: (lista) => (onElegir(lista[lista.length - 1].id), cerrar()) });
-    else if (dialogo?.p) updatePipeline.mutate({ id: dialogo.p.id, name: nombre.trim(), channelId: numero || null }, { onSuccess: cerrar });
+    if (dialogo?.tipo === "crear") createPipeline.mutate({ name: nombre.trim(), channelId: numeroSel || null }, { onSuccess: (lista) => (onElegir(lista[lista.length - 1].id), cerrar()) });
+    else if (dialogo?.p) updatePipeline.mutate({ id: dialogo.p.id, name: nombre.trim(), channelId: numeroSel || null }, { onSuccess: cerrar });
   }
 
   function alSoltar(e: DragEndEvent) {
@@ -155,8 +154,10 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
 
   // Un número solo puede tener un embudo: se ofrecen los que están libres (y, al editar, el propio del embudo).
   const libres = (canales ?? []).filter((c) => !pipelines.some((p) => p.channelId === c.id && p.id !== dialogo?.p?.id));
+  // Si el filtro «Línea» está en un número sin embudo, ese número viene elegido al crear.
+  const numeroSel = numero || (dialogo?.tipo === "crear" && linea && linea !== "sin" && libres.some((c) => c.id === linea) ? linea : "");
   const sinNumerosLibres = dialogo?.tipo === "crear" && !!canales?.length && !libres.length;
-  const faltaNumero = dialogo?.tipo === "crear" && libres.length > 0 && !numero;
+  const faltaNumero = dialogo?.tipo === "crear" && libres.length > 0 && !numeroSel;
   const aBorrar = dialogo?.tipo === "borrar" ? dialogo.p : undefined;
   const cuantas = aBorrar?._count?.opportunities ?? 0;
 
@@ -174,7 +175,10 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
       {puedeAdministrar ? (
         <button
           type="button"
-          onClick={() => setDialogo({ tipo: "crear" })}
+          onClick={() => {
+            setNumero(linea && linea !== "sin" && !pipelines.some((p) => p.channelId === linea) ? linea : "");
+            setDialogo({ tipo: "crear" });
+          }}
           aria-label="Nuevo embudo"
           title="Nuevo embudo"
           className="mb-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-muted transition hover:bg-foreground/10 hover:text-foreground"
@@ -182,7 +186,6 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
           <Plus className="size-4" />
         </button>
       ) : null}
-      {linea && !visibles.length ? <span className="mb-2 px-3 text-[13px] text-muted">Este número todavía no tiene embudo. Pulsa «+» para crearlo.</span> : null}
       {lineas.length > 0 ? (
         <Select value={linea} onChange={(e) => cambiarLinea(e.target.value)} className="mr-1 mb-1 ml-auto h-9 w-72 shrink-0 border-2 border-foreground/30 bg-surface text-[13.5px] font-semibold" aria-label="Línea">
           <option value="">Línea: todas</option>
@@ -224,7 +227,7 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
             <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">Todos tus números ya tienen su embudo. Conecta otro número o elimina un embudo para crear uno nuevo.</p>
           ) : canales?.length ? (
             <Field label="Número del embudo">
-              <Select value={numero} onChange={(e) => setNumero(e.target.value)} aria-label="Número del embudo">
+              <Select value={numeroSel} onChange={(e) => setNumero(e.target.value)} aria-label="Número del embudo">
                 <option value="">{dialogo?.tipo === "crear" ? "Elige un número…" : "Sin número"}</option>
                 {libres.map((c) => (
                   <option key={c.id} value={c.id}>

@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { Field, Input } from "@/components/ui/primitives";
 import { usePipelineMutations } from "../hooks/use-pipeline";
-import type { Stage } from "../types";
+import { Avatar } from "@/components/ui/primitives";
+import type { BoardCard, Stage } from "../types";
 
 /** Lista desplegable bien visible: borde oscuro, flecha y fondo propio (para que se note que se puede abrir y elegir). */
 function Desplegable({ value, onChange, children, label }: { value: string; onChange: (v: string) => void; children: React.ReactNode; label: string }) {
@@ -31,11 +32,16 @@ function Desplegable({ value, onChange, children, label }: { value: string; onCh
  * El ⋮ de una columna: cambiarle el nombre, pasar todos sus contactos a otra columna y eliminarla (cualquier columna, también
  * Ganado y Perdido; solo hace falta que quede al menos una abierta).
  */
-export function MenuDeColumna({ stage, cuantas, otrasAbiertas, abiertasEnTotal }: { stage: Stage; cuantas: number; otrasAbiertas: Stage[]; abiertasEnTotal: number }) {
+export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: { stage: Stage; cards: BoardCard[]; otrasAbiertas: Stage[]; abiertasEnTotal: number }) {
+  const cuantas = cards.length;
   const { renameStage, deleteStage, moveAllFromStage } = usePipelineMutations();
   const [dialogo, setDialogo] = useState<"renombrar" | "mover" | "eliminar" | null>(null);
   const [nombre, setNombre] = useState(stage.name);
   const [destino, setDestino] = useState("");
+  // Contactos marcados para «Mover contactos…».
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
+  const todosMarcados = cards.length > 0 && marcados.size === cards.length;
+  const alternar = (id: string) => setMarcados((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const puedeEliminar = stage.kind !== "OPEN" || abiertasEnTotal > 1;
   const cerrar = () => setDialogo(null);
   const nombreDestino = otrasAbiertas.find((s) => s.id === destino)?.name;
@@ -65,10 +71,11 @@ export function MenuDeColumna({ stage, cuantas, otrasAbiertas, abiertasEnTotal }
             <DropdownItem
               onSelect={() => {
                 setDestino(otrasAbiertas[0].id);
+                setMarcados(new Set());
                 setDialogo("mover");
               }}
             >
-              <ArrowRightLeft /> Mover todos los contactos…
+              <ArrowRightLeft /> Mover contactos…
             </DropdownItem>
           ) : null}
           {puedeEliminar ? (
@@ -106,28 +113,64 @@ export function MenuDeColumna({ stage, cuantas, otrasAbiertas, abiertasEnTotal }
       <Dialog
         open={dialogo === "mover"}
         onOpenChange={(v) => !v && cerrar()}
-        title={`Mover todos los contactos de «${stage.name}»`}
-        description={cuantas > 0 ? `Se pasan los ${cuantas} contactos de esta columna a la que elijas.` : "Se pasan todos los contactos de esta columna a la que elijas."}
+        title={`Mover contactos de «${stage.name}»`}
+        description="Marca los contactos que quieres pasar (todos o solo algunos) y elige la columna de destino."
         footer={
           <>
             <Button variant="ghost" onClick={cerrar}>
               Cancelar
             </Button>
-            <Button variant="primary" disabled={!destino} loading={moveAllFromStage.isPending} onClick={() => moveAllFromStage.mutate({ stageId: stage.id, toStageId: destino }, { onSuccess: cerrar })}>
-              Mover todos
+            <Button
+              variant="primary"
+              disabled={!destino || marcados.size === 0}
+              loading={moveAllFromStage.isPending}
+              onClick={() => moveAllFromStage.mutate({ stageId: stage.id, toStageId: destino, opportunityIds: [...marcados] }, { onSuccess: cerrar })}
+            >
+              {marcados.size === 0 ? "Mover" : marcados.size === 1 ? "Mover 1 contacto" : `Mover ${marcados.size} contactos`}
             </Button>
           </>
         }
       >
-        <Field label="Pasarlos a la columna">
-          <Desplegable value={destino} onChange={setDestino} label="Columna de destino">
-            {otrasAbiertas.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Desplegable>
-        </Field>
+        {cards.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-border-input/60 py-8 text-center text-sm text-muted">Esta columna no tiene contactos a la vista (revisa los filtros).</p>
+        ) : (
+          <div className="overflow-hidden rounded-xl border-2 border-foreground/25">
+            <label className="flex cursor-pointer items-center gap-3 border-b border-border bg-surface-2 px-3.5 py-2.5 text-[14px] font-bold">
+              <input
+                type="checkbox"
+                checked={todosMarcados}
+                onChange={() => setMarcados(todosMarcados ? new Set() : new Set(cards.map((c) => c.id)))}
+                className="size-4 cursor-pointer accent-[var(--color-primary,#e11d2e)]"
+              />
+              Seleccionar todos
+              <span className="ml-auto text-[12.5px] font-medium text-muted">
+                {marcados.size} de {cards.length}
+              </span>
+            </label>
+            <ul className="scroll-thin max-h-64 divide-y divide-border overflow-y-auto" aria-label="Contactos de la columna">
+              {cards.map((c) => (
+                <li key={c.id}>
+                  <label className="flex cursor-pointer items-center gap-3 px-3.5 py-2 text-sm hover:bg-surface-2/60">
+                    <input type="checkbox" checked={marcados.has(c.id)} onChange={() => alternar(c.id)} className="size-4 shrink-0 cursor-pointer accent-[var(--color-primary,#e11d2e)]" />
+                    <Avatar name={c.person.name ?? c.title} size={28} />
+                    <span className="min-w-0 flex-1 truncate font-medium">{c.person.name ?? c.title}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div className="mt-4">
+          <Field label="Pasarlos a la columna">
+            <Desplegable value={destino} onChange={setDestino} label="Columna de destino">
+              {otrasAbiertas.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </Desplegable>
+          </Field>
+        </div>
         <p className="mt-3 text-[12.5px] text-muted">Para cerrar contactos como ganados o perdidos, arrástralos uno por uno: piden el valor o el motivo.</p>
       </Dialog>
 

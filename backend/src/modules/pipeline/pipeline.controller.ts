@@ -64,7 +64,7 @@ const availableQuery = z.object({ search: z.string().max(100).optional() });
 
 const stageNameSchema = z.object({ name: z.string().trim().min(1).max(40) });
 const stageOrderSchema = z.object({ ids: z.array(z.string()).min(1) });
-const moveAllSchema = z.object({ toStageId: z.string().min(1) });
+const moveAllSchema = z.object({ toStageId: z.string().min(1), opportunityIds: z.array(z.string()).min(1).max(1000).optional() });
 const deleteStageQuery = z.object({ moveTo: z.string().optional() });
 
 const orderSchema = z.object({ ids: z.array(z.string()).min(1) });
@@ -138,7 +138,7 @@ export class PipelineController {
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Post('stages/:stageId/move-all')
   moveAllFromStage(@Param('stageId') stageId: string, @Body({ schema: moveAllSchema }) body: z.infer<typeof moveAllSchema>) {
-    return this.pipeline.moveAllFromStage(stageId, body.toStageId);
+    return this.pipeline.moveAllFromStage(stageId, body.toStageId, body.opportunityIds);
   }
 
   @AccountScoped('OWNER', 'ADMIN')

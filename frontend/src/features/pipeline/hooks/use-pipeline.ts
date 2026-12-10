@@ -144,7 +144,7 @@ export function usePipelineMutations() {
       onSettled: refresh,
     }),
     moveAllFromStage: useMutation({
-      mutationFn: (v: { stageId: string; toStageId: string }) => pipelineService.moveAllFromStage(v.stageId, v.toStageId),
+      mutationFn: (v: { stageId: string; toStageId: string; opportunityIds?: string[] }) => pipelineService.moveAllFromStage(v.stageId, v.toStageId, v.opportunityIds),
       onSuccess: (r) => {
         refresh();
         toast.success(r.moved === 1 ? "1 contacto movido" : `${r.moved} contactos movidos`);
