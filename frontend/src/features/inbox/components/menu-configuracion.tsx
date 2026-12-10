@@ -125,7 +125,7 @@ export function MenuConfiguracion() {
         }}
         className={cn("max-h-[85vh] max-w-[calc(100vw-1.5rem)] overflow-y-auto bg-surface p-2", vista === "inicio" ? "w-72" : "w-[22rem] p-3")}
         trigger={
-          <Button variant="ghost" size="icon-sm" aria-label="Configuración de la bandeja" title="Configuración de la bandeja" className={cn("relative", silenciado && "bg-warning/15 text-[#b45309] dark:text-warning")}>
+          <Button variant="secondary" size="icon-sm" aria-label="Configuración de la bandeja" title="Configuración de la bandeja" className={cn("relative", silenciado && "bg-warning/15 text-[#b45309] dark:text-warning")}>
             <Settings />
             {silenciado ? <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-warning ring-2 ring-surface" /> : null}
           </Button>
