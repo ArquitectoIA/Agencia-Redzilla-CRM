@@ -3,14 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { LayoutGrid, List, Plus } from "lucide-react";
+import { ChevronRight, LayoutGrid, List, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Segmented, Skeleton } from "@/components/ui/primitives";
 import { PageHeader } from "@/components/layout/page-header";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ChatPanel } from "@/features/inbox/components/chat-panel";
 import { useMemberMap } from "@/features/team";
-import { useMediaQuery } from "@/lib/use-media";
 import { formatMoney, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { pipelineService } from "../api/pipeline.service";
@@ -47,7 +46,6 @@ export function PipelinePage() {
   const [chat, setChat] = useState<{ id: string; personId: string } | null>(null);
   const { data: pipelines } = usePipelines();
   const members = useMemberMap();
-  const hayEspacioParaPanel = useMediaQuery("(min-width: 1024px)");
 
   const embudoActivo = pipelines?.find((p) => p.id === embudoElegido) ?? pipelines?.find((p) => p.isDefault) ?? pipelines?.[0];
   const buscado = useRetardado(filtros.search);
@@ -75,7 +73,7 @@ export function PipelinePage() {
   const hrefContacto = (personId: string) => `/contactos/${personId}?volver=${encodeURIComponent(miDireccion)}`;
 
   return (
-    <div className="flex h-full flex-col">
+    <div className={cn("flex h-full flex-col", chatVisible && view === "board" && "lg:pr-[min(560px,46vw)]")}>
       <div className="px-4 pt-6 pb-4 md:px-8 md:pt-8">
         <PageHeader
           title="Embudo de ventas"
@@ -158,14 +156,21 @@ export function PipelinePage() {
             </div>
           )}
         </div>
-        {/* El chat se abre aquí al lado: en pantallas anchas empuja el tablero; en las chicas lo cubre entero. */}
+        {/* El chat ocupa toda la derecha, de arriba a abajo, con la misma medida sin importar lo largo que sea. */}
         {chatVisible && view === "board" ? (
-          <aside
-            aria-label="Chat del contacto"
-            data-panel-chat
-            className={cn("relative z-30 flex min-h-0 flex-col border-l border-border bg-surface shadow-pop", hayEspacioParaPanel ? "w-[min(520px,45vw)] shrink-0" : "fixed inset-0")}
-          >
-            <ChatPanel key={chatVisible.id} conversationId={chatVisible.id} enPanel onCerrar={() => setChat(null)} hrefContacto={hrefContacto(chatVisible.personId)} />
+          <aside aria-label="Chat del contacto" data-panel-chat className="fixed inset-y-0 right-0 z-40 w-full lg:w-[min(560px,46vw)]">
+            <button
+              type="button"
+              onClick={() => setChat(null)}
+              aria-label="Ocultar el chat"
+              title="Ocultar el chat"
+              className="absolute top-1/2 -left-8 z-10 hidden h-28 w-8 -translate-y-1/2 cursor-pointer place-items-center rounded-l-xl border-2 border-r-0 border-brand bg-brand text-brand-foreground shadow-pop ring-4 ring-brand/20 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:grid"
+            >
+              <ChevronRight className="size-6" strokeWidth={3} />
+            </button>
+            <div className="flex h-full min-h-0 flex-col overflow-hidden border-l border-border bg-surface shadow-pop [&>*]:h-full [&>*]:min-h-0">
+              <ChatPanel key={chatVisible.id} conversationId={chatVisible.id} enPanel onCerrar={() => setChat(null)} hrefContacto={hrefContacto(chatVisible.personId)} />
+            </div>
           </aside>
         ) : null}
       </div>
