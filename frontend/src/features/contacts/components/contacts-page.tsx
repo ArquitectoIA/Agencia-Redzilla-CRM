@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Download, Plus, Search, Trash2, Upload, X } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Download, Plus, RefreshCw, Star, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Avatar, Input, Select, Skeleton } from "@/components/ui/primitives";
+import { Avatar, Skeleton } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/brand/brand";
@@ -14,18 +14,31 @@ import { formatPhone, timeAgo } from "@/lib/format";
 import { useContactMutations, useContacts, useTags } from "../hooks/use-contacts";
 import { EtiquetasCelda } from "./etiquetas-celda";
 import { ExportarDialog } from "./exportar-dialog";
+import { FuentesDialog } from "./fuentes-dialog";
 import { ImportarDialog } from "./importar-dialog";
 import { NuevoContactoDialog } from "./nuevo-contacto-dialog";
-import { ResponsableSelect } from "./responsable-select";
+import { AsignadosCelda } from "./asignados-celda";
+import { FichaRapida } from "./ficha-rapida";
+import { Sheet } from "@/components/ui/sheet";
+import { AccionesMasivas } from "./acciones-masivas";
+import { ContactProfilePage } from "./contact-profile-page";
+import { EstadoSelect, OrigenChip } from "./estado-origen";
+import { FiltrosContactos } from "./filtros-contactos";
+import { ResumenContactos } from "./resumen-contactos";
+import { EMPTY_FILTERS, countActiveFilters, type ContactFilters } from "../types";
 
 export function ContactsPage() {
   const account = useActiveAccount();
   const params = useSearchParams();
-  const router = useRouter();
-  const [search, setSearch] = useState("");
-  const [tagId, setTagId] = useState("");
+  const [filtros, setFiltros] = useState<ContactFilters>(EMPTY_FILTERS);
+  // Si se eligió «todos los que coinciden», la acción llega a todo lo filtrado, no solo a lo cargado en pantalla.
+  const [todoFiltrado, setTodoFiltrado] = useState(false);
+  const [automatica, setAutomatica] = useState(false);
   const [creating, setCreating] = useState(() => params.get("nuevo") === "1");
-  const query = useContacts({ search: search || undefined, tagId: tagId || undefined });
+  // La hoja de vida se abre en un panel lateral, sin salir de la lista. `?c=<id>` la abre directamente.
+  const [ficha, setFicha] = useState<string | null>(() => params.get("c"));
+  const query = useContacts(filtros);
+  const total = query.data?.pages[0]?.total;
   const { data: tags } = useTags();
   const items = query.data?.pages.flatMap((p) => p.items) ?? [];
   const [importando, setImportando] = useState(false);
@@ -40,25 +53,35 @@ export function ContactsPage() {
   const idsVisibles = items.map((c) => c.id);
   const elegidosVisibles = idsVisibles.filter((id) => elegidos.has(id));
   const todosElegidos = idsVisibles.length > 0 && elegidosVisibles.length === idsVisibles.length;
-  const alternar = (id: string) =>
+  const cambiarFiltros = (f: ContactFilters) => {
+    setFiltros(f);
+    setElegidos(new Set());
+    setTodoFiltrado(false);
+  };
+  const alternar = (id: string) => {
+    setTodoFiltrado(false);
     setElegidos((prev) => {
       const sig = new Set(prev);
       if (sig.has(id)) sig.delete(id);
       else sig.add(id);
       return sig;
     });
+  };
 
   return (
     <PageContainer className="space-y-5">
       <PageHeader
         title="Contactos"
-        description="Cada persona con un solo person_id, aunque escriba por varios canales o números."
+        description="Tu base de datos en un solo lugar, gestiona a tus clientes de la mejor manera."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {puedeEliminar ? (
               <>
                 <Button variant="secondary" onClick={() => setImportando(true)}>
                   <Upload /> Importar
+                </Button>
+                <Button variant="secondary" onClick={() => setAutomatica(true)}>
+                  <RefreshCw /> Automática
                 </Button>
                 <Button variant="secondary" onClick={() => setExportando(true)}>
                   <Download /> Exportar
@@ -73,36 +96,34 @@ export function ContactsPage() {
           </div>
         }
       />
-      <div className="flex flex-wrap gap-2">
-        <div className="relative w-full max-w-sm">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por nombre o teléfono (300 123 4567)" className="pl-9" />
-        </div>
-        <Select value={tagId} onChange={(e) => setTagId(e.target.value)} className="w-56">
-          <option value="">Todas las etiquetas</option>
-          {tags?.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </Select>
-      </div>
+      <ResumenContactos channelId={filtros.channelId} onChannel={(id) => cambiarFiltros({ ...filtros, channelId: id })} />
+      <FiltrosContactos filtros={filtros} onChange={cambiarFiltros} etiquetas={tags ?? []} puedeFiltrarResponsable={puedeEliminar} />
 
-      {puedeEliminar && elegidosVisibles.length > 0 ? (
-        <div role="toolbar" aria-label="Acciones sobre los contactos elegidos" className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-[13px] shadow-card">
-          <span aria-live="polite" className="font-semibold">
-            {elegidosVisibles.length === 1 ? "1 elegido" : `${elegidosVisibles.length} elegidos`}
-          </span>
-          <Button size="sm" variant="danger" onClick={() => setConfirmando(true)}>
-            <Trash2 /> Eliminar
-          </Button>
-          <Button variant="ghost" size="icon-sm" onClick={() => setElegidos(new Set())} aria-label="Quitar la selección" className="ml-auto">
-            <X />
-          </Button>
+      {puedeEliminar && (elegidosVisibles.length > 0 || todoFiltrado) ? (
+        <div className="space-y-2">
+          <AccionesMasivas
+            destino={todoFiltrado ? { filter: filtros } : { ids: elegidosVisibles }}
+            cantidad={todoFiltrado ? (total ?? 0) : elegidosVisibles.length}
+            etiquetas={tags ?? []}
+            onLimpiar={() => {
+              setElegidos(new Set());
+              setTodoFiltrado(false);
+            }}
+            onExportar={() => setExportando(true)}
+            onEliminar={todoFiltrado ? undefined : () => setConfirmando(true)}
+          />
+          {!todoFiltrado && todosElegidos && total && total > idsVisibles.length ? (
+            <p className="text-[12.5px] text-muted">
+              Elegiste los {idsVisibles.length} que ves.{" "}
+              <button type="button" className="font-medium text-brand underline" onClick={() => setTodoFiltrado(true)}>
+                Elegir los {new Intl.NumberFormat("es-CO").format(total)} que coinciden{countActiveFilters(filtros) || filtros.search ? " con los filtros" : ""}
+              </button>
+            </p>
+          ) : null}
         </div>
       ) : null}
 
-      <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-card">
+      <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-card">
         {query.isPending ? (
           <div className="space-y-2 p-4">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -110,7 +131,7 @@ export function ContactsPage() {
             ))}
           </div>
         ) : items.length === 0 ? (
-          <EmptyState title="Aún no hay contactos aquí" description="Los contactos se crean solos cuando alguien escribe por un canal conectado. También puedes crearlos a mano." />
+          <EmptyState title={countActiveFilters(filtros) || filtros.search ? "Ningún contacto coincide" : "Aún no hay contactos aquí"} description={countActiveFilters(filtros) || filtros.search ? "Prueba quitando algún filtro." : "Los contactos se crean solos cuando alguien escribe por un canal conectado. También puedes crearlos a mano."} />
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-surface-2/70 text-left text-[12px] text-muted">
@@ -122,20 +143,25 @@ export function ContactsPage() {
                       aria-label="Elegir todos los contactos de la lista"
                       className="size-4 cursor-pointer accent-[var(--color-primary,#e11d2e)]"
                       checked={todosElegidos}
-                      onChange={() => setElegidos(todosElegidos ? new Set() : new Set(idsVisibles))}
+                      onChange={() => {
+                        setTodoFiltrado(false);
+                        setElegidos(todosElegidos ? new Set() : new Set(idsVisibles));
+                      }}
                     />
                   </th>
                 ) : null}
-                <th className="px-4 py-2.5 font-medium">Nombre</th>
+                <th className="px-2 py-2.5 font-medium sm:px-4">Nombre</th>
                 <th className="hidden px-4 py-2.5 font-medium md:table-cell">Teléfono</th>
                 <th className="hidden px-4 py-2.5 font-medium lg:table-cell">Etiquetas</th>
-                <th className="hidden px-4 py-2.5 font-medium md:table-cell">Responsable</th>
+                <th className="px-2 py-2.5 font-medium sm:px-4">Embudo</th>
+                <th className="hidden px-3 py-2.5 text-center font-medium sm:table-cell">Origen</th>
+                <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Asignado</th>
                 <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Actividad</th>
               </tr>
             </thead>
             <tbody>
               {items.map((c) => (
-                <tr key={c.id} onClick={() => router.push(`/contactos/${c.id}`)} className="cursor-pointer border-t border-border/70 transition hover:bg-surface-2/50">
+                <tr key={c.id} onClick={() => setFicha(c.id)} className="cursor-pointer border-t border-border/70 transition hover:bg-surface-2/50">
                   {puedeEliminar ? (
                     <td className="w-10 py-3 pl-4" onClick={(e) => e.stopPropagation()}>
                       <input
@@ -147,21 +173,42 @@ export function ContactsPage() {
                       />
                     </td>
                   ) : null}
-                  <td className="px-4 py-3">
-                    <Link href={`/contactos/${c.id}`} className="flex items-center gap-3">
-                      <Avatar name={c.name} size={34} />
-                      <span>
-                        <span className="block font-medium">{c.name ?? "Sin nombre"}</span>
-                        {c.city ? <span className="block text-[12px] text-muted">{c.city}</span> : null}
-                      </span>
-                    </Link>
+                  <td className="px-2 py-3 sm:px-4">
+                    <FichaRapida contacto={c}>
+                      <Link
+                        href={`/contactos/${c.id}`}
+                        onClick={(e) => {
+                          // Un clic normal abre el panel; con Ctrl o Cmd (nueva pestaña) sigue el enlace de siempre.
+                          if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+                          e.preventDefault();
+                          setFicha(c.id);
+                        }}
+                        className="flex items-center gap-3"
+                      >
+                        <Avatar name={c.name} size={34} className="hidden sm:inline-flex" />
+                        <span>
+                          <span className="flex items-center gap-1 font-medium">
+                            {c.name ?? "Sin nombre"}
+                            {c.followUp ? <Star className="size-3.5 fill-amber-400 text-amber-500" aria-label="En seguimiento" /> : null}
+                          </span>
+                          {c.city ? <span className="block text-[12px] text-muted">{c.city}</span> : null}
+                          <span className="block text-[12px] text-muted tabular md:hidden">{formatPhone(c.identifiers.find((i) => i.type === "PHONE")?.value) || ""}</span>
+                        </span>
+                      </Link>
+                    </FichaRapida>
                   </td>
                   <td className="hidden px-4 py-3 text-muted tabular md:table-cell">{formatPhone(c.identifiers.find((i) => i.type === "PHONE")?.value) || "—"}</td>
                   <td className="hidden px-4 py-3 lg:table-cell">
                     <EtiquetasCelda contacto={c} catalogo={tags ?? []} puedeEditar={puedeEtiquetar} />
                   </td>
-                  <td className="hidden px-2 py-3 md:table-cell">
-                    <ResponsableSelect personId={c.id} ownerId={c.ownerId} puedeAsignar={puedeEliminar} />
+                  <td className="px-2 py-3 sm:px-4">
+                    <EstadoSelect personId={c.id} status={c.status} puedeEditar={puedeEtiquetar} />
+                  </td>
+                  <td className="hidden px-3 py-3 text-center sm:table-cell">
+                    <OrigenChip source={c.source} />
+                  </td>
+                  <td className="hidden px-2 py-3 sm:table-cell">
+                    <AsignadosCelda personId={c.id} ownerId={c.ownerId} assigneeIds={c.assigneeIds ?? []} puedeAsignar={puedeEliminar} />
                   </td>
                   <td className="hidden px-4 py-3 text-muted sm:table-cell">{timeAgo(c.updatedAt)}</td>
                 </tr>
@@ -169,20 +216,30 @@ export function ContactsPage() {
             </tbody>
           </table>
         )}
-        {query.hasNextPage ? (
-          <div className="border-t border-border p-3 text-center">
-            <Button size="sm" variant="ghost" onClick={() => query.fetchNextPage()} loading={query.isFetchingNextPage}>
-              Cargar más
-            </Button>
+        {items.length > 0 ? (
+          <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-[12.5px] text-muted">
+            <span>
+              Mostrando {items.length}
+              {total != null ? ` de ${new Intl.NumberFormat("es-CO").format(total)}` : ""}
+            </span>
+            {query.hasNextPage ? (
+              <Button size="sm" variant="secondary" onClick={() => query.fetchNextPage()} loading={query.isFetchingNextPage}>
+                Cargar más
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>
 
+      <Sheet open={!!ficha} onOpenChange={(v) => !v && setFicha(null)} title="Hoja de vida del contacto">
+        {ficha ? <ContactProfilePage personId={ficha} variant="panel" /> : null}
+      </Sheet>
       <NuevoContactoDialog open={creating} onOpenChange={setCreating} />
       {puedeEliminar ? (
         <>
           <ImportarDialog open={importando} onOpenChange={setImportando} />
-          <ExportarDialog open={exportando} onOpenChange={setExportando} elegidos={elegidosVisibles} filtros={{ search: search || undefined, tagId: tagId || undefined }} />
+          <FuentesDialog open={automatica} onOpenChange={setAutomatica} />
+          <ExportarDialog open={exportando} onOpenChange={setExportando} elegidos={todoFiltrado ? [] : elegidosVisibles} filtros={filtros} />
         </>
       ) : null}
       <Dialog

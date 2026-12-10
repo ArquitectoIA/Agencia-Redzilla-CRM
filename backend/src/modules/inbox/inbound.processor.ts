@@ -2,6 +2,7 @@ import { Logger } from '@nestjs/common';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import type { Job } from 'bullmq';
 import { IdentityService } from '../identity/identity.service.js';
+import { sourceOfInbound } from '../identity/person-source.js';
 import type { InboundMessage, MessageStatusUpdate } from '../channels/channel-adapter.js';
 import { InboxService } from './inbox.service.js';
 import { INBOUND_QUEUE, StatusBeforeMessageError } from './inbox.types.js';
@@ -38,7 +39,7 @@ export class InboundProcessor extends WorkerHost {
       return;
     }
     const msg = job.data.message;
-    const { personId, created } = await this.identity.resolvePerson(msg.accountId, msg.from.identifiers, { name: msg.from.name });
+    const { personId, created } = await this.identity.resolvePerson(msg.accountId, msg.from.identifiers, { name: msg.from.name, source: sourceOfInbound(msg.from.identifiers, msg.referral) });
     if (msg.from.username) {
       // Solo se muestra: si no se pudo anotar, el mensaje entra igual.
       await this.identity.recordUsername(msg.accountId, personId, msg.from.username).catch((e: unknown) => this.logger.warn(`No se pudo anotar el usuario de WhatsApp (${e instanceof Error ? e.name : 'error'})`));

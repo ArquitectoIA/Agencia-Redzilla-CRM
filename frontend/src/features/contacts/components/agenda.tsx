@@ -1,0 +1,201 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CalendarClock, CalendarPlus, Check } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/overlays";
+import { Card, CardHeader, Field, Input, Select } from "@/components/ui/primitives";
+import { useSession } from "@/features/auth/store/session.store";
+import { useMembers, useMemberMap } from "@/features/team";
+import { useTaskMutations } from "@/features/tasks/hooks/use-tasks";
+import type { Task } from "@/features/tasks/types";
+import { cn } from "@/lib/utils";
+import { contactKeys } from "../hooks/use-contacts";
+import type { PersonCall } from "../types";
+import { CalendarioMes, claveDia, mayuscula } from "./calendario-mes";
+
+const HORA = new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit" });
+const FECHA_CORTA = new Intl.DateTimeFormat("es-CO", { weekday: "short", day: "numeric", month: "short" });
+const FECHA_LARGA = new Intl.DateTimeFormat("es-CO", { weekday: "long", day: "numeric", month: "long" });
+
+/** Fecha + «HH:MM» (hora local) como instante. */
+const unir = (dia: Date, hora: string) => {
+  const [h, m] = hora.split(":").map(Number);
+  return new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), h || 0, m || 0, 0, 0);
+};
+
+const mañana9 = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d;
+};
+
+/** Agendar un seguimiento para este cliente: se elige el día en el calendario, la hora y de qué se trata. */
+export function AgendaDialog({ open, onOpenChange, personId, tareas, llamadas }: { open: boolean; onOpenChange: (v: boolean) => void; personId: string; tareas: Task[]; llamadas: PersonCall[] }) {
+  return open ? <AgendaContenido onOpenChange={onOpenChange} personId={personId} tareas={tareas} llamadas={llamadas} /> : null;
+}
+
+function AgendaContenido({ onOpenChange, personId, tareas, llamadas }: { onOpenChange: (v: boolean) => void; personId: string; tareas: Task[]; llamadas: PersonCall[] }) {
+  const qc = useQueryClient();
+  const acc = useSession((s) => s.activeAccountId);
+  const { data } = useMembers();
+  const equipo = (data?.members ?? []).filter((m) => m.isActive && m.role !== "VIEWER");
+  const { create } = useTaskMutations();
+  const [dia, setDia] = useState(() => mañana9());
+  const [hora, setHora] = useState("09:00");
+  const [titulo, setTitulo] = useState("");
+  const [responsable, setResponsable] = useState("");
+
+  const abiertas = tareas.filter((t) => t.status === "OPEN");
+  const marcados = useMemo(() => new Set([...abiertas.map((t) => claveDia(new Date(t.dueAt))), ...llamadas.map((c) => claveDia(new Date(c.calledAt)))]), [abiertas, llamadas]);
+  const delDia = abiertas.filter((t) => claveDia(new Date(t.dueAt)) === claveDia(dia));
+  const cuando = unir(dia, hora);
+  const [ahora] = useState(() => Date.now()); // el momento en que se abrió: las horas anteriores no se pueden agendar
+  const enPasado = cuando.getTime() <= ahora;
+
+  const preset = (dias: number, h = "09:00") => {
+    const d = new Date();
+    d.setDate(d.getDate() + dias);
+    setDia(d);
+    setHora(h);
+  };
+
+  function agendar() {
+    create.mutate(
+      { title: titulo.trim(), dueAt: cuando.toISOString(), personId, assigneeId: responsable || undefined },
+      {
+        onSuccess: () => {
+          qc.invalidateQueries({ queryKey: contactKeys.all(acc) });
+          onOpenChange(false);
+        },
+      },
+    );
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={onOpenChange}
+      title="Agendar seguimiento"
+      description="Elige el día en el calendario, la hora y qué hay que hacer."
+      className="max-w-2xl"
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Cancelar
+          </Button>
+          <Button variant="primary" onClick={agendar} loading={create.isPending} disabled={!titulo.trim() || enPasado}>
+            <CalendarPlus /> Agendar
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-5 sm:grid-cols-[minmax(0,17rem)_1fr]">
+        <div className="space-y-3">
+          <CalendarioMes valor={dia} onChange={setDia} marcados={marcados} desde={new Date()} />
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              ["Mañana", () => preset(1)],
+              ["En 3 días", () => preset(3)],
+              ["En 1 semana", () => preset(7)],
+            ].map(([t, fn]) => (
+              <button key={t as string} type="button" onClick={fn as () => void} className="rounded-lg border border-border px-2.5 py-1 text-[12px] font-medium text-muted transition hover:bg-surface-2 hover:text-foreground">
+                {t as string}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <p className="text-sm font-semibold">{mayuscula(FECHA_LARGA.format(dia))}</p>
+          {delDia.length > 0 ? (
+            <ul className="space-y-1 rounded-xl bg-surface-2 p-2.5 text-[12.5px]">
+              {delDia.map((t) => (
+                <li key={t.id} className="flex gap-2">
+                  <span className="font-medium tabular">{HORA.format(new Date(t.dueAt))}</span>
+                  <span className="truncate text-muted">{t.title}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[12.5px] text-muted">Nada agendado este día.</p>
+          )}
+          <Field label="Hora">
+            <Input type="time" value={hora} onChange={(e) => setHora(e.target.value || "09:00")} />
+          </Field>
+          <Field label="¿Qué hay que hacer?">
+            <Input value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={200} placeholder="Ej. Llamar para confirmar la cotización" autoFocus />
+          </Field>
+          <Field label="Responsable">
+            <Select value={responsable} onChange={(e) => setResponsable(e.target.value)}>
+              <option value="">Yo</option>
+              {equipo.map((m) => (
+                <option key={m.userId} value={m.userId}>
+                  {m.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {enPasado ? <p className="text-[12.5px] text-warning">Elige una hora que todavía no haya pasado.</p> : null}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+/** «Seguimientos» de la hoja de vida: lo que hay agendado con este cliente, con el botón para agendar más. */
+export function SeguimientosCard({ tareas, puedeEditar, onAgendar, personId }: { tareas: Task[]; puedeEditar: boolean; onAgendar: () => void; personId: string }) {
+  const qc = useQueryClient();
+  const acc = useSession((s) => s.activeAccountId);
+  const miembros = useMemberMap();
+  const { complete } = useTaskMutations();
+  const abiertas = tareas.filter((t) => t.status === "OPEN").sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime());
+  void personId;
+  const [ahora] = useState(() => Date.now());
+
+  return (
+    <Card>
+      <CardHeader
+        title="Seguimientos"
+        description="Lo que está agendado con este cliente"
+        action={
+          puedeEditar ? (
+            <Button variant="secondary" size="sm" onClick={onAgendar}>
+              <CalendarPlus /> Agendar
+            </Button>
+          ) : null
+        }
+      />
+      <div className="space-y-2 p-3">
+        {abiertas.length === 0 ? <p className="px-2 py-3 text-sm text-muted">No hay seguimientos pendientes.</p> : null}
+        {abiertas.map((t) => {
+          const vencido = new Date(t.dueAt).getTime() < ahora;
+          return (
+            <div key={t.id} className={cn("flex items-center gap-3 rounded-xl border px-3 py-2.5", vencido ? "border-danger/40 bg-danger/5" : "border-border")}>
+              <CalendarClock className={cn("size-4 shrink-0", vencido ? "text-danger" : "text-muted")} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[13.5px] font-medium">{t.title}</p>
+                <p className={cn("text-[12px]", vencido ? "text-danger" : "text-muted")}>
+                  {FECHA_CORTA.format(new Date(t.dueAt))} · {HORA.format(new Date(t.dueAt))}
+                  {vencido ? " · Vencido" : ""} · {miembros.get(t.assigneeId)?.name ?? "Sin responsable"}
+                </p>
+              </div>
+              {puedeEditar ? (
+                <button
+                  type="button"
+                  onClick={() => complete.mutate({ id: t.id }, { onSuccess: () => qc.invalidateQueries({ queryKey: ["contacts", acc] }) })}
+                  className="rounded-md p-1.5 text-muted hover:bg-emerald-500/10 hover:text-emerald-600"
+                  aria-label="Marcar como hecho"
+                  title="Marcar como hecho"
+                >
+                  <Check className="size-4" />
+                </button>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}

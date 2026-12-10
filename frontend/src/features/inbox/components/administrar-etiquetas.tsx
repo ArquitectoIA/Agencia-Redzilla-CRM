@@ -139,7 +139,7 @@ function ChatsDeLaEtiqueta({ tag, catalogo, onVolver }: { tag: Tag; catalogo: Ta
   const [busqueda, setBusqueda] = useState("");
   const [elegidos, setElegidos] = useState<ReadonlySet<string>>(new Set());
   const [ocupada, setOcupada] = useState<string | null>(null);
-  const { data, isPending, isError, hasNextPage, fetchNextPage, isFetchingNextPage } = useContacts({ tagId: tag.id, search: busqueda.trim() || undefined });
+  const { data, isPending, isError, hasNextPage, fetchNextPage, isFetchingNextPage } = useContacts({ tagIds: [tag.id], search: busqueda.trim() || undefined });
   const contactos = data?.pages.flatMap((p) => p.items) ?? [];
   const seleccion = contactos.filter((c) => elegidos.has(c.id));
   const todos = contactos.length > 0 && seleccion.length === contactos.length;

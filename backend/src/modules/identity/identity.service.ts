@@ -1,12 +1,13 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { EventsService } from '../events/events.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
-import type { IdentifierType, LinkMethod, PersonGender, Prisma } from '../../generated/prisma/client.js';
+import type { IdentifierType, LinkMethod, PersonGender, PersonSource, PersonStatus, Prisma } from '../../generated/prisma/client.js';
 import { chunk } from '../../common/chunk.js';
 import { classifyImportedPhone, normalizePhone } from './phone.js';
+import { personWhere, type PersonFilter } from './person-filter.js';
 import { randomUUID } from 'node:crypto';
 
 export interface IdentifierInput {
@@ -94,7 +95,7 @@ export class IdentityService {
    * Regla 1 del PDF (unión automática y exacta): mismo teléfono, BSUID, IGSID, PSID…
    * Devuelve la persona existente o crea una nueva. Nunca une por nombre.
    */
-  async resolvePerson(accountId: string, rawIdentifiers: IdentifierInput[], profile: { name?: string } = {}): Promise<ResolvedPerson> {
+  async resolvePerson(accountId: string, rawIdentifiers: IdentifierInput[], profile: { name?: string; source?: PersonSource | null } = {}, retries = 2): Promise<ResolvedPerson> {
     const identifiers = rawIdentifiers.map((i) => this.normalize(i)).filter((i): i is IdentifierInput => !!i);
     if (!identifiers.length) throw new BadRequestException('Se necesita al menos un identificador válido');
 
@@ -108,15 +109,23 @@ export class IdentityService {
     const personIds = [...new Set(matches.map((m) => m.personId))];
 
     if (personIds.length === 0) {
-      const person = await this.prisma.person.create({
-        data: {
-          accountId,
-          name: profile.name,
-          identifiers: {
-            create: identifiers.map((i) => ({ accountId, type: i.type, value: i.value, scope: i.scope ?? '', method: i.method ?? 'EXACT' })),
+      let person;
+      try {
+        person = await this.prisma.person.create({
+          data: {
+            accountId,
+            name: profile.name,
+            source: profile.source ?? undefined,
+            identifiers: {
+              create: identifiers.map((i) => ({ accountId, type: i.type, value: i.value, scope: i.scope ?? '', method: i.method ?? 'EXACT' })),
+            },
           },
-        },
-      });
+        });
+      } catch (e) {
+        // Otro proceso (un mensaje, una carga, un alta a mano) creó a esa misma persona justo ahora: no se duplica, se busca de nuevo.
+        if ((e as { code?: string }).code === 'P2002' && retries > 0) return this.resolvePerson(accountId, rawIdentifiers, profile, retries - 1);
+        throw e;
+      }
       await this.events.publish(accountId, 'contact.created', {
         personId: person.id,
         identifiers: identifiers.map((i) => ({ type: i.type, value: i.value })),
@@ -297,6 +306,7 @@ export class IdentityService {
         await tx.personIdentifier.update({ where: { id: id.id }, data: { personId: keepId } }).catch(() => tx.personIdentifier.delete({ where: { id: id.id } }));
       }
       await tx.personNote.updateMany({ where: { personId: absorbedId }, data: { personId: keepId } });
+      await tx.personCall.updateMany({ where: { personId: absorbedId }, data: { personId: keepId } });
       await tx.person.update({ where: { id: absorbedId }, data: { mergedIntoId: keepId } });
       await tx.identitySuggestion.updateMany({
         where: { accountId, status: 'PENDING', OR: [{ personId: absorbedId }, { candidateId: absorbedId }] },
@@ -440,7 +450,7 @@ export class IdentityService {
     const ids = group.map(() => randomUUID());
     try {
       await this.prisma.$transaction(async (tx) => {
-        await tx.person.createMany({ data: group.map((t, i) => ({ id: ids[i], accountId, name: t.name, ownerId })) });
+        await tx.person.createMany({ data: group.map((t, i) => ({ id: ids[i], accountId, name: t.name, ownerId, source: 'IMPORT' as const })) });
         await tx.personIdentifier.createMany({ data: group.map((t, i) => ({ accountId, personId: ids[i], type: 'PHONE' as const, value: t.phone, scope: '', method: 'MANUAL' as const })) });
       });
       return group.map((t, i) => ({ personId: ids[i], phone: t.phone }));
@@ -451,7 +461,7 @@ export class IdentityService {
     for (const t of group) {
       try {
         const person = await this.prisma.person.create({
-          data: { accountId, name: t.name, ownerId, identifiers: { create: [{ accountId, type: 'PHONE', value: t.phone, scope: '', method: 'MANUAL' }] } },
+          data: { accountId, name: t.name, ownerId, source: 'IMPORT', identifiers: { create: [{ accountId, type: 'PHONE', value: t.phone, scope: '', method: 'MANUAL' }] } },
           select: { id: true },
         });
         made.push({ personId: person.id, phone: t.phone });
@@ -492,32 +502,27 @@ export class IdentityService {
 
   // ───────────── Consultas para la UI ─────────────
 
-  async list(params: { search?: string; tagId?: string; ownerId?: string; cursor?: string; take?: number }) {
+  async list(params: PersonFilter & { cursor?: string; take?: number }) {
     const scope = TenantContext.current();
     const take = Math.min(params.take ?? 30, 100);
-    const where: Prisma.PersonWhereInput = { accountId: scope.accountId, mergedIntoId: null };
-    if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
-    else if (params.ownerId) where.ownerId = params.ownerId;
-    if (params.tagId) where.tags = { some: { tagId: params.tagId } };
-    if (params.search) {
-      const phone = normalizePhone(params.search);
-      where.OR = [
-        { name: { contains: params.search, mode: 'insensitive' } },
-        { identifiers: { some: { value: { contains: phone ?? params.search.toLowerCase() } } } },
-      ];
-    }
-    const items = await this.prisma.person.findMany({
-      where,
-      take: take + 1,
-      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
-      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-      include: {
-        identifiers: { select: { type: true, value: true }, where: { retiredAt: null }, orderBy: { createdAt: 'desc' } },
-        tags: { include: { tag: true } },
-      },
-    });
+    const where = personWhere(scope, params);
+    const [items, total] = await Promise.all([
+      this.prisma.person.findMany({
+        where,
+        take: take + 1,
+        ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+        orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+        include: {
+          identifiers: { select: { type: true, value: true }, where: { retiredAt: null }, orderBy: { createdAt: 'desc' } },
+          tags: { include: { tag: true } },
+          assignees: { select: { userId: true } },
+        },
+      }),
+      // El total solo se cuenta en la primera página: las siguientes ya lo saben.
+      params.cursor ? Promise.resolve(null) : this.prisma.person.count({ where }),
+    ]);
     const hasMore = items.length > take;
-    return { items: items.slice(0, take), nextCursor: hasMore ? items[take - 1].id : null };
+    return { items: items.slice(0, take).map(withAssigneeIds), nextCursor: hasMore ? items[take - 1].id : null, total };
   }
 
   async get(personId: string) {
@@ -528,16 +533,17 @@ export class IdentityService {
         identifiers: { orderBy: { createdAt: 'asc' } },
         notes: { orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }] },
         tags: { include: { tag: true } },
+        assignees: { select: { userId: true } },
       },
     });
     if (!person) throw new NotFoundException('Contacto no encontrado');
-    if (isAdvisorScoped(scope) && person.ownerId && person.ownerId !== scope.userId) {
+    if (isAdvisorScoped(scope) && person.ownerId && person.ownerId !== scope.userId && !person.assignees.some((a) => a.userId === scope.userId)) {
       throw new NotFoundException('Contacto no encontrado');
     }
     const suggestions = await this.prisma.identitySuggestion.findMany({
       where: { accountId: scope.accountId, status: 'PENDING', OR: [{ personId }, { candidateId: personId }] },
     });
-    return { ...person, suggestions };
+    return { ...withAssigneeIds(person), suggestions };
   }
 
   /** Alta manual desde la interfaz: la persona nueva queda asignada a quien la crea. */
@@ -547,7 +553,7 @@ export class IdentityService {
     const lastName = input.lastName?.trim() || undefined;
     // El nombre para mostrar es «nombre apellidos»: así lo ve igual toda la plataforma (lista, chat, búsqueda, avisos).
     const name = input.name?.trim() || [firstName, lastName].filter(Boolean).join(' ') || undefined;
-    const result = await this.createUnowned({ name, phone: input.phone, email: input.email });
+    const result = await this.createUnowned({ name, phone: input.phone, email: input.email, source: 'MANUAL' });
     if (result.created) {
       // Los datos nuevos solo se guardan si la persona es nueva: si ya existía, no se le pisa nada.
       const data: Prisma.PersonUncheckedUpdateInput = { ownerId: userId };
@@ -563,7 +569,7 @@ export class IdentityService {
    * Alta sin dueño, para integraciones por API: una llave de API no es un usuario, así que no se le
    * asigna la persona. Misma regla de identidad que el resto: si el teléfono o el correo ya existen, no duplica.
    */
-  async createUnowned(input: { name?: string; phone?: string; email?: string }) {
+  async createUnowned(input: { name?: string; phone?: string; email?: string; source?: PersonSource }) {
     const { accountId } = TenantContext.current();
     const identifiers: IdentifierInput[] = [];
     if (input.phone) {
@@ -573,26 +579,118 @@ export class IdentityService {
     }
     if (input.email) identifiers.push({ type: 'EMAIL', value: input.email, method: 'MANUAL' });
     if (!identifiers.length) throw new BadRequestException('Escribe un teléfono o un correo');
-    return this.resolvePerson(accountId, identifiers, { name: input.name });
+    return this.resolvePerson(accountId, identifiers, { name: input.name, source: input.source ?? 'API' });
   }
 
-  async update(personId: string, data: { name?: string; city?: string; language?: string; ownerId?: string | null; customFields?: Record<string, unknown> }) {
+  /**
+   * `assigneeIds`: todas las personas asignadas. La primera es el responsable principal y las demás se guardan como asignados
+   * adicionales; se reemplaza el conjunto completo (una lista vacía deja el contacto sin asignar).
+   */
+  async update(personId: string, data: { name?: string; city?: string; language?: string; ownerId?: string | null; assigneeIds?: string[]; status?: PersonStatus; followUp?: boolean; customFields?: Record<string, unknown> }) {
     const { accountId } = TenantContext.current();
     await this.ensure(personId, accountId);
+    const { assigneeIds, ...fields } = data;
+    // «Desde cuándo» está en su estado: solo se reinicia si de verdad cambia.
+    const cambio: { statusChangedAt?: Date } = {};
+    if (fields.status) {
+      const actual = await this.prisma.person.findFirst({ where: { id: personId, accountId }, select: { status: true } });
+      if (actual && actual.status !== fields.status) cambio.statusChangedAt = new Date();
+    }
+    if (assigneeIds) {
+      const ids = [...new Set(assigneeIds)];
+      if (ids.length) {
+        const members = await this.prisma.membership.count({ where: { accountId, userId: { in: ids }, isActive: true, role: { not: 'VIEWER' } } });
+        if (members !== ids.length) throw new BadRequestException('Solo se puede asignar a personas activas del equipo');
+      }
+      fields.ownerId = ids[0] ?? null;
+      const extras = ids.slice(1);
+      const [, , updated] = await this.prisma.$transaction([
+        this.prisma.personAssignee.deleteMany({ where: { personId } }),
+        this.prisma.personAssignee.createMany({ data: extras.map((userId) => ({ personId, userId, accountId })) }),
+        this.prisma.person.update({ where: { id: personId }, data: { ...fields, ...cambio, customFields: fields.customFields as Prisma.InputJsonValue | undefined } }),
+      ]);
+      await this.audit.log('person.updated', 'Person', personId, { ...fields, assigneeIds: ids });
+      return updated;
+    }
+    // Cambiar solo al responsable principal (una persona) deja a los demás asignados como estaban, salvo que sea uno de ellos.
+    if (fields.ownerId) await this.prisma.personAssignee.deleteMany({ where: { personId, userId: fields.ownerId } });
     const updated = await this.prisma.person.update({
       where: { id: personId },
-      data: { ...data, customFields: data.customFields as Prisma.InputJsonValue | undefined },
+      data: { ...fields, ...cambio, customFields: fields.customFields as Prisma.InputJsonValue | undefined },
     });
-    await this.audit.log('person.updated', 'Person', personId, data);
+    await this.audit.log('person.updated', 'Person', personId, fields);
     return updated;
   }
 
-  async addNote(personId: string, body: string, pinned = false, conversationId?: string) {
+  /**
+   * Correo de la ficha. Reemplaza al anterior (que queda como retirado, sirve para reconocerla pero no es el vigente); un correo
+   * vacío deja a la persona sin correo. Un correo que ya es de otro contacto no se puede repetir: eso es una posible unión, no un cambio.
+   */
+  async setEmail(personId: string, raw: string | null) {
+    const { accountId } = TenantContext.current();
+    await this.ensure(personId, accountId);
+    const value = raw?.trim().toLowerCase() || null;
+    if (value) {
+      const other = await this.prisma.personIdentifier.findFirst({ where: { accountId, type: 'EMAIL', scope: '', value, personId: { not: personId } }, select: { id: true } });
+      if (other) throw new ConflictException('Ese correo ya pertenece a otro contacto');
+    }
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.personIdentifier.updateMany({ where: { personId, type: 'EMAIL', retiredAt: null, ...(value ? { value: { not: value } } : {}) }, data: { retiredAt: now } }),
+      ...(value
+        ? [
+            this.prisma.personIdentifier.upsert({
+              where: { accountId_type_value_scope: { accountId, type: 'EMAIL', value, scope: '' } },
+              create: { accountId, personId, type: 'EMAIL', value, scope: '', method: 'MANUAL' },
+              update: { retiredAt: null },
+            }),
+          ]
+        : []),
+    ]);
+    await this.audit.log('person.email.updated', 'Person', personId, { hasEmail: !!value });
+    return { email: value };
+  }
+
+  /**
+   * `mentionIds`: las personas del equipo a las que se les avisa (`@asesor`). Solo cuentan miembros activos que pueden
+   * escribir y nunca quien escribe la nota. Un fallo al avisar no impide guardar la nota.
+   */
+  async addNote(personId: string, body: string, pinned = false, conversationId?: string, mentionIds: string[] = []) {
     const { accountId, userId } = TenantContext.current();
     await this.ensure(personId, accountId);
-    const note = await this.prisma.personNote.create({ data: { accountId, personId, authorId: userId, body, pinned } });
+    const note = pinned
+      ? (await this.prisma.$transaction([this.prisma.personNote.updateMany({ where: { personId, pinned: true }, data: { pinned: false } }), this.prisma.personNote.create({ data: { accountId, personId, authorId: userId, body, pinned } })]))[1]
+      : await this.prisma.personNote.create({ data: { accountId, personId, authorId: userId, body, pinned } });
+    await this.avisarMenciones(accountId, userId, personId, note.id, body, mentionIds);
     await this.registrarEnChat(accountId, personId, conversationId, userId, 'añadió una nota en la ficha', body);
     return note;
+  }
+
+  private async avisarMenciones(accountId: string, authorId: string, personId: string, noteId: string, body: string, mentionIds: string[]) {
+    const ids = [...new Set(mentionIds)].filter((id) => id !== authorId);
+    if (!ids.length) return;
+    try {
+      const members = await this.prisma.membership.findMany({ where: { accountId, userId: { in: ids }, isActive: true, role: { not: 'VIEWER' } }, select: { userId: true } });
+      if (!members.length) return;
+      const [author, person] = await Promise.all([this.prisma.user.findUnique({ where: { id: authorId }, select: { name: true } }), this.prisma.person.findFirst({ where: { id: personId, accountId }, select: { name: true } })]);
+      await this.events.publish(accountId, 'person.mentioned', { personId, noteId, mentionedUserIds: members.map((m) => m.userId), authorName: author?.name ?? 'Alguien del equipo', personName: person?.name ?? null, snippet: body.slice(0, 140) });
+    } catch {
+      /* el aviso es un extra: la nota ya quedó guardada */
+    }
+  }
+
+  /** Fija una nota arriba de la ficha (solo una a la vez) o la suelta. El observador no puede. */
+  async setNotePinned(personId: string, noteId: string, pinned: boolean) {
+    const { accountId, role } = TenantContext.current();
+    if (role === 'VIEWER') throw new ForbiddenException('Solo quien escribe o gestiona puede fijar notas');
+    await this.ensure(personId, accountId);
+    const note = await this.prisma.personNote.findFirst({ where: { id: noteId, personId, accountId }, select: { id: true } });
+    if (!note) throw new NotFoundException('La nota no existe');
+    await this.prisma.$transaction([
+      ...(pinned ? [this.prisma.personNote.updateMany({ where: { personId, pinned: true, id: { not: noteId } }, data: { pinned: false } })] : []),
+      this.prisma.personNote.update({ where: { id: noteId }, data: { pinned } }),
+    ]);
+    return { id: noteId, pinned };
   }
 
   /** Quitar una nota de la ficha: la puede quitar quien la escribió o quien gestiona el equipo. El observador, no. */
@@ -673,4 +771,9 @@ export class IdentityService {
     const exists = await this.prisma.person.count({ where: { id: personId, accountId } });
     if (!exists) throw new NotFoundException('Contacto no encontrado');
   }
+}
+
+/** Los asignados adicionales como lista de ids de usuario (lo que usa el frontend), sin el detalle de la tabla. */
+function withAssigneeIds<T extends { assignees: { userId: string }[] }>({ assignees, ...person }: T) {
+  return { ...person, assigneeIds: assignees.map((a) => a.userId) };
 }

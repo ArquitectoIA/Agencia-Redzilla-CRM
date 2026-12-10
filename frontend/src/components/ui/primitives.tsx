@@ -90,13 +90,13 @@ export function Badge({ tone = "neutral", className, ...props }: ComponentProps<
   );
 }
 
-/** Chip de etiqueta: las automáticas llevan borde e ícono de IA; las manuales van rellenas (Gestalt: similitud). */
+/** Chip de etiqueta: todas iguales, sin borde, con fondo claro y texto más oscuro del mismo color; las automáticas llevan además «IA». */
 export function TagChip({ name, color, ai, onRemove, removeOnHover }: { name: string; color?: string; ai?: boolean; onRemove?: () => void; /** La «×» aparece al pasar el cursor o al enfocar con teclado (en pantallas táctiles se ve siempre). */ removeOnHover?: boolean }) {
   const c = color ?? "#71717a";
   return (
     <span
       className="group/chip inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs font-medium"
-      style={ai ? { border: `1px dashed ${c}`, color: c } : { background: `${c}1f`, color: c }}
+      style={{ background: `${c}1a`, color: `color-mix(in oklab, ${c} 72%, black)` }}
     >
       {ai ? <span className="text-[10px] font-bold opacity-80">IA</span> : null}
       {name}

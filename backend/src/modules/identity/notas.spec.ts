@@ -7,7 +7,8 @@ import { IdentityService } from './identity.service.js';
 function setup(role: 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER', note: unknown = { id: 'n1', authorId: 'otro' }, chat: unknown = { id: 'c1' }) {
   const prisma = {
     person: { findFirst: vi.fn(async () => ({ id: 'p1', accountId: 'acc-1' })), count: vi.fn(async () => 1) },
-    personNote: { findFirst: vi.fn(async () => note), delete: vi.fn(async () => ({})), create: vi.fn(async (a: Record<string, any>) => a.data) },
+    personNote: { findFirst: vi.fn(async () => note), delete: vi.fn(async () => ({})), create: vi.fn(async (a: Record<string, any>) => a.data), updateMany: vi.fn(async () => ({})) },
+    $transaction: vi.fn(async (ops: unknown[]) => Promise.all(ops)),
     conversation: { findFirst: vi.fn(async () => chat) },
     user: { findUnique: vi.fn(async () => ({ name: 'Ana Pérez' })) },
     message: { create: vi.fn(async (_a: Record<string, any>) => ({})) },
