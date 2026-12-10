@@ -11,6 +11,8 @@ model Pipeline {
   accountId String
   name      String
   isDefault Boolean  @default(false)
+  /// Orden de las pestañas del embudo (se cambia arrastrando)
+  position  Int      @default(0)
   createdAt DateTime @default(now())
 
   account       Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)

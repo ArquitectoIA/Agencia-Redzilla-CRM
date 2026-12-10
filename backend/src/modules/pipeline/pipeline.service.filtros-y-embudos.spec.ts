@@ -13,6 +13,7 @@ describe('PipelineService: filtros del tablero', () => {
       opportunity: { findMany: oppFindMany },
       conversation: { findMany: convFindMany },
       personIdentifier: { findMany: vi.fn(async () => []) },
+      conversationUserState: { findMany: vi.fn(async () => []) },
     };
     const service = new PipelineService(prisma as never, {} as never, {} as never, {} as never);
     await TenantContext.run(dueno, () => service.board({ channel: 'WHATSAPP', interactionTo: '2026-12-01T00:00:00.000Z', seenFrom: '2026-11-01T00:00:00.000Z' }));
@@ -29,6 +30,7 @@ describe('PipelineService: filtros del tablero', () => {
       opportunity: { findMany: vi.fn(async () => []) },
       conversation: { findMany: convFindMany },
       personIdentifier: { findMany: vi.fn(async () => []) },
+      conversationUserState: { findMany: vi.fn(async () => []) },
     };
     const service = new PipelineService(prisma as never, {} as never, {} as never, {} as never);
     await TenantContext.run(dueno, () => service.board({ search: 'ana' }));
@@ -38,41 +40,94 @@ describe('PipelineService: filtros del tablero', () => {
 
 describe('PipelineService: varios embudos', () => {
   const lista = vi.fn(async () => []);
+  const auditoria = { log: vi.fn(async () => undefined) };
+  const tiempoReal = { toAccount: vi.fn() };
+  const servicio = (prisma: object) => new PipelineService(prisma as never, tiempoReal as never, {} as never, auditoria as never);
 
-  it('el embudo nuevo nace con las etapas por defecto en la cuenta de quien lo crea', async () => {
+  it('el embudo nuevo nace con las etapas por defecto, al final de las pestañas y en la cuenta de quien lo crea', async () => {
     const createMany = vi.fn(async (_args: { data: { accountId: string; pipelineId: string; position: number }[] }) => ({ count: 6 }));
-    const prisma = { pipeline: { create: vi.fn(async () => ({ id: 'nuevo' })), findMany: lista }, stage: { createMany } };
-    const service = new PipelineService(prisma as never, {} as never, {} as never, {} as never);
-    await TenantContext.run(dueno, () => service.createPipeline('Postventa'));
-    expect(prisma.pipeline.create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Postventa' } });
+    const create = vi.fn(async (_args: unknown) => ({ id: 'nuevo' }));
+    const prisma = { pipeline: { findMany: vi.fn(async () => [{ position: 0 }, { position: 1 }]), create }, stage: { createMany } };
+    // La segunda lectura (la lista final) también pasa por findMany.
+    await TenantContext.run(dueno, () => servicio(prisma).createPipeline('Postventa'));
+    expect(create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Postventa', position: 2, isDefault: false } });
     const data = createMany.mock.calls[0]![0].data;
     expect(data).toHaveLength(6);
     expect(data.every((s) => s.accountId === 'acc-1' && s.pipelineId === 'nuevo')).toBe(true);
   });
 
-  it('no se borra el embudo principal', async () => {
-    const prisma = { pipeline: { findFirst: vi.fn(async () => ({ id: 'p', isDefault: true })) } };
-    const service = new PipelineService(prisma as never, {} as never, {} as never, {} as never);
-    await expect(TenantContext.run(dueno, () => service.deletePipeline('p'))).rejects.toThrow(/principal/);
+  it('el primer embudo de una cuenta sin embudos queda como principal', async () => {
+    const create = vi.fn(async (_args: unknown) => ({ id: 'primero' }));
+    const prisma = { pipeline: { findMany: vi.fn(async () => []), create }, stage: { createMany: vi.fn(async () => ({ count: 6 })) } };
+    await TenantContext.run(dueno, () => servicio(prisma).createPipeline('Ventas'));
+    expect(create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Ventas', position: 0, isDefault: true } });
   });
 
-  it('no se borra un embudo que todavía tiene oportunidades', async () => {
-    const del = vi.fn();
-    const prisma = { pipeline: { findFirst: vi.fn(async () => ({ id: 'p', isDefault: false })), delete: del }, opportunity: { count: vi.fn(async () => 3) } };
-    const service = new PipelineService(prisma as never, {} as never, {} as never, {} as never);
-    await expect(TenantContext.run(dueno, () => service.deletePipeline('p'))).rejects.toThrow(/oportunidades/);
-    expect(del).not.toHaveBeenCalled();
-  });
-
-  it('un embudo vacío que no es el principal sí se borra, con sus etapas', async () => {
+  it('se puede borrar cualquier embudo, también con oportunidades: se van sus oportunidades y etapas', async () => {
     const prisma = {
-      pipeline: { findFirst: vi.fn(async () => ({ id: 'p', isDefault: false })), delete: vi.fn(async () => ({})), findMany: lista },
-      opportunity: { count: vi.fn(async () => 0) },
+      pipeline: { findFirst: vi.fn(async () => ({ id: 'p', name: 'Ventas', isDefault: false })), delete: vi.fn(async () => ({})), findMany: lista },
+      opportunity: { count: vi.fn(async () => 3), deleteMany: vi.fn(async () => ({})) },
       stage: { deleteMany: vi.fn(async () => ({})) },
+      $transaction: vi.fn(async (ops: unknown[]) => ops),
     };
-    const service = new PipelineService(prisma as never, {} as never, {} as never, {} as never);
-    await TenantContext.run(dueno, () => service.deletePipeline('p'));
+    await TenantContext.run(dueno, () => servicio(prisma).deletePipeline('p'));
+    expect(prisma.opportunity.deleteMany).toHaveBeenCalledWith({ where: { pipelineId: 'p' } });
     expect(prisma.stage.deleteMany).toHaveBeenCalledWith({ where: { pipelineId: 'p' } });
     expect(prisma.pipeline.delete).toHaveBeenCalledWith({ where: { id: 'p' } });
+    expect(auditoria.log).toHaveBeenCalledWith('pipeline.deleted', 'Pipeline', 'p', { name: 'Ventas', opportunities: 3 });
+  });
+
+  it('al borrar el principal, el que queda primero pasa a ser el principal', async () => {
+    const update = vi.fn(async () => ({}));
+    const prisma = {
+      pipeline: { findFirst: vi.fn().mockResolvedValueOnce({ id: 'p', name: 'Ventas', isDefault: true }).mockResolvedValueOnce({ id: 'q' }), delete: vi.fn(async () => ({})), update, findMany: lista },
+      opportunity: { count: vi.fn(async () => 0), deleteMany: vi.fn(async () => ({})) },
+      stage: { deleteMany: vi.fn(async () => ({})) },
+      $transaction: vi.fn(async (ops: unknown[]) => ops),
+    };
+    await TenantContext.run(dueno, () => servicio(prisma).deletePipeline('p'));
+    expect(update).toHaveBeenCalledWith({ where: { id: 'q' }, data: { isDefault: true } });
+  });
+
+  it('el último embudo también se puede borrar: no queda ninguno y no se promueve nada', async () => {
+    const update = vi.fn();
+    const prisma = {
+      pipeline: { findFirst: vi.fn().mockResolvedValueOnce({ id: 'p', name: 'Ventas', isDefault: true }).mockResolvedValueOnce(null), delete: vi.fn(async () => ({})), update, findMany: lista },
+      opportunity: { count: vi.fn(async () => 0), deleteMany: vi.fn(async () => ({})) },
+      stage: { deleteMany: vi.fn(async () => ({})) },
+      $transaction: vi.fn(async (ops: unknown[]) => ops),
+    };
+    await TenantContext.run(dueno, () => servicio(prisma).deletePipeline('p'));
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('reordenar guarda la posición según el orden recibido y rechaza embudos de otra cuenta', async () => {
+    const update = vi.fn((args: unknown) => args);
+    const prisma = { pipeline: { findMany: vi.fn(async () => [{ id: 'b' }, { id: 'a' }]), update }, $transaction: vi.fn(async (ops: unknown[]) => ops) };
+    await TenantContext.run(dueno, () => servicio(prisma).reorderPipelines(['b', 'a']));
+    expect(update).toHaveBeenNthCalledWith(1, { where: { id: 'b' }, data: { position: 0 } });
+    expect(update).toHaveBeenNthCalledWith(2, { where: { id: 'a' }, data: { position: 1 } });
+    const ajeno = { pipeline: { findMany: vi.fn(async () => [{ id: 'a' }]), update }, $transaction: vi.fn() };
+    await expect(TenantContext.run(dueno, () => servicio(ajeno).reorderPipelines(['a', 'zzz']))).rejects.toThrow(/cuenta/);
+    expect(ajeno.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('PipelineService: quitar una oportunidad del embudo', () => {
+  const auditoria = { log: vi.fn(async () => undefined) };
+  const servicio = (prisma: object) => new PipelineService(prisma as never, { toAccount: vi.fn() } as never, {} as never, auditoria as never);
+
+  it('la borra y deja constancia', async () => {
+    const prisma = { opportunity: { findFirst: vi.fn(async () => ({ id: 'o', title: 'Ana', personId: 'pe', ownerId: null })), delete: vi.fn(async () => ({})) } };
+    await TenantContext.run(dueno, () => servicio(prisma).removeOpportunity('o'));
+    expect(prisma.opportunity.delete).toHaveBeenCalledWith({ where: { id: 'o' } });
+    expect(auditoria.log).toHaveBeenCalledWith('opportunity.removed', 'Opportunity', 'o', { title: 'Ana', personId: 'pe' });
+  });
+
+  it('el asesor no puede quitar la de otro y el observador no puede quitar ninguna', async () => {
+    const prisma = { opportunity: { findFirst: vi.fn(async () => ({ id: 'o', title: 'Ana', personId: 'pe', ownerId: 'otro' })), delete: vi.fn() } };
+    await expect(TenantContext.run({ ...dueno, role: 'ADVISOR' as never }, () => servicio(prisma).removeOpportunity('o'))).rejects.toThrow(/tu oportunidad/);
+    await expect(TenantContext.run({ ...dueno, role: 'VIEWER' as never }, () => servicio(prisma).removeOpportunity('o'))).rejects.toThrow(/observador/);
+    expect(prisma.opportunity.delete).not.toHaveBeenCalled();
   });
 });

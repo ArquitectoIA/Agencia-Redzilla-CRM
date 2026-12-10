@@ -13,7 +13,7 @@ import { useMemberMap } from "@/features/team";
 import { formatMoney, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { pipelineService } from "../api/pipeline.service";
-import { useBoard, usePipelines } from "../hooks/use-pipeline";
+import { useBoard, usePipelineMutations, usePipelines } from "../hooks/use-pipeline";
 import { consultaDeFiltros, filtrosAUrl, filtrosDeUrl, type FiltrosEmbudo } from "../lib/filtros";
 import type { BoardCard } from "../types";
 import { BarraDeFiltros } from "./barra-de-filtros";
@@ -43,8 +43,10 @@ export function PipelinePage() {
   const [creating, setCreating] = useState(() => params.get("nueva") === "1");
   const [filtros, setFiltros] = useState<FiltrosEmbudo>(() => filtrosDeUrl(params));
   const [embudoElegido, setEmbudoElegido] = useState<string>(() => params.get("embudo") ?? "");
-  const [chat, setChat] = useState<{ id: string; personId: string } | null>(null);
+  const [chat, setChat] = useState<{ id: string; personId: string; ficha: boolean } | null>(null);
   const { data: pipelines } = usePipelines();
+  const { createPipeline } = usePipelineMutations();
+  const crearEmbudoVacio = () => createPipeline.mutate("Ventas", { onSuccess: (l) => setEmbudoElegido(l[0]?.id ?? "") });
   const members = useMemberMap();
 
   const embudoActivo = pipelines?.find((p) => p.id === embudoElegido) ?? pipelines?.find((p) => p.isDefault) ?? pipelines?.[0];
@@ -69,8 +71,10 @@ export function PipelinePage() {
 
   // Si cambias de embudo o de filtros, el chat abierto puede ya no estar en el tablero; se cierra para no confundir.
   const chatVisible = chat && board?.columns.some((c) => c.cards.some((k) => k.conversation?.id === chat.id)) ? chat : null;
-  const abrirChat = (card: BoardCard) => card.conversation && setChat({ id: card.conversation.id, personId: card.personId });
+  const abrirChat = (card: BoardCard) => card.conversation && setChat({ id: card.conversation.id, personId: card.personId, ficha: false });
   const hrefContacto = (personId: string) => `/contactos/${personId}?volver=${encodeURIComponent(miDireccion)}`;
+  // «Info del contacto»: con chat, se abre el chat con la ficha desplegada; sin chat, la página del contacto (con la vuelta al embudo).
+  const verInfo = (card: BoardCard) => (card.conversation ? setChat({ id: card.conversation.id, personId: card.personId, ficha: true }) : router.push(hrefContacto(card.personId)));
 
   return (
     <div className={cn("flex h-full flex-col", chatVisible && view === "board" && "lg:pr-[min(560px,46vw)]")}>
@@ -97,7 +101,7 @@ export function PipelinePage() {
           }
         />
         <div className="mt-4 space-y-3">
-          {pipelines && embudoActivo ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo.id} onElegir={setEmbudoElegido} /> : null}
+          {pipelines && pipelines.length ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo?.id ?? ""} onElegir={setEmbudoElegido} /> : null}
           <BarraDeFiltros filtros={filtros} onCambiar={setFiltros} />
           {view === "list" ? (
             <Segmented
@@ -115,7 +119,21 @@ export function PipelinePage() {
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="min-h-0 min-w-0 flex-1">
-          {view === "board" ? (
+          {pipelines && !pipelines.length ? (
+            <div className="mx-4 grid place-items-center rounded-2xl border border-dashed border-border px-6 py-16 text-center md:mx-8">
+              <div className="max-w-sm space-y-3">
+                <p className="font-display text-lg font-bold">No tienes embudos</p>
+                <p className="text-sm text-muted">Crea el primero para volver a organizar tus oportunidades por etapas.</p>
+                {account?.role === "OWNER" || account?.role === "ADMIN" ? (
+                  <Button variant="primary" onClick={() => crearEmbudoVacio()}>
+                    <Plus /> Crear embudo
+                  </Button>
+                ) : (
+                  <p className="text-sm text-muted">Pídele a un administrador que cree uno.</p>
+                )}
+              </div>
+            </div>
+          ) : view === "board" ? (
             isPending || !board ? (
               <div className="flex gap-4 px-8">
                 {Array.from({ length: 5 }).map((_, i) => (
@@ -123,7 +141,7 @@ export function PipelinePage() {
                 ))}
               </div>
             ) : (
-              <KanbanBoard board={board} query={query} onVerChat={abrirChat} hrefContacto={hrefContacto} chatAbiertoId={chatVisible?.id ?? null} />
+              <KanbanBoard board={board} query={query} onVerChat={abrirChat} onInfo={verInfo} hrefContacto={hrefContacto} chatAbiertoId={chatVisible?.id ?? null} />
             )
           ) : (
             <div className="px-4 pb-8 md:px-8">
@@ -169,7 +187,7 @@ export function PipelinePage() {
               <ChevronRight className="size-6" strokeWidth={3} />
             </button>
             <div className="flex h-full min-h-0 flex-col overflow-hidden border-l border-border bg-surface shadow-pop [&>*]:h-full [&>*]:min-h-0">
-              <ChatPanel key={chatVisible.id} conversationId={chatVisible.id} enPanel onCerrar={() => setChat(null)} hrefContacto={hrefContacto(chatVisible.personId)} />
+              <ChatPanel key={`${chatVisible.id}-${chatVisible.ficha}`} conversationId={chatVisible.id} fichaInicial={chatVisible.ficha} enPanel onCerrar={() => setChat(null)} hrefContacto={hrefContacto(chatVisible.personId)} />
             </div>
           </aside>
         ) : null}

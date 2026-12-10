@@ -29,6 +29,8 @@ export interface BoardFilters {
   channel?: ChannelType;
   tagId?: string;
   onlyStale?: boolean;
+  /** Solo los chats que esta persona marcó con la estrella. */
+  onlyFavorites?: boolean;
 }
 
 @Injectable()
@@ -43,8 +45,8 @@ export class PipelineService {
   async pipelines() {
     return this.prisma.pipeline.findMany({
       where: { accountId: TenantContext.current().accountId },
-      include: { stages: { orderBy: { position: 'asc' } } },
-      orderBy: { createdAt: 'asc' },
+      include: { stages: { orderBy: { position: 'asc' } }, _count: { select: { opportunities: true } } },
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
     });
   }
 
@@ -88,6 +90,11 @@ export class PipelineService {
     const recent = new Date(Date.now() - 30 * DAY);
     const and: Prisma.OpportunityWhereInput[] = [{ OR: [{ closedAt: null }, { closedAt: { gte: recent } }] }];
 
+    // Mis favoritos (la estrella es de cada persona del equipo).
+    const favoriteRows = await this.prisma.conversationUserState.findMany({ where: { accountId: scope.accountId, userId: scope.userId, favoritedAt: { not: null } }, select: { conversationId: true } });
+    const favoriteIds = new Set(favoriteRows.map((r) => r.conversationId));
+    if (params.onlyFavorites) and.push({ conversationId: { in: [...favoriteIds] } });
+
     // Filtros que viven en el chat: canal, última interacción y última vez que escribió el cliente.
     const convWhere: Prisma.ConversationWhereInput = {};
     if (params.channel) convWhere.channel = { type: params.channel };
@@ -104,14 +111,14 @@ export class PipelineService {
       orderBy: [{ stageEnteredAt: 'asc' }],
       include: {
         person: {
-          select: { id: true, name: true, identifiers: { select: { type: true, value: true }, where: { retiredAt: null, type: { not: 'WA_USERNAME' } }, orderBy: { createdAt: 'desc' }, take: 2 }, tags: { select: { tag: { select: { id: true, name: true, color: true } } }, take: 3 } },
+          select: { id: true, name: true, identifiers: { select: { type: true, value: true }, where: { retiredAt: null, type: { not: 'WA_USERNAME' } }, orderBy: { createdAt: 'desc' }, take: 2 }, tags: { select: { tag: { select: { id: true, name: true, color: true } } }, take: 8 }, blockedAt: true },
         },
       },
     });
     // Datos del chat y usuario de WhatsApp de cada tarjeta (canal, asesor asignado, última actividad).
     const convIds = [...new Set(opportunities.map((o) => o.conversationId).filter((x): x is string => !!x))];
     const convRows = convIds.length
-      ? await this.prisma.conversation.findMany({ where: { id: { in: convIds } }, select: { id: true, assigneeId: true, lastMessageAt: true, lastInboundAt: true, channel: { select: { type: true, name: true } } } })
+      ? await this.prisma.conversation.findMany({ where: { id: { in: convIds } }, select: { id: true, assigneeId: true, lastMessageAt: true, lastInboundAt: true, aiEnabled: true, aiState: true, channel: { select: { type: true, name: true } } } })
       : [];
     const convById = new Map(convRows.map((c) => [c.id, c]));
     const personIds = [...new Set(opportunities.map((o) => o.personId))];
@@ -133,7 +140,8 @@ export class PipelineService {
             daysInStage,
             isStale: stage.kind === 'OPEN' && daysInStage > stage.staleDays,
             waUsername: usernameByPerson.get(o.personId) ?? null,
-            conversation: conv ? { id: conv.id, channelType: conv.channel.type, channelName: conv.channel.name, assigneeId: conv.assigneeId, lastMessageAt: conv.lastMessageAt, lastInboundAt: conv.lastInboundAt } : null,
+            conversation: conv ? { id: conv.id, channelType: conv.channel.type, channelName: conv.channel.name, assigneeId: conv.assigneeId, lastMessageAt: conv.lastMessageAt, lastInboundAt: conv.lastInboundAt, aiEnabled: conv.aiEnabled, aiState: conv.aiState } : null,
+            favorite: !!(o.conversationId && favoriteIds.has(o.conversationId)),
           };
         })
         .filter((c) => !params.onlyStale || c.isStale);
@@ -145,11 +153,13 @@ export class PipelineService {
 
   // ───────────── Varios embudos ─────────────
 
-  /** Embudo nuevo con las etapas por defecto; luego se ajustan desde Ajustes del embudo. */
+  /** Embudo nuevo con las etapas por defecto, al final de las pestañas; el primero que existe queda como principal. */
   async createPipeline(name: string) {
     const { accountId } = TenantContext.current();
-    const pipeline = await this.prisma.pipeline.create({ data: { accountId, name } });
-    await this.prisma.stage.createMany({ data: DEFAULT_STAGES.map((s, position) => ({ ...s, accountId, pipelineId: pipeline.id, position })) });
+    const existing = await this.prisma.pipeline.findMany({ where: { accountId }, select: { position: true } });
+    const position = existing.reduce((max, p) => Math.max(max, p.position + 1), 0);
+    const pipeline = await this.prisma.pipeline.create({ data: { accountId, name, position, isDefault: existing.length === 0 } });
+    await this.prisma.stage.createMany({ data: DEFAULT_STAGES.map((s, i) => ({ ...s, accountId, pipelineId: pipeline.id, position: i })) });
     return this.pipelines();
   }
 
@@ -161,16 +171,49 @@ export class PipelineService {
     return this.pipelines();
   }
 
-  /** Solo se borra un embudo que no es el principal y está vacío: nada se pierde por accidente. */
+  /**
+   * Borra un embudo (cualquiera, también el último). Se van con él sus etapas y sus oportunidades; los contactos y los
+   * chats no se tocan. Si era el principal, el que quede primero pasa a serlo.
+   */
   async deletePipeline(pipelineId: string) {
     const { accountId } = TenantContext.current();
     const found = await this.prisma.pipeline.findFirst({ where: { id: pipelineId, accountId } });
     if (!found) throw new NotFoundException('Embudo no encontrado');
-    if (found.isDefault) throw new BadRequestException('El embudo principal no se puede borrar');
-    if ((await this.prisma.opportunity.count({ where: { pipelineId } })) > 0) throw new BadRequestException('Este embudo todavía tiene oportunidades. Muévelas a otro embudo antes de borrarlo');
-    await this.prisma.stage.deleteMany({ where: { pipelineId } });
-    await this.prisma.pipeline.delete({ where: { id: pipelineId } });
+    const oportunidades = await this.prisma.opportunity.count({ where: { pipelineId } });
+    await this.prisma.$transaction([
+      this.prisma.opportunity.deleteMany({ where: { pipelineId } }),
+      this.prisma.stage.deleteMany({ where: { pipelineId } }),
+      this.prisma.pipeline.delete({ where: { id: pipelineId } }),
+    ]);
+    if (found.isDefault) {
+      const siguiente = await this.prisma.pipeline.findFirst({ where: { accountId }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }] });
+      if (siguiente) await this.prisma.pipeline.update({ where: { id: siguiente.id }, data: { isDefault: true } });
+    }
+    await this.audit.log('pipeline.deleted', 'Pipeline', pipelineId, { name: found.name, opportunities: oportunidades });
+    this.realtime.toAccount(accountId, 'opportunity.updated', {});
     return this.pipelines();
+  }
+
+  /** Nuevo orden de las pestañas: la lista trae los embudos de la cuenta en el orden elegido. */
+  async reorderPipelines(ids: string[]) {
+    const { accountId } = TenantContext.current();
+    const propios = await this.prisma.pipeline.findMany({ where: { accountId, id: { in: ids } }, select: { id: true } });
+    if (propios.length !== new Set(ids).size) throw new BadRequestException('Alguno de los embudos no es de esta cuenta');
+    await this.prisma.$transaction(ids.map((id, position) => this.prisma.pipeline.update({ where: { id }, data: { position } })));
+    return this.pipelines();
+  }
+
+  /** Saca una oportunidad del embudo (el contacto y su chat siguen donde estaban). */
+  async removeOpportunity(opportunityId: string) {
+    const scope = TenantContext.current();
+    if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede quitar oportunidades');
+    const opp = await this.prisma.opportunity.findFirst({ where: { id: opportunityId, accountId: scope.accountId } });
+    if (!opp) throw new NotFoundException('Oportunidad no encontrada');
+    if (isAdvisorScoped(scope) && opp.ownerId && opp.ownerId !== scope.userId) throw new ForbiddenException('No es tu oportunidad');
+    await this.prisma.opportunity.delete({ where: { id: opportunityId } });
+    await this.audit.log('opportunity.removed', 'Opportunity', opportunityId, { title: opp.title, personId: opp.personId });
+    this.realtime.toAccount(scope.accountId, 'opportunity.updated', { id: opportunityId });
+    return { ok: true };
   }
 
   async list(params: { pipelineId?: string; status?: 'open' | 'won' | 'lost' | 'all'; ownerId?: string; from?: string; to?: string; minValue?: number; maxValue?: number }) {
@@ -411,6 +454,8 @@ export class PipelineService {
   /** Cada conversación nueva nace con su oportunidad vinculada al chat, con la foto de atribución. */
   @OnEvent(onDomain('conversation.created'))
   async onConversationCreated(e: DomainEventEnvelope<{ conversationId: string; personId: string; referral: Record<string, unknown> | null }>) {
+    // Sin ningún embudo (la cuenta los borró todos) no hay dónde poner la oportunidad: el chat nace igual.
+    if (!(await this.prisma.pipeline.count({ where: { accountId: e.accountId } }))) return;
     const open = await this.prisma.opportunity.count({ where: { accountId: e.accountId, personId: e.payload.personId, closedAt: null } });
     if (open > 0) return;
     const person = await this.prisma.person.findUnique({ where: { id: e.payload.personId }, select: { name: true } });

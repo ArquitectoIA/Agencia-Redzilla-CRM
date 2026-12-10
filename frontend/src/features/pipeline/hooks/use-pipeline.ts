@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
 import { pipelineService } from "../api/pipeline.service";
-import type { Board, BoardQuery, MoveInput } from "../types";
+import type { Board, BoardQuery, MoveInput, Pipeline } from "../types";
 
 export const pipelineKeys = {
   all: (acc: string | null) => ["pipeline", acc] as const,
@@ -15,7 +15,7 @@ export const pipelineKeys = {
 
 export function useBoard(q: BoardQuery) {
   const acc = useSession((s) => s.activeAccountId);
-  return useQuery({ queryKey: pipelineKeys.board(acc, q), queryFn: () => pipelineService.board(q), enabled: !!acc });
+  return useQuery({ queryKey: pipelineKeys.board(acc, q), queryFn: () => pipelineService.board(q), enabled: !!acc && !!q.pipelineId });
 }
 
 export function usePipelines() {
@@ -88,6 +88,30 @@ export function usePipelineMutations() {
     renamePipeline: useMutation({
       mutationFn: (v: { id: string; name: string }) => pipelineService.renamePipeline(v.id, v.name),
       onSuccess: refresh,
+      onError: (e) => toast.error(e.message),
+    }),
+    // El orden se ve al instante y se guarda; si el servidor falla, vuelve como estaba.
+    reorderPipelines: useMutation({
+      mutationFn: pipelineService.reorderPipelines,
+      onMutate: async (ids: string[]) => {
+        const key = pipelineKeys.pipelines(acc);
+        await qc.cancelQueries({ queryKey: key });
+        const previo = qc.getQueryData<Pipeline[]>(key);
+        if (previo) qc.setQueryData<Pipeline[]>(key, ids.map((id) => previo.find((p) => p.id === id)).filter((p): p is Pipeline => !!p));
+        return { previo };
+      },
+      onError: (e, _ids, ctx) => {
+        if (ctx?.previo) qc.setQueryData(pipelineKeys.pipelines(acc), ctx.previo);
+        toast.error(e.message);
+      },
+      onSettled: refresh,
+    }),
+    removeOpportunity: useMutation({
+      mutationFn: pipelineService.removeOpportunity,
+      onSuccess: () => {
+        refresh();
+        toast.success("Contacto quitado del embudo");
+      },
       onError: (e) => toast.error(e.message),
     }),
     deletePipeline: useMutation({

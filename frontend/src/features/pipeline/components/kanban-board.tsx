@@ -3,21 +3,27 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { AlertTriangle, ChevronsLeftRight, Clock, MessageCircle, UserRound } from "lucide-react";
+import { AlertTriangle, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ChevronsRight, Clock, Star } from "lucide-react";
 import confetti from "./confetti";
 import { Avatar } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { CHANNEL_META, ChannelIcon } from "@/features/inbox/components/channel-icon";
+import { botAtiende } from "@/features/inbox/lib/resumen";
 import { useMemberMap } from "@/features/team";
 import { formatMoney, formatPhone, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useMoveOpportunity } from "../hooks/use-pipeline";
 import type { Board, BoardCard, BoardQuery } from "../types";
 import { CloseDealDialog } from "./close-deal-dialog";
+import { MenuDeTarjeta } from "./menu-de-tarjeta";
 
 interface AccionesDeTarjeta {
   /** Abre el chat en el panel lateral, sin salir del embudo. */
   onVerChat: (card: BoardCard) => void;
+  /** Abre el chat con la ficha del contacto desplegada (o la página del contacto si no tiene chat). */
+  onInfo: (card: BoardCard) => void;
+  /** Cuándo terminó el último arrastre: un clic justo después de soltar no abre el chat. */
+  ultimoArrastre: () => number;
   /** Dónde lleva el nombre: la ficha del contacto, con la vuelta marcada para regresar a este embudo. */
   hrefContacto: (personId: string) => string;
   chatAbiertoId: string | null;
@@ -37,6 +43,17 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
   const canal = card.conversation?.channelType;
   const nombre = card.person.name ?? card.title;
   const chatAbierto = !!card.conversation && acciones.chatAbiertoId === card.conversation.id;
+  const [verEtiquetas, setVerEtiquetas] = useState(false);
+  const etiquetas = card.person.tags;
+  const conIA = card.conversation ? botAtiende(card.conversation) : false;
+
+  // Un clic rápido en cualquier parte de la tarjeta abre su chat. Los enlaces, botones y menús conservan lo suyo.
+  function abrir(e: { target: EventTarget | null }) {
+    if (overlay || !card.conversation) return;
+    if ((e.target as HTMLElement).closest("a,button,[role=menuitem],[role=dialog]")) return;
+    if (Date.now() - acciones.ultimoArrastre() < 300) return;
+    acciones.onVerChat(card);
+  }
 
   return (
     <div
@@ -44,8 +61,10 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
       {...(overlay ? {} : listeners)}
       {...(overlay ? {} : attributes)}
       data-card={card.id}
+      onClick={abrir}
+      onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && abrir(e)}
       className={cn(
-        "group cursor-grab rounded-xl border bg-surface p-3.5 shadow-card transition select-none hover:border-brand/40 hover:shadow-pop active:cursor-grabbing",
+        "group relative cursor-pointer rounded-xl border bg-surface p-3.5 shadow-card transition select-none hover:border-brand/40 hover:shadow-pop active:cursor-grabbing",
         card.isStale ? "border-warning/60" : "border-border-input/50",
         chatAbierto && "border-brand ring-2 ring-brand/25",
         isDragging && !overlay && "opacity-30",
@@ -62,9 +81,12 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
           ) : null}
         </div>
         <div className="min-w-0 flex-1">
-          <Link href={acciones.hrefContacto(card.personId)} className="block truncate text-[14px] leading-tight font-bold hover:text-brand hover:underline" title={nombre}>
-            {nombre}
-          </Link>
+          <div className="flex items-center gap-1">
+            <Link href={acciones.hrefContacto(card.personId)} className="block min-w-0 truncate text-[14px] leading-tight font-bold hover:text-brand hover:underline" title={nombre}>
+              {nombre}
+            </Link>
+            {card.favorite ? <Star role="img" aria-label="Favorito" className="size-3.5 shrink-0 fill-warning text-warning" /> : null}
+          </div>
           {card.waUsername ? (
             <p className="truncate text-[12px] font-medium text-[#128C7E]" title="Usuario de WhatsApp">
               @{card.waUsername}
@@ -74,6 +96,7 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
           ) : null}
           {card.title !== nombre ? <p className="truncate text-[12px] text-muted">{card.title}</p> : null}
         </div>
+        {overlay ? null : <MenuDeTarjeta card={card} onInfo={() => acciones.onInfo(card)} />}
       </div>
 
       <div className="mt-3 flex items-center gap-2">
@@ -81,22 +104,50 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
         {card.score != null ? <span className="rounded bg-surface-2 px-1.5 text-[11px] font-semibold text-muted">{card.score} pts</span> : null}
       </div>
 
+      {/* Por defecto solo lo esencial: por qué canal viene, quién lo atiende y si la IA lo está atendiendo. */}
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11.5px]">
         {canal ? (
           <span className="inline-flex items-center gap-1 rounded-md bg-surface-2 px-1.5 py-1 font-medium" title={card.conversation?.channelName}>
             <ChannelIcon type={canal} className="size-3.5" /> {CHANNEL_META[canal].label}
           </span>
         ) : null}
-        <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-surface-2 px-1.5 py-1 font-medium" title={asesor ? `Asesor: ${asesor.name}` : "Sin asesor asignado"}>
-          {asesor ? <Avatar name={asesor.name} size={16} /> : <UserRound className="size-3.5 text-muted" />}
-          <span className={cn("truncate", !asesor && "text-muted")}>{asesor ? asesor.name.split(" ")[0] : "Sin asesor"}</span>
-        </span>
-        {card.person.tags.slice(0, 1).map((t) => (
-          <span key={t.tag.id} className="max-w-[110px] truncate rounded-md px-1.5 py-1 font-medium" style={{ background: `${t.tag.color}1f`, color: t.tag.color }}>
-            {t.tag.name}
+        {asesor ? (
+          <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-surface-2 px-1.5 py-1 font-medium" title={`Asesor: ${asesor.name}`}>
+            <Avatar name={asesor.name} size={16} />
+            <span className="truncate">{asesor.name.split(" ")[0]}</span>
           </span>
-        ))}
+        ) : null}
+        {card.conversation ? (
+          <span
+            className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-1 font-medium", conIA ? "bg-brand-soft text-brand" : "bg-surface-2 text-muted")}
+            title={conIA ? "El agente de IA está atendiendo este chat" : "La IA no está atendiendo este chat"}
+          >
+            <Bot className="size-3.5" /> {conIA ? "IA atendiendo" : "Sin IA"}
+          </span>
+        ) : null}
       </div>
+
+      {etiquetas.length ? (
+        <div className="mt-2">
+          <button
+            type="button"
+            aria-expanded={verEtiquetas}
+            onClick={() => setVerEtiquetas((v) => !v)}
+            className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[11.5px] font-medium text-muted hover:bg-surface-2 hover:text-foreground"
+          >
+            Etiquetas ({etiquetas.length}) <ChevronDown className={cn("size-3.5 transition", verEtiquetas && "rotate-180")} />
+          </button>
+          {verEtiquetas ? (
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {etiquetas.map((t) => (
+                <span key={t.tag.id} className="max-w-[140px] truncate rounded-md px-1.5 py-1 text-[11.5px] font-medium" style={{ background: `${t.tag.color}1f`, color: t.tag.color }}>
+                  {t.tag.name}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="mt-2.5 space-y-0.5 text-[11.5px] text-muted">
         {card.isStale ? (
@@ -110,23 +161,10 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
           <p className="inline-flex items-center gap-1">
             <Clock className="size-3" /> Último mensaje {timeAgo(card.conversation.lastMessageAt)}
           </p>
-        ) : null}
+        ) : (
+          <p>Sin chat vinculado</p>
+        )}
       </div>
-
-      {card.conversation ? (
-        <button
-          type="button"
-          onClick={() => acciones.onVerChat(card)}
-          className={cn(
-            "mt-3 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border py-1.5 text-[12.5px] font-semibold transition",
-            chatAbierto ? "border-brand bg-brand text-brand-foreground" : "border-border-input/60 bg-surface text-foreground hover:border-brand hover:bg-brand-soft hover:text-brand",
-          )}
-        >
-          <MessageCircle className="size-4" /> {chatAbierto ? "Chat abierto" : "Ver chat"}
-        </button>
-      ) : (
-        <p className="mt-3 rounded-lg bg-surface-2 py-1.5 text-center text-[12px] text-muted">Sin chat vinculado</p>
-      )}
     </div>
   );
 }
@@ -158,17 +196,41 @@ function Column({ col, children }: { col: Board["columns"][number]; children: Re
   );
 }
 
-export function KanbanBoard({ board, query, onVerChat, hrefContacto, chatAbiertoId }: { board: Board; query: BoardQuery } & AccionesDeTarjeta) {
+export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, chatAbiertoId }: { board: Board; query: BoardQuery } & Omit<AccionesDeTarjeta, "ultimoArrastre">) {
   const move = useMoveOpportunity(query);
   // Ratón: arrastra al mover 6 píxeles. Dedo: hay que mantener pulsado un momento, para que deslizar siga desplazando la pantalla.
   const sensors = useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }));
   const [active, setActive] = useState<BoardCard | null>(null);
   const [closing, setClosing] = useState<{ card: BoardCard; stageId: string; kind: "WON" | "LOST" } | null>(null);
-  const acciones: AccionesDeTarjeta = { onVerChat, hrefContacto, chatAbiertoId };
+  const ultimoArrastre = useRef(0);
+  const acciones: AccionesDeTarjeta = { onVerChat, onInfo, hrefContacto, chatAbiertoId, ultimoArrastre: () => ultimoArrastre.current };
+
+  const franja = useRef<HTMLDivElement>(null);
+
+  // Flechas a las esquinas: la de la derecha lleva al final del tablero; ya en el final, aparece la de la izquierda que regresa al inicio.
+  const [posicion, setPosicion] = useState({ desborda: false, alFinal: false });
+  useEffect(() => {
+    const el = franja.current;
+    if (!el) return;
+    const medir = () => {
+      const desborda = el.scrollWidth - el.clientWidth > 8;
+      setPosicion((p) => {
+        const alFinal = desborda && el.scrollLeft >= el.scrollWidth - el.clientWidth - 8;
+        return p.desborda === desborda && p.alFinal === alFinal ? p : { desborda, alFinal };
+      });
+    };
+    medir();
+    el.addEventListener("scroll", medir, { passive: true });
+    const observador = new ResizeObserver(medir);
+    observador.observe(el);
+    return () => {
+      el.removeEventListener("scroll", medir);
+      observador.disconnect();
+    };
+  }, [board]);
 
   // Con el ratón fuera de las columnas (en el espacio entre ellas o a los lados), la rueda desplaza el tablero de lado a lado:
   // hacia abajo, a la derecha; hacia arriba, a la izquierda. Sobre una columna, la rueda sigue moviendo sus tarjetas de arriba abajo.
-  const franja = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = franja.current;
     if (!el) return;
@@ -187,6 +249,7 @@ export function KanbanBoard({ board, query, onVerChat, hrefContacto, chatAbierto
     setActive(e.active.data.current as BoardCard);
   }
   function onDragEnd(e: DragEndEvent) {
+    ultimoArrastre.current = Date.now();
     setActive(null);
     const card = e.active.data.current as BoardCard;
     const stageId = e.over?.id as string | undefined;
@@ -197,8 +260,33 @@ export function KanbanBoard({ board, query, onVerChat, hrefContacto, chatAbierto
   }
 
   return (
-    <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActive(null)}>
+    <DndContext sensors={sensors} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => {
+        ultimoArrastre.current = Date.now();
+        setActive(null);
+      }}>
       <div className="relative h-full">
+        {posicion.desborda && !posicion.alFinal ? (
+          <button
+            type="button"
+            onClick={() => franja.current?.scrollTo({ left: franja.current.scrollWidth, behavior: "smooth" })}
+            aria-label="Ir a la esquina derecha"
+            title="Ir al final del embudo"
+            className="absolute top-1/2 right-3 z-20 grid size-11 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-border-input/60 bg-surface text-foreground shadow-pop transition hover:bg-brand hover:text-brand-foreground"
+          >
+            <ChevronsRight className="size-6" />
+          </button>
+        ) : null}
+        {posicion.alFinal ? (
+          <button
+            type="button"
+            onClick={() => franja.current?.scrollTo({ left: 0, behavior: "smooth" })}
+            aria-label="Ir a la esquina izquierda"
+            title="Volver al inicio del embudo"
+            className="absolute top-1/2 left-3 z-20 grid size-11 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-border-input/60 bg-surface text-foreground shadow-pop transition hover:bg-brand hover:text-brand-foreground"
+          >
+            <ChevronsLeft className="size-6" />
+          </button>
+        ) : null}
         {/* Franja libre entre los filtros y las columnas: con el ratón aquí, la rueda mueve el tablero de lado a lado sin chocar con ninguna columna. */}
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 flex h-14 items-center gap-2 px-4 text-[12px] text-muted md:px-8">
           <ChevronsLeftRight className="size-4" /> Pasa el ratón por esta franja y usa la rueda para moverte entre las columnas
