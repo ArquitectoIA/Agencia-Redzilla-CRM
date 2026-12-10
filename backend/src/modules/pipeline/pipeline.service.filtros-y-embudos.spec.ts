@@ -276,4 +276,13 @@ describe('PipelineService: columnas desde el tablero', () => {
     await TenantContext.run(dueno, () => servicio(prisma).moveAllFromStage('a', 'b', ['o1', 'o2']));
     expect(updateMany).toHaveBeenLastCalledWith({ where: { stageId: 'a', accountId: 'acc-1', id: { in: ['o1', 'o2'] } }, data: expect.objectContaining({ stageId: 'b' }) });
   });
+
+  it('mueve oportunidades elegidas (de varias columnas) a una columna abierta del mismo embudo, no a una cerrada', async () => {
+    const updateMany = vi.fn(async () => ({ count: 3 }));
+    const prisma = { stage: { findFirst: vi.fn().mockResolvedValueOnce(etapas[1]).mockResolvedValueOnce(etapas[2]) }, opportunity: { updateMany } };
+    const r = await TenantContext.run(dueno, () => servicio(prisma).moveMany(['o1', 'o2', 'o3'], 'b'));
+    expect(r).toEqual({ moved: 3 });
+    expect(updateMany).toHaveBeenCalledWith({ where: { id: { in: ['o1', 'o2', 'o3'] }, accountId: 'acc-1', pipelineId: etapas[1].pipelineId, stageId: { not: 'b' } }, data: expect.objectContaining({ stageId: 'b' }) });
+    await expect(TenantContext.run(dueno, () => servicio(prisma).moveMany(['o1'], 'w'))).rejects.toThrow(/una por una/);
+  });
 });

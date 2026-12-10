@@ -55,6 +55,10 @@ export interface BoardCard extends Opportunity {
   waUsername: string | null;
   /** El chat vinculado: canal, asesor asignado y últimas actividades. */
   conversation: { id: string; channelType: CanalDelChat; channelName: string; assigneeId: string | null; lastMessageAt: string; lastInboundAt: string | null; aiEnabled: boolean; aiState: AiState } | null;
+  /** Lo último que se escribió en el chat: quién (cliente, IA o asesor) y cuándo. */
+  lastMessage: { type: string; preview: string; direction: "INBOUND" | "OUTBOUND"; senderType: "CONTACT" | "USER" | "AI" | "SYSTEM"; senderUserId: string | null; createdAt: string } | null;
+  /** La tarea abierta que vence primero, si hay. */
+  nextTask: { title: string; dueAt: string } | null;
   /** ¿La marqué con la estrella? (la estrella es de cada persona) */
   favorite: boolean;
   /** ¿La archivé yo? */

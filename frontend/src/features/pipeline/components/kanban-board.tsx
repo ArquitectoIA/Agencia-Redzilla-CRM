@@ -19,6 +19,8 @@ import type { Board, BoardCard, BoardQuery, Stage } from "../types";
 import { CloseDealDialog } from "./close-deal-dialog";
 import { BotonAgregarColumna, MenuDeColumna } from "./menu-de-columna";
 import { MenuDeTarjeta } from "./menu-de-tarjeta";
+import { BarraDeSeleccion } from "./barra-de-seleccion";
+import { avisosDeTarjeta, UltimoMensaje } from "./ultimo-mensaje";
 
 interface AccionesDeTarjeta {
   /** Abre el chat en el panel lateral, sin salir del embudo. */
@@ -30,13 +32,16 @@ interface AccionesDeTarjeta {
   /** Dónde lleva el nombre: la ficha del contacto, con la vuelta marcada para regresar a este embudo. */
   hrefContacto: (personId: string) => string;
   chatAbiertoId: string | null;
+  /** Contactos marcados con la casilla (para actuar sobre varios a la vez). */
+  marcados: Set<string>;
+  onMarcar: (id: string) => void;
 }
 
 /**
  * La tarjeta se agarra desde cualquier parte para arrastrarla (el arrastre empieza al mover unos píxeles,
  * así que pulsar el nombre o «Ver chat» sigue funcionando como un clic normal).
  */
-function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean; acciones: AccionesDeTarjeta }) {
+function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?: boolean; acciones: AccionesDeTarjeta; /** ¿Está en una columna abierta? (en Ganado y Perdido no hay avisos) */ abierta: boolean }) {
   const account = useActiveAccount();
   const members = useMemberMap();
   const asesorId = card.conversation?.assigneeId ?? card.ownerId;
@@ -48,13 +53,18 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
   const chatAbierto = !!card.conversation && acciones.chatAbiertoId === card.conversation.id;
   const [verEtiquetas, setVerEtiquetas] = useState(false);
   const etiquetas = card.person.tags;
+  const marcado = acciones.marcados.has(card.id);
+  const hayMarcados = acciones.marcados.size > 0;
+  const { avisos, nivel } = avisosDeTarjeta(card, abierta);
   const conIA = card.conversation ? botAtiende(card.conversation) : false;
 
   // Un clic rápido en cualquier parte de la tarjeta abre su chat. Los enlaces, botones y menús conservan lo suyo.
   function abrir(e: { target: EventTarget | null }) {
     if (overlay) return;
-    if ((e.target as HTMLElement).closest("a,button,[role=menuitem],[role=dialog]")) return;
+    if ((e.target as HTMLElement).closest("a,button,input,label,[role=menuitem],[role=dialog]")) return;
     if (Date.now() - acciones.ultimoArrastre() < 300) return;
+    // Con contactos marcados, un clic en la tarjeta la marca o desmarca en vez de abrir el chat.
+    if (hayMarcados) return acciones.onMarcar(card.id);
     // Sin chat con ese contacto no hay nada que abrir a la derecha: se abre su ficha.
     if (card.conversation) acciones.onVerChat(card);
     else acciones.onInfo(card);
@@ -71,11 +81,22 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
       className={cn(
         "group relative cursor-pointer rounded-xl border bg-surface p-3.5 shadow-card transition select-none hover:border-brand/40 hover:shadow-pop active:cursor-grabbing",
         card.isStale ? "border-warning/60" : "border-border-input/50",
+        nivel === 2 ? "border-l-[4px] border-l-danger" : nivel === 1 ? "border-l-[4px] border-l-warning" : "",
+        marcado && "border-brand bg-brand-soft/40 ring-2 ring-brand/30",
         chatAbierto && "border-brand ring-2 ring-brand/25",
         isDragging && !overlay && "opacity-30",
         overlay && "rotate-2 cursor-grabbing shadow-pop",
       )}
     >
+      {overlay ? null : (
+        <input
+          type="checkbox"
+          checked={marcado}
+          onChange={() => acciones.onMarcar(card.id)}
+          aria-label={`Marcar a ${nombre}`}
+          className={cn("absolute -top-1.5 -left-1.5 z-10 size-5 bg-surface shadow-card outline-2 outline-surface cursor-pointer rounded accent-[var(--color-primary,#e11d2e)] transition", marcado || hayMarcados ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")}
+        />
+      )}
       <div className="flex items-start gap-2.5">
         <div className="relative shrink-0">
           <Avatar name={card.person.name ?? card.title} size={36} />
@@ -109,6 +130,8 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
         {card.score != null ? <span className="rounded bg-surface-2 px-1.5 text-[11px] font-semibold text-muted">{card.score} pts</span> : null}
       </div>
 
+      <UltimoMensaje card={card} />
+
       {/* Por defecto solo lo esencial: por qué canal viene, quién lo atiende y si la IA lo está atendiendo. */}
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11.5px]">
         {canal ? (
@@ -136,6 +159,16 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
           </span>
         ) : null}
       </div>
+
+      {avisos.length ? (
+        <div className="mt-2 flex flex-wrap gap-1.5 text-[11.5px]">
+          {avisos.map((a) => (
+            <span key={a.texto} title={a.titulo} className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-1 font-semibold", a.tono === "rojo" ? "bg-danger/12 text-danger" : a.tono === "ambar" ? "bg-warning/15 text-warning" : "bg-surface-2 font-medium text-muted")}>
+              {a.tono !== "gris" ? <AlertTriangle className="size-3" /> : null} {a.texto}
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       {etiquetas.length ? (
         <div className="mt-2">
@@ -167,13 +200,13 @@ function Card({ card, overlay, acciones }: { card: BoardCard; overlay?: boolean;
         ) : (
           <p>{card.daysInStage === 0 ? "Hoy en la etapa" : `${card.daysInStage} días en la etapa`}</p>
         )}
-        {card.conversation ? (
+        {card.conversation && !card.lastMessage ? (
           <p className="inline-flex items-center gap-1">
             <Clock className="size-3" /> Último mensaje {timeAgo(card.conversation.lastMessageAt)}
           </p>
-        ) : (
+        ) : !card.conversation ? (
           <p>Sin chat vinculado</p>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -203,7 +236,7 @@ const colisiones: CollisionDetection = (args) => {
   return esColumna ? closestCenter({ ...args, droppableContainers: soloDelTipo }) : rectIntersection({ ...args, droppableContainers: soloDelTipo });
 };
 
-function Column({ col, children, onAnadir, edicion }: { col: Board["columns"][number]; children: React.ReactNode; onAnadir?: () => void; /** Solo quien administra: el ⋮ y el arrastre para reordenar la columna. */ edicion?: { otrasAbiertas: Stage[]; abiertasEnTotal: number } }) {
+function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas }: { col: Board["columns"][number]; /** Cuántas de sus tarjetas están marcadas. */ marcadas: number; onMarcarTodas: (marcar: boolean) => void; children: React.ReactNode; onAnadir?: () => void; /** Solo quien administra: el ⋮ y el arrastre para reordenar la columna. */ edicion?: { otrasAbiertas: Stage[]; abiertasEnTotal: number } }) {
   const account = useActiveAccount();
   const { setNodeRef, isOver } = useDroppable({ id: col.stage.id, data: { type: "stage" } });
   const { setNodeRef: setColumnaRef, listeners: manija, transform, transition, isDragging } = useSortable({ id: `col:${col.stage.id}`, data: { type: "column" }, disabled: !edicion });
@@ -224,6 +257,19 @@ function Column({ col, children, onAnadir, edicion }: { col: Board["columns"][nu
       ) : null}
       <div className={cn("px-3.5 pt-3 pb-2.5", !edicion && "border-t-[5px]")} style={edicion ? undefined : { borderTopColor: color }}>
         <div className="flex items-center gap-2">
+          {col.cards.length > 0 ? (
+            <input
+              type="checkbox"
+              checked={marcadas > 0 && marcadas === col.cards.length}
+              ref={(el) => {
+                if (el) el.indeterminate = marcadas > 0 && marcadas < col.cards.length;
+              }}
+              onChange={() => onMarcarTodas(marcadas !== col.cards.length)}
+              aria-label={`Marcar todos los de ${col.stage.name}`}
+              title="Marcar todos los de esta columna"
+              className="size-[18px] shrink-0 cursor-pointer rounded accent-[var(--color-primary,#e11d2e)]"
+            />
+          ) : null}
           <h3 className="text-[14px] font-bold">{col.stage.name}</h3>
           <span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold text-white tabular" style={{ background: color }}>
             {col.count}
@@ -257,15 +303,27 @@ function Column({ col, children, onAnadir, edicion }: { col: Board["columns"][nu
 
 export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, chatAbiertoId, onAnadir, puedeEditarColumnas }: {
   /** Dueño y administrador: agregar, renombrar y eliminar columnas. */
-  puedeEditarColumnas?: boolean; board: Board; query: BoardQuery; /** Abre «Añadir» en la columna; sin él (observador) no hay botón. */ onAnadir?: (stage: Board["columns"][number]["stage"]) => void } & Omit<AccionesDeTarjeta, "ultimoArrastre">) {
+  puedeEditarColumnas?: boolean; board: Board; query: BoardQuery; /** Abre «Añadir» en la columna; sin él (observador) no hay botón. */ onAnadir?: (stage: Board["columns"][number]["stage"]) => void } & Omit<AccionesDeTarjeta, "ultimoArrastre" | "marcados" | "onMarcar">) {
   const move = useMoveOpportunity(query);
   // Ratón: arrastra al mover 6 píxeles. Dedo: hay que mantener pulsado un momento, para que deslizar siga desplazando la pantalla.
   const sensors = useSensors(useSensor(RatonDelTablero), useSensor(DedoDelTablero));
   const { reorderStages } = usePipelineMutations();
   const [active, setActive] = useState<BoardCard | null>(null);
+  // Contactos marcados con la casilla; los que ya no están en el tablero (filtros, movidos) se descartan solos.
+  const [marcadosIds, setMarcados] = useState<Set<string>>(new Set());
+  const todas = board.columns.flatMap((c) => c.cards);
+  const elegidas = todas.filter((c) => marcadosIds.has(c.id));
+  const marcados = new Set(elegidas.map((c) => c.id));
+  useEffect(() => {
+    if (!marcadosIds.size) return;
+    const alSoltarTecla = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[role=dialog],[role=menu]") && setMarcados(new Set());
+    window.addEventListener("keydown", alSoltarTecla);
+    return () => window.removeEventListener("keydown", alSoltarTecla);
+  }, [marcadosIds.size]);
+  const alternarMarca = (id: string) => setMarcados((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const [closing, setClosing] = useState<{ card: BoardCard; stageId: string; kind: "WON" | "LOST" } | null>(null);
   const ultimoArrastre = useRef(0);
-  const acciones: AccionesDeTarjeta = { onVerChat, onInfo, hrefContacto, chatAbiertoId, ultimoArrastre: () => ultimoArrastre.current };
+  const acciones: AccionesDeTarjeta = { onVerChat, onInfo, hrefContacto, chatAbiertoId, ultimoArrastre: () => ultimoArrastre.current, marcados, onMarcar: alternarMarca };
 
   const franja = useRef<HTMLDivElement>(null);
 
@@ -369,9 +427,11 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
               key={col.stage.id}
               col={col}
               edicion={puedeEditarColumnas ? { otrasAbiertas: board.columns.filter((c) => c.stage.kind === "OPEN" && c.stage.id !== col.stage.id).map((c) => c.stage), abiertasEnTotal: board.columns.filter((c) => c.stage.kind === "OPEN").length } : undefined}
+              marcadas={col.cards.filter((c) => marcados.has(c.id)).length}
+              onMarcarTodas={(marcar) => setMarcados((m) => { const n = new Set(m); for (const c of col.cards) { if (marcar) n.add(c.id); else n.delete(c.id); } return n; })}
               onAnadir={onAnadir && col.stage.kind === "OPEN" ? () => onAnadir(col.stage) : undefined}>
               {col.cards.map((card) => (
-                <Card key={card.id} card={card} acciones={acciones} />
+                <Card key={card.id} card={card} acciones={acciones} abierta={col.stage.kind === "OPEN"} />
               ))}
             </Column>
           ))}
@@ -380,7 +440,8 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
           <div aria-hidden className="w-4 shrink-0" />
         </div>
       </div>
-      <DragOverlay>{active ? <Card card={active} overlay acciones={acciones} /> : null}</DragOverlay>
+      {elegidas.length > 0 ? <BarraDeSeleccion elegidas={elegidas} etapasAbiertas={board.columns.filter((c) => c.stage.kind === "OPEN").map((c) => c.stage)} onLimpiar={() => setMarcados(new Set())} /> : null}
+      <DragOverlay>{active ? <Card card={active} overlay acciones={acciones} abierta /> : null}</DragOverlay>
       {closing ? (
         <CloseDealDialog
           open

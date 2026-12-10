@@ -64,6 +64,7 @@ const availableQuery = z.object({ search: z.string().max(100).optional() });
 
 const stageNameSchema = z.object({ name: z.string().trim().min(1).max(40) });
 const stageOrderSchema = z.object({ ids: z.array(z.string()).min(1) });
+const moveManySchema = z.object({ opportunityIds: z.array(z.string()).min(1).max(1000), toStageId: z.string().min(1) });
 const moveAllSchema = z.object({ toStageId: z.string().min(1), opportunityIds: z.array(z.string()).min(1).max(1000).optional() });
 const deleteStageQuery = z.object({ moveTo: z.string().optional() });
 
@@ -133,6 +134,12 @@ export class PipelineController {
   @Put(':pipelineId/stages/order')
   reorderStages(@Param('pipelineId') pipelineId: string, @Body({ schema: stageOrderSchema }) body: z.infer<typeof stageOrderSchema>) {
     return this.pipeline.reorderStages(pipelineId, body.ids);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post('opportunities/bulk-move')
+  moveMany(@Body({ schema: moveManySchema }) body: z.infer<typeof moveManySchema>) {
+    return this.pipeline.moveMany(body.opportunityIds, body.toStageId);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')

@@ -6,9 +6,9 @@ import { abrir, expect, test } from "./fixtures";
  * chat en un panel al lado (sin salir) y vuelta al embudo desde un contacto. Usa la base de demostración.
  */
 const tarjetas = (page: Page) => page.locator("[data-card]");
-const conChat = (page: Page) => tarjetas(page).filter({ hasText: /Último mensaje/ });
+const conChat = (page: Page) => tarjetas(page).filter({ hasNotText: /Sin chat vinculado/ });
 /** Un clic rápido en una parte neutra de la tarjeta (no en el nombre ni en un botón) abre su chat. */
-const abrirChatDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.getByText(/Último mensaje/).click();
+const abrirChatDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.getByText(/Hoy en la etapa|días? en la etapa/).click();
 
 /** Elige el primer número sin embudo del selector (si no hay números en la cuenta, no hay selector). */
 async function elegirNumeroLibre(page: Page) {
@@ -333,6 +333,37 @@ test.describe("Embudo de ventas", () => {
     await expect(app.locator("[data-columna]")).toHaveCount(0);
     await selector.selectOption("");
     await expect(app.locator("[data-columna]").first()).toBeVisible();
+  });
+
+  test("la tarjeta muestra quién escribió lo último en el chat y avisos de seguimiento", async ({ app }) => {
+    await abrirEmbudo(app);
+    const conMensaje = tarjetas(app).filter({ hasText: /(respondió|escribió|Nota interna)/ }).first();
+    await expect(conMensaje).toBeVisible();
+    await expect(conMensaje.getByText(/(IA respondió|escribió|respondió|Nota interna)/).first()).toBeVisible();
+    await expect(app.getByText(/Sin tarea|Tarea vencida|Sin respuesta/).first()).toBeVisible();
+  });
+
+  test("al marcar contactos aparece la barra de acciones; marcar una columna entera y Escape la quitan", async ({ app, isMobile }) => {
+    test.skip(isMobile, "la selección se prueba en escritorio");
+    await abrirEmbudo(app);
+    const columna = app.locator("[data-columna]").filter({ has: app.locator("[data-card]") }).first();
+    const nombre = (await columna.getAttribute("data-columna"))!;
+    const total = await columna.locator("[data-card]").count();
+    await app.getByLabel(`Marcar todos los de ${nombre}`).check();
+    const barra = app.getByRole("toolbar", { name: "Acciones para los contactos marcados" });
+    await expect(barra).toBeVisible();
+    await expect(barra.getByRole("status")).toContainText(`${total} ${total === 1 ? "marcado" : "marcados"}`);
+    await barra.getByRole("button", { name: "Cambiar columna" }).click();
+    await expect(app.getByRole("menuitem").first()).toBeVisible();
+    await app.keyboard.press("Escape");
+    await app.keyboard.press("Escape");
+    await expect(barra).toHaveCount(0);
+    // Marcar de uno en uno.
+    await columna.locator("[data-card]").first().hover();
+    await columna.getByRole("checkbox", { name: /^Marcar a / }).first().check();
+    await expect(barra.getByRole("status")).toContainText("1 marcado");
+    await barra.getByRole("button", { name: "Quitar la selección" }).click();
+    await expect(barra).toHaveCount(0);
   });
 
   test("el filtro de línea deja ver solo el embudo de un número", async ({ app, isMobile }) => {

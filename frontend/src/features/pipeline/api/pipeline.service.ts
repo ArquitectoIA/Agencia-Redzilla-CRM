@@ -17,6 +17,7 @@ export const pipelineService = {
   addContacts: (pipelineId: string, personIds: string[], stageId?: string) => api.post<{ added: number; skipped: number }>(`/pipeline/${pipelineId}/contacts`, { personIds, stageId }),
   addStage: (pipelineId: string, name: string) => api.post<Pipeline[]>(`/pipeline/${pipelineId}/stages`, { name }),
   renameStage: (stageId: string, name: string) => api.patch<Pipeline[]>(`/pipeline/stages/${stageId}`, { name }),
+  moveMany: (opportunityIds: string[], toStageId: string) => api.post<{ moved: number }>("/pipeline/opportunities/bulk-move", { opportunityIds, toStageId }),
   reorderStages: (pipelineId: string, ids: string[]) => api.put<Pipeline[]>(`/pipeline/${pipelineId}/stages/order`, { ids }),
   moveAllFromStage: (stageId: string, toStageId: string, opportunityIds?: string[]) => api.post<{ moved: number }>(`/pipeline/stages/${stageId}/move-all`, { toStageId, opportunityIds }),
   deleteStage: (stageId: string, moveTo?: string) => api.delete<Pipeline[]>(`/pipeline/stages/${stageId}`, { query: { moveTo } }),
