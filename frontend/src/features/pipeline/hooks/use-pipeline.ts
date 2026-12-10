@@ -143,6 +143,14 @@ export function usePipelineMutations() {
       },
       onSettled: refresh,
     }),
+    moveMany: useMutation({
+      mutationFn: (v: { ids: string[]; toStageId: string }) => pipelineService.moveMany(v.ids, v.toStageId),
+      onSuccess: (r) => {
+        refresh();
+        toast.success(r.moved === 1 ? "1 contacto movido" : `${r.moved} contactos movidos`);
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     moveAllFromStage: useMutation({
       mutationFn: (v: { stageId: string; toStageId: string; opportunityIds?: string[] }) => pipelineService.moveAllFromStage(v.stageId, v.toStageId, v.opportunityIds),
       onSuccess: (r) => {
