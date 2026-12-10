@@ -403,6 +403,77 @@ test.describe("Embudo de ventas", () => {
     expect(JSON.parse(envios[0]!)).toEqual({ name: `${nombre} 🔥`, color: "#8b5cf6" });
   });
 
+  test("el resumen del embudo muestra totales y el reparto por columna", async ({ app }) => {
+    await abrirEmbudo(app);
+    const resumen = app.getByRole("region", { name: "Resumen del embudo" });
+    await expect(resumen).toBeVisible();
+    await expect(resumen.getByText("Contactos")).toBeVisible();
+    await expect(resumen.getByText("Dinero abierto")).toBeVisible();
+    await expect(resumen.getByRole("img")).toBeVisible();
+  });
+
+  test("las vistas guardan los filtros con un nombre, los vuelven a poner y se borran", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    await abrirEmbudo(app);
+    await app.getByLabel("Atención de la IA").selectOption("off");
+    await app.getByRole("button", { name: /^Vistas/ }).click();
+    await app.getByLabel("Nombre de la vista").fill("Solo sin IA");
+    await app.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(app.getByRole("button", { name: /^Solo sin IA/ })).toBeVisible();
+    await app.keyboard.press("Escape");
+    await app.getByRole("button", { name: "Limpiar" }).click();
+    await expect(app.getByLabel("Atención de la IA")).toHaveValue("");
+    await app.getByRole("button", { name: /^Vistas/ }).click();
+    await app.getByRole("button", { name: /^Solo sin IA/ }).click();
+    await expect(app.getByLabel("Atención de la IA")).toHaveValue("off");
+    const borrar = app.getByRole("button", { name: "Borrar la vista Solo sin IA" });
+    if (!(await borrar.isVisible())) await app.getByRole("button", { name: /^Vistas/ }).click(); // el panel puede seguir abierto
+    await borrar.click();
+    await expect(app.getByRole("button", { name: /^Solo sin IA/ })).toHaveCount(0);
+  });
+
+  test("atajos: «/» busca, «N» abre «Añadir» con la opción de contacto nuevo, que crea y lo deja en la columna", async ({ app, isMobile }) => {
+    test.skip(isMobile, "los atajos son de teclado");
+    const envios: string[] = [];
+    await app.route(/\/api\/contacts$/, (route) => (route.request().method() === "POST" ? route.fulfill({ status: 200, json: { personId: "p-nuevo", created: true } }) : route.continue()));
+    await app.route(/\/api\/pipeline\/[a-z0-9]+\/contacts$/, (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      envios.push(route.request().postData() ?? "");
+      return route.fulfill({ status: 200, json: { added: 1 } });
+    });
+    await abrirEmbudo(app);
+    await app.keyboard.press("/");
+    await expect(app.locator("#buscar-embudo")).toBeFocused();
+    await app.keyboard.press("Escape");
+    await app.locator("main").click({ position: { x: 5, y: 5 } });
+    await app.keyboard.press("n");
+    const dialogo = app.getByRole("dialog");
+    await expect(dialogo).toBeVisible();
+    await dialogo.getByRole("button", { name: "Contacto nuevo" }).click();
+    await dialogo.getByLabel("Nombre del contacto nuevo").fill("Prueba Rápida");
+    await dialogo.getByLabel("Teléfono del contacto nuevo").fill("+573001112233");
+    await dialogo.getByRole("button", { name: "Crear y añadir" }).click();
+    await expect.poll(() => envios.length).toBeGreaterThan(0);
+    const cuerpo = JSON.parse(envios[0]!);
+    expect(cuerpo.personIds).toEqual(["p-nuevo"]);
+    expect(cuerpo.stageId).toBeTruthy();
+  });
+
+  test("cada columna se puede ordenar y la elección se recuerda", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    await abrirEmbudo(app);
+    const columna = app.locator("[data-columna]").filter({ has: app.locator("[data-card]") }).first();
+    const nombre = (await columna.getAttribute("data-columna"))!;
+    await app.getByRole("button", { name: `Ordenar la columna ${nombre}` }).click();
+    await expect(app.getByRole("menuitem")).toHaveCount(4);
+    await app.getByRole("menuitem", { name: /Mayor valor primero/ }).click();
+    await expect(app.getByRole("button", { name: `Ordenar la columna ${nombre}` })).toContainText("Mayor valor");
+    await app.reload();
+    await expect(app.getByRole("button", { name: `Ordenar la columna ${nombre}` })).toContainText("Mayor valor");
+    await app.getByRole("button", { name: `Ordenar la columna ${nombre}` }).click();
+    await app.getByRole("menuitem", { name: /Más antiguas/ }).click();
+  });
+
   test("el filtro de línea deja ver solo el embudo de un número", async ({ app, isMobile }) => {
     test.skip(isMobile, "la barra de pestañas se prueba en escritorio");
     await abrir(app, "/pipeline");

@@ -8,6 +8,7 @@ import { useActiveAccount } from "@/features/auth/store/session.store";
 import { CHANNEL_META } from "@/features/inbox/components/channel-icon";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { useMemberMap, useMembers } from "@/features/team";
+import { VistasGuardadas } from "./vistas-guardadas";
 import { cuantosFiltros, RANGOS, SIN_FILTROS, type FiltrosEmbudo, type Rango } from "../lib/filtros";
 import type { CanalDelChat } from "../types";
 
@@ -54,7 +55,8 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative w-full max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-          <Input value={filtros.search} onChange={(e) => poner("search", e.target.value)} placeholder="Buscar por nombre u oportunidad" className="h-9 pl-9" />
+          <Input id="buscar-embudo" value={filtros.search} onChange={(e) => poner("search", e.target.value)} placeholder="Buscar por nombre u oportunidad" className="h-9 pr-9 pl-9" />
+          {filtros.search ? null : <kbd aria-hidden title="Atajo: pulsa / para buscar" className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded border border-border-input bg-surface-2 px-1.5 text-[11px] font-semibold text-muted">/</kbd>}
         </div>
         {!esAsesor ? (
           <Select value={filtros.ownerId} onChange={(e) => poner("ownerId", e.target.value)} className="h-9 w-44" aria-label="Responsable">
@@ -121,6 +123,7 @@ export function BarraDeFiltros({ filtros, onCambiar }: { filtros: FiltrosEmbudo;
             <Switch checked={filtros.estancadas} onCheckedChange={(v) => poner("estancadas", v)} label="Solo las estancadas" />
           </div>
         </Popover>
+        <VistasGuardadas filtros={filtros} onAplicar={onCambiar} />
         {activos || filtros.search ? (
           <Button variant="ghost" size="sm" className="h-9" onClick={() => onCambiar(SIN_FILTROS)}>
             Limpiar

@@ -22,6 +22,7 @@ import { KanbanBoard } from "./kanban-board";
 import { AgregarContactosDialog } from "./agregar-contactos-dialog";
 import { NewOpportunityDialog } from "./new-opportunity-dialog";
 import { SelectorDeEmbudos } from "./selector-de-embudos";
+import { ResumenDelEmbudo } from "./resumen-del-embudo";
 
 type Tab = "all" | "open" | "won" | "lost";
 
@@ -64,6 +65,28 @@ export function PipelinePage() {
   const list = useQuery({ queryKey: ["pipeline", account?.id, "list", embudoActivo?.id, tab, filtros.ownerId], queryFn: () => pipelineService.list({ pipelineId: embudoActivo?.id, status: tab, ownerId: filtros.ownerId || undefined }), enabled: view === "list" && !!embudoActivo });
   const openTotal = board?.columns.filter((c) => c.stage.kind === "OPEN").reduce((s, c) => s + c.total, 0) ?? 0;
   const lineaSinEmbudo = !!pipelines && !!linea && !pipelines.some((p) => (linea === "sin" ? !p.channelId : p.channelId === linea));
+  // Atajos de teclado (solo sin escribir en un campo ni tener un cuadro abierto): «/» busca, «N» añade a la primera columna abierta, «C» alterna la vista compacta.
+  const primeraAbierta = board?.columns.find((c) => c.stage.kind === "OPEN")?.stage;
+  const puedeAnadir = account?.role !== "VIEWER";
+  useEffect(() => {
+    const alPulsar = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input,textarea,select,[contenteditable=true],[role=dialog],[role=menu]")) return;
+      if (document.querySelector("[role=dialog]")) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        document.getElementById("buscar-embudo")?.focus();
+      } else if ((e.key === "n" || e.key === "N") && view === "board" && primeraAbierta && puedeAnadir) {
+        e.preventDefault();
+        setAgregando({ id: primeraAbierta.id, name: primeraAbierta.name });
+      } else if ((e.key === "c" || e.key === "C") && view === "board") {
+        guardarCompacta(compacta ? "0" : "1");
+      }
+    };
+    window.addEventListener("keydown", alPulsar);
+    return () => window.removeEventListener("keydown", alPulsar);
+  }, [view, primeraAbierta, puedeAnadir, compacta, guardarCompacta]);
   const expected = board?.columns.reduce((s, c) => s + (c.stage.kind === "OPEN" ? c.expected : 0), 0) ?? 0;
 
   // Los filtros y el embudo elegido viven en la dirección: así, al volver desde un contacto, todo sigue como estaba.
@@ -98,7 +121,7 @@ export function PipelinePage() {
                   type="button"
                   aria-pressed={compacta}
                   onClick={() => guardarCompacta(compacta ? "0" : "1")}
-                  title={compacta ? "Volver a las tarjetas completas" : "Tarjetas compactas: caben más en la pantalla"}
+                  title={compacta ? "Volver a las tarjetas completas (C)" : "Tarjetas compactas: caben más en la pantalla (C)"}
                   className={cn("inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold transition", compacta ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface hover:bg-surface-2")}
                 >
                   <Rows3 className="size-4" /> Compacta
@@ -118,6 +141,7 @@ export function PipelinePage() {
         <div className="mt-4 space-y-3">
           {pipelines ? <SelectorDeEmbudos pipelines={pipelines} activoId={embudoActivo?.id ?? ""} onElegir={setEmbudoElegido} crearPedido={crearPedido} linea={linea} onLinea={setLinea} /> : null}
           <BarraDeFiltros filtros={filtros} onCambiar={setFiltros} />
+          {view === "board" && board && !lineaSinEmbudo ? <ResumenDelEmbudo board={board} /> : null}
           {view === "list" ? (
             <Segmented
               value={tab}
