@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { closestCenter, DndContext, DragOverlay, MouseSensor, rectIntersection, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ArrowUpDown, ChevronsRight, Clock, GripHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
+import { AlertTriangle, Archive, Bot, ChevronDown, ChevronsLeft, ChevronsLeftRight, ArrowUpDown, ChevronsRight, PanelLeftClose, PanelLeftOpen, Plus, Star } from "lucide-react";
 import confetti from "./confetti";
 import campanita from "./sonido";
 import { Avatar } from "@/components/ui/primitives";
@@ -14,7 +14,7 @@ import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ChannelIcon } from "@/features/inbox/components/channel-icon";
 import { botAtiende } from "@/features/inbox/lib/resumen";
 import { useMemberMap } from "@/features/team";
-import { formatMoney, formatPhone, timeAgo } from "@/lib/format";
+import { formatMoney, formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useMoveOpportunity, usePipelineMutations } from "../hooks/use-pipeline";
 import type { Board, BoardCard, BoardQuery, Stage } from "../types";
@@ -22,7 +22,7 @@ import { CloseDealDialog } from "./close-deal-dialog";
 import { BotonAgregarColumna, MenuDeColumna } from "./menu-de-columna";
 import { MenuDeTarjeta } from "./menu-de-tarjeta";
 import { BarraDeSeleccion } from "./barra-de-seleccion";
-import { autorDelMensaje, avisosDeTarjeta, textoDelMensaje, UltimoMensaje } from "./ultimo-mensaje";
+import { autorDelMensaje, avisosDeTarjeta, textoDelMensaje } from "./ultimo-mensaje";
 import { useAjusteLocal } from "../hooks/use-ajuste-local";
 
 interface AccionesDeTarjeta {
@@ -97,7 +97,7 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
         }
       }}
       className={cn(
-        "group relative cursor-pointer rounded-xl border bg-surface p-3.5 shadow-card transition select-none hover:border-brand/40 hover:shadow-pop active:cursor-grabbing",
+        "group relative cursor-pointer rounded-lg border bg-surface p-2.5 shadow-sm transition select-none hover:border-brand/40 hover:shadow-pop active:cursor-grabbing",
         card.isStale ? "border-warning/60" : "border-border-input/50",
         nivel === 2 ? "border-l-[4px] border-l-danger" : nivel === 1 ? "border-l-[4px] border-l-warning" : "",
         marcado && "border-brand bg-brand-soft/40 ring-2 ring-brand/30",
@@ -119,7 +119,7 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
       )}
       <div className="flex items-start gap-2.5">
         <div className="relative shrink-0">
-          <Avatar name={card.person.name ?? card.title} size={36} />
+          <Avatar name={card.person.name ?? card.title} size={30} />
           {canal ? (
             <span className="absolute -right-1 -bottom-1">
               <ChannelIcon type={canal} badge />
@@ -128,7 +128,7 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1">
-            <Link href={acciones.hrefContacto(card.personId)} className="block min-w-0 truncate text-[14px] leading-tight font-bold hover:text-brand hover:underline" title={nombre}>
+            <Link href={acciones.hrefContacto(card.personId)} className="block min-w-0 truncate text-[13.5px] leading-tight font-bold hover:text-brand hover:underline" title={nombre}>
               {nombre}
             </Link>
             {card.favorite ? <Star role="img" aria-label="Favorito" className="size-3.5 shrink-0 fill-warning text-warning" /> : null}
@@ -158,53 +158,40 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
       ) : null}
       {compacta ? null : (
       <>
-      <div className="mt-3 flex items-center gap-2">
-        <span className="font-display text-[16px] font-bold tabular">{formatMoney(card.value, account?.currency)}</span>
+      <div className="mt-2 flex items-center gap-2 text-[12px]">
+        <span className="font-display text-[14.5px] font-bold tabular">{formatMoney(card.value, account?.currency)}</span>
         {card.score != null ? <span className="rounded bg-surface-2 px-1.5 text-[11px] font-semibold text-muted">{card.score} pts</span> : null}
-        <span className={cn("ml-auto text-[11.5px]", card.isStale ? "font-semibold text-warning" : "text-muted")} title={card.isStale ? "Lleva más días de los esperados en esta etapa" : "Tiempo en esta etapa"}>
-          {card.daysInStage === 0 ? "Hoy" : `${card.daysInStage} d`} en la etapa
+        <span className="ml-auto flex items-center gap-1.5">
+          {card.conversation ? (
+            <span className={cn("grid size-5 place-items-center rounded-md", conIA ? "bg-brand-soft text-brand" : "text-muted/60")} role="img" aria-label={conIA ? "IA atendiendo" : "Sin IA"} title={conIA ? "El agente de IA está atendiendo este chat" : "La IA no está atendiendo este chat"}>
+              <Bot className="size-3.5" />
+            </span>
+          ) : null}
+          {card.archived ? <Archive role="img" aria-label="Archivado" className="size-3.5 text-warning" /> : null}
+          {asesor ? <span title={`Asesor: ${asesor.name}`}><Avatar name={asesor.name} size={20} /></span> : null}
+          <span className={cn("text-[11.5px]", card.isStale ? "font-semibold text-warning" : "text-muted")} title={card.isStale ? "Lleva más días de los esperados en esta etapa" : "Tiempo en esta etapa"}>
+            {card.daysInStage === 0 ? "Hoy" : `${card.daysInStage} d`}<span className="sr-only"> en la etapa</span>
+          </span>
         </span>
       </div>
 
-      <UltimoMensaje card={card} />
-
-      {/* Por defecto solo lo esencial: por qué canal viene, quién lo atiende y si la IA lo está atendiendo. */}
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11.5px]">
-        {asesor ? (
-          <span className="inline-flex max-w-full items-center gap-1 rounded-md bg-surface-2 px-1.5 py-1 font-medium" title={`Asesor: ${asesor.name}`}>
-            <Avatar name={asesor.name} size={16} />
-            <span className="truncate">{asesor.name.split(" ")[0]}</span>
-          </span>
-        ) : null}
-        {card.archived ? (
-          <span className="inline-flex items-center gap-1 rounded-md bg-warning/15 px-1.5 py-1 font-medium text-warning" title="Archivaste este chat">
-            <Archive className="size-3.5" /> Archivado
-          </span>
-        ) : null}
-        {card.conversation ? (
-          <span
-            className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-1 font-medium", conIA ? "bg-brand-soft text-brand" : "bg-surface-2 text-muted")}
-            title={conIA ? "El agente de IA está atendiendo este chat" : "La IA no está atendiendo este chat"}
-          >
-            <Bot className="size-3.5" /> {conIA ? "IA atendiendo" : "Sin IA"}
-          </span>
-        ) : null}
-      </div>
-
-      {avisos.length ? (
-        <div className="mt-2 flex flex-wrap gap-1.5 text-[11.5px]">
-          {avisos.map((a) => (
-            <span key={a.texto} title={a.titulo} className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-1 font-semibold", a.tono === "rojo" ? "bg-danger/12 text-danger" : a.tono === "ambar" ? "bg-warning/15 text-warning" : "bg-surface-2 font-medium text-muted")}>
-              {a.tono !== "gris" ? <AlertTriangle className="size-3" /> : null} {a.texto}
-            </span>
-          ))}
-        </div>
+      {autor && card.lastMessage ? (
+        <p className="mt-1.5 truncate text-[12px] text-muted" title={textoDelMensaje(card.lastMessage)}>
+          <b className={cn("font-semibold", autor.tipo === "ia" ? "text-violet-600" : autor.tipo === "asesor" ? "text-success" : autor.tipo === "nota" ? "text-warning" : "text-foreground")}>{autor.quien}:</b> {textoDelMensaje(card.lastMessage)}
+        </p>
+      ) : !card.conversation ? (
+        <p className="mt-1.5 text-[12px] text-muted">Sin chat vinculado</p>
       ) : null}
 
-      {etiquetas.length ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      {avisos.some((x) => x.tono !== "gris") || etiquetas.length ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px]">
+          {avisos.filter((x) => x.tono !== "gris").map((x) => (
+            <span key={x.texto} title={x.titulo} className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold", x.tono === "rojo" ? "bg-danger/12 text-danger" : "bg-warning/15 text-warning")}>
+              <AlertTriangle className="size-3" /> {x.texto}
+            </span>
+          ))}
           {(verEtiquetas ? etiquetas : etiquetas.slice(0, 2)).map((t) => (
-            <span key={t.tag.id} className="max-w-[130px] truncate rounded-md px-1.5 py-1 text-[11.5px] font-semibold" style={{ background: `${t.tag.color}26`, color: t.tag.color }} title={t.tag.name}>
+            <span key={t.tag.id} className="max-w-[110px] truncate rounded-md px-1.5 py-0.5 font-semibold" style={{ background: `${t.tag.color}26`, color: t.tag.color }} title={t.tag.name}>
               {t.tag.name}
             </span>
           ))}
@@ -214,24 +201,12 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
               aria-expanded={verEtiquetas}
               aria-label={`Etiquetas (${etiquetas.length})`}
               onClick={() => setVerEtiquetas((v) => !v)}
-              className="inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-surface-2 px-1.5 py-1 text-[11.5px] font-semibold text-muted hover:text-foreground"
+              className="inline-flex cursor-pointer items-center gap-0.5 rounded-md bg-surface-2 px-1.5 py-0.5 font-semibold text-muted hover:text-foreground"
             >
-              {verEtiquetas ? "menos" : `+${etiquetas.length - 2}`} <ChevronDown className={cn("size-3.5 transition", verEtiquetas && "rotate-180")} />
+              {verEtiquetas ? "menos" : `+${etiquetas.length - 2}`} <ChevronDown className={cn("size-3 transition", verEtiquetas && "rotate-180")} />
             </button>
           ) : null}
         </div>
-      ) : null}
-
-      {(card.conversation && !card.lastMessage) || !card.conversation ? (
-        <p className="mt-2 inline-flex items-center gap-1 text-[11.5px] text-muted">
-          {card.conversation ? (
-            <>
-              <Clock className="size-3" /> Último mensaje {timeAgo(card.conversation.lastMessageAt)}
-            </>
-          ) : (
-            "Sin chat vinculado"
-          )}
-        </p>
       ) : null}
       </>
       )}
@@ -308,16 +283,16 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
     <div
       ref={setColumnaRef}
       style={{ transform: CSS.Translate.toString(transform), transition: transition }}
-      className={cn("flex w-[304px] shrink-0 flex-col overflow-hidden rounded-2xl border border-border-input/40 bg-surface shadow-card", isDragging && "relative z-30 opacity-90 shadow-pop ring-2 ring-brand/40")}
+      className={cn("group/col flex w-[288px] shrink-0 flex-col overflow-hidden rounded-xl bg-surface-2/60 ring-1 ring-border/70", isDragging && "relative z-30 opacity-90 shadow-pop ring-2 ring-brand/40")}
       data-columna={col.stage.name}
     >
-      {/* Franja para mover la columna (con todos sus contactos): se pulsa y se arrastra, sin esperar. */}
-      {edicion ? (
-        <div {...manija} data-manija-columna="" role="button" aria-label={`Mover la columna ${col.stage.name}`} title="Pulsa aquí y arrastra para mover la columna" className={cn("flex touch-none items-center justify-center gap-2 py-1.5 text-[11.5px] font-bold tracking-wide text-white uppercase select-none", isDragging ? "cursor-grabbing" : "cursor-grab")} style={{ background: color }}>
-          <GripHorizontal className="size-4" /> Mover columna
-        </div>
-      ) : null}
-      <div className={cn("px-3.5 pt-3 pb-2.5", !edicion && "border-t-[5px]")} style={edicion ? undefined : { borderTopColor: color }}>
+      {/* La cabecera entera sirve para mover la columna: se pulsa en un espacio libre y se arrastra, sin esperar. */}
+      <div
+        {...(edicion ? manija : {})}
+        {...(edicion ? { "data-manija-columna": "", role: "button", "aria-label": `Mover la columna ${col.stage.name}`, title: "Arrastra la cabecera para mover la columna" } : {})}
+        className={cn("border-t-[3px] px-3 pt-2.5 pb-2", edicion && "touch-none select-none", edicion && (isDragging ? "cursor-grabbing" : "cursor-grab"))}
+        style={{ borderTopColor: color }}
+      >
         <div className="flex items-center gap-2">
           {col.cards.length > 0 ? (
             <input
@@ -329,11 +304,11 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
               onChange={() => onMarcarTodas(marcadas !== col.cards.length)}
               aria-label={`Marcar todos los de ${col.stage.name}`}
               title="Marcar todos los de esta columna"
-              className="size-[18px] shrink-0 cursor-pointer rounded accent-[var(--color-primary,#e11d2e)]"
+              className={cn("size-[17px] shrink-0 cursor-pointer rounded accent-[var(--color-primary,#e11d2e)] transition", marcadas === 0 && "opacity-0 group-hover/col:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100")}
             />
           ) : null}
-          <h3 className="text-[14px] font-bold">{col.stage.name}</h3>
-          <span className="rounded-full px-2 py-0.5 text-[11.5px] font-bold text-white tabular" style={{ background: color }}>
+          <h3 className="min-w-0 truncate text-[14px] font-bold">{col.stage.name}</h3>
+          <span className="rounded-full bg-foreground/10 px-1.5 text-[12px] font-bold text-muted tabular">
             {col.count}
           </span>
           {onAnadir ? (
@@ -341,12 +316,12 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
               type="button"
               onClick={onAnadir}
               aria-label={`Añadir a ${col.stage.name}`}
-              className="ml-auto inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-brand px-2.5 text-[12px] font-semibold text-brand-foreground transition hover:bg-brand/90"
+              title="Añadir contactos a esta columna" className="ml-auto grid size-7 cursor-pointer place-items-center rounded-full bg-brand text-brand-foreground transition hover:bg-brand/90"
             >
-              <Plus className="size-3.5" /> Añadir
+              <Plus className="size-4" />
             </button>
           ) : null}
-          <button type="button" onClick={onColapsar} aria-label={`Contraer la columna ${col.stage.name}`} title="Contraer columna" className={cn("grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-muted transition hover:bg-foreground/10 hover:text-foreground", !onAnadir && "ml-auto")}>
+          <button type="button" onClick={onColapsar} aria-label={`Contraer la columna ${col.stage.name}`} title="Contraer columna" className={cn("grid size-7 shrink-0 cursor-pointer place-items-center rounded-full text-muted opacity-0 transition group-hover/col:opacity-100 hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 [@media(hover:none)]:opacity-100", !onAnadir && "ml-auto")}>
             <PanelLeftClose className="size-4" />
           </button>
           {edicion ? <span><MenuDeColumna stage={col.stage} cards={col.cards} otrasAbiertas={edicion.otrasAbiertas} abiertasEnTotal={edicion.abiertasEnTotal} /></span> : null}
@@ -358,8 +333,8 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
           <span className="inline-flex items-center gap-1">
             <DropdownMenu>
               <DropdownTrigger asChild>
-                <button type="button" aria-label={`Ordenar la columna ${col.stage.name}`} title="Ordenar esta columna" className={cn("inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold transition hover:bg-foreground/10 hover:text-foreground", orden === "antiguas" ? "text-muted" : "bg-brand-soft text-brand")}>
-                  <ArrowUpDown className="size-3" /> {orden === "antiguas" ? "Orden" : ORDENES.find((o) => o.key === orden)?.label.replace(" primero", "")}
+                <button type="button" aria-label={`Ordenar la columna ${col.stage.name}`} title="Ordenar esta columna" className={cn("inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold transition hover:bg-foreground/10 hover:text-foreground", orden === "antiguas" ? "text-muted opacity-0 group-hover/col:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100" : "bg-brand-soft text-brand")}>
+                  <ArrowUpDown className="size-3" /> {orden === "antiguas" ? <span className="sr-only">Orden</span> : ORDENES.find((o) => o.key === orden)?.label.replace(" primero", "")}
                 </button>
               </DropdownTrigger>
               <DropdownContent align="end">
@@ -371,7 +346,6 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
                 ))}
               </DropdownContent>
             </DropdownMenu>
-            <span className="text-[11px] font-medium">{col.stage.probability}%</span>
           </span>
         </p>
       </div>
@@ -551,7 +525,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
         <div className="pointer-events-none absolute inset-x-4 top-1 flex h-[88px] items-center justify-center gap-3 rounded-2xl border border-dashed border-border-input/60 bg-foreground/[0.035] text-[13.5px] font-medium text-muted md:inset-x-8" aria-hidden>
           <ChevronsLeftRight className="size-6" /> Pasa el ratón por esta franja y usa la rueda para moverte entre las columnas
         </div>
-        <div ref={franja} onKeyDown={navegarConFlechas} data-franja-tablero className="scroll-thin flex h-full gap-8 overflow-x-auto px-4 pt-[104px] pb-4 md:px-8">
+        <div ref={franja} onKeyDown={navegarConFlechas} data-franja-tablero className="scroll-thin flex h-full gap-2.5 overflow-x-auto px-4 pt-[104px] pb-4 md:px-8">
           <SortableContext items={board.columns.map((c) => `col:${c.stage.id}`)} strategy={horizontalListSortingStrategy}>
           {board.columns.map((col) => (
             <Column
