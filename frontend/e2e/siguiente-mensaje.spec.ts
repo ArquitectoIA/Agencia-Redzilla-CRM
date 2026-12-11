@@ -152,7 +152,9 @@ test.describe("Siguiente mensaje programado", () => {
   test("con la ventana cerrada no se puede programar texto libre y se explica por qué", async ({ app }) => {
     await simular(app, { applies: true, isOpen: false, expiresAt: new Date(Date.now() - 3 * HORA).toISOString() });
     await abrirChat(app);
-    await expect(app.getByText(/ya no se puede programar un texto libre/)).toBeVisible();
+    // En el celular la franja larga se oculta (el pie del chat ya lo dice, más corto); en pantallas anchas se ve la franja.
+    const angosto = (app.viewportSize()?.width ?? 1280) < 640;
+    await expect(app.getByText(angosto ? /Solo puedes escribirle con una plantilla aprobada/ : /ya no se puede programar un texto libre/)).toBeVisible();
     await expect(invitacion(app)).toHaveCount(0);
   });
 

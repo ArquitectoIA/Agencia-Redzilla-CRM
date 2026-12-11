@@ -145,9 +145,9 @@ export function NextMessageBar({ conversationId, window: ventana }: { conversati
     const sale = new Date(programado.runAt);
     const enviando = programado.status === "SENDING";
     return (
-      <div role="status" className="flex items-start gap-3 border-b border-border bg-surface px-4 py-2 text-[13px]">
+      <div role="status" className="flex items-start gap-3 border-b border-border bg-surface px-4 py-2 text-[13px] max-sm:flex-wrap max-sm:gap-y-1.5 max-sm:pr-8">
         <Send className="mt-0.5 size-4 shrink-0 text-brand" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-2rem)]">
           <div className="font-medium">
             {enviando ? "Enviando el mensaje…" : "Mensaje programado"}
             <span className="ml-2 font-normal text-muted">{enviando ? "" : cuando(sale)}</span>
@@ -155,7 +155,7 @@ export function NextMessageBar({ conversationId, window: ventana }: { conversati
           <p className="line-clamp-2 whitespace-pre-wrap break-words text-muted">{programado.body}</p>
         </div>
         {enviando ? null : (
-          <div className="flex shrink-0 gap-1.5">
+          <div className="flex shrink-0 gap-1.5 max-sm:ml-auto">
             <Button size="sm" variant="secondary" onClick={() => abrir(programado.body, sale)}>
               Cambiar
             </Button>
@@ -172,9 +172,9 @@ export function NextMessageBar({ conversationId, window: ventana }: { conversati
   if (tarea) {
     const vence = new Date(tarea.dueAt);
     return (
-      <div className="flex items-center gap-3 border-b border-border bg-surface px-4 py-2 text-[13px]">
+      <div className="flex items-center gap-3 border-b border-border bg-surface px-4 py-2 text-[13px] max-sm:flex-wrap max-sm:gap-y-1.5 max-sm:pr-8">
         <CalendarClock className="size-4 shrink-0 text-brand" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-2rem)]">
           <span className="font-medium">{tarea.title}</span>
           <span className="ml-2 text-muted">{cuando(vence)}</span>
           {tarea.suggestedByAi && tarea.reason ? (
@@ -183,21 +183,23 @@ export function NextMessageBar({ conversationId, window: ventana }: { conversati
             </span>
           ) : null}
         </div>
-        {cerrada ? null : (
-          <Button size="sm" variant="secondary" onClick={() => abrir()}>
-            Escribir el mensaje
+        <div className="flex shrink-0 items-center gap-2 max-sm:ml-auto">
+          {cerrada ? null : (
+            <Button size="sm" variant="secondary" onClick={() => abrir()}>
+              Escribir el mensaje
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" onClick={() => complete.mutate({ id: tarea.id })}>
+            <Check /> Hecha
           </Button>
-        )}
-        <Button size="sm" variant="ghost" onClick={() => complete.mutate({ id: tarea.id })}>
-          <Check /> Hecha
-        </Button>
+        </div>
       </div>
     );
   }
 
   if (cerrada) {
     return (
-      <div className="flex items-center gap-2 border-b border-border bg-surface px-4 py-2 text-[13px] text-muted">
+      <div className="flex items-center gap-2 border-b border-border bg-surface px-4 py-2 text-[13px] text-muted max-sm:hidden">
         <Timer className="size-4 shrink-0" />
         <span>La ventana de 24 h cerró: ya no se puede programar un texto libre. Para escribirle otra vez, envía una plantilla.</span>
       </div>
@@ -207,11 +209,11 @@ export function NextMessageBar({ conversationId, window: ventana }: { conversati
   return (
     <button
       onClick={() => abrir()}
-      className={cn("flex w-full items-center gap-2 border-b border-warning/30 bg-warning/10 px-4 py-2 text-left text-[13px] text-warning transition hover:bg-warning/15")}
+      className={cn("flex w-full items-center gap-2 border-b border-warning/30 bg-warning/10 py-2 pr-8 pl-4 text-left text-[13px] text-warning transition hover:bg-warning/15")}
     >
       <CalendarClock className="size-4 shrink-0" />
       <span className="font-medium">Programa el siguiente mensaje</span>
-      <span className="text-warning/80">· Se enviará solo al cliente a la hora que elijas.</span>
+      <span className="text-warning/80 max-sm:hidden">· Se enviará solo al cliente a la hora que elijas.</span>
     </button>
   );
 }

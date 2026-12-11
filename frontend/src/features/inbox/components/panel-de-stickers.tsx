@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@/lib/use-media";
 import { useBorrarSticker, useEnviarSticker, useMiniaturaDeSticker, useStickers, useSubirSticker } from "../hooks/use-inbox";
 import { puedeBorrarDeBiblioteca } from "../lib/biblioteca";
 import { AYUDA_STICKERS, normalizarSticker, revisarSticker, type StickerDeCuenta } from "../lib/stickers";
@@ -54,6 +55,7 @@ function Miniatura({ sticker, puedeEnviar, puedeBorrar, enviando, onEnviar, onBo
  */
 export function PanelDeStickers({ conversationId, puedeEnviar, alEnviar }: { conversationId: string; puedeEnviar: boolean; alEnviar: () => void }) {
   const rol = useActiveAccount()?.role;
+  const anchoGrande = useMediaQuery("(min-width: 640px)");
   const { data, isPending, isError } = useStickers(true);
   const subir = useSubirSticker();
   const borrar = useBorrarSticker();
@@ -92,11 +94,12 @@ export function PanelDeStickers({ conversationId, puedeEnviar, alEnviar }: { con
 
   return (
     <div data-testid="panel-de-stickers">
-      <div className="mb-2 rounded-lg border border-brand/25 bg-brand-soft/60 px-2.5 py-2 text-[12px] leading-snug" data-testid="ayuda-stickers">
-        <p className="font-semibold text-brand">{AYUDA_STICKERS.titulo}</p>
-        <p className="text-foreground/80">{AYUDA_STICKERS.detalle}</p>
+      {/* En el celular la ayuda va plegada para dejar sitio a los stickers; en pantallas grandes se ve siempre. */}
+      <details open={anchoGrande} className="mb-2 rounded-lg border border-brand/25 bg-brand-soft/60 px-2.5 py-2 text-[12px] leading-snug" data-testid="ayuda-stickers">
+        <summary className="cursor-pointer font-semibold text-brand sm:pointer-events-none">{AYUDA_STICKERS.titulo}</summary>
+        <p className="mt-0.5 text-foreground/80">{AYUDA_STICKERS.detalle}</p>
         <p className="text-muted">{AYUDA_STICKERS.conversion}</p>
-      </div>
+      </details>
       <input
         ref={selector}
         type="file"
@@ -118,7 +121,7 @@ export function PanelDeStickers({ conversationId, puedeEnviar, alEnviar }: { con
       ) : isError ? (
         <p role="alert" className="py-4 text-center text-[13px] text-muted">No se pudieron cargar los stickers. Intenta de nuevo.</p>
       ) : (
-        <div className="scroll-thin grid max-h-48 grid-cols-4 gap-1.5 overflow-x-hidden overflow-y-auto p-0.5" data-testid="stickers-lista">
+        <div className="scroll-thin grid max-h-48 grid-cols-4 gap-1.5 max-sm:max-h-[34vh] max-sm:gap-2 overflow-x-hidden overflow-y-auto p-0.5" data-testid="stickers-lista">
           <button
             type="button"
             onClick={() => selector.current?.click()}

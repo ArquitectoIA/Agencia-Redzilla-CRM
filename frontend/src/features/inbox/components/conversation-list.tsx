@@ -21,6 +21,7 @@ import { ATAJOS, atajoDeTecla, chatVecino } from "../lib/atajos";
 import { alternarEtiqueta, alternarIdDelFiltro, etiquetasDelFiltro, idsDelFiltro, VACIO_DE_VISTA } from "../lib/filters";
 import { AdministrarEtiquetas } from "./administrar-etiquetas";
 import { ColumnaDeFiltros, PanelDeFiltros, type Secciones } from "./panel-de-filtros";
+import { FiltrosRapidos } from "./filtros-rapidos";
 import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionDeCanales, SeccionDeEtapas, SeccionDeEtiquetas, SeccionDeEtiquetasDelSistema } from "./secciones-de-filtros";
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
 import { MenuConfiguracion } from "./menu-configuracion";
@@ -287,6 +288,17 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             </span>
           </button>
         ) : null}
+        {conColumna || filtros.archived || filtros.blocked ? null : (
+          <FiltrosRapidos
+            vista={filtros.view}
+            permitidas={permitidas}
+            conteo={counts}
+            favoritos={!!filtros.favorite}
+            hayListaActiva={filtrosAvanzados > 0}
+            onVista={(v) => cambiar({ view: v, ...(v === "all" ? soltarFiltros : { favorite: undefined }) })}
+            onFavoritos={() => cambiar({ favorite: filtros.favorite ? undefined : true, tagId: undefined })}
+          />
+        )}
         {conColumna || filtros.archived || filtros.blocked ? null : (
           <PanelDeFiltros
             vista={filtros.view}
