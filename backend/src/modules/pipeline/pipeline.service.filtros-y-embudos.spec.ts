@@ -240,6 +240,17 @@ describe('PipelineService: columnas desde el tablero', () => {
     expect(create).toHaveBeenLastCalledWith({ data: expect.objectContaining({ probability: 10 }) });
   });
 
+  it('se puede crear una columna de venta concretada o perdida: queda al final, sin probabilidad que preguntar', async () => {
+    const update = vi.fn(async () => ({}));
+    const create = vi.fn(async () => ({ id: 'n' }));
+    const prisma = conTx({ stage: { create, update } });
+    await TenantContext.run(dueno, () => servicio(prisma).addStage('p', 'Ganado con anticipo', 55, 'WON'));
+    expect(create).toHaveBeenLastCalledWith({ data: expect.objectContaining({ kind: 'WON', probability: 100 }) });
+    expect(update.mock.calls.map((c) => (c as unknown as [{ where: { id: string } }])[0].where.id)).toEqual(['a', 'b', 'w', 'l', 'n']);
+    await TenantContext.run(dueno, () => servicio(prisma).addStage('p', 'Descartado', 55, 'LOST'));
+    expect(create).toHaveBeenLastCalledWith({ data: expect.objectContaining({ kind: 'LOST', probability: 0 }) });
+  });
+
   it('la probabilidad de una columna abierta se edita; en Ganado y Perdido no', async () => {
     const update = vi.fn(async () => ({}));
     const findFirst = vi.fn().mockResolvedValueOnce({ id: 'a', kind: 'OPEN' }).mockResolvedValueOnce({ id: 'w', kind: 'WON' });

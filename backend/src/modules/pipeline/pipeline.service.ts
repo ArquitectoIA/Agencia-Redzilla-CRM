@@ -499,15 +499,23 @@ export class PipelineService {
   }
 
   /** Columna nueva al final de las abiertas (antes de Ganado y Perdido). */
-  async addStage(pipelineId: string, name: string, probability = 10) {
+  /**
+   * Agrega una columna. `kind`: oportunidad abierta (con probabilidad de compra; queda antes de las de cierre), venta concretada
+   * (WON, 100 %) o venta perdida (LOST, 0 %); las de cierre quedan al final. Puede haber varias de cada una.
+   */
+  async addStage(pipelineId: string, name: string, probability = 10, kind: 'OPEN' | 'WON' | 'LOST' = 'OPEN') {
     const { accountId } = TenantContext.current();
     const pipeline = await this.prisma.pipeline.findFirst({ where: { id: pipelineId, accountId }, include: { stages: { orderBy: { position: 'asc' } } } });
     if (!pipeline) throw new NotFoundException('Embudo no encontrado');
     await this.prisma.$transaction(async (tx) => {
       const abiertas = pipeline.stages.filter((s) => s.kind === 'OPEN');
       const cierres = pipeline.stages.filter((s) => s.kind !== 'OPEN');
-      const nueva = await tx.stage.create({ data: { accountId, pipelineId, name, position: pipeline.stages.length, probability, staleDays: 7 } });
-      await this.renumberStages(tx, [...abiertas.map((s) => s.id), nueva.id, ...cierres.map((s) => s.id)]);
+      const data = { accountId, pipelineId, name, position: pipeline.stages.length, staleDays: 7 };
+      const nueva = await tx.stage.create({
+        data: kind === 'OPEN' ? { ...data, probability } : { ...data, kind, probability: kind === 'WON' ? 100 : 0, color: kind === 'WON' ? '#16a34a' : '#dc2626' },
+      });
+      const ids = kind === 'OPEN' ? [...abiertas.map((s) => s.id), nueva.id, ...cierres.map((s) => s.id)] : [...abiertas.map((s) => s.id), ...cierres.map((s) => s.id), nueva.id];
+      await this.renumberStages(tx, ids);
     });
     return this.pipelines();
   }
