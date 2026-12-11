@@ -75,11 +75,11 @@ test.describe("Embudo de ventas", () => {
       await expect(t.getByRole("img", { name: /^País/ })).toHaveCount(1);
       await expect(t.getByText(/Hoy|\d+ d/).first()).toBeVisible();
     }
-    // El color de la columna es su fondo (sin borde de color arriba).
+    // El color de la columna tiñe el fondo, y se conserva el borde de color y la línea que separa el título.
     const col = app.locator("[data-columna]").first();
     await expect(col).toBeVisible();
-    expect(await col.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("gradient");
-    expect(await col.evaluate((el) => getComputedStyle(el.firstElementChild!).borderTopWidth)).toBe("0px");
+    expect(await col.evaluate((el) => getComputedStyle(el.firstElementChild!).backgroundImage)).toContain("gradient");
+    expect(await col.evaluate((el) => getComputedStyle(el.firstElementChild!).borderTopWidth)).toBe("3px"); // se conserva el borde de color de arriba
   });
 
   test("un clic rápido en la tarjeta abre el chat en un panel al lado y se cierra sin salir del embudo", async ({ app }) => {
