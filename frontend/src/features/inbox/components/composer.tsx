@@ -24,6 +24,7 @@ import { RespuestasRapidas } from "./respuestas-rapidas";
 import { EnviarUbicacion } from "./enviar-ubicacion";
 import { SelectorPlantillas } from "./selector-plantillas";
 import { useVentanaCerrada } from "./window-countdown";
+import { useMediaQuery } from "@/lib/use-media";
 
 type Mode = "reply" | "note";
 
@@ -102,6 +103,9 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   const [plantillas, setPlantillas] = useState(false);
   const [biblioteca, setBiblioteca] = useState(false);
   const [ubicacion, setUbicacion] = useState(false);
+  const enCelular = useMediaQuery("(max-width: 639px)");
+  // Donde, en el celular, se abre el panel de emojis y stickers: debajo de la caja de texto, como en WhatsApp (el chat se encoge, la caja sigue a la vista).
+  const [ranuraDelPanel, setRanuraDelPanel] = useState<HTMLDivElement | null>(null);
   const windowClosed = useVentanaCerrada(conversation.window);
   const firstName = conversation.person.name?.split(" ")[0] ?? "";
 
@@ -312,7 +316,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
             )}
           >
             {m === "reply" ? <SendHorizontal className="size-3.5" /> : <StickyNote className="size-3.5" />}
-            {m === "reply" ? "Mensaje" : "Nota interna"}
+            {m === "reply" ? "Mensaje" : <>Nota<span className="max-sm:sr-only"> interna</span></>}
           </button>
         ))}
         <div className="mb-1 ml-auto flex items-center gap-1">
@@ -345,14 +349,15 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
         </div>
       ) : mode === "reply" && windowClosed ? (
         <div className="p-3">
-          <div role="status" className="mb-2.5 flex items-start gap-3 rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-3 text-[13px] leading-snug text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+          <div role="status" className="mb-2.5 flex items-start gap-3 rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-3 max-sm:mb-2 max-sm:gap-2.5 max-sm:py-2.5 text-[13px] leading-snug text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
             <Clock className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
             <p className="min-w-0">
               <strong className="block text-[14px] font-semibold">La ventana de 24 horas está cerrada.</strong>
-              WhatsApp solo permite texto libre dentro de las 24 horas siguientes al último mensaje del cliente. Para retomar la conversación, espera a que el cliente responda o envía una plantilla aprobada.
+              <span className="sm:hidden">Solo puedes escribirle con una plantilla aprobada.</span>
+              <span className="max-sm:hidden">WhatsApp solo permite texto libre dentro de las 24 horas siguientes al último mensaje del cliente. Para retomar la conversación, espera a que el cliente responda o envía una plantilla aprobada.</span>
             </p>
           </div>
-          <Button size="sm" variant="primary" onClick={() => setPlantillas(true)}>
+          <Button size="sm" variant="primary" className="max-sm:w-full" onClick={() => setPlantillas(true)}>
             <span aria-hidden className="grid size-5 place-items-center rounded-full bg-white">
               <ChannelIcon type="WHATSAPP" className="size-3.5" />
             </span>
@@ -433,10 +438,10 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
           {mode === "reply" && grabadora.estado !== "inactiva" ? (
             <PanelDeVoz conversationId={conversation.id} grabadora={grabadora} onEnviada={() => onQuitarCita?.()} />
           ) : (
-          <div className={cn("flex items-end gap-2 rounded-xl border px-3 py-2 transition focus-within:ring-4", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>
+          <div className={cn("flex items-end gap-2 rounded-xl border px-3 py-2 transition focus-within:ring-4 max-sm:flex-wrap", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>
             {mode === "reply" ? (
-              <div className="flex shrink-0 items-center">
-                <EmojiPicker alElegir={insertar} stickers={{ conversationId: conversation.id, puedeEnviar: conversation.send.canSend && !windowClosed }} />
+              <div className="flex shrink-0 items-center max-sm:mr-auto">
+                <EmojiPicker alElegir={insertar} ranura={ranuraDelPanel} stickers={{ conversationId: conversation.id, puedeEnviar: conversation.send.canSend && !windowClosed }} />
                 <DropdownMenu>
                   <Tip content="Adjuntar">
                     <DropdownTrigger asChild>
@@ -486,8 +491,8 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
                 />
               </div>
             ) : (
-              <div className="flex shrink-0 items-center">
-                <EmojiPicker alElegir={insertar} />
+              <div className="flex shrink-0 items-center max-sm:mr-auto">
+                <EmojiPicker alElegir={insertar} ranura={ranuraDelPanel} />
               </div>
             )}
             <textarea
@@ -511,8 +516,8 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
                   submit();
                 }
               }}
-              placeholder={mode === "note" ? "Nota visible solo para el equipo…" : "Escribe un mensaje · «/» para respuestas rápidas"}
-              className="max-h-44 min-h-6 flex-1 resize-none bg-transparent text-[14px] leading-6 outline-none placeholder:text-muted"
+              placeholder={mode === "note" ? "Nota visible solo para el equipo…" : enCelular ? "Escribe un mensaje" : "Escribe un mensaje · «/» para respuestas rápidas"}
+              className="max-h-44 min-h-6 flex-1 resize-none bg-transparent text-[14px] leading-6 outline-none placeholder:text-muted max-sm:order-first max-sm:basis-full"
             />
             {/* Como en WhatsApp: sin nada escrito (ni archivo elegido) el botón de la derecha es el micrófono; al escribir se cambia por «Enviar». */}
             {mode === "reply" && !text.trim() && !adjunto ? (
@@ -544,6 +549,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       />
       <EnviarUbicacion conversationId={conversation.id} open={ubicacion} onOpenChange={setUbicacion} puedeEnviar={conversation.send.canSend && !windowClosed} />
       <SelectorPlantillas conversationId={conversation.id} firstName={firstName} open={plantillas} onOpenChange={setPlantillas} />
+      <div ref={setRanuraDelPanel} />
     </div>
   );
 }

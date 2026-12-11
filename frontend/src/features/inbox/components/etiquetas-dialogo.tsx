@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Plus, Settings2 } from "lucide-react";
+import { Check, Plus, Settings2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -60,7 +60,7 @@ export function EtiquetasDialogo({ persona, open, onOpenChange }: { persona: Per
                   onClick={() => alternar(t.id)}
                   className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-sm hover:bg-surface-2"
                 >
-                  <span className="size-3 shrink-0 rounded-full" style={{ background: t.color }} />
+                  {t.systemKey ? <Sparkles aria-hidden className="size-4 shrink-0" style={{ color: t.color }} /> : <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ background: t.color }} />}
                   <span className="min-w-0 flex-1 truncate">{t.name}</span>
                   <span className={cn("grid size-6 shrink-0 place-items-center rounded-md border-2 transition", puesta ? "border-brand bg-brand text-white" : "border-foreground/50 bg-surface-2 hover:border-foreground/80")}>{puesta ? <Check className="size-4" strokeWidth={3} /> : null}</span>
                 </button>

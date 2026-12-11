@@ -242,7 +242,7 @@ export function BibliotecaDeArchivos({
           disabled={subiendo !== null}
           data-testid="biblioteca-zona"
           className={cn(
-            "flex w-full cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-dashed px-4 py-5 text-center transition",
+            "flex w-full cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-dashed px-4 py-5 text-center transition max-sm:py-3",
             arrastrando ? "border-brand bg-brand-soft" : "border-border bg-surface-2/60 hover:border-brand/50 hover:bg-brand-soft/50",
           )}
         >
@@ -250,7 +250,7 @@ export function BibliotecaDeArchivos({
             <UploadCloud className="size-6" />
           </span>
           <span className="text-[14px] font-semibold">
-            {subiendo ? `Subiendo ${Math.min(subiendo.hecho + 1, subiendo.total)} de ${subiendo.total}…` : arrastrando ? "Suéltalos aquí para guardarlos" : "Arrastra tus archivos aquí o haz clic para elegirlos"}
+            {subiendo ? `Subiendo ${Math.min(subiendo.hecho + 1, subiendo.total)} de ${subiendo.total}…` : arrastrando ? "Suéltalos aquí para guardarlos" : <><span className="max-sm:hidden">Arrastra tus archivos aquí o haz clic para elegirlos</span><span className="sm:hidden">Toca para elegir archivos</span></>}
           </span>
           <span className="hidden text-[12px] text-muted sm:block">Fotos JPG o PNG, videos MP4, audios y documentos (PDF, Word, Excel, texto)</span>
         </button>
