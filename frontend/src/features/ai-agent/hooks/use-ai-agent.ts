@@ -10,6 +10,11 @@ export function useAgentConfig() {
   return useQuery({ queryKey: ["ai", acc, "config"], queryFn: aiAgentService.config, enabled: !!acc });
 }
 
+export function useTrainingStats() {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["ai", acc, "training"], queryFn: aiAgentService.training, enabled: !!acc });
+}
+
 export function useAiUsage() {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: ["ai", acc, "usage"], queryFn: aiAgentService.usage, enabled: !!acc });

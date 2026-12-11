@@ -235,3 +235,16 @@ La persona responsable pidió que la imagen, el video o el documento de una plan
 - **La cancelación por respuesta del cliente usa el evento `message.received`** (ya existente) en vez de una llamada directa desde Inbox: Reminders ya depende de Inbox y la regla 4 de la constitución prohíbe ciclos. El envío revisa `lastInboundAt` justo antes de mandar; esa revisión es la garantía y el evento solo hace que se vea al instante.
 - **El envío programado reutiliza `sendFromUser`** con el alcance de quien lo programó (rol leído de su membresía activa), así hereda las mismas reglas de canal, ventana y efectos que una respuesta a mano, y el `clientId` `sm:<id>` evita el doble envío.
 - **Quien programó y ya no está activo:** el mensaje no sale y queda como fallido con nota (no «cancelado»); el resultado es el mismo y así se ve.
+
+## 2026-12-11 — IA que aprende de las correcciones (plan)  (feature: ia-entrenamiento)
+- **El producto es un ARM** (CRM con IA operativa bajo supervisión humana). Esta entrega es el paso 1 y 2 del orden aprobado: registro de correcciones y modo entrenamiento; la IA operativa revisora, los módulos operativos y la cadena de varios proveedores gratis (con Nemotron) son entregas aparte.
+- **La sugerencia se enlaza al envío por conversación, no por un id en el cuerpo del envío.** Hay a lo sumo una pendiente por chat (índice único parcial). El módulo de IA se entera de lo enviado escuchando `message.sent` y leyendo el texto con `InboxService.messageForSystem`. Así Inbox no conoce a la IA (regla 4) y no cambia el contrato de envío. Costo: un texto sin relación se detecta por parecido bajo (umbral 0.3).
+- **El parecido se mide con coeficiente de Dice sobre bigramas de caracteres** del texto normalizado: barato, sin dependencia nueva, tolera ediciones pequeñas.
+- **Limitación aceptada:** al responder una persona, la IA se pausa en ese chat (ya existe), así que el entrenamiento mide la primera respuesta de cada chat y el botón «Sugerir».
+- **Cambiar el modo = dueño y administración** (la ruta de configuración que ya existe); la gerencia lo ve.
+
+## 2026-12-11 — Reintentos al guardar propuestas simultáneas  (feature: ia-entrenamiento, task: T004)
+Context   — Una prueba con la base real mostró que 3 propuestas a la vez en el mismo chat chocaban con el índice de «una pendiente por chat» y fallaban con un solo reintento.
+Options    — Un reintento; hasta 4 intentos; bloqueo explícito por chat.
+Decision   — Hasta 4 intentos antes de dejar subir el error.
+Why        — Cada choque deja pasar a otra petición; es lo más simple y la prueba real lo cubre.

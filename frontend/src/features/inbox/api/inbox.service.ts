@@ -125,6 +125,9 @@ export const inboxService = {
   removeTemplateMedia: (id: string) => api.delete<MessageTemplate>(`/templates/${id}/media`),
   templateMedia: (id: string) => api.blob(`/templates/${id}/media`),
   conversationTemplates: (id: string) => api.get<MessageTemplate[]>(`/conversations/${id}/templates`),
-  suggest: (id: string) => api.post<{ text: string; model: string | null }>(`/ai/conversations/${id}/suggest`),
+  suggest: (id: string) => api.post<{ id: string | null; text: string; model: string | null }>(`/ai/conversations/${id}/suggest`),
+  /** La propuesta de la IA que espera en este chat (vacío si no hay). */
+  propuestaIa: (id: string) => api.get<{ id?: string; text?: string; model?: string; source?: "BUTTON" | "TRAINING" }>(`/ai/conversations/${id}/suggestion`),
+  descartarPropuestaIa: (id: string) => api.delete<void>(`/ai/conversations/${id}/suggestion`),
   summarize: (id: string) => api.post<{ summary: string }>(`/ai/conversations/${id}/summarize`),
 };

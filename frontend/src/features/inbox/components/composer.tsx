@@ -10,7 +10,7 @@ import { Tip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { inboxService } from "../api/inbox.service";
 import { ApiError } from "@/lib/api/client";
-import { useEnviarArchivo, useGuardarBorrador, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
+import { useDescartarPropuestaIa, useEnviarArchivo, useGuardarBorrador, usePropuestaIa, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
 import { useGrabadora } from "../hooks/use-grabadora";
 import { PanelDeVoz } from "./panel-de-voz";
 import { BibliotecaDeArchivos } from "./biblioteca-de-archivos";
@@ -83,6 +83,17 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   const text = textos[mode];
   const setText = (valor: string) => setTextos((t) => ({ ...t, [mode]: valor }));
   const [suggesting, setSuggesting] = useState(false);
+  // La propuesta de la IA (modo entrenamiento o botón «Sugerir»): se pone en el cuadro una sola vez y solo si está vacío.
+  const { data: propuesta } = usePropuestaIa(conversation.id);
+  const descartarPropuesta = useDescartarPropuestaIa(conversation.id);
+  const [propuestaPuesta, setPropuestaPuesta] = useState<string | null>(null);
+  const propuestaId = propuesta?.id;
+  const propuestaTexto = propuesta?.text;
+  // Se ajusta al renderizar (patrón de React para estado derivado de lo que llega): cada propuesta se pone una sola vez.
+  if (propuestaId && propuestaTexto && propuestaPuesta !== propuestaId) {
+    setPropuestaPuesta(propuestaId);
+    if (!textos.reply.trim()) setTextos((t) => ({ ...t, reply: propuestaTexto }));
+  }
   const [quickIndex, setQuickIndex] = useState(0);
   const ref = useRef<HTMLTextAreaElement>(null);
   const send = useSendMessage(conversation.id);
@@ -285,6 +296,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       if (res.text) {
         setMode("reply");
         setText(res.text);
+        if (res.id) setPropuestaPuesta(res.id);
         ref.current?.focus();
       } else toast("La IA no tiene una sugerencia todavía");
     } catch (e) {
@@ -335,6 +347,24 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
           </Tip>
         </div>
       </div>
+
+      {mode === "reply" && propuestaId ? (
+        <div data-testid="propuesta-ia" className="flex items-center gap-2 border-b border-border bg-brand/5 px-3 py-1.5 text-[12px] text-brand">
+          <Sparkles className="size-3.5 shrink-0" />
+          <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium">Respuesta propuesta por la IA</span>
+          <button
+            type="button"
+            className="cursor-pointer rounded-md px-2 py-1 font-medium text-muted hover:bg-surface-2 hover:text-foreground"
+            onClick={() => {
+              // Si la persona no la cambió, también se vacía el cuadro; si ya la editó, su texto no se toca.
+              if (propuestaTexto && textos.reply === propuestaTexto) setTextos((t) => ({ ...t, reply: "" }));
+              descartarPropuesta.mutate();
+            }}
+          >
+            Descartar
+          </button>
+        </div>
+      ) : null}
 
       {mode === "reply" && !conversation.send.canSend ? (
         <div className="p-3">

@@ -776,3 +776,19 @@ export function useAccionesEnLote() {
     onError: (e) => toast.error(e.message),
   });
 }
+
+/** La propuesta de la IA pendiente en un chat. Se vuelve a leer cuando el servidor avisa que el chat cambió. */
+export function usePropuestaIa(conversationId: string) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "propuesta-ia", conversationId], queryFn: () => inboxService.propuestaIa(conversationId), enabled: !!acc, staleTime: 0 });
+}
+
+export function useDescartarPropuestaIa(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => inboxService.descartarPropuestaIa(conversationId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["inbox", acc, "propuesta-ia", conversationId] }),
+    onError: (e) => toast.error(e.message),
+  });
+}
