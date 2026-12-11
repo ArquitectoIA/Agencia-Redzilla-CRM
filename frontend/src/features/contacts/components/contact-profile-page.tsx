@@ -66,7 +66,7 @@ function Shell({ variant, className, children }: { variant: "page" | "panel"; cl
 }
 
 /** Hoja de vida: todo lo que la plataforma sabe de la persona en una sola página. */
-export function ContactProfilePage({ personId, variant = "page" }: { personId: string; /** `panel`: dentro del panel lateral de la lista (sin barra de regreso). */ variant?: "page" | "panel" }) {
+export function ContactProfilePage({ personId, variant = "page", onChat }: { personId: string; /** `panel`: dentro del panel lateral de la lista (sin barra de regreso). */ variant?: "page" | "panel"; /** Si se da, el botón «Chat» abre el chat al lado en vez de ir a la Bandeja. */ onChat?: (conversationId: string) => void }) {
   const account = useActiveAccount();
   const volver = useDestinoDeVuelta();
   const { data, isPending } = useContactProfile(personId);
@@ -142,13 +142,19 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
             {puedeEditar ? <EtiquetasMas person={person} /> : null}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full flex-wrap gap-2 @2xl:w-auto">
           {lastConversation ? (
-            <Button variant="primary" asChild>
-              <Link href={`/bandeja/${lastConversation.id}`}>
-                <MessageCircle /> Escribir
-              </Link>
-            </Button>
+            onChat ? (
+              <Button variant="primary" onClick={() => onChat(lastConversation.id)}>
+                <MessageCircle /> Chat
+              </Button>
+            ) : (
+              <Button variant="primary" asChild>
+                <Link href={`/bandeja/${lastConversation.id}`}>
+                  <MessageCircle /> Chat
+                </Link>
+              </Button>
+            )
           ) : null}
           {telefono ? (
             <Button variant="secondary" asChild>

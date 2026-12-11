@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, LayoutGrid, List, Plus, Rows3, Volume2, VolumeX } from "lucide-react";
+import { ChevronRight, LayoutGrid, List, Plus, Rows3, Volume2, VolumeX, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Segmented, Skeleton } from "@/components/ui/primitives";
 import { PageHeader } from "@/components/layout/page-header";
 import { useActiveAccount } from "@/features/auth/store/session.store";
+import { ContactProfilePage } from "@/features/contacts/components/contact-profile-page";
 import { ChatPanel } from "@/features/inbox/components/chat-panel";
 import { useMemberMap } from "@/features/team";
 import { formatMoney, timeAgo } from "@/lib/format";
@@ -48,6 +49,8 @@ export function PipelinePage() {
   const [filtros, setFiltros] = useState<FiltrosEmbudo>(() => filtrosDeUrl(params));
   const [embudoElegido, setEmbudoElegido] = useState<string>(() => params.get("embudo") ?? "");
   const [chat, setChat] = useState<{ id: string; personId: string } | null>(null);
+  // Hoja de vida del contacto, en un panel a la derecha. El chat se abre desde ella y la deja a su lado.
+  const [ficha, setFicha] = useState<string | null>(null);
   const { data: pipelines } = usePipelines();
   const [crearPedido, setCrearPedido] = useState(0);
   // Vista compacta: se recuerda en este navegador.
@@ -106,13 +109,20 @@ export function PipelinePage() {
 
   // Si cambias de embudo o de filtros, el chat abierto puede ya no estar en el tablero; se cierra para no confundir.
   const chatVisible = chat && board?.columns.some((c) => c.cards.some((k) => k.conversation?.id === chat.id)) ? chat : null;
-  const abrirChat = (card: BoardCard) => card.conversation && setChat({ id: card.conversation.id, personId: card.personId });
+  const fichaVisible = ficha && board?.columns.some((c) => c.cards.some((k) => k.personId === ficha)) ? ficha : null;
+  const abrirFicha = (card: BoardCard) => {
+    setFicha(card.personId);
+    // Otro contacto: el chat que había abierto ya no es el suyo.
+    if (chat && chat.personId !== card.personId) setChat(null);
+  };
+  const conFicha = !!fichaVisible && view === "board";
+  const conChat = !!chatVisible && view === "board";
   const hrefContacto = (personId: string) => `/contactos/${personId}?volver=${encodeURIComponent(miDireccion)}`;
   // «Info del contacto»: la página del contacto, con la vuelta marcada para regresar a este embudo.
   const verInfo = (card: BoardCard) => router.push(hrefContacto(card.personId));
 
   return (
-    <div className={cn("flex h-full flex-col", chatVisible && view === "board" && "lg:pr-[min(760px,56vw)]")}>
+    <div className={cn("flex h-full flex-col", conChat && conFicha && "lg:pr-[min(700px,50vw)]", conChat && !conFicha && "lg:pr-[min(760px,56vw)]", !conChat && conFicha && "lg:pr-[min(600px,42vw)]")}>
       <div className="px-4 pt-6 pb-4 md:px-8 md:pt-8">
         <PageHeader
           title="Embudo de ventas"
@@ -205,7 +215,7 @@ export function PipelinePage() {
                 ))}
               </div>
             ) : (
-              <KanbanBoard board={board} query={query} onVerChat={abrirChat} onInfo={verInfo} puedeEditarColumnas={account?.role === "OWNER" || account?.role === "ADMIN"} onAnadir={account?.role !== "VIEWER" ? (s) => setAgregando({ id: s.id, name: s.name }) : undefined} hrefContacto={hrefContacto} chatAbiertoId={chatVisible?.id ?? null} compacta={compacta} />
+              <KanbanBoard board={board} query={query} onVerChat={abrirFicha} onInfo={verInfo} puedeEditarColumnas={account?.role === "OWNER" || account?.role === "ADMIN"} onAnadir={account?.role !== "VIEWER" ? (s) => setAgregando({ id: s.id, name: s.name }) : undefined} hrefContacto={hrefContacto} chatAbiertoId={fichaVisible} compacta={compacta} />
             )
           ) : (
             <div className="px-4 pb-8 md:px-8">
@@ -238,9 +248,33 @@ export function PipelinePage() {
             </div>
           )}
         </div>
+        {/* La hoja de vida del contacto, a la derecha. Si se abre el chat, ella se corre a la izquierda del chat y no se cierra. */}
+        {fichaVisible && view === "board" ? (
+          <aside
+            aria-label="Hoja de vida del contacto"
+            data-panel-ficha
+            className={cn("fixed inset-y-0 right-0 z-30 w-full overflow-y-auto border-l border-border bg-background shadow-pop [scrollbar-gutter:stable]", conChat ? "lg:right-[min(700px,50vw)] lg:w-[min(480px,34vw)]" : "lg:w-[min(600px,42vw)]")}
+          >
+            <button
+              type="button"
+              onClick={() => setFicha(null)}
+              aria-label="Cerrar la hoja de vida"
+              title="Cerrar la hoja de vida"
+              className="absolute top-4 right-4 z-10 grid size-9 cursor-pointer place-items-center rounded-full bg-surface text-muted shadow-card transition hover:bg-surface-2 hover:text-foreground"
+            >
+              <X className="size-4" />
+            </button>
+            <ContactProfilePage
+              key={fichaVisible}
+              personId={fichaVisible}
+              variant="panel"
+              onChat={(id) => setChat({ id, personId: fichaVisible })}
+            />
+          </aside>
+        ) : null}
         {/* El chat ocupa toda la derecha, de arriba a abajo, con la misma medida sin importar lo largo que sea. */}
         {chatVisible && view === "board" ? (
-          <aside aria-label="Chat del contacto" data-panel-chat className="fixed inset-y-0 right-0 z-40 w-full lg:w-[min(760px,56vw)]">
+          <aside aria-label="Chat del contacto" data-panel-chat className={cn("fixed inset-y-0 right-0 z-40 w-full", conFicha ? "lg:w-[min(700px,50vw)]" : "lg:w-[min(760px,56vw)]")}>
             <button
               type="button"
               onClick={() => setChat(null)}

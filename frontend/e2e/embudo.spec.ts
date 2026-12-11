@@ -7,9 +7,12 @@ import { abrir, expect, test } from "./fixtures";
  */
 const tarjetas = (page: Page) => page.locator("[data-card]");
 const conChat = (page: Page) => tarjetas(page).filter({ hasNotText: /Sin chat vinculado/ });
-/** Un clic rápido en una parte neutra de la tarjeta (no en el nombre ni en un botón) abre su chat. */
-// Un clic en el valor de la tarjeta (no es botón ni enlace) abre su chat, tanto en la vista compacta como en la normal.
-const abrirChatDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.locator(".font-display").first().click();
+/** Un clic en la tarjeta (en una parte neutra: no el nombre ni un botón) abre la hoja de vida a la derecha; desde allí, «Chat» abre el chat al lado. */
+const abrirFichaDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.locator("[data-card-cuerpo], .font-display, .tabular").first().click();
+const abrirChatDe = async (tarjeta: ReturnType<typeof conChat>) => {
+  await abrirFichaDe(tarjeta);
+  await tarjeta.page().locator("[data-panel-ficha]").getByRole("button", { name: "Chat", exact: true }).click();
+};
 
 /** Elige el primer número sin embudo del selector (si no hay números en la cuenta, no hay selector). */
 async function elegirNumeroLibre(page: Page) {
@@ -706,12 +709,39 @@ test.describe("Embudo de ventas", () => {
     await expect(dialogo.getByRole("radio", { name: /^Oportunidad abierta/ })).toBeVisible();
   });
 
+  test("un clic en la tarjeta abre la hoja de vida a un lado; «Chat» abre el chat y la hoja se corre sin cerrarse", async ({ app, isMobile }) => {
+    await abrirEmbudo(app);
+    await abrirFichaDe(conChat(app).first());
+    const ficha = app.locator("[data-panel-ficha]");
+    const chat = app.locator("[data-panel-chat]");
+    await expect(ficha).toBeVisible();
+    await expect(chat).toHaveCount(0); // primero la hoja de vida, no el chat
+    await expect(ficha.getByRole("button", { name: "Escribir" })).toHaveCount(0);
+    await expect(ficha.getByRole("button", { name: "Chat", exact: true })).toBeVisible();
+    if (!isMobile) expect((await ficha.boundingBox())!.width).toBeLessThan(700); // en una parte de la pantalla, no completa
+    const antes = isMobile ? 0 : (await ficha.boundingBox())!.x + (await ficha.boundingBox())!.width;
+    await ficha.getByRole("button", { name: "Chat", exact: true }).click();
+    await expect(chat).toBeVisible();
+    await expect(ficha).toBeVisible(); // la hoja sigue abierta
+    if (!isMobile) {
+      const f = (await ficha.boundingBox())!;
+      const c = (await chat.boundingBox())!;
+      expect(Math.round(f.x + f.width)).toBe(Math.round(c.x)); // la hoja queda pegada a la izquierda del chat
+      expect(f.x + f.width).toBeLessThan(antes + 1); // se corrió a la izquierda
+    }
+    await chat.getByRole("button", { name: /Cerrar el chat|Ocultar el chat/ }).first().click();
+    await expect(chat).toHaveCount(0);
+    await expect(ficha).toBeVisible();
+    await ficha.getByRole("button", { name: "Cerrar la hoja de vida" }).click();
+    await expect(ficha).toHaveCount(0);
+  });
+
   test("el panel del chat es ancho", async ({ app, isMobile }) => {
     test.skip(isMobile, "en el celular el chat ocupa toda la pantalla");
     await abrirEmbudo(app);
     await abrirChatDe(conChat(app).first());
     const ancho = (await app.locator("[data-panel-chat]").boundingBox())!.width;
-    expect(ancho).toBeGreaterThan(700);
+    expect(ancho).toBeGreaterThanOrEqual(700);
   });
 
   test("la flecha de la esquina lleva al final del tablero y desde allí aparece la que regresa al inicio", async ({ app, isMobile }) => {
