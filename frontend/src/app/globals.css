@@ -418,3 +418,104 @@
   background: var(--brand);
   background-clip: content-box;
 }
+
+/* Login: tarjetas de chat que entran en cascada y mascota que flota. */
+@keyframes login-entra {
+  from { opacity: 0; transform: translateY(26px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes login-flota {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+.login-chat { animation: login-entra 1000ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.login-flota { animation: login-flota 5s ease-in-out infinite; }
+
+/* Portada de acceso: manchas rojas del fondo que se desplazan despacio. */
+@keyframes deriva-a { to { transform: translate(8vmin, 6vmin) scale(1.08); } }
+@keyframes deriva-b { to { transform: translate(-9vmin, -7vmin) scale(1.1); } }
+@keyframes deriva-c { to { transform: translate(-12vmin, 8vmin) scale(0.9); } }
+.login-deriva-a { animation: deriva-a 22s ease-in-out infinite alternate; }
+.login-deriva-b { animation: deriva-b 26s ease-in-out infinite alternate; }
+.login-deriva-c { animation: deriva-c 30s ease-in-out infinite alternate; }
+
+/* Portada de acceso — numeración de ideas: [4] frases, [14] sacudida, [16] salida, [17] avisos vivos. */
+@keyframes login-frase { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.login-frase { animation: login-frase 500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes login-chip-cambia { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.login-chip-cambia { animation: login-chip-cambia 400ms ease-out; }
+
+/* [14] Sacudida suave del formulario cuando hay error. */
+@keyframes login-sacude-form { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+.login-sacude-form { animation: login-sacude-form 450ms ease-in-out; }
+
+/* [K-2] Salida «puerta doble»: la tarjeta se parte en dos y cada mitad se desliza a un lado. */
+.login-panel, .login-lado { transition: transform 900ms cubic-bezier(0.7, 0, 0.3, 1), opacity 800ms ease-in, border-radius 300ms ease; }
+body[data-login-saliendo] .login-tarjeta { overflow: visible; box-shadow: none; }
+body[data-login-saliendo] .login-panel { transform: translateX(-115%); opacity: 0; border-radius: 24px; }
+body[data-login-saliendo] .login-lado { transform: translateX(115%); opacity: 0; border-radius: 24px; }
+
+/* Portada de acceso — nuevas ideas: [C-1] entrada del panel, [C-4] carrusel, [B-4] ups, [B-12] escritura, [B-15] ecualizador, [B-8] circuito, [B-1] pasos, [B-18]/[B-20] contraseña. */
+@keyframes login-panel-entra { from { opacity: 0; transform: translateX(-110px) scale(0.93); } to { opacity: 1; transform: none; } }
+.login-panel { animation: login-panel-entra 1400ms cubic-bezier(0.16, 1, 0.3, 1) 150ms backwards; }
+/* [K-3] La tarjeta entera aparece con más escala y más despacio. */
+@keyframes login-tarjeta-entra { from { opacity: 0; transform: scale(0.88) translateY(36px); } to { opacity: 1; transform: none; } }
+.login-tarjeta { animation: login-tarjeta-entra 1300ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+@keyframes login-sube { from { opacity: 0; transform: translateY(130px) scale(0.9); } to { opacity: 1; transform: none; } }
+.login-dino-entra { animation: login-sube 1500ms cubic-bezier(0.16, 1, 0.3, 1) 600ms backwards; }
+@keyframes login-pop { from { opacity: 0; transform: scale(0.6) translateY(10px); } to { opacity: 1; transform: none; } }
+.login-pop { animation: login-pop 550ms cubic-bezier(0.2, 1.3, 0.4, 1) backwards; }
+
+@keyframes login-palabra { from { opacity: 0; transform: translateY(14px); filter: blur(6px); } to { opacity: 1; transform: none; filter: blur(0); } }
+.login-palabra { animation: login-palabra 520ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+@keyframes login-progreso { from { width: 0; } to { width: 100%; } }
+.login-progreso { animation-name: login-progreso; animation-timing-function: linear; animation-fill-mode: forwards; }
+
+@keyframes login-letra { from { opacity: 0; transform: translateY(0.12em) scale(0.9); } to { opacity: 1; transform: none; } }
+.login-letra { animation: login-letra 220ms ease-out backwards; display: inline-block; }
+
+@keyframes login-barra { 0%, 100% { height: 4px; } 50% { height: 20px; } }
+.login-barra { height: 4px; animation: login-barra 900ms ease-in-out infinite; }
+@keyframes login-flujo { to { stroke-dashoffset: -60; } }
+.login-flujo { stroke-dasharray: 6 8; animation: login-flujo 4s linear infinite; }
+@keyframes login-paso { 0%, 100% { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.8); } 10%, 30% { background: var(--acento); color: #fff; } 40% { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.8); } }
+.login-paso { animation: login-paso 6s ease-in-out infinite; }
+
+/* [B-4] Si el acceso falla: burbuja «¡Ups!» y el personaje sacude la cabeza. */
+.login-ups { opacity: 0; transform: scale(0.6); transition: opacity 250ms ease, transform 300ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+body[data-login-error] .login-ups { opacity: 1; transform: scale(1); }
+@keyframes login-sacude-dino { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-4deg); } 40% { transform: rotate(4deg); } 60% { transform: rotate(-3deg); } 80% { transform: rotate(3deg); } }
+.login-dino-ups { opacity: 0; transition: opacity 250ms ease; }
+.login-dino-normal { transition: opacity 250ms ease; }
+body[data-login-error] .login-dino-ups { opacity: 1; }
+body[data-login-error] .login-dino-normal { opacity: 0; }
+body[data-login-error] .login-dino-wrap { transform-origin: bottom center; animation: login-sacude-dino 600ms ease-in-out; }
+
+/* [B-18] Al mostrar u ocultar la contraseña, las letras se enfocan y se espacian un instante. */
+@keyframes login-clave-cambia { from { filter: blur(1.5px); letter-spacing: 0.1em; opacity: 0.7; } to { filter: blur(0); letter-spacing: normal; opacity: 1; } }
+.login-clave-cambia { animation: login-clave-cambia 450ms ease-out; }
+/* [B-20] Aviso de mayúsculas activadas. */
+@keyframes login-aviso-entra { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.login-aviso { animation: login-aviso-entra 250ms ease-out; }
+
+/* [H-6] Tercer personaje: celebra cuando el acceso es correcto, en el mismo lugar que los otros dos. */
+.login-dino-exito { opacity: 0; transition: opacity 250ms ease; }
+body[data-login-exito] .login-dino-exito { opacity: 1; }
+body[data-login-exito] .login-dino-normal, body[data-login-exito] .login-dino-ups { opacity: 0; }
+@keyframes login-celebra { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.4%); } }
+body[data-login-exito] .login-dino-wrap { animation: login-celebra 1100ms ease-in-out 1; }
+.login-exito { opacity: 0; transform: scale(0.6); transition: opacity 250ms ease, transform 300ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+body[data-login-exito] .login-exito { opacity: 1; transform: scale(1); }
+body[data-login-exito] .login-ups { opacity: 0; }
+
+/* [L-1] Interfaz de acceso más grande en pantallas amplias: la tarjeta crece por pasos según el ancho Y el alto disponibles. */
+@media (min-width: 1440px) and (min-height: 860px) { .login-tarjeta { zoom: 1.035; } }
+@media (min-width: 1536px) and (min-height: 900px) { .login-tarjeta { zoom: 1.1; } }
+@media (min-width: 1680px) and (min-height: 960px) { .login-tarjeta { zoom: 1.215; } }
+@media (min-width: 1920px) and (min-height: 1040px) { .login-tarjeta { zoom: 1.4; } }
+
+/* [M-3] Al ingresar, el fondo se desvanece junto con las tarjetas. */
+.login-main { transition: background-color 1100ms ease; }
+.login-fondo, .login-pie { transition: opacity 1000ms ease; }
+body[data-login-saliendo] .login-main { background-color: transparent; }
+body[data-login-saliendo] .login-fondo, body[data-login-saliendo] .login-pie { opacity: 0; }
