@@ -48,7 +48,8 @@ Asesores y gerentes que atienden la bandeja, con el CRM abierto en su navegador,
 - Contestar o rechazar la llamada desde ese aviso.
 - Hablar y escuchar durante la llamada, silenciar su micrófono y colgar.
 - Ver el registro de cada llamada en el chat del cliente y en una sección «Llamadas» de la ficha lateral.
-- Quién puede hacerlo: las personas con acceso a la bandeja que pueden escribir en ese chat; un observador solo ve el registro (ver Points to clarify sobre quién recibe el aviso).
+- Quién puede hacerlo: las personas con acceso a la bandeja que pueden escribir en ese chat; un observador solo ve el registro.
+- El gerente define el horario de llamadas por día de la semana (por ejemplo, lunes a viernes de 8:00 a 18:00). Fuera de ese horario el cliente no puede llamar.
 
 ## What result they get
 - Al contestar, la conversación de voz se oye en las dos direcciones en pocos segundos.
@@ -62,7 +63,7 @@ Asesores y gerentes que atienden la bandeja, con el CRM abierto en su navegador,
 - El tiempo que da Meta para contestar (menos de un minuto): si nadie contesta, la llamada se registra como no atendida.
 - Cada llamada se registra una sola vez, aunque Meta repita el aviso.
 - Lo ya existente de la bandeja (mensajes, etiquetas, asignación) sigue funcionando igual.
-- Lo que cuesta cada llamada y los países donde Meta la permite (ver Points to clarify).
+- Los países donde Meta permite la llamada (ver Points to clarify). El costo se asume nulo para las que entran.
 
 ## How it proves it
 - Una llamada real de prueba desde un celular al número de prueba, contestada desde el navegador, con audio en las dos direcciones, y la fila y la ficha mostrando el resultado.
@@ -71,11 +72,13 @@ Asesores y gerentes que atienden la bandeja, con el CRM abierto en su navegador,
 - Capturas de pantalla del aviso, la fila y la ficha para que la persona responsable las apruebe.
 
 ## Behaviour
-- Cuando entra una llamada, todas las personas que deben recibirla ven el aviso; la primera en contestar se queda con ella y a las demás el aviso se les quita.
+- Cuando entra una llamada, el aviso le llega a la persona asignada al chat. Si el chat no tiene a nadie asignado, le llega a todo el equipo con acceso. La primera en contestar se queda con ella y a las demás el aviso se les quita.
+- Si la persona asignada no está conectada, el aviso pasa a todo el equipo con acceso, sin esperar.
+- El horario de llamadas se guarda en Meta para el número: fuera de horario, el botón de llamar no aparece o no deja llamar al cliente. El CRM muestra y edita ese horario.
 - Si nadie contesta a tiempo, el aviso desaparece y la llamada queda como no atendida, con una nota visible en el chat para devolverla.
 - Rechazar una llamada la registra como rechazada.
 - Si la persona cierra la pestaña o pierde internet en plena llamada, la llamada se corta y queda registrada con la duración hasta ese momento.
-- Si no hay nadie conectado, la llamada queda como no atendida y se avisa igual que otros pendientes del equipo (ver Points to clarify).
+- Si no hay nadie conectado, la llamada queda como no atendida y se avisa por las notificaciones del dispositivo y al gerente, igual que otros pendientes del equipo.
 - Una persona que llama y aún no es contacto crea su contacto y su chat, igual que con un mensaje.
 
 ## Acceptance criteria
@@ -89,15 +92,19 @@ Asesores y gerentes que atienden la bandeja, con el CRM abierto en su navegador,
 - Dado una llamada registrada, cuando se abre la ficha del cliente, entonces la sección «Llamadas» la lista con fecha, resultado y duración.
 - Dado un observador en un chat, cuando entra una llamada de ese cliente, entonces ve el registro pero no puede contestar.
 - Dado un cliente de otro chat al que la persona no tiene acceso, cuando llama, entonces esa persona no recibe el aviso.
+- Dado un chat con persona asignada, cuando el cliente llama, entonces el aviso le llega solo a esa persona y a nadie más del equipo.
+- Dado un chat sin persona asignada, cuando el cliente llama, entonces el aviso le llega a todo el equipo con acceso.
+- Dado un gerente que guarda un horario de llamadas, cuando se vuelve a abrir la configuración, entonces el horario aparece igual y Meta lo tiene aplicado.
+- Dado que nadie está conectado, cuando un cliente llama, entonces la llamada queda «no atendida» y el gerente recibe una notificación.
 
 ## Points to clarify
-- **pregunta abierta** — ¿Quién recibe el aviso: todas las personas conectadas con acceso a la bandeja, o solo la persona asignada al chat (y el gerente si no hay asignada)?
-- **pregunta abierta** — ¿Se usa un horario de atención de llamadas (Meta permite fijar horas por semana; fuera de ellas el cliente no puede llamar) o el número queda abierto siempre?
-- **pregunta abierta** — Si no hay nadie conectado, ¿se avisa por las notificaciones del dispositivo y al gerente, como otros pendientes?
+- **suposición tomada** — El aviso va a la persona asignada y, si no hay asignada, a todo el equipo con acceso (decidido por la persona responsable el 2026-12-11). *Base:* su respuesta. *Riesgo:* si la asignada está ausente y conectada, no contesta; por eso se pasa al equipo si no está conectada.
+- **pregunta abierta** — ¿Qué horario de llamadas queda por defecto al activarlo? La persona responsable pidió que exista horario; falta el horario inicial.
+- **suposición tomada** — Sin nadie conectado se avisa por notificaciones del dispositivo y al gerente. *Base:* propuesta aceptada por la persona responsable el 2026-12-11. *Riesgo:* depende de que las notificaciones del dispositivo ya funcionen.
 - **suposición tomada** — La fase 1 se prueba solo con el número de prueba en API pura. *Base:* es lo que la persona responsable tiene hoy. *Riesgo:* con otro número puede variar lo que Meta permite.
 - **suposición tomada** — Colombia está dentro de los países donde Meta permite las llamadas de clientes a empresas. *Base:* ninguna fuente leída lo excluye. *Riesgo:* si no está permitido, la fase se detiene antes de construir; se confirma con una llamada real.
 - **suposición tomada** — Activar llamadas en el número es una decisión de la persona responsable y cambia lo que ven los clientes (aparece el botón de llamar). *Base:* en API pura el teléfono no timbra. *Riesgo:* clientes que llamen cuando nadie está conectado.
-- **pregunta abierta** — ¿Cuánto cobra Meta por llamada y quién lo paga? No se ha leído la tarifa para Colombia.
+- **suposición tomada** — Las llamadas que entran no tienen costo para el negocio. *Base:* lo dijo la persona responsable el 2026-12-11; no se verificó en la tarifa oficial de Meta. *Riesgo:* si hubiera cargo, cambia el presupuesto; se revisa en la cuenta de Meta tras la primera llamada real. Las llamadas que salen (fase 3) se revisan aparte.
 - **decisión diferida** — Grabar y transcribir (fase 2) y llamar al cliente (fase 3): cada una tendrá su propia especificación.
 - **área no formulable** — Cómo se ve la llamada en el celular del asesor si en el futuro se quiere contestar fuera del navegador; no está claro todavía.
 - **suposición tomada** — Contestar desde el navegador exige micrófono y audífonos y un navegador actual. *Base:* es como funciona el audio por internet. *Riesgo:* algunos equipos de oficina no tienen micrófono; la prueba lo detecta y avisa.
