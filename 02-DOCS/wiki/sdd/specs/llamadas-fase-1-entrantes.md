@@ -49,7 +49,7 @@ Asesores y gerentes que atienden la bandeja, con el CRM abierto en su navegador,
 - Hablar y escuchar durante la llamada, silenciar su micrófono y colgar.
 - Ver el registro de cada llamada en el chat del cliente y en una sección «Llamadas» de la ficha lateral.
 - Quién puede hacerlo: las personas con acceso a la bandeja que pueden escribir en ese chat; un observador solo ve el registro.
-- El gerente define el horario de llamadas por día de la semana (por ejemplo, lunes a viernes de 8:00 a 18:00). Fuera de ese horario el cliente no puede llamar.
+- El gerente define el horario de llamadas de cada cuenta (cada número de WhatsApp conectado) por separado, por día de la semana (por ejemplo, lunes a viernes de 8:00 a 18:00). Fuera de ese horario el cliente no puede llamar a esa cuenta. Cambiar el horario de una cuenta no cambia el de las otras.
 
 ## What result they get
 - Al contestar, la conversación de voz se oye en las dos direcciones en pocos segundos.
@@ -74,7 +74,7 @@ Asesores y gerentes que atienden la bandeja, con el CRM abierto en su navegador,
 ## Behaviour
 - Cuando entra una llamada, el aviso le llega a la persona asignada al chat. Si el chat no tiene a nadie asignado, le llega a todo el equipo con acceso. La primera en contestar se queda con ella y a las demás el aviso se les quita.
 - Si la persona asignada no está conectada, el aviso pasa a todo el equipo con acceso, sin esperar.
-- El horario de llamadas se guarda en Meta para el número: fuera de horario, el botón de llamar no aparece o no deja llamar al cliente. El CRM muestra y edita ese horario.
+- El horario de llamadas se guarda en Meta para el número de cada cuenta: fuera de horario, el cliente no puede llamar a esa cuenta. El CRM muestra y edita el horario de cada cuenta por separado.
 - Si nadie contesta a tiempo, el aviso desaparece y la llamada queda como no atendida, con una nota visible en el chat para devolverla.
 - Rechazar una llamada la registra como rechazada.
 - Si la persona cierra la pestaña o pierde internet en plena llamada, la llamada se corta y queda registrada con la duración hasta ese momento.
@@ -94,12 +94,13 @@ Asesores y gerentes que atienden la bandeja, con el CRM abierto en su navegador,
 - Dado un cliente de otro chat al que la persona no tiene acceso, cuando llama, entonces esa persona no recibe el aviso.
 - Dado un chat con persona asignada, cuando el cliente llama, entonces el aviso le llega solo a esa persona y a nadie más del equipo.
 - Dado un chat sin persona asignada, cuando el cliente llama, entonces el aviso le llega a todo el equipo con acceso.
-- Dado un gerente que guarda un horario de llamadas, cuando se vuelve a abrir la configuración, entonces el horario aparece igual y Meta lo tiene aplicado.
+- Dado un gerente que guarda un horario de llamadas para una cuenta, cuando se vuelve a abrir la configuración de esa cuenta, entonces el horario aparece igual y Meta lo tiene aplicado.
+- Dado que hay dos cuentas con horarios distintos, cuando el gerente cambia el horario de una, entonces el de la otra queda sin cambios.
 - Dado que nadie está conectado, cuando un cliente llama, entonces la llamada queda «no atendida» y el gerente recibe una notificación.
 
 ## Points to clarify
 - **suposición tomada** — El aviso va a la persona asignada y, si no hay asignada, a todo el equipo con acceso (decidido por la persona responsable el 2026-12-11). *Base:* su respuesta. *Riesgo:* si la asignada está ausente y conectada, no contesta; por eso se pasa al equipo si no está conectada.
-- **pregunta abierta** — ¿Qué horario de llamadas queda por defecto al activarlo? La persona responsable pidió que exista horario; falta el horario inicial.
+- **pregunta abierta** — ¿Qué horario queda por defecto en una cuenta al activarle las llamadas? El horario es por cuenta; falta el horario inicial.
 - **suposición tomada** — Sin nadie conectado se avisa por notificaciones del dispositivo y al gerente. *Base:* propuesta aceptada por la persona responsable el 2026-12-11. *Riesgo:* depende de que las notificaciones del dispositivo ya funcionen.
 - **suposición tomada** — La fase 1 se prueba solo con el número de prueba en API pura. *Base:* es lo que la persona responsable tiene hoy. *Riesgo:* con otro número puede variar lo que Meta permite.
 - **suposición tomada** — Colombia está dentro de los países donde Meta permite las llamadas de clientes a empresas. *Base:* ninguna fuente leída lo excluye. *Riesgo:* si no está permitido, la fase se detiene antes de construir; se confirma con una llamada real.
