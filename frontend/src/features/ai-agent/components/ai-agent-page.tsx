@@ -8,7 +8,7 @@ import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { Mascot } from "@/components/brand/brand";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { formatNumber, formatUsd } from "@/lib/format";
-import { useAgentConfig, useAgentMutations, useAiUsage } from "../hooks/use-ai-agent";
+import { useAgentConfig, useAgentMutations, useAiUsage, useTrainingStats } from "../hooks/use-ai-agent";
 import type { AgentConfigUpdate, Provider } from "../api/ai-agent.service";
 
 const PROVIDERS: { value: Provider; label: string }[] = [
@@ -25,6 +25,7 @@ export function AiAgentPage() {
   const account = useActiveAccount();
   const { data: cfg, isPending } = useAgentConfig();
   const { data: usage } = useAiUsage();
+  const { data: training } = useTrainingStats();
   const { update, preview } = useAgentMutations();
   const [draft, setDraft] = useState<AgentConfigUpdate>({});
   const [keys, setKeys] = useState({ primary: "", fallback: "" });
@@ -75,7 +76,7 @@ export function AiAgentPage() {
         <div className="min-w-48 flex-1">
           <p className="font-display text-lg font-bold">{v.name}</p>
           <p className="text-sm text-muted">
-            {v.enabled ? (v.autoReply ? "Atiende solo y entrega a un asesor cuando hace falta." : "Solo sugiere respuestas al asesor.") : "Apagado en toda la cuenta."}
+            {v.enabled ? (v.trainingMode ? "En entrenamiento: propone la respuesta y una persona la envía o la corrige." : v.autoReply ? "Atiende solo y entrega a un asesor cuando hace falta." : "Solo sugiere respuestas al asesor.") : "Apagado en toda la cuenta."}
           </p>
         </div>
         <label className="flex items-center gap-3 text-sm">
@@ -84,6 +85,34 @@ export function AiAgentPage() {
         <label className="flex items-center gap-3 text-sm font-medium">
           Encendido <Switch checked={v.enabled} onCheckedChange={(x) => set("enabled", x)} disabled={!canEdit} label="Agente encendido" />
         </label>
+      </Card>
+
+      <Card data-testid="entrenamiento">
+        <CardHeader title="Entrenamiento" description="Con el entrenamiento activo la IA no escribe sola: deja su respuesta en el cuadro del chat y una persona la envía, la corrige o la descarta." />
+        <div className="space-y-4 p-5">
+          <label className="flex items-center justify-between gap-3 text-sm font-medium">
+            Modo entrenamiento <Switch checked={v.trainingMode} onCheckedChange={(x) => set("trainingMode", x)} disabled={!canEdit} label="Modo entrenamiento" />
+          </label>
+          {training && training.resolved > 0 && training.accuracy !== null ? (
+            <div className="space-y-2">
+              <p className="font-display text-2xl font-bold" data-testid="acierto">
+                {Math.round(training.accuracy * 100)} % de acierto
+              </p>
+              <p className="text-sm text-muted">
+                {training.hits} de las últimas {training.resolved} respuestas se enviaron igual o con un cambio pequeño.
+              </p>
+              <p className="text-sm" data-testid="recomendacion">
+                {training.ready
+                  ? "Ya acierta lo suficiente: puedes apagar el entrenamiento y encender «Responde solo». Tú decides cuándo."
+                  : `Todavía no es momento de dejarla sola: hacen falta al menos 30 respuestas revisadas y 90 % de acierto (van ${training.resolved}).`}
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm text-muted" data-testid="sin-datos-entrenamiento">
+              Aún no hay respuestas revisadas. Enciende el entrenamiento y la IA irá dejando sus propuestas en los chats nuevos.
+            </p>
+          )}
+        </div>
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">

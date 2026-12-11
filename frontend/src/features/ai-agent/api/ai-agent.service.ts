@@ -6,6 +6,8 @@ export interface AgentConfig {
   accountId: string;
   enabled: boolean;
   autoReply: boolean;
+  /** La IA propone la respuesta y una persona la envía, la corrige o la descarta. */
+  trainingMode: boolean;
   name: string;
   instructions: string;
   tone: string | null;
@@ -48,7 +50,17 @@ export interface UsageReport {
   daily: { day: string; costUsd: number; calls: number }[];
 }
 
+export interface TrainingStats {
+  resolved: number;
+  hits: number;
+  accuracy: number | null;
+  ready: boolean;
+  windowSize: number;
+  counts: Record<"PENDING" | "SENT_AS_IS" | "EDITED" | "UNUSED" | "SUPERSEDED", number>;
+}
+
 export const aiAgentService = {
+  training: () => api.get<TrainingStats>("/ai/training"),
   config: () => api.get<AgentConfig>("/ai/config"),
   update: (data: AgentConfigUpdate) => api.put<AgentConfig>("/ai/config", data),
   preview: (message: string) => api.post<PreviewResult>("/ai/preview", { message }),
