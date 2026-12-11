@@ -11,12 +11,12 @@ function setup(row: Record<string, unknown> | null) {
 
 describe('Leer un mensaje para otro módulo', () => {
   it('devuelve el mensaje de esa cuenta con lo mínimo necesario', async () => {
-    const fila = { id: 'm1', conversationId: 'c1', type: 'TEXT', direction: 'OUTBOUND', senderType: 'USER', body: 'Hola' };
+    const fila = { id: 'm1', conversationId: 'c1', type: 'TEXT', direction: 'OUTBOUND', senderType: 'USER', body: 'Hola', clientId: null };
     const { service, findFirst } = setup(fila);
     expect(await service.messageForSystem('acc-1', 'm1')).toEqual(fila);
     const args = findFirst.mock.calls[0][0];
     expect(args.where).toEqual({ id: 'm1', accountId: 'acc-1' });
-    expect(args.select).toEqual({ id: true, conversationId: true, type: true, direction: true, senderType: true, body: true });
+    expect(args.select).toEqual({ id: true, conversationId: true, type: true, direction: true, senderType: true, body: true, clientId: true });
   });
 
   it('si no existe o es de otra cuenta devuelve null', async () => {
