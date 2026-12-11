@@ -192,6 +192,14 @@ export interface Recordatorio {
   error: string | null;
 }
 
+/** El «siguiente mensaje» de un chat: un texto que sale solo a su hora (siempre antes de que cierre la ventana de 24 h). */
+export interface SiguienteMensaje {
+  id: string;
+  runAt: string;
+  body: string;
+  status: "PENDING" | "SENDING";
+}
+
 /** Un flujo activo que se puede elegir para un recordatorio. */
 export interface FlujoElegible {
   id: string;

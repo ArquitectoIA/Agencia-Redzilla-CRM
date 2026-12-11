@@ -90,6 +90,8 @@ export function RealtimeBridge() {
       delete compartido.unreadCount;
       qc.setQueryData(inboxKeys.detail(acc, c.id), (old: object | undefined) => (old ? { ...old, ...compartido } : old));
       qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, c.id) });
+      // El mensaje programado de este chat pudo cambiar (el cliente respondió, salió o falló).
+      qc.invalidateQueries({ queryKey: ["inbox", acc, "siguiente-mensaje", c.id] });
     };
     const onConversationDeleted = () => {
       qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
