@@ -116,18 +116,17 @@ export function PipelinePage() {
       <div className="px-4 pt-6 pb-4 md:px-8 md:pt-8">
         <PageHeader
           title="Embudo de ventas"
-          description={board && !lineaSinEmbudo ? `${total} ${total === 1 ? "contacto" : "contactos"} · ${formatMoney(openTotal, account?.currency)} abiertos · ${formatMoney(expected, account?.currency)} esperado` : undefined}
+          description={board && !lineaSinEmbudo ? `${total} ${total === 1 ? "contacto" : "contactos"}${board.pipeline.kind === "FREE" ? "" : ` · ${formatMoney(openTotal, account?.currency)} abiertos · ${formatMoney(expected, account?.currency)} esperado`}` : undefined}
           actions={
             <>
               {view === "board" ? (
                 <button
                   type="button"
-                  aria-pressed={compacta}
                   onClick={() => guardarCompacta(compacta ? "0" : "1")}
                   title={compacta ? "Volver a las tarjetas completas (C)" : "Tarjetas compactas: caben más en la pantalla (C)"}
                   className={cn("inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold transition", compacta ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface hover:bg-surface-2")}
                 >
-                  <Rows3 className="size-4" /> <span className="hidden sm:inline">Compacta</span><span className="sr-only sm:hidden">Compacta</span>
+                  <Rows3 className="size-4" /> <span className="hidden sm:inline">{compacta ? "Desactivar vista compacta" : "Activar vista compacta"}</span><span className="sr-only sm:hidden">{compacta ? "Desactivar vista compacta" : "Activar vista compacta"}</span>
                 </button>
               ) : null}
               {view === "board" ? (

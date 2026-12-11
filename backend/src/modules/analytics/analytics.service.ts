@@ -55,7 +55,7 @@ export class AnalyticsService {
 
     const account = await this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { monthlySalesGoal: true, currency: true } });
     const openOpps = await this.prisma.opportunity.findMany({
-      where: { accountId, stage: { kind: 'OPEN' } },
+      where: { accountId, stage: { kind: 'OPEN', flow: false } },
       select: { value: true, stage: { select: { probability: true } } },
     });
     const pipelineValue = openOpps.reduce((s, o) => s + Number(o.value), 0);

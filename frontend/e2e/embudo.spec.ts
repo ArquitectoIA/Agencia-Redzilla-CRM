@@ -366,10 +366,10 @@ test.describe("Embudo de ventas", () => {
     await abrirEmbudo(app);
     // Ni la compacta (por defecto) ni la normal enseñan quién escribió lo último.
     await expect(app.getByText(/Nota interna:|IA respondió|Sistema:/)).toHaveCount(0);
-    await app.getByRole("button", { name: "Compacta" }).click();
+    await app.getByRole("button", { name: /vista compacta/ }).click();
     await expect(app.getByText(/Nota interna:|IA respondió|Sistema:/)).toHaveCount(0);
     await expect(app.getByText(/Tarea vencida|Sin respuesta/).first()).toBeVisible();
-    await app.getByRole("button", { name: "Compacta" }).click();
+    await app.getByRole("button", { name: /vista compacta/ }).click();
   });
 
   test("al marcar contactos aparece la barra de acciones; marcar una columna entera y Escape la quitan", async ({ app, isMobile }) => {
@@ -401,14 +401,14 @@ test.describe("Embudo de ventas", () => {
     await abrirEmbudo(app);
     const tarjeta = tarjetas(app).first();
     // La compacta viene puesta por defecto; la vista normal es más alta.
-    await expect(app.getByRole("button", { name: "Compacta" })).toHaveAttribute("aria-pressed", "true");
+    await expect(app.getByRole("button", { name: "Desactivar vista compacta" })).toBeVisible();
     const baja = (await tarjeta.boundingBox())!.height;
-    await app.getByRole("button", { name: "Compacta" }).click();
+    await app.getByRole("button", { name: /vista compacta/ }).click();
     await expect.poll(async () => (await tarjetas(app).first().boundingBox())!.height).toBeGreaterThan(baja + 20);
     await app.reload();
-    await expect(app.getByRole("button", { name: "Compacta" })).toHaveAttribute("aria-pressed", "false");
-    await app.getByRole("button", { name: "Compacta" }).click();
-    await expect(app.getByRole("button", { name: "Compacta" })).toHaveAttribute("aria-pressed", "true");
+    await expect(app.getByRole("button", { name: "Activar vista compacta" })).toBeVisible();
+    await app.getByRole("button", { name: /vista compacta/ }).click();
+    await expect(app.getByRole("button", { name: "Desactivar vista compacta" })).toBeVisible();
 
     const nombre = (await app.locator("[data-columna]").first().getAttribute("data-columna"))!;
     await app.getByRole("button", { name: `Contraer la columna ${nombre}` }).click();
@@ -616,7 +616,94 @@ test.describe("Embudo de ventas", () => {
     await app.getByLabel("Probabilidad de compra (%)").fill("35");
     await app.getByRole("dialog").getByRole("button", { name: /^(Agregar|Guardar|Crear)/ }).last().click();
     await expect.poll(() => envios.length).toBeGreaterThan(0);
-    expect(JSON.parse(envios[0]!)).toEqual({ name: "Seguimiento", probability: 35 });
+    expect(JSON.parse(envios[0]!)).toEqual({ name: "Seguimiento", probability: 35, kind: "OPEN" });
+  });
+
+  test("al crear una columna se elige el tipo; en las de cierre no se pregunta la probabilidad", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    const envios: string[] = [];
+    await app.route(/\/api\/pipeline\/[a-z0-9]+\/stages$/, (route) => {
+      envios.push(route.request().postData() ?? "");
+      return route.fulfill({ status: 200, json: [] });
+    });
+    await abrirEmbudo(app);
+    await app.getByRole("button", { name: "Agregar columna" }).click();
+    const dialogo = app.getByRole("dialog");
+    for (const tipo of ["Oportunidad abierta", "Venta concretada", "Venta perdida"]) await expect(dialogo.getByRole("radio", { name: new RegExp(tipo) })).toBeVisible();
+    await expect(dialogo.getByLabel("Probabilidad de compra (%)")).toBeVisible();
+    await dialogo.getByRole("radio", { name: /Venta concretada/ }).check();
+    await expect(dialogo.getByLabel("Probabilidad de compra (%)")).toHaveCount(0);
+    await dialogo.getByRole("textbox").first().fill("Ganado con anticipo");
+    await dialogo.getByRole("button", { name: "Agregar", exact: true }).click();
+    await expect.poll(() => envios.length).toBeGreaterThan(0);
+    expect(JSON.parse(envios[0]!)).toEqual({ name: "Ganado con anticipo", kind: "WON" });
+  });
+
+  test("al crear una columna también se elige el color, con la paleta libre", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    const envios: string[] = [];
+    await app.route(/\/api\/pipeline\/[a-z0-9]+\/stages$/, (route) => {
+      envios.push(route.request().postData() ?? "");
+      return route.fulfill({ status: 200, json: [] });
+    });
+    await abrirEmbudo(app);
+    await app.getByRole("button", { name: "Agregar columna" }).click();
+    const dialogo = app.getByRole("dialog");
+    await dialogo.getByRole("textbox").first().fill("Con color");
+    await dialogo.getByRole("radio", { name: "Color #8b5cf6" }).click();
+    await dialogo.getByRole("button", { name: "Agregar", exact: true }).click();
+    await expect.poll(() => envios.length).toBeGreaterThan(0);
+    expect(JSON.parse(envios[0]!)).toEqual({ name: "Con color", kind: "OPEN", probability: 10, color: "#8b5cf6" });
+  });
+
+  test("el embudo de ventas no ofrece la columna libre; al crear un embudo se elige Ventas o Libre", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    const envios: string[] = [];
+    await app.route(/\/api\/pipeline$/, (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      envios.push(route.request().postData() ?? "");
+      return route.fulfill({ status: 200, json: [{ id: "x", name: "Procesos", isDefault: false, kind: "FREE", stages: [] }] });
+    });
+    await abrirEmbudo(app);
+    await app.getByRole("button", { name: "Agregar columna" }).click();
+    await expect(app.getByRole("dialog").getByRole("radio", { name: /^Libre/ })).toHaveCount(0);
+    await app.keyboard.press("Escape");
+    await app.getByRole("button", { name: "Nuevo embudo" }).click();
+    const dialogo = app.getByRole("dialog");
+    await expect(dialogo.getByRole("radio", { name: /^Ventas/ })).toBeChecked();
+    await dialogo.getByRole("radio", { name: /^Libre/ }).check();
+    await dialogo.getByPlaceholder(/Postventa/).fill("Procesos");
+    const numero = dialogo.getByLabel("Número del embudo");
+    if (await numero.isVisible()) await numero.selectOption({ index: 1 });
+    await dialogo.getByRole("button", { name: "Crear", exact: true }).click();
+    await expect.poll(() => envios.length).toBeGreaterThan(0);
+    expect(JSON.parse(envios[0]!)).toMatchObject({ name: "Procesos", kind: "FREE" });
+  });
+
+  test("en un embudo libre las columnas libres no muestran dinero ni probabilidad y se puede sumar una columna libre", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    await app.route(/\/api\/pipeline\/board\?/, async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      json.pipeline.kind = "FREE";
+      json.columns[0].stage.flow = true;
+      json.columns[0].stage.probability = 0;
+      await route.fulfill({ response: res, json });
+    });
+    await abrirEmbudo(app);
+    const col = app.locator("[data-columna]").first();
+    await expect(col.getByText("columna libre")).toBeVisible();
+    await expect(col.getByText(/esperado/)).toHaveCount(0);
+    await expect(col.getByText(/\$\s?\d/)).toHaveCount(0); // ni totales ni valores en las tarjetas
+    await expect(app.getByText(/abiertos · .* esperado/)).toHaveCount(0);
+    await col.getByRole("button", { name: /^Opciones de (?!la columna)/ }).first().click();
+    await expect(app.getByRole("menuitem", { name: /Editar valor/ })).toHaveCount(0);
+    await app.keyboard.press("Escape");
+    await app.getByRole("button", { name: "Agregar columna" }).click();
+    const dialogo = app.getByRole("dialog");
+    await expect(dialogo.getByRole("radio", { name: /^Libre/ })).toBeChecked();
+    await expect(dialogo.getByLabel("Probabilidad de compra (%)")).toHaveCount(0);
+    await expect(dialogo.getByRole("radio", { name: /^Oportunidad abierta/ })).toBeVisible();
   });
 
   test("el panel del chat es ancho", async ({ app, isMobile }) => {
