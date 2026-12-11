@@ -17,7 +17,7 @@ export default function InboxPage() {
       <ChatConLista conversationId={activeId} />
     </Suspense>
   ) : (
-    <div className="hidden flex-1 flex-col items-center bg-surface-2/40 justify-center gap-4 text-center md:flex">
+    <div className="hidden flex-1 flex-col items-center bg-surface-2/40 justify-center gap-4 text-center lg:flex">
       <Mascot pose="trabajando" size={150} className="shadow-pop" />
       <div>
         <h2 className="font-display text-lg font-bold">Elige una conversación</h2>

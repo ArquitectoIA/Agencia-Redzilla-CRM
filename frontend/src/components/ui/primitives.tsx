@@ -119,7 +119,7 @@ export function Avatar({ name, src, size = 36, className, ring }: { name?: strin
   return (
     <AvatarPrimitive.Root
       className={cn("relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold select-none", className)}
-      style={{ width: size, height: size, fontSize: size * 0.38, background: `hsl(${hue} 55% 92%)`, color: `hsl(${hue} 45% 32%)`, boxShadow: ring ? `0 0 0 2px var(--surface), 0 0 0 4px ${ring}` : undefined }}
+      style={{ width: size, height: size, fontSize: Math.max(size * 0.38, 9), background: `hsl(${hue} 55% 92%)`, color: `hsl(${hue} 45% 32%)`, boxShadow: ring ? `0 0 0 2px var(--surface), 0 0 0 4px ${ring}` : undefined }}
     >
       {src ? <AvatarPrimitive.Image src={src} alt={name ?? ""} className="size-full object-cover" /> : null}
       <AvatarPrimitive.Fallback>{initials(name)}</AvatarPrimitive.Fallback>

@@ -289,11 +289,12 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               <X className="size-5" />
             </button>
           ) : (
-            <Link href={volverHref} className="rounded-md p-1.5 text-muted hover:bg-surface-2 md:hidden" aria-label="Volver">
+            <Link href={volverHref} className="rounded-md p-1.5 text-muted hover:bg-surface-2 lg:hidden" aria-label="Volver">
               <ArrowLeft className="size-5" />
             </Link>
           )}
-          <Avatar name={conversation.person.name} size={40} />
+          {/* En el celular el nombre manda: sin foto, para que no quede cortado. */}
+          <Avatar name={conversation.person.name} size={40} className="max-sm:hidden" />
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 items-center gap-1.5">
               {/* El canal, antes del nombre: con el nombre de la cuenta al pasar el mouse. */}
