@@ -10,10 +10,15 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+import { EventsService } from '../src/modules/events/events.service.js';
+import { AiSuggestionsService } from '../src/modules/ai/ai-suggestions.service.js';
 
 describe('Propuestas de la IA y modo entrenamiento (HTTP)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
+  let events: EventsService;
+  let suggestions: AiSuggestionsService;
+  let propietario = { token: '', accountId: '' };
   let gerente = { token: '', accountId: '' };
   let asesor = { token: '', accountId: '', userId: '' };
   let observador = { token: '', accountId: '' };
@@ -38,6 +43,9 @@ describe('Propuestas de la IA y modo entrenamiento (HTTP)', () => {
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
     prisma = moduleRef.get(PrismaService);
+    events = moduleRef.get(EventsService);
+    suggestions = moduleRef.get(AiSuggestionsService);
+    propietario = await login('daniel@redzilla.co');
     gerente = await login('gerente@redzilla.co');
     asesor = await login('asesor2@redzilla.co');
     observador = await login('observador@redzilla.co');
@@ -49,6 +57,7 @@ describe('Propuestas de la IA y modo entrenamiento (HTTP)', () => {
   });
 
   afterEach(async () => {
+    await prisma.message.deleteMany({ where: { conversationId, OR: [{ clientId: { startsWith: 'e2e-ia-' } }, { clientId: { startsWith: 'sm:e2e-ia-' } }] } });
     await prisma.aiSuggestion.deleteMany({ where: { accountId: gerente.accountId } });
   });
 
@@ -124,9 +133,74 @@ describe('Propuestas de la IA y modo entrenamiento (HTTP)', () => {
     await request(app.getHttpServer()).get('/api/ai/training').set(como(observador)).expect(403);
   });
 
-  it('el modo entrenamiento se guarda con la configuración y lo cambia solo quien administra', async () => {
-    const actual = await request(app.getHttpServer()).get('/api/ai/config').set(como(gerente)).expect(200);
-    expect(typeof actual.body.trainingMode).toBe('boolean');
+  it('el modo entrenamiento lo cambia el dueño (queda guardado) y la gerencia no puede', async () => {
     await request(app.getHttpServer()).put('/api/ai/config').set(como(gerente)).send({ trainingMode: true }).expect(403);
+    const guardado = await request(app.getHttpServer()).put('/api/ai/config').set(como(propietario)).send({ trainingMode: true }).expect(200);
+    expect(guardado.body.trainingMode).toBe(true);
+    const leido = await request(app.getHttpServer()).get('/api/ai/config').set(como(gerente)).expect(200);
+    expect(leido.body.trainingMode).toBe(true);
+    await request(app.getHttpServer()).put('/api/ai/config').set(como(propietario)).send({ trainingMode: false }).expect(200);
+    expect((await request(app.getHttpServer()).get('/api/ai/config').set(como(gerente)).expect(200)).body.trainingMode).toBe(false);
+  });
+
+  describe('con la base real y los eventos reales', () => {
+    const mensajeDe = (body: string, extra: Record<string, unknown> = {}) =>
+      prisma.message.create({ data: { accountId: gerente.accountId, conversationId, direction: 'OUTBOUND', senderType: 'USER', type: 'TEXT', body, clientId: `e2e-ia-${Math.random().toString(36).slice(2)}`, ...extra } });
+    const enviado = (messageId: string, senderType = 'USER') => events.publish(gerente.accountId, 'message.sent', { conversationId, messageId, senderType, userId: asesor.userId });
+    const estadoDe = async (id: string, esperado: string) => {
+      for (let i = 0; i < 40; i++) {
+        const fila = await prisma.aiSuggestion.findUniqueOrThrow({ where: { id } });
+        if (fila.status === esperado) return fila;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      return prisma.aiSuggestion.findUniqueOrThrow({ where: { id } });
+    };
+
+    it('crear otra propuesta en el mismo chat reemplaza la pendiente y deja una sola', async () => {
+      const primera = await suggestions.create(gerente.accountId, conversationId, { text: 'Primera', model: 'mock', source: 'TRAINING' });
+      const segunda = await suggestions.create(gerente.accountId, conversationId, { text: 'Segunda', model: 'mock', source: 'BUTTON', createdById: asesor.userId });
+      expect((await prisma.aiSuggestion.findUniqueOrThrow({ where: { id: primera.id } })).status).toBe('SUPERSEDED');
+      expect(await prisma.aiSuggestion.count({ where: { conversationId, status: 'PENDING' } })).toBe(1);
+      expect((await suggestions.pending(gerente.accountId, conversationId))?.id).toBe(segunda.id);
+    });
+
+    it('dos propuestas a la vez en el mismo chat terminan con una sola pendiente y sin error', async () => {
+      await Promise.all([1, 2, 3].map((n) => suggestions.create(gerente.accountId, conversationId, { text: `Propuesta ${n}`, model: 'mock', source: 'TRAINING' })));
+      expect(await prisma.aiSuggestion.count({ where: { conversationId, status: 'PENDING' } })).toBe(1);
+    });
+
+    it('cuando una persona envía el mismo texto, el evento real la resuelve como «enviada igual»', async () => {
+      const p = await propuesta('Hola, con gusto te ayudo.');
+      const m = await mensajeDe('Hola, con gusto te ayudo.');
+      await enviado(m.id);
+      const fila = await estadoDe(p.id, 'SENT_AS_IS');
+      expect(fila).toMatchObject({ status: 'SENT_AS_IS', messageId: m.id, resolvedById: asesor.userId, finalText: 'Hola, con gusto te ayudo.' });
+      expect(fila.similarity).toBe(1);
+    });
+
+    it('si la persona corrige el texto queda «editada», y si manda otra cosa queda «no usada»', async () => {
+      const a = await propuesta('Hola, con gusto te ayudo con tu pedido.');
+      await enviado((await mensajeDe('Hola, con gusto te ayudo con tu pedido hoy.')).id);
+      const editada = await estadoDe(a.id, 'EDITED');
+      expect(editada.status).toBe('EDITED');
+      expect(editada.similarity).toBeGreaterThan(0.8);
+      const b = await propuesta('Hola, con gusto te ayudo con tu pedido.');
+      await enviado((await mensajeDe('Nos vemos mañana en la reunión del equipo.')).id);
+      expect((await estadoDe(b.id, 'UNUSED')).status).toBe('UNUSED');
+    });
+
+    it('lo que envía la IA o un mensaje programado no resuelve la propuesta', async () => {
+      const p = await propuesta('Hola, con gusto te ayudo.');
+      await enviado((await mensajeDe('Hola, con gusto te ayudo.', { senderType: 'AI' })).id, 'AI');
+      await enviado((await mensajeDe('Hola, con gusto te ayudo.', { clientId: `sm:e2e-ia-${Math.random().toString(36).slice(2)}` })).id);
+      await new Promise((r) => setTimeout(r, 400));
+      expect((await prisma.aiSuggestion.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('PENDING');
+    });
+
+    it('cuando el cliente vuelve a escribir, el evento real deja reemplazada la pendiente', async () => {
+      const p = await propuesta();
+      await events.publish(gerente.accountId, 'message.received', { conversationId, messageId: 'm-e2e', humanHandling: true });
+      expect((await estadoDe(p.id, 'SUPERSEDED')).status).toBe('SUPERSEDED');
+    });
   });
 });

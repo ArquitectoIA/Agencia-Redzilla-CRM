@@ -55,15 +55,15 @@ describe('Guardar una propuesta de la IA', () => {
     expect(create.mock.calls[0][0].data).toMatchObject({ source: 'BUTTON', createdById: 'u1' });
   });
 
-  it('si otra petición creó una pendiente a la vez, reintenta una vez y no falla', async () => {
-    const { service, create } = setup({ createFails: 1 });
+  it('si otras peticiones crearon una pendiente a la vez, reintenta y no falla', async () => {
+    const { service, create } = setup({ createFails: 3 });
     const s = await service.create('acc-1', 'c1', { text: 'Hola', model: 'm', source: 'TRAINING' });
-    expect(create).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenCalledTimes(4);
     expect(s.id).toBe('s2');
   });
 
-  it('si vuelve a chocar después del reintento, el error sube', async () => {
-    const { service } = setup({ createFails: 2 });
+  it('si sigue chocando después de 4 intentos, el error sube', async () => {
+    const { service } = setup({ createFails: 4 });
     await expect(service.create('acc-1', 'c1', { text: 'Hola', model: 'm', source: 'TRAINING' })).rejects.toMatchObject({ code: 'P2002' });
   });
 });

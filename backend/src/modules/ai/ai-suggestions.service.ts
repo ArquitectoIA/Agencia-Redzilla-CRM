@@ -13,6 +13,9 @@ export interface CreateSuggestionInput {
   createdById?: string;
 }
 
+/** Intentos al guardar una propuesta cuando varias llegan a la vez al mismo chat (cada choque deja pasar a otra). */
+const MAX_CREATE_ATTEMPTS = 4;
+
 const STATUSES: SuggestionStatus[] = ['PENDING', 'SENT_AS_IS', 'EDITED', 'UNUSED', 'SUPERSEDED'];
 
 /**
@@ -37,12 +40,14 @@ export class AiSuggestionsService {
         });
       });
     let suggestion;
-    try {
-      suggestion = await intento();
-    } catch (err) {
-      // Otra petición creó una pendiente justo entre el reemplazo y el alta: se vuelve a intentar una vez.
-      if ((err as { code?: string }).code !== 'P2002') throw err;
-      suggestion = await intento();
+    for (let n = 1; ; n++) {
+      try {
+        suggestion = await intento();
+        break;
+      } catch (err) {
+        // Otra petición creó una pendiente justo entre el reemplazo y el alta: se vuelve a intentar.
+        if ((err as { code?: string }).code !== 'P2002' || n >= MAX_CREATE_ATTEMPTS) throw err;
+      }
     }
     await this.inbox.emitConversation(accountId, conversationId);
     return suggestion;
