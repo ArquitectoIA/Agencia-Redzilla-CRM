@@ -37,7 +37,7 @@ branch: feat/bandeja-mensaje-programado
                                          │                 ▼
                                          │          ScheduledReminder (kind = TEXT, body)
                                          │                 ▲
-   InboxService.ingestInbound ──aviso───►│ cancelTextOnInbound   │ cada minuto: runDue
+   evento «message.received» ─────────►│ cancelTextOnInbound   │ cada minuto: runDue
                                                             ▼
                                        InboxService.sendScheduledText ──deliver──► canal (WhatsApp…)
 ```
@@ -47,7 +47,7 @@ Componentes y responsabilidad única:
 - **`ScheduledReminder` con `kind = TEXT`** (interno): guarda el mensaje, la hora y el estado; reutiliza `PENDING/SENDING/SENT/FAILED/CANCELED`.
 - **`RemindersService`** (interno): crea/reemplaza/cancela el texto programado, calcula el tope y, en `runDue`, ejecuta el nuevo tipo.
 - **`InboxService.sendScheduledText`** (interno, nuevo): envía un texto **como lo haría la persona** (mismos efectos que una respuesta humana: pausa del bot, `awaitingSince`, no leído) y revalida ventana y respuesta del cliente al momento de enviar.
-- **Aviso de entrada**: `ingestInbound` cancela el texto pendiente de esa conversación al llegar un mensaje del cliente.
+- **Aviso de entrada**: `RemindersService` escucha el evento de dominio `message.received` (ya lo publica `ingestInbound`) y cancela el texto pendiente de esa conversación. `InboxService` **no** llama a `RemindersService` (sería un ciclo entre módulos: Reminders ya depende de Inbox).
 - **Franja del chat** (`next-message-bar.tsx`, reemplaza a `next-action-bar.tsx`): cuatro estados — invitar a programar, mostrar el pendiente (Cambiar/Cancelar), ventana cerrada, y tarea heredada o sugerida por la IA.
 
 **Decisión principal: reutilizar `ScheduledReminder` en vez de un modelo nuevo.** Alternativa: tabla `ScheduledMessage` aparte. Cuesta duplicar reclamo, recuperación de interrumpidos y limpieza, y dejaría dos relojes por minuto. Con el modelo existente solo se suma un tipo, una columna y una regla de unicidad. Recomendación: reutilizar. Contra: la lista de recordatorios mezcla tipos; se filtra por `kind`.
@@ -63,7 +63,7 @@ scheduleText(conversationId, { body: string(1..4096), runAt: Date }) -> Schedule
   - exige: no observador; conversación visible; canal que puede enviar (mismas razones que enviar un texto)
   - runAt futura; si el canal tiene ventana: ventana abierta y runAt <= expiresAt - 2 min  (si no: 422 AFTER_WINDOW / WINDOW_CLOSED)
   - sin ventana en el canal: tope de 1 año como los recordatorios
-  - en una sola operación: cancela el TEXT activo anterior de la conversación, crea el nuevo, cierra la tarea siguiente-acción abierta
+  - en una sola operación: cancela el TEXT activo anterior de la conversación y crea el nuevo; después pide a `TasksService.dismissNextAction(accountId, conversationId)` (método nuevo y exportado) que cierre la tarea siguiente-acción abierta — Reminders no toca la tabla de tareas
   - nunca deja dos activos (también protegido en la base)
 activeText(conversationId) -> ScheduledReminder | null
 cancelText(conversationId, id) -> void      (idempotente; solo PENDING)
@@ -88,8 +88,8 @@ La franja usa `window.expiresAt` (ya viene con la conversación) para el tope de
 - **Unicidad:** índice único parcial en la base sobre `conversationId` cuando `kind = 'TEXT'` y estado `PENDING` o `SENDING`. (Prisma no lo expresa: va en SQL dentro de la migración.)
 - Migración: aditiva (valor de enum, columna nula, índice); sin datos que mover; reversible quitando el índice y la columna.
 - Flujo de envío: `runDue` toma el TEXT vencido (reclamo atómico) → `sendScheduledText` → `SENT` + nota «⏰ Mensaje programado enviado» / `FAILED` + nota con el motivo + chat como no leído para quien lo programó (las mismas rutas que ya usan los recordatorios).
-- Flujo de cancelación por respuesta: `ingestInbound` ya actualiza `lastInboundAt`; justo después llama a `cancelTextOnInbound`. Además, el envío revalida (por si el aviso se perdió).
-- Reasignación: no cambia nada del mensaje. Si quien lo programó ya no puede enviar (desactivado o sin acceso), el envío falla con nota y el chat queda como no leído para el responsable actual.
+- Flujo de cancelación por respuesta: `ingestInbound` actualiza `lastInboundAt` y publica `message.received`; el oyente de Reminders cancela el pendiente. Como el oyente corre aparte, el envío **revalida** siempre (si el cliente escribió después de programar, no sale): esa revisión es la garantía, el oyente solo hace que se vea al instante.
+- Reasignación: no cambia nada del mensaje. Si quien lo programó ya no puede enviar (desactivado o sin acceso), el mensaje **no sale**: queda como fallido con una nota que lo dice y el chat se ve como no leído para el responsable actual. (La spec lo llama «se cancela con nota»; el resultado para el cliente y para el equipo es el mismo y se deja como fallido para que sea visible.)
 
 ## 5. Testing strategy
 
@@ -99,6 +99,8 @@ La franja usa `window.expiresAt` (ya viene con la conversación) para el tope de
 | 2 envío único | Integración con base de pruebas | `runDue` entrega una vez y deja `SENT`; segundo `runDue` no repite | Canal falso que cuenta envíos |
 | 3 cliente responde | Integración | `ingestInbound` cancela el pendiente, deja nota; `runDue` no envía | Canal falso |
 | 4 ventana cerrada | Unitaria + navegador | 422 `WINDOW_CLOSED`; la franja explica | Reloj |
+| Canal sin ventana | Unitaria | `scheduleText` no aplica tope de 24 h (solo el de 1 año) | Canal sin ventana |
+| Aislamiento por cuenta (regla 7) | Integración | Otra cuenta recibe 404 en `GET/PUT/DELETE next-message` | Dos cuentas de prueba |
 | 5 reemplazo/cancelar | Unitaria + integración | Un solo activo; el índice único impide dos en carrera (dos llamadas a la vez) | — |
 | 6 solo lectura | Navegador | Sin franja | — |
 | 7 fallo | Unitaria | `FAILED` + nota + no leído | Canal que falla |
@@ -112,7 +114,7 @@ Navegador en 5 tamaños de pantalla (los del proyecto), con capturas de la franj
 1. Migración (enum, columna, índice) y pruebas del esquema. → bloquea todo lo demás del servidor.
 2. `InboxService.sendScheduledText` + reserva del prefijo `sm:`.
 3. `RemindersService` (`scheduleText`, `activeText`, `cancelText`, ejecución en `runDue`, cancelación por respuesta) + rutas.
-4. Enganche en `ingestInbound`.
+4. Oyente de `message.received` en Reminders (sin cambios en `ingestInbound`) y `TasksService.dismissNextAction`.
 5. Franja nueva en el chat (hook, formulario con tope, estados, tarea heredada/IA) y retiro de `next-action-bar.tsx`.
 6. Pruebas de navegador, regresión del chat y capturas.
 7. Cierre: verificación, revisión, documentos, PR con base `desarrollo`.
@@ -141,11 +143,11 @@ Trabajo ya aislado en el worktree `.worktrees/feat-bandeja-mensaje-programado` (
 | T002 |  | Añadir `TEXT` a `ReminderKind`, columna `body` e índice único parcial (migración) | `prisma migrate deploy` en la base de pruebas aplica limpio; T001 en verde | T001 | AC5, AC8 | 2 |
 | T003 |  | Escribir pruebas rojas de `sendScheduledText` (ventana cerrada, cliente respondió después, `clientId sm:`, choque = ya enviado) | `vitest run src/modules/inbox/inbox.service.mensaje-programado.spec.ts` falla: no existe el método | T002 | AC2, AC4, AC8 | 1 |
 | T004 |  | Implementar `sendScheduledText` y reservar el prefijo `sm:` | T003 en verde; `vitest run src/modules/inbox` sin regresiones | T003 | AC2, AC4, AC8 | 1 |
-| T005 |  | Escribir pruebas rojas de `scheduleText`/`cancelText`/`activeText` (tope −2 min, `WINDOW_CLOSED`, `AFTER_WINDOW`, reemplazo, carrera de dos, solo lectura, cierra la tarea siguiente-acción) | `vitest run src/modules/reminders/reminders.mensaje.spec.ts` falla | T002 | AC1, AC4, AC5, AC6, AC9 | 1 |
-| T006 |  | Implementar `scheduleText`/`cancelText`/`activeText` y las rutas `next-message` | T005 en verde; `GET/PUT/DELETE` responden con los códigos de la sección 3 | T005 | AC1, AC4, AC5, AC6, AC9 | 1 |
+| T005 |  | Escribir pruebas rojas de `scheduleText`/`cancelText`/`activeText` (tope −2 min, `WINDOW_CLOSED`, `AFTER_WINDOW`, canal sin ventana, reemplazo, carrera de dos, solo lectura, otra cuenta = 404, pide cerrar la tarea siguiente-acción a `TasksService`) | `vitest run src/modules/reminders/reminders.mensaje.spec.ts` falla | T002 | AC1, AC4, AC5, AC6, AC9 | 1 |
+| T006 |  | Implementar `scheduleText`/`cancelText`/`activeText` y las rutas `next-message` (la tarea se cierra por `TasksService.dismissNextAction`, que se crea aquí) | T005 en verde; `GET/PUT/DELETE` responden con los códigos de la sección 3 | T005 | AC1, AC4, AC5, AC6, AC9 | 1 |
 | T007 |  | Escribir pruebas rojas de ejecución en `runDue` (envío único, segundo ciclo no repite, `SENT` + nota, fallo + nota + no leído, `SENDING` viejo → `FAILED` sin reenviar) | `vitest run src/modules/reminders/reminders.service.spec.ts` falla en los casos nuevos | T004, T006 | AC2, AC7, AC8 | 1 |
 | T008 |  | Ejecutar el tipo `TEXT` dentro de `runDue` | T007 en verde; los casos FLOW/TEMPLATE de siempre siguen verdes | T007 | AC2, AC7, AC8 | 1 |
-| T009 |  | Prueba roja + enganche: `ingestInbound` cancela el texto pendiente y deja la nota | `vitest run src/modules/inbox/inbox.service.respuesta-cancela.spec.ts` rojo y luego verde | T006 | AC3 | 1 |
+| T009 |  | Prueba roja + oyente de `message.received` en Reminders que cancela el texto pendiente y deja la nota; `TasksService.dismissNextAction` | `vitest run src/modules/reminders/reminders.respuesta-cancela.spec.ts` rojo y luego verde; `vitest run src/modules/tasks` sin regresiones | T006 | AC3, AC9 | 1 |
 | T010 | [P] | Hook y cliente de la API de `next-message` en el frontend (tipos exactos de la sección 3) | `tsc --noEmit` limpio; prueba del hook | T006 | AC1–AC5 | 1 |
 | T011 |  | Franja nueva `next-message-bar.tsx`: invitar, pendiente (Cambiar/Cancelar), ventana cerrada, tarea heredada o sugerida por la IA («Usar este texto»), tope en el selector; retirar `next-action-bar.tsx` | `eslint` y `tsc` limpios; capturas a 1440 y 390 revisadas | T010 | AC1, AC4, AC5, AC6, AC9 | 1 |
 | T012 |  | Pruebas de navegador de la franja (5 tamaños): tope, programar, cambiar, cancelar, ventana cerrada, solo lectura, tarea heredada | `playwright test e2e/siguiente-mensaje.spec.ts` verde en los 5 proyectos | T011, T008 | AC1, AC4, AC5, AC6, AC9 | 1 |
@@ -169,3 +171,7 @@ Trabajo ya aislado en el worktree `.worktrees/feat-bandeja-mensaje-programado` (
 | Files / areas | ~16: migración, esquema, inbox, reminders, frontend (franja, hook, API), pruebas, docs | |
 | Risk | máximo nivel 2; 2 tareas de nivel 2 (T001–T002, migración) | migración ⇒ panel de tres revisores y aprobación humana |
 | Suggested delivery | ask-on-risk: un solo PR, con la migración revisada primero | pasa de 400 líneas, pero las partes dependen unas de otras |
+
+## Revisions
+
+- 2026-12-11 · Tras `analyze` (BLOCKED, regla 4 y regla 7 de la constitución): la cancelación por respuesta pasa a un oyente del evento `message.received` (evita el ciclo Inbox↔Reminders); Reminders cierra la tarea por `TasksService.dismissNextAction` en vez de tocar la tabla; se añaden las pruebas de aislamiento por cuenta y de canal sin ventana; se aclara qué pasa si quien programó ya no puede enviar.
