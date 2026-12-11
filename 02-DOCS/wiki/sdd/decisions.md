@@ -157,3 +157,75 @@
 - El tono se genera en el navegador (sin archivo de sonido); la decisión de si suena es una función pura con tiempo inyectable para probarla.
 - Si el detalle del chat no se puede pedir al decidir el tono, no suena (mejor callar que sonar sobre un chat que podría estar silenciado).
 - La migración es aditiva (nivel 2 de `rsc risk`): requiere aprobación humana del merge.
+
+## 2026-12-04 — Plantillas de Meta, parte 2 (spec plantillas-gestion)
+- Permiso para gestionar plantillas: persona por persona, lo da el propietario o administrador en Equipo.
+- Alcance: texto, pie, botones y encabezado con imagen, video o documento.
+- Sin aviso automático de Meta: el estado se actualiza con el botón.
+- Suposición a confirmar al aprobar la spec: la copia del archivo se guarda en la base de datos hasta que exista almacenamiento de adjuntos.
+
+## 2026-12-04 — Plantillas: el archivo del encabezado se elige en cada envío
+
+La persona responsable pidió que la imagen, el video o el documento de una plantilla no quede atado a ella. Meta lo permite: la muestra solo sirve para la revisión. Decisión: archivo fijo opcional por plantilla (se pone y se quita en Ajustes); sin él, se pide en cada envío; con él, se puede cambiar solo para un envío. Las automatizaciones y los recordatorios exigen archivo fijo. El archivo de un envío no se guarda en Redzy: se sube a WhatsApp y queda como adjunto del mensaje. Detalle en la [spec](specs/plantillas-gestion.md), criterios B27–B33.
+
+## 2026-12-04 — Plantillas y canales más fáciles de usar (spec plantillas-canales-ux)
+- Alcance elegido por la persona responsable: rediseño ordenado (mismo estilo visual, mejor organización), en tres entregas con base `desarrollo`.
+- Plantillas se queda dentro de la pestaña Canales de Ajustes; no tiene pestaña propia.
+- Las plantillas se muestran con su nombre en palabras normales («Seguimiento general») y el nombre de Meta en pequeño. Los datos se llaman «Dato 1», sin llaves.
+- Las pruebas de navegador del selector simulan abierta la ventana de 24 h: los datos de demostración envejecen y, sin eso, fallan solas con el paso de los días.
+
+## 2026-12-05 — Difusiones: versión 2, envío masivo sencillo (spec difusiones)
+- La persona responsable dejó la versión 1 (horario legal, cupo, tandas, pausas, bajas por palabra, costo): demasiado grande para ver un primer envío. Opciones vistas: seguir con la versión 1, recortarla a tres entregas, o reescribir el requerimiento. Eligió reescribirlo.
+- Redzy no pone horarios ni restricciones a los envíos masivos: cada cliente responde por los suyos y lo confirma con una casilla obligatoria en cada envío. Cambia lo que piden DIF-2, DIF-3, DIF-4 y DIF-7 del PRD. Riesgos anotados en la spec: cupo diario de Meta, calidad del número y leyes 2300 y 1581.
+- Los contactos de baja o bloqueados sí quedan fuera: es una marca que el cliente ya puso.
+- El informe es un resumen general por fila (destinatarios, enviados, entregados, vistos, fallidos, respondieron). Sin lista por persona ni motivos en pantalla. Exportar la información de un masivo será una función aparte; el estado y el error de cada destinatario se guardan desde ya.
+- Del código de la versión 1 se recupera el permiso y las tablas base; lo demás se quita en vez de dejarlo apagado (plan difusiones, §1).
+
+## 2026-12-05 — Difusiones: asistente de cuatro pasos (T14)
+- Plantillas por número: no hay una ruta que las liste por canal fuera de un chat, así que la pantalla usa `GET /api/templates` y deja las aprobadas, sin `unsupported`, de la cuenta de WhatsApp del número elegido (simulados: las de ejemplo; reales: las de su `wabaId`), la misma regla del servidor. El servidor vuelve a comprobarlo al enviar.
+- El archivo de la cabecera sale de la biblioteca de la cuenta (`GET /api/library`, `POST /api/library` para subir uno nuevo), porque la difusión guarda un `mediaFileId`; el chat, en cambio, sube un archivo suelto.
+- Fechas de los filtros: «antes de» = antes de que empiece ese día en Colombia; «después de» = desde que termina ese día. Programar manda `AAAA-MM-DDTHH:mm:00-05:00` (Colombia no tiene horario de verano), sin importar la zona del navegador.
+- Sin borradores: el asistente solo guarda en memoria de la pantalla. Al salir con datos se avisa (botón Cancelar y `beforeunload`); los enlaces del menú no se interceptan.
+- Llave de envío (`requestKey`): una por definición exacta (definición + hora); se repite en reintentos iguales y cambia si algo cambia o si el servidor dijo que la llave ya se usó.
+- `ApiError` ahora trae el cuerpo de la respuesta (`body`) para leer cifras como el tope; nunca se muestra tal cual.
+
+## 2026-12-06 — Difusiones: ronda de arreglos de la T14
+- Una fecha de filtro escrita pero inválida (año de 5 cifras, antes de 2000, después de 2100, día que no existe) nunca se descarta en silencio: se avisa junto al campo («Revisa esta fecha») y el paso 3 no avanza. Los campos están acotados de 2000-01-01 a 2100-12-31.
+- El resumen del último paso dice a quién va: «Audiencia: todos los contactos» (resaltado) o los filtros en palabras.
+- Un filtro guardado que ya no existe (etiqueta borrada, responsable desactivado) se quita al ver la lista nueva y se avisa («Quitamos un filtro que ya no existe»). Al cambiar de cuenta activa el asistente empieza de cero (se remonta con la cuenta como clave).
+- La casilla de responsabilidad vale solo para la difusión que se tenía a la vista al marcarla: si cambia cualquier dato de la definición, se desmarca.
+- Errores: un 400 de validación nunca muestra el texto del servidor; un 404 o 422 de negocio sí, salvo que traiga claves internas (`body.2`, `header.x`, `variables`…), y entonces se usa una frase fija. Un 401 sin renovar dice «Tu sesión se cerró. Vuelve a entrar.».
+- Reintento del mismo envío programado: si la firma coincide con la llave guardada, la pantalla no dice «ya pasó» por su cuenta; decide el servidor. «No se enviará dos veces» solo se promete si no se cambia nada.
+- Cambiar de número reinicia siempre plantilla, datos y archivo.
+- NO se hizo: avisar al salir por un enlace del menú. Next 16 solo da `onNavigate` en `<Link>`; no alcanza a `router.push` (paleta Ctrl K), al botón Atrás del navegador ni a los enlaces del celular (`mobile-nav.tsx`, `user-menu.tsx`, archivos de otra entrega). Un aviso a medias sería peor que ninguno; se dejó como está (Cancelar y cerrar o recargar sí avisan).
+
+## 2026-12-06 — Difusiones v2, T16: carga de contactos por archivo (decisiones técnicas)
+- **Teléfonos de un archivo.** País por defecto 57 (un móvil de 10 dígitos que empieza por 3 recibe el 57). Un fijo de 10 dígitos que empieza por 6 NO lo recibe: queda tal cual, sin país. Se acepta `3001234567.0` (Excel lo guardó como decimal) y la notación científica exacta (`3.001234567E9`); si perdiera dígitos, es inválido. Se quitan `+` del inicio, espacios (también duros), guiones, puntos y paréntesis; si queda algo que no es un dígito (letras, «ext 12», un `+` en medio, un decimal real como `.5`) el teléfono es inválido: nunca se inventa un número juntando dígitos sueltos. La regla vive en `classifyImportedPhone` y solo la usa la carga: la bandeja y WhatsApp siguen con `normalizePhone`.
+- **Motivo de una celda inválida.** Un teléfono con letras o ilegible sale `NOT_LOADED` («no se pudo cargar»), igual que un contacto que el asesor no puede ver (M18). `NO_PHONE` es solo la celda vacía.
+- **La carga NO emite `lead.tagged`.** Etiquetar a las 5 000 personas de una carga no debe lanzar 5 000 automatizaciones ni 5 000 avisos. La etiqueta se guarda por lotes (`personTag.createMany`). Sí se publica `contact.created` por cada contacto nuevo, en un solo lote (`EventsService.publishMany`).
+- **Forma guardada de una fila.** `ContactImportRow.data` es un arreglo de textos por posición; los títulos viven una sola vez en `ContactImport.columns` (tope de 120 caracteres por título, sin repetidos). Evita que cada fila repita los títulos (200 títulos × 1 000 caracteres × 5 000 filas) y que un título como `__proto__` sea llave de nada. Tope del total guardado: 20 MB de texto; si pasa, 422 `IMPORT_TOO_MUCH_CONTENT`.
+- **Confirmar.** Una sola confirmación a la vez por carga (candado de la base por carga); lo que escribe en la carga (personas de las filas, columnas, `confirmedAt`, auditoría) va en una transacción. Una segunda confirmación devuelve lo guardado (con las columnas que de verdad se usaron). La auditoría no lleva `created`: tras un reintento a medias no se puede saber cuántos contactos se crearon en el primer intento.
+- **Vencimiento.** Las filas de una carga se borran a los 30 días (R24) salvo que una difusión programada la use (R41); las cargas nunca confirmadas de más de 30 días se borran enteras. El barrido corre una vez por hora. Confirmar una carga sin filas da 422 `IMPORT_EXPIRED`.
+- **Pendiente de la persona responsable (M18).** Hoy los contactos nuevos se aceptan y los ajenos a un asesor salen `NOT_LOADED`; no se cambió.
+- **Rol de quien subió.** `ContactImport` no guarda el rol de quien subió la carga; la restricción de un asesor se decide con su rol al confirmar. Si ascendió entre subir y confirmar, la restricción se pierde. Para cerrarlo haría falta una columna (migración); se deja propuesto.
+
+## 2026-12-06 — Difusiones v2, T18: ronda final de la carga por archivo
+- **Las cargas sin confirmar vencen a las 24 horas** (antes 30 días). Una carga que se leyó y nunca se confirmó se borra entera (ficha y filas) a las 24 h; el barrido corre cada hora, así que viven entre 24 y 25 h. Las filas de las cargas confirmadas siguen a 30 días (R24) y ninguna se toca si una difusión programada la usa (R41). Motivo: con 30 días, quitar el archivo antes de confirmar dejaba la carga contando en las 20 sin confirmar por persona durante un mes, sin ruta para liberarla. La constante se llama `UNCONFIRMED_IMPORT_TTL_HOURS`. El borrado repite `confirmedAt: null`: si una confirmación termina entre buscar y borrar, esa carga ya no es abandonada y se conserva. El texto de `IMPORT_TOO_MANY_PENDING` dice ahora «Se liberan solos en un día; si necesitas subir ya, avisa a soporte.»
+- **Fila de espera de confirmaciones: 3 en total y 2 por cuenta.** `ImportQueue.run(accountId, tarea)`. Una cuenta con muchas cargas no deja afuera a las demás: quien espera de otra cuenta adelanta a los de una cuenta que ya tiene sus 2 lugares (por orden de llegada entre los que pueden entrar). Quien espera más de 60 s recibe 503 `IMPORT_BUSY`. La fila vive en cada proceso (no se comparte entre procesos); es un freno de conexiones de la base, no una cuota.
+- **Descartar una carga pasa por el mismo ritmo que confirmar** (10 por minuto por persona, mismo cupo) antes de abrir ninguna transacción, y **no espera al candado**: usa `pg_try_advisory_xact_lock` y, si la carga se está confirmando, responde 409 `IMPORT_BUSY_CONFIRMING` al momento. Esperar retenía una conexión hasta el final de una confirmación que puede durar minutos. La pantalla ignora los errores del descarte, así que un 429 o un 409 no se le muestran a nadie; la carga se libera sola a las 24 h.
+- **Las pruebas de tiempo del lector son relativas, no absolutas.** Un umbral de 1 000 ms falla en una máquina ocupada aunque el lector esté bien. Ahora cada ataque se mide a un tamaño y a otro 10 veces mayor (mejor de 3 corridas) y se exige que el tiempo suba menos de 40 veces (lineal ≈ 10×, cuadrático ≈ 100×); un techo de 10 s queda solo como red. La prueba de «cede el control al servidor» exige una respiración por cada 32 ms de trabajo, no un número fijo. Una prueba de la propia comparación comprueba que detecta un coste cuadrático y deja pasar uno lineal.
+- **Las pruebas contra el servidor real de la carga usan teléfonos fijos** (rango inventado 57300000xxxx), así que los contactos se reutilizan entre corridas, y borran en `finally` la etiqueta «Carga e2e-…» con `DELETE /api/tags/:id`. No hay ruta para borrar contactos ni una carga confirmada: esas fichas quedan hasta que el barrido borre sus filas a los 30 días.
+
+## 2026-12-06 — Difusiones v2, cierre de la entrega 5
+- **M18 se queda como está** (decisión de la persona responsable). Un asesor que sube el teléfono de un contacto de otro asesor sigue viendo «no se pudo cargar», igual que un teléfono ilegible; las filas rechazadas siguen visibles para el asesor. *Por qué:* decir «ese contacto es de otro» revelaría quién es cliente de quién.
+- **Solo se lee la primera hoja visible** de un `.xlsx`, y el lector no usa bibliotecas externas (menos superficie de ataque; los topes viven en un solo sitio).
+- **El nombre del archivo se vuelve el nombre de la etiqueta** de la carga, visible para toda la cuenta.
+- **La ficha de una carga confirmada se conserva** (cantidades y etiqueta); solo sus filas vencen a los 30 días.
+- **Un gerente puede confirmar o descartar la carga de otra persona de su cuenta.** Pendiente de confirmar con la persona responsable.
+- **Deuda de la entrega 3, ya aplicada y ahora escrita:** no hay borradores (se envía ahora o se programa; una programada solo se cancela); la difusión de un asesor llega solo a sus contactos; no se cambia el rol de una persona con difusiones programadas o enviándose; una difusión enviándose termina aunque se desactive a quien la creó; el tope de destinatarios es el límite de Meta, máximo 10 000, y 5 000 si no se puede leer.
+
+## 2026-12-11 — Bandeja: siguiente mensaje programado (plan)
+- **Se reutiliza `ScheduledReminder`** con un tipo nuevo `TEXT` y una columna `body`, en vez de una tabla nueva: un solo programador por minuto, mismo reclamo atómico y misma recuperación de envíos interrumpidos. Un índice único parcial garantiza un solo texto activo por conversación.
+- **Tope de la hora:** cierre de la ventana de 24 h menos 2 minutos; el envío vuelve a revisar la ventana y que el cliente no haya escrito, y falla con nota si no se cumple.
+- **El envío programado se comporta como una respuesta humana** (a nombre de quien lo programó, `clientId` `sm:<id>`, prefijo reservado).
+- **La IA y las tareas viejas no cambian:** la tarea sugerida por la IA se muestra como borrador («Usar este texto») y las tareas abiertas siguen visibles; no se migra nada.
