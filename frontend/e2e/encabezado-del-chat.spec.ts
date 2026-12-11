@@ -63,6 +63,26 @@ test.describe("Encabezado del chat: datos del cliente", () => {
     expect(fondo).not.toBe("rgba(0, 0, 0, 0)");
   });
 
+  test("con un usuario muy largo la última pastilla se acorta con «…» y no se corta a medias", async ({ app }) => {
+    // En pantallas angostas el teléfono y el ID ya llenan la fila y se desliza de lado (lo cubre otra prueba).
+    test.skip((app.viewportSize()?.width ?? 0) < 1280, "solo en pantallas anchas");
+    await conIdentificadores(app, [
+      { type: "PHONE", value: "573185083892" },
+      { type: "BSUID", value: "CO.18813491208655300815" },
+      { type: "WA_USERNAME", value: "edwin_usuario_con_un_nombre_larguisimo_de_prueba" },
+    ]);
+    await abrirChat(app);
+    const datos = app.getByTestId("datos-del-cliente");
+    const usuario = datos.getByRole("button", { name: /Copiar usuario/i });
+    await expect(usuario).toBeVisible();
+    // Se lee completo al pasar el mouse y se copia completo.
+    await expect(usuario).toHaveAttribute("title", /edwin_usuario_con_un_nombre_larguisimo_de_prueba/);
+    const caja = (await datos.boundingBox())!;
+    const pastilla = (await usuario.boundingBox())!;
+    // La pastilla termina dentro de la fila: nada queda recortado en el borde.
+    expect(pastilla.x + pastilla.width).toBeLessThanOrEqual(caja.x + caja.width + 1);
+  });
+
   test("tocar el teléfono o el ID lo copia, con el «+» y sin espacios en el teléfono", async ({ app, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await conIdentificadores(app, [
