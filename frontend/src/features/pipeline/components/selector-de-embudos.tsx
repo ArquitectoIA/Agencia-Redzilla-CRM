@@ -100,6 +100,7 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
   const [pedidoAtendido, setPedidoAtendido] = useState(0);
   const dialogo: { tipo: "crear" | "renombrar" | "borrar"; p?: Pipeline } | null = crearPedido && crearPedido !== pedidoAtendido ? { tipo: "crear" } : dialogoElegido;
   const [nombre, setNombre] = useState("");
+  const [tipoEmbudo, setTipoEmbudo] = useState<"SALES" | "FREE">("SALES");
   // «Línea»: ver solo el embudo de un número (o los que no tienen número).
   const visibles = linea === "" ? pipelines : pipelines.filter((p) => (linea === "sin" ? !p.channelId : p.channelId === linea));
   // Todos los números de la cuenta, tengan o no embudo (así se ve cuáles faltan).
@@ -116,6 +117,7 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
     setPedidoAtendido(crearPedido ?? 0);
     setNombre("");
     setNumero("");
+    setTipoEmbudo("SALES");
   };
   const acciones: AccionesDePestana = {
     onRenombrar: (p) => {
@@ -128,7 +130,7 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
 
   function guardar() {
     if (!nombre.trim()) return;
-    if (dialogo?.tipo === "crear") createPipeline.mutate({ name: nombre.trim(), channelId: numeroSel || null }, { onSuccess: (lista) => (onElegir(lista[lista.length - 1].id), cerrar()) });
+    if (dialogo?.tipo === "crear") createPipeline.mutate({ name: nombre.trim(), channelId: numeroSel || null, kind: tipoEmbudo }, { onSuccess: (lista) => (onElegir(lista[lista.length - 1].id), cerrar()) });
     else if (dialogo?.p) updatePipeline.mutate({ id: dialogo.p.id, name: nombre.trim(), channelId: numeroSel || null }, { onSuccess: cerrar });
   }
 
@@ -199,6 +201,24 @@ export function SelectorDeEmbudos({ pipelines, activoId, onElegir, extra, crearP
       >
         <div className="space-y-3">
           <Input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} placeholder="Ej.: Postventa, Alianzas…" aria-label="Nombre del embudo" onKeyDown={(e) => e.key === "Enter" && nombre.trim() && !sinNumerosLibres && !faltaNumero && guardar()} />
+          {dialogo?.tipo === "crear" ? (
+            <Field label="Tipo de embudo">
+              <div role="radiogroup" aria-label="Tipo de embudo" className="grid gap-2">
+                {([
+                  ["SALES", "Ventas", "Oportunidades con dinero, probabilidad y cierre ganado o perdido."],
+                  ["FREE", "Libre", "Para procesos (por responder, envíos masivos…). Sin dinero ni probabilidad, y puedes sumarle columnas de venta."],
+                ] as const).map(([valor, titulo, ayuda]) => (
+                  <label key={valor} className={cn("flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 text-left transition", tipoEmbudo === valor ? "border-brand bg-brand-soft" : "border-border hover:bg-foreground/[0.04]")}>
+                    <input type="radio" name="tipo-de-embudo" value={valor} checked={tipoEmbudo === valor} onChange={() => setTipoEmbudo(valor)} className="mt-1 accent-[var(--color-primary,#e11d2e)]" />
+                    <span>
+                      <span className="block text-[13.5px] font-semibold">{titulo}</span>
+                      <span className="block text-[12px] text-muted">{ayuda}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </Field>
+          ) : null}
           {sinNumerosLibres ? (
             <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">Todos tus números ya tienen su embudo. Conecta otro número o elimina un embudo para crear uno nuevo.</p>
           ) : canales?.length ? (

@@ -7,7 +7,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
-import { DEFAULT_STAGES } from '../tenancy/account-bootstrap.service.js';
+import { DEFAULT_FREE_STAGES, DEFAULT_STAGES } from '../tenancy/account-bootstrap.service.js';
 import type { ChannelType, Prisma, StageKind } from '../../generated/prisma/client.js';
 
 const DAY = 86_400_000;
@@ -191,13 +191,13 @@ export class PipelineService {
   // ───────────── Varios embudos ─────────────
 
   /** Embudo nuevo con las etapas por defecto, al final de las pestañas; el primero que existe queda como principal. */
-  async createPipeline(name: string, channelId?: string | null) {
+  async createPipeline(name: string, channelId?: string | null, kind: 'SALES' | 'FREE' = 'SALES') {
     const { accountId } = TenantContext.current();
     await this.checkNumber(accountId, channelId ?? null);
     const existing = await this.prisma.pipeline.findMany({ where: { accountId }, select: { position: true } });
     const position = existing.reduce((max, p) => Math.max(max, p.position + 1), 0);
-    const pipeline = await this.prisma.pipeline.create({ data: { accountId, name, position, channelId: channelId ?? null, isDefault: existing.length === 0 } });
-    await this.prisma.stage.createMany({ data: DEFAULT_STAGES.map((s, i) => ({ ...s, accountId, pipelineId: pipeline.id, position: i })) });
+    const pipeline = await this.prisma.pipeline.create({ data: { accountId, name, position, channelId: channelId ?? null, isDefault: existing.length === 0, kind } });
+    await this.prisma.stage.createMany({ data: (kind === 'FREE' ? DEFAULT_FREE_STAGES : DEFAULT_STAGES).map((s, i) => ({ ...s, accountId, pipelineId: pipeline.id, position: i })) });
     return this.pipelines();
   }
 
@@ -503,7 +503,7 @@ export class PipelineService {
    * Agrega una columna. `kind`: oportunidad abierta (con probabilidad de compra; queda antes de las de cierre), venta concretada
    * (WON, 100 %) o venta perdida (LOST, 0 %); las de cierre quedan al final. Puede haber varias de cada una.
    */
-  async addStage(pipelineId: string, name: string, probability = 10, kind: 'OPEN' | 'WON' | 'LOST' = 'OPEN') {
+  async addStage(pipelineId: string, name: string, probability = 10, kind: 'OPEN' | 'WON' | 'LOST' | 'FREE' = 'OPEN', color?: string) {
     const { accountId } = TenantContext.current();
     const pipeline = await this.prisma.pipeline.findFirst({ where: { id: pipelineId, accountId }, include: { stages: { orderBy: { position: 'asc' } } } });
     if (!pipeline) throw new NotFoundException('Embudo no encontrado');
@@ -511,10 +511,16 @@ export class PipelineService {
       const abiertas = pipeline.stages.filter((s) => s.kind === 'OPEN');
       const cierres = pipeline.stages.filter((s) => s.kind !== 'OPEN');
       const data = { accountId, pipelineId, name, position: pipeline.stages.length, staleDays: 7 };
+      // FREE = columna libre (de proceso): abierta, sin probabilidad ni dinero a la vista.
       const nueva = await tx.stage.create({
-        data: kind === 'OPEN' ? { ...data, probability } : { ...data, kind, probability: kind === 'WON' ? 100 : 0, color: kind === 'WON' ? '#16a34a' : '#dc2626' },
+        data:
+          kind === 'OPEN'
+            ? { ...data, probability, ...(color ? { color } : {}) }
+            : kind === 'FREE'
+              ? { ...data, probability: 0, flow: true, ...(color ? { color } : {}) }
+              : { ...data, kind, probability: kind === 'WON' ? 100 : 0, color: color ?? (kind === 'WON' ? '#16a34a' : '#dc2626') },
       });
-      const ids = kind === 'OPEN' ? [...abiertas.map((s) => s.id), nueva.id, ...cierres.map((s) => s.id)] : [...abiertas.map((s) => s.id), ...cierres.map((s) => s.id), nueva.id];
+      const ids = kind === 'OPEN' || kind === 'FREE' ? [...abiertas.map((s) => s.id), nueva.id, ...cierres.map((s) => s.id)] : [...abiertas.map((s) => s.id), ...cierres.map((s) => s.id), nueva.id];
       await this.renumberStages(tx, ids);
     });
     return this.pipelines();
@@ -523,9 +529,9 @@ export class PipelineService {
   /** Nombre, color y probabilidad de compra de una columna. La probabilidad solo se cambia en las abiertas (Ganado y Perdido ya están definidas). */
   async renameStage(stageId: string, input: { name?: string; color?: string; probability?: number }) {
     const { accountId } = TenantContext.current();
-    const stage = await this.prisma.stage.findFirst({ where: { id: stageId, accountId }, select: { id: true, kind: true } });
+    const stage = await this.prisma.stage.findFirst({ where: { id: stageId, accountId }, select: { id: true, kind: true, flow: true } });
     if (!stage) throw new NotFoundException('Columna no encontrada');
-    if (input.probability !== undefined && stage.kind !== 'OPEN') throw new BadRequestException('Solo las columnas abiertas tienen probabilidad de compra');
+    if (input.probability !== undefined && (stage.kind !== 'OPEN' || stage.flow)) throw new BadRequestException('Solo las columnas abiertas de venta tienen probabilidad de compra');
     await this.prisma.stage.update({
       where: { id: stageId },
       data: { ...(input.name ? { name: input.name } : {}), ...(input.color ? { color: input.color } : {}), ...(input.probability !== undefined ? { probability: input.probability } : {}) },

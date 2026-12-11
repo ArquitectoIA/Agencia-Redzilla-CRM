@@ -49,7 +49,7 @@ interface AccionesDeTarjeta {
  * La tarjeta se agarra desde cualquier parte para arrastrarla (el arrastre empieza al mover unos píxeles,
  * así que pulsar el nombre o «Ver chat» sigue funcionando como un clic normal).
  */
-function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?: boolean; acciones: AccionesDeTarjeta; /** ¿Está en una columna abierta? (en Ganado y Perdido no hay avisos) */ abierta: boolean }) {
+function Card({ card, overlay, acciones, abierta, libre }: { card: BoardCard; overlay?: boolean; acciones: AccionesDeTarjeta; /** Columna libre (de proceso): la tarjeta no muestra dinero. */ libre?: boolean; /** ¿Está en una columna abierta? (en Ganado y Perdido no hay avisos) */ abierta: boolean }) {
   const account = useActiveAccount();
   const members = useMemberMap();
   const asesorId = card.conversation?.assigneeId ?? card.ownerId;
@@ -142,12 +142,12 @@ function Card({ card, overlay, acciones, abierta }: { card: BoardCard; overlay?:
             </p>
           ) : null}
         </div>
-        {overlay ? null : <MenuDeTarjeta card={card} onInfo={() => acciones.onInfo(card)} />}
+        {overlay ? null : <MenuDeTarjeta card={card} sinValor={libre} onInfo={() => acciones.onInfo(card)} />}
       </div>
 
       {/* Todas las tarjetas traen lo mismo: valor, asesor y tiempo en la etapa. */}
       <div className="mt-2 flex items-center gap-2 text-[12px]">
-        <span className="font-display text-[14.5px] font-bold tabular">{formatMoney(card.value, account?.currency)}</span>
+        {libre ? null : <span className="font-display text-[14.5px] font-bold tabular">{formatMoney(card.value, account?.currency)}</span>}
         {card.score != null ? <span className="rounded bg-surface-2 px-1.5 text-[11px] font-semibold text-muted">{card.score} pts</span> : null}
         {compacta && avisos.some((a) => a.tono !== "gris") ? <span aria-label={avisos[0].texto} title={avisos.map((a) => a.texto).join(" · ")} className={cn("size-2 shrink-0 rounded-full", nivel === 2 ? "bg-danger" : "bg-warning")} /> : null}
         <span className="ml-auto flex items-center gap-1.5">
@@ -314,7 +314,7 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
         {/* Siempre dos líneas, para que todas las cabeceras midan lo mismo: el total con «Ordenar» y el esperado. */}
         <div className="mt-1 text-[12px] text-muted tabular">
           <div className="flex items-center justify-between gap-2">
-            <b className="text-[15px] font-bold text-foreground">{formatMoney(col.total, account?.currency, true)}</b>
+            {col.stage.flow ? <b className="text-[15px] font-bold text-foreground">{col.count} {col.count === 1 ? "contacto" : "contactos"}</b> : <b className="text-[15px] font-bold text-foreground">{formatMoney(col.total, account?.currency, true)}</b>}
             <DropdownMenu>
                 <DropdownTrigger asChild>
                   <button type="button" aria-label={`Ordenar la columna ${col.stage.name}`} title="Ordenar esta columna" className={cn("inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-1 text-[12px] font-semibold transition hover:bg-foreground/10 hover:text-foreground", orden === "antiguas" ? "border-border-input bg-surface text-foreground/70" : "border-transparent bg-brand-soft text-brand")}>
@@ -331,8 +331,8 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
                 </DropdownContent>
               </DropdownMenu>
           </div>
-          <p className="mt-0.5 h-4 truncate" title={col.stage.kind === "OPEN" ? "Lo que se espera vender: el total por la probabilidad de compra de esta etapa" : undefined}>
-            {col.stage.kind === "OPEN" ? `esperado ${formatMoney(col.expected, account?.currency, true)} · ${col.stage.probability} %` : col.stage.kind === "WON" ? "ventas cerradas" : "no se concretaron"}
+          <p className="mt-0.5 h-4 truncate" title={col.stage.kind === "OPEN" && !col.stage.flow ? "Lo que se espera vender: el total por la probabilidad de compra de esta etapa" : undefined}>
+            {col.stage.flow ? "columna libre" : col.stage.kind === "OPEN" ? `esperado ${formatMoney(col.expected, account?.currency, true)} · ${col.stage.probability} %` : col.stage.kind === "WON" ? "ventas cerradas" : "no se concretaron"}
           </p>
         </div>
       </div>
@@ -594,12 +594,12 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
               onMarcarTodas={(marcar) => setMarcados((m) => { const n = new Set(m); for (const c of col.cards) { if (marcar) n.add(c.id); else n.delete(c.id); } return n; })}
               onAnadir={onAnadir ? () => onAnadir(col.stage) : undefined}>
               {ordenar(col.cards, ordenes[col.stage.id] ?? "antiguas").map((card) => (
-                <Card key={card.id} card={card} acciones={acciones} abierta={col.stage.kind === "OPEN"} />
+                <Card key={card.id} card={card} acciones={acciones} abierta={col.stage.kind === "OPEN"} libre={!!col.stage.flow} />
               ))}
             </Column>
           ))}
           </SortableContext>
-          {puedeEditarColumnas && query.pipelineId ? <BotonAgregarColumna pipelineId={query.pipelineId} /> : null}
+          {puedeEditarColumnas && query.pipelineId ? <BotonAgregarColumna pipelineId={query.pipelineId} libre={board.pipeline.kind === "FREE"} /> : null}
           <div aria-hidden className="w-4 shrink-0" />
         </div>
         {/* Barrita para recorrer el embudo (debajo de las columnas): se agarra y se arrastra; las flechas de los lados mueven una columna. */}
@@ -631,7 +631,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
         ) : null}
       </div>
       {elegidas.length > 0 ? <BarraDeSeleccion elegidas={elegidas} etapasAbiertas={board.columns.filter((c) => c.stage.kind === "OPEN").map((c) => c.stage)} onLimpiar={() => setMarcados(new Set())} /> : null}
-      <DragOverlay dropAnimation={{ duration: 220, easing: "cubic-bezier(0.18, 0.67, 0.6, 1.22)" }}>{active ? <Card card={active} overlay acciones={acciones} abierta /> : null}</DragOverlay>
+      <DragOverlay dropAnimation={{ duration: 220, easing: "cubic-bezier(0.18, 0.67, 0.6, 1.22)" }}>{active ? <Card card={active} overlay acciones={acciones} abierta libre={!!board.columns.find((c) => c.stage.id === active.stageId)?.stage.flow} /> : null}</DragOverlay>
       {closing ? (
         <CloseDealDialog
           open

@@ -116,7 +116,7 @@ export function PipelinePage() {
       <div className="px-4 pt-6 pb-4 md:px-8 md:pt-8">
         <PageHeader
           title="Embudo de ventas"
-          description={board && !lineaSinEmbudo ? `${total} ${total === 1 ? "contacto" : "contactos"} · ${formatMoney(openTotal, account?.currency)} abiertos · ${formatMoney(expected, account?.currency)} esperado` : undefined}
+          description={board && !lineaSinEmbudo ? `${total} ${total === 1 ? "contacto" : "contactos"}${board.pipeline.kind === "FREE" ? "" : ` · ${formatMoney(openTotal, account?.currency)} abiertos · ${formatMoney(expected, account?.currency)} esperado`}` : undefined}
           actions={
             <>
               {view === "board" ? (

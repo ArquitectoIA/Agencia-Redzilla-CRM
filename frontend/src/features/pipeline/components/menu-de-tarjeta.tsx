@@ -19,7 +19,7 @@ const peligro = "text-danger data-[highlighted]:bg-danger/10 [&_svg]:text-danger
  * Son las mismas acciones (y los mismos avisos) que tiene el chat en la Bandeja. Sin chat vinculado solo quedan las que
  * no dependen del chat.
  */
-export function MenuDeTarjeta({ card, onInfo }: { card: BoardCard; onInfo: () => void }) {
+export function MenuDeTarjeta({ card, onInfo, sinValor }: { card: BoardCard; onInfo: () => void; /** Columna libre: no hay valor que editar. */ sinValor?: boolean }) {
   const chatId = card.conversation?.id ?? "";
   const personal = useEstadoPersonal(chatId);
   const { removeOpportunity, update } = usePipelineMutations();
@@ -53,7 +53,7 @@ export function MenuDeTarjeta({ card, onInfo }: { card: BoardCard; onInfo: () =>
           <DropdownItem onSelect={onInfo}>
             <IdCard /> Info del contacto
           </DropdownItem>
-          {puedeActuar ? (
+          {puedeActuar && !sinValor ? (
             <DropdownItem
               onSelect={() => {
                 setValorTxt(card.value ? String(Math.round(card.value)) : "");

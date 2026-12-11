@@ -12,12 +12,18 @@ export interface Stage {
   kind: StageKind;
   isQualified: boolean;
   color: string | null;
+  /** Columna libre (de proceso): sin probabilidad ni dinero a la vista. */
+  flow?: boolean;
 }
+
+export type PipelineKind = "SALES" | "FREE";
 
 export interface Pipeline {
   id: string;
   name: string;
   isDefault: boolean;
+  /** De ventas (dinero y cierre) o libre (procesos). */
+  kind?: PipelineKind;
   position?: number;
   /** El número (canal) del embudo: cada número tiene como máximo uno. */
   channelId?: string | null;
