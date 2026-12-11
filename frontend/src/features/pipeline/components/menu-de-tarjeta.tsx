@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Archive, ArchiveRestore, Eraser, IdCard, MoreVertical, ShieldBan, ShieldCheck, Star, StarOff, Tag, UserMinus } from "lucide-react";
+import { Archive, ArchiveRestore, CircleDollarSign, Eraser, IdCard, MoreVertical, ShieldBan, ShieldCheck, Star, StarOff, Tag, UserMinus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/primitives";
+import { formatMoney } from "@/lib/format";
 import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useEstadoPersonal } from "@/features/inbox/hooks/use-inbox";
@@ -20,13 +22,18 @@ const peligro = "text-danger data-[highlighted]:bg-danger/10 [&_svg]:text-danger
 export function MenuDeTarjeta({ card, onInfo }: { card: BoardCard; onInfo: () => void }) {
   const chatId = card.conversation?.id ?? "";
   const personal = useEstadoPersonal(chatId);
-  const { removeOpportunity } = usePipelineMutations();
-  const rol = useActiveAccount()?.role;
+  const { removeOpportunity, update } = usePipelineMutations();
+  const cuenta = useActiveAccount();
+  const rol = cuenta?.role;
   const puedeActuar = rol !== "VIEWER";
   const puedeVaciar = ["OWNER", "ADMIN", "MANAGER"].includes(rol ?? "");
   const bloqueado = !!card.person.blockedAt;
   const nombre = card.person.name ?? "este contacto";
   const [etiquetando, setEtiquetando] = useState(false);
+  // «Editar valor»: el dinero de esta oportunidad (de aquí salen los totales de la columna y los informes).
+  const [editandoValor, setEditandoValor] = useState(false);
+  const [valorTxt, setValorTxt] = useState("");
+  const valor = Number(valorTxt.replace(/[^\d]/g, ""));
   const [confirmando, setConfirmando] = useState<"bloquear" | "vaciar" | "quitar" | null>(null);
 
   return (
@@ -46,6 +53,16 @@ export function MenuDeTarjeta({ card, onInfo }: { card: BoardCard; onInfo: () =>
           <DropdownItem onSelect={onInfo}>
             <IdCard /> Info del contacto
           </DropdownItem>
+          {puedeActuar ? (
+            <DropdownItem
+              onSelect={() => {
+                setValorTxt(card.value ? String(Math.round(card.value)) : "");
+                setEditandoValor(true);
+              }}
+            >
+              <CircleDollarSign /> Editar valor…
+            </DropdownItem>
+          ) : null}
           {puedeActuar ? (
             <DropdownItem onSelect={() => setEtiquetando(true)}>
               <Tag /> Etiquetas…
@@ -88,6 +105,27 @@ export function MenuDeTarjeta({ card, onInfo }: { card: BoardCard; onInfo: () =>
           ) : null}
         </DropdownContent>
       </DropdownMenu>
+
+      <Dialog
+        open={editandoValor}
+        onOpenChange={setEditandoValor}
+        title="Editar valor"
+        description={`El dinero que puede dejar ${nombre}. Con este valor se calculan los totales de la columna y los informes.`}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setEditandoValor(false)}>
+              Cancelar
+            </Button>
+            <Button variant="primary" loading={update.isPending} onClick={() => update.mutate({ id: card.id, value: valor }, { onSuccess: () => setEditandoValor(false) })}>
+              Guardar
+            </Button>
+          </>
+        }
+      >
+        <Field label={`Valor (${cuenta?.currency ?? "COP"})`} hint={valor ? formatMoney(valor, cuenta?.currency) : "Escribe el valor en números"}>
+          <Input autoFocus inputMode="numeric" value={valorTxt} onChange={(e) => setValorTxt(e.target.value)} placeholder="450000" aria-label="Valor de la oportunidad" onKeyDown={(e) => e.key === "Enter" && update.mutate({ id: card.id, value: valor }, { onSuccess: () => setEditandoValor(false) })} />
+        </Field>
+      </Dialog>
 
       <EtiquetasDialogo persona={{ id: card.person.id, name: card.person.name, tags: card.person.tags }} open={etiquetando} onOpenChange={setEtiquetando} />
 

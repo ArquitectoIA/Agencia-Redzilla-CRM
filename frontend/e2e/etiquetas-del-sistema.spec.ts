@@ -153,4 +153,45 @@ test.describe("Etiquetas del sistema", () => {
     await dialogo.getByRole("button", { name: "Cancelar" }).click();
     await expect(dialogo.getByRole("list", { name: "Del sistema" }).getByText("Pide precio", { exact: true })).toBeVisible();
   });
+
+  test("«Nueva del sistema» crea una propia: va al grupo del sistema, sale en la columna y se puede borrar", async ({ app }) => {
+    const NOMBRE = "Pide factura E2E";
+    const borrar = async () => {
+      await abrir(app, "/bandeja?vista=todas");
+      const d = await abrirAdministrador(app);
+      const boton = d.getByRole("button", { name: `Borrar ${NOMBRE}` });
+      if (await boton.count()) {
+        await boton.click();
+        await d.getByRole("button", { name: "Sí, borrar" }).click();
+        await expect(d.getByText(NOMBRE, { exact: true })).toHaveCount(0);
+      }
+    };
+    await borrar(); // por si una corrida anterior se cortó a medias
+    await abrir(app, "/bandeja?vista=todas");
+    try {
+      const dialogo = await abrirAdministrador(app);
+      await dialogo.getByRole("button", { name: "Nueva del sistema" }).click();
+      const nueva = app.getByRole("dialog", { name: "Nueva etiqueta del sistema" });
+      await nueva.getByLabel("Nombre de la nueva etiqueta del sistema").fill(NOMBRE);
+      await nueva.getByRole("radio", { name: "Color #8b5cf6" }).click();
+      await nueva.getByRole("button", { name: "Crear etiqueta del sistema" }).click();
+      // Queda en el grupo «Del sistema» con las cinco de fábrica, con editar y borrar, y sin «Restaurar».
+      const lista = dialogo.getByRole("list", { name: "Del sistema" });
+      await expect(lista.getByText(NOMBRE, { exact: true })).toBeVisible();
+      await expect(lista.getByRole("listitem")).toHaveCount(6);
+      await expect(dialogo.getByRole("button", { name: `Editar ${NOMBRE}` })).toBeVisible();
+      await expect(dialogo.getByRole("button", { name: `Borrar ${NOMBRE}` })).toBeVisible();
+      await expect(dialogo.getByRole("button", { name: `Restaurar el nombre de ${NOMBRE}` })).toHaveCount(0);
+      // Las de fábrica siguen sin botón de borrar.
+      for (const nombre of DE_FABRICA) await expect(dialogo.getByRole("button", { name: `Borrar ${nombre}` })).toHaveCount(0);
+      // Sale en la sección «Etiquetas del sistema» de la columna, con su color.
+      const enColumna = await enLaColumna(app, new RegExp(NOMBRE));
+      await expect(enColumna).toBeVisible();
+      await expect(enColumna.locator("svg").first()).toHaveCSS("color", "rgb(139, 92, 246)");
+    } finally {
+      await borrar();
+    }
+    // Ya no está en la columna.
+    await expect(await enLaColumna(app, new RegExp(NOMBRE))).toHaveCount(0);
+  });
 });

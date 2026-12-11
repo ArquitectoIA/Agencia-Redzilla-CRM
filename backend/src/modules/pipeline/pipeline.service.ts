@@ -499,24 +499,29 @@ export class PipelineService {
   }
 
   /** Columna nueva al final de las abiertas (antes de Ganado y Perdido). */
-  async addStage(pipelineId: string, name: string) {
+  async addStage(pipelineId: string, name: string, probability = 10) {
     const { accountId } = TenantContext.current();
     const pipeline = await this.prisma.pipeline.findFirst({ where: { id: pipelineId, accountId }, include: { stages: { orderBy: { position: 'asc' } } } });
     if (!pipeline) throw new NotFoundException('Embudo no encontrado');
     await this.prisma.$transaction(async (tx) => {
       const abiertas = pipeline.stages.filter((s) => s.kind === 'OPEN');
       const cierres = pipeline.stages.filter((s) => s.kind !== 'OPEN');
-      const nueva = await tx.stage.create({ data: { accountId, pipelineId, name, position: pipeline.stages.length, probability: 10, staleDays: 7 } });
+      const nueva = await tx.stage.create({ data: { accountId, pipelineId, name, position: pipeline.stages.length, probability, staleDays: 7 } });
       await this.renumberStages(tx, [...abiertas.map((s) => s.id), nueva.id, ...cierres.map((s) => s.id)]);
     });
     return this.pipelines();
   }
 
-  async renameStage(stageId: string, input: { name?: string; color?: string }) {
+  /** Nombre, color y probabilidad de compra de una columna. La probabilidad solo se cambia en las abiertas (Ganado y Perdido ya están definidas). */
+  async renameStage(stageId: string, input: { name?: string; color?: string; probability?: number }) {
     const { accountId } = TenantContext.current();
-    const stage = await this.prisma.stage.findFirst({ where: { id: stageId, accountId }, select: { id: true } });
+    const stage = await this.prisma.stage.findFirst({ where: { id: stageId, accountId }, select: { id: true, kind: true } });
     if (!stage) throw new NotFoundException('Columna no encontrada');
-    await this.prisma.stage.update({ where: { id: stageId }, data: { ...(input.name ? { name: input.name } : {}), ...(input.color ? { color: input.color } : {}) } });
+    if (input.probability !== undefined && stage.kind !== 'OPEN') throw new BadRequestException('Solo las columnas abiertas tienen probabilidad de compra');
+    await this.prisma.stage.update({
+      where: { id: stageId },
+      data: { ...(input.name ? { name: input.name } : {}), ...(input.color ? { color: input.color } : {}), ...(input.probability !== undefined ? { probability: input.probability } : {}) },
+    });
     return this.pipelines();
   }
 

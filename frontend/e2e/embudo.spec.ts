@@ -8,7 +8,8 @@ import { abrir, expect, test } from "./fixtures";
 const tarjetas = (page: Page) => page.locator("[data-card]");
 const conChat = (page: Page) => tarjetas(page).filter({ hasNotText: /Sin chat vinculado/ });
 /** Un clic rápido en una parte neutra de la tarjeta (no en el nombre ni en un botón) abre su chat. */
-const abrirChatDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.getByText(/en la etapa/).click();
+// Un clic en el valor de la tarjeta (no es botón ni enlace) abre su chat, tanto en la vista compacta como en la normal.
+const abrirChatDe = (tarjeta: ReturnType<typeof conChat>) => tarjeta.locator(".font-display").first().click();
 
 /** Elige el primer número sin embudo del selector (si no hay números en la cuenta, no hay selector). */
 async function elegirNumeroLibre(page: Page) {
@@ -39,6 +40,22 @@ async function elegirFiltro(app: Page, etiqueta: string, valor: string, esMovil:
   await app.keyboard.press("Escape");
 }
 
+/** Cuenta cuántas notas se tocaron con el audio del navegador (para comprobar que los sonidos suenan). Va antes de abrir la página. */
+async function contarNotas(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __notas: number };
+    w.__notas = 0;
+    const Clase = window.AudioContext;
+    if (!Clase) return;
+    const crear = Clase.prototype.createOscillator;
+    Clase.prototype.createOscillator = function (this: AudioContext) {
+      w.__notas += 1;
+      return crear.call(this);
+    };
+  });
+}
+const notas = (page: Page) => page.evaluate(() => (window as unknown as { __notas: number }).__notas);
+
 async function abrirEmbudo(page: Page) {
   await abrir(page, "/pipeline");
   await expect(tarjetas(page).first()).toBeVisible();
@@ -47,13 +64,22 @@ async function abrirEmbudo(page: Page) {
 test.describe("Embudo de ventas", () => {
   test.use({ rol: "propietario" });
 
-  test("cada tarjeta muestra canal e IA, y las columnas se distinguen del fondo", async ({ app }) => {
+  test("cada tarjeta muestra canal, bandera y lo mismo que las demás; no hay nada de IA; las columnas se tiñen con su color", async ({ app }) => {
     await abrirEmbudo(app);
     const tarjeta = conChat(app).first();
     await expect(tarjeta.getByLabel(/WhatsApp|Instagram|Messenger|Telegram|TikTok|Chat web/).first()).toBeVisible(); // el icono del canal va sobre el avatar
-    // El asesor solo aparece si lo tiene; lo que siempre se ve es si la IA atiende el chat.
-    await expect(tarjeta.getByLabel(/IA atendiendo|Sin IA/)).toBeVisible();
-    await expect(app.locator("[data-columna]").first()).toBeVisible();
+    await expect(app.getByLabel(/IA atendiendo|Sin IA/)).toHaveCount(0); // ya no hay icono de IA
+    await expect(app.getByLabel(/Atención de la IA/)).toHaveCount(0); // ni filtro de IA
+    // Todas las tarjetas traen bandera (o el globo si no se sabe el país), el valor y el tiempo en la etapa.
+    for (const t of await tarjetas(app).all()) {
+      await expect(t.getByRole("img", { name: /^País/ })).toHaveCount(1);
+      await expect(t.getByText(/Hoy|\d+ d/).first()).toBeVisible();
+    }
+    // El color de la columna es su fondo (sin borde de color arriba).
+    const col = app.locator("[data-columna]").first();
+    await expect(col).toBeVisible();
+    expect(await col.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain("gradient");
+    expect(await col.evaluate((el) => getComputedStyle(el.firstElementChild!).borderTopWidth)).toBe("0px");
   });
 
   test("un clic rápido en la tarjeta abre el chat en un panel al lado y se cierra sin salir del embudo", async ({ app }) => {
@@ -76,6 +102,7 @@ test.describe("Embudo de ventas", () => {
       movimientos.push(route.request().postData() ?? "");
       return route.fulfill({ status: 200, json: {} });
     });
+    await contarNotas(app);
     await abrirEmbudo(app);
     const origen = tarjetas(app).first();
     const caja = (await origen.boundingBox())!;
@@ -88,6 +115,7 @@ test.describe("Embudo de ventas", () => {
     await app.mouse.move(destino.x + destino.width / 2, destino.y + 200, { steps: 12 });
     await app.mouse.up();
     await expect.poll(() => movimientos.length).toBeGreaterThan(0);
+    await expect.poll(() => notas(app)).toBeGreaterThan(0); // suena al dejar la tarjeta en otra columna
   });
 
   test("filtrar por canal lo manda al servidor y queda en la dirección", async ({ app, isMobile }) => {
@@ -270,6 +298,7 @@ test.describe("Embudo de ventas", () => {
 
   test("la franja «Mover columna» arrastra la columna al instante y el orden se guarda; «Mover contactos» deja elegir todos o algunos", async ({ app, isMobile }) => {
     test.skip(isMobile, "el arrastre con ratón es de escritorio");
+    await contarNotas(app);
     await abrir(app, "/pipeline");
     const nombre = `Orden col ${Date.now() % 100000}`;
     await crearEmbudo(app, nombre);
@@ -283,6 +312,7 @@ test.describe("Embudo de ventas", () => {
     await app.mouse.move(destino.x + destino.width / 2, destino.y + 12, { steps: 15 });
     await app.mouse.up();
     await expect.poll(columnas).not.toEqual(antes);
+    await expect.poll(() => notas(app)).toBeGreaterThan(0); // suena al soltar la columna
     const nuevo = await columnas();
     expect(nuevo.indexOf(antes[0]!)).toBeGreaterThan(0);
     await app.reload();
@@ -332,12 +362,14 @@ test.describe("Embudo de ventas", () => {
     await expect(app.locator("[data-columna]").first()).toBeVisible();
   });
 
-  test("la tarjeta muestra quién escribió lo último en el chat y avisos de seguimiento", async ({ app }) => {
+  test("la tarjeta no muestra el último mensaje en ninguna vista; la normal trae los avisos de seguimiento", async ({ app }) => {
     await abrirEmbudo(app);
-    const conMensaje = tarjetas(app).filter({ hasText: /(respondió|escribió|Nota interna)/ }).first();
-    await expect(conMensaje).toBeVisible();
-    await expect(conMensaje.getByText(/(IA respondió|escribió|respondió|Nota interna)/).first()).toBeVisible();
-    await expect(app.getByText(/Sin tarea|Tarea vencida|Sin respuesta/).first()).toBeVisible();
+    // Ni la compacta (por defecto) ni la normal enseñan quién escribió lo último.
+    await expect(app.getByText(/Nota interna:|IA respondió|Sistema:/)).toHaveCount(0);
+    await app.getByRole("button", { name: "Compacta" }).click();
+    await expect(app.getByText(/Nota interna:|IA respondió|Sistema:/)).toHaveCount(0);
+    await expect(app.getByText(/Tarea vencida|Sin respuesta/).first()).toBeVisible();
+    await app.getByRole("button", { name: "Compacta" }).click();
   });
 
   test("al marcar contactos aparece la barra de acciones; marcar una columna entera y Escape la quitan", async ({ app, isMobile }) => {
@@ -368,13 +400,15 @@ test.describe("Embudo de ventas", () => {
     test.skip(isMobile, "se prueba en escritorio");
     await abrirEmbudo(app);
     const tarjeta = tarjetas(app).first();
-    const alta = (await tarjeta.boundingBox())!.height;
-    await app.getByRole("button", { name: "Compacta" }).click();
-    await expect.poll(async () => (await tarjetas(app).first().boundingBox())!.height).toBeLessThan(alta - 40);
-    await app.reload();
+    // La compacta viene puesta por defecto; la vista normal es más alta.
     await expect(app.getByRole("button", { name: "Compacta" })).toHaveAttribute("aria-pressed", "true");
+    const baja = (await tarjeta.boundingBox())!.height;
     await app.getByRole("button", { name: "Compacta" }).click();
+    await expect.poll(async () => (await tarjetas(app).first().boundingBox())!.height).toBeGreaterThan(baja + 20);
+    await app.reload();
     await expect(app.getByRole("button", { name: "Compacta" })).toHaveAttribute("aria-pressed", "false");
+    await app.getByRole("button", { name: "Compacta" }).click();
+    await expect(app.getByRole("button", { name: "Compacta" })).toHaveAttribute("aria-pressed", "true");
 
     const nombre = (await app.locator("[data-columna]").first().getAttribute("data-columna"))!;
     await app.getByRole("button", { name: `Contraer la columna ${nombre}` }).click();
@@ -397,9 +431,10 @@ test.describe("Embudo de ventas", () => {
     await expect(app.getByRole("dialog").getByRole("button", { name: /^Añadir / })).toHaveCount(0); // ya no hay iconos
     await app.getByRole("radio", { name: "Color #8b5cf6" }).click();
     await app.getByLabel("Color personalizado").fill("#12ab34"); // la paleta libre
+    await app.getByLabel("Probabilidad de compra (%)").fill("40");
     await app.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
     await expect.poll(() => envios.length).toBeGreaterThan(0);
-    expect(JSON.parse(envios[0]!)).toEqual({ name: nombre, color: "#12ab34" });
+    expect(JSON.parse(envios[0]!)).toEqual({ name: nombre, color: "#12ab34", probability: 40 });
   });
 
   test("el título del embudo dice cuántos contactos hay", async ({ app }) => {
@@ -473,15 +508,15 @@ test.describe("Embudo de ventas", () => {
     await expect(app.getByRole("toolbar", { name: "Acciones para los contactos marcados" })).toHaveCount(0);
   });
 
-  test("el sonido al ganar se enciende y se recuerda; los totales de columna van en negrita", async ({ app, isMobile }) => {
+  test("los sonidos del embudo vienen activos, se apagan y se recuerdan; los totales de columna van en negrita", async ({ app, isMobile }) => {
     test.skip(isMobile, "se prueba en escritorio");
     await abrirEmbudo(app);
-    const boton = app.getByRole("button", { name: "Sonido al ganar una venta" });
+    const boton = app.getByRole("button", { name: "Sonidos del embudo" });
     await expect(boton).toHaveAttribute("aria-pressed", "true"); // viene activo
     await boton.click();
     await app.reload();
-    await expect(app.getByRole("button", { name: "Sonido al ganar una venta" })).toHaveAttribute("aria-pressed", "false");
-    await app.getByRole("button", { name: "Sonido al ganar una venta" }).click();
+    await expect(app.getByRole("button", { name: "Sonidos del embudo" })).toHaveAttribute("aria-pressed", "false");
+    await app.getByRole("button", { name: "Sonidos del embudo" }).click();
     const peso = await app.locator("[data-columna] b").first().evaluate((el) => Number(getComputedStyle(el).fontWeight));
     expect(peso).toBeGreaterThanOrEqual(700);
   });
@@ -506,10 +541,9 @@ test.describe("Embudo de ventas", () => {
     await expect(app.getByRole("tab", { name: nombre })).toHaveCount(0);
   });
 
-  test("la tarjeta muestra canal, asesor e IA; las etiquetas se despliegan; el menú ⋮ trae las opciones", async ({ app }) => {
+  test("la tarjeta muestra canal y asesor; las etiquetas se despliegan; el menú ⋮ trae las opciones", async ({ app }) => {
     await abrirEmbudo(app);
     const tarjeta = conChat(app).first();
-    await expect(tarjeta.getByLabel(/IA atendiendo|Sin IA/)).toBeVisible();
     await expect(tarjeta.getByRole("button", { name: "Ver chat" })).toHaveCount(0);
     const conEtiquetas = tarjetas(app).filter({ has: app.getByRole("button", { name: /^Etiquetas \(/ }) }).first();
     if (await conEtiquetas.count()) {
@@ -519,7 +553,7 @@ test.describe("Embudo de ventas", () => {
       await expect(boton).toHaveAttribute("aria-expanded", "true");
     }
     await tarjeta.getByRole("button", { name: /^Opciones de/ }).click();
-    for (const op of [/Info del contacto/, /Etiquetas/, /favoritos/, /rchivar contacto/, /Bloquear contacto|Desbloquear contacto/, /Vaciar chat/, /Eliminar del embudo/]) {
+    for (const op of [/Info del contacto/, /Etiquetas/, /Editar valor/, /favoritos/, /rchivar contacto/, /Bloquear contacto|Desbloquear contacto/, /Vaciar chat/, /Eliminar del embudo/]) {
       await expect(app.getByRole("menuitem", { name: op })).toBeVisible();
     }
     await app.keyboard.press("Escape");
@@ -533,16 +567,64 @@ test.describe("Embudo de ventas", () => {
     await expect(app.getByRole("link", { name: /Embudo de ventas/ })).toBeVisible();
   });
 
-  test("el filtro de IA separa los chats con IA y sin IA, y se manda al servidor", async ({ app, isMobile }) => {
+  test("todas las columnas miden lo mismo de alto, aunque el total sea largo", async ({ app }) => {
     await abrirEmbudo(app);
-    for (const [valor, texto] of [["on", /IA atendiendo/], ["off", /Sin IA/]] as const) {
-      const pedido = app.waitForRequest((r) => r.url().includes("/pipeline/board") && r.url().includes(`ai=${valor}`));
-      await elegirFiltro(app, "Atención de la IA", valor, isMobile);
-      await pedido;
-      await expect(app).toHaveURL(new RegExp(`ia=${valor}`));
-      const tarjetasConChat = conChat(app);
-      if (await tarjetasConChat.count()) await expect(tarjetasConChat.first().getByLabel(texto)).toBeVisible();
-    }
+    const alturas = await app.locator("[data-columna]:not([data-colapsada])").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+    expect(alturas.length).toBeGreaterThan(1);
+    expect(new Set(alturas).size).toBe(1);
+    const cabeceras = await app.locator("[data-columna]:not([data-colapsada]) [data-manija-columna]").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+    expect(new Set(cabeceras).size).toBe(1);
+  });
+
+  test("la barra para recorrer el embudo está debajo de las columnas", async ({ app }) => {
+    await abrirEmbudo(app);
+    const franja = (await app.locator("[data-franja-tablero]").boundingBox())!;
+    const desborda = await app.locator("[data-franja-tablero]").evaluate((el) => el.scrollWidth - el.clientWidth > 8);
+    test.skip(!desborda, "el embudo cabe entero en la pantalla");
+    const barra = (await app.getByRole("slider", { name: "Moverse por el embudo" }).boundingBox())!;
+    expect(barra.y).toBeGreaterThanOrEqual(franja.y + franja.height - 2);
+  });
+
+  test("«Editar valor» del menú de la tarjeta manda el nuevo valor al servidor", async ({ app }) => {
+    const envios: string[] = [];
+    await app.route(/\/api\/pipeline\/opportunities\/[a-z0-9]+$/, (route) => {
+      if (route.request().method() !== "PATCH") return route.continue();
+      envios.push(route.request().postData() ?? "");
+      return route.fulfill({ status: 200, json: {} });
+    });
+    await abrirEmbudo(app);
+    await tarjetas(app).first().getByRole("button", { name: /^Opciones de/ }).click();
+    await app.getByRole("menuitem", { name: /Editar valor/ }).click();
+    await app.getByLabel("Valor de la oportunidad").fill("1250000");
+    await app.getByRole("dialog").getByRole("button", { name: "Guardar" }).click();
+    await expect.poll(() => envios.length).toBeGreaterThan(0);
+    expect(JSON.parse(envios[0]!)).toMatchObject({ value: 1250000 });
+  });
+
+  test("la probabilidad de compra se pide al crear y al personalizar una columna, y de ella sale el esperado", async ({ app, isMobile }) => {
+    test.skip(isMobile, "se prueba en escritorio");
+    const pregunta = "¿Qué tan probable es que las personas en esta etapa realicen una compra?";
+    const envios: string[] = [];
+    await app.route(/\/api\/pipeline\/[a-z0-9]+\/stages$/, (route) => {
+      envios.push(route.request().postData() ?? "");
+      return route.fulfill({ status: 200, json: [] });
+    });
+    await abrirEmbudo(app);
+    await app.getByRole("button", { name: "Agregar columna" }).click();
+    await app.getByRole("dialog").getByRole("textbox").first().fill("Seguimiento");
+    await expect(app.getByRole("dialog").getByText(pregunta)).toBeVisible();
+    await app.getByLabel("Probabilidad de compra (%)").fill("35");
+    await app.getByRole("dialog").getByRole("button", { name: /^(Agregar|Guardar|Crear)/ }).last().click();
+    await expect.poll(() => envios.length).toBeGreaterThan(0);
+    expect(JSON.parse(envios[0]!)).toEqual({ name: "Seguimiento", probability: 35 });
+  });
+
+  test("el panel del chat es ancho", async ({ app, isMobile }) => {
+    test.skip(isMobile, "en el celular el chat ocupa toda la pantalla");
+    await abrirEmbudo(app);
+    await abrirChatDe(conChat(app).first());
+    const ancho = (await app.locator("[data-panel-chat]").boundingBox())!.width;
+    expect(ancho).toBeGreaterThan(700);
   });
 
   test("la flecha de la esquina lleva al final del tablero y desde allí aparece la que regresa al inicio", async ({ app, isMobile }) => {

@@ -62,8 +62,11 @@ const boardQuery = z.object({
 const addContactsSchema = z.object({ personIds: z.array(z.string()).min(1).max(100), stageId: z.string().optional() });
 const availableQuery = z.object({ search: z.string().max(100).optional() });
 
-const stageUpdateSchema = z.object({ name: z.string().trim().min(1).max(40).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() }).refine((b) => b.name || b.color, 'Indica el nombre o el color');
-const stageNameSchema = z.object({ name: z.string().trim().min(1).max(40) });
+const probabilidadSchema = z.coerce.number().int().min(0).max(100);
+const stageUpdateSchema = z
+  .object({ name: z.string().trim().min(1).max(40).optional(), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(), probability: probabilidadSchema.optional() })
+  .refine((b) => b.name || b.color || b.probability !== undefined, 'Indica el nombre, el color o la probabilidad');
+const stageNameSchema = z.object({ name: z.string().trim().min(1).max(40), probability: probabilidadSchema.optional() });
 const stageOrderSchema = z.object({ ids: z.array(z.string()).min(1) });
 const moveManySchema = z.object({ opportunityIds: z.array(z.string()).min(1).max(1000), toStageId: z.string().min(1) });
 const moveAllSchema = z.object({ toStageId: z.string().min(1), opportunityIds: z.array(z.string()).min(1).max(1000).optional() });
@@ -128,7 +131,7 @@ export class PipelineController {
   @AccountScoped('OWNER', 'ADMIN')
   @Post(':pipelineId/stages')
   addStage(@Param('pipelineId') pipelineId: string, @Body({ schema: stageNameSchema }) body: z.infer<typeof stageNameSchema>) {
-    return this.pipeline.addStage(pipelineId, body.name);
+    return this.pipeline.addStage(pipelineId, body.name, body.probability);
   }
 
   @AccountScoped('OWNER', 'ADMIN')

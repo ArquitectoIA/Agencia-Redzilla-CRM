@@ -115,7 +115,7 @@ export function usePipelineMutations() {
       onError: (e) => toast.error(e.message),
     }),
     addStage: useMutation({
-      mutationFn: (v: { pipelineId: string; name: string }) => pipelineService.addStage(v.pipelineId, v.name),
+      mutationFn: (v: { pipelineId: string; name: string; probability?: number }) => pipelineService.addStage(v.pipelineId, v.name, v.probability),
       onSuccess: () => {
         refresh();
         toast.success("Columna agregada");
@@ -123,7 +123,7 @@ export function usePipelineMutations() {
       onError: (e) => toast.error(e.message),
     }),
     renameStage: useMutation({
-      mutationFn: (v: { stageId: string; name?: string; color?: string }) => pipelineService.renameStage(v.stageId, { name: v.name, color: v.color }),
+      mutationFn: (v: { stageId: string; name?: string; color?: string; probability?: number }) => pipelineService.renameStage(v.stageId, { name: v.name, color: v.color, probability: v.probability }),
       onSuccess: refresh,
       onError: (e) => toast.error(e.message),
     }),

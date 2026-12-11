@@ -10,9 +10,10 @@ function setup(f: { systemKey?: string | null; nombreOcupado?: boolean } = {}) {
   const count = vi.fn(async (args: { where: Record<string, unknown> }) => (args.where.NOT && f.nombreOcupado ? 1 : 0));
   const update = vi.fn(async (args: Record<string, any>) => ({ ...tag, ...args.data }));
   const del = vi.fn(async () => ({}));
-  const service = new TagsService({ tag: { findFirst, count, update, delete: del } } as never, {} as never);
+  const create = vi.fn(async (args: Record<string, any>) => ({ id: 'nueva', ...args.data }));
+  const service = new TagsService({ tag: { findFirst, count, update, delete: del, create } } as never, {} as never);
   const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'MANAGER', isPlatformAdmin: false }, fn);
-  return { service, as, update, del, count, findFirst };
+  return { service, as, update, del, count, findFirst, create };
 }
 
 describe('Etiquetas del sistema: catálogo de fábrica', () => {
@@ -79,5 +80,58 @@ describe('Etiquetas del sistema: solo las de mi cuenta', () => {
     await as(() => service.remove('t1')).catch(() => undefined);
     expect(findFirst).toHaveBeenCalledTimes(3);
     for (const [args] of findFirst.mock.calls as unknown as [{ where: unknown }][]) expect(args.where).toEqual({ id: 't1', accountId: 'acc-1' });
+  });
+});
+
+describe('Etiquetas del sistema: crear una propia', () => {
+  it('con system: true nace del sistema: clave propia y categoría «sistema»', async () => {
+    const { service, as, create } = setup();
+    await as(() => service.create({ name: 'Pide factura', color: '#8b5cf6', system: true }));
+    const { data } = create.mock.calls[0]![0] as { data: Record<string, unknown> };
+    expect(data).toMatchObject({ name: 'Pide factura', color: '#8b5cf6', category: 'sistema', accountId: 'acc-1' });
+    expect(data.systemKey).toMatch(/^PROPIA_[a-f0-9]{16}$/);
+    expect(data).not.toHaveProperty('system');
+  });
+
+  it('dos creadas no comparten clave', async () => {
+    const { service, as, create } = setup();
+    await as(() => service.create({ name: 'Una', system: true }));
+    await as(() => service.create({ name: 'Otra', system: true }));
+    const claves = create.mock.calls.map((c) => ((c[0] as { data: { systemKey: string } }).data.systemKey));
+    expect(new Set(claves).size).toBe(2);
+  });
+
+  it('sin system sigue naciendo normal, sin clave', async () => {
+    const { service, as, create } = setup();
+    await as(() => service.create({ name: 'Normal', category: 'ventas' }));
+    const { data } = create.mock.calls[0]![0] as { data: Record<string, unknown> };
+    expect(data.systemKey).toBeUndefined();
+    expect(data.category).toBe('ventas');
+  });
+
+  it('no deja crear una con el nombre de otra', async () => {
+    const { service, as, create } = setup({ nombreOcupado: false });
+    const ocupado = new TagsService({ tag: { count: async () => 1, create } } as never, {} as never);
+    await expect(as(() => ocupado.create({ name: 'Urgente', system: true }))).rejects.toBeInstanceOf(ConflictException);
+    expect(create).not.toHaveBeenCalled();
+    void service;
+  });
+
+  it('la que creó la persona sí se puede borrar', async () => {
+    const { service, as, del } = setup({ systemKey: 'PROPIA_0123456789abcdef' });
+    await as(() => service.remove('t1'));
+    expect(del).toHaveBeenCalledWith({ where: { id: 't1' } });
+  });
+
+  it('las cinco de fábrica siguen sin poder borrarse', async () => {
+    const { service, as, del } = setup({ systemKey: 'URGENTE' });
+    await expect(as(() => service.remove('t1'))).rejects.toBeInstanceOf(ConflictException);
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it('la propia no tiene nombre de fábrica que restaurar', async () => {
+    const { service, as, update } = setup({ systemKey: 'PROPIA_0123456789abcdef' });
+    await expect(as(() => service.restore('t1'))).rejects.toBeInstanceOf(BadRequestException);
+    expect(update).not.toHaveBeenCalled();
   });
 });

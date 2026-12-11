@@ -51,9 +51,9 @@ export function PipelinePage() {
   const { data: pipelines } = usePipelines();
   const [crearPedido, setCrearPedido] = useState(0);
   // Vista compacta: se recuerda en este navegador.
-  const [compactaTxt, guardarCompacta] = useAjusteLocal("redzy.embudo.compacta", "0");
+  const [compactaTxt, guardarCompacta] = useAjusteLocal("redzy.embudo.compacta", "1");
   const compacta = compactaTxt === "1";
-  // Sonido al ganar una venta (apagado por defecto).
+  // Sonidos del embudo (activos por defecto).
   const [sonidoTxt, guardarSonido] = useAjusteLocal("redzy.embudo.sonido", "1");
   const conSonido = sonidoTxt === "1";
   // Filtro «Línea»: si ese número no tiene embudo, no se muestra ningún tablero.
@@ -112,7 +112,7 @@ export function PipelinePage() {
   const verInfo = (card: BoardCard) => router.push(hrefContacto(card.personId));
 
   return (
-    <div className={cn("flex h-full flex-col", chatVisible && view === "board" && "lg:pr-[min(560px,46vw)]")}>
+    <div className={cn("flex h-full flex-col", chatVisible && view === "board" && "lg:pr-[min(760px,56vw)]")}>
       <div className="px-4 pt-6 pb-4 md:px-8 md:pt-8">
         <PageHeader
           title="Embudo de ventas"
@@ -134,9 +134,9 @@ export function PipelinePage() {
                 <button
                   type="button"
                   aria-pressed={conSonido}
-                  aria-label="Sonido al ganar una venta"
+                  aria-label="Sonidos del embudo"
                   onClick={() => guardarSonido(conSonido ? "0" : "1")}
-                  title={conSonido ? "Sonido activado al ganar una venta" : "Activar el sonido al ganar una venta"}
+                  title={conSonido ? "Sonidos activados al mover tarjetas y columnas, y al ganar una venta" : "Activar los sonidos al mover tarjetas y columnas"}
                   className={cn("grid size-9 cursor-pointer place-items-center rounded-lg border transition", conSonido ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface text-muted hover:bg-surface-2")}
                 >
                   {conSonido ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
@@ -241,7 +241,7 @@ export function PipelinePage() {
         </div>
         {/* El chat ocupa toda la derecha, de arriba a abajo, con la misma medida sin importar lo largo que sea. */}
         {chatVisible && view === "board" ? (
-          <aside aria-label="Chat del contacto" data-panel-chat className="fixed inset-y-0 right-0 z-40 w-full lg:w-[min(560px,46vw)]">
+          <aside aria-label="Chat del contacto" data-panel-chat className="fixed inset-y-0 right-0 z-40 w-full lg:w-[min(760px,56vw)]">
             <button
               type="button"
               onClick={() => setChat(null)}
