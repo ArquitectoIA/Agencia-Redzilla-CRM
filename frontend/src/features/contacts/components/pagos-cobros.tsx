@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, CalendarClock, Check, CheckCircle2, CreditCard, Pause, Pencil, Play, Plus, Receipt, Trash2, Undo2 } from "lucide-react";
+import { AlertTriangle, CalendarClock, Check, CreditCard, Pause, Pencil, Play, Plus, Receipt, Trash2, Undo2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Card, CardHeader, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
@@ -9,6 +9,7 @@ import { useMemberMap } from "@/features/team/hooks/use-team";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useBilling, useBillingMutations } from "../hooks/use-billing";
+import { EstadoCobro, type EstadoSemaforo } from "./estado-cobro";
 import { BILLING_INTERVALS, type BillingPlan, type BillingState } from "../types";
 
 /** «AAAA-MM-DD» en palabras: «15 dic 2026». Es un día del calendario, no un instante: no se corre por la zona horaria. */
@@ -21,14 +22,15 @@ const TONO: Record<BillingState, string> = {
   OVERDUE: "bg-danger/10 text-danger",
 };
 
-/** La frase del estado de un cobro: «Vencido hace 3 días», «Vence hoy», «Vence en 2 días» o «Al día». */
-export function frase(p: Pick<BillingPlan, "state" | "daysToDue" | "active">): string {
+/** La frase del estado de un cobro: «Vencido hace 3 días», «Vence hoy», «Vence en 2 días» o «Pagado». */
+export function frase(p: Pick<BillingPlan, "state" | "daysToDue" | "active">, conPagos = true): string {
   if (!p.active) return "En pausa";
   const dias = (n: number) => (n === 1 ? "1 día" : `${n} días`);
   if (p.state === "OVERDUE") return `Vencido hace ${dias(Math.abs(p.daysToDue))}`;
   if (p.state === "DUE_TODAY") return "Vence hoy";
   if (p.state === "DUE_SOON") return `Vence en ${dias(p.daysToDue)}`;
-  return "Al día";
+  // «Pagado» solo si ya se anotó algún pago de este cobro; uno recién creado está simplemente al corriente.
+  return conPagos ? "Pagado" : "Al corriente";
 }
 
 const periodicidad = (n: number) => BILLING_INTERVALS.find((i) => i.value === n)?.label ?? `Cada ${n} meses`;
@@ -50,21 +52,34 @@ export function PagosCobros({ personId, puedeEditar, puedeGestionar }: { personI
 
   const monedas = Object.entries(data.pending);
   const debe = monedas.length > 0;
+  const activos = data.plans.filter((p) => p.active);
+  const semaforo: EstadoSemaforo = debe || activos.some((p) => p.state === "OVERDUE" || p.state === "DUE_TODAY") ? "rojo" : activos.some((p) => p.state === "DUE_SOON") ? "amarillo" : "verde";
+  // Lo que se muestra grande: vencido = lo que se debe; por vencer = lo que toca pagar; pagado = $0.
+  const porVencer: Record<string, number> = {};
+  for (const p of activos) if (p.state === "DUE_SOON") porVencer[p.currency] = Math.round(((porVencer[p.currency] ?? 0) + p.amount) * 100) / 100;
+  // Por moneda: si hay deuda vencida se muestra esa; si no, lo que toca pagar pronto. Así no se pierde ninguna.
+  const mostrado: Record<string, number> = { ...porVencer, ...data.pending };
+  const aMostrar = Object.entries(mostrado);
+  const monedaBase = data.plans[0]?.currency ?? "COP";
   const pagos = verTodos ? data.payments : data.payments.slice(0, 5);
 
   return (
     <div className="space-y-5">
       {/* Saldo pendiente: lo primero que se necesita saber */}
-      <Card className={cn("flex flex-wrap items-center gap-4 p-5", debe ? "border-danger/30" : "")}>
-        <span className={cn("grid size-12 shrink-0 place-items-center rounded-full", debe ? "bg-danger/10 text-danger" : "bg-emerald-500/10 text-emerald-600")}>{debe ? <AlertTriangle className="size-5" /> : <CheckCircle2 className="size-5" />}</span>
+      <Card className={cn("flex flex-wrap items-center gap-4 p-5", semaforo === "rojo" ? "border-danger/30" : "")}>
+        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-surface-2 text-muted">
+          <Wallet className="size-5" aria-hidden />
+        </span>
         <div className="min-w-[10rem] flex-1">
           <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">Saldo pendiente</p>
-          {debe ? (
-            <p className="text-2xl font-bold text-danger tabular-nums">{monedas.map(([c, v]) => formatMoney(v, c)).join(" + ")}</p>
-          ) : (
-            <p className="text-2xl font-bold">{data.plans.length ? "Al día" : "Sin cobros"}</p>
-          )}
-          <p className="text-[12.5px] text-muted">{debe ? "Periodos vencidos sin pagar." : data.plans.length ? "No debe nada por ahora." : "Agrega una suscripción o mensualidad con su fecha de corte."}</p>
+          <p className={cn("text-2xl font-bold tabular-nums", semaforo === "rojo" && "text-danger")}>
+            {aMostrar.length ? aMostrar.map(([c, v]) => formatMoney(v, c)).join(" + ") : formatMoney(0, monedaBase)}
+          </p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-muted">
+            <EstadoCobro estado={semaforo} className="text-[12.5px]" />
+            <span aria-hidden>·</span>
+            <span>{debe ? "Vencido: lo que falta por pagar." : semaforo === "amarillo" ? "A pagar: vence en los próximos días." : data.plans.length ? "No debe nada por ahora." : "Agrega una suscripción o mensualidad con su fecha de corte."}</span>
+          </p>
         </div>
         {puedeEditar ? (
           <Button variant="primary" className="w-full @md:w-auto" onClick={() => setEditando("nuevo")}>
@@ -88,7 +103,7 @@ export function PagosCobros({ personId, puedeEditar, puedeGestionar }: { personI
                   </div>
                   <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold", p.active ? TONO[p.state] : "bg-surface-2 text-muted")}>
                     {p.active && p.state === "OVERDUE" ? <AlertTriangle className="size-3.5" aria-hidden /> : <CalendarClock className="size-3.5" aria-hidden />}
-                    {frase(p)}
+                    {frase(p, data.payments.some((x) => x.planId === p.id))}
                   </span>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -144,7 +159,7 @@ export function PagosCobros({ personId, puedeEditar, puedeGestionar }: { personI
                 const ultimo = !!x.planId && data.payments.find((y) => y.planId === x.planId)?.id === x.id;
                 return (
                   <li key={x.id} className="flex items-center gap-3 px-2 py-2.5">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-emerald-500/10 text-emerald-600">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-muted">
                       <Check className="size-4" aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">

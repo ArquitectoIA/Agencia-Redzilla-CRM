@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Download, FileSpreadsheet, Globe2, Phone, Upload, User } from "lucide-react";
+import { Check, Download, FileSpreadsheet, Globe2, Phone, Upload, User, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Field, Select } from "@/components/ui/primitives";
@@ -14,6 +14,7 @@ import { contactsService } from "../api/contacts.service";
 import { useContactStats, useTags } from "../hooks/use-contacts";
 import { descargarArchivo } from "../descargar-archivo";
 import { LineaCarga } from "./linea-carga";
+import { MultiFiltro } from "./multi-filtro";
 import { FilaColumna, Pasos, Seccion } from "./dialogo-partes";
 import { RevisionCarga } from "./revision-carga";
 import { PAISES_TELEFONO, type ImportMapping, type ImportPreview, type ImportSummary } from "../types";
@@ -45,7 +46,7 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const [archivo, setArchivo] = useState<File | null>(null);
   const [vista, setVista] = useState<ImportPreview | null>(null);
   const [mapa, setMapa] = useState<ImportMapping | null>(null);
-  const [tagId, setTagId] = useState("");
+  const [tagIds, setTagIds] = useState<string[]>([]);
   const [asesorId, setAsesorId] = useState("");
   const [lineaId, setLineaId] = useState("");
   const [pais, setPais] = useState("57");
@@ -72,7 +73,7 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     },
   });
   const importar = useMutation({
-    mutationFn: () => contactsService.importar(archivo!, { mapping: mapa!, tagId: tagId || undefined, ownerId: asesorId, channelId: canales.length === 1 ? canales[0].id : lineaId || undefined, country: pais }),
+    mutationFn: () => contactsService.importar(archivo!, { mapping: mapa!, tagIds: tagIds.length ? tagIds : undefined, ownerId: asesorId || null, channelId: canales.length === 1 ? canales[0].id : lineaId || undefined, country: pais }),
     onSuccess: (r) => {
       setResultado(r);
       setError(null);
@@ -86,7 +87,7 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     setArchivo(null);
     setVista(null);
     setMapa(null);
-    setTagId("");
+    setTagIds([]);
     setAsesorId("");
     setLineaId("");
     setPais("57");
@@ -102,7 +103,7 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 
   const ocupado = leer.isPending || importar.isPending;
   const repetida = !!mapa && mapa.phone !== null && mapa.phone === mapa.name;
-  const falta = !mapa || mapa.phone === null ? "Elige la columna del celular." : repetida ? "Nombre y celular no pueden ser la misma columna." : !asesorId ? "Elige a qué asesor se asignan." : canales.length > 1 && !lineaId ? "Elige el canal a vincular." : null;
+  const falta = !mapa || mapa.phone === null ? "Elige la columna del celular." : repetida ? "Nombre y celular no pueden ser la misma columna." : canales.length > 1 && !lineaId ? "Elige el canal a vincular." : null;
   const paso: 0 | 1 | 2 = resultado ? 2 : vista ? 1 : 0;
 
   return (
@@ -222,9 +223,9 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 
             <Seccion titulo="Importación Datos">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Asesor *" hint="Los contactos nuevos quedan a su nombre. Los que ya existían conservan su responsable.">
-                  <Select value={asesorId} onChange={(e) => setAsesorId(e.target.value)} className={asesorId ? undefined : "border-brand/50"}>
-                    <option value="">Elige un asesor…</option>
+                <Field label="Asesor" hint="Opcional. Sin elegir, los contactos nuevos quedan sin asesor. Los que ya existían conservan su responsable.">
+                  <Select value={asesorId} onChange={(e) => setAsesorId(e.target.value)}>
+                    <option value="">Sin asesor</option>
                     {asesores.map((m) => (
                       <option key={m.userId} value={m.userId}>
                         {m.name}
@@ -233,15 +234,23 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                   </Select>
                 </Field>
                 {canales.length > 1 ? <LineaCarga value={lineaId} onChange={setLineaId} obligatorio /> : null}
-                <Field className={canales.length > 1 ? "sm:col-span-2" : undefined} label="Etiqueta" hint="Opcional. Sin elegir, se crea «Importación» con la fecha.">
-                  <Select value={tagId} onChange={(e) => setTagId(e.target.value)}>
-                    <option value="">Automática (Importación + fecha)</option>
-                    {propias.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </Select>
+                <Field className={canales.length > 1 ? "sm:col-span-2" : undefined} label="Etiquetas" hint="Opcional. Puedes elegir varias. Sin elegir, se crea «Importación» con la fecha.">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <MultiFiltro titulo="Etiquetas" buscable opciones={propias.map((t) => ({ value: t.id, label: t.name, color: t.color }))} elegidas={tagIds} onChange={setTagIds} />
+                    {tagIds.length === 0 ? <span className="text-[13px] text-muted">Automática (Importación + fecha)</span> : null}
+                    {tagIds.map((id) => {
+                      const t = propias.find((x) => x.id === id);
+                      return t ? (
+                        <span key={id} className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-2 py-1 pr-1 pl-2.5 text-[12.5px] font-medium">
+                          <span className="size-2 rounded-full" style={{ background: t.color }} aria-hidden />
+                          {t.name}
+                          <button type="button" aria-label={`Quitar la etiqueta ${t.name}`} onClick={() => setTagIds(tagIds.filter((x) => x !== id))} className="grid size-4 cursor-pointer place-items-center rounded-full text-muted hover:bg-border hover:text-foreground">
+                            <X className="size-3" />
+                          </button>
+                        </span>
+                      ) : null;
+                    })}
+                  </div>
                 </Field>
               </div>
             </Seccion>
@@ -255,7 +264,7 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
               <span className="grid size-24 place-items-center rounded-full bg-success/10">
                 <span className="grid size-16 place-items-center rounded-full bg-success text-white shadow-pop">
-                  <Check className="size-9" strokeWidth={3} aria-hidden />
+                  <Check className="check-dibuja size-9" strokeWidth={3} aria-hidden />
                 </span>
               </span>
               <div>
@@ -264,7 +273,7 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                   {entero(resultado.accepted)} {resultado.accepted === 1 ? "contacto ya está" : "contactos ya están"} en tu base de datos.
                 </p>
               </div>
-              <span className="rounded-full bg-brand/10 px-3 py-1 text-[12.5px] font-semibold text-brand">Etiqueta: {resultado.tag.name}</span>
+              <span className="rounded-full bg-brand/10 px-3 py-1 text-[12.5px] font-semibold text-brand">{resultado.tags.length > 1 ? "Etiquetas" : "Etiqueta"}: {resultado.tags.map((t) => t.name).join(", ")}</span>
             </div>
             {resultado.rejectedCount > 0 ? (
               <div className="space-y-2">

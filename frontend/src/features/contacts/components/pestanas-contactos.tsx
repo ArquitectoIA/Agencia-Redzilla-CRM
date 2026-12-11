@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { useContactStats } from "../hooks/use-contacts";
 import { SOURCE_LABEL, type ContactFilters, type PersonSource } from "../types";
 import { OrigenIcono } from "./origen-icono";
+import { useRaya } from "./raya-pestana";
 
 /** Cuál vista de estado está activa según los filtros: solo si el filtro de estado o de seguimiento es exactamente el suyo. */
 export function pestanaActiva(f: Pick<ContactFilters, "statuses" | "followUp">): string {
@@ -20,6 +21,7 @@ export function pestanaActiva(f: Pick<ContactFilters, "statuses" | "followUp">):
 export function PestanasContactos({ filtros, onChange }: { filtros: ContactFilters; onChange: (f: ContactFilters) => void }) {
   // Las líneas y sus totales salen de toda la cuenta (sin elegir una), así las pestañas no cambian al moverse entre ellas.
   const { data } = useContactStats("");
+  const { lista, raya } = useRaya();
   const lineas = data?.channels ?? [];
   // Mientras llegan las líneas se reserva el espacio, para que la lista no salte.
   if (!data) return <div className="h-[42px] border-b border-border" aria-hidden />;
@@ -36,7 +38,7 @@ export function PestanasContactos({ filtros, onChange }: { filtros: ContactFilte
         role="tab"
         aria-selected={on}
         onClick={() => onChange({ ...filtros, channelId: id })}
-        className={cn("-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-[13.5px] font-medium transition-colors", on ? "border-brand text-foreground" : "border-transparent text-muted hover:text-foreground")}
+        className={cn("flex shrink-0 items-center gap-2 px-3.5 py-2.5 text-[13.5px] font-medium transition-colors", on ? "text-foreground" : "text-muted hover:text-foreground")}
       >
         {contenido}
         {n !== undefined ? <span className={cn("inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1.5 text-[11.5px] leading-none font-semibold tabular-nums", on ? "bg-brand text-white" : "border border-border bg-white text-zinc-700")}>{new Intl.NumberFormat("es-CO").format(n)}</span> : null}
@@ -45,7 +47,7 @@ export function PestanasContactos({ filtros, onChange }: { filtros: ContactFilte
   };
 
   return (
-    <div role="tablist" aria-label="Ver contactos por línea" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div ref={lista} role="tablist" aria-label="Ver contactos por línea" className="relative flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {pestana("", "Todos", data.total)}
       {lineas.map((l) =>
         pestana(
@@ -59,6 +61,7 @@ export function PestanasContactos({ filtros, onChange }: { filtros: ContactFilte
         ),
       )}
       {desconectada ? pestana(filtros.channelId, <span>Línea desconectada</span>, undefined) : null}
+      {raya}
     </div>
   );
 }

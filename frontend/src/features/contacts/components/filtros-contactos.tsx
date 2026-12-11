@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, Input, Segmented } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { useMembers } from "@/features/team";
-import { EMPTY_FILTERS, NONE, SOURCE_LABEL, SOURCE_ORDER, STATUS_COLOR, STATUS_LABEL, STATUS_ORDER, countActiveFilters, type ContactFilters, type PersonSource, type PersonStatus } from "../types";
+import { EMPTY_FILTERS, NONE, SOURCE_LABEL, SOURCE_ORDER, STATUS_COLOR, STATUS_LABEL, STATUS_ORDER, countUserFilters, type ContactFilters, type PersonSource, type PersonStatus } from "../types";
 import { FiltroFecha } from "./filtro-fecha";
 import { MultiFiltro } from "./multi-filtro";
 import { OrigenIcono } from "./origen-icono";
@@ -17,14 +17,15 @@ import { OrigenIcono } from "./origen-icono";
 export function FiltrosContactos({ filtros, onChange, etiquetas, puedeFiltrarResponsable }: { filtros: ContactFilters; onChange: (f: ContactFilters) => void; etiquetas: { id: string; name: string; color: string }[]; puedeFiltrarResponsable: boolean }) {
   const { data } = useMembers();
   const equipo = (data?.members ?? []).filter((m) => m.isActive && m.role !== "VIEWER");
-  const activos = countActiveFilters(filtros);
+  // La pestaña de número (canal) es una vista, no un filtro: no cuenta ni se quita con «Limpiar».
+  const activos = countUserFilters(filtros);
   const set = <K extends keyof ContactFilters>(k: K, v: ContactFilters[K]) => onChange({ ...filtros, [k]: v });
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="relative w-full max-w-sm">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-        <Input value={filtros.search} onChange={(e) => set("search", e.target.value)} placeholder="Buscar por nombre, teléfono o @id" aria-label="Buscar contactos" className="pl-9" />
+        <Input value={filtros.search} onChange={(e) => set("search", e.target.value)} placeholder="Buscar por nombre, celular o @id" aria-label="Buscar contactos" className="pl-9" />
       </div>
 
       <div className="flex flex-wrap items-center gap-2 sm:justify-end">
@@ -68,7 +69,7 @@ export function FiltrosContactos({ filtros, onChange, etiquetas, puedeFiltrarRes
           />
         ) : null}
         {activos > 0 || filtros.search ? (
-          <Button variant="ghost" size="sm" onClick={() => onChange(EMPTY_FILTERS)}>
+          <Button variant="ghost" size="sm" onClick={() => onChange({ ...EMPTY_FILTERS, channelId: filtros.channelId })}>
             <X /> Limpiar
           </Button>
         ) : null}

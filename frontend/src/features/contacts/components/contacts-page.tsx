@@ -28,7 +28,8 @@ import { PestanasContactos } from "./pestanas-contactos";
 import { DeshacerCarga } from "./deshacer-carga";
 import { HistorialDialog } from "./historial-dialog";
 import { ResumenContactos } from "./resumen-contactos";
-import { EMPTY_FILTERS, countActiveFilters, type ContactFilters } from "../types";
+import { cn } from "@/lib/utils";
+import { EMPTY_FILTERS, countUserFilters, type ContactFilters } from "../types";
 
 /** Cuántos contactos se ven por página. */
 const POR_PAGINA = 50;
@@ -120,7 +121,8 @@ export function ContactsPage() {
       <FiltrosContactos filtros={filtros} onChange={cambiarFiltros} etiquetas={tags ?? []} puedeFiltrarResponsable={puedeEliminar} />
 
       {puedeEliminar && (elegidosVisibles.length > 0 || todoFiltrado) ? (
-        <div className="space-y-2">
+        // Mientras se ve la lista anterior (datos viejos) no se puede actuar: el total y los filtros aún no coinciden.
+        <div className={cn("space-y-2", query.isPlaceholderData && "pointer-events-none opacity-50")} aria-busy={query.isPlaceholderData}>
           <AccionesMasivas
             destino={todoFiltrado ? { filter: filtros } : { ids: elegidosVisibles }}
             cantidad={todoFiltrado ? (total ?? 0) : elegidosVisibles.length}
@@ -132,11 +134,11 @@ export function ContactsPage() {
             onExportar={() => setExportando(true)}
             onEliminar={todoFiltrado ? undefined : () => setConfirmando(true)}
           />
-          {!todoFiltrado && todosElegidos && total && total > idsVisibles.length ? (
+          {!todoFiltrado && !query.isPlaceholderData && todosElegidos && total && total > idsVisibles.length ? (
             <p className="text-[12.5px] text-muted">
               Elegiste los {idsVisibles.length} que ves.{" "}
               <button type="button" className="font-medium text-brand underline" onClick={() => setTodoFiltrado(true)}>
-                Elegir los {new Intl.NumberFormat("es-CO").format(total)} que coinciden{countActiveFilters(filtros) || filtros.search ? " con los filtros" : ""}
+                Elegir los {new Intl.NumberFormat("es-CO").format(total)} que coinciden{countUserFilters(filtros) || filtros.search ? " con los filtros" : ""}
               </button>
             </p>
           ) : null}
@@ -151,7 +153,7 @@ export function ContactsPage() {
             ))}
           </div>
         ) : items.length === 0 ? (
-          <EmptyState title={countActiveFilters(filtros) || filtros.search ? "Ningún contacto coincide" : "Aún no hay contactos aquí"} description={countActiveFilters(filtros) || filtros.search ? "Prueba quitando algún filtro." : "Los contactos se crean solos cuando alguien escribe por un canal conectado. También puedes crearlos a mano."} />
+          <EmptyState title={countUserFilters(filtros) || filtros.search ? "Ningún contacto coincide" : "Aún no hay contactos aquí"} description={countUserFilters(filtros) || filtros.search ? "Prueba quitando algún filtro." : "Los contactos se crean solos cuando alguien escribe por un canal conectado. También puedes crearlos a mano."} />
         ) : (
           <table className="w-full text-sm">
             <thead className="bg-surface-2/70 text-left text-[12px] text-muted">
@@ -171,7 +173,7 @@ export function ContactsPage() {
                   </th>
                 ) : null}
                 <th className="px-2 py-2.5 font-medium sm:px-4">Nombre</th>
-                <th className="hidden px-4 py-2.5 font-medium md:table-cell">Teléfono</th>
+                <th className="hidden px-4 py-2.5 font-medium md:table-cell">Celular</th>
                 <th className="hidden px-4 py-2.5 font-medium lg:table-cell">Etiquetas</th>
                 <th className="px-2 py-2.5 font-medium sm:px-4">Embudo</th>
                 <th className="hidden px-3 py-2.5 text-center font-medium sm:table-cell">Origen</th>
@@ -180,9 +182,9 @@ export function ContactsPage() {
                 <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Actividad</th>
               </tr>
             </thead>
-            <tbody>
-              {items.map((c) => (
-                <tr key={c.id} onClick={() => setFicha(c.id)} className="cursor-pointer border-t border-border/70 transition hover:bg-surface-2/50">
+            <tbody className={cn("anim-5-tabla", query.isPlaceholderData && "anim-5-cambia")}>
+              {items.map((c, i) => (
+                <tr key={c.id} onClick={() => setFicha(c.id)} style={{ "--i": i } as React.CSSProperties} className="fila-entra cursor-pointer border-t border-border/70 transition hover:bg-surface-2/50">
                   {puedeEliminar ? (
                     <td className="w-10 py-3 pl-4" onClick={(e) => e.stopPropagation()}>
                       <input

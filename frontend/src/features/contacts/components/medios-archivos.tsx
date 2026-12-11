@@ -130,7 +130,7 @@ export function Fila({ item }: { item: PersonMediaItem }) {
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13.5px] font-medium">{nombre}</p>
           <p className="flex flex-wrap items-center gap-x-1.5 text-[12px] text-muted">
-            {item.direction === "IN" ? <ArrowDownLeft className="size-3 text-emerald-600" aria-label="Lo envió el cliente" /> : <ArrowUpRight className="size-3 text-sky-600" aria-label="Lo enviaron ustedes" />}
+            {item.direction === "IN" ? <ArrowDownLeft className="size-3 text-muted" aria-label="Lo envió el cliente" /> : <ArrowUpRight className="size-3 text-muted" aria-label="Lo enviaron ustedes" />}
             <span>{item.direction === "IN" ? "Del cliente" : "Enviado"}</span>·<span>{fullDate(item.at)}</span>
             {item.sizeBytes ? (
               <>
@@ -199,7 +199,7 @@ export function ArchivosPorTipo({ personId }: { personId: string }) {
   if (!data || total === 0) {
     return (
       <Card className="px-5 py-10 text-center">
-        <span className="mx-auto grid size-12 place-items-center rounded-full bg-brand/10 text-brand">
+        <span className="mx-auto grid size-12 place-items-center rounded-full bg-surface-2 text-muted">
           <File className="size-5" aria-hidden />
         </span>
         <p className="mt-3 text-[14px] font-semibold">Todavía no se han compartido archivos ni enlaces</p>
@@ -232,7 +232,7 @@ function Seccion({ bloque }: { bloque: { kind: MediaKind; titulo: string; items:
   return (
     <Card aria-label={bloque.titulo}>
       <div className="flex items-center gap-2.5 px-5 pt-4">
-        <span className="grid size-8 place-items-center rounded-lg bg-brand/10 text-brand">
+        <span className="grid size-8 place-items-center rounded-lg bg-surface-2 text-muted">
           <Icono className="size-4" aria-hidden />
         </span>
         <h3 className="text-[15px] font-semibold">{bloque.titulo}</h3>

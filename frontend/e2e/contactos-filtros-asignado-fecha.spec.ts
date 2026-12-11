@@ -20,16 +20,37 @@ test.describe("Contactos: filtros Asignado y Fecha", () => {
     await expect(app.getByRole("button", { name: /^Asignado/ })).not.toContainText("2");
   });
 
-  test("Fecha pide fecha y hora, sin atajos, y una ventana sin contactos los vacía", async ({ app }) => {
+  test("Fecha se elige con atajos de un clic (por ingreso), sin escribir día, mes, año ni hora", async ({ app }) => {
     await abrir(app, "/contactos");
     await expect(app.locator("tbody tr").first()).toBeVisible();
     await app.getByRole("button", { name: "Fecha", exact: true }).click();
     const ventana = app.getByRole("dialog", { name: "Filtrar por fecha y hora" });
-    await expect(ventana.getByRole("button", { name: "Últimos 7 días" })).toHaveCount(0);
-    await ventana.locator('input[type="datetime-local"]').first().fill("2000-01-01T08:00");
-    await ventana.locator('input[type="datetime-local"]').nth(1).fill("2000-01-01T09:00");
-    await expect(app.getByRole("heading", { name: "Ningún contacto coincide" })).toBeVisible();
+    await expect(ventana.locator('input[type="datetime-local"]')).toHaveCount(0);
+    for (const t of ["Última hora", "Últimas 24 horas", "Hoy", "Ayer", "Últimos 7 días", "Últimos 30 días", "Este mes"]) await expect(ventana.getByRole("radio", { name: t })).toBeVisible();
+    await ventana.getByRole("radio", { name: "Última hora" }).click();
+    await expect(app.getByRole("button", { name: "Última hora" })).toBeVisible();
+    await expect(ventana.getByRole("radio", { name: "Última hora" })).toHaveAttribute("aria-checked", "true");
+    await ventana.getByRole("radio", { name: "Ayer" }).click(); // ayer ya no tiene a los de hoy
+    await expect(app.getByRole("button", { name: "Ayer" })).toBeVisible();
     await ventana.getByRole("button", { name: "Quitar fecha" }).click();
     await expect(app.locator("tbody tr").first()).toBeVisible();
+    await expect(app.getByRole("button", { name: "Fecha", exact: true })).toBeVisible();
+  });
+
+  test("cambiar de pestaña de número no es un filtro: no sale «Limpiar» y, al limpiar, se queda en ese número", async ({ app }) => {
+    await abrir(app, "/contactos");
+    await expect(app.locator("tbody tr").first()).toBeVisible();
+    const lineas = app.getByRole("tablist", { name: "Ver contactos por línea" }).getByRole("tab");
+    await lineas.nth(1).click();
+    await expect(lineas.nth(1)).toHaveAttribute("aria-selected", "true");
+    await expect(app.getByRole("button", { name: "Limpiar" })).toHaveCount(0);
+
+    await app.getByRole("button", { name: /^Asignado/ }).click();
+    await app.getByRole("group", { name: "Asignado" }).getByRole("checkbox").nth(1).click();
+    await app.keyboard.press("Escape");
+    await expect(app.getByRole("button", { name: "Limpiar" })).toBeVisible();
+    await app.getByRole("button", { name: "Limpiar" }).click();
+    await expect(app.getByRole("button", { name: "Limpiar" })).toHaveCount(0);
+    await expect(lineas.nth(1)).toHaveAttribute("aria-selected", "true"); // sigue en el mismo número
   });
 });

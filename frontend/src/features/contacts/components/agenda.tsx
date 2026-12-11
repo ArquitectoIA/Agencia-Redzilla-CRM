@@ -171,6 +171,24 @@ export function SeguimientosCard({ tareas, puedeEditar, onAgendar, personId }: {
   const acc = useSession((s) => s.activeAccountId);
   const miembros = useMemberMap();
   const { complete } = useTaskMutations();
+  // Animación 4: la tarjeta marcada como hecha se desliza hacia afuera y luego se completa.
+  const [saliendo, setSaliendo] = useState<Set<string>>(new Set());
+  const hecho = (id: string) => {
+    if (saliendo.has(id)) return; // un segundo clic no vuelve a completarla
+    setSaliendo((s) => new Set(s).add(id));
+    setTimeout(
+      () =>
+        complete.mutate(
+          { id },
+          {
+            onSuccess: () => qc.invalidateQueries({ queryKey: ["contacts", acc] }),
+            // Si no se pudo completar, la tarjeta vuelve a verse: la tarea sigue abierta.
+            onError: () => setSaliendo((s) => { const n = new Set(s); n.delete(id); return n; }),
+          },
+        ),
+      340,
+    );
+  };
   const abiertas = tareas.filter((t) => t.status === "OPEN").sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime());
   void personId;
   const [ahora] = useState(() => Date.now());
@@ -194,7 +212,7 @@ export function SeguimientosCard({ tareas, puedeEditar, onAgendar, personId }: {
           const fecha = new Date(t.dueAt);
           const vencido = fecha.getTime() < ahora;
           return (
-            <div key={t.id} className="group flex items-center gap-3 rounded-xl border border-border px-3 py-2.5 transition hover:border-brand/30 hover:bg-surface-2/50">
+            <div key={t.id} className={cn("group flex items-center gap-3 rounded-xl border border-border px-3 py-2.5 transition hover:border-brand/30 hover:bg-surface-2/50", saliendo.has(t.id) && "anim-4-sale")}>
               {/* Como una hoja de calendario: el mes arriba y el día grande */}
               <div className={cn("w-12 shrink-0 overflow-hidden rounded-lg border text-center", vencido ? "border-border" : "border-brand/25")} aria-hidden>
                 <p className={cn("py-0.5 text-[10px] leading-none font-bold tracking-wider uppercase", vencido ? "bg-surface-2 text-muted" : "bg-brand text-white")}>{MES.format(fecha).replace(".", "")}</p>
@@ -219,7 +237,8 @@ export function SeguimientosCard({ tareas, puedeEditar, onAgendar, personId }: {
               {puedeEditar ? (
                 <button
                   type="button"
-                  onClick={() => complete.mutate({ id: t.id }, { onSuccess: () => qc.invalidateQueries({ queryKey: ["contacts", acc] }) })}
+                  onClick={() => hecho(t.id)}
+                  disabled={saliendo.has(t.id)}
                   className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border border-border text-muted transition hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
                   aria-label="Marcar como hecho"
                   title="Marcar como hecho"

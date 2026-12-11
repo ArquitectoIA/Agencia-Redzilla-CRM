@@ -392,9 +392,10 @@ export class IdentityService {
   async importContacts(
     accountId: string,
     rows: ImportContactRow[],
-    opts: { ownerId: string; tagId: string; restrictOwnerId?: string; source?: PersonSource; /** Código de país de los números que vienen sin código (por defecto 57). */ country?: string },
+    opts: { /** `null`: los contactos nuevos quedan sin asesor. */ ownerId: string | null; tagId: string; /** Otras etiquetas que también reciben todos los de la carga. */ extraTagIds?: string[]; restrictOwnerId?: string; source?: PersonSource; /** Código de país de los números que vienen sin código (por defecto 57). */ country?: string },
   ): Promise<{ results: ImportContactResult[] }> {
-    if (!(await this.prisma.tag.findFirst({ where: { id: opts.tagId, accountId }, select: { id: true } }))) throw new NotFoundException('Etiqueta no encontrada');
+    const tagIds = [...new Set([opts.tagId, ...(opts.extraTagIds ?? [])])];
+    if ((await this.prisma.tag.findMany({ where: { id: { in: tagIds }, accountId }, select: { id: true } })).length !== tagIds.length) throw new NotFoundException('Etiqueta no encontrada');
 
     const results: ImportContactResult[] = [];
     const todo: { at: number; phone: string; name?: string }[] = [];
@@ -440,7 +441,7 @@ export class IdentityService {
 
     const personIds = [...new Set(results.flatMap((r) => (r.personId ? [r.personId] : [])))];
     for (const ids of chunk(personIds, 1000)) {
-      await this.prisma.personTag.createMany({ data: ids.map((personId) => ({ accountId, personId, tagId: opts.tagId, source: 'MANUAL' as const, addedById: opts.ownerId })), skipDuplicates: true });
+      await this.prisma.personTag.createMany({ data: tagIds.flatMap((tagId) => ids.map((personId) => ({ accountId, personId, tagId, source: 'MANUAL' as const, addedById: opts.ownerId }))), skipDuplicates: true });
     }
     return { results };
   }
@@ -451,7 +452,7 @@ export class IdentityService {
   }
 
   /** Crea un grupo de personas nuevas con su teléfono en una sola transacción. Si choca (P2002), las rehace una por una. */
-  private async createPeople(accountId: string, group: { phone: string; name?: string }[], ownerId: string, source: PersonSource): Promise<{ personId: string; phone: string }[]> {
+  private async createPeople(accountId: string, group: { phone: string; name?: string }[], ownerId: string | null, source: PersonSource): Promise<{ personId: string; phone: string }[]> {
     const ids = group.map(() => randomUUID());
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -552,7 +553,7 @@ export class IdentityService {
   }
 
   /** Alta manual desde la interfaz: la persona nueva queda asignada a quien la crea. */
-  async createManual(input: { name?: string; firstName?: string; lastName?: string; gender?: PersonGender; phone?: string; email?: string }) {
+  async createManual(input: { name?: string; firstName?: string; lastName?: string; gender?: PersonGender; phone?: string; email?: string; /** Línea ya validada a la que queda el contacto nuevo. */ lineId?: string }) {
     const { userId } = TenantContext.current();
     const firstName = input.firstName?.trim() || undefined;
     const lastName = input.lastName?.trim() || undefined;
@@ -565,6 +566,7 @@ export class IdentityService {
       if (firstName) data.firstName = firstName;
       if (lastName) data.lastName = lastName;
       if (input.gender) data.gender = input.gender;
+      if (input.lineId) data.lineId = input.lineId;
       await this.prisma.person.update({ where: { id: result.personId }, data });
     }
     return result;

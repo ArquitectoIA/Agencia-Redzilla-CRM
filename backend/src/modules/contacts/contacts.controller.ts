@@ -43,6 +43,8 @@ export const createSchema = z
     gender: z.enum(['FEMALE', 'MALE', 'OTHER']).optional(),
     phone: z.string().trim().max(30).optional(),
     email: z.union([z.literal(''), z.string().trim().email().max(254)]).optional(),
+    /** Línea (número o cuenta conectada) a la que queda el contacto nuevo. */
+    channelId: z.string().min(1).optional(),
   })
   .refine((body) => !!body.phone || !!body.email, { message: 'Escribe un teléfono o un correo' })
   // Un correo en blanco se trata como «sin correo».
@@ -142,8 +144,10 @@ export class ContactsController {
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Post()
-  create(@Body({ schema: createSchema }) body: z.infer<typeof createSchema>) {
-    return this.identity.createManual(body);
+  async create(@Body({ schema: createSchema }) body: z.infer<typeof createSchema>) {
+    const { channelId, ...datos } = body;
+    const lineId = await this.files.lineOf(channelId);
+    return this.identity.createManual({ ...datos, lineId: lineId ?? undefined });
   }
 
   /** Acción sobre varios contactos a la vez (etiquetar, quitar etiqueta, asignar, cambiar estado). Solo quien gestiona el equipo. */
