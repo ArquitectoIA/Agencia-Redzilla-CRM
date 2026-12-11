@@ -2,19 +2,26 @@
 
 import { useState, type ReactNode } from "react";
 import { ContextMenu } from "radix-ui";
-import { MoreVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import { MoreVertical, Pencil, Plus, Trash2, Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownTrigger } from "@/components/ui/overlays";
 import { Field, Input, Select } from "@/components/ui/primitives";
 import { CHANNEL_META, ChannelIcon } from "@/features/inbox/components/channel-icon";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { useActiveAccount } from "@/features/auth/store/session.store";
+import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { usePipelineMutations } from "../hooks/use-pipeline";
 import type { Pipeline } from "../types";
 
 const claseItemContexto =
   "flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-sm outline-none select-none data-[highlighted]:bg-surface-2 [&_svg]:size-4 [&_svg]:text-muted";
+
+/** Lo que identifica a la línea: el número de WhatsApp con formato, o la cuenta/nombre del canal. */
+function etiquetaDeLinea(c: NonNullable<Pipeline["channel"]>): string {
+  const dato = c.displayIdentifier ?? c.name;
+  return c.type === "WHATSAPP" && /^\+?[\d\s()-]{7,}$/.test(dato) ? formatPhone(dato.replace(/\D/g, "")) : dato;
+}
 
 interface AccionesDePestana {
   onRenombrar: (p: Pipeline) => void;
@@ -32,13 +39,17 @@ function Pestana({ p, activa, puedeAdministrar, onElegir, acciones }: { p: Pipel
       onClick={onElegir}
       onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onElegir())}
       className={cn(
-        "group relative -mb-px flex max-w-[220px] min-w-[120px] cursor-pointer items-center gap-1 rounded-t-xl border border-b-0 px-4 py-2.5 text-[13.5px] transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand",
+        "group relative -mb-px flex max-w-[260px] min-w-[150px] cursor-pointer items-center gap-2 rounded-t-xl border border-b-0 px-4 py-2 text-[13.5px] transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand",
         activa ? "z-10 border-border bg-surface font-bold text-foreground shadow-[0_-2px_6px_rgb(0_0_0/0.04)]" : "border-transparent font-medium text-muted hover:bg-foreground/[0.06] hover:text-foreground",
       )}
     >
       {activa ? <span aria-hidden className="absolute inset-x-3 top-0 h-[3px] rounded-b-full bg-brand" /> : null}
-      {p.channel ? <ChannelIcon type={p.channel.type} className="size-3.5 shrink-0" /> : null}
-      <span className="min-w-0 flex-1 truncate" title={p.channel ? `${p.name} · ${p.channel.displayIdentifier ?? p.channel.name}` : p.name}>{p.name}</span>
+      {/* A qué línea pertenece: el icono de la red y, debajo del nombre, el número (WhatsApp) o la cuenta (Instagram, etc.). */}
+      {p.channel ? <ChannelIcon type={p.channel.type} className="size-[18px] shrink-0" /> : <Unlink aria-hidden className="size-4 shrink-0 text-muted/70" />}
+      <span className="min-w-0 flex-1" title={p.channel ? `${p.name} · ${CHANNEL_META[p.channel.type].label} ${etiquetaDeLinea(p.channel)}` : `${p.name} · sin línea`}>
+        <span className="block truncate leading-tight">{p.name}</span>
+        <span data-linea className={cn("block truncate text-[11.5px] leading-tight font-medium", activa ? "text-muted" : "text-muted/80")}>{p.channel ? etiquetaDeLinea(p.channel) : "Sin línea"}</span>
+      </span>
       {activa && puedeAdministrar ? (
         <DropdownMenu>
           <DropdownTrigger asChild>

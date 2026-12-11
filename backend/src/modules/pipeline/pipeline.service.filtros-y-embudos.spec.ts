@@ -149,20 +149,40 @@ describe('PipelineService: agregar contactos a mano', () => {
 
   it('agrega cada contacto enlazado a su chat más reciente y cuenta los que ya estaban', async () => {
     const prisma = {
+      pipeline: { findFirst: vi.fn(async () => ({ channelId: null })) },
       person: { findMany: vi.fn(async () => [{ id: 'a', name: 'Ana' }, { id: 'b', name: null }]) },
       conversation: { findFirst: vi.fn().mockResolvedValueOnce({ id: 'c1' }).mockResolvedValueOnce(null) },
     };
     const svc = servicio(prisma);
     const create = vi.spyOn(svc, 'create').mockResolvedValueOnce({} as never).mockRejectedValueOnce(new ConflictException('ya'));
     const r = await TenantContext.run(dueno, () => svc.addContacts('p', ['a', 'b', 'a']));
-    expect(r).toEqual({ added: 1, skipped: 1 });
+    expect(r).toEqual({ added: 1, skipped: 1, sinLinea: 0 });
     expect(create).toHaveBeenNthCalledWith(1, { personId: 'a', title: 'Ana', pipelineId: 'p', stageId: undefined, conversationId: 'c1' });
     expect(create).toHaveBeenNthCalledWith(2, { personId: 'b', title: 'Contacto', pipelineId: 'p', stageId: undefined, conversationId: undefined });
   });
 
+  it('en el embudo de un número solo entran (y solo se ofrecen) contactos que escribieron desde ese número, con el chat de ese número', async () => {
+    const findMany = vi.fn(async (_args: unknown) => []);
+    const ofrece = { pipeline: { findFirst: vi.fn(async () => ({ id: 'p', channelId: 'n1' })) }, person: { findMany } };
+    await TenantContext.run(dueno, () => servicio(ofrece).availableContacts('p'));
+    expect((findMany.mock.calls[0]![0] as { where: Record<string, unknown> }).where.conversations).toEqual({ some: { channelId: 'n1' } });
+    const prisma = {
+      pipeline: { findFirst: vi.fn(async () => ({ channelId: 'n1' })) },
+      person: { findMany: vi.fn(async () => [{ id: 'a', name: 'Ana' }, { id: 'b', name: 'Beto' }]) },
+      conversation: { findFirst: vi.fn().mockResolvedValueOnce({ id: 'c-n1' }).mockResolvedValueOnce(null) },
+    };
+    const svc = servicio(prisma);
+    const create = vi.spyOn(svc, 'create').mockResolvedValue({} as never);
+    const r = await TenantContext.run(dueno, () => svc.addContacts('p', ['a', 'b']));
+    expect(r).toEqual({ added: 1, skipped: 0, sinLinea: 1 });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ personId: 'a', conversationId: 'c-n1' }));
+    expect((prisma.conversation.findFirst.mock.calls[0]![0] as { where: Record<string, unknown> }).where.channelId).toBe('n1');
+  });
+
   it('con una etapa elegida los deja en esa etapa; no acepta etapas ajenas; también deja añadir a Ganado o Perdido', async () => {
     const stage = { findFirst: vi.fn().mockResolvedValueOnce({ kind: 'OPEN' }).mockResolvedValueOnce(null).mockResolvedValueOnce({ kind: 'WON' }) };
-    const prisma = { stage, person: { findMany: vi.fn(async () => [{ id: 'a', name: 'Ana' }]) }, conversation: { findFirst: vi.fn(async () => null) } };
+    const prisma = { stage, pipeline: { findFirst: vi.fn(async () => ({ channelId: null })) }, person: { findMany: vi.fn(async () => [{ id: 'a', name: 'Ana' }]) }, conversation: { findFirst: vi.fn(async () => null) } };
     const svc = servicio(prisma);
     const create = vi.spyOn(svc, 'create').mockResolvedValue({} as never);
     await TenantContext.run(dueno, () => svc.addContacts('p', ['a'], 'e2'));
@@ -173,7 +193,7 @@ describe('PipelineService: agregar contactos a mano', () => {
   });
 
   it('rechaza contactos de otra cuenta y al observador', async () => {
-    const prisma = { person: { findMany: vi.fn(async () => [{ id: 'a', name: 'Ana' }]) } };
+    const prisma = { pipeline: { findFirst: vi.fn(async () => ({ channelId: null })) }, person: { findMany: vi.fn(async () => [{ id: 'a', name: 'Ana' }]) } };
     await expect(TenantContext.run(dueno, () => servicio(prisma).addContacts('p', ['a', 'ajeno']))).rejects.toThrow(/no existe/);
     await expect(TenantContext.run({ ...dueno, role: 'VIEWER' as never }, () => servicio(prisma).addContacts('p', ['a']))).rejects.toThrow(/observador/);
   });
@@ -330,5 +350,45 @@ describe('PipelineService: columnas desde el tablero', () => {
     expect(r).toEqual({ moved: 3 });
     expect(updateMany).toHaveBeenCalledWith({ where: { id: { in: ['o1', 'o2', 'o3'] }, accountId: 'acc-1', pipelineId: etapas[1].pipelineId, stageId: { not: 'b' } }, data: expect.objectContaining({ stageId: 'b' }) });
     await expect(TenantContext.run(dueno, () => servicio(prisma).moveMany(['o1'], 'w'))).rejects.toThrow(/una por una/);
+  });
+});
+
+describe('PipelineService: embudos por número', () => {
+  const servicio = (prisma: object) => new PipelineService(prisma as never, { toAccount: vi.fn() } as never, {} as never, { log: vi.fn(async () => undefined) } as never);
+  const evento = { accountId: 'acc-1', payload: { conversationId: 'c1', personId: 'p1', referral: null } } as never;
+
+  it('un chat nuevo entra al embudo de su número; sin embudo para ese número, a uno que no sea de ningún número; si no hay, a ninguno', async () => {
+    const findFirst = vi.fn().mockResolvedValueOnce({ id: 'del-numero' }).mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'sin-numero' }).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    const prisma = {
+      pipeline: { count: vi.fn(async () => 2), findFirst },
+      opportunity: { count: vi.fn(async () => 0) },
+      person: { findUnique: vi.fn(async () => ({ name: 'Ana' })) },
+      conversation: { findUnique: vi.fn(async () => ({ channelId: 'n1' })) },
+    };
+    const svc = servicio(prisma);
+    const crear = vi.spyOn(svc, 'createForSystem').mockResolvedValue({} as never);
+    await svc.onConversationCreated(evento);
+    expect(crear).toHaveBeenLastCalledWith('acc-1', expect.objectContaining({ pipelineId: 'del-numero' }));
+    await svc.onConversationCreated(evento);
+    expect(crear).toHaveBeenLastCalledWith('acc-1', expect.objectContaining({ pipelineId: 'sin-numero' }));
+    expect(findFirst.mock.calls[2]![0]).toMatchObject({ where: { accountId: 'acc-1', channelId: null } });
+    crear.mockClear();
+    await svc.onConversationCreated(evento);
+    expect(crear).not.toHaveBeenCalled(); // todos los embudos son de otros números
+  });
+
+  it('al crear una oportunidad en el embudo de un número se exige un chat de ese número y se enlaza con él', async () => {
+    const opp = { create: vi.fn(async (a: unknown) => a), findFirst: vi.fn(async () => null) };
+    const prisma = {
+      pipeline: { findFirst: vi.fn(async () => ({ id: 'p', channelId: 'n1', stages: [{ id: 's1' }] })) },
+      conversation: { findFirst: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'c-n1' }) },
+      stage: { findFirst: vi.fn() },
+      opportunity: opp,
+    };
+    const svc = new PipelineService(prisma as never, { toAccount: vi.fn() } as never, {} as never, { log: vi.fn(async () => undefined) } as never);
+    await expect(svc.createForSystem('acc-1', { personId: 'p1', title: 'Ana', pipelineId: 'p' })).rejects.toThrow(/no ha escrito desde el número/);
+    expect(opp.create).not.toHaveBeenCalled();
+    await svc.createForSystem('acc-1', { personId: 'p1', title: 'Ana', pipelineId: 'p' }).catch(() => undefined);
+    expect((prisma.conversation.findFirst.mock.calls[1]![0] as { where: Record<string, unknown> }).where.channelId).toBe('n1');
   });
 });
