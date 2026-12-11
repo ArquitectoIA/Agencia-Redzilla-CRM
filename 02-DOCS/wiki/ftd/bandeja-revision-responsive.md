@@ -28,6 +28,7 @@ Lista, chat, ficha, panel de filtros, modo «Elegir», menú del chat y menú de
 - e2e de Bandeja a 1024, 1366 y 360 px: en una base de prueba ya ensuciada por corridas anteriores fallaron 52; con una base nueva y vuelta a correr 360 y 1366, 130 pasan y 17 fallan. De esas 17, 12 (`reenviar`, `etiquetas`, `menu-del-encabezado`) eran por mi cambio de ocultar «Etiquetas» (revertido) o por arrastre de datos: al repetirlas solas a 360 pasan 26 de 27.
 - Siguen fallando y no los toca este cambio: `fila-lista:26` (espera «IA:» y la base tiene un borrador) y 4 de `ficha-y-menu` a 1366 px (miden el ancho del menú lateral y la flecha con la barra de desplazamiento de 15 px). No las comprobé en `desarrollo` limpio.
 - Capturas reales a 360, 768 y 1024 px antes y después: a 768 ahora se ve el chat completo.
+- Tras el revisor se subió a 1024 px la apertura automática del primer chat y la selección de texto de la fila; solo se comprobó con `tsc` y ESLint, sin repetir los e2e.
 - No probado: teléfono real, instalación como app, modo oscuro.
 
 ## No cambiado a propósito

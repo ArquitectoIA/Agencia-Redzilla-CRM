@@ -115,7 +115,7 @@ export function ConversationItem({
           }
         }}
         className={cn(
-          "relative mx-1.5 my-0.5 flex rounded-xl transition select-none hover:bg-surface-2/70 md:select-auto [-webkit-touch-callout:none]",
+          "relative mx-1.5 my-0.5 flex rounded-xl transition select-none hover:bg-surface-2/70 lg:select-auto [-webkit-touch-callout:none]",
           medidas.fila,
           // Prioridad de colores: elegida (verde) > fijada (ámbar) > sin leer (rojizo). Al soltar la elegida, vuelve a su color.
           sinLeer && !active && !c.pinned && "bg-brand-soft hover:bg-brand-soft",

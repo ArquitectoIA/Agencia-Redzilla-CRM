@@ -68,7 +68,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   // Atajos de teclado: solo cuando el foco no está en un campo de texto.
   const router = useRouter();
   // Al entrar a la Bandeja en una pantalla grande se abre el chat de arriba (el primero de la lista: un chat fijado va antes que el más reciente), para no ver el
-  // panel vacío. Una sola vez por visita: después, ni al buscar ni al cambiar de filtro se abre nada solo. En el celular no:
+  // panel vacío. Una sola vez por visita: después, ni al buscar ni al cambiar de filtro se abre nada solo. En el celular y la tableta vertical no:
   // allí la lista es la pantalla.
   const yaAbrioElPrimero = useRef(false);
   const primeroDeLaLista = items[0]?.id;
@@ -77,7 +77,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
     yaAbrioElPrimero.current = true;
     // Solo al entrar «limpio»: si la dirección trae algo (una búsqueda, una vista, Archivadas, Bloqueados…), es una lista
     // elegida a propósito y no se abre nada solo.
-    if (activeId || window.location.search || !primeroDeLaLista || !window.matchMedia("(min-width: 768px)").matches) return;
+    if (activeId || window.location.search || !primeroDeLaLista || !window.matchMedia("(min-width: 1024px)").matches) return;
     router.replace(`/bandeja/${primeroDeLaLista}${consulta ? `?${consulta}` : ""}`);
   }, [query.isSuccess, activeId, primeroDeLaLista, consulta, router]);
   const campoDeBusqueda = useRef<HTMLInputElement>(null);
