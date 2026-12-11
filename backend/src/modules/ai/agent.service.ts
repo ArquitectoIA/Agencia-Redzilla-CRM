@@ -16,6 +16,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { AiBudgetExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
 import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, type AgentTurn } from './agent.prompts.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
+import { AiSuggestionsService } from './ai-suggestions.service.js';
 
 export const AI_QUEUE = 'ai-agent';
 const QUALIFIED_SCORE = 60;
@@ -23,6 +24,8 @@ const QUALIFIED_SCORE = 60;
 export interface UpdateAgentConfigInput {
   enabled?: boolean;
   autoReply?: boolean;
+  /** La IA no responde sola: propone la respuesta y una persona la envía o la corrige. */
+  trainingMode?: boolean;
   name?: string;
   instructions?: string;
   tone?: string | null;
@@ -54,6 +57,7 @@ export class AgentService {
     private readonly routing: RoutingService,
     private readonly events: EventsService,
     @InjectQueue(AI_QUEUE) private readonly queue: Queue,
+    private readonly suggestions: AiSuggestionsService,
   ) {}
 
   // ───────────── Disparadores ─────────────
@@ -66,7 +70,8 @@ export class AgentService {
     const conversation = await this.inbox.findForSystem(e.accountId, e.payload.conversationId);
     if (!conversation) return;
     const botTurn = conversation.status === 'BOT' && conversation.aiEnabled && conversation.aiState === 'ATTENDING';
-    const kind = botTurn && cfg.autoReply ? 'reply' : 'analyze';
+    // En entrenamiento la IA también «responde», pero solo para proponer la respuesta (no se envía).
+    const kind = botTurn && (cfg.autoReply || cfg.trainingMode) ? 'reply' : 'analyze';
     // En conversaciones humanas solo se actualizan resumen y etiquetas (con más espera, para agrupar).
     const delay = kind === 'reply' ? cfg.replyDelaySeconds * 1000 : 20_000;
     await this.debounce(kind, e.accountId, e.payload.conversationId, delay);
@@ -137,7 +142,11 @@ export class AgentService {
       // La IA tardó en pensar: si mientras tanto una persona tomó el chat o respondió, lo que iba a decir se descarta.
       const ahora = await this.inbox.findForSystem(accountId, conversationId);
       if (!ahora || ahora.status !== 'BOT' || !ahora.aiEnabled || ahora.aiState !== 'ATTENDING') return;
-      if (turn.reply.trim()) await this.inbox.sendAsAi(accountId, conversationId, turn.reply.trim(), model);
+      if (turn.reply.trim()) {
+        // Modo entrenamiento: nada llega al cliente hasta que una persona envíe la propuesta (o la corrija).
+        if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: turn.reply.trim(), model, source: 'TRAINING' });
+        else await this.inbox.sendAsAi(accountId, conversationId, turn.reply.trim(), model);
+      }
       if (turn.handoff) {
         await this.routing.handoff(accountId, conversationId, {
           reason: turn.handoffReason ?? 'Listo para atención personalizada',
@@ -175,7 +184,7 @@ export class AgentService {
 
   /** Sugerencia de respuesta para el asesor (no se envía sola). */
   async suggest(conversationId: string) {
-    const { accountId } = TenantContext.current();
+    const { accountId, userId } = TenantContext.current();
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
     const history = await this.inbox.recentMessages(accountId, conversationId, 30);
@@ -196,7 +205,9 @@ export class AgentService {
         maxTokens: 800,
       },
     );
-    return { text: result.text, model: result.model, isFallback: result.isFallback };
+    // Se guarda para medir qué hizo la persona con ella; sin texto no hay nada que medir.
+    const saved = result.text.trim() ? await this.suggestions.create(accountId, conversationId, { text: result.text, model: result.model, source: 'BUTTON', createdById: userId }) : null;
+    return { id: saved?.id ?? null, text: result.text, model: result.model, isFallback: result.isFallback };
   }
 
   async summarize(conversationId: string) {

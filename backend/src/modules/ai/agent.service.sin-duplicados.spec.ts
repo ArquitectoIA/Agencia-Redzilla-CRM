@@ -22,7 +22,7 @@ function setup(despuesDePensar: Record<string, unknown>) {
   const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
   const tags = { catalog: vi.fn(async () => []), tagPersonByNames: vi.fn() };
   const identity = { findById: vi.fn(async () => null), updateFromAi: vi.fn() };
-  const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, identity as never, tags as never, {} as never, routing as never, { publish: vi.fn() } as never, {} as never);
+  const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, identity as never, tags as never, {} as never, routing as never, { publish: vi.fn() } as never, {} as never, {} as never);
   return { agent, inbox, routing };
 }
 

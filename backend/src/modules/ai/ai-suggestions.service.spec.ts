@@ -34,7 +34,8 @@ function setup(f: { message?: Record<string, unknown> | null; pending?: Record<s
 }
 
 const enviado = { conversationId: 'c1', messageId: 'm1', senderType: 'USER', userId: 'u1' };
-const evento = (payload: Record<string, unknown>) => ({ eventId: 'e1', accountId: 'acc-1', type: 'message.sent' as const, occurredAt: ahora.toISOString(), payload });
+type Enviado = { conversationId: string; messageId: string; senderType: string; userId?: string };
+const evento = (payload: Enviado) => ({ eventId: 'e1', accountId: 'acc-1', type: 'message.sent' as const, occurredAt: ahora.toISOString(), payload });
 
 describe('Guardar una propuesta de la IA', () => {
   it('marca como reemplazada la pendiente anterior y crea la nueva, todo en una transacción', async () => {
