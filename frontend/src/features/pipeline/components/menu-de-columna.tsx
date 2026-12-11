@@ -152,9 +152,11 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
             </Field>
           ) : null}
           <div className="overflow-hidden rounded-xl border border-border" aria-hidden>
-            <p className="px-3 py-3 text-[14px] font-bold" style={{ backgroundImage: `linear-gradient(color-mix(in srgb, ${color} 16%, transparent), color-mix(in srgb, ${color} 16%, transparent))` }}>
+            <div className="h-1" style={{ background: color }} />
+            <p className="px-3 py-2 text-[14px] font-bold" style={{ backgroundImage: `linear-gradient(color-mix(in srgb, ${color} 9%, transparent), color-mix(in srgb, ${color} 9%, transparent))` }}>
               {nombre || "Nombre de la columna"}
             </p>
+            <div className="h-8 border-t border-border" style={{ backgroundImage: `linear-gradient(color-mix(in srgb, ${color} 24%, transparent), color-mix(in srgb, ${color} 24%, transparent))` }} />
           </div>
         </div>
       </Dialog>
