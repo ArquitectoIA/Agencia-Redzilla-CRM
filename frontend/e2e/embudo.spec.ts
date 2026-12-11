@@ -857,23 +857,30 @@ test.describe("Embudo de ventas", () => {
     expect(await posicion()).toBe(antes);
   });
 
-  test("el chat ocupa toda la derecha con la misma medida y se oculta con el botón del borde", async ({ app, isMobile }) => {
-    test.skip(isMobile, "en el celular el chat cubre la pantalla");
+  test("la flecha de arriba a la derecha oculta el chat y la hoja de vida a la vez; ya no hay botón rojo para ocultar el chat", async ({ app, isMobile }) => {
     await abrirEmbudo(app);
     await abrirChatDe(conChat(app).first());
-    const panel = app.locator("[data-panel-chat]");
-    await expect(panel).toBeVisible();
-    const alto = app.viewportSize()!.height;
-    const caja = (await panel.boundingBox())!;
-    expect(caja.y).toBe(0);
-    expect(Math.round(caja.height)).toBe(alto);
-    expect(Math.round(caja.x + caja.width)).toBe(app.viewportSize()!.width);
-    // La página no crece ni se desplaza por el chat.
-    expect(await app.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true);
-    const ocultar = panel.getByRole("button", { name: "Ocultar el chat" });
-    const boton = (await ocultar.boundingBox())!;
-    expect(Math.abs(boton.y + boton.height / 2 - alto / 2)).toBeLessThan(4);
-    await ocultar.click();
-    await expect(panel).toHaveCount(0);
+    const chat = app.locator("[data-panel-chat]");
+    const ficha = app.locator("[data-panel-ficha]");
+    await expect(chat).toBeVisible();
+    await expect(ficha).toBeVisible();
+    await expect(app.getByRole("button", { name: "Ocultar el chat" })).toHaveCount(0); // el botón rojo del borde ya no existe
+    if (!isMobile) {
+      const alto = app.viewportSize()!.height;
+      const caja = (await chat.boundingBox())!;
+      expect(Math.round(caja.y + caja.height)).toBe(alto); // llega hasta abajo
+      expect(caja.x + caja.width).toBeGreaterThan(app.viewportSize()!.width - 20); // y hasta la derecha
+      expect(await app.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true); // la página no crece
+    }
+    const flecha = app.getByRole("button", { name: "Volver al embudo" });
+    await expect(flecha).toBeVisible();
+    // Está arriba, en la esquina derecha.
+    const f = (await flecha.boundingBox())!;
+    expect(f.y).toBeLessThan(60);
+    expect(f.x + f.width).toBeGreaterThan(app.viewportSize()!.width - 40);
+    await flecha.click();
+    await expect(chat).toHaveCount(0); // salen deslizándose y después desaparecen
+    await expect(ficha).toHaveCount(0);
+    await expect(flecha).toHaveCount(0);
   });
 });
