@@ -62,7 +62,8 @@ function Card({ card, overlay, acciones, abierta, libre }: { card: BoardCard; ov
   const nombre = card.person.name ?? usuario ?? (telefono || card.title);
   const subUsuario = card.person.name ? usuario : null;
   const iso = paisDeTelefono(card.person.identifiers.find((i) => i.type === "PHONE")?.value);
-  const chatAbierto = !!card.conversation && acciones.chatAbiertoId === card.conversation.id;
+  // La tarjeta del contacto cuya hoja de vida está abierta a la derecha.
+  const chatAbierto = acciones.chatAbiertoId === card.personId;
   const [verEtiquetas, setVerEtiquetas] = useState(false);
   const etiquetas = card.person.tags;
   const marcado = acciones.marcados.has(card.id);
@@ -77,9 +78,8 @@ function Card({ card, overlay, acciones, abierta, libre }: { card: BoardCard; ov
     if (Date.now() - acciones.ultimoArrastre() < 300) return;
     // Con contactos marcados, un clic en la tarjeta la marca o desmarca en vez de abrir el chat.
     if (hayMarcados) return acciones.onMarcar(card.id);
-    // Sin chat con ese contacto no hay nada que abrir a la derecha: se abre su ficha.
-    if (card.conversation) acciones.onVerChat(card);
-    else acciones.onInfo(card);
+    // Un clic abre la hoja de vida del contacto en un panel a la derecha; desde allí se abre el chat.
+    acciones.onVerChat(card);
   }
 
   return (
