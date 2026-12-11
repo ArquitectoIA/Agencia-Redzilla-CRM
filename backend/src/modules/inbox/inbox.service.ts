@@ -2145,6 +2145,14 @@ export class InboxService {
     if (enCurso) throw new StatusBeforeMessageError();
   }
 
+  /** Lectura de un mensaje para otros módulos (por ejemplo la IA): solo de esa cuenta y solo lo necesario. */
+  messageForSystem(accountId: string, messageId: string) {
+    return this.prisma.message.findFirst({
+      where: { id: messageId, accountId },
+      select: { id: true, conversationId: true, type: true, direction: true, senderType: true, body: true },
+    });
+  }
+
   findForSystem(accountId: string, conversationId: string) {
     return this.prisma.conversation.findFirst({
       where: { id: conversationId, accountId },
