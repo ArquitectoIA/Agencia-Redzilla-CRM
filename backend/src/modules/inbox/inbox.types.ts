@@ -14,8 +14,8 @@ export class WindowClosedError extends Error {
   }
 }
 
-/** El prefijo `bc:` en `Message.clientId` marca un mensaje de difusión: ningún usuario ni API pública puede mandarlo. */
-export const esClientIdReservado = (clientId: string) => clientId.startsWith('bc:');
+/** Los prefijos `bc:` (difusión) y `sm:` (siguiente mensaje programado) en `Message.clientId` son del sistema: ningún usuario ni API pública puede mandarlos. */
+export const esClientIdReservado = (clientId: string) => clientId.startsWith('bc:') || clientId.startsWith('sm:');
 
 /**
  * Un estado de Meta llegó antes de que el envío guardara su identificador (`externalId`): hay un envío en curso en la cuenta.

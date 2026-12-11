@@ -469,6 +469,37 @@ export function useEstadoPersonal(conversationId: string) {
   };
 }
 
+/** El siguiente mensaje programado de un chat (o nada). Se vuelve a leer cuando el servidor avisa que el chat cambió. */
+export function useSiguienteMensaje(conversationId: string) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "siguiente-mensaje", conversationId], queryFn: () => inboxService.nextMessage(conversationId), enabled: !!acc, staleTime: 0 });
+}
+
+/** Programar (o reemplazar) y cancelar el siguiente mensaje de un chat. */
+export function useAccionesSiguienteMensaje(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  const refrescar = () => {
+    qc.invalidateQueries({ queryKey: ["inbox", acc, "siguiente-mensaje", conversationId] });
+    qc.invalidateQueries({ queryKey: ["tasks", acc] });
+  };
+  return {
+    programar: useMutation({
+      mutationFn: (input: { body: string; runAt: string }) => inboxService.scheduleNextMessage(conversationId, input),
+      onSuccess: () => {
+        refrescar();
+        toast("Mensaje programado correctamente", { duration: 2500 });
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    cancelar: useMutation({
+      mutationFn: () => inboxService.cancelNextMessage(conversationId),
+      onSuccess: refrescar,
+      onError: (e) => toast.error(e.message),
+    }),
+  };
+}
+
 /** Recordatorios programados de un chat (pendientes y fallidos). Siempre se lee al abrir: la lista está al día. */
 export function useRecordatorios(conversationId: string, enabled: boolean) {
   const acc = useAcc();

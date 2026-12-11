@@ -2,7 +2,7 @@ import { api } from "@/lib/api/client";
 import type { ArchivoDeBiblioteca } from "../lib/biblioteca";
 import type { ResultadoDeReenvio } from "../lib/reenviar";
 import type { StickerDeCuenta } from "../lib/stickers";
-import type { FlujoElegible, Recordatorio, ConversationDetail, ConversationListItem, DuracionSilencio, InboxCounts, InboxFilters, Message, CandidatoDeDireccion, LugarGuardado, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult } from "../types";
+import type { FlujoElegible, Recordatorio, SiguienteMensaje, ConversationDetail, ConversationListItem, DuracionSilencio, InboxCounts, InboxFilters, Message, CandidatoDeDireccion, LugarGuardado, MessageTemplate, QuickReply, ResultadoBloqueo, TemplateManagement, TemplateSyncResult } from "../types";
 
 /** Los datos de la plantilla viajan como texto junto al archivo (si lo hay). */
 function formulario(datos: unknown, archivo?: File | null) {
@@ -95,6 +95,10 @@ export const inboxService = {
   reminders: (id: string) => api.get<Recordatorio[]>(`/conversations/${id}/reminders`),
   createReminder: (id: string, input: { runAt: string } & ({ kind: "FLOW"; automationId: string } | { kind: "TEMPLATE"; templateId: string })) => api.post<Recordatorio>(`/conversations/${id}/reminders`, input),
   cancelReminder: (id: string, reminderId: string) => api.delete<void>(`/conversations/${id}/reminders/${reminderId}`),
+  /** El texto programado de este chat (o nada). */
+  nextMessage: async (id: string) => (await api.get<SiguienteMensaje | null>(`/conversations/${id}/next-message`)) ?? null,
+  scheduleNextMessage: (id: string, input: { body: string; runAt: string }) => api.put<SiguienteMensaje>(`/conversations/${id}/next-message`, input),
+  cancelNextMessage: (id: string) => api.delete<void>(`/conversations/${id}/next-message`),
   setArchived: (id: string, archived: boolean) => (archived ? api.put<void>(`/conversations/${id}/archive`) : api.delete<void>(`/conversations/${id}/archive`)),
   clearChat: (id: string) => api.post<{ ok: boolean }>(`/conversations/${id}/clear`),
   /** «Eliminar chat»: lo vacía y lo saca de la bandeja (el contacto sigue en Contactos). */

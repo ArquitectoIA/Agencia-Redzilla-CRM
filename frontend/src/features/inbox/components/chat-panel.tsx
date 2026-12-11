@@ -31,7 +31,7 @@ import { EtiquetasDialogo } from "./etiquetas-dialogo";
 import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
 import { MessageBubble, type AccionesDeMensaje } from "./message-bubble";
 import { MAX_MENSAJES_REENVIO } from "../lib/reenviar";
-import { NextActionBar } from "./next-action-bar";
+import { NextMessageBar } from "./next-message-bar";
 import { ReenviarDialogo } from "./reenviar-dialogo";
 import { WindowCountdown } from "./window-countdown";
 
@@ -352,7 +352,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           ) : null}
           <WindowCountdown window={conversation.window} />
         </div>
-        {!readOnly ? <NextActionBar conversationId={conversation.id} personId={conversation.personId} /> : null}
+        {!readOnly ? <NextMessageBar conversationId={conversation.id} window={conversation.window} /> : null}
 
         <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={scrollRef} onScroll={alDesplazar} className="chat-pattern scroll-fino flex-1 space-y-1.5 overflow-y-auto px-4 py-4 md:px-8">

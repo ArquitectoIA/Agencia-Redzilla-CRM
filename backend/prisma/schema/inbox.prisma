@@ -339,6 +339,8 @@ enum ReminderKind {
   FLOW
   /// Enviar una plantilla de mensaje aprobada
   TEMPLATE
+  /// Enviar un texto libre escrito por la persona (el «siguiente mensaje»); un índice único parcial en la base deja uno activo por conversación
+  TEXT
 }
 
 enum ReminderStatus {
@@ -362,7 +364,9 @@ model ScheduledReminder {
   automationId     String?
   templateName     String?
   templateLanguage String?
-  /// Nombre del flujo o de la plantilla al programar: se muestra aunque luego cambie o se borre
+  /// Texto del mensaje (solo en el tipo TEXT)
+  body             String?
+  /// Nombre del flujo o de la plantilla al programar (en un texto, su comienzo): se muestra aunque luego cambie o se borre
   label            String
   status           ReminderStatus @default(PENDING)
   /// Por qué no salió (solo si falló)

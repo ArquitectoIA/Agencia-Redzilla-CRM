@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { RemindersService } from './reminders.service.js';
@@ -12,6 +12,9 @@ export const createSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('FLOW'), runAt, automationId: z.string().min(1).max(64) }),
   z.object({ kind: z.literal('TEMPLATE'), runAt, templateId: z.string().min(1).max(64) }),
 ]);
+
+/** El «siguiente mensaje»: un texto libre que sale solo a la hora elegida. */
+export const nextMessageSchema = z.object({ body: z.string().trim().min(1).max(4096), runAt });
 
 @Controller()
 export class RemindersController {
@@ -34,6 +37,25 @@ export class RemindersController {
   @Post('conversations/:id/reminders')
   create(@Param('id') id: string, @Body({ schema: createSchema }) body: z.infer<typeof createSchema>) {
     return this.reminders.create(id, body);
+  }
+
+  @AccountScoped()
+  @Get('conversations/:id/next-message')
+  async nextMessage(@Param('id') id: string) {
+    return (await this.reminders.activeText(id)) ?? null;
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Put('conversations/:id/next-message')
+  scheduleNextMessage(@Param('id') id: string, @Body({ schema: nextMessageSchema }) body: z.infer<typeof nextMessageSchema>) {
+    return this.reminders.scheduleText(id, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Delete('conversations/:id/next-message')
+  @HttpCode(204)
+  cancelNextMessage(@Param('id') id: string) {
+    return this.reminders.cancelText(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')

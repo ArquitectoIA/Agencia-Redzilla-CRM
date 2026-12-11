@@ -1994,6 +1994,48 @@ export class InboxService {
   }
 
   /**
+   * Envía el «siguiente mensaje» programado, como lo habría enviado a mano quien lo programó: mismas reglas de canal y de
+   * ventana de 24 h, y los mismos efectos (corta el reloj de atención, pausa a la IA). Justo antes revisa que el cliente no
+   * haya escrito mientras tanto. El `clientId` propio hace que, si el envío se repite, no salga dos veces.
+   */
+  async sendScheduledText(
+    accountId: string,
+    userId: string,
+    conversationId: string,
+    body: string,
+    scheduledId: string,
+    scheduledAt: Date,
+  ): Promise<{ sent: true } | { sent: false; reason: string; clienteRespondio?: true }> {
+    const conversation = await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, select: { lastInboundAt: true } });
+    if (!conversation) return { sent: false, reason: 'La conversación no existe' };
+    if (conversation.lastInboundAt && conversation.lastInboundAt > scheduledAt) {
+      return { sent: false, reason: 'El cliente respondió después de programar el mensaje', clienteRespondio: true };
+    }
+    const membership = await this.prisma.membership.findFirst({ where: { accountId, userId, isActive: true }, select: { role: true } });
+    if (!membership) return { sent: false, reason: 'Quien programó el mensaje ya no puede enviar en esta cuenta' };
+    try {
+      const message = await TenantContext.run({ userId, accountId, role: membership.role, isPlatformAdmin: false }, () =>
+        this.sendFromUser(conversationId, { type: 'TEXT', body, clientId: `sm:${scheduledId}` }),
+      );
+      return message.status === 'FAILED' ? { sent: false, reason: `No se pudo entregar: ${message.error}` } : { sent: true };
+    } catch (err) {
+      // Solo los motivos de negocio (ventana cerrada, canal, permisos) llegan a la nota del chat; un error interno no se muestra al equipo.
+      return { sent: false, reason: err instanceof HttpException ? err.message : 'Error interno al enviar el mensaje' };
+    }
+  }
+
+  /** ¿Es miembro activo de la cuenta? Solo un miembro puede programar mensajes: salen a su nombre. */
+  async hasActiveMembership(accountId: string, userId: string): Promise<boolean> {
+    return (await this.prisma.membership.count({ where: { accountId, userId, isActive: true } })) > 0;
+  }
+
+  /** ¿Ya salió el mensaje programado? Un reinicio pudo cortar el proceso entre enviarlo y anotarlo. */
+  async scheduledTextWasSent(accountId: string, conversationId: string, scheduledId: string): Promise<boolean> {
+    const message = await this.prisma.message.findFirst({ where: { accountId, conversationId, clientId: `sm:${scheduledId}`, status: { not: 'FAILED' } }, select: { id: true } });
+    return message !== null;
+  }
+
+  /**
    * El equipo reacciona con un emoji a un mensaje (o quita su reacción con `null`). Se manda a WhatsApp y se guarda como
    * reacción del equipo; solo hay una por mensaje. Las reacciones, como el texto, solo van dentro de la ventana de 24 h.
    */

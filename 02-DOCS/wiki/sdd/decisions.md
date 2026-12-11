@@ -223,3 +223,15 @@ La persona responsable pidió que la imagen, el video o el documento de una plan
 - **La ficha de una carga confirmada se conserva** (cantidades y etiqueta); solo sus filas vencen a los 30 días.
 - **Un gerente puede confirmar o descartar la carga de otra persona de su cuenta.** Pendiente de confirmar con la persona responsable.
 - **Deuda de la entrega 3, ya aplicada y ahora escrita:** no hay borradores (se envía ahora o se programa; una programada solo se cancela); la difusión de un asesor llega solo a sus contactos; no se cambia el rol de una persona con difusiones programadas o enviándose; una difusión enviándose termina aunque se desactive a quien la creó; el tope de destinatarios es el límite de Meta, máximo 10 000, y 5 000 si no se puede leer.
+
+## 2026-12-11 — Bandeja: siguiente mensaje programado (plan)
+- **Se reutiliza `ScheduledReminder`** con un tipo nuevo `TEXT` y una columna `body`, en vez de una tabla nueva: un solo programador por minuto, mismo reclamo atómico y misma recuperación de envíos interrumpidos. Un índice único parcial garantiza un solo texto activo por conversación.
+- **Tope de la hora:** cierre de la ventana de 24 h menos 2 minutos; el envío vuelve a revisar la ventana y que el cliente no haya escrito, y falla con nota si no se cumple.
+- **El envío programado se comporta como una respuesta humana** (a nombre de quien lo programó, `clientId` `sm:<id>`, prefijo reservado).
+- **La IA y las tareas viejas no cambian:** la tarea sugerida por la IA se muestra como borrador («Usar este texto») y las tareas abiertas siguen visibles; no se migra nada.
+
+## 2026-12-11 — Bandeja: siguiente mensaje programado (programación)
+- **La sugerencia de la IA no se copia como texto del cliente.** El resumen de la IA trae una «siguiente acción» escrita como instrucción para el asesor («Dar seguimiento con información de precios»). Copiarla al formulario sería mandarle al cliente una instrucción interna. La franja la sigue mostrando como la tarea sugerida, con el botón «Escribir el mensaje» que abre el formulario vacío. Cambia la redacción del plan («Usar este texto»); no cambia el criterio de la spec (la IA no programa nada por su cuenta). Pendiente de la persona responsable: si prefiere que la IA redacte un texto dirigido al cliente (otro cambio).
+- **La cancelación por respuesta del cliente usa el evento `message.received`** (ya existente) en vez de una llamada directa desde Inbox: Reminders ya depende de Inbox y la regla 4 de la constitución prohíbe ciclos. El envío revisa `lastInboundAt` justo antes de mandar; esa revisión es la garantía y el evento solo hace que se vea al instante.
+- **El envío programado reutiliza `sendFromUser`** con el alcance de quien lo programó (rol leído de su membresía activa), así hereda las mismas reglas de canal, ventana y efectos que una respuesta a mano, y el `clientId` `sm:<id>` evita el doble envío.
+- **Quien programó y ya no está activo:** el mensaje no sale y queda como fallido con nota (no «cancelado»); el resultado es el mismo y así se ve.
