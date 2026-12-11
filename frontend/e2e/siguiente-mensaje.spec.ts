@@ -178,7 +178,10 @@ test.describe("Siguiente mensaje programado", () => {
     test("no ve la franja: no puede programar", async ({ app }) => {
       await simular(app, abierta(10));
       await abrirChat(app);
-      await expect(app.getByRole("textbox", { name: /Escribe un mensaje/ }).or(app.getByText("Cuenta de solo lectura")).first()).toBeAttached({ timeout: 2_000 }).catch(() => undefined);
+      // Se espera a que el chat termine de cargar (si no, «no hay franja» pasaría antes de que ella pudiera aparecer).
+      await app.waitForLoadState("networkidle");
+      await app.waitForTimeout(1_500);
+      await expect(app.getByRole("button", { name: "Ver ficha" }).first()).toBeVisible();
       await expect(invitacion(app)).toHaveCount(0);
     });
   });

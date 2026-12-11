@@ -14,7 +14,7 @@ const HORA = 60 * MIN;
 type Ventana = { applies: boolean; expiresAt: Date | null; isOpen: boolean };
 const ventanaDe = (horasRestantes: number): Ventana => ({ applies: true, expiresAt: new Date(ahora.getTime() + horasRestantes * HORA), isOpen: true });
 
-function setup(f: { role?: 'ADVISOR' | 'VIEWER'; window?: Ventana; send?: { canSend: boolean; reason: string | null }; createError?: unknown; inboxError?: Error } = {}) {
+function setup(f: { member?: boolean; role?: 'ADVISOR' | 'VIEWER'; window?: Ventana; send?: { canSend: boolean; reason: string | null }; createError?: unknown; inboxError?: Error } = {}) {
   const create = vi.fn(async (args: Record<string, any>) => {
     if (f.createError) throw f.createError;
     return { id: 'r1', status: 'PENDING', ...args.data };
@@ -31,6 +31,7 @@ function setup(f: { role?: 'ADVISOR' | 'VIEWER'; window?: Ventana; send?: { canS
     addSystemNote: vi.fn(async () => ({})),
     markUnreadFor: vi.fn(async () => undefined),
     emitConversation: vi.fn(async () => undefined),
+    hasActiveMembership: vi.fn(async () => f.member ?? true),
     sendScheduledText: vi.fn(async (..._a: unknown[]) => ({ sent: true }) as { sent: true } | { sent: false; reason: string; clienteRespondio?: true }),
   };
   const tasks = { dismissNextAction: vi.fn(async () => undefined) };
@@ -109,6 +110,13 @@ describe('Programar el siguiente mensaje', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it('quien no es miembro activo de la cuenta no puede programar: el mensaje saldría a su nombre', async () => {
+    const { service, as, create, inbox } = setup({ member: false });
+    await expect(as(() => service.scheduleText('c1', { body: 'Hola', runAt: en(1) }))).rejects.toThrow('Solo las personas del equipo');
+    expect(inbox.hasActiveMembership).toHaveBeenCalledWith('acc-1', 'u1');
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('el observador no puede programar', async () => {
     const { service, as } = setup({ role: 'VIEWER' });
     await expect(as(() => service.scheduleText('c1', { body: 'Hola', runAt: en(1) }))).rejects.toBeInstanceOf(ForbiddenException);
@@ -124,7 +132,10 @@ describe('Programar el siguiente mensaje', () => {
 
   it('si el anterior se está enviando justo ahora, avisa en vez de duplicar', async () => {
     const { service, as } = setup({ createError: Object.assign(new Error('unique'), { code: 'P2002' }) });
-    await expect(as(() => service.scheduleText('c1', { body: 'Hola', runAt: en(1) }))).rejects.toBeInstanceOf(ConflictException);
+    const err = await as(() => service.scheduleText('c1', { body: 'Hola', runAt: en(1) })).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    // El choque puede venir de otra petición igual hecha a la vez, no solo de un envío en curso: el aviso no afirma lo uno ni lo otro.
+    expect(err.message).toBe('Ya hay otro mensaje programado en proceso en este chat. Espera un momento y vuelve a intentarlo.');
   });
 
   it('cierra la tarea de siguiente acción que hubiera abierta (la pide a Tareas, sin tocar su tabla) y avisa a las pantallas', async () => {
@@ -143,12 +154,22 @@ describe('Ver y cancelar el siguiente mensaje', () => {
   });
 
   it('cancelarlo lo deja cancelado y avisa a las pantallas; si ya no está pendiente no falla', async () => {
-    const { service, as, updateMany, inbox } = setup();
+    const { service, as, updateMany, findFirst, inbox } = setup();
     await as(() => service.cancelText('c1'));
     expect(updateMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', conversationId: 'c1', kind: 'TEXT', status: 'PENDING' }, data: { status: 'CANCELED' } });
     expect(inbox.emitConversation).toHaveBeenCalledWith('acc-1', 'c1');
     updateMany.mockResolvedValueOnce({ count: 0 });
+    findFirst.mockResolvedValueOnce(null as never);
     await expect(as(() => service.cancelText('c1'))).resolves.toBeUndefined();
+  });
+
+  it('si el programador ya lo tomó (se está enviando), cancelar avisa que no se puede en vez de decir «cancelado»', async () => {
+    const { service, as, updateMany, findFirst, inbox } = setup();
+    updateMany.mockResolvedValueOnce({ count: 0 });
+    findFirst.mockResolvedValueOnce({ id: 'r1', kind: 'TEXT', status: 'SENDING' });
+    await expect(as(() => service.cancelText('c1'))).rejects.toBeInstanceOf(ConflictException);
+    expect(findFirst.mock.calls[0][0].where).toEqual({ accountId: 'acc-1', conversationId: 'c1', kind: 'TEXT', status: 'SENDING' });
+    expect(inbox.emitConversation).not.toHaveBeenCalled();
   });
 
   it('el observador no puede cancelar', async () => {

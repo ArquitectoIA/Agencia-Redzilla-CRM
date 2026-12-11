@@ -10,9 +10,10 @@ import { TenantContext } from '../../common/context/tenant-context.js';
  */
 const programado = new Date('2026-12-11T10:00:00Z');
 
-function setup(f: { membership?: { role: string } | null; lastInboundAt?: Date | null; conversation?: boolean } = {}) {
+function setup(f: { sent?: boolean; membership?: { role: string } | null; lastInboundAt?: Date | null; conversation?: boolean } = {}) {
   const prisma = {
-    membership: { findFirst: vi.fn(async () => (f.membership === undefined ? { role: 'ADVISOR' } : f.membership)) },
+    membership: { findFirst: vi.fn(async () => (f.membership === undefined ? { role: 'ADVISOR' } : f.membership)), count: vi.fn(async () => (f.membership === null ? 0 : 1)) },
+    message: { findFirst: vi.fn(async () => (f.sent ? { id: 'm1' } : null)) },
     conversation: { findFirst: vi.fn(async () => (f.conversation === false ? null : { lastInboundAt: f.lastInboundAt ?? null })) },
   };
   const service = new InboxService(prisma as never, { toAccount: vi.fn(), toUser: vi.fn() } as never, {} as never, {} as never, {} as never, {} as never);
@@ -45,6 +46,12 @@ describe('Enviar el siguiente mensaje programado', () => {
     expect(await service.sendScheduledText('acc-1', 'u7', 'c1', 'Hola', 'r1', programado)).toEqual({ sent: true });
   });
 
+  it('solo cuenta una membresía activa de esa cuenta y de esa persona', async () => {
+    const { service, prisma } = setup();
+    await service.sendScheduledText('acc-1', 'u7', 'c1', 'Hola', 'r1', programado);
+    expect(prisma.membership.findFirst).toHaveBeenCalledWith({ where: { accountId: 'acc-1', userId: 'u7', isActive: true }, select: { role: true } });
+  });
+
   it('si quien lo programó ya no está activo en la cuenta, no sale', async () => {
     const { service, sendFromUser } = setup({ membership: null });
     const res = await service.sendScheduledText('acc-1', 'u7', 'c1', 'Hola', 'r1', programado);
@@ -65,10 +72,32 @@ describe('Enviar el siguiente mensaje programado', () => {
     expect(await service.sendScheduledText('acc-1', 'u7', 'c1', 'Hola', 'r1', programado)).toEqual({ sent: false, reason: 'No se envió porque la ventana de 24 h cerró. Envía una plantilla.' });
   });
 
+  it('un error interno no se cuenta al equipo: solo los motivos de negocio llegan a la nota del chat', async () => {
+    const { service, sendFromUser } = setup();
+    sendFromUser.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:5432 — select * from "Message" where body = \'secreto\''));
+    expect(await service.sendScheduledText('acc-1', 'u7', 'c1', 'Hola', 'r1', programado)).toEqual({ sent: false, reason: 'Error interno al enviar el mensaje' });
+  });
+
   it('si el canal rechaza el mensaje, devuelve el motivo del canal', async () => {
     const { service, sendFromUser } = setup();
     sendFromUser.mockResolvedValue({ id: 'm1', status: 'FAILED', error: 'Número no válido' } as never);
     expect(await service.sendScheduledText('acc-1', 'u7', 'c1', 'Hola', 'r1', programado)).toEqual({ sent: false, reason: 'No se pudo entregar: Número no válido' });
+  });
+});
+
+describe('Datos de apoyo del mensaje programado', () => {
+  it('es miembro activo solo si hay una membresía activa de esa persona en esa cuenta', async () => {
+    const dentro = setup();
+    expect(await dentro.service.hasActiveMembership('acc-1', 'u7')).toBe(true);
+    expect(dentro.prisma.membership.count).toHaveBeenCalledWith({ where: { accountId: 'acc-1', userId: 'u7', isActive: true } });
+    expect(await setup({ membership: null }).service.hasActiveMembership('acc-1', 'u7')).toBe(false);
+  });
+
+  it('el mensaje ya salió si existe uno con su identificador y no falló', async () => {
+    const yaSalio = setup({ sent: true });
+    expect(await yaSalio.service.scheduledTextWasSent('acc-1', 'c1', 'r1')).toBe(true);
+    expect(yaSalio.prisma.message.findFirst).toHaveBeenCalledWith({ where: { accountId: 'acc-1', conversationId: 'c1', clientId: 'sm:r1', status: { not: 'FAILED' } }, select: { id: true } });
+    expect(await setup().service.scheduledTextWasSent('acc-1', 'c1', 'r1')).toBe(false);
   });
 });
 

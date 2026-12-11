@@ -35,3 +35,14 @@ Spec aprobada el 2026-12-11. Plan y 14 tareas en [el plan](../plans/bandeja-mens
 ## Cola de decisiones
 - [review-after] Q1 — La sugerencia de la IA al entregar un chat es una *instrucción* («Dar seguimiento con información de precios»), no un texto para el cliente; por eso la franja la muestra como la tarea de antes con «Escribir el mensaje» (formulario vacío) y no la copia como borrador. Registrado en decisions.md. — T011
 - [review-after] Q2 — No probado con Meta real: el envío de verdad por WhatsApp. Las pruebas cubren el programador y el envío con el canal simulado. — T008
+
+## Revisión de nivel 2 (tres revisores independientes: corrección, seguridad, pruebas) — 2026-12-11
+Hallazgos y qué se hizo (ronda 1, todos cerrados):
+- Reinicio entre enviar y anotar → marcaba FALLIDO un mensaje que sí salió (AC8, «no cero, no dos»). **Corregido**: antes de marcar fallido se busca el mensaje `sm:<id>`; si existe, queda ENVIADO. Con prueba.
+- Cancelar justo cuando el programador ya lo tomó respondía «cancelado» y salía igual. **Corregido**: responde 409 «ya se está enviando». Con prueba.
+- Un administrador de agencia sin membresía podía programar y luego fallaba al enviar sin explicar. **Corregido**: se rechaza al programar (`hasActiveMembership`).
+- Un error interno podía llegar al chat como nota. **Corregido**: solo los motivos de negocio (HttpException) se muestran.
+- El 409 por doble petición decía «se está enviando ahora mismo». **Corregido**: texto neutro.
+- El botón «Programar» no hacía nada si la hora ya había pasado con el formulario abierto. **Corregido**: refresca «ahora» y el aviso aparece.
+- Pruebas: cerrar la siguiente acción sin prueba real → prueba unitaria y prueba contra la base real (solo esa tarea, solo ese chat); `isActive` de la membresía fijado; prueba del observador esperaba antes de comprobar → ahora espera a que cargue el chat.
+- No se hizo (aceptado, nivel nit): el oyente del evento `message.received` se prueba llamando al método, no publicando el evento (la revisión de `lastInboundAt` al enviar es la garantía); frontera exacta ±1 min en el navegador (la fija el backend); igualdad `lastInboundAt === createdAt`; prueba integrada con canal falso (el envío real queda «no probado con Meta»).

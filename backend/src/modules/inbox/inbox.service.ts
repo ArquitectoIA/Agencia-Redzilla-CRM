@@ -2019,8 +2019,20 @@ export class InboxService {
       );
       return message.status === 'FAILED' ? { sent: false, reason: `No se pudo entregar: ${message.error}` } : { sent: true };
     } catch (err) {
-      return { sent: false, reason: (err as Error).message };
+      // Solo los motivos de negocio (ventana cerrada, canal, permisos) llegan a la nota del chat; un error interno no se muestra al equipo.
+      return { sent: false, reason: err instanceof HttpException ? err.message : 'Error interno al enviar el mensaje' };
     }
+  }
+
+  /** ¿Es miembro activo de la cuenta? Solo un miembro puede programar mensajes: salen a su nombre. */
+  async hasActiveMembership(accountId: string, userId: string): Promise<boolean> {
+    return (await this.prisma.membership.count({ where: { accountId, userId, isActive: true } })) > 0;
+  }
+
+  /** ¿Ya salió el mensaje programado? Un reinicio pudo cortar el proceso entre enviarlo y anotarlo. */
+  async scheduledTextWasSent(accountId: string, conversationId: string, scheduledId: string): Promise<boolean> {
+    const message = await this.prisma.message.findFirst({ where: { accountId, conversationId, clientId: `sm:${scheduledId}`, status: { not: 'FAILED' } }, select: { id: true } });
+    return message !== null;
   }
 
   /**

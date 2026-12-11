@@ -74,7 +74,10 @@ export function NextMessageBar({ conversationId, window: ventana }: { conversati
   const puedeProgramar = texto.trim().length > 0 && texto.length <= MAX_TEXTO && !errorDeHora;
 
   function enviar() {
-    if (!puedeProgramar || !fecha || fecha.getTime() <= reloj()) return;
+    const t = reloj();
+    setAhora(t);
+    // Si mientras tanto la hora ya pasó, se actualiza «ahora» y el aviso aparece solo.
+    if (!puedeProgramar || !fecha || fecha.getTime() <= t) return;
     programar.mutate({ body: texto.trim(), runAt: fecha.toISOString() }, { onSuccess: () => setEditando(false) });
   }
 

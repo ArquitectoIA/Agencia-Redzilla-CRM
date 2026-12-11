@@ -102,6 +102,9 @@ export class RemindersService {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede programar mensajes');
     const conversation = await this.inbox.get(conversationId);
+    if (!(await this.inbox.hasActiveMembership(scope.accountId, scope.userId))) {
+      throw new UnprocessableEntityException('Solo las personas del equipo de esta cuenta pueden programar mensajes: salen a su nombre');
+    }
     const body = input.body.trim();
     if (!body) throw new BadRequestException('El mensaje está vacío');
     if (body.length > MAX_TEXTO) throw new BadRequestException(`El mensaje no puede pasar de ${MAX_TEXTO} caracteres`);
@@ -138,7 +141,7 @@ export class RemindersService {
         });
       });
     } catch (err) {
-      if ((err as { code?: string }).code === 'P2002') throw new ConflictException('El mensaje programado anterior se está enviando ahora mismo. Espera un momento y vuelve a intentarlo.');
+      if ((err as { code?: string }).code === 'P2002') throw new ConflictException('Ya hay otro mensaje programado en proceso en este chat. Espera un momento y vuelve a intentarlo.');
       throw err;
     }
     // La tarea de «siguiente acción» que hubiera abierta queda reemplazada por este mensaje.
@@ -152,7 +155,11 @@ export class RemindersService {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede cancelar mensajes programados');
     await this.inbox.get(conversationId);
-    await this.prisma.scheduledReminder.updateMany({ where: { accountId: scope.accountId, conversationId, kind: 'TEXT', status: 'PENDING' }, data: { status: 'CANCELED' } });
+    const res = await this.prisma.scheduledReminder.updateMany({ where: { accountId: scope.accountId, conversationId, kind: 'TEXT', status: 'PENDING' }, data: { status: 'CANCELED' } });
+    // Si justo en ese momento el programador ya lo tomó, no se puede frenar: se dice, en vez de responder «cancelado» y que salga igual.
+    if (!res.count && (await this.prisma.scheduledReminder.findFirst({ where: { accountId: scope.accountId, conversationId, kind: 'TEXT', status: 'SENDING' }, select: { id: true } }))) {
+      throw new ConflictException('El mensaje ya se está enviando y no se puede cancelar');
+    }
     await this.inbox.emitConversation(scope.accountId, conversationId);
   }
 
@@ -206,7 +213,14 @@ export class RemindersService {
   async runDue(now = new Date()): Promise<number> {
     // Un envío interrumpido a la mitad no se repite (podría duplicar el mensaje): se marca como fallido y se avisa.
     const vencidos = await this.prisma.scheduledReminder.findMany({ where: { status: 'SENDING', claimedAt: { lt: new Date(now.getTime() - SENDING_VENCIDO_MS) } } });
-    for (const r of vencidos) await this.fail(r, 'Se interrumpió mientras se enviaba; revisa el chat para ver si salió');
+    for (const r of vencidos) {
+      // Si el mensaje de texto llegó a salir antes del corte, se anota como enviado en vez de avisar un fallo que no ocurrió.
+      if (r.kind === 'TEXT' && (await this.inbox.scheduledTextWasSent(r.accountId, r.conversationId, r.id))) {
+        await this.prisma.scheduledReminder.update({ where: { id: r.id }, data: { status: 'SENT', executedAt: new Date(), error: null } });
+        continue;
+      }
+      await this.fail(r, 'Se interrumpió mientras se enviaba; revisa el chat para ver si salió');
+    }
 
     const due = await this.prisma.scheduledReminder.findMany({ where: { status: 'PENDING', runAt: { lte: now } }, orderBy: { runAt: 'asc' }, take: POR_VUELTA });
     let tomados = 0;

@@ -17,6 +17,7 @@ function setup(f: { due?: Record<string, unknown>[]; stale?: Record<string, unkn
   const findMany = vi.fn(async (args: Record<string, any>) => (args.where.status === 'SENDING' ? (f.stale ?? []) : args.where.status === 'PENDING' ? (f.due ?? [texto()]) : []));
   const prisma = { scheduledReminder: { update, updateMany, findMany }, message: { findFirst: vi.fn(async () => null) } };
   const inbox = {
+    scheduledTextWasSent: vi.fn(async (..._a: unknown[]) => false),
     sendScheduledText: vi.fn(async (..._a: unknown[]) => ({ sent: true }) as { sent: true } | { sent: false; reason: string; clienteRespondio?: true }),
     addSystemNote: vi.fn(async () => ({})),
     markUnreadFor: vi.fn(async () => undefined),
@@ -88,6 +89,24 @@ describe('Ejecutar el siguiente mensaje a su hora', () => {
     expect(inbox.sendScheduledText).not.toHaveBeenCalled();
     expect(update.mock.calls[0][0]).toMatchObject({ data: { status: 'FAILED' } });
     expect((inbox.addSystemNote.mock.calls[0] as unknown as string[])[2]).toContain('mensaje programado');
+  });
+
+  it('si el corte llegó después de enviarlo, no se avisa un fallo que no ocurrió: se anota como enviado', async () => {
+    const { service, inbox, update } = setup({ stale: [texto({ status: 'SENDING', claimedAt: new Date('2026-12-11T09:30:00Z') })], due: [] });
+    inbox.scheduledTextWasSent.mockResolvedValue(true);
+    await service.runDue(ahora);
+    expect(inbox.scheduledTextWasSent).toHaveBeenCalledWith('acc-1', 'c1', 'r1');
+    expect(update.mock.calls[0][0]).toMatchObject({ where: { id: 'r1' }, data: { status: 'SENT', error: null } });
+    expect(inbox.addSystemNote).not.toHaveBeenCalled();
+    expect(inbox.markUnreadFor).not.toHaveBeenCalled();
+    expect(inbox.sendScheduledText).not.toHaveBeenCalled();
+  });
+
+  it('un recordatorio de plantilla o de flujo interrumpido sigue pasando a fallido sin buscar ningún mensaje de texto', async () => {
+    const { service, inbox, update } = setup({ stale: [texto({ kind: 'TEMPLATE', body: null, status: 'SENDING', claimedAt: new Date('2026-12-11T09:30:00Z') })], due: [] });
+    await service.runDue(ahora);
+    expect(inbox.scheduledTextWasSent).not.toHaveBeenCalled();
+    expect(update.mock.calls[0][0]).toMatchObject({ data: { status: 'FAILED' } });
   });
 
   it('los recordatorios de plantilla y de flujo siguen como siempre (no pasan por el envío de texto)', async () => {

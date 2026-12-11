@@ -67,6 +67,24 @@ describe('Siguiente mensaje programado (HTTP)', () => {
     expect(visto.body).toMatchObject({ id: res.body.id, body: 'Hola, ¿pudo revisar la propuesta?' });
   });
 
+  it('al programar se cierra solo la siguiente acción abierta de ese chat; otras tareas y otros chats quedan igual', async () => {
+    const otra = await prisma.conversation.findFirstOrThrow({ where: { accountId: gerente.accountId, id: { not: conversationId } }, select: { id: true } });
+    const base = { accountId: gerente.accountId, assigneeId: (await prisma.membership.findFirstOrThrow({ where: { accountId: gerente.accountId, isActive: true }, select: { userId: true } })).userId, dueAt: enHoras(5) };
+    const mia = await prisma.task.create({ data: { ...base, conversationId, title: 'e2e siguiente accion', isNextAction: true } });
+    const comun = await prisma.task.create({ data: { ...base, conversationId, title: 'e2e tarea comun' } });
+    const ajena = await prisma.task.create({ data: { ...base, conversationId: otra.id, title: 'e2e siguiente accion de otro chat', isNextAction: true } });
+    try {
+      await programar(gerente, 'Hola', enHoras(2)).expect(200);
+      const estados = await prisma.task.findMany({ where: { id: { in: [mia.id, comun.id, ajena.id] } }, select: { id: true, status: true } });
+      const de = (id: string) => estados.find((t) => t.id === id)?.status;
+      expect(de(mia.id)).not.toBe('OPEN');
+      expect(de(comun.id)).toBe('OPEN');
+      expect(de(ajena.id)).toBe('OPEN');
+    } finally {
+      await prisma.task.deleteMany({ where: { id: { in: [mia.id, comun.id, ajena.id] } } });
+    }
+  });
+
   it('sin nada programado, la consulta devuelve vacío', async () => {
     const visto = await request(app.getHttpServer()).get(url()).set(como(gerente)).expect(200);
     expect(visto.body?.id).toBeUndefined();
