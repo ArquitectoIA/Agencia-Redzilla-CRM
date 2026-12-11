@@ -268,7 +268,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             </p>
           </div>
         ) : null}
-        {/* La flecha que pliega y despliega la ficha: pegada al borde derecho del chat, sin nombre y bien visible. */}
+        {/* La flecha que pliega y despliega la ficha: pegada al borde derecho del chat, sin nombre y chica para no estorbar (la zona de toque es mayor que lo que se ve). */}
         <button
           type="button"
           onClick={alternarFicha}
@@ -276,11 +276,11 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           aria-label={fichaAbierta ? "Ocultar ficha" : "Ver ficha"}
           title={fichaAbierta ? "Ocultar la información del contacto" : "Ver la información del contacto"}
           className={cn(
-            "absolute top-24 right-0 z-10 grid h-28 w-8 place-items-center rounded-l-xl border-2 border-r-0 shadow-pop ring-4 ring-brand/20 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
+            "absolute top-24 right-0 z-10 grid h-14 w-4 place-items-center rounded-l-lg border border-r-0 shadow-pop ring-2 ring-brand/20 transition-colors before:absolute before:-inset-y-2 before:-left-3 before:right-0 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand",
             fichaAbierta ? "border-border bg-surface text-brand hover:bg-brand hover:text-brand-foreground" : "border-brand bg-brand text-brand-foreground hover:brightness-110",
           )}
         >
-          {fichaAbierta ? <ChevronRight className="size-6" strokeWidth={3} /> : <ChevronLeft className="size-6" strokeWidth={3} />}
+          {fichaAbierta ? <ChevronRight className="size-3" strokeWidth={3} /> : <ChevronLeft className="size-3" strokeWidth={3} />}
         </button>
         {/* Con la ficha abierta en pantallas de 1366 px el encabezado va justo: menos aire entre botones hasta 1536 px para no cortar el nombre ni la cuenta. */}
         <header className="flex h-16 shrink-0 items-center gap-1.5 border-b border-border bg-surface px-2 sm:gap-2 sm:px-3 min-[1536px]:gap-3 md:px-4">

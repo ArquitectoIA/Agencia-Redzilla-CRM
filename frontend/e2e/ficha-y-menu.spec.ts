@@ -68,7 +68,9 @@ test.describe("Ficha del contacto", () => {
     await expect(app.locator("header").getByRole("button", { name: /ficha/i })).toHaveCount(0);
     const caja = (await flecha.boundingBox())!;
     const ancho = app.viewportSize()!.width;
-    expect(caja.width).toBeGreaterThanOrEqual(20);
+    // Chica a propósito (16 × 56 px): se ve, pero no tapa el chat.
+    expect(caja.width).toBeGreaterThanOrEqual(14);
+    expect(caja.width).toBeLessThanOrEqual(20);
     expect(caja.height).toBeGreaterThanOrEqual(48);
     // Cerrada, queda pegada al borde derecho de la pantalla.
     expect(Math.round(caja.x + caja.width)).toBe(ancho);
