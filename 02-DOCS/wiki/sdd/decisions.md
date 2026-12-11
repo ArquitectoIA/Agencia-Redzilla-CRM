@@ -235,3 +235,10 @@ La persona responsable pidió que la imagen, el video o el documento de una plan
 - **La cancelación por respuesta del cliente usa el evento `message.received`** (ya existente) en vez de una llamada directa desde Inbox: Reminders ya depende de Inbox y la regla 4 de la constitución prohíbe ciclos. El envío revisa `lastInboundAt` justo antes de mandar; esa revisión es la garantía y el evento solo hace que se vea al instante.
 - **El envío programado reutiliza `sendFromUser`** con el alcance de quien lo programó (rol leído de su membresía activa), así hereda las mismas reglas de canal, ventana y efectos que una respuesta a mano, y el `clientId` `sm:<id>` evita el doble envío.
 - **Quien programó y ya no está activo:** el mensaje no sale y queda como fallido con nota (no «cancelado»); el resultado es el mismo y así se ve.
+
+## 2026-12-11 — Llamadas de WhatsApp, fase 1 (plan)
+- **El audio va en el navegador, sin servidor de medios.** Meta manda su oferta de audio, el navegador arma la respuesta y el audio va directo entre ambos; el servidor del CRM solo pasa las órdenes (contestar, rechazar, colgar). Se descartó un servidor de audio propio: más control, pero otro servicio que operar en el VPS. Costo: la grabación de la fase 2 probablemente use la que ofrece Meta.
+- **Contestar en dos pasos (`pre_accept`, luego `accept`)** con el mismo SDP, para no perder las primeras palabras, como recomienda Meta. Si en la prueba real da problemas, se contesta solo con `accept`.
+- **El horario de llamadas vive en Meta**, por cuenta; el CRM lo lee y lo escribe en los ajustes del número. Evita dos copias que se desfasen.
+- **La fila de la llamada en el chat es un `Message` de tipo `CALL`** y la tabla `Call` guarda el estado. Migración aditiva; es de nivel 2 y necesita aprobación humana.
+- **Las llamadas que entran se asumen sin costo**, según la documentación de Meta y lo dicho por la persona responsable; se revisa en la cuenta de Meta tras la primera llamada real.
