@@ -8,6 +8,8 @@ const VISTAS: { vista: InboxView; texto: string }[] = [
   { vista: "all", texto: "Todas" },
   { vista: "unread", texto: "Sin leer" },
   { vista: "unanswered", texto: "Sin responder" },
+  // Quien solo ve lo suyo (asesor) no tiene «Todas»: su punto de partida es «Mis chats».
+  { vista: "mine", texto: "Mis chats" },
 ];
 
 /**
@@ -39,7 +41,7 @@ export function FiltrosRapidos({
     );
   return (
     <div role="group" aria-label="Filtros rápidos" data-testid="filtros-rapidos" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {VISTAS.filter((v) => v.vista === "all" || permitidas.includes(v.vista)).map(({ vista: v, texto }) => {
+      {VISTAS.filter((v) => permitidas.includes(v.vista) && (v.vista !== "mine" || !permitidas.includes("all"))).map(({ vista: v, texto }) => {
         const activa = v === "all" ? vista === "all" && !favoritos && !hayListaActiva : vista === v && !favoritos;
         const n = v !== "all" && conteo ? conteo[v] : 0;
         return (

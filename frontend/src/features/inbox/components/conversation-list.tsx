@@ -296,7 +296,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
             favoritos={!!filtros.favorite}
             hayListaActiva={filtrosAvanzados > 0}
             onVista={(v) => cambiar({ view: v, ...(v === "all" ? soltarFiltros : { favorite: undefined }) })}
-            onFavoritos={() => cambiar({ favorite: filtros.favorite ? undefined : true, tagId: undefined })}
+            onFavoritos={() => cambiar(filtros.favorite ? { favorite: undefined } : { favorite: true, tagId: undefined, view: permitidas.includes("all") ? "all" : "mine" })}
           />
         )}
         {conColumna || filtros.archived || filtros.blocked ? null : (

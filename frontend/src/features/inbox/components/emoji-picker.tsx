@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Smile, Sticker, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,14 @@ export function EmojiPicker({ alElegir, disabled, stickers, ranura }: { alElegir
   const buscando = consulta.trim().length > 0;
   const lista = buscando ? encontrados : (CATEGORIAS_DE_EMOJIS.find((c) => c.id === categoria)?.items.map(([e]) => e) ?? []);
   const nombreDelBoton = stickers ? "Emojis y stickers" : "Emojis";
+  const panelEnCelular = enCelular && !!ranura;
+  // El panel del celular no es una ventanita de Radix: Escape lo cierra, como al otro.
+  useEffect(() => {
+    if (!panelEnCelular || !abierto) return;
+    const alTeclear = (e: KeyboardEvent) => e.key === "Escape" && setAbierto(false);
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, [panelEnCelular, abierto]);
 
   const contenido = (
     <>

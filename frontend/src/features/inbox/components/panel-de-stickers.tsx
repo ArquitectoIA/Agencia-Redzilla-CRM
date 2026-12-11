@@ -96,7 +96,7 @@ export function PanelDeStickers({ conversationId, puedeEnviar, alEnviar }: { con
     <div data-testid="panel-de-stickers">
       {/* En el celular la ayuda va plegada para dejar sitio a los stickers; en pantallas grandes se ve siempre. */}
       <details open={anchoGrande} className="mb-2 rounded-lg border border-brand/25 bg-brand-soft/60 px-2.5 py-2 text-[12px] leading-snug" data-testid="ayuda-stickers">
-        <summary className="cursor-pointer font-semibold text-brand sm:pointer-events-none">{AYUDA_STICKERS.titulo}</summary>
+        <summary tabIndex={anchoGrande ? -1 : 0} className="cursor-pointer font-semibold text-brand sm:pointer-events-none">{AYUDA_STICKERS.titulo}</summary>
         <p className="mt-0.5 text-foreground/80">{AYUDA_STICKERS.detalle}</p>
         <p className="text-muted">{AYUDA_STICKERS.conversion}</p>
       </details>

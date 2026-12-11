@@ -27,6 +27,7 @@ Dentro: etiquetas del sistema en el chat, encabezado (usuarios), franja de progr
 - e2e a 360 y 1366 px (stickers, compositor, siguiente-mensaje, etiquetas, filtros, biblioteca, encabezado, menú, borrador, adjuntos): 221 pasan, 39 fallan en la primera corrida. Repetidas solas a 360, stickers y siguiente-mensaje pasan (25 de 25 tras ajustar la prueba de «ventana cerrada», que esperaba la franja larga que ahora se oculta en el celular).
 - Siguen fallando sin que este cambio las toque: 3 de «El tono al llegar un mensaje» (`silenciar-favoritos` 267, 281, 303) y `compositor:25` a 360, que recibe un borrador viejo guardado en la base de prueba («👍👍Hola Carlos»). No las comprobé en `desarrollo` limpio.
 - La primera corrida arrastró datos entre pruebas (muchas fallas de «no encuentra el chat» que desaparecen al repetir).
+- Tras el revisor (sin bloqueantes): «Todas» solo si la persona puede verla (el asesor ve «Mis chats»), «Favoritos» reinicia la vista, Escape cierra el panel de emojis del celular y la ayuda de stickers no se pliega con teclado en escritorio. Solo se comprobó con `tsc` y ESLint, sin repetir los e2e.
 - No probado: teléfono real, modo oscuro, el panel con el teclado del teléfono abierto.
 
 ## Next
