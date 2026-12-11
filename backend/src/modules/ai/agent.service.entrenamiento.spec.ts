@@ -1,3 +1,4 @@
+import { NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { AgentService } from './agent.service.js';
 import { AiBudgetExceededError, AiUnavailableError } from './ai-gateway.service.js';
@@ -17,6 +18,11 @@ function setup(f: { cfg?: Record<string, unknown>; turn?: Record<string, unknown
     recentMessages: vi.fn(async () => [{ type: 'TEXT', direction: 'INBOUND', body: 'Hola' }]),
     sendAsAi: vi.fn(async () => ({ id: 'm1' })),
     updateForSystem: vi.fn(),
+    // Lo que la persona puede ver (un asesor solo lo suyo): 'ajeno' es un chat que no le corresponde.
+    get: vi.fn(async (id: string) => {
+      if (id === 'ajeno') throw new NotFoundException('Conversación no encontrada');
+      return { id };
+    }),
   };
   const routing = { handoff: vi.fn() };
   const gateway = {
@@ -108,6 +114,15 @@ describe('Qué hace la IA cuando el cliente escribe', () => {
     const { agent, queue } = setup({ cfg: { enabled: false, trainingMode: true } });
     await agent.onMessage(mensaje as never);
     expect(queue.add).not.toHaveBeenCalled();
+  });
+});
+
+describe('El botón «Sugerir» respeta lo que la persona puede ver', () => {
+  it('en un chat que no puede ver da 404 y no toca ninguna propuesta ni llama a la IA', async () => {
+    const { agent, suggestions, gateway } = setup();
+    await expect(TenantContext.run({ userId: 'u2', accountId: 'acc-1', role: 'ADVISOR', isPlatformAdmin: false }, () => agent.suggest('ajeno'))).rejects.toBeInstanceOf(NotFoundException);
+    expect(suggestions.create).not.toHaveBeenCalled();
+    expect(gateway.run).not.toHaveBeenCalled();
   });
 });
 

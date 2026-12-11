@@ -185,6 +185,8 @@ export class AgentService {
   /** Sugerencia de respuesta para el asesor (no se envía sola). */
   async suggest(conversationId: string) {
     const { accountId, userId } = TenantContext.current();
+    // Quien pide la sugerencia debe poder ver el chat (un asesor solo ve lo suyo): ahora esto también escribe una propuesta.
+    await this.inbox.get(conversationId);
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation) throw new NotFoundException('Conversación no encontrada');
     const history = await this.inbox.recentMessages(accountId, conversationId, 30);

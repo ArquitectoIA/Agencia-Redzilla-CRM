@@ -93,6 +93,13 @@ describe('Propuestas de la IA y modo entrenamiento (HTTP)', () => {
     expect((await prisma.aiSuggestion.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('PENDING');
   });
 
+  it('un asesor sin ese chat recibe 404 al pedir «Sugerir» y la propuesta pendiente no se toca', async () => {
+    const p = await propuesta();
+    await request(app.getHttpServer()).post(`/api/ai/conversations/${conversationId}/suggest`).set(como(asesor)).expect(404);
+    expect((await prisma.aiSuggestion.findUniqueOrThrow({ where: { id: p.id } })).status).toBe('PENDING');
+    expect(await prisma.aiSuggestion.count({ where: { conversationId } })).toBe(1);
+  });
+
   it('el observador no puede ver ni descartar (403)', async () => {
     await propuesta();
     await request(app.getHttpServer()).get(url()).set(como(observador)).expect(403);

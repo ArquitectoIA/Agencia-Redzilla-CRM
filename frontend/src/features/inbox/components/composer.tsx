@@ -88,11 +88,11 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   const [propuestaPuesta, setPropuestaPuesta] = useState<string | null>(null);
   const propuestaId = propuesta?.id;
   const propuestaTexto = propuesta?.text;
-  useEffect(() => {
-    if (!propuestaId || !propuestaTexto || propuestaPuesta === propuestaId) return;
+  // Se ajusta al renderizar (patrón de React para estado derivado de lo que llega): cada propuesta se pone una sola vez.
+  if (propuestaId && propuestaTexto && propuestaPuesta !== propuestaId) {
     setPropuestaPuesta(propuestaId);
-    setTextos((t) => (t.reply.trim() ? t : { ...t, reply: propuestaTexto }));
-  }, [propuestaId, propuestaTexto, propuestaPuesta]);
+    if (!textos.reply.trim()) setTextos((t) => ({ ...t, reply: propuestaTexto }));
+  }
   const [quickIndex, setQuickIndex] = useState(0);
   const ref = useRef<HTMLTextAreaElement>(null);
   const send = useSendMessage(conversation.id);
