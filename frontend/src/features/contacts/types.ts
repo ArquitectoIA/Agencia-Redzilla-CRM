@@ -51,7 +51,8 @@ export interface ContactFilters {
   /** Solo los marcados con la estrella «Seguimiento». */
   followUp: boolean;
   /** Un responsable, `NONE` (sin responsable) o vacío (todos). */
-  ownerId: string;
+  /** Los asesores elegidos (puede incluir `NONE` para «Sin asignar»). */
+  ownerIds: string[];
   /** Una línea (canal conectado): vacío = todas. */
   channelId: string;
   /** Qué fecha mira el rango: cuándo entró el contacto o cuándo fue su último mensaje. */
@@ -60,8 +61,8 @@ export interface ContactFilters {
   from: string;
   to: string;
 }
-export const EMPTY_FILTERS: ContactFilters = { search: "", tagIds: [], tagMode: "any", statuses: [], sources: [], ownerId: "", followUp: false, channelId: "", dateField: "created", from: "", to: "" };
-export const countActiveFilters = (f: ContactFilters) => f.tagIds.length + f.statuses.length + f.sources.length + (f.ownerId ? 1 : 0) + (f.from || f.to ? 1 : 0) + (f.channelId ? 1 : 0) + (f.followUp ? 1 : 0);
+export const EMPTY_FILTERS: ContactFilters = { search: "", tagIds: [], tagMode: "any", statuses: [], sources: [], ownerIds: [], followUp: false, channelId: "", dateField: "created", from: "", to: "" };
+export const countActiveFilters = (f: ContactFilters) => f.tagIds.length + f.statuses.length + f.sources.length + f.ownerIds.length + (f.from || f.to ? 1 : 0) + (f.channelId ? 1 : 0) + (f.followUp ? 1 : 0);
 
 /** Cifras de la parte de arriba de la lista. */
 export interface ContactStats {
@@ -195,12 +196,9 @@ export const EXPORT_GROUPS: { title: string; columns: { key: ExportColumnKey; la
     title: "",
     columns: [
       { key: "name", label: "Nombre" },
-      { key: "lastName", label: "Apellidos" },
-      { key: "gender", label: "Género" },
-      { key: "phone", label: "Teléfono" },
+      { key: "phone", label: "Celular" },
       { key: "email", label: "Correo" },
       { key: "city", label: "Ciudad" },
-      { key: "createdAt", label: "Fecha de creación" },
     ],
   },
   {
@@ -210,14 +208,11 @@ export const EXPORT_GROUPS: { title: string; columns: { key: ExportColumnKey; la
       { key: "status", label: "Embudo" },
       { key: "source", label: "Origen" },
       { key: "owner", label: "Responsable" },
-      { key: "consent", label: "Consentimiento" },
-      { key: "optedOut", label: "No contactar" },
-      { key: "updatedAt", label: "Última actividad" },
     ],
   },
 ];
 
-/** «Datos Básicos»: lo mínimo para identificar y ubicar a cada cliente. */
+/** «Datos Principales»: lo mínimo para identificar y ubicar a cada cliente. */
 export const EXPORT_BASICOS: ExportColumnKey[] = ["name", "phone", "source", "tags"];
 
 export const EXPORT_DEFAULT: ExportColumnKey[] = ["name", "phone", "email", "city", "tags", "status", "source", "owner", "updatedAt"];
@@ -323,3 +318,79 @@ export const IDENTIFIER_LABEL: Record<string, string> = {
   VISIT_ID: "Visita web",
   WA_USERNAME: "Usuario de WhatsApp",
 };
+
+/** Países para los teléfonos que vienen sin código en una carga (el mismo listado que valida el servidor). */
+export const PAISES_TELEFONO: { code: string; name: string }[] = [
+  { code: "57", name: "Colombia" },
+  { code: "52", name: "México" },
+  { code: "1", name: "Estados Unidos / Canadá" },
+  { code: "54", name: "Argentina" },
+  { code: "55", name: "Brasil" },
+  { code: "56", name: "Chile" },
+  { code: "51", name: "Perú" },
+  { code: "593", name: "Ecuador" },
+  { code: "58", name: "Venezuela" },
+  { code: "591", name: "Bolivia" },
+  { code: "595", name: "Paraguay" },
+  { code: "598", name: "Uruguay" },
+  { code: "507", name: "Panamá" },
+  { code: "506", name: "Costa Rica" },
+  { code: "502", name: "Guatemala" },
+  { code: "503", name: "El Salvador" },
+  { code: "504", name: "Honduras" },
+  { code: "505", name: "Nicaragua" },
+  { code: "34", name: "España" },
+];
+
+/** Estado de un cobro recurrente: al día, por vencer (faltan 5 días o menos), vence hoy o vencido. */
+export type BillingState = "PAID_UP" | "DUE_SOON" | "DUE_TODAY" | "OVERDUE";
+export interface BillingPlan {
+  id: string;
+  name: string;
+  amount: number;
+  currency: string;
+  everyMonths: number;
+  dueDay: number;
+  /** Próxima fecha de pago, «AAAA-MM-DD» */
+  nextDue: string;
+  active: boolean;
+  notes: string | null;
+  state: BillingState;
+  daysToDue: number;
+  overdueCycles: number;
+  /** Lo que se debe hoy por este cobro */
+  pending: number;
+}
+export interface BillingPayment {
+  id: string;
+  planId: string | null;
+  amount: number;
+  currency: string;
+  paidAt: string;
+  cycles: number;
+  note: string | null;
+  recordedById: string | null;
+}
+export interface BillingOverview {
+  today: string;
+  plans: BillingPlan[];
+  /** Saldo pendiente por moneda */
+  pending: Record<string, number>;
+  payments: BillingPayment[];
+}
+export const BILLING_INTERVALS = [
+  { value: 1, label: "Cada mes" },
+  { value: 2, label: "Cada 2 meses" },
+  { value: 3, label: "Cada 3 meses" },
+  { value: 6, label: "Cada 6 meses" },
+  { value: 12, label: "Cada año" },
+] as const;
+
+/** Un cambio anotado en la ficha de la persona. */
+export interface PersonChange {
+  id: string;
+  action: string;
+  actorId: string | null;
+  diff: Record<string, unknown> | null;
+  at: string;
+}

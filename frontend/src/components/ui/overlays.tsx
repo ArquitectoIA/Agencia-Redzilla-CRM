@@ -14,6 +14,9 @@ export function Dialog({
   footer,
   className,
   centered = false,
+  brand = false,
+  icon,
+  headerExtra,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -24,6 +27,10 @@ export function Dialog({
   className?: string;
   /** El título (y la descripción) van centrados respecto a la ventana. */
   centered?: boolean;
+  /** Encabezado de impacto: banda con el color de la marca, título en blanco y, si se da, un icono y un espacio extra (por ejemplo los pasos). */
+  brand?: boolean;
+  icon?: ReactNode;
+  headerExtra?: ReactNode;
 }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -31,21 +38,40 @@ export function Dialog({
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 animate-fade-in bg-black/40 backdrop-blur-[2px]" />
         <DialogPrimitive.Content
           className={cn(
-            "fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[calc(100%-32px)] max-w-lg -translate-x-1/2 -translate-y-1/2 animate-slide-up overflow-y-auto rounded-2xl border border-border bg-surface shadow-pop",
+            "fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[calc(100%-32px)] max-w-lg -translate-x-1/2 -translate-y-1/2 animate-slide-up rounded-2xl bg-surface shadow-pop",
+            brand ? "flex flex-col overflow-hidden" : "overflow-y-auto border border-border",
             className,
           )}
         >
-          <div className={cn("flex items-start justify-between gap-4 px-6 pt-5", centered && "relative justify-center")}>
-            <div className={cn(centered && "px-8 text-center")}>
-              <DialogPrimitive.Title className="font-display text-lg font-bold">{title}</DialogPrimitive.Title>
-              {description ? <DialogPrimitive.Description className="mt-1 text-sm text-muted">{description}</DialogPrimitive.Description> : null}
+          {brand ? (
+            <div className="relative shrink-0 bg-brand px-6 pt-5 pb-5 text-white">
+              <div className="relative flex items-start justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  {icon ? <span className="grid size-10 shrink-0 place-items-center">{icon}</span> : null}
+                  <div>
+                    <DialogPrimitive.Title className="font-display text-xl font-bold">{title}</DialogPrimitive.Title>
+                    {description ? <DialogPrimitive.Description className="mt-0.5 text-sm text-white/80">{description}</DialogPrimitive.Description> : null}
+                  </div>
+                </div>
+                <DialogPrimitive.Close className="grid size-7 place-items-center rounded-full bg-white text-brand shadow-sm transition hover:bg-white/90" aria-label="Cerrar">
+                  <X className="size-4" strokeWidth={2.75} />
+                </DialogPrimitive.Close>
+              </div>
+              {headerExtra ? <div className="relative mt-4">{headerExtra}</div> : null}
             </div>
-            <DialogPrimitive.Close className={cn("rounded-md p-1 text-muted hover:bg-surface-2 hover:text-foreground", centered && "absolute top-5 right-5")} aria-label="Cerrar">
-              <X className="size-4" />
-            </DialogPrimitive.Close>
-          </div>
-          {children ? <div className="px-6 py-4">{children}</div> : null}
-          {footer ? <div className="flex justify-end gap-2 border-t border-border px-6 py-3">{footer}</div> : null}
+          ) : (
+            <div className={cn("flex items-start justify-between gap-4 px-6 pt-5", centered && "relative justify-center")}>
+              <div className={cn(centered && "px-8 text-center")}>
+                <DialogPrimitive.Title className="font-display text-lg font-bold">{title}</DialogPrimitive.Title>
+                {description ? <DialogPrimitive.Description className="mt-1 text-sm text-muted">{description}</DialogPrimitive.Description> : null}
+              </div>
+              <DialogPrimitive.Close className={cn("rounded-md p-1 text-muted hover:bg-surface-2 hover:text-foreground", centered && "absolute top-5 right-5")} aria-label="Cerrar">
+                <X className="size-4" />
+              </DialogPrimitive.Close>
+            </div>
+          )}
+          {children ? <div className={cn("px-6 py-4", brand && "scroll-brand min-h-0 flex-1 overflow-y-auto")}>{children}</div> : null}
+          {footer ? <div className={cn("flex justify-end gap-2 border-t border-border px-6 py-3", brand && "shrink-0")}>{footer}</div> : null}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

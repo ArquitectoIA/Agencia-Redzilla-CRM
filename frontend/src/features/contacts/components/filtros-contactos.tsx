@@ -1,9 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Check, ChevronDown, Search, Star, X } from "lucide-react";
+import { Search, Star, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Popover } from "@/components/ui/overlays";
 import { Avatar, Input, Segmented } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { useMembers } from "@/features/team";
@@ -61,7 +59,13 @@ export function FiltrosContactos({ filtros, onChange, etiquetas, puedeFiltrarRes
           <Star className={cn("size-4", filtros.followUp && "fill-amber-400 text-amber-500")} aria-hidden /> Seguimiento
         </button>
         {puedeFiltrarResponsable ? (
-          <FiltroAsignado valor={filtros.ownerId} onChange={(v) => set("ownerId", v)} equipo={equipo} />
+          <MultiFiltro
+            titulo="Asignado"
+            buscable
+            opciones={[{ value: NONE, label: "Sin asignar" }, ...equipo.map((m) => ({ value: m.userId, label: m.name, icono: <Avatar name={m.name} src={m.avatarUrl} size={20} /> }))]}
+            elegidas={filtros.ownerIds}
+            onChange={(v) => set("ownerIds", v)}
+          />
         ) : null}
         {activos > 0 || filtros.search ? (
           <Button variant="ghost" size="sm" onClick={() => onChange(EMPTY_FILTERS)}>
@@ -70,44 +74,5 @@ export function FiltrosContactos({ filtros, onChange, etiquetas, puedeFiltrarRes
         ) : null}
       </div>
     </div>
-  );
-}
-
-/** «Asignado»: se ve igual que los otros filtros, pero se elige una sola persona (o «Sin asignar»). */
-function FiltroAsignado({ valor, onChange, equipo }: { valor: string; onChange: (v: string) => void; equipo: { userId: string; name: string; avatarUrl: string | null }[] }) {
-  const [abierto, setAbierto] = useState(false);
-  const elegir = (v: string) => {
-    onChange(v);
-    setAbierto(false);
-  };
-  const opcion = (v: string, etiqueta: string, avatar?: { name: string; src: string | null }) => (
-    <li key={v || "todos"}>
-      <button type="button" role="radio" aria-checked={valor === v} onClick={() => elegir(v)} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-2">
-        {avatar ? <Avatar name={avatar.name} src={avatar.src} size={22} /> : <span className="size-[22px] shrink-0" aria-hidden />}
-        <span className="flex-1 truncate">{etiqueta}</span>
-        {valor === v ? <Check className="size-4 text-brand" aria-hidden /> : null}
-      </button>
-    </li>
-  );
-  return (
-    <Popover
-      open={abierto}
-      onOpenChange={setAbierto}
-      label="Asignado"
-      className="w-64"
-      trigger={
-        <button type="button" className={cn("inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-sm transition", valor ? "border-brand/40 bg-brand/5 text-foreground hover:bg-surface-2" : "border-border bg-surface text-muted hover:bg-surface-2")}>
-          Asignado
-          {valor ? <span className="rounded-md bg-brand px-1.5 text-[11px] font-semibold text-brand-foreground tabular">1</span> : null}
-          <ChevronDown className="size-3.5 opacity-60" aria-hidden />
-        </button>
-      }
-    >
-      <ul role="radiogroup" aria-label="Asignado" className="max-h-64 space-y-0.5 overflow-y-auto">
-        {opcion("", "Todos")}
-        {opcion(NONE, "Sin asignar")}
-        {equipo.map((m) => opcion(m.userId, m.name, { name: m.name, src: m.avatarUrl }))}
-      </ul>
-    </Popover>
   );
 }

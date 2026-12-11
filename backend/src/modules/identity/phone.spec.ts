@@ -61,3 +61,35 @@ describe('classifyImportedPhone (cargas de archivo)', () => {
 
   it.each([[''], ['   '], ['\u00a0'], [null], [undefined]])('vacío %j', (raw) => expect(classifyImportedPhone(raw as string)).toEqual({ kind: 'empty' }));
 });
+
+describe('classifyImportedPhone con país elegido (cargas de otros países)', () => {
+  const con = (raw: string, country?: string) => classifyImportedPhone(raw, country);
+  it.each([
+    ['3001234567', '573001234567'], // sin 57
+    ['573001234567', '573001234567'], // con 57
+    ['+57 300 123 4567', '573001234567'], // con +57
+    ['+573001234567', '573001234567'],
+  ])('Colombia por defecto: %s → %s', (raw, phone) => expect(con(raw)).toEqual({ kind: 'ok', phone }));
+
+  it.each([
+    ['5512345678', '52', '525512345678'], // México sin código
+    ['525512345678', '52', '525512345678'], // México con código
+    ['+52 55 1234 5678', '57', '525512345678'], // con + manda el número, no el país elegido
+    ['0052 55 1234 5678', '57', '525512345678'], // con 00 también
+    ['4155550100', '1', '14155550100'], // Estados Unidos sin código
+    ['14155550100', '1', '14155550100'],
+    ['912345678', '56', '56912345678'], // Chile (9 dígitos)
+    ['56912345678', '56', '56912345678'],
+    ['999999999', '51', '51999999999'], // Perú
+    ['91234567', '591', '59191234567'], // Bolivia (8)
+  ])('%s con país %s → %s', (raw, country, phone) => expect(con(raw, country)).toEqual({ kind: 'ok', phone }));
+
+  it('un número de otro país con su código no se confunde con el país elegido', () => {
+    expect(con('34612345678', '52')).toEqual({ kind: 'ok', phone: '34612345678' });
+  });
+
+  it('demasiado corto o con letras sigue siendo inválido', () => {
+    expect(con('1234567', '52')).toEqual({ kind: 'invalid' });
+    expect(con('55 abc', '52')).toEqual({ kind: 'invalid' });
+  });
+});

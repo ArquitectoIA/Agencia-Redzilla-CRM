@@ -22,6 +22,18 @@ export class AuditService {
     });
   }
 
+  /**
+   * Lo que se cambió en la ficha de una persona, lo más reciente primero: lo que se anotó sobre ella y los movimientos de sus
+   * oportunidades en el embudo (se piden por sus ids). Solo de esa cuenta; usa el índice por entidad.
+   */
+  listForPerson(accountId: string, personId: string, opportunityIds: string[] = [], take = 100) {
+    return this.prisma.auditLog.findMany({
+      where: { accountId, OR: [{ entity: 'Person', entityId: personId }, ...(opportunityIds.length ? [{ entity: 'Opportunity', entityId: { in: opportunityIds } }] : [])] },
+      orderBy: { createdAt: 'desc' },
+      take,
+    });
+  }
+
   /** Para quien actúa sin sesión (el reloj, las colas): la cuenta y, si la hay, la persona a nombre de quien se hace. */
   async logFor(accountId: string, actorId: string | null, action: string, entity: string, entityId: string, diff?: Record<string, unknown>) {
     await this.prisma.auditLog.create({ data: { accountId, actorId, action, entity, entityId, diff: diff as Prisma.InputJsonValue | undefined } });

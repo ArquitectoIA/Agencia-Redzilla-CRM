@@ -8,6 +8,8 @@ import { FileTooLargeFilter } from '../broadcasts/imports.controller.js';
 import { IdentityModule } from '../identity/identity.module.js';
 import { ContactsImportBatchService } from './contacts-import-batch.service.js';
 import { ContactsStatsService } from './contacts-stats.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import { ContactsBillingService, createPlanSchema, payPlanSchema, updatePlanSchema, type CreatePlanInput, type PayPlanInput, type UpdatePlanInput } from './contacts-billing.service.js';
 import { ContactsCallsService, createCallSchema, updateCallSchema, type CreateCallInput, type UpdateCallInput } from './contacts-calls.service.js';
 import { ContactsMediaService } from './contacts-media.service.js';
 import { ContactsRemindersService } from './contacts-reminders.service.js';
@@ -81,6 +83,8 @@ export class ContactsController {
     private readonly mediaService: ContactsMediaService,
     private readonly starred: ContactsStarredService,
     private readonly callsService: ContactsCallsService,
+    private readonly billing: ContactsBillingService,
+    private readonly audit: AuditService,
   ) {}
 
   @AccountScoped()
@@ -156,7 +160,8 @@ export class ContactsController {
   @Post('export')
   async export(@Body({ schema: exportSchema }) body: ExportInput) {
     const file = await this.files.export(body);
-    return new StreamableFile(file.buffer, { type: file.contentType, disposition: `attachment; filename="${file.filename}"` });
+    // Con el largo, el navegador sabe cuánto falta y la barra de descarga avanza de verdad.
+    return new StreamableFile(file.buffer, { type: file.contentType, disposition: `attachment; filename="${file.filename}"`, length: file.buffer.length });
   }
 
   /** Paso 1 de la carga: lee el archivo (.xlsx o .csv) y propone qué columna es cada dato. No guarda nada. */
@@ -313,6 +318,61 @@ export class ContactsController {
     return this.callsService.remove(id, callId);
   }
 
+  /** Pagos y cobros del cliente: sus cobros recurrentes con fecha de corte, lo que debe hoy y los pagos recibidos. */
+  @AccountScoped()
+  @Get(':id/billing')
+  async billingOverview(@Param('id') id: string) {
+    await this.identity.get(id); // mismo permiso que ver la ficha
+    return this.billing.overview(TenantContext.current().accountId, id);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/billing/plans')
+  async createPlan(@Param('id') id: string, @Body({ schema: createPlanSchema }) body: CreatePlanInput) {
+    await this.identity.get(id);
+    return this.billing.createPlan(id, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Patch(':id/billing/plans/:planId')
+  async updatePlan(@Param('id') id: string, @Param('planId') planId: string, @Body({ schema: updatePlanSchema }) body: UpdatePlanInput) {
+    await this.identity.get(id);
+    return this.billing.updatePlan(id, planId, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Delete(':id/billing/plans/:planId')
+  async removePlan(@Param('id') id: string, @Param('planId') planId: string) {
+    await this.identity.get(id);
+    return this.billing.removePlan(id, planId);
+  }
+
+  /** Anotar un pago: cubre uno o más periodos y corre la fecha de corte. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/billing/plans/:planId/payments')
+  async payPlan(@Param('id') id: string, @Param('planId') planId: string, @Body({ schema: payPlanSchema }) body: PayPlanInput) {
+    await this.identity.get(id);
+    return this.billing.pay(id, planId, body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Delete(':id/billing/payments/:paymentId')
+  async undoPayment(@Param('id') id: string, @Param('paymentId') paymentId: string) {
+    await this.identity.get(id);
+    return this.billing.undoPayment(id, paymentId);
+  }
+
+  /** Registro de cambios de la ficha: quién cambió qué y cuándo (lo más reciente primero). */
+  @AccountScoped()
+  @Get(':id/changes')
+  async changes(@Param('id') id: string) {
+    await this.identity.get(id);
+    const { accountId } = TenantContext.current();
+    const oportunidades = await this.pipeline.openForPerson(accountId, id);
+    const rows = await this.audit.listForPerson(accountId, id, oportunidades.map((o) => o.id));
+    return rows.map((r) => ({ id: r.id, action: r.action, actorId: r.actorId, diff: r.diff, at: r.createdAt }));
+  }
+
   /** Correo de la ficha (vacío = quitarlo). */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Put(':id/email')
@@ -366,6 +426,6 @@ export class ContactsController {
 @Module({
   imports: [IdentityModule, InboxModule, PipelineModule, TasksModule],
   controllers: [ContactsController],
-  providers: [ContactsImportBatchService, ContactsFilesService, ContactsExportMediaService, ContactsBulkService, ContactsStatsService, ContactsSourcesService, ContactsMediaService, ContactsStarredService, ContactsRemindersService, ContactsCallsService],
+  providers: [ContactsImportBatchService, ContactsFilesService, ContactsExportMediaService, ContactsBulkService, ContactsStatsService, ContactsSourcesService, ContactsMediaService, ContactsStarredService, ContactsRemindersService, ContactsCallsService, ContactsBillingService],
 })
 export class ContactsModule {}

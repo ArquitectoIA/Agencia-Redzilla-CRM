@@ -17,16 +17,16 @@ test.describe("Eliminar contactos", () => {
 
     await filas.nth(0).getByRole("checkbox").check();
     await expect(app).toHaveURL(/\/contactos$/); // la casilla no abre la ficha
-    await expect(app.getByRole("toolbar", { name: /contactos elegidos/ })).toContainText("1 elegido");
+    await expect(app.getByRole("toolbar", { name: /contactos elegidos/ })).toContainText(/^\s*1(?!\d)/);
     await filas.nth(1).getByRole("checkbox").check();
-    await expect(app.getByRole("toolbar", { name: /contactos elegidos/ })).toContainText("2 elegidos");
+    await expect(app.getByRole("toolbar", { name: /contactos elegidos/ })).toContainText(/^\s*2(?!\d)/);
 
     await app.getByRole("button", { name: "Eliminar", exact: true }).click();
     const ventana = app.getByRole("dialog", { name: /¿Eliminar 2 contactos\?/ });
     await expect(ventana).toContainText("No se puede deshacer");
     await ventana.getByRole("button", { name: "Cancelar" }).click();
     await expect(ventana).toHaveCount(0);
-    await expect(app.getByRole("toolbar", { name: /contactos elegidos/ })).toContainText("2 elegidos");
+    await expect(app.getByRole("toolbar", { name: /contactos elegidos/ })).toContainText(/^\s*2(?!\d)/);
 
     await app.getByRole("button", { name: "Quitar la selección" }).click();
     await expect(app.getByRole("toolbar", { name: /contactos elegidos/ })).toHaveCount(0);
@@ -37,7 +37,7 @@ test.describe("Eliminar contactos", () => {
     await expect(app.locator("tbody tr").first()).toBeVisible();
     const total = await app.locator("tbody tr").count();
     await app.getByRole("checkbox", { name: "Elegir todos los contactos de la lista" }).check();
-    await expect(app.getByRole("toolbar", { name: /contactos elegidos/ })).toContainText(`${total} elegidos`);
+    await expect(app.getByRole("toolbar", { name: /contactos elegidos/ })).toContainText(new RegExp(`^\\s*${total}(?!\\d)`));
   });
 
   test("confirmar manda los contactos elegidos (petición simulada, no se borra la demostración)", async ({ app }) => {
@@ -61,7 +61,7 @@ test.describe("Eliminar contactos", () => {
     await v.getByLabel(/Dirección de email/).fill(`${marca.toLowerCase()}@correo.co`);
     await v.getByLabel(/^Nombre/).fill(marca);
     await v.getByRole("button", { name: "Continuar" }).click();
-    await expect(app).toHaveURL(/\/contactos\/[a-z0-9]+$/);
+    await expect(app).toHaveURL(/\/contactos(\/|\?c=)[a-z0-9]+$/); // la ficha del contacto nuevo
 
     await abrir(app, "/contactos");
     await app.getByPlaceholder(/Buscar por nombre/).fill(marca);

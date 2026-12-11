@@ -57,8 +57,8 @@ export function DatosAdicionales({ person, puedeEditar }: { person: Person; pued
               }}
             >
               <div className="grid gap-2 sm:grid-cols-2">
-                <Input autoFocus value={nuevo.nombre} maxLength={40} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} placeholder="Nombre del dato (ej. Cargo)" aria-label="Nombre del dato" />
-                <Input value={nuevo.valor} maxLength={300} onChange={(e) => setNuevo({ ...nuevo, valor: e.target.value })} placeholder="Valor" aria-label="Valor del dato" />
+                <Input autoFocus value={nuevo.nombre} maxLength={40} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} placeholder="Título del dato (ej. Cargo)" aria-label="Título del dato" />
+                <Input value={nuevo.valor} maxLength={300} onChange={(e) => setNuevo({ ...nuevo, valor: e.target.value })} placeholder="Descripción" aria-label="Descripción del dato" />
               </div>
               {repetido ? <p className="text-[12px] text-warning">Ya existe un dato con ese nombre.</p> : null}
               <div className="flex gap-2">

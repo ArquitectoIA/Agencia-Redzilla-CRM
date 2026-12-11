@@ -106,20 +106,36 @@ async function requestBlob(path: string, opts: RequestOptions = {}, retried = fa
 }
 
 /** Pide un archivo con un POST (por ejemplo una exportación con los datos elegidos) y devuelve también el nombre que propone el servidor. */
-async function postForFile(path: string, body: unknown, retried = false): Promise<{ blob: Blob; filename: string | null }> {
+/** Avance de la descarga de un archivo: `fraccion` de 0 a 1, o `null` si el servidor no avisó el tamaño. */
+export type AvanceDescarga = { recibido: number; fraccion: number | null };
+
+async function postForFile(path: string, body: unknown, onProgress?: (a: AvanceDescarga) => void, retried = false): Promise<{ blob: Blob; filename: string | null }> {
   const { accessToken, activeAccountId } = useSession.getState();
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (accessToken) headers.authorization = `Bearer ${accessToken}`;
   if (activeAccountId) headers["x-account-id"] = activeAccountId;
   const res = await fetch(buildUrl(path), { method: "POST", headers, body: JSON.stringify(body ?? {}), credentials: "include" });
-  if (res.status === 401 && !retried && (await refreshSession())) return postForFile(path, body, true);
+  if (res.status === 401 && !retried && (await refreshSession())) return postForFile(path, body, onProgress, true);
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     const raw = data?.message;
     throw new ApiError(Array.isArray(raw) ? raw.join(" · ") : (raw ?? "No se pudo generar el archivo"), res.status, data?.code, data);
   }
   const filename = /filename="?([^";]+)"?/i.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? null;
-  return { blob: await res.blob(), filename };
+  const total = Number(res.headers.get("content-length")) || null;
+  if (!onProgress || !res.body) return { blob: await res.blob(), filename };
+  // Se lee por pedazos para ir diciendo cuánto va.
+  const lector = res.body.getReader();
+  const partes: Uint8Array<ArrayBuffer>[] = [];
+  let recibido = 0;
+  for (;;) {
+    const { done, value } = await lector.read();
+    if (done) break;
+    partes.push(value as Uint8Array<ArrayBuffer>);
+    recibido += value.length;
+    onProgress({ recibido, fraccion: total ? Math.min(recibido / total, 1) : null });
+  }
+  return { blob: new Blob(partes, { type: res.headers.get("content-type") ?? undefined }), filename };
 }
 
 interface UploadOptions {
@@ -173,7 +189,7 @@ async function uploadFile<T>(path: string, file: Blob, opts: UploadOptions = {},
 export const api = {
   get: <T>(path: string, opts?: RequestOptions) => request<T>("GET", path, opts),
   blob: (path: string, opts?: RequestOptions) => requestBlob(path, opts),
-  postFile: (path: string, body?: unknown) => postForFile(path, body),
+  postFile: (path: string, body?: unknown, onProgress?: (a: AvanceDescarga) => void) => postForFile(path, body, onProgress),
   upload: <T>(path: string, file: Blob, opts?: UploadOptions) => uploadFile<T>(path, file, opts),
   post: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>("POST", path, { ...opts, body: body ?? {} }),
   put: <T>(path: string, body?: unknown, opts?: RequestOptions) => request<T>("PUT", path, { ...opts, body }),

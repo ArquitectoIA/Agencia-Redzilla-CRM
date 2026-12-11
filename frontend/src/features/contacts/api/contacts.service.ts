@@ -1,11 +1,11 @@
-import { api } from "@/lib/api/client";
-import type { ImportCheck, Transfer, ImportBatch, CallDirection, CallOutcome, MensajeDestacado, PersonMedia, ContactSource, BulkAction, ContactFilters, ContactStats, ContactListItem, ContactProfile, ExportColumnKey, ExportMedia, ImportMapping, ImportPreview, ImportSummary, Person, PersonGender, PersonSource, PersonStatus } from "../types";
+import { api, type AvanceDescarga } from "@/lib/api/client";
+import type { BillingOverview, BillingPlan, PersonChange, ImportCheck, Transfer, ImportBatch, CallDirection, CallOutcome, MensajeDestacado, PersonMedia, ContactSource, BulkAction, ContactFilters, ContactStats, ContactListItem, ContactProfile, ExportColumnKey, ExportMedia, ImportMapping, ImportPreview, ImportSummary, Person, PersonGender, PersonSource, PersonStatus } from "../types";
 
 /** Los filtros como van en la URL de la lista (las listas, separadas por comas). */
 /** Un día (AAAA-MM-DD) como instante: el inicio o el final de ese día en la hora de quien mira. */
-const dayStart = (d: string) => new Date(`${d}T00:00:00`).toISOString();
-const dayEnd = (d: string) => new Date(`${d}T23:59:59.999`).toISOString();
-const dates = (f: Partial<ContactFilters>) => (f.from || f.to ? { dateField: f.dateField ?? "created", from: f.from ? dayStart(f.from) : undefined, to: f.to ? dayEnd(f.to) : undefined } : {});
+/** Fecha y hora elegidas (AAAA-MM-DDTHH:mm, en la hora de quien mira) como instante. */
+const instante = (v: string) => new Date(v).toISOString();
+const dates = (f: Partial<ContactFilters>) => (f.from || f.to ? { dateField: f.dateField ?? "created", from: f.from ? instante(f.from) : undefined, to: f.to ? instante(f.to) : undefined } : {});
 
 const filterQuery = (f: Partial<ContactFilters>) => ({
   ...dates(f),
@@ -16,7 +16,7 @@ const filterQuery = (f: Partial<ContactFilters>) => ({
   tagMode: f.tagIds && f.tagIds.length > 1 ? f.tagMode : undefined,
   statuses: f.statuses?.length ? f.statuses.join(",") : undefined,
   sources: f.sources?.length ? f.sources.join(",") : undefined,
-  ownerId: f.ownerId || undefined,
+  ownerIds: f.ownerIds?.length ? f.ownerIds.join(",") : undefined,
 });
 /** Los mismos filtros dentro de un cuerpo JSON. */
 export const filterBody = (f: Partial<ContactFilters>) => ({
@@ -28,7 +28,7 @@ export const filterBody = (f: Partial<ContactFilters>) => ({
   tagMode: f.tagIds && f.tagIds.length > 1 ? f.tagMode : undefined,
   statuses: f.statuses?.length ? f.statuses : undefined,
   sources: f.sources?.length ? f.sources : undefined,
-  ownerId: f.ownerId || undefined,
+  ownerIds: f.ownerIds?.length ? f.ownerIds : undefined,
 });
 
 export const contactsService = {
@@ -36,7 +36,7 @@ export const contactsService = {
     api.get<{ items: ContactListItem[]; nextCursor: string | null; total: number | null }>("/contacts", { query: { ...filterQuery(filters), cursor, take: filters.take } }),
   plantilla: () => api.postFile("/contacts/import/template"),
   /** Revisa el archivo con las columnas elegidas sin crear nada. */
-  revisarArchivo: (file: File, options: { mapping: ImportMapping }) => {
+  revisarArchivo: (file: File, options: { mapping: ImportMapping; country?: string }) => {
     const form = new FormData();
     form.append("file", file);
     form.append("options", JSON.stringify(options));
@@ -55,6 +55,13 @@ export const contactsService = {
   logCall: (id: string, body: { direction: CallDirection; outcome: CallOutcome; durationSec?: number; notes?: string; calledAt?: string }) => api.post(`/contacts/${id}/calls`, body),
   updateCall: (id: string, callId: string, body: { outcome: CallOutcome; durationSec?: number; notes?: string }) => api.patch(`/contacts/${id}/calls/${callId}`, body),
   removeCall: (id: string, callId: string) => api.delete(`/contacts/${id}/calls/${callId}`),
+  billing: (id: string) => api.get<BillingOverview>(`/contacts/${id}/billing`),
+  createPlan: (id: string, body: { name: string; amount: number; currency?: string; everyMonths: number; nextDue: string; notes?: string }) => api.post<BillingPlan>(`/contacts/${id}/billing/plans`, body),
+  updatePlan: (id: string, planId: string, body: Partial<{ name: string; amount: number; everyMonths: number; nextDue: string; notes: string; active: boolean }>) => api.patch<BillingPlan>(`/contacts/${id}/billing/plans/${planId}`, body),
+  removePlan: (id: string, planId: string) => api.delete(`/contacts/${id}/billing/plans/${planId}`),
+  pay: (id: string, planId: string, body: { cycles: number; amount?: number; paidAt?: string; note?: string }) => api.post(`/contacts/${id}/billing/plans/${planId}/payments`, body),
+  undoPayment: (id: string, paymentId: string) => api.delete(`/contacts/${id}/billing/payments/${paymentId}`),
+  changes: (id: string) => api.get<PersonChange[]>(`/contacts/${id}/changes`),
   setEmail: (id: string, email: string) => api.put<{ email: string | null }>(`/contacts/${id}/email`, { email }),
   media: (id: string) => api.get<PersonMedia>(`/contacts/${id}/media`),
   destacados: (id: string) => api.get<MensajeDestacado[]>(`/contacts/${id}/starred`),
@@ -68,7 +75,7 @@ export const contactsService = {
   optOut: (id: string) => api.post(`/contacts/${id}/opt-out`),
   resolveSuggestion: (suggestionId: string, accept: boolean) => api.post(`/contacts/suggestions/${suggestionId}`, { accept }),
   /** Descarga la lista en Excel o CSV con los datos elegidos. Con `ids` va solo lo elegido; sin ellos, todo lo que coincide con los filtros. */
-  exportar: (input: { columns: ExportColumnKey[]; format: "xlsx" | "csv"; ids?: string[]; filters?: Partial<ContactFilters>; media?: ExportMedia }) => api.postFile("/contacts/export", { columns: input.columns, format: input.format, ids: input.ids, media: input.media, ...(input.ids ? {} : filterBody(input.filters ?? {})) }),
+  exportar: (input: { columns: ExportColumnKey[]; format: "xlsx" | "csv"; ids?: string[]; filters?: Partial<ContactFilters>; media?: ExportMedia }, onProgress?: (a: AvanceDescarga) => void) => api.postFile("/contacts/export", { columns: input.columns, format: input.format, ids: input.ids, media: input.media, ...(input.ids ? {} : filterBody(input.filters ?? {})) }, onProgress),
   /** Paso 1 de la carga: lee el archivo y propone las columnas. No guarda nada. */
   previsualizarArchivo: (file: File) => {
     const form = new FormData();
@@ -76,7 +83,7 @@ export const contactsService = {
     return api.post<ImportPreview>("/contacts/import/preview", form);
   },
   /** Paso 2: crea los contactos con las columnas elegidas. */
-  importar: (file: File, options: { mapping: ImportMapping; tagId?: string; origin?: PersonSource; ownerId?: string; channelId?: string }) => {
+  importar: (file: File, options: { mapping: ImportMapping; tagId?: string; origin?: PersonSource; ownerId?: string; channelId?: string; country?: string }) => {
     const form = new FormData();
     form.append("options", JSON.stringify(options));
     form.append("file", file);

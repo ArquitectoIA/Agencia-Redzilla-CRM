@@ -2,33 +2,26 @@
 
 import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Download, FileSpreadsheet, Upload } from "lucide-react";
+import { Check, Download, FileSpreadsheet, Globe2, Phone, Upload, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Field, Select } from "@/components/ui/primitives";
 import { useSession } from "@/features/auth/store/session.store";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { useMembers } from "@/features/team";
 import { contactsService } from "../api/contacts.service";
-import { useTags } from "../hooks/use-contacts";
+import { useContactStats, useTags } from "../hooks/use-contacts";
 import { descargarArchivo } from "../descargar-archivo";
 import { LineaCarga } from "./linea-carga";
-import { OrigenCarga } from "./origen-carga";
+import { FilaColumna, Pasos, Seccion } from "./dialogo-partes";
 import { RevisionCarga } from "./revision-carga";
-import { IMPORT_FIELD_LABEL, type PersonSource, type ImportMapping, type ImportPreview, type ImportSummary } from "../types";
+import { PAISES_TELEFONO, type ImportMapping, type ImportPreview, type ImportSummary } from "../types";
 
-const CAMPOS: (keyof ImportMapping)[] = ["phone", "name", "email", "city", "tags"];
-const AYUDA: Record<keyof ImportMapping, string> = {
-  phone: "Obligatorio. Identifica a la persona: si ya existe, no se duplica.",
-  name: "Solo se usa en los contactos nuevos.",
-  email: "Se agrega al contacto si el correo no es de otra persona.",
-  city: "No cambia la ciudad de quien ya la tiene.",
-  tags: "Varias separadas por coma o punto y coma. Se crean las que no existan (hasta 20).",
-};
-const MOTIVO = { NO_PHONE: "Sin teléfono", DUPLICATE: "Repetido en el archivo", NOT_LOADED: "Teléfono no válido o contacto de otra persona" } as const;
+const MOTIVO = { NO_PHONE: "Sin celular", DUPLICATE: "Repetido en el archivo", NOT_LOADED: "Celular no válido o contacto de otra persona" } as const;
 const entero = (n: number) => new Intl.NumberFormat("es-CO").format(n);
+const PASOS = ["Archivo", "Datos", "Listo"] as const;
 
-/** Un CSV de ejemplo (separado por punto y coma, con BOM) para que Excel lo abra bien y la persona vea el formato. */
 async function descargarPlantilla() {
   try {
     const { blob, filename } = await contactsService.plantilla();
@@ -39,21 +32,26 @@ async function descargarPlantilla() {
 }
 
 /**
- * Importar contactos desde un archivo (.xlsx o .csv) en tres pasos: elegir el archivo, decir qué columna es cada dato (con una
- * muestra a la vista) y ver el resultado. Todos los contactos de la carga quedan con una etiqueta para encontrarlos después.
+ * Importar Contactos desde un archivo (.xlsx o .csv) en tres pasos: elegir el archivo, decir de qué columnas salen el nombre y el
+ * celular (y a quién, por dónde y con qué etiqueta quedan) y ver el resultado. Los celulares pueden venir con +57, con 57 o sin
+ * código; los que no traen código se completan con el país elegido, así que sirve también para bases de otros países.
  */
 export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
   const qc = useQueryClient();
   const acc = useSession((s) => s.activeAccountId);
   const { data: etiquetas } = useTags();
+  const propias = (etiquetas ?? []).filter((t) => !t.systemKey);
   const entrada = useRef<HTMLInputElement>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
   const [vista, setVista] = useState<ImportPreview | null>(null);
   const [mapa, setMapa] = useState<ImportMapping | null>(null);
   const [tagId, setTagId] = useState("");
-  const [origen, setOrigen] = useState<PersonSource>("IMPORT");
   const [asesorId, setAsesorId] = useState("");
   const [lineaId, setLineaId] = useState("");
+  const [pais, setPais] = useState("57");
+  // Con más de un canal conectado hay que elegir a cuál van; con uno solo se vinculan a ese sin preguntar.
+  const { data: stats } = useContactStats("");
+  const canales = stats?.channels ?? [];
   const { data: equipo } = useMembers();
   const asesores = (equipo?.members ?? []).filter((m) => m.isActive && m.role !== "VIEWER");
   const [resultado, setResultado] = useState<ImportSummary | null>(null);
@@ -63,8 +61,9 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const leer = useMutation({
     mutationFn: (f: File) => contactsService.previsualizarArchivo(f),
     onSuccess: (p) => {
+      // Solo Nombre y Celular: el correo y la ciudad no se piden aquí.
       setVista(p);
-      setMapa(p.suggested);
+      setMapa({ phone: p.suggested.phone, name: p.suggested.name, email: null, city: null, tags: null });
       setError(null);
     },
     onError: (e) => {
@@ -73,7 +72,7 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     },
   });
   const importar = useMutation({
-    mutationFn: () => contactsService.importar(archivo!, { mapping: mapa!, tagId: tagId || undefined, origin: origen !== "IMPORT" ? origen : undefined, ownerId: asesorId || undefined, channelId: lineaId || undefined }),
+    mutationFn: () => contactsService.importar(archivo!, { mapping: mapa!, tagId: tagId || undefined, ownerId: asesorId, channelId: canales.length === 1 ? canales[0].id : lineaId || undefined, country: pais }),
     onSuccess: (r) => {
       setResultado(r);
       setError(null);
@@ -90,6 +89,7 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     setTagId("");
     setAsesorId("");
     setLineaId("");
+    setPais("57");
     setResultado(null);
     setError(null);
   }
@@ -101,9 +101,9 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   }
 
   const ocupado = leer.isPending || importar.isPending;
-  const usadas = mapa ? CAMPOS.flatMap((c) => (mapa[c] === null ? [] : [mapa[c] as number])) : [];
-  const repetida = new Set(usadas).size !== usadas.length;
-  const sinTelefono = !mapa || mapa.phone === null;
+  const repetida = !!mapa && mapa.phone !== null && mapa.phone === mapa.name;
+  const falta = !mapa || mapa.phone === null ? "Elige la columna del celular." : repetida ? "Nombre y celular no pueden ser la misma columna." : !asesorId ? "Elige a qué asesor se asignan." : canales.length > 1 && !lineaId ? "Elige el canal a vincular." : null;
+  const paso: 0 | 1 | 2 = resultado ? 2 : vista ? 1 : 0;
 
   return (
     <Dialog
@@ -113,8 +113,11 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
         if (!v) reiniciar();
         onOpenChange(v);
       }}
-      title="Importar contactos"
-      description={resultado ? "Resultado de la carga." : "Sube un archivo de Excel (.xlsx) o CSV con tus contactos."}
+      brand
+      icon={<Upload className="size-6" aria-hidden />}
+      title="Importar Contactos"
+      description={resultado ? "Así quedó tu carga." : vista ? "Dinos de dónde salen los datos y a quién se asignan." : "Sube tu base de datos en Excel o CSV."}
+      headerExtra={<Pasos pasos={PASOS} actual={paso} />}
       className="max-w-2xl"
       footer={
         resultado ? (
@@ -134,11 +137,12 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           </>
         ) : vista ? (
           <>
+            {falta ? <p className="mr-auto self-center text-[12.5px] text-muted">{falta}</p> : null}
             <Button variant="ghost" onClick={reiniciar} disabled={ocupado}>
               Cambiar archivo
             </Button>
-            <Button variant="primary" onClick={() => importar.mutate()} loading={importar.isPending} disabled={sinTelefono || repetida}>
-              Importar {entero(vista.rowCount)} {vista.rowCount === 1 ? "fila" : "filas"}
+            <Button variant="primary" onClick={() => importar.mutate()} loading={importar.isPending} disabled={!!falta}>
+              Importar {entero(vista.rowCount)} {vista.rowCount === 1 ? "contacto" : "contactos"}
             </Button>
           </>
         ) : null
@@ -160,106 +164,107 @@ export function ImportarDialog({ open, onOpenChange }: { open: boolean; onOpenCh
                 setArrastrando(false);
                 elegir(e.dataTransfer.files[0]);
               }}
-              className={`flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition ${arrastrando ? "border-brand bg-brand/5" : "border-border"}`}
+              className={cn("flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed px-6 py-12 text-center transition", arrastrando ? "border-brand bg-brand/10" : "border-brand/30 bg-brand/[0.03]")}
             >
-              <FileSpreadsheet className="size-9 text-muted" aria-hidden />
-              <p className="text-sm">{leer.isPending ? `Leyendo ${archivo?.name}…` : "Arrastra aquí tu archivo o elígelo desde tu equipo"}</p>
+              <span className="grid size-16 place-items-center rounded-full bg-brand text-white shadow-pop">
+                <FileSpreadsheet className="size-8" aria-hidden />
+              </span>
+              <div>
+                <p className="font-display text-lg font-bold">{leer.isPending ? `Leyendo ${archivo?.name}…` : "Arrastra aquí tu base de datos"}</p>
+                <p className="text-sm text-muted">o elígela desde tu equipo · Excel (.xlsx) o CSV</p>
+              </div>
               <input ref={entrada} type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" onChange={(e) => elegir(e.target.files?.[0])} aria-label="Archivo de contactos" />
-              <Button variant="secondary" onClick={() => entrada.current?.click()} loading={leer.isPending}>
+              <Button variant="primary" onClick={() => entrada.current?.click()} loading={leer.isPending}>
                 <Upload /> Elegir archivo
               </Button>
-              <p className="text-[12.5px] text-muted">Hasta 5 MB y 5 000 filas. La primera fila debe tener los títulos de las columnas.</p>
+              <p className="text-[12.5px] text-muted">Hasta 5 MB y 5.000 filas. La primera fila debe tener los títulos de las columnas.</p>
             </div>
-            <Button variant="link" size="sm" onClick={descargarPlantilla}>
-              <Download /> Descargar plantilla de Excel
-            </Button>
+            <div className="flex justify-center">
+              <Button variant="link" size="sm" onClick={descargarPlantilla}>
+                <Download /> Descargar plantilla de Excel
+              </Button>
+            </div>
           </>
         ) : null}
 
         {vista && mapa && !resultado ? (
           <>
-            <p className="text-sm">
-              <strong>{archivo?.name}</strong> · {entero(vista.rowCount)} {vista.rowCount === 1 ? "fila" : "filas"}. Dinos qué columna es cada dato:
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {CAMPOS.map((campo) => (
-                <Field key={campo} label={IMPORT_FIELD_LABEL[campo] + (campo === "phone" ? " *" : "")} hint={AYUDA[campo]}>
-                  <Select value={mapa[campo] === null ? "" : String(mapa[campo])} onChange={(e) => setMapa({ ...mapa, [campo]: e.target.value === "" ? null : Number(e.target.value) })}>
-                    <option value="">{campo === "phone" ? "Elige la columna…" : "No importar"}</option>
-                    {vista.columns.map((titulo, i) => (
-                      <option key={i} value={i}>
-                        {titulo}
+            <div className="flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2.5">
+              <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand/10 text-brand">
+                <FileSpreadsheet className="size-5" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{archivo?.name}</p>
+                <p className="text-[12.5px] text-muted">
+                  {entero(vista.rowCount)} {vista.rowCount === 1 ? "fila" : "filas"} · {vista.columns.length} {vista.columns.length === 1 ? "columna" : "columnas"}
+                </p>
+              </div>
+            </div>
+
+            <Seccion titulo="Columnas del archivo">
+              <FilaColumna icono={<User className="size-4" />} titulo="Nombre" value={mapa.name} onChange={(v) => setMapa({ ...mapa, name: v })} vista={vista} />
+              <p className="-mt-1 text-[12.5px] text-muted">El nombre es opcional: si no lo pones, el contacto toma el nombre que tenga en cada canal cuando escriba.</p>
+              <FilaColumna icono={<Phone className="size-4" />} titulo="Celular" obligatorio value={mapa.phone} onChange={(v) => setMapa({ ...mapa, phone: v })} vista={vista} />
+              <Field label="País de los celulares sin código" hint="Los que traen + o el código (57, 52…) se respetan tal cual. A los que vienen sin código se les pone el de este país.">
+                <div className="relative">
+                  <Globe2 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-brand" aria-hidden />
+                  <Select value={pais} onChange={(e) => setPais(e.target.value)} className="pl-9">
+                    {PAISES_TELEFONO.map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name} (+{p.code})
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              </Field>
+              {repetida ? <Aviso tone="warning">Nombre y celular no pueden ser la misma columna.</Aviso> : null}
+            </Seccion>
+
+            <Seccion titulo="Importación Datos">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Asesor *" hint="Los contactos nuevos quedan a su nombre. Los que ya existían conservan su responsable.">
+                  <Select value={asesorId} onChange={(e) => setAsesorId(e.target.value)} className={asesorId ? undefined : "border-brand/50"}>
+                    <option value="">Elige un asesor…</option>
+                    {asesores.map((m) => (
+                      <option key={m.userId} value={m.userId}>
+                        {m.name}
                       </option>
                     ))}
                   </Select>
                 </Field>
-              ))}
-              <OrigenCarga value={origen} onChange={setOrigen} />
-              <LineaCarga value={lineaId} onChange={setLineaId} />
-              <Field label="Asignar a un asesor" hint="Los contactos nuevos quedan a su nombre. Los que ya existían conservan su responsable.">
-                <Select value={asesorId} onChange={(e) => setAsesorId(e.target.value)}>
-                  <option value="">Yo, quien importa</option>
-                  {asesores.map((m) => (
-                    <option key={m.userId} value={m.userId}>
-                      {m.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-              <Field label="Etiqueta para toda la carga" hint="Sirve para encontrar después a quienes entraron juntos.">
-                <Select value={tagId} onChange={(e) => setTagId(e.target.value)}>
-                  <option value="">Automática (Importación + fecha)</option>
-                  {etiquetas?.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            </div>
-            {repetida ? <Aviso tone="warning">Cada columna solo puede usarse para un dato.</Aviso> : null}
-            {!sinTelefono && !repetida && archivo ? <RevisionCarga archivo={archivo} mapa={mapa} /> : null}
-            {sinTelefono ? <Aviso tone="warning">Elige cuál columna trae el teléfono: es lo que identifica a cada persona.</Aviso> : null}
-
-            <div tabIndex={0} role="region" aria-label="Muestra del archivo, se desplaza a los lados" className="max-w-full overflow-x-auto rounded-xl border border-border">
-              <table className="w-max min-w-full text-left text-[12.5px]">
-                <thead className="bg-surface-2">
-                  <tr>
-                    {vista.columns.map((c, i) => (
-                      <th key={i} scope="col" className="max-w-48 px-3 py-2 font-semibold break-words">
-                        <bdi>{c}</bdi>
-                      </th>
+                {canales.length > 1 ? <LineaCarga value={lineaId} onChange={setLineaId} obligatorio /> : null}
+                <Field className={canales.length > 1 ? "sm:col-span-2" : undefined} label="Etiqueta" hint="Opcional. Sin elegir, se crea «Importación» con la fecha.">
+                  <Select value={tagId} onChange={(e) => setTagId(e.target.value)}>
+                    <option value="">Automática (Importación + fecha)</option>
+                    {propias.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {vista.sample.map((fila, i) => (
-                    <tr key={i} className="border-t border-border">
-                      {vista.columns.map((_, j) => (
-                        <td key={j} className="max-w-48 px-3 py-1.5 break-words text-muted">
-                          <bdi>{fila[j] ?? ""}</bdi>
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </Select>
+                </Field>
+              </div>
+            </Seccion>
+
+            {mapa.phone !== null && !repetida && archivo ? <RevisionCarga archivo={archivo} mapa={mapa} country={pais} /> : null}
           </>
         ) : null}
 
         {resultado ? (
           <>
-            <div className="flex items-start gap-3 rounded-xl bg-success/10 p-4">
-              <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
-              <div className="space-y-0.5 text-sm">
-                <p className="font-semibold">
-                  {entero(resultado.accepted)} {resultado.accepted === 1 ? "contacto cargado" : "contactos cargados"}
-                </p>
-                <p className="text-muted">
-                  {entero(resultado.created)} nuevos · {entero(resultado.existing)} ya existían (conservan su responsable). Quedaron con la etiqueta «{resultado.tag.name}».
+            <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
+              <span className="grid size-24 place-items-center rounded-full bg-success/10">
+                <span className="grid size-16 place-items-center rounded-full bg-success text-white shadow-pop">
+                  <Check className="size-9" strokeWidth={3} aria-hidden />
+                </span>
+              </span>
+              <div>
+                <p className="font-display text-2xl font-bold">¡Importación exitosa!</p>
+                <p className="mt-1 text-sm text-muted">
+                  {entero(resultado.accepted)} {resultado.accepted === 1 ? "contacto ya está" : "contactos ya están"} en tu base de datos.
                 </p>
               </div>
+              <span className="rounded-full bg-brand/10 px-3 py-1 text-[12.5px] font-semibold text-brand">Etiqueta: {resultado.tag.name}</span>
             </div>
             {resultado.rejectedCount > 0 ? (
               <div className="space-y-2">

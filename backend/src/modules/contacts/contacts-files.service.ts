@@ -6,7 +6,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ImportReadError, readImportFile } from '../broadcasts/import-reader.js';
 import { IdentityService } from '../identity/identity.service.js';
-import { classifyImportedPhone, formatPhone, normalizePhone } from '../identity/phone.js';
+import { PHONE_COUNTRIES, classifyImportedPhone, formatPhone } from '../identity/phone.js';
 import { personWhere } from '../identity/person-filter.js';
 import { SOURCE_LABEL, STATUS_LABEL } from '../identity/person-source.js';
 import { filterBody, toPersonFilter } from './contacts-filter.js';
@@ -109,6 +109,8 @@ export const importOptionsSchema = z.object({
   ownerId: z.string().min(1).optional(),
   /** Línea (número o cuenta conectada) a la que se cargan los contactos. */
   channelId: z.string().min(1).optional(),
+  /** País de los números que vienen sin código (código sin «+»); sin él, Colombia (57). */
+  country: z.string().refine((c) => PHONE_COUNTRIES.some((p) => p.code === c), 'País no válido').optional(),
 });
 export type ImportOptions = z.infer<typeof importOptionsSchema>;
 
@@ -234,7 +236,7 @@ export class ContactsFilesService {
     let duplicates = 0;
     read.rows.forEach((row, i) => {
       const phone = cell(row, 'phone');
-      const parsed = classifyImportedPhone(phone);
+      const parsed = classifyImportedPhone(phone, options.country);
       const base = { row: i + 1, name: cell(row, 'name'), phone };
       if (parsed.kind === 'empty') {
         noPhone++;
@@ -283,11 +285,11 @@ export class ContactsFilesService {
     const lineId = await this.loadLine(scope.accountId, options.channelId);
     const cell = (row: string[], field: keyof ImportMapping) => (mapping[field] === null ? undefined : (row[mapping[field] as number] ?? '').trim());
     // Sin duplicados: si el correo de una fila ya es de un contacto, el teléfono nuevo se le suma a esa persona en vez de crear otra.
-    const emailOwners = await this.linkPhonesByEmail(scope.accountId, read.rows.map((row, i) => ({ row: i + 1, phone: cell(row, 'phone'), email: cleanEmail(cell(row, 'email')) ?? undefined })));
+    const emailOwners = await this.linkPhonesByEmail(scope.accountId, options.country, read.rows.map((row, i) => ({ row: i + 1, phone: cell(row, 'phone'), email: cleanEmail(cell(row, 'email')) ?? undefined })));
     const { results } = await this.identity.importContacts(
       scope.accountId,
       read.rows.map((row, i) => ({ row: i + 1, phone: cell(row, 'phone'), name: cell(row, 'name') })),
-      { ownerId, tagId: tag.id, source: options.origin },
+      { ownerId, tagId: tag.id, source: options.origin, country: options.country },
     );
 
     // Correo y teléfono de dos personas distintas: no se funden solas; queda la sugerencia para que una persona decida.
@@ -333,7 +335,7 @@ export class ContactsFilesService {
   }
 
   /** Correo → persona vigente que lo tiene. Además, a quien tiene el correo de una fila se le suma el teléfono de esa fila si aún no es de nadie. */
-  private async linkPhonesByEmail(accountId: string, rows: { row: number; phone?: string; email?: string }[]): Promise<Map<string, string>> {
+  private async linkPhonesByEmail(accountId: string, country: string | undefined, rows: { row: number; phone?: string; email?: string }[]): Promise<Map<string, string>> {
     const emails = [...new Set(rows.flatMap((r) => (r.email ? [r.email] : [])))];
     const owners = new Map<string, string>();
     for (let i = 0; i < emails.length; i += 1000) {
@@ -344,14 +346,18 @@ export class ContactsFilesService {
       for (const f of found) owners.set(f.value, f.personId);
     }
     if (!owners.size) return owners;
-    const phones = rows.flatMap((r) => (r.phone && r.email && owners.has(r.email) && normalizePhone(r.phone) ? [normalizePhone(r.phone) as string] : []));
+    const phoneOf = (raw?: string): string | null => {
+      const parsed = classifyImportedPhone(raw, country);
+      return parsed.kind === 'ok' ? parsed.phone : null;
+    };
+    const phones = rows.flatMap((r) => (r.email && owners.has(r.email) && phoneOf(r.phone) ? [phoneOf(r.phone) as string] : []));
     const taken = new Set<string>();
     for (let i = 0; i < phones.length; i += 1000) {
       const found = await this.prisma.personIdentifier.findMany({ where: { accountId, type: 'PHONE', scope: '', value: { in: phones.slice(i, i + 1000) } }, select: { value: true } });
       for (const f of found) taken.add(f.value);
     }
     for (const r of rows) {
-      const phone = r.phone ? normalizePhone(r.phone) : null;
+      const phone = phoneOf(r.phone);
       if (!r.email || !phone || taken.has(phone)) continue;
       const owner = owners.get(r.email);
       if (!owner) continue;

@@ -31,6 +31,7 @@ export const filterQuery = z.object({
   statuses: csv(statusSchema).optional(),
   sources: csv(sourceSchema).optional(),
   ownerId: z.string().optional(),
+  ownerIds: csv(z.string().min(1).max(40)).optional(),
   followUp: z.enum(['true']).transform(() => true as const).optional(),
 });
 
@@ -48,12 +49,13 @@ export const filterBody = z.object({
   followUp: z.boolean().optional(),
   sources: z.array(sourceSchema).max(11).optional(),
   ownerId: z.string().optional(),
+  ownerIds: z.array(z.string().min(1).max(40)).max(30).optional(),
 });
 
-type FilterInput = { channelId?: string; dateField?: 'created' | 'lastMessage'; from?: string; to?: string; search?: string; tagId?: string; tagIds?: string[]; tagMode?: 'any' | 'all'; statuses?: PersonFilter['statuses']; sources?: PersonFilter['sources']; ownerId?: string; followUp?: boolean };
+type FilterInput = { channelId?: string; dateField?: 'created' | 'lastMessage'; from?: string; to?: string; search?: string; tagId?: string; tagIds?: string[]; tagMode?: 'any' | 'all'; statuses?: PersonFilter['statuses']; sources?: PersonFilter['sources']; ownerId?: string; ownerIds?: string[]; followUp?: boolean };
 
 /** De lo que llega al filtro que entiende la base de datos (une `tagId` con `tagIds`). */
 export function toPersonFilter(input: FilterInput): PersonFilter {
   const tagIds = [...new Set([...(input.tagIds ?? []), ...(input.tagId ? [input.tagId] : [])])];
-  return { search: input.search, tagIds: tagIds.length ? tagIds : undefined, tagMode: input.tagMode, statuses: input.statuses, sources: input.sources, ownerId: input.ownerId, followUp: input.followUp || undefined, channelId: input.channelId, dateField: input.dateField, from: input.from ? new Date(input.from) : undefined, to: input.to ? new Date(input.to) : undefined };
+  return { search: input.search, tagIds: tagIds.length ? tagIds : undefined, tagMode: input.tagMode, statuses: input.statuses, sources: input.sources, ownerId: input.ownerId, ownerIds: input.ownerIds?.length ? input.ownerIds : undefined, followUp: input.followUp || undefined, channelId: input.channelId, dateField: input.dateField, from: input.from ? new Date(input.from) : undefined, to: input.to ? new Date(input.to) : undefined };
 }

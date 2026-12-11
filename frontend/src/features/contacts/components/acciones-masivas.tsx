@@ -101,7 +101,7 @@ export function AccionesMasivas({
 
   return (
     <>
-      <div role="toolbar" aria-label="Acciones sobre los contactos elegidos" className="animate-fade-in fixed bottom-6 left-1/2 z-40 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-full border border-white/10 bg-neutral-900 py-2 pr-2 pl-4 text-[13px] text-white shadow-pop">
+      <div role="toolbar" aria-label="Acciones sobre los contactos elegidos" className="animate-fade-in fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-1/2 z-40 flex max-w-[calc(100vw-1.5rem)] md:bottom-6 -translate-x-1/2 items-center gap-1 rounded-full border border-white/10 bg-neutral-900 py-2 pr-2 pl-4 text-[13px] text-white shadow-pop">
         <span aria-live="polite" className="mr-2 flex items-center gap-2 leading-tight">
           <span className="flex min-w-8 items-center justify-center rounded-full bg-white/15 px-2 py-1 text-sm font-semibold tabular-nums">{cantidad}</span>
           <span className="hidden text-white/70 sm:inline">{sobreTodo ? "coinciden" : cantidad === 1 ? "Seleccionado" : "Seleccionados"}</span>

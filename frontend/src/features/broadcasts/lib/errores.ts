@@ -27,7 +27,7 @@ export const TEXTO_DE_ARCHIVO: Record<string, string> = {
   FILE_UNSAFE: `El archivo trae contenido que no se permite por seguridad. ${REVISAR_ARCHIVO}`,
   FILE_TOO_MANY_ENTRIES: `El archivo es demasiado complejo por dentro. ${REVISAR_ARCHIVO}`,
   FILE_TOO_BIG_UNPACKED: "El archivo es demasiado grande por dentro. Guárdalo de nuevo desde Excel, o como CSV, con menos contenido.",
-  FILE_TOO_MANY_ROWS: "El archivo tiene más de 5 000 filas. Divídelo en partes de 5 000 filas o menos.",
+  FILE_TOO_MANY_ROWS: "El archivo tiene más de 5.000 filas. Divídelo en partes de 5.000 filas o menos.",
   FILE_TOO_MANY_COLUMNS: "El archivo tiene demasiadas columnas (el máximo es 200). Quita las que no necesitas.",
   FILE_NO_DATA: "El archivo no tiene filas con datos debajo de la fila de títulos.",
   FILE_TOO_MUCH_CONTENT: "El archivo tiene demasiado contenido (demasiadas celdas con datos o textos muy largos). Quita columnas o textos que no necesitas e inténtalo de nuevo.",
