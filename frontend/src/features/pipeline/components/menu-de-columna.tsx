@@ -265,13 +265,15 @@ export function BotonAgregarColumna({ pipelineId }: { pipelineId: string }) {
   const [abierto, setAbierto] = useState(false);
   const [nombre, setNombre] = useState("");
   const [probTxt, setProbTxt] = useState("10");
+  const [tipo, setTipo] = useState<"OPEN" | "WON" | "LOST">("OPEN");
   const probabilidad = Math.min(100, Math.max(0, Math.round(Number(probTxt) || 0)));
   const cerrar = () => {
     setAbierto(false);
     setNombre("");
     setProbTxt("10");
+    setTipo("OPEN");
   };
-  const guardar = () => nombre.trim() && addStage.mutate({ pipelineId, name: nombre.trim(), probability: probabilidad }, { onSuccess: cerrar });
+  const guardar = () => nombre.trim() && addStage.mutate({ pipelineId, name: nombre.trim(), kind: tipo, ...(tipo === "OPEN" ? { probability: probabilidad } : {}) }, { onSuccess: cerrar });
   return (
     <>
       <button
@@ -285,7 +287,7 @@ export function BotonAgregarColumna({ pipelineId }: { pipelineId: string }) {
         open={abierto}
         onOpenChange={(v) => !v && cerrar()}
         title="Agregar columna"
-        description="Queda después de las columnas abiertas y antes de Ganado y Perdido."
+        description={tipo === "OPEN" ? "Queda después de las columnas abiertas y antes de las de cierre." : "Queda al final del embudo, con las columnas de cierre."}
         footer={
           <>
             <Button variant="ghost" onClick={cerrar}>
@@ -299,13 +301,32 @@ export function BotonAgregarColumna({ pipelineId }: { pipelineId: string }) {
       >
         <div className="space-y-4">
           <Input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={40} placeholder="Ej.: Seguimiento, Demo agendada…" aria-label="Nombre de la columna" onKeyDown={(e) => e.key === "Enter" && guardar()} />
-          <Field label="¿Qué tan probable es que las personas en esta etapa realicen una compra?" hint="Con este porcentaje se calcula el «esperado» de la columna: el total por esta probabilidad.">
-            <div className="flex items-center gap-2">
-              <input type="range" min={0} max={100} step={5} value={probabilidad} onChange={(e) => setProbTxt(e.target.value)} aria-label="Probabilidad de compra (barra)" className="h-2 min-w-0 flex-1 cursor-pointer accent-[var(--color-primary,#e11d2e)]" />
-              <Input type="number" inputMode="numeric" min={0} max={100} value={probTxt} onChange={(e) => setProbTxt(e.target.value)} aria-label="Probabilidad de compra (%)" className="w-20 text-right" />
-              <span className="text-sm text-muted">%</span>
+          <Field label="Tipo de columna">
+            <div role="radiogroup" aria-label="Tipo de columna" className="grid gap-2">
+              {([
+                ["OPEN", "Oportunidad abierta", "Personas que aún pueden comprar o que están en un proceso."],
+                ["WON", "Venta concretada", "Cierre con éxito: se pide el valor final."],
+                ["LOST", "Venta perdida", "Cierre sin éxito: se pide el motivo."],
+              ] as const).map(([valor, titulo, ayuda]) => (
+                <label key={valor} className={cn("flex cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 text-left transition", tipo === valor ? "border-brand bg-brand-soft" : "border-border hover:bg-foreground/[0.04]")}>
+                  <input type="radio" name="tipo-de-columna" value={valor} checked={tipo === valor} onChange={() => setTipo(valor)} className="mt-1 accent-[var(--color-primary,#e11d2e)]" />
+                  <span>
+                    <span className="block text-[13.5px] font-semibold">{titulo}</span>
+                    <span className="block text-[12px] text-muted">{ayuda}</span>
+                  </span>
+                </label>
+              ))}
             </div>
           </Field>
+          {tipo === "OPEN" ? (
+            <Field label="¿Qué tan probable es que las personas en esta etapa realicen una compra?" hint="Con este porcentaje se calcula el «esperado» de la columna: el total por esta probabilidad.">
+              <div className="flex items-center gap-2">
+                <input type="range" min={0} max={100} step={5} value={probabilidad} onChange={(e) => setProbTxt(e.target.value)} aria-label="Probabilidad de compra (barra)" className="h-2 min-w-0 flex-1 cursor-pointer accent-[var(--color-primary,#e11d2e)]" />
+                <Input type="number" inputMode="numeric" min={0} max={100} value={probTxt} onChange={(e) => setProbTxt(e.target.value)} aria-label="Probabilidad de compra (%)" className="w-20 text-right" />
+                <span className="text-sm text-muted">%</span>
+              </div>
+            </Field>
+          ) : null}
         </div>
       </Dialog>
     </>

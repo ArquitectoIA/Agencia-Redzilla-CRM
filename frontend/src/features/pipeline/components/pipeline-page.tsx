@@ -122,12 +122,11 @@ export function PipelinePage() {
               {view === "board" ? (
                 <button
                   type="button"
-                  aria-pressed={compacta}
                   onClick={() => guardarCompacta(compacta ? "0" : "1")}
                   title={compacta ? "Volver a las tarjetas completas (C)" : "Tarjetas compactas: caben más en la pantalla (C)"}
                   className={cn("inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold transition", compacta ? "border-brand bg-brand-soft text-brand" : "border-border-input bg-surface hover:bg-surface-2")}
                 >
-                  <Rows3 className="size-4" /> <span className="hidden sm:inline">Compacta</span><span className="sr-only sm:hidden">Compacta</span>
+                  <Rows3 className="size-4" /> <span className="hidden sm:inline">{compacta ? "Desactivar vista compacta" : "Activar vista compacta"}</span><span className="sr-only sm:hidden">{compacta ? "Desactivar vista compacta" : "Activar vista compacta"}</span>
                 </button>
               ) : null}
               {view === "board" ? (
