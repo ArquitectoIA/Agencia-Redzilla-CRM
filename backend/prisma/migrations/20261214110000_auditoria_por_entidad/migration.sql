@@ -1,2 +1,2 @@
--- El registro de cambios de la hoja de vida busca por entidad (la persona y sus oportunidades): sin este índice recorría toda la auditoría de la cuenta.
-CREATE INDEX "AuditLog_accountId_entity_entityId_idx" ON "AuditLog"("accountId", "entity", "entityId");
+-- El registro de cambios de la hoja de vida busca por entidad. Índice hash: un btree se rompe con identificadores muy largos (límite de ~2.700 bytes por fila).
+CREATE INDEX "AuditLog_entityId_idx" ON "AuditLog" USING HASH ("entityId");
