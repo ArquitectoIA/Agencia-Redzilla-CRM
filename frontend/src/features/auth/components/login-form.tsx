@@ -274,7 +274,7 @@ export function LoginForm() {
         role="dialog"
         aria-label="Recuperar contraseña"
         aria-hidden={!recuperar}
-        className={cn("absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-white p-6 text-left shadow-[0_-24px_60px_-24px_rgba(0,0,0,0.45)] transition-transform duration-300 ease-out", recuperar ? "translate-y-0" : "pointer-events-none translate-y-full")}
+        className={cn("absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-white p-6 text-left shadow-[0_-24px_60px_-24px_rgba(0,0,0,0.45)] transition-[transform,visibility] duration-300 ease-out", recuperar ? "translate-y-0" : "invisible pointer-events-none translate-y-full")}
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -297,7 +297,7 @@ export function LoginForm() {
         role="dialog"
         aria-label="Entrar con enlace"
         aria-hidden={!enlace}
-        className={cn("absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-white p-6 text-left shadow-[0_-24px_60px_-24px_rgba(0,0,0,0.45)] transition-transform duration-300 ease-out", enlace ? "translate-y-0" : "pointer-events-none translate-y-full")}
+        className={cn("absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-white p-6 text-left shadow-[0_-24px_60px_-24px_rgba(0,0,0,0.45)] transition-[transform,visibility] duration-300 ease-out", enlace ? "translate-y-0" : "invisible pointer-events-none translate-y-full")}
       >
         <div className="flex items-start justify-between gap-3">
           <div>

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { IconoWhatsApp } from "./canal-icons";
 import { Ecualizador, TimelineCliente } from "./login-decoraciones";
 
-const VIDRIO = "border border-white/15 bg-[#45454c]/75 backdrop-blur-xl shadow-[0_18px_40px_-18px_rgba(0,0,0,0.8)]";
+const VIDRIO = "border border-zinc-200 bg-white shadow-[0_18px_40px_-18px_rgba(0,0,0,0.6)]";
 const DURACION_FRASE = 5500;
 
 const FRASES = [
@@ -31,13 +31,13 @@ export function FrasesRotativas() {
     ));
   return (
     <div>
-      <div className="min-h-[7.4rem]">
-        <p className="font-display text-[1.75rem] leading-[1.08] font-extrabold text-white">
+      <div className="min-h-[8.9rem]">
+        <p className="font-display text-[2.1rem] leading-[1.08] font-extrabold text-white">
           {palabras(f.a, 0)}
           <br />
           {palabras(f.b, f.a.split(" ").length, "text-(--acento)")}
         </p>
-        <p key={i} className="login-frase mx-auto mt-2.5 max-w-[22rem] text-[13px] text-zinc-300" style={{ animationDelay: "350ms" }}>
+        <p key={i} className="login-frase mx-auto mt-2.5 max-w-[26rem] text-[15px] text-zinc-300" style={{ animationDelay: "350ms" }}>
           {f.texto}
         </p>
       </div>
@@ -71,10 +71,10 @@ export function AvisosVivos() {
   const venta = VENTAS[vez(3)]!;
 
   const ventanas = [
-    { pos: "top-[36%] left-4", nodo: <Ventana icono={<IconoWhatsApp className="size-5" />} titulo="Nuevo Lead" texto={LEADS[vez(0)]!} /> },
-    { pos: "top-[50%] left-10", nodo: <Ventana icono={<CheckCheck className="size-4 text-sky-300" strokeWidth={2} />} titulo="Redzy Respondió" texto={RESPUESTAS[vez(1)]!} /> },
+    { pos: "top-[36%] left-4", nodo: <Ventana icono={<IconoWhatsApp className="size-7" />} titulo="Nuevo Lead" texto={LEADS[vez(0)]!} /> },
+    { pos: "top-[50%] left-10", nodo: <Ventana icono={<CheckCheck className="size-6 text-sky-500" strokeWidth={2} />} titulo="Redzy Respondió" texto={RESPUESTAS[vez(1)]!} /> },
     { pos: "top-[43%] right-3", nodo: <Ecualizador /> },
-    { pos: "top-[56%] right-4", nodo: <Ventana icono={<TrendingUp className="size-4 text-emerald-300" strokeWidth={1.75} />} titulo={venta.t} texto={venta.x} /> },
+    { pos: "top-[56%] right-4", nodo: <Ventana icono={<TrendingUp className="size-6 text-emerald-600" strokeWidth={1.75} />} titulo={venta.t} texto={venta.x} /> },
   ];
   return (
     <>
@@ -84,7 +84,11 @@ export function AvisosVivos() {
           aria-hidden={k !== activo}
           className={cn("absolute z-20 transition-all duration-700 ease-out", v.pos, k === activo ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-2 scale-95 opacity-0")}
         >
-          <div className="login-flota">{v.nodo}</div>
+          <div className="login-flota relative">
+            {/* [T-1] Otra ventanita difusa detrás, corrida hacia abajo y a la derecha, para dar profundidad */}
+            <div aria-hidden className="absolute inset-x-3 top-4 -bottom-2 -z-10 rounded-lg bg-white/50" />
+            {v.nodo}
+          </div>
         </div>
       ))}
     </>
@@ -94,9 +98,9 @@ export function AvisosVivos() {
 function Ventana({ icono, titulo, texto }: { icono: React.ReactNode; titulo: string; texto: string }) {
   return (
     <div className={cn("flex items-center gap-2.5 rounded-lg px-3.5 py-2.5", VIDRIO)}>
-      <span className="grid size-8 place-items-center rounded-md bg-white/10">{icono}</span>
-      <span className="text-xs leading-tight text-white">
-        <b className="block text-[13px] font-semibold">{titulo}</b>
+      <span className="grid size-8 place-items-center">{icono}</span>
+      <span className="text-xs leading-tight text-zinc-600">
+        <b className="block text-[13px] font-semibold text-zinc-900">{titulo}</b>
         <span className="block">{texto}</span>
       </span>
     </div>

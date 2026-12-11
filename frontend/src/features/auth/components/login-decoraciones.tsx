@@ -18,10 +18,10 @@ export function Escribir({ texto, inicio = 0, paso = 110, acento }: { texto: str
 export function TimelineCliente({ activo }: { activo: number }) {
   const pasos = ["Lead", "Respuesta", "Venta"];
   return (
-    <ol aria-label="Recorrido del cliente" className="flex items-center gap-1.5 text-[11px] font-semibold text-white/80">
+    <ol aria-label="Recorrido del cliente" className="flex items-center gap-1.5 text-[13px] font-semibold text-white/80">
       {pasos.map((p, i) => (
         <li key={p} className="flex items-center gap-1.5">
-          <span className={`inline-flex items-center rounded-full border px-3 py-1 transition-colors duration-500 ${i === activo ? "border-(--acento) bg-(--acento) text-white" : "border-white/35 bg-transparent text-white/80"}`}>{p}</span>
+          <span className={`inline-flex items-center rounded-full border px-4 py-1.5 transition-colors duration-500 ${i === activo ? "border-(--acento) bg-(--acento) text-white" : "border-white/35 bg-transparent text-white/80"}`}>{p}</span>
           {i < pasos.length - 1 ? <span aria-hidden className="size-1 rounded-full bg-white/40" /> : null}
         </li>
       ))}
@@ -32,13 +32,13 @@ export function TimelineCliente({ activo }: { activo: number }) {
 /** [B-15] Ondas de sonido: Redzy «habla» como si atendiera una llamada. */
 export function Ecualizador() {
   return (
-    <div className="flex items-center gap-2.5 rounded-lg border border-white/15 bg-[#45454c]/75 px-3 py-2 backdrop-blur-xl">
-      <span className="grid size-7 place-items-center rounded-md bg-white/10 text-emerald-300">
-        <Phone className="size-3.5" strokeWidth={2} />
+    <div className="flex items-center gap-2.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.6)]">
+      <span className="grid size-8 place-items-center text-emerald-600">
+        <Phone className="size-6 fill-current" strokeWidth={1.5} />
       </span>
-      <span className="text-xs leading-tight text-white">
-        <b className="block text-[12px] font-semibold">Redzy en llamada</b>
-        <span className="text-[11px] text-zinc-300">Atendiendo ahora</span>
+      <span className="text-xs leading-tight text-zinc-600">
+        <b className="block text-[12px] font-semibold text-zinc-900">Redzy en llamada</b>
+        <span className="text-[11px]">Atendiendo ahora</span>
       </span>
       <span aria-hidden className="flex h-5 items-end gap-[3px]">
         {[0, 0.2, 0.4, 0.1, 0.3].map((d, i) => (

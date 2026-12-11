@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { Headset, Lock, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/brand/brand";
-import { LineaFacebook, LineaGmail, LineaInstagram, LineaMessenger, LineaMeta, LineaTikTok, LineaWeb, LineaWhatsApp } from "@/features/auth/components/canal-icons-linea";
+import { LogoFacebook, LogoGmail, LogoInstagram, LogoMessenger, LogoMeta, LogoTiktok, LogoWeb, LogoWhatsapp } from "@/features/auth/components/canal-logos";
 import { BandejaFondo, Escribir } from "@/features/auth/components/login-decoraciones";
 import { AvisosVivos, FrasesRotativas } from "@/features/auth/components/login-escena";
 import { AyudaFlotante, FondoDiaNoche } from "@/features/auth/components/login-extras";
@@ -53,10 +53,18 @@ export const metadata: Metadata = { title: "Iniciar sesión" };
  *  [J-1] Texto de correo y contraseña en gris oscuro (login-form.tsx).
  *  [L-1] Interfaz más grande en pantallas amplias, por pasos y ya reducida un 10 % (globals.css → zoom de .login-tarjeta).
  *  [O-1] Acceso con enlace por correo: botón «Enlace» y ventana «Entra sin contraseña» (login-form.tsx). Aún no envía: el sistema no tiene envío de correos.
- *  [O-2] Canales en línea (solo borde: WhatsApp, Instagram, TikTok, Facebook, Messenger, Web y Gmail) en blanco al 69 % y sello «Meta Business Partner», centrados arriba (aquí + canal-icons-linea.tsx).
+ *  [O-2] Canales y sello «Meta Business Partner» centrados arriba, en blanco al 69 % (aquí). Desde [R-1] usan los logos oficiales.
+ *  [R-1] Logos oficiales de WhatsApp, Instagram, TikTok, Facebook, Messenger, Gmail y Meta en la franja de arriba, en blanco (canal-logos.tsx; Web usa un globo genérico).
  *  [P-1] Pie de página: «CRM + IA + API para negocios».
  *  [P-2] Lead / Respuesta / Venta: sin puntos ni relleno cuando están apagados (solo borde) y un punto entre cada uno (login-decoraciones.tsx).
  *  [P-3] El botón «Enlace» ahora dice «Correo» y usa un ícono de correo (login-form.tsx).
+ *  [S-2] Globo «¡Ups! Revisa tus datos» en rojo con texto blanco.
+ *  [S-3] Ventanas flotantes con contenedor blanco y texto oscuro.
+ *  [S-4] «API + IA» en rojo sobre contenedor negro.
+ *  [S-5] Carrusel de frases y Lead / Respuesta / Venta un poco más grandes.
+ *  [S-6] Ventanas flotantes todas blancas y sin recuadro en el ícono, ícono más grande y teléfono relleno. El degradado de abajo vuelve a su altura original.
+ *  [S-7] Se quita la sombra gris que se asomaba abajo en la zona blanca: venía de las ventanas «Recupera tu acceso» y «Entra sin contraseña» escondidas (login-form.tsx).
+ *  [T-1] Cada ventana flotante tiene detrás otro recuadro blanco al 50 % de opacidad, centrado y un poco más angosto, que asoma solo un poco por debajo para dar profundidad (login-escena.tsx).
  *  [Q-1] Tarjeta un poco más ancha hacia los lados (de 1200 a 1270 px) y el blanco más largo hacia la izquierda, por debajo del panel oscuro, para que la unión se vea recta (el radius exterior se mantiene).
  *  [N-1] Las esquinas izquierdas del formulario blanco también son redondeadas, donde se une con el panel oscuro.
  *  [M-1] Ventanas flotantes con esquinas menos redondeadas (login-escena.tsx, login-decoraciones.tsx).
@@ -98,13 +106,13 @@ export default function LoginPage() {
       <div className="login-pie login-pop relative z-10 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 self-center px-2 py-3 text-white/[.69] lg:py-0" style={{ animationDelay: "900ms" }}>
         <ul className="flex flex-wrap items-center justify-center gap-4" aria-label="Canales disponibles">
           {[
-            { n: "WhatsApp", i: <LineaWhatsApp className="size-6" /> },
-            { n: "Instagram", i: <LineaInstagram className="size-6" /> },
-            { n: "TikTok", i: <LineaTikTok className="size-6" /> },
-            { n: "Facebook", i: <LineaFacebook className="size-6" /> },
-            { n: "Messenger", i: <LineaMessenger className="size-6" /> },
-            { n: "Web", i: <LineaWeb className="size-6" /> },
-            { n: "Gmail", i: <LineaGmail className="size-6" /> },
+            { n: "WhatsApp", i: <LogoWhatsapp className="size-6" /> },
+            { n: "Instagram", i: <LogoInstagram className="size-6" /> },
+            { n: "TikTok", i: <LogoTiktok className="size-6" /> },
+            { n: "Facebook", i: <LogoFacebook className="size-6" /> },
+            { n: "Messenger", i: <LogoMessenger className="size-6" /> },
+            { n: "Web", i: <LogoWeb className="size-6" /> },
+            { n: "Gmail", i: <LogoGmail className="size-6" /> },
           ].map((c) => (
             <li key={c.n} title={c.n}>
               {c.i}
@@ -113,7 +121,7 @@ export default function LoginPage() {
         </ul>
         <span aria-hidden className="hidden h-6 w-px bg-white/[.69] sm:block" />
         <span className="inline-flex items-center gap-2 text-sm font-semibold tracking-wide">
-          <LineaMeta className="h-7 w-9" /> Meta Business Partner
+          <LogoMeta className="h-8 w-9" /> Meta Business Partner
         </span>
       </div>
 
@@ -125,7 +133,7 @@ export default function LoginPage() {
             <p aria-hidden className="relative z-[6] font-display text-[clamp(5.2rem,11.5vw,10rem)] leading-[0.8] font-extrabold tracking-tighter text-white">
               <Escribir texto="CRM" paso={140} />
             </p>
-            <p aria-hidden className="relative z-[12] mt-2 inline-block rounded-lg bg-white px-3.5 py-1.5 font-display text-[clamp(1.2rem,2.4vw,2.1rem)] leading-none font-extrabold tracking-tight text-(--acento) shadow-[0_10px_30px_-10px_rgba(0,0,0,0.6)]">
+            <p aria-hidden className="relative z-[12] mt-2 inline-block rounded-lg bg-[#0b0b0d] px-3.5 py-1.5 font-display text-[clamp(1.2rem,2.4vw,2.1rem)] leading-none font-extrabold tracking-tight text-(--acento) shadow-[0_10px_30px_-10px_rgba(0,0,0,0.6)]">
               <Escribir texto="API + IA" inicio={500} paso={80} />
             </p>
           </div>
@@ -156,7 +164,7 @@ export default function LoginPage() {
           <div aria-hidden className="login-exito absolute top-[22%] right-[12%] z-30 rounded-2xl rounded-br-sm bg-white px-3.5 py-1.5 text-sm font-bold text-[#17171a] shadow-xl">
             ¡Bienvenido!
           </div>
-          <div aria-hidden className={`login-ups absolute top-[22%] right-[12%] z-30 rounded-2xl rounded-br-sm bg-white px-3.5 py-1.5 text-sm font-bold text-[#17171a] shadow-xl`}>
+          <div aria-hidden className={`login-ups absolute top-[22%] right-[12%] z-30 rounded-2xl rounded-br-sm bg-(--acento) px-3.5 py-1.5 text-sm font-bold text-white shadow-xl`}>
             ¡Ups! Revisa tus datos
           </div>
 
