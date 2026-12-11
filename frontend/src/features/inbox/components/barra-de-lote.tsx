@@ -119,7 +119,8 @@ export function BarraDeLote({
   return (
     <div role="toolbar" aria-label="Acciones sobre los chats elegidos" className="max-h-[38vh] shrink-0 space-y-2 overflow-y-auto border-t border-border bg-surface px-3 py-2.5 shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
       <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">{elegidos === 0 ? "Acciones (elige chats primero)" : `Acciones para ${cuantos}`}</p>
-      <div className="flex flex-wrap gap-1.5">
+      {/* En el celular las acciones van en una sola fila que se desliza: así la lista de chats no queda aplastada. */}
+      <div className="flex flex-wrap gap-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:pb-1 max-sm:[scrollbar-width:none] max-sm:[&>*]:shrink-0">
         <Boton disabled={sinElegir} onClick={() => onAccion({ tipo: "leer" })}>
           <MailOpen /> Marcar leídos
         </Boton>

@@ -35,7 +35,7 @@ export function MobileNav() {
           <Link key={item.href} href={item.href} className={cn("relative flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-muted", active && "text-brand")}>
             <Icon className="size-5" />
             {item.label}
-            {badge ? <span className="absolute top-1.5 right-[calc(50%-18px)] min-w-4 rounded-full bg-brand px-1 text-[10px] leading-4 text-white">{badge}</span> : null}
+            {badge ? <span className="absolute top-1.5 right-[calc(50%-18px)] min-w-4 rounded-full bg-brand px-1 text-[11px] leading-4 text-white">{badge}</span> : null}
           </Link>
         );
       })}

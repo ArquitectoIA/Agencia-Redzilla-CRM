@@ -236,7 +236,7 @@ export function ConversationList({ activeId }: { activeId?: string }) {
       />
     ) : null}
     {puedeAdministrarEtiquetas ? <AdministrarEtiquetas open={administrandoEtiquetas} onOpenChange={setAdministrandoEtiquetas} /> : null}
-    <section className="flex h-full w-full flex-col border-r border-border bg-surface md:w-[360px] md:shrink-0 lg:w-[400px] xl:w-[340px] 2xl:w-[400px]">
+    <section className="flex h-full w-full flex-col border-r border-border bg-surface lg:w-[400px] lg:shrink-0 xl:w-[340px] 2xl:w-[400px]">
       <header className="space-y-3 px-4 pt-4 pb-3">
         <div className="flex items-center justify-between gap-2">
           <h1 className="sr-only">Bandeja</h1>

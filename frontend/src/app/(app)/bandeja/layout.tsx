@@ -16,7 +16,7 @@ export default function BandejaLayout({ children }: { children: ReactNode }) {
   const activeId = params.id?.[0];
   return (
     <div className="flex h-full min-h-0 flex-1">
-      <div className={cn("h-full", activeId ? "hidden md:flex" : "flex w-full md:w-auto")}>
+      <div className={cn("h-full", activeId ? "hidden lg:flex" : "flex w-full lg:w-auto")}>
         <Suspense fallback={<ListaCargando />}>
           <ConversationList activeId={activeId} />
         </Suspense>
@@ -28,7 +28,7 @@ export default function BandejaLayout({ children }: { children: ReactNode }) {
 
 function ListaCargando() {
   return (
-    <section className="flex h-full w-full flex-col border-r border-border bg-surface md:w-[360px] md:shrink-0 lg:w-[380px]">
+    <section className="flex h-full w-full flex-col border-r border-border bg-surface lg:w-[380px] lg:shrink-0">
       <div className="space-y-3 px-4 pt-4 pb-3">
         <Skeleton className="h-7 w-28" />
         <Skeleton className="h-9 w-full" />

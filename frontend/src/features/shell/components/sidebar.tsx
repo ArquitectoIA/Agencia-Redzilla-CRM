@@ -43,7 +43,7 @@ function NavLink({ item, badge, compacto }: { item: NavItem; badge?: number; com
         <span
           className={cn(
             "min-w-5 rounded-full bg-brand px-1.5 text-center text-[11px] leading-5 font-semibold text-white tabular",
-            compacto ? "absolute -top-0.5 right-1 min-w-4 px-1 text-[10px] leading-4" : "ml-auto",
+            compacto ? "absolute -top-0.5 right-1 min-w-4 px-1 text-[11px] leading-4" : "ml-auto",
           )}
         >
           {cantidad}

@@ -519,7 +519,7 @@ function MenuDeMensaje({ m, acciones }: { m: Message; acciones: AccionesDeMensaj
         <button
           type="button"
           aria-label="Acciones del mensaje"
-          className="absolute top-1 right-1 inline-flex size-6 items-center justify-center rounded-full bg-surface/80 text-muted opacity-0 shadow-card transition group-hover/burbuja:opacity-100 hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-70"
+          className="absolute top-1 right-1 inline-flex size-6 items-center justify-center rounded-full bg-surface/80 before:absolute before:-inset-2 before:content-[''] text-muted opacity-0 shadow-card transition group-hover/burbuja:opacity-100 hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-70"
         >
           <ChevronDown className="size-4" />
         </button>
