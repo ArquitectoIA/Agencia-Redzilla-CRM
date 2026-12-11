@@ -163,6 +163,9 @@ describe('Motor de difusiones (T10, e2e)', () => {
     const channels = nest.get(ChannelsService);
     const realSend = channels.send.bind(channels);
     vi.spyOn(channels, 'send').mockImplementation(async (channel, target, message) => {
+      // Las colas `ai-agent`, `automations`, `inbound-messages`, `sla` y `webhooks-out` tienen nombre compartido entre los
+      // archivos e2e: este proceso puede tomar un trabajo de OTRO archivo. Solo se cuentan los envíos de las cuentas de esta prueba.
+      if (!accountIds.includes(channel.accountId)) return realSend(channel, target, message);
       const phone = target.recipient;
       sent.push({ phone, at: Date.now() });
       inFlight++;
@@ -667,8 +670,13 @@ describe('Motor de difusiones (T10, e2e)', () => {
   it('M22: con la fecha congelada en un domingo a las 23:00 (America/Bogota) el motor envía igual: lo que prueba es que no depende del reloj, no que lo consulte', async () => {
     const { ids } = await people(A, 10);
     const id = await sendingBroadcast(A, ids);
-    // 2026-12-06 es domingo; 23:00 en Bogotá (UTC-5) son las 04:00 UTC del lunes. Solo se congela la fecha.
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T04:00:00.000Z') });
+    // El PRÓXIMO domingo a las 23:00 en Bogotá (UTC-5), que son las 04:00 UTC del lunes. Se calcula desde hoy porque una
+    // fecha fija que ya pasó deja el reloj de la prueba por detrás del de la base y el motor espera hasta agotar el tiempo.
+    const domingo = new Date();
+    domingo.setUTCHours(4, 0, 0, 0);
+    do domingo.setUTCDate(domingo.getUTCDate() + 1);
+    while (domingo.getUTCDay() !== 1);
+    vi.useFakeTimers({ toFake: ['Date'], now: domingo });
     try {
       const bogota = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Bogota', weekday: 'long', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
       expect(bogota.find((p) => p.type === 'weekday')?.value).toBe('Sunday');

@@ -227,7 +227,7 @@ async function main() {
       phone: '3015556677',
       channelId: whatsapp.id,
       assigneeId: advisor1.id,
-      status: 'RESOLVED',
+      status: 'OPEN',
       aiState: 'PAUSED',
       stageName: 'Ganado',
       value: 450_000,
@@ -327,7 +327,7 @@ async function main() {
         attribution: s.referral ? { ctwa_clid: s.referral.ctwa_clid, ad_id: s.referral.source_id } : undefined,
       },
     });
-    if (s.assigneeId && s.status === 'OPEN') {
+    if (s.assigneeId && s.status === 'OPEN' && st.kind === 'OPEN') {
       await prisma.task.create({
         data: {
           accountId: account.id,
