@@ -35,17 +35,42 @@ function Desplegable({ value, onChange, children, label }: { value: string; onCh
  */
 const COLORES = ["#71717a", "#ef4444", "#f97316", "#f59e0b", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#8b5cf6", "#ec4899"];
 
+/** Paleta de colores de la columna, con un color a gusto. */
+function SelectorDeColor({ color, onChange }: { color: string; onChange: (c: string) => void }) {
+  const personalizado = !COLORES.includes(color);
+  return (
+          <div>
+            <p className="mb-1.5 text-[13px] font-semibold">Color</p>
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Color de la columna">
+              {COLORES.map((c) => (
+                <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={`Color ${c}`} onClick={() => onChange(c)} className={cn("grid size-8 cursor-pointer place-items-center rounded-full text-white transition", color === c ? "ring-2 ring-foreground ring-offset-2 ring-offset-surface" : "hover:scale-110")} style={{ background: c }}>
+                  {color === c ? <Check className="size-4" /> : null}
+                </button>
+              ))}
+              {/* Color a gusto: abre la paleta del navegador. */}
+              <label
+                title="Elegir otro color"
+                className={cn("relative grid size-8 cursor-pointer place-items-center overflow-hidden rounded-full text-white transition", personalizado ? "ring-2 ring-foreground ring-offset-2 ring-offset-surface" : "hover:scale-110")}
+                style={{ background: personalizado ? color : "conic-gradient(#ef4444, #f59e0b, #22c55e, #3b82f6, #8b5cf6, #ec4899, #ef4444)" }}
+              >
+                {personalizado ? <Check className="pointer-events-none size-4" /> : <Plus className="pointer-events-none size-4 drop-shadow" />}
+                <input type="color" value={color} onChange={(e) => onChange(e.target.value)} aria-label="Color personalizado" className="absolute inset-0 size-full cursor-pointer opacity-0" />
+              </label>
+            </div>
+          </div>
+  );
+}
+
 export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: { stage: Stage; cards: BoardCard[]; otrasAbiertas: Stage[]; abiertasEnTotal: number }) {
   const cuantas = cards.length;
   const { renameStage, deleteStage, moveAllFromStage } = usePipelineMutations();
   const [dialogo, setDialogo] = useState<"renombrar" | "mover" | "eliminar" | null>(null);
   const [nombre, setNombre] = useState(stage.name);
   const [color, setColor] = useState(stage.color ?? COLORES[0]);
-  const personalizado = !COLORES.includes(color);
-  // Probabilidad de compra de la etapa (solo en las abiertas): con ella se calcula el «esperado».
+  // Probabilidad de compra de la etapa (solo en las abiertas de venta): con ella se calcula el «esperado».
   const [probTxt, setProbTxt] = useState(String(stage.probability));
   const probabilidad = Math.min(100, Math.max(0, Math.round(Number(probTxt) || 0)));
-  const cambios = { stageId: stage.id, name: nombre.trim(), color, ...(stage.kind === "OPEN" ? { probability: probabilidad } : {}) };
+  const cambios = { stageId: stage.id, name: nombre.trim(), color, ...(stage.kind === "OPEN" && !stage.flow ? { probability: probabilidad } : {}) };
   const [destino, setDestino] = useState("");
   // Contactos marcados para «Mover contactos…».
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
@@ -123,26 +148,8 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
           <Field label="Nombre">
             <Input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={40} aria-label="Nombre de la columna" onKeyDown={(e) => e.key === "Enter" && nombre.trim() && renameStage.mutate(cambios, { onSuccess: cerrar })} />
           </Field>
-          <div>
-            <p className="mb-1.5 text-[13px] font-semibold">Color</p>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Color de la columna">
-              {COLORES.map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={color === c} aria-label={`Color ${c}`} onClick={() => setColor(c)} className={cn("grid size-8 cursor-pointer place-items-center rounded-full text-white transition", color === c ? "ring-2 ring-foreground ring-offset-2 ring-offset-surface" : "hover:scale-110")} style={{ background: c }}>
-                  {color === c ? <Check className="size-4" /> : null}
-                </button>
-              ))}
-              {/* Color a gusto: abre la paleta del navegador. */}
-              <label
-                title="Elegir otro color"
-                className={cn("relative grid size-8 cursor-pointer place-items-center overflow-hidden rounded-full text-white transition", personalizado ? "ring-2 ring-foreground ring-offset-2 ring-offset-surface" : "hover:scale-110")}
-                style={{ background: personalizado ? color : "conic-gradient(#ef4444, #f59e0b, #22c55e, #3b82f6, #8b5cf6, #ec4899, #ef4444)" }}
-              >
-                {personalizado ? <Check className="pointer-events-none size-4" /> : <Plus className="pointer-events-none size-4 drop-shadow" />}
-                <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Color personalizado" className="absolute inset-0 size-full cursor-pointer opacity-0" />
-              </label>
-            </div>
-          </div>
-          {stage.kind === "OPEN" ? (
+          <SelectorDeColor color={color} onChange={setColor} />
+          {stage.kind === "OPEN" && !stage.flow ? (
             <Field label="¿Qué tan probable es que las personas en esta etapa realicen una compra?" hint="Con este porcentaje se calcula el «esperado» de la columna: el total por esta probabilidad.">
               <div className="flex items-center gap-2">
                 <input type="range" min={0} max={100} step={5} value={probabilidad} onChange={(e) => setProbTxt(e.target.value)} aria-label="Probabilidad de compra (barra)" className="h-2 min-w-0 flex-1 cursor-pointer accent-[var(--color-primary,#e11d2e)]" />
@@ -260,20 +267,25 @@ export function MenuDeColumna({ stage, cards, otrasAbiertas, abiertasEnTotal }: 
 }
 
 /** Al final del tablero: una columna nueva (queda antes de Ganado y Perdido). */
-export function BotonAgregarColumna({ pipelineId }: { pipelineId: string }) {
+export function BotonAgregarColumna({ pipelineId, libre = false }: { pipelineId: string; /** Embudo libre: ofrece también la columna libre (de proceso), que viene elegida. */ libre?: boolean }) {
   const { addStage } = usePipelineMutations();
   const [abierto, setAbierto] = useState(false);
   const [nombre, setNombre] = useState("");
   const [probTxt, setProbTxt] = useState("10");
-  const [tipo, setTipo] = useState<"OPEN" | "WON" | "LOST">("OPEN");
+  const tipoInicial = libre ? "FREE" : "OPEN";
+  const [tipo, setTipo] = useState<"OPEN" | "WON" | "LOST" | "FREE">(tipoInicial);
+  // Sin tocar el color, Ganado y Perdido nacen verde y rojo; con la paleta se elige otro.
+  const [colorElegido, setColorElegido] = useState<string | null>(null);
+  const colorMostrado = colorElegido ?? (tipo === "WON" ? "#16a34a" : tipo === "LOST" ? "#dc2626" : COLORES[0]);
   const probabilidad = Math.min(100, Math.max(0, Math.round(Number(probTxt) || 0)));
   const cerrar = () => {
     setAbierto(false);
     setNombre("");
     setProbTxt("10");
-    setTipo("OPEN");
+    setTipo(tipoInicial);
+    setColorElegido(null);
   };
-  const guardar = () => nombre.trim() && addStage.mutate({ pipelineId, name: nombre.trim(), kind: tipo, ...(tipo === "OPEN" ? { probability: probabilidad } : {}) }, { onSuccess: cerrar });
+  const guardar = () => nombre.trim() && addStage.mutate({ pipelineId, name: nombre.trim(), kind: tipo, ...(tipo === "OPEN" ? { probability: probabilidad } : {}), ...(colorElegido ? { color: colorElegido } : {}) }, { onSuccess: cerrar });
   return (
     <>
       <button
@@ -287,7 +299,7 @@ export function BotonAgregarColumna({ pipelineId }: { pipelineId: string }) {
         open={abierto}
         onOpenChange={(v) => !v && cerrar()}
         title="Agregar columna"
-        description={tipo === "OPEN" ? "Queda después de las columnas abiertas y antes de las de cierre." : "Queda al final del embudo, con las columnas de cierre."}
+        description={tipo === "OPEN" || tipo === "FREE" ? "Queda después de las columnas abiertas y antes de las de cierre." : "Queda al final del embudo, con las columnas de cierre."}
         footer={
           <>
             <Button variant="ghost" onClick={cerrar}>
@@ -304,6 +316,7 @@ export function BotonAgregarColumna({ pipelineId }: { pipelineId: string }) {
           <Field label="Tipo de columna">
             <div role="radiogroup" aria-label="Tipo de columna" className="grid gap-2">
               {([
+                ...(libre ? ([["FREE", "Libre", "Un paso de tu proceso, sin dinero ni probabilidad (por ejemplo, «por responder»)."]] as const) : []),
                 ["OPEN", "Oportunidad abierta", "Personas que aún pueden comprar o que están en un proceso."],
                 ["WON", "Venta concretada", "Cierre con éxito: se pide el valor final."],
                 ["LOST", "Venta perdida", "Cierre sin éxito: se pide el motivo."],
@@ -318,6 +331,7 @@ export function BotonAgregarColumna({ pipelineId }: { pipelineId: string }) {
               ))}
             </div>
           </Field>
+          <SelectorDeColor color={colorMostrado} onChange={setColorElegido} />
           {tipo === "OPEN" ? (
             <Field label="¿Qué tan probable es que las personas en esta etapa realicen una compra?" hint="Con este porcentaje se calcula el «esperado» de la columna: el total por esta probabilidad.">
               <div className="flex items-center gap-2">

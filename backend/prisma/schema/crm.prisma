@@ -6,6 +6,12 @@ enum StageKind {
   LOST
 }
 
+/// Tipo de embudo: de ventas (dinero, probabilidad, cierre) o libre (procesos; puede llevar columnas de venta).
+enum PipelineKind {
+  SALES
+  FREE
+}
+
 model Pipeline {
   id        String   @id @default(cuid())
   accountId String
@@ -13,6 +19,7 @@ model Pipeline {
   isDefault Boolean  @default(false)
   /// Orden de las pestañas del embudo (se cambia arrastrando)
   position  Int      @default(0)
+  kind      PipelineKind @default(SALES)
   /// El número (canal) al que pertenece: cada número tiene como máximo un embudo. Sin número = embudo antiguo.
   channelId String?  @unique
   createdAt DateTime @default(now())
@@ -39,6 +46,8 @@ model Stage {
   /// Etapa que cuenta como lead calificado
   isQualified Boolean   @default(false)
   color       String?
+  /// Columna libre (de proceso): abierta, sin probabilidad ni dinero a la vista.
+  flow        Boolean   @default(false)
 
   pipeline      Pipeline      @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
   opportunities Opportunity[]

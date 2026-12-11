@@ -13,6 +13,13 @@ export const DEFAULT_STAGES = [
   { name: 'Perdido', probability: 0, kind: 'LOST' as const, color: '#dc2626' },
 ];
 
+/** Columnas de un embudo libre nuevo: pasos de proceso, sin probabilidad ni dinero. */
+export const DEFAULT_FREE_STAGES = [
+  { name: 'Por hacer', probability: 0, kind: 'OPEN' as const, flow: true, color: '#71717a' },
+  { name: 'En proceso', probability: 0, kind: 'OPEN' as const, flow: true, color: '#3b82f6' },
+  { name: 'Terminado', probability: 0, kind: 'OPEN' as const, flow: true, color: '#16a34a' },
+];
+
 export const DEFAULT_LOST_REASONS = ['Precio', 'Eligió a la competencia', 'No respondió', 'No era el momento', 'Otro'];
 
 export const DEFAULT_TAGS = [

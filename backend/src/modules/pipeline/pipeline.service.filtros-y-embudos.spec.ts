@@ -51,7 +51,7 @@ describe('PipelineService: varios embudos', () => {
     const prisma = { pipeline: { findMany: vi.fn(async () => [{ position: 0 }, { position: 1 }]), create }, stage: { createMany } };
     // La segunda lectura (la lista final) también pasa por findMany.
     await TenantContext.run(dueno, () => servicio(prisma).createPipeline('Postventa'));
-    expect(create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Postventa', position: 2, channelId: null, isDefault: false } });
+    expect(create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Postventa', position: 2, channelId: null, isDefault: false, kind: 'SALES' } });
     const data = createMany.mock.calls[0]![0].data;
     expect(data).toHaveLength(6);
     expect(data.every((s) => s.accountId === 'acc-1' && s.pipelineId === 'nuevo')).toBe(true);
@@ -61,7 +61,7 @@ describe('PipelineService: varios embudos', () => {
     const create = vi.fn(async (_args: unknown) => ({ id: 'primero' }));
     const prisma = { pipeline: { findMany: vi.fn(async () => []), create }, stage: { createMany: vi.fn(async () => ({ count: 6 })) } };
     await TenantContext.run(dueno, () => servicio(prisma).createPipeline('Ventas'));
-    expect(create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Ventas', position: 0, channelId: null, isDefault: true } });
+    expect(create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Ventas', position: 0, channelId: null, isDefault: true, kind: 'SALES' } });
   });
 
   it('se puede borrar cualquier embudo, también con oportunidades: se van sus oportunidades y etapas', async () => {
@@ -190,7 +190,7 @@ describe('PipelineService: un embudo por número', () => {
   it('crea el embudo ligado al número elegido', async () => {
     const prisma = base(null);
     await TenantContext.run(dueno, () => servicio(prisma).createPipeline('Ventas 1', 'n1'));
-    expect(prisma.pipeline.create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Ventas 1', position: 0, channelId: 'n1', isDefault: true } });
+    expect(prisma.pipeline.create).toHaveBeenCalledWith({ data: { accountId: 'acc-1', name: 'Ventas 1', position: 0, channelId: 'n1', isDefault: true, kind: 'SALES' } });
   });
 
   it('no deja crear un segundo embudo para el mismo número', async () => {
@@ -249,6 +249,22 @@ describe('PipelineService: columnas desde el tablero', () => {
     expect(update.mock.calls.map((c) => (c as unknown as [{ where: { id: string } }])[0].where.id)).toEqual(['a', 'b', 'w', 'l', 'n']);
     await TenantContext.run(dueno, () => servicio(prisma).addStage('p', 'Descartado', 55, 'LOST'));
     expect(create).toHaveBeenLastCalledWith({ data: expect.objectContaining({ kind: 'LOST', probability: 0 }) });
+  });
+
+  it('en un embudo libre se pueden crear columnas libres (abiertas, sin probabilidad) y de venta; el embudo libre nace con columnas libres', async () => {
+    const update = vi.fn(async () => ({}));
+    const create = vi.fn(async () => ({ id: 'n' }));
+    const prisma = conTx({ stage: { create, update } });
+    await TenantContext.run(dueno, () => servicio(prisma).addStage('p', 'Por responder', 55, 'FREE', '#3b82f6'));
+    expect(create).toHaveBeenLastCalledWith({ data: expect.objectContaining({ flow: true, probability: 0, color: '#3b82f6' }) });
+    expect(update.mock.calls.map((c) => (c as unknown as [{ where: { id: string } }])[0].where.id)).toEqual(['a', 'b', 'n', 'w', 'l']);
+    const createMany = vi.fn(async () => ({}));
+    const pCreate = vi.fn(async () => ({ id: 'np' }));
+    const prisma2 = { pipeline: { findMany: vi.fn(async () => []), create: pCreate, findFirst: vi.fn() }, stage: { createMany }, channelConnection: { findFirst: vi.fn() } };
+    await TenantContext.run(dueno, () => servicio(prisma2).createPipeline('Procesos', null, 'FREE'));
+    expect(pCreate).toHaveBeenCalledWith({ data: expect.objectContaining({ kind: 'FREE' }) });
+    const filas = (createMany.mock.calls[0] as unknown as [{ data: { flow: boolean; kind: string }[] }])[0].data;
+    expect(filas.every((f) => f.flow && f.kind === 'OPEN')).toBe(true);
   });
 
   it('la probabilidad de una columna abierta se edita; en Ganado y Perdido no', async () => {
