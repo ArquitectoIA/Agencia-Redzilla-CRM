@@ -355,7 +355,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         {!readOnly ? <NextActionBar conversationId={conversation.id} personId={conversation.personId} /> : null}
 
         <div className="relative flex min-h-0 flex-1 flex-col">
-        <div ref={scrollRef} onScroll={alDesplazar} className="chat-pattern scroll-thin flex-1 space-y-1.5 overflow-y-auto px-4 py-4 md:px-8">
+        <div ref={scrollRef} onScroll={alDesplazar} className="chat-pattern scroll-fino flex-1 space-y-1.5 overflow-y-auto px-4 py-4 md:px-8">
           {hayMasAnteriores ? (
             <div className="flex justify-center pb-2">
               <Button

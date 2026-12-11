@@ -115,17 +115,15 @@ export function ConversationItem({
           }
         }}
         className={cn(
-          "relative flex border-b border-border/60 transition select-none hover:bg-surface-2/70 md:select-auto [-webkit-touch-callout:none]",
+          "relative mx-1.5 my-0.5 flex rounded-xl transition select-none hover:bg-surface-2/70 md:select-auto [-webkit-touch-callout:none]",
           medidas.fila,
           // Prioridad de colores: elegida (verde) > fijada (ámbar) > sin leer (rojizo). Al soltar la elegida, vuelve a su color.
-          // Además del fondo, el borde del recuadro toma el mismo color (anillo por dentro, para que no mueva nada).
-          sinLeer && !active && !c.pinned && "bg-brand-soft ring-2 ring-inset ring-brand/50 hover:bg-brand-soft",
-          c.pinned && !active && "bg-warning/15 ring-2 ring-inset ring-warning/60 hover:bg-warning/20",
-          active && "bg-success/10 ring-2 ring-inset ring-success/70 hover:bg-success/10",
-          seleccion?.marcada && "bg-success/10 ring-2 ring-inset ring-success/60 hover:bg-success/10",
+          sinLeer && !active && !c.pinned && "bg-brand-soft hover:bg-brand-soft",
+          c.pinned && !active && "bg-warning/15 hover:bg-warning/20",
+          active && "bg-success/15 hover:bg-success/15",
+          seleccion?.marcada && "bg-success/15 hover:bg-success/15",
         )}
       >
-        {active || sinLeer || c.pinned ? <span className={cn("absolute inset-y-0 left-0 w-[3px]", active ? "bg-success" : c.pinned ? "bg-warning" : "bg-brand")} /> : null}
         {seleccion ? (
           <span
             role="checkbox"

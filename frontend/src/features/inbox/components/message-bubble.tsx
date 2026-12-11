@@ -673,8 +673,11 @@ export function MessageBubble({ m, authorName, contactName, acciones, seleccion 
       ) : null}
       <div
         className={cn(
-          "group/burbuja relative max-w-[78%] rounded-2xl px-3.5 py-2 text-[14px] leading-relaxed shadow-card",
-          inbound ? "rounded-tl-md bg-bubble-in" : m.senderType === "USER" ? "rounded-tr-md bg-bubble-advisor" : "rounded-tr-md bg-bubble-ai",
+          "group/burbuja relative max-w-[78%] rounded-2xl px-3.5 py-2 text-[14px] leading-relaxed shadow-card before:absolute before:top-0 before:h-3 before:w-2 before:content-['']",
+          // La punta de la burbuja, como en WhatsApp: a la izquierda si habla el cliente, a la derecha si habla el equipo o la IA.
+          inbound
+            ? "rounded-tl-none bg-bubble-in before:-left-2 before:bg-bubble-in before:[clip-path:polygon(100%_0,100%_100%,0_0)]"
+            : cn("rounded-tr-none before:-right-2 before:[clip-path:polygon(0_0,100%_0,0_100%)]", m.senderType === "USER" ? "bg-bubble-advisor before:bg-bubble-advisor" : "bg-bubble-ai before:bg-bubble-ai"),
           m.status === "FAILED" && "ring-1 ring-danger/40",
           m.optimistic && "opacity-80",
         )}
