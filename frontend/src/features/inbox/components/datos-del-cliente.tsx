@@ -9,7 +9,7 @@ import { abreviarId, datosDelCliente, telefonoParaCopiar } from "../lib/datos-de
 import type { ChannelType } from "../types";
 
 /** Un dato del cliente en una pastilla de color: se copia con un toque y por un momento muestra el ✓. */
-function Chip({ etiqueta, icono, texto, completo, copia, tono }: { etiqueta: string; icono?: ReactNode; texto: string; completo: string; copia: string; tono: string }) {
+function Chip({ etiqueta, icono, texto, completo, copia, tono, encoge }: { etiqueta: string; icono?: ReactNode; texto: string; completo: string; copia: string; tono: string; encoge?: boolean }) {
   const [copiado, setCopiado] = useState(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => void (temporizador.current && clearTimeout(temporizador.current)), []);
@@ -31,18 +31,18 @@ function Chip({ etiqueta, icono, texto, completo, copia, tono }: { etiqueta: str
       onClick={copiar}
       title={`${etiqueta}: ${completo} · toca para copiar`}
       aria-label={`${texto}, copiar ${etiqueta.toLowerCase()}`}
-      className={cn("group inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full px-2 text-[12px] font-semibold tabular-nums transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand", tono)}
+      className={cn("group inline-flex h-[22px] items-center gap-1 rounded-full px-2 text-[12px] font-semibold tabular-nums transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand", encoge ? "min-w-0 shrink" : "shrink-0", tono)}
     >
       {icono ? <span aria-hidden className="[&_svg]:size-3.5">{icono}</span> : null}
-      {texto}
-      <span aria-hidden className="ml-0.5 opacity-50 transition group-hover:opacity-100 [&_svg]:size-3">{copiado ? <Check /> : <Copy />}</span>
+      <span className={encoge ? "min-w-0 truncate" : undefined}>{texto}</span>
+      <span aria-hidden className="ml-0.5 shrink-0 opacity-50 transition group-hover:opacity-100 [&_svg]:size-3">{copiado ? <Check /> : <Copy />}</span>
     </button>
   );
 }
 
 /**
  * Debajo del nombre del chat, en pastillas de color: el teléfono, el ID y el usuario del cliente (el canal va junto al nombre).
- * Lo que el cliente no tiene no se muestra. Si no caben, la fila se desliza de lado.
+ * Lo que el cliente no tiene no se muestra. Si no caben, el usuario (la última pastilla) se acorta con «…» en vez de cortarse a medias; el resto se desliza de lado.
  */
 export function DatosDelCliente({ identificadores, canal }: { identificadores: readonly { type: string; value: string }[]; canal: ChannelType }) {
   const { telefono, id, usuario } = datosDelCliente(identificadores, canal);
@@ -54,7 +54,7 @@ export function DatosDelCliente({ identificadores, canal }: { identificadores: r
         <Chip key={telefono} etiqueta="Teléfono" icono={<Phone />} texto={formatPhone(telefono)} completo={formatPhone(telefono)} copia={telefonoParaCopiar(telefono)} tono="bg-success/12 text-success" />
       ) : null}
       {id ? <Chip key={id} etiqueta="ID" icono={<Fingerprint />} texto={abreviarId(id)} completo={id} copia={id} tono="bg-info/12 text-info" /> : null}
-      {usuario ? <Chip key={usuario} etiqueta="Usuario" icono={null} texto={`@${usuario}`} completo={`@${usuario}`} copia={`@${usuario}`} tono="bg-violet-500/12 text-violet-700 dark:text-violet-300" /> : null}
+      {usuario ? <Chip key={usuario} etiqueta="Usuario" icono={null} encoge texto={`@${usuario}`} completo={`@${usuario}`} copia={`@${usuario}`} tono="bg-violet-500/12 text-violet-700 dark:text-violet-300" /> : null}
     </div>
   );
 }
