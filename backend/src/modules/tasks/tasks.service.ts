@@ -148,6 +148,15 @@ export class TasksService {
     return updated;
   }
 
+  /** Cierra la siguiente acción abierta de una conversación (la reemplaza un mensaje programado). Devuelve cuántas cerró. */
+  async dismissNextAction(accountId: string, conversationId: string): Promise<number> {
+    const res = await this.prisma.task.updateMany({
+      where: { accountId, conversationId, isNextAction: true, status: 'OPEN' },
+      data: { status: 'DISMISSED', completedAt: new Date() },
+    });
+    return res.count;
+  }
+
   nextActionFor(conversationId: string) {
     return this.prisma.task.findFirst({
       where: { accountId: TenantContext.current().accountId, conversationId, isNextAction: true, status: 'OPEN' },

@@ -30,7 +30,7 @@ function setup(f: { role?: 'ADMIN' | 'VIEWER'; flow?: Record<string, unknown> | 
     emitConversation: vi.fn(async () => undefined),
   };
   const engine = { runManually: vi.fn(async (..._a: unknown[]) => ({ ok: true }) as { ok: true } | { ok: false; reason: string }) };
-  const service = new RemindersService(prisma as never, inbox as never, engine as never);
+  const service = new RemindersService(prisma as never, inbox as never, engine as never, {} as never);
   vi.useFakeTimers();
   vi.setSystemTime(ahora);
   const as = <T>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: f.role ?? 'ADMIN', isPlatformAdmin: false }, fn);
