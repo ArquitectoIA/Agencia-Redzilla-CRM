@@ -114,7 +114,7 @@ Asesores (y gerentes) que atienden chats en la bandeja y cierran cada conversaci
 - **suposición tomada** — Que el asesor escriba a mano otro mensaje al cliente **no** cancela el programado (solo cancela que el cliente escriba). *Riesgo:* puede salir un seguimiento tras una respuesta ya dada por el asesor.
 - **suposición tomada** — Las siguientes acciones abiertas antes del cambio no se convierten ni se borran. *Base:* no hay texto que inventar.
 - **decisión diferida** — Plantillas y flujos dentro del siguiente mensaje; repetidos; adjuntos.
-- **área no formulable → resuelta** — Quién lee hoy la «siguiente acción»: solo la franja del chat, la lista de tareas, la entrega de la IA y el resumen de la IA. No hay informes ni tableros que la cuenten (revisado en el código el 2026-12-11).
+- **suposición tomada** (antes área no formulable) — Quién lee hoy la «siguiente acción»: solo la franja del chat, la lista de tareas, la entrega de la IA y el resumen de la IA. No hay informes ni tableros que la cuenten (revisado en el código el 2026-12-11).
 
 ## Clarifications
 
