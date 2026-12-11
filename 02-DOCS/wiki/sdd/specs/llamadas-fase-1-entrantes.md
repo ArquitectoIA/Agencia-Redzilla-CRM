@@ -6,13 +6,13 @@ tags: [sdd, spec]
 timestamp: 2026-12-11T12:00:00Z
 topic: sdd
 slug: llamadas-fase-1-entrantes
-status: draft
+status: approved
 branch: docs/llamadas-fase-1-spec
 ---
 
 # Spec — Llamadas de WhatsApp que entran (fase 1)
 
-> Slug: `llamadas-fase-1-entrantes` · Status: draft (pendiente de aprobación de la persona responsable) · Created: 2026-12-11
+> Slug: `llamadas-fase-1-entrantes` · Status: approved (2026-12-11, persona responsable) · Created: 2026-12-11
 > Inherits: [constitution](../constitution.md)
 
 ## Problem & why
@@ -100,7 +100,7 @@ Asesores y gerentes que atienden la bandeja, con el CRM abierto en su navegador,
 
 ## Points to clarify
 - **suposición tomada** — El aviso va a la persona asignada y, si no hay asignada, a todo el equipo con acceso (decidido por la persona responsable el 2026-12-11). *Base:* su respuesta. *Riesgo:* si la asignada está ausente y conectada, no contesta; por eso se pasa al equipo si no está conectada.
-- **pregunta abierta** — ¿Qué horario queda por defecto en una cuenta al activarle las llamadas? El horario es por cuenta; falta el horario inicial.
+- **suposición tomada** — Al activar llamadas en una cuenta, el horario inicial es lunes a viernes de 8:00 a 18:00, editable. *Base:* la persona responsable aprobó sin fijar otro. *Riesgo:* horario que no calza con la operación; se cambia desde la configuración de la cuenta.
 - **suposición tomada** — Sin nadie conectado se avisa por notificaciones del dispositivo y al gerente. *Base:* propuesta aceptada por la persona responsable el 2026-12-11. *Riesgo:* depende de que las notificaciones del dispositivo ya funcionen.
 - **suposición tomada** — La fase 1 se prueba solo con el número de prueba en API pura. *Base:* es lo que la persona responsable tiene hoy. *Riesgo:* con otro número puede variar lo que Meta permite.
 - **suposición tomada** — Colombia está dentro de los países donde Meta permite las llamadas de clientes a empresas. *Base:* ninguna fuente leída lo excluye. *Riesgo:* si no está permitido, la fase se detiene antes de construir; se confirma con una llamada real.
