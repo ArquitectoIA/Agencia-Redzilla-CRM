@@ -39,6 +39,8 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
   const [descargando, setDescargando] = useState(false);
   const [fase, setFase] = useState<FaseDescarga>("preparando");
   const [fraccion, setFraccion] = useState<number | null>(null);
+  /** Nombre del archivo en curso: el que dará el servidor (misma fecha de Bogotá) y, al llegar, el real. */
+  const [archivo, setArchivo] = useState<string>();
 
 
   const alternar = (k: ExportColumnKey) => setDatos((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
@@ -49,6 +51,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
     setFase("preparando");
     setFraccion(null);
     setError(null);
+    setArchivo(`contactos-${new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(new Date())}.${conMedios ? "zip" : formato}`);
     try {
       const columns = TODAS.filter((k) => datos.includes(k)); // en el orden de la pantalla
       const { blob, filename } = await contactsService.exportar(
@@ -63,17 +66,19 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
           setFraccion(a.fraccion);
         },
       );
+      const nombre = filename ?? `contactos.${conMedios ? "zip" : formato}`;
+      setArchivo(nombre);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = filename ?? `contactos.${conMedios ? "zip" : formato}`;
+      a.download = nombre;
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       setFase("listo");
       toast.success("Archivo descargado");
-      await new Promise((r) => setTimeout(r, 1400)); // un momento para ver el 100 %
+      await new Promise((r) => setTimeout(r, conMedios ? 3200 : 1400)); // un momento para ver el 100 % (y leer cómo abrir el .zip)
       onOpenChange(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo generar el archivo");
@@ -97,7 +102,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
         <>
           <p className="mr-auto self-center pt-1.5 text-[12.5px] text-muted">
             Se descarga como <strong className="text-foreground">{conMedios ? "ZIP (.zip)" : "Excel (.xlsx)"}</strong>
-            {conMedios ? " con la hoja y una carpeta por contacto" : ""}
+            {conMedios ? " con la hoja, un index.html para verlo ordenado y una carpeta por contacto" : ""}
           </p>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={descargando}>
             Cancelar
@@ -109,7 +114,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
         )
       }
     >
-      {descargando ? <ProgresoDescarga fase={fase} fraccion={fraccion} pesado={conMedios} /> : null}
+      {descargando ? <ProgresoDescarga fase={fase} fraccion={fraccion} pesado={conMedios} archivo={archivo} /> : null}
       <div className={cn("space-y-5", descargando && "hidden")}>
         {error ? <Aviso>{error}</Aviso> : null}
 

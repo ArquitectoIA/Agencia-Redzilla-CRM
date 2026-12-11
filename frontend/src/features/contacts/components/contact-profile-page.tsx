@@ -294,7 +294,8 @@ export function ContactProfilePage({ personId, variant = "page", onChat }: { per
                 </select>
               }
             />
-            <div className="px-5 pt-3 pb-5">
+            {/* Con scroll propio: una historia larga no alarga toda la hoja de vida. */}
+            <div className="scroll-brand max-h-[26rem] overflow-y-auto px-5 pt-3 pb-5">
               {/* Continuidad: una sola línea */}
               <ol className="relative space-y-4 border-l-2 border-border pl-5">
                 {timeline
