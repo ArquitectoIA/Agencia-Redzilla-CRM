@@ -740,7 +740,8 @@ export class IdentityService {
       this.prisma.identitySuggestion.deleteMany({ where: { accountId, OR: [{ personId: { in: found } }, { candidateId: { in: found } }] } }),
       this.prisma.person.deleteMany({ where: { accountId, id: { in: found } } }),
     ]);
-    await this.audit.log('person.deleted', 'Person', found.join(','), { count: found.length, by: userId });
+    // Los ids van en el detalle: en entityId una lista larga (150 contactos ≈ 5 400 caracteres) no cabe en el índice por entidad.
+    await this.audit.log('person.deleted', 'Person', undefined, { count: found.length, ids: found, by: userId });
     return { deleted: found.length };
   }
 

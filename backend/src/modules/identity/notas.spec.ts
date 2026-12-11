@@ -83,6 +83,14 @@ describe('Eliminar contactos desde Contactos', () => {
     expect(p.identitySuggestion.deleteMany).toHaveBeenCalled();
   });
 
+  it('en la auditoría deja la lista de ids en el detalle, no en entityId (una lista larga no cabe en el índice por entidad)', async () => {
+    const ids = Array.from({ length: 150 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    const { service, as } = conBorrado('ADMIN', ids);
+    await as(() => service.removeMany(ids));
+    const log = (service as unknown as { audit: { log: ReturnType<typeof vi.fn> } }).audit.log;
+    expect(log).toHaveBeenCalledWith('person.deleted', 'Person', undefined, { count: 150, ids, by: expect.any(String) });
+  });
+
   it('si ninguno es de esta cuenta, no borra nada', async () => {
     const { service, as, p } = conBorrado('ADMIN', []);
     expect(await as(() => service.removeMany(['ajeno']))).toEqual({ deleted: 0 });
