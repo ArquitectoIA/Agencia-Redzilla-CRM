@@ -9,7 +9,7 @@ import { useSession } from "@/features/auth/store/session.store";
 import { aplicarAviso, broadcastsKeys, type BroadcastNotice } from "@/features/broadcasts";
 import { inboxKeys } from "@/features/inbox/hooks/use-inbox";
 import { inboxService } from "@/features/inbox/api/inbox.service";
-import { combinarMensaje } from "@/features/inbox/lib/mensajes";
+import { combinarMensaje, mezclarMensajes } from "@/features/inbox/lib/mensajes";
 import { debeSonar, prepararSonido, sonarMensaje } from "@/features/inbox/lib/sonido";
 import { pushService } from "@/features/push/api/push.service";
 import type { ConversationListItem, Message } from "@/features/inbox/types";
@@ -108,6 +108,24 @@ export function RealtimeBridge() {
       });
     };
 
+    // Si la conexión se cae y vuelve, los avisos de ese rato se perdieron: se piden de nuevo los chats, los contadores y lo último de
+    // cada chat abierto (sin tirar el historial ya cargado). Sin esto, un mensaje nuevo solo aparecía al cambiar de chat.
+    const alReconectar = () => {
+      qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
+      qc.invalidateQueries({ queryKey: inboxKeys.counts(acc) });
+      for (const [key] of qc.getQueriesData<Message[]>({ queryKey: ["inbox", acc, "messages"] })) {
+        const id = String(key[3]);
+        qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, id) });
+        inboxService
+          .messages(id)
+          .then((ultimos) => qc.setQueryData<Message[]>(key, (old) => (old ? mezclarMensajes(old, ultimos) : old)))
+          .catch(() => {
+            /* Sin red todavía: se vuelve a intentar en la próxima reconexión. */
+          });
+      }
+    };
+    socket.io.on("reconnect", alReconectar);
+
     // Al (re)conectar, la presencia cambia en el servidor: refrescamos el equipo.
     socket.on("connect", onPresence);
     socket.on("connect", onBroadcastsResync);
@@ -124,6 +142,7 @@ export function RealtimeBridge() {
     return () => {
       window.removeEventListener("pointerdown", prepararSonido);
       window.removeEventListener("keydown", prepararSonido);
+      socket.io.off("reconnect", alReconectar);
       socket.off("connect", onPresence);
       socket.off("connect", onBroadcastsResync);
       socket.off("broadcast.updated", onBroadcast);
