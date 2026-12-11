@@ -55,7 +55,7 @@ Quien lleva el negocio (dueño, administración, gerencia) decide el modo y mira
 
 ## What the user can do
 
-- Dueño, administración y gerencia pueden **activar o desactivar el modo entrenamiento** de la cuenta, desde la página del agente de IA.
+- Dueño y administración pueden **activar o desactivar el modo entrenamiento** de la cuenta, desde la página del agente de IA (la gerencia lo ve).
 - Con el modo entrenamiento activo, cuando un cliente escribe en un chat que atiende la IA, la persona asesora ve en el cuadro de escribir una **respuesta propuesta** marcada como de la IA. Puede **enviarla tal cual**, **editarla y enviarla** o **descartarla** (escribir otra cosa o limpiar el cuadro).
 - Con el botón «Sugerir» (que ya existe) pasa lo mismo: lo propuesto se guarda y se mide.
 - Dueño, administración y gerencia ven en la página del agente cuántas propuestas se resolvieron, el porcentaje de acierto y una recomendación de si ya conviene pasar a modo activo. Cambiar a modo activo lo hacen ellos.
@@ -102,7 +102,7 @@ Quien lleva el negocio (dueño, administración, gerencia) decide el modo y mira
 - **AC5.** Given el modo entrenamiento apagado, When el cliente escribe en un chat que atiende la IA, Then el comportamiento es el de hoy (responde sola si `autoReply` está activo; solo analiza si no).
 - **AC6.** Given una propuesta pendiente, When el cliente escribe de nuevo antes de usarla, Then la anterior queda «reemplazada» y, en modo entrenamiento, se genera una nueva.
 - **AC7.** Given una propuesta pendiente, When la persona envía otro texto distinto sin relación o la descarta, Then queda «no usada».
-- **AC8.** Given sugerencias resueltas, When dueño, administración o gerencia abren la página del agente, Then ven cuántas se resolvieron, el porcentaje de acierto y la recomendación; y cambiar de modo **no** ocurre solo.
+- **AC8.** Given sugerencias resueltas, When dueño, administración o gerencia abren la página del agente, Then ven cuántas se resolvieron, el porcentaje de acierto y la recomendación; y cambiar de modo **no** ocurre solo (solo dueño y administración pueden cambiarlo).
 - **AC9.** Given otra cuenta u otro rol, When intentan ver o resolver sugerencias o cambiar el modo, Then una cuenta ajena no las ve (404), el observador no puede enviar ni cambiar el modo (403) y un asesor solo ve las de sus chats.
 - **AC10.** Given el modo entrenamiento activo y la IA sin servicio o sin presupuesto, When el cliente escribe, Then no hay propuesta ni envío y el chat se entrega a una persona como hoy.
 
@@ -111,7 +111,8 @@ Quien lleva el negocio (dueño, administración, gerencia) decide el modo y mira
 - **suposición tomada** — En modo entrenamiento **el cliente espera** hasta que una persona apruebe la respuesta: no hay envío automático de respaldo. *Base:* es la condición de «entrenar antes de soltar» del video; un envío sin persona rompe la garantía. *Riesgo:* si nadie atiende, el cliente no recibe respuesta; se mitiga porque el chat cuenta como pendiente de respuesta para el equipo y los plazos de atención que ya existen siguen corriendo. Recomendación de uso: activarlo en horario con el equipo presente.
 - **suposición tomada** — «Acierto» = «enviada igual» o «editada» con **parecido de 80 % o más**; la recomendación de pasar a modo activo aparece con **al menos 30 resueltas y 90 % de acierto** sobre las últimas 50. *Base:* números sencillos y fáciles de explicar, sin estudio propio. *Riesgo:* pueden ser demasiado exigentes o laxos; se dejan como constantes del servidor para ajustarlas después con datos.
 - **suposición tomada** — El modo entrenamiento es **por cuenta**, no por conversación ni canal. *Base:* el video lo plantea como un interruptor del agente; la configuración del agente ya es por cuenta. *Riesgo:* no se puede entrenar solo un canal.
-- **suposición tomada** — Solo dueño, administración y gerencia cambian el modo y ven el acierto; las personas asesoras solo resuelven las propuestas de sus chats. *Base:* la configuración del agente ya tiene esa restricción.
+- **suposición tomada** — Dueño y administración cambian el modo; dueño, administración y gerencia ven el acierto; las personas asesoras solo resuelven las propuestas de sus chats. *Base:* la configuración del agente ya tiene esa restricción (cambiar = dueño y administración).
+- **decisión diferida** — Seguir proponiendo respuestas en chats que una persona ya tomó. Hoy, cuando una persona responde, la IA se pausa en ese chat (comportamiento que ya existe); por eso el entrenamiento mide **la primera respuesta de cada chat** y las sugerencias del botón. Tocar esa pausa es una entrega posterior.
 - **suposición tomada** — La propuesta se muestra **en el cuadro de escribir** (la persona la ve, la edita y envía con el botón de siempre), no en una bandeja aparte. *Base:* es el camino más corto y reutiliza el botón «Sugerir». *Riesgo:* con muchos chats, no hay una vista única de «propuestas por aprobar»; las bandejas filtradas por «sin responder» cubren la espera.
 - **decisión diferida** — Cuánto tiempo se guardan los textos de las sugerencias. Se define con la política de datos del producto.
 - **decisión diferida** — La IA operativa que lee las correcciones y propone cambios a las instrucciones; la cadena con varios modelos gratis y Nemotron; etiquetas, embudos e informes por IA.
