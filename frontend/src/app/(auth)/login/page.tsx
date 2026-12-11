@@ -57,6 +57,7 @@ export const metadata: Metadata = { title: "Iniciar sesión" };
  *  [P-1] Pie de página: «CRM + IA + API para negocios».
  *  [P-2] Lead / Respuesta / Venta: sin puntos ni relleno cuando están apagados (solo borde) y un punto entre cada uno (login-decoraciones.tsx).
  *  [P-3] El botón «Enlace» ahora dice «Correo» y usa un ícono de correo (login-form.tsx).
+ *  [Q-1] Tarjeta más ancha hacia los lados (de 1200 a 1340 px): ensancha tanto el panel oscuro como el blanco.
  *  [N-1] Las esquinas izquierdas del formulario blanco también son redondeadas, donde se une con el panel oscuro.
  *  [M-1] Ventanas flotantes con esquinas menos redondeadas (login-escena.tsx, login-decoraciones.tsx).
  *  [M-2] Ventanas flotantes en gris translúcido en vez de negro.
@@ -117,7 +118,7 @@ export default function LoginPage() {
       </div>
 
       {/* [C-7] La tarjeta no lleva fondo: el panel gris y el formulario blanco llenan cada uno su lado, sin franjas blancas en las esquinas */}
-      <div className="login-tarjeta relative z-10 grid w-full max-w-[1200px] overflow-hidden rounded-[24px] shadow-[0_50px_120px_-30px_rgba(0,0,0,0.75)] lg:min-h-[min(700px,calc(100vh-9rem))] lg:grid-cols-[1.1fr_1fr]">
+      <div className="login-tarjeta relative z-10 grid w-full max-w-[1340px] overflow-hidden rounded-[24px] shadow-[0_50px_120px_-30px_rgba(0,0,0,0.75)] lg:min-h-[min(700px,calc(100vh-9rem))] lg:grid-cols-[1.1fr_1fr]">
         <section className="login-panel relative z-10 hidden overflow-hidden rounded-r-[28px] shadow-[14px_0_36px_-18px_rgba(0,0,0,0.45)] lg:block" style={{ backgroundColor: GRIS }}>
           {/* [C-2][B-12] «CRM» grande con sombra roja y «API + IA» en etiqueta roja; el personaje queda por delante */}
           <div aria-label="CRM, API + IA" className="absolute inset-x-0 top-[4.5%] text-center select-none">
