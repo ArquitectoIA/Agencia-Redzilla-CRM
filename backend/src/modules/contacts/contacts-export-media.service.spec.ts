@@ -83,4 +83,23 @@ describe('exportar medios', () => {
     expect(partes).toHaveLength(2);
     expect(new Set(partes.map((p) => p.name)).size).toBe(2);
   });
+
+  it('con la hoja de datos agrega index.html primero: datos del contacto, mensajes y el archivo enlazado', async () => {
+    const { svc } = servicio(mensajes);
+    const partes = await TenantContext.run(dueno, () => svc.armar([{ id: 'p1', name: 'Ana', phone: '300' }], { messages: true, images: true }, { headers: ['Nombre', 'Correo'], rows: [['Ana', 'ana@correo.co']] }));
+    expect(partes[0]!.name).toBe('index.html');
+    const html = partes[0]!.data.toString('utf8');
+    expect(html).toContain('ana@correo.co');
+    expect(html).toContain('Ana-300/imagenes/');
+    expect(html).toContain('Hola');
+    expect(partes.some((p) => p.name === 'Ana-300/mensajes.txt')).toBe(true);
+  });
+
+  it('el visor lista también a los contactos sin mensajes', async () => {
+    const prisma = { message: { findMany: vi.fn(async () => []) } };
+    const svc = new ContactsExportMediaService(prisma as never, { getMedia: vi.fn() } as never);
+    const partes = await TenantContext.run(dueno, () => svc.armar([{ id: 'p3', name: 'Sin chat', phone: '' }], { messages: true }, { headers: ['Nombre'], rows: [['Sin chat']] }));
+    expect(partes).toHaveLength(1);
+    expect(partes[0]!.data.toString('utf8')).toContain('Sin chat');
+  });
 });

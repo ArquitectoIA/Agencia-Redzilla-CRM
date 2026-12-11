@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Download } from "lucide-react";
+import { Check, Download, FileArchive, FileSpreadsheet } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type FaseDescarga = "preparando" | "descargando" | "listo";
@@ -14,7 +14,7 @@ const TOPE_PREPARANDO = 85;
  * falta, pero siempre se ve que algo ocurre); cuando empieza a llegar, sigue el avance real; al terminar marca 100 %.
  * `pesado` (con mensajes y archivos) la hace avanzar más lento y avisa que puede tardar.
  */
-export function ProgresoDescarga({ fase, fraccion, pesado }: { fase: FaseDescarga; fraccion: number | null; pesado: boolean }) {
+export function ProgresoDescarga({ fase, fraccion, pesado, archivo }: { fase: FaseDescarga; fraccion: number | null; pesado: boolean; /** Nombre del archivo que se está generando y bajando. */ archivo?: string }) {
   const [segundos, setSegundos] = useState(0);
   useEffect(() => {
     if (fase !== "preparando") return;
@@ -29,7 +29,9 @@ export function ProgresoDescarga({ fase, fraccion, pesado }: { fase: FaseDescarg
   const titulo = fase === "listo" ? "¡Archivo listo!" : fase === "descargando" ? "Descargando tu archivo…" : "Preparando tu archivo…";
   const detalle =
     fase === "listo"
-      ? "La descarga empezó. Revisa tu carpeta de descargas."
+      ? pesado
+        ? "La descarga empezó. Descomprime el .zip y abre index.html: ahí ves todo ordenado."
+        : "La descarga empezó. Revisa tu carpeta de descargas."
       : fase === "descargando"
         ? "Ya casi, se está guardando en tu equipo."
         : pesado
@@ -55,6 +57,14 @@ export function ProgresoDescarga({ fase, fraccion, pesado }: { fase: FaseDescarg
         <div role="progressbar" aria-label="Avance de la descarga" aria-valuemin={0} aria-valuemax={100} aria-valuenow={entero} className="h-3 overflow-hidden rounded-full bg-surface-2">
           <div className={cn("h-full rounded-full transition-[width] duration-300 ease-out", fase === "listo" ? "bg-success" : "bg-brand")} style={{ width: `${entero}%` }} />
         </div>
+        {archivo ? (
+          <div className="mt-3 flex items-center justify-center gap-2 text-[12.5px]" aria-live="polite">
+            {pesado ? <FileArchive className="size-4 shrink-0 text-muted" aria-hidden /> : <FileSpreadsheet className="size-4 shrink-0 text-muted" aria-hidden />}
+            <span className="text-muted">{fase === "listo" ? "Archivo:" : fase === "descargando" ? "Descargando:" : "Armando:"}</span>
+            <strong className="truncate font-semibold text-foreground">{archivo}</strong>
+          </div>
+        ) : null}
+        {pesado && fase !== "listo" ? <p className="mt-1 text-center text-[11.5px] text-muted">Lleva la hoja de contactos, index.html para verlo ordenado y una carpeta por contacto.</p> : null}
       </div>
     </div>
   );

@@ -4,6 +4,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { extractLinks } from './contacts-media.service.js';
+import { construirVisor, type VisorContacto, type VisorMensaje } from './contacts-export-visor.js';
 
 /** Qué se lleva cada contacto además de sus datos: los mensajes escritos y/o los archivos del chat por tipo. */
 export const exportMediaSchema = z.object({
@@ -72,8 +73,11 @@ export class ContactsExportMediaService {
     private readonly inbox: InboxService,
   ) {}
 
-  /** Una carpeta por contacto con `mensajes.txt` y los archivos de los tipos elegidos. */
-  async armar(people: PersonaDeExportacion[], media: ExportMediaInput): Promise<ParteDelZip[]> {
+  /**
+   * Una carpeta por contacto con `mensajes.txt` y los archivos de los tipos elegidos.
+   * Con `hoja` (los mismos encabezados y filas del Excel, fila `i` = persona `i`) agrega además el `index.html`: el visor que se abre primero.
+   */
+  async armar(people: PersonaDeExportacion[], media: ExportMediaInput, hoja?: { headers: string[]; rows: string[][] }): Promise<ParteDelZip[]> {
     const { accountId } = TenantContext.current();
     const wanted = new Set<keyof typeof KIND_FOLDER>();
     if (media.images) wanted.add('IMAGE');
@@ -92,7 +96,11 @@ export class ContactsExportMediaService {
     const lista = people.slice(0, EXPORT_MEDIA_MAX_PEOPLE);
     if (people.length > lista.length) cortadoPorPersonas = true;
 
+    const visor: VisorContacto[] = [];
     for (const person of lista) {
+      const datosHoja = hoja ? hoja.headers.map((k, c) => ({ k, v: String(hoja.rows[people.indexOf(person)]?.[c] ?? '') })).filter((d) => d.v !== '') : [];
+      const entrada: VisorContacto = { nombre: person.name ?? 'Sin nombre', telefono: person.phone, datos: datosHoja, mensajes: [] };
+      visor.push(entrada);
       const messages = await this.prisma.message.findMany({
         where: { accountId, conversation: { personId: person.id } },
         orderBy: { createdAt: 'asc' },
@@ -110,6 +118,21 @@ export class ContactsExportMediaService {
         },
       });
       if (!messages.length) continue;
+
+      // Para el visor: cada mensaje con su texto (si se pidieron los mensajes) y su archivo; la ruta se completa al guardarlo en el zip.
+      const paraVisor = new Map<string, VisorMensaje>();
+      for (const m of messages) {
+        const quien = m.type === 'NOTE' ? 'Nota interna' : m.direction === 'INBOUND' ? (person.name ?? 'Cliente') : m.senderType === 'AI' ? 'IA' : 'Equipo';
+        const kind = m.attachment?.kind as keyof typeof KIND_FOLDER | undefined;
+        paraVisor.set(m.id, {
+          f: formatoFecha.format(m.createdAt),
+          q: quien,
+          c: m.conversation.channel.name,
+          e: m.type === 'NOTE' ? 'nota' : m.direction === 'INBOUND' ? 'in' : 'out',
+          t: media.messages ? (m.body ?? '') : '',
+          ...(m.attachment && kind ? { a: { tipo: kind, n: m.attachment.fileName ?? KIND_LABEL[kind] } } : {}),
+        });
+      }
 
       let carpeta = `${nombreSeguro(person.name, 'Sin nombre')}-${person.phone.replace(/\D/g, '') || person.id.slice(-6)}`;
       while (usados.has(carpeta)) carpeta += `-${person.id.slice(-4)}`;
@@ -129,7 +152,13 @@ export class ContactsExportMediaService {
         if (enlaces.length) parts.push({ name: `${carpeta}/enlaces.txt`, data: Buffer.from(`${[...new Set(enlaces)].join('\n')}\n`, 'utf8') });
       }
 
-      if (!wanted.size) continue;
+      const cerrarVisor = () => {
+        entrada.mensajes = [...paraVisor.values()].filter((v) => (media.messages ? true : !!v.a?.r));
+      };
+      if (!wanted.size) {
+        cerrarVisor();
+        continue;
+      }
       let n = 0;
       for (const m of messages) {
         const kind = m.attachment?.kind as keyof typeof KIND_FOLDER | undefined;
@@ -145,17 +174,22 @@ export class ContactsExportMediaService {
           n += 1;
           const base = nombreSeguro((m.attachment.fileName ?? '').replace(/\.[A-Za-z0-9]{1,8}$/, ''), KIND_LABEL[kind].toLowerCase(), 40);
           const fecha = formatoFecha.format(m.createdAt).replace(/[: ]/g, '-');
-          parts.push({ name: `${carpeta}/${KIND_FOLDER[kind]}/${fecha}_${String(n).padStart(3, '0')}_${base}.${extensionDe(m.attachment.fileName, file.mimeType || m.attachment.mimeType)}`, data: buffer });
+          const nombreEnZip = `${carpeta}/${KIND_FOLDER[kind]}/${fecha}_${String(n).padStart(3, '0')}_${base}.${extensionDe(m.attachment.fileName, file.mimeType || m.attachment.mimeType)}`;
+          parts.push({ name: nombreEnZip, data: buffer });
+          const v = paraVisor.get(m.id);
+          if (v?.a) v.a.r = nombreEnZip;
         } catch {
           fallidos += 1;
         }
       }
+      cerrarVisor();
       if (cortadoPorPeso) break;
     }
 
     if (cortadoPorPersonas) avisos.push(`Solo se incluyeron los mensajes y archivos de los primeros ${EXPORT_MEDIA_MAX_PEOPLE} contactos. Filtra por etiqueta o responsable y exporta por partes para el resto.`);
     if (cortadoPorPeso) avisos.push(`Se alcanzó el tope de ${Math.round(EXPORT_MEDIA_MAX_BYTES / 1024 / 1024)} MB: faltan archivos de los últimos contactos. Exporta por partes.`);
     if (fallidos) avisos.push(`${fallidos} archivo(s) no se pudieron descargar (el canal ya no los entrega).`);
+    if (hoja) parts.unshift({ name: 'index.html', data: Buffer.from(construirVisor({ generado: formatoFecha.format(new Date()), contactos: visor }), 'utf8') });
     if (avisos.length) parts.push({ name: 'LEEME.txt', data: Buffer.from(`${avisos.join('\n')}\n`, 'utf8') });
     return parts;
   }

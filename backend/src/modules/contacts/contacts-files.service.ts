@@ -184,7 +184,7 @@ export class ContactsFilesService {
     if (input.media && hasMedia(input.media)) {
       // Con mensajes o archivos: un .zip con la hoja de datos y una carpeta por contacto.
       const hoja = input.format === 'csv' ? { name: 'contactos.csv', data: buildCsv(headers, rows) } : { name: 'contactos.xlsx', data: buildXlsx(headers, rows) };
-      const partes = await this.exportMedia.armar(people, input.media);
+      const partes = await this.exportMedia.armar(people, input.media, { headers, rows }); // incluye el index.html: el visor que se abre primero
       return { filename: `contactos-${stamp}.zip`, contentType: 'application/zip', buffer: zip([hoja, ...partes]), rows: rows.length };
     }
     return input.format === 'csv'
