@@ -242,3 +242,9 @@ La persona responsable pidió que la imagen, el video o el documento de una plan
 - **El parecido se mide con coeficiente de Dice sobre bigramas de caracteres** del texto normalizado: barato, sin dependencia nueva, tolera ediciones pequeñas.
 - **Limitación aceptada:** al responder una persona, la IA se pausa en ese chat (ya existe), así que el entrenamiento mide la primera respuesta de cada chat y el botón «Sugerir».
 - **Cambiar el modo = dueño y administración** (la ruta de configuración que ya existe); la gerencia lo ve.
+
+## 2026-12-11 — Reintentos al guardar propuestas simultáneas  (feature: ia-entrenamiento, task: T004)
+Context   — Una prueba con la base real mostró que 3 propuestas a la vez en el mismo chat chocaban con el índice de «una pendiente por chat» y fallaban con un solo reintento.
+Options    — Un reintento; hasta 4 intentos; bloqueo explícito por chat.
+Decision   — Hasta 4 intentos antes de dejar subir el error.
+Why        — Cada choque deja pasar a otra petición; es lo más simple y la prueba real lo cubre.
