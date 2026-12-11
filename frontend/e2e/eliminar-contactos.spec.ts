@@ -58,7 +58,10 @@ test.describe("Eliminar contactos", () => {
     const marca = `Prueba${Date.now()}`;
     await abrir(app, "/contactos?nuevo=1");
     const v = app.getByRole("dialog", { name: /Nuevo contacto/ });
+    // El celular es obligatorio (número inventado y único por corrida) y, si la cuenta tiene varias líneas, también la línea.
+    await v.getByLabel(/Número de celular/).fill(`300${String(Date.now()).slice(-7)}`);
     await v.getByLabel(/Dirección de email/).fill(`${marca.toLowerCase()}@correo.co`);
+    if (await v.locator("select").count()) await v.locator("select").selectOption({ index: 1 });
     await v.getByLabel(/^Nombre/).fill(marca);
     await v.getByRole("button", { name: "Continuar" }).click();
     await expect(app).toHaveURL(/\/contactos(\/|\?c=)[a-z0-9]+$/); // la ficha del contacto nuevo

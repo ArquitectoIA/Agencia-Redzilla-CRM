@@ -23,7 +23,9 @@ function setup(seed: { phone: string; ownerId: string | null; accountId?: string
     identifiers.push({ accountId: s.accountId ?? 'acc-1', value: s.phone, personId: id, type: s.type ?? 'PHONE', scope: s.scope ?? '' });
   }
   const prisma = {
-    tag: { findFirst: vi.fn(async ({ where }: { where: { id: string; accountId: string } }) => (where.id === 'tag-1' && where.accountId === 'acc-1' ? { id: 'tag-1' } : null)) },
+    tag: { findFirst: vi.fn(async ({ where }: { where: { id: string; accountId: string } }) => (where.id === 'tag-1' && where.accountId === 'acc-1' ? { id: 'tag-1' } : null)) ,
+      findMany: vi.fn(async ({ where }: { where: { id: { in: string[] }; accountId: string } }) => where.id.in.filter((id) => ['tag-1', 'tag-2'].includes(id) && where.accountId === 'acc-1').map((id) => ({ id }))),
+    },
     personIdentifier: {
       createMany: vi.fn(async ({ data }: { data: { accountId: string; value: string; personId: string; type: string; scope: string }[] }) => {
         for (const d of data) {
@@ -84,7 +86,7 @@ function setup(seed: { phone: string; ownerId: string | null; accountId?: string
   return { service, prisma, people, identifiers, tags, events };
 }
 
-const OPTS = { ownerId: 'uploader', tagId: 'tag-1' };
+const OPTS: { ownerId: string | null; tagId: string; extraTagIds?: string[] } = { ownerId: 'uploader', tagId: 'tag-1' };
 
 describe('IdentityService.importContacts', () => {
   it('3 buenas, 1 sin teléfono y 1 repetida: 3 aceptadas y 2 rechazadas con su motivo', async () => {
@@ -274,4 +276,24 @@ describe('IdentityService.importContacts', () => {
       expect(people).toHaveLength(4);
     });
   });
+
+  it('sin asesor (ownerId null): los contactos nuevos quedan sin responsable', async () => {
+    const s = setup();
+    await s.service.importContacts('acc-1', [{ phone: '3001112233' }], { ...OPTS, ownerId: null });
+    expect(s.prisma.person.createMany.mock.calls[0][0].data[0].ownerId).toBeNull();
+  });
+
+  it('varias etiquetas: todas se ponen a cada contacto de la carga', async () => {
+    const s = setup();
+    await s.service.importContacts('acc-1', [{ phone: '3001112233' }, { phone: '3002223344' }], { ...OPTS, extraTagIds: ['tag-2'] });
+    const dadas = s.prisma.personTag.createMany.mock.calls.flatMap((c: { data: { tagId: string }[] }[]) => c[0].data.map((d) => d.tagId));
+    expect(dadas.filter((t) => t === 'tag-1')).toHaveLength(2);
+    expect(dadas.filter((t) => t === 'tag-2')).toHaveLength(2);
+  });
+
+  it('una etiqueta extra de otra cuenta se rechaza', async () => {
+    const { service } = setup();
+    await expect(service.importContacts('acc-1', [{ phone: '3001112233' }], { ...OPTS, extraTagIds: ['tag-ajena'] })).rejects.toThrow('Etiqueta no encontrada');
+  });
+
 });

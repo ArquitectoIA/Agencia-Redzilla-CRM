@@ -60,14 +60,14 @@ export function EmbudoContacto({ person, oportunidades, puedeEditar, ahora }: { 
                     const esActual = !enPerdida && i === actual;
                     return (
                       <li key={s.id} className="relative flex min-w-[3.1rem] flex-1 flex-col items-center text-center @md:min-w-[5rem]">
-                        {i > 0 ? <span className={cn("absolute top-3.5 right-1/2 h-0.5 w-full -translate-y-1/2", !enPerdida && i <= actual ? "bg-brand" : "bg-border")} aria-hidden /> : null}
+                        {i > 0 ? <span className={cn("absolute top-3.5 right-1/2 h-0.5 w-full -translate-y-1/2", !enPerdida && i <= actual ? "linea-llena bg-brand" : "bg-border")} style={!enPerdida && i <= actual ? { animationDelay: `${(i - 1) * 160}ms` } : undefined} aria-hidden /> : null}
                         <button
                           type="button"
                           disabled={!puedeEditar || mover.isPending || esActual}
                           onClick={() => elegir(s)}
                           aria-current={esActual ? "step" : undefined}
                           aria-label={`${s.name}${esActual ? " (etapa actual)" : ""}`}
-                          className={cn("relative z-10 grid size-7 place-items-center rounded-full border-2 text-[11px] font-bold transition", hecha || esActual ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface text-muted", esActual && "ring-4 ring-brand/20", puedeEditar && !esActual && "cursor-pointer hover:border-brand/60")}
+                          className={cn("relative z-10 grid size-7 place-items-center rounded-full border-2 text-[11px] font-bold transition", hecha || esActual ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface text-muted", esActual && "etapa-late ring-4 ring-brand/20", puedeEditar && !esActual && "cursor-pointer hover:border-brand/60")}
                         >
                           {hecha ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
                         </button>

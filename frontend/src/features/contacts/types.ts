@@ -62,6 +62,8 @@ export interface ContactFilters {
   to: string;
 }
 export const EMPTY_FILTERS: ContactFilters = { search: "", tagIds: [], tagMode: "any", statuses: [], sources: [], ownerIds: [], followUp: false, channelId: "", dateField: "created", from: "", to: "" };
+/** Los filtros que la persona puso a mano: la pestaña de número (canal) es una vista, no cuenta. */
+export const countUserFilters = (f: ContactFilters) => countActiveFilters(f) - (f.channelId ? 1 : 0);
 export const countActiveFilters = (f: ContactFilters) => f.tagIds.length + f.statuses.length + f.sources.length + f.ownerIds.length + (f.from || f.to ? 1 : 0) + (f.channelId ? 1 : 0) + (f.followUp ? 1 : 0);
 
 /** Cifras de la parte de arriba de la lista. */
@@ -228,7 +230,7 @@ export interface ImportMapping {
   city: number | null;
   tags: number | null;
 }
-export const IMPORT_FIELD_LABEL: Record<keyof ImportMapping, string> = { phone: "Teléfono", name: "Nombre", email: "Correo", city: "Ciudad", tags: "Etiquetas" };
+export const IMPORT_FIELD_LABEL: Record<keyof ImportMapping, string> = { phone: "Celular", name: "Nombre", email: "Correo", city: "Ciudad", tags: "Etiquetas" };
 
 export interface ContactSource {
   id: string;
@@ -268,6 +270,8 @@ export interface ImportSummary {
   rejected: { row: number; reason: "NO_PHONE" | "DUPLICATE" | "NOT_LOADED" }[];
   truncated: boolean;
   tag: { id: string; name: string };
+  /** Todas las etiquetas que recibió la carga. */
+  tags: { id: string; name: string }[];
   /** La carga que se puede deshacer unos minutos (null si no creó contactos nuevos). */
   batch?: ImportBatch | null;
 }
@@ -307,7 +311,7 @@ export interface ImportBatch {
 }
 
 export const IDENTIFIER_LABEL: Record<string, string> = {
-  PHONE: "Teléfono",
+  PHONE: "Celular",
   BSUID: "BSUID (WhatsApp)",
   PARENT_BSUID: "BSUID padre",
   IGSID: "Instagram",

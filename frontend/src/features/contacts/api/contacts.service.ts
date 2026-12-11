@@ -50,7 +50,7 @@ export const contactsService = {
   bulk: (target: { ids: string[] } | { filter: Partial<ContactFilters> }, action: BulkAction) =>
     api.post<{ matched: number; changed: number }>("/contacts/bulk", "ids" in target ? { ids: target.ids, action } : { filter: filterBody(target.filter), action }),
   profile: (id: string) => api.get<ContactProfile>(`/contacts/${id}`),
-  create: (input: { firstName?: string; lastName?: string; gender?: PersonGender; phone?: string; email?: string }) => api.post<{ personId: string; created: boolean }>("/contacts", input),
+  create: (input: { firstName?: string; lastName?: string; gender?: PersonGender; phone?: string; email?: string; channelId?: string }) => api.post<{ personId: string; created: boolean }>("/contacts", input),
   update: (id: string, data: Partial<Pick<Person, "name" | "city" | "language" | "ownerId">> & { status?: PersonStatus; assigneeIds?: string[]; followUp?: boolean; customFields?: Record<string, unknown> }) => api.patch<Person>(`/contacts/${id}`, data),
   logCall: (id: string, body: { direction: CallDirection; outcome: CallOutcome; durationSec?: number; notes?: string; calledAt?: string }) => api.post(`/contacts/${id}/calls`, body),
   updateCall: (id: string, callId: string, body: { outcome: CallOutcome; durationSec?: number; notes?: string }) => api.patch(`/contacts/${id}/calls/${callId}`, body),
@@ -83,7 +83,7 @@ export const contactsService = {
     return api.post<ImportPreview>("/contacts/import/preview", form);
   },
   /** Paso 2: crea los contactos con las columnas elegidas. */
-  importar: (file: File, options: { mapping: ImportMapping; tagId?: string; origin?: PersonSource; ownerId?: string; channelId?: string; country?: string }) => {
+  importar: (file: File, options: { mapping: ImportMapping; tagId?: string; tagIds?: string[]; origin?: PersonSource; /** `null`: sin asesor */ ownerId?: string | null; channelId?: string; country?: string }) => {
     const form = new FormData();
     form.append("options", JSON.stringify(options));
     form.append("file", file);

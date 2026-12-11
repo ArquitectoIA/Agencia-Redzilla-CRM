@@ -5,6 +5,7 @@ test.describe("Hoja de vida", () => {
   test("muestra el embudo del contacto, sus etiquetas arriba y sus datos de contacto", async ({ app }) => {
     await abrir(app, "/contactos");
     await expect(app.locator("tbody tr").first()).toBeVisible();
+    await app.getByPlaceholder(/Buscar por nombre/).fill("Laura Gómez");
     await app.locator("tbody tr", { hasText: "Laura Gómez" }).first().locator("td").nth(1).click();
     const hoja = app.getByRole("dialog", { name: "Hoja de vida del contacto" });
 

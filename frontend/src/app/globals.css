@@ -111,11 +111,12 @@
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 1px 1px rgb(0 0 0 / 0.02);
   --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.06);
   --animate-fade-in: fade-in 160ms ease-out;
-  --animate-slide-up: slide-up 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-slide-up: slide-up 340ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-tarjeta-cae: tarjeta-cae 560ms cubic-bezier(0.2, 1.3, 0.4, 1);
   --animate-pop: pop 420ms cubic-bezier(0.2, 1.4, 0.4, 1);
   --animate-fade-out: fade-out 160ms ease-in forwards;
-  --animate-sheet-in: sheet-in 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-dialog-in: dialog-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-sheet-in: sheet-in 480ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-sheet-out: sheet-out 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
 
   @keyframes tarjeta-cae {
@@ -139,6 +140,10 @@
     from { transform: translateX(0); opacity: 1; }
     to { transform: translateX(48px); opacity: 0; }
   }
+  @keyframes dialog-in {
+    from { opacity: 0; transform: scale(0.97) translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
   @keyframes slide-up {
     from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: translateY(0); }
@@ -152,6 +157,9 @@
 @layer base {
   * {
     @apply border-border;
+  }
+  html {
+    scrollbar-gutter: stable;
   }
   html,
   body {
@@ -242,6 +250,123 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* Entradas suaves de la hoja de vida y las listas (se apagan con «reducir movimiento»). */
+@keyframes aparece {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes aparece-fila {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes llena-linea {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes dibuja-check {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes late-una-vez {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--brand) 35%, transparent); }
+  100% { box-shadow: 0 0 0 10px transparent; }
+}
+/* Los bloques de la hoja entran uno tras otro (máximo 8, para que nunca se sienta lenta). */
+.cascada > * {
+  animation: aparece 580ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.cascada > :nth-child(2) { animation-delay: 80ms; }
+.cascada > :nth-child(3) { animation-delay: 160ms; }
+.cascada > :nth-child(4) { animation-delay: 240ms; }
+.cascada > :nth-child(5) { animation-delay: 320ms; }
+.cascada > :nth-child(6) { animation-delay: 400ms; }
+.cascada > :nth-child(7) { animation-delay: 480ms; }
+.cascada > :nth-child(n + 8) { animation-delay: 560ms; }
+/* El contenido de una pestaña entra con un fundido corto. */
+.entra-pestana {
+  animation: aparece 440ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* El tramo rojo del embudo se llena de izquierda a derecha. */
+.linea-llena {
+  transform-origin: left center;
+  animation: llena-linea 760ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.etapa-late {
+  animation: late-una-vez 1300ms ease-out 850ms 1 both;
+}
+/* El check del resultado se dibuja. */
+.check-dibuja path {
+  stroke-dasharray: 26;
+  stroke-dashoffset: 26;
+  animation: dibuja-check 900ms cubic-bezier(0.4, 0, 0.2, 1) 360ms forwards;
+}
+/* Las filas de las tablas aparecen con un fundido muy breve (solo las primeras). */
+.fila-entra {
+  animation: aparece-fila 460ms ease-out both;
+  animation-delay: calc(min(var(--i, 0), 12) * 32ms);
+}
+
+/* Animación 2 — Avatar: la inicial entra con un escalado suave y un aro gris se expande una vez. */
+.anim-2-avatar {
+  position: relative;
+  animation: avatar-entra 620ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.anim-2-avatar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid var(--border);
+  pointer-events: none;
+  animation: aro-expande 1300ms ease-out 500ms 1 both;
+}
+@keyframes avatar-entra {
+  from { opacity: 0; transform: scale(0.82); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes aro-expande {
+  from { opacity: 0.9; transform: scale(1); }
+  to { opacity: 0; transform: scale(1.45); }
+}
+/* Animación 3 — Etiquetas: la nueva entra con un pequeño rebote; la que se quita se encoge. */
+.anim-3-entra {
+  display: inline-flex;
+  animation: etiqueta-entra 520ms cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+.anim-3-sale {
+  display: inline-flex;
+  animation: etiqueta-sale 320ms ease-in both;
+}
+@keyframes etiqueta-entra {
+  from { opacity: 0; transform: scale(0.7); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes etiqueta-sale {
+  to { opacity: 0; transform: scale(0.6); }
+}
+/* Animación 4 — Seguimiento: la estrella gira al activarse y la tarjeta hecha se desliza hacia afuera. */
+.anim-4-estrella {
+  animation: estrella-gira 700ms cubic-bezier(0.3, 0.7, 0.3, 1) both;
+}
+.anim-4-sale {
+  animation: tarjeta-sale 380ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+@keyframes estrella-gira {
+  0% { transform: rotate(-200deg) scale(0.6); }
+  60% { transform: rotate(10deg) scale(1.25); }
+  100% { transform: none; }
+}
+@keyframes tarjeta-sale {
+  to { opacity: 0; transform: translateX(32px); }
+}
+/* Animación 5 — Tabla: al cambiar de canal o filtro, las filas viejas se atenúan hasta que llegan las nuevas. */
+.anim-5-cambia {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.anim-5-tabla {
+  transition: opacity 360ms ease;
 }
 
 @media (prefers-reduced-motion: reduce) {

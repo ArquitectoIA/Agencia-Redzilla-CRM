@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Activity, AlertTriangle, ArrowLeft, AtSign, CreditCard, History, Paperclip, User, CalendarClock, Fingerprint, Mail, Maximize2, MessageCircle, Phone, Radio, Star, StickyNote, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Avatar, Badge, Card, CardHeader, Skeleton, TagChip } from "@/components/ui/primitives";
+import { useRaya } from "./raya-pestana";
+import { Avatar, Badge, Card, CardHeader, Skeleton } from "@/components/ui/primitives";
 import { PageContainer } from "@/components/layout/page-header";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ChannelIcon } from "@/features/inbox/components/channel-icon";
@@ -18,6 +19,7 @@ import { IDENTIFIER_LABEL, SOURCE_LABEL, type PersonCall } from "../types";
 import { AgendaDialog, SeguimientosCard } from "./agenda";
 import { AsignadosCelda } from "./asignados-celda";
 import { EtiquetasMas } from "./etiquetas-mas";
+import { EtiquetasAnimadas } from "./etiquetas-animadas";
 import { PagosCobros, frase } from "./pagos-cobros";
 import { RegistroCambios } from "./registro-cambios";
 import { ResumenIA } from "./resumen-ia";
@@ -70,6 +72,7 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
   const { data, isPending } = useContactProfile(personId);
   const [filter, setFilter] = useState<string>("all");
   const [pestana, setPestana] = useState<PestanaHoja>("resumen");
+  const { lista: listaPestanas, raya } = useRaya();
   const [agendando, setAgendando] = useState(false);
   const [registrando, setRegistrando] = useState(false);
   const [llamadaAbierta, setLlamadaAbierta] = useState<PersonCall | null>(null);
@@ -106,7 +109,7 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
     : null;
 
   return (
-    <Shell variant={variant} className="space-y-5">
+    <Shell variant={variant} className="cascada space-y-5">
       {variant === "panel" ? (
         <Link href={`/contactos/${personId}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
           <Maximize2 className="size-3.5" /> Abrir en página completa
@@ -120,7 +123,7 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
       {/* Encabezado: nombre grande, etapa, dueño, puntaje y accesos directos */}
       <Card className="relative flex flex-wrap items-start gap-4 overflow-hidden p-4 pt-6 sm:items-center sm:gap-5 @md:p-6 @md:pt-7">
         <span className="absolute inset-x-0 top-0 h-1 bg-brand" aria-hidden />
-        <span className="rounded-full ring-4 ring-brand/10 ring-offset-2 ring-offset-surface">
+        <span className="anim-2-avatar rounded-full ring-4 ring-border/70 ring-offset-2 ring-offset-surface">
           <Avatar name={person.name} size={68} />
         </span>
         <div className="min-w-0 flex-1">
@@ -135,9 +138,7 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
             {person.city ? <span>· {person.city}</span> : null}
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {person.tags.map((t) => (
-              <TagChip key={t.tag.id} name={t.tag.name} color={t.tag.color} ai={t.source === "AI"} />
-            ))}
+            <EtiquetasAnimadas tags={person.tags} />
             {puedeEditar ? <EtiquetasMas person={person} /> : null}
           </div>
         </div>
@@ -159,7 +160,7 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
           ) : null}
           {puedeEditar ? (
             <Button variant="secondary" aria-pressed={!!person.followUp} onClick={() => mutaciones.update.mutate({ followUp: !person.followUp })} loading={mutaciones.update.isPending} title={person.followUp ? "Quitar de Seguimiento" : "Marcar para Seguimiento"} className={cn(person.followUp && "border-amber-400/60 bg-amber-400/10 text-amber-700 hover:bg-amber-400/15")}>
-              <Star className={cn(person.followUp && "fill-amber-400 text-amber-500")} /> Seguimiento
+              <Star key={person.followUp ? "on" : "off"} className={cn(person.followUp && "anim-4-estrella fill-amber-400 text-amber-500")} /> Seguimiento
             </Button>
           ) : null}
         </div>
@@ -179,21 +180,22 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
       ) : null}
 
       {/* Pestañas: lo importante a la vista y lo demás a un clic, así la hoja no se ve cargada. */}
-      <div role="tablist" aria-label="Secciones de la hoja de vida" className="flex gap-0.5 overflow-x-auto @md:justify-center @md:gap-1 overflow-y-hidden border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div ref={listaPestanas} role="tablist" aria-label="Secciones de la hoja de vida" className="relative flex gap-0.5 overflow-x-auto @md:justify-center @md:gap-1 overflow-y-hidden border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {PESTANAS.map((t) => {
           const on = pestana === t.id;
           const n = t.id === "actividad" ? data.tasks.filter((x) => x.status === "OPEN").length : t.id === "pagos" ? (cobros?.plans.filter((x) => x.active && (x.state === "OVERDUE" || x.state === "DUE_TODAY")).length ?? 0) : undefined;
           return (
-            <button key={t.id} type="button" role="tab" id={`hoja-${t.id}`} aria-selected={on} aria-controls="hoja-panel" onClick={() => setPestana(t.id)} className={cn("-mb-px flex shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2 py-2.5 text-[12px] font-medium transition-colors @md:gap-2 @md:px-3.5 @md:text-[13.5px]", on ? "border-brand text-foreground" : "border-transparent text-muted hover:text-foreground")}>
+            <button key={t.id} type="button" role="tab" id={`hoja-${t.id}`} aria-selected={on} aria-controls="hoja-panel" onClick={() => setPestana(t.id)} className={cn("flex shrink-0 cursor-pointer items-center gap-1.5 px-2 py-2.5 text-[12px] font-medium transition-colors @md:gap-2 @md:px-3.5 @md:text-[13.5px]", on ? "text-foreground" : "text-muted hover:text-foreground")}>
               <t.icono className="hidden size-4 @md:block" aria-hidden />
               {t.nombre}
               {n ? <span className="inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-brand px-1.5 text-[11.5px] leading-none font-semibold text-white tabular-nums">{n}</span> : null}
             </button>
           );
         })}
+        {raya}
       </div>
 
-      <div id="hoja-panel" role="tabpanel" aria-labelledby={`hoja-${pestana}`} className="space-y-5">
+      <div key={pestana} id="hoja-panel" role="tabpanel" aria-labelledby={`hoja-${pestana}`} className="entra-pestana space-y-5">
         {pestana === "resumen" ? (
           <div className="grid items-start gap-5 @3xl:grid-cols-2">
           <Card>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
 import { contactsService } from "../api/contacts.service";
@@ -20,6 +20,8 @@ export function useContacts(q: Partial<ContactFilters> & { take?: number }) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: !!acc,
+    // Animación 5: mientras llega la lista nueva se siguen viendo (atenuadas) las filas anteriores.
+    placeholderData: keepPreviousData,
   });
 }
 

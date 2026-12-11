@@ -8,14 +8,14 @@ import { descargarArchivo } from "../descargar-archivo";
 import type { ImportCheck, ImportMapping } from "../types";
 
 const entero = (n: number) => new Intl.NumberFormat("es-CO").format(n);
-const MOTIVO: Record<ImportCheck["issues"][number]["reason"], string> = { NO_PHONE: "Sin teléfono", INVALID: "Teléfono no válido", DUPLICATE: "Repetido en el archivo" };
+const MOTIVO: Record<ImportCheck["issues"][number]["reason"], string> = { NO_PHONE: "Sin celular", INVALID: "Celular no válido", DUPLICATE: "Repetido en el archivo" };
 
 /** Celda de CSV entre comillas (por si trae punto y coma o comillas). */
 const celda = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
 
 function bajarProblemas(r: ImportCheck) {
   const filas = r.issues.map((i) => [i.row, i.name, i.phone, MOTIVO[i.reason]].map(celda).join(";"));
-  const csv = `﻿${["Fila", "Nombre", "Teléfono", "Problema"].map(celda).join(";")}\r\n${filas.join("\r\n")}\r\n`;
+  const csv = `﻿${["Fila", "Nombre", "Celular", "Problema"].map(celda).join(";")}\r\n${filas.join("\r\n")}\r\n`;
   descargarArchivo(new Blob([csv], { type: "text/csv;charset=utf-8" }), "filas-con-problemas.csv");
 }
 
@@ -53,7 +53,7 @@ export function RevisionCarga({ archivo, mapa, country }: { archivo: File; mapa:
             <AlertTriangle className="size-4 shrink-0" aria-hidden />
             <span>
               {entero(problemas)} {problemas === 1 ? "fila no se cargará" : "filas no se cargarán"}:{" "}
-              {[data.noPhone ? `${entero(data.noPhone)} sin teléfono` : "", data.invalid ? `${entero(data.invalid)} con teléfono no válido` : "", data.duplicates ? `${entero(data.duplicates)} repetidas` : ""].filter(Boolean).join(", ")}.
+              {[data.noPhone ? `${entero(data.noPhone)} sin celular` : "", data.invalid ? `${entero(data.invalid)} con celular no válido` : "", data.duplicates ? `${entero(data.duplicates)} repetidas` : ""].filter(Boolean).join(", ")}.
             </span>
           </span>
           <Button size="sm" variant="secondary" onClick={() => bajarProblemas(data)}>

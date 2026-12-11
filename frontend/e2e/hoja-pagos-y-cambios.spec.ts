@@ -8,11 +8,15 @@ test.describe("Hoja de vida: pagos y cambios", () => {
   test("un cobro vencido avisa, se paga, corre la fecha de corte y queda en el registro de cambios", async ({ app }) => {
     await abrir(app, "/contactos");
     await expect(app.locator("tbody tr").first()).toBeVisible();
-    await app.locator("tbody tr").first().locator("td").nth(1).click();
+    // Un contacto de la demostración que no tiene cobros propios (así no se mezcla con lo que alguien haya anotado a mano).
+    await app.getByPlaceholder(/Buscar por nombre/).fill("Jorge Ramírez");
+    await app.locator("tbody tr", { hasText: "Jorge Ramírez" }).first().locator("td").nth(1).click();
     const hoja = app.getByRole("dialog", { name: "Hoja de vida del contacto" });
     const pestanas = hoja.getByRole("tablist", { name: "Secciones de la hoja de vida" });
 
     await pestanas.getByRole("tab", { name: /Pagos/ }).click();
+    await expect(hoja.getByRole("status").filter({ hasText: "Sin cobros pendientes" })).toBeVisible(); // sin cobros: verde y $ 0
+    await expect(hoja.getByText(/^\$\s?0$/)).toBeVisible();
     await hoja.getByRole("button", { name: "Agregar cobro" }).first().click();
     const form = app.getByRole("dialog", { name: "Agregar cobro" });
     await form.getByPlaceholder(/Plan mensual/).fill("Prueba mensualidad");
@@ -24,6 +28,7 @@ test.describe("Hoja de vida: pagos y cambios", () => {
     // Vencido: el saldo y el aviso de arriba lo dicen
     await expect(hoja.getByText("Vencido hace 3 días", { exact: true })).toBeVisible();
     await expect(hoja.getByText("Saldo pendiente")).toBeVisible();
+    await expect(hoja.getByRole("status").filter({ hasText: "Falta de pago" })).toBeVisible(); // falta de pago: rojo
     await expect(hoja.getByText(/\$\s?100\.000/).first()).toBeVisible();
     await expect(hoja.getByRole("button", { name: /Pago pendiente/ })).toBeVisible();
 
@@ -32,7 +37,10 @@ test.describe("Hoja de vida: pagos y cambios", () => {
     await app.getByRole("dialog", { name: "Registrar pago" }).getByRole("button", { name: /^Registrar/ }).last().click();
     await expect(hoja.getByText("Pagos recibidos")).toBeVisible();
     await expect(hoja.getByText("Vencido hace 3 días", { exact: true })).toHaveCount(0);
-    await expect(hoja.getByText("Sin cobros")).toHaveCount(0);
+    await expect(hoja.getByText("Sin cobros", { exact: true })).toHaveCount(0);
+    await expect(hoja.getByRole("status").filter({ hasText: "Sin cobros pendientes" })).toBeVisible(); // pagado: verde otra vez
+    await expect(hoja.getByText(/^\$\s?0$/)).toBeVisible(); // el saldo vuelve a $ 0
+    await expect(hoja.getByText("Pagado", { exact: true }).first()).toBeVisible(); // y el cobro dice «Pagado»
 
     // Quedó anotado quién lo hizo
     await pestanas.getByRole("tab", { name: /Cambios/ }).click();

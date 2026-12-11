@@ -17,7 +17,7 @@ export function Sheet({ open, onOpenChange, title, children, className }: { open
         <DialogPrimitive.Content
           aria-describedby={undefined}
           className={cn(
-            "fixed inset-y-0 right-0 z-50 w-full max-w-[940px] overflow-y-auto border-l border-border bg-background shadow-pop outline-none sm:w-[92vw]",
+            "fixed inset-y-0 right-0 z-50 w-full max-w-[940px] overflow-y-auto [scrollbar-gutter:stable] border-l border-border bg-background shadow-pop outline-none sm:w-[92vw]",
             "data-[state=closed]:animate-sheet-out data-[state=open]:animate-sheet-in",
             className,
           )}

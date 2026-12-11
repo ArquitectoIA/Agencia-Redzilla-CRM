@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { z } from 'zod';
-import { TenantContext } from '../../common/context/tenant-context.js';
+import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -103,10 +103,12 @@ export const importOptionsSchema = z.object({
   mapping: z.object({ phone: columnIndex, name: columnIndex, email: columnIndex, city: columnIndex, tags: columnIndex }),
   /** Etiqueta que reciben todos los contactos de la carga; sin ella se usa «Importación AAAA-MM-DD». */
   tagId: z.string().min(1).optional(),
+  /** Varias etiquetas para toda la carga (se suman a `tagId` si vienen las dos). */
+  tagIds: z.array(z.string().min(1)).max(20).optional(),
   /** De dónde vienen estos contactos (cuenta en las cifras de origen); sin él, «Importación». */
   origin: z.enum(IMPORT_ORIGINS).optional(),
-  /** Asesor a quien quedan asignados los contactos nuevos de la carga; sin él, quien importa. */
-  ownerId: z.string().min(1).optional(),
+  /** Asesor a quien quedan asignados los contactos nuevos de la carga. `null`: sin asesor. Sin el dato (cargas automáticas), quien importa. */
+  ownerId: z.string().min(1).nullable().optional(),
   /** Línea (número o cuenta conectada) a la que se cargan los contactos. */
   channelId: z.string().min(1).optional(),
   /** País de los números que vienen sin código (código sin «+»); sin él, Colombia (57). */
@@ -121,7 +123,10 @@ export interface ImportSummary {
   rejectedCount: number;
   rejected: { row: number; reason: 'NO_PHONE' | 'DUPLICATE' | 'NOT_LOADED' }[];
   truncated: boolean;
+  /** La primera etiqueta de la carga. */
   tag: { id: string; name: string };
+  /** Todas las etiquetas que recibió la carga. */
+  tags: { id: string; name: string }[];
   /** Quiénes se crearon en esta carga; solo si se pide (para poder deshacerla). */
   createdIds?: string[];
 }
@@ -280,8 +285,10 @@ export class ContactsFilesService {
     if (chosen.some((i) => i >= read.columns.length)) throw new BadRequestException('Una de las columnas elegidas no existe en el archivo');
     if (new Set(chosen).size !== chosen.length) throw new BadRequestException('Cada columna solo puede usarse para un dato');
 
-    const tag = await this.loadTag(scope.accountId, options.tagId);
-    const ownerId = await this.loadOwner(scope.accountId, scope.userId, options.ownerId);
+    const tags = await this.loadTags(scope.accountId, [...(options.tagId ? [options.tagId] : []), ...(options.tagIds ?? [])]);
+    const tag = tags[0];
+    // Quien es asesor solo ve lo suyo: «sin asesor» no se le permite (no podría ver lo que cargó); queda a su nombre.
+    const ownerId = await this.loadOwner(scope.accountId, scope.userId, isAdvisorScoped(scope) && options.ownerId === null ? undefined : options.ownerId);
     const lineId = await this.loadLine(scope.accountId, options.channelId);
     const cell = (row: string[], field: keyof ImportMapping) => (mapping[field] === null ? undefined : (row[mapping[field] as number] ?? '').trim());
     // Sin duplicados: si el correo de una fila ya es de un contacto, el teléfono nuevo se le suma a esa persona en vez de crear otra.
@@ -289,7 +296,7 @@ export class ContactsFilesService {
     const { results } = await this.identity.importContacts(
       scope.accountId,
       read.rows.map((row, i) => ({ row: i + 1, phone: cell(row, 'phone'), name: cell(row, 'name') })),
-      { ownerId, tagId: tag.id, source: options.origin, country: options.country },
+      { ownerId, tagId: tag.id, extraTagIds: tags.slice(1).map((t) => t.id), source: options.origin, country: options.country },
     );
 
     // Correo y teléfono de dos personas distintas: no se funden solas; queda la sugerencia para que una persona decida.
@@ -321,7 +328,7 @@ export class ContactsFilesService {
 
     const rejected = results.flatMap((r) => (r.reason ? [{ row: r.row, reason: r.reason }] : []));
     const created = results.filter((r) => r.created).length;
-    await this.audit.log('contacts.imported', 'Person', undefined, { accepted: accepted.length, created, rejected: rejected.length, tagId: tag.id, ownerId, lineId, manual, file: manual ? (file?.originalname?.slice(0, 120) ?? null) : null, origin: options.origin ?? 'IMPORT' });
+    await this.audit.log('contacts.imported', 'Person', undefined, { accepted: accepted.length, created, rejected: rejected.length, tagId: tag.id, tagIds: tags.map((t) => t.id), ownerId, lineId, manual, file: manual ? (file?.originalname?.slice(0, 120) ?? null) : null, origin: options.origin ?? 'IMPORT' });
     return {
       accepted: accepted.length,
       created,
@@ -330,6 +337,7 @@ export class ContactsFilesService {
       rejected: rejected.slice(0, REJECTED_LIST_CAP),
       truncated: rejected.length > REJECTED_LIST_CAP,
       tag,
+      tags,
       ...(manual ? { createdIds: results.flatMap((r) => (r.created && r.personId ? [r.personId] : [])) } : {}),
     };
   }
@@ -378,6 +386,11 @@ export class ContactsFilesService {
   }
 
   /** La línea elegida: tiene que ser una conexión de esta cuenta. */
+  /** La línea elegida para un contacto nuevo (tiene que ser de esta cuenta), o nada si no se eligió. */
+  lineOf(channelId?: string): Promise<string | null> {
+    return this.loadLine(TenantContext.current().accountId, channelId);
+  }
+
   private async loadLine(accountId: string, channelId?: string): Promise<string | null> {
     if (!channelId) return null;
     const line = await this.prisma.channelConnection.findFirst({ where: { id: channelId, accountId }, select: { id: true } });
@@ -385,23 +398,25 @@ export class ContactsFilesService {
     return line.id;
   }
 
-  /** El asesor elegido para la carga: tiene que ser una persona activa del equipo que pueda tener contactos (no una observadora). Sin elegir, quien importa. */
-  private async loadOwner(accountId: string, me: string, ownerId?: string): Promise<string> {
+  /** El asesor elegido para la carga: tiene que ser una persona activa del equipo que pueda tener contactos (no una observadora). `null` es «sin asesor»; sin el dato, quien importa. */
+  private async loadOwner(accountId: string, me: string, ownerId?: string | null): Promise<string | null> {
+    if (ownerId === null) return null;
     if (!ownerId || ownerId === me) return me;
     const member = await this.prisma.membership.findFirst({ where: { accountId, userId: ownerId, isActive: true, role: { not: 'VIEWER' } }, select: { userId: true } });
     if (!member) throw new BadRequestException('Elige a una persona activa del equipo para asignar los contactos');
     return member.userId;
   }
 
-  /** La etiqueta elegida, o «Importación AAAA-MM-DD» (se reutiliza si ya existe, para no repetir una por carga del mismo día). */
-  private async loadTag(accountId: string, tagId?: string): Promise<{ id: string; name: string }> {
-    if (tagId) {
-      const tag = await this.prisma.tag.findFirst({ where: { id: tagId, accountId }, select: { id: true, name: true } });
-      if (!tag) throw new BadRequestException('La etiqueta elegida no existe');
-      return tag;
+  /** Las etiquetas elegidas (todas de esta cuenta), o «Importación AAAA-MM-DD» si no se eligió ninguna (se reutiliza si ya existe, para no repetir una por carga del mismo día). */
+  private async loadTags(accountId: string, tagIds: string[]): Promise<{ id: string; name: string }[]> {
+    const ids = [...new Set(tagIds)];
+    if (ids.length) {
+      const found = await this.prisma.tag.findMany({ where: { id: { in: ids }, accountId }, select: { id: true, name: true } });
+      if (found.length !== ids.length) throw new BadRequestException('Una de las etiquetas elegidas no existe');
+      return ids.map((id) => found.find((t) => t.id === id)!);
     }
     const name = `Importación ${new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' }).format(new Date())}`;
-    return this.prisma.tag.upsert({ where: { accountId_name: { accountId, name } }, create: { accountId, name, color: '#2563eb', category: 'origen' }, update: {}, select: { id: true, name: true } });
+    return [await this.prisma.tag.upsert({ where: { accountId_name: { accountId, name } }, create: { accountId, name, color: '#2563eb', category: 'origen' }, update: {}, select: { id: true, name: true } })];
   }
 
   private async applyExtras(accountId: string, userId: string, accepted: { personId: string; row: string[] }[], cell: (row: string[], f: keyof ImportMapping) => string | undefined) {
