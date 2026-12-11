@@ -6,13 +6,13 @@ tags: [sdd, spec, inbox, scheduled-message]
 timestamp: 2026-12-11T12:00:00Z
 topic: sdd
 slug: bandeja-mensaje-programado
-status: draft
+status: approved (la persona responsable dijo «Aprobada, sigue» el 2026-12-11, con las recomendaciones a la vista)
 branch: feat/bandeja-mensaje-programado
 ---
 
 # Spec — Bandeja: «siguiente mensaje» programado
 
-> Slug: `bandeja-mensaje-programado` · Status: draft (pendiente de aprobación de la persona responsable) · Created: 2026-12-11
+> Slug: `bandeja-mensaje-programado` · Status: aprobada y aclarada (2026-12-11) · Created: 2026-12-11
 > Inherits: [constitution](../constitution.md) · Toca lo que hoy hacen la franja amarilla «Programe la siguiente acción» y «Programar recordatorio».
 > Decisiones ya tomadas por la persona responsable (2026-12-11): el mensaje es **solo texto libre**; si el cliente responde antes de la hora, **se cancela solo**; la franja amarilla pasa a ser el mensaje programado; el trabajo va en rama nueva con base `desarrollo`.
 
@@ -107,11 +107,19 @@ Asesores (y gerentes) que atienden chats en la bandeja y cierran cada conversaci
 
 ## Points to clarify
 
-- **pregunta abierta** — Cuando la IA entrega un chat a una persona, hoy crea una «siguiente acción» sugerida. Un envío real al cliente no debe salir sin una persona que lo apruebe. *Recomendación:* la IA deja un **borrador** de texto en la franja, que el asesor confirma o cambia; no programa nada por su cuenta.
-- **pregunta abierta** — ¿Qué pasa con el mensaje pendiente si la conversación se reasigna a otro asesor o el asesor se desactiva? *Recomendación:* sale igual, a nombre del asesor que lo programó; si ya no puede, se cancela con nota.
+- **suposición tomada** (antes pregunta abierta, aprobada con la spec) — Cuando la IA entrega un chat a una persona, deja un **borrador** de texto en la franja (el resumen de la IA ya trae una «siguiente acción» en texto); el asesor lo confirma, lo cambia o lo ignora. La IA no programa nada por su cuenta. *Base:* un envío real al cliente no sale sin una persona que lo apruebe. *Riesgo:* si el borrador no se ve, el seguimiento sugerido se pierde.
+- **suposición tomada** (antes pregunta abierta, aprobada con la spec) — Si la conversación se reasigna, el mensaje sale igual a nombre de quien lo programó; si esa persona ya no puede enviar (desactivada), se cancela con nota en el chat. *Base:* el cliente espera el seguimiento que se le prometió. *Riesgo:* el nuevo responsable puede no saber que saldrá un mensaje; la franja lo muestra a quien abra el chat.
 - **suposición tomada** — «Programar recordatorio» (plantillas y flujos) sigue donde está, para cuando la ventana ya cerró; no se retira en esta entrega. *Base:* la persona pidió solo texto libre. *Riesgo:* quedan dos caminos de programar; se decide después si se fusionan.
 - **suposición tomada** — El tope es el momento exacto de cierre menos un margen corto (2 minutos) para absorber el desfase del reloj por minuto. *Base:* el barrido corre cada minuto. *Riesgo:* si el margen es muy grande, el asesor no puede elegir horas cercanas al cierre.
 - **suposición tomada** — Que el asesor escriba a mano otro mensaje al cliente **no** cancela el programado (solo cancela que el cliente escriba). *Riesgo:* puede salir un seguimiento tras una respuesta ya dada por el asesor.
 - **suposición tomada** — Las siguientes acciones abiertas antes del cambio no se convierten ni se borran. *Base:* no hay texto que inventar.
 - **decisión diferida** — Plantillas y flujos dentro del siguiente mensaje; repetidos; adjuntos.
-- **área no formulable** — Cómo se ve el siguiente mensaje en los informes y tableros que hoy cuentan «siguiente acción» (revisar qué pantallas la leen).
+- **área no formulable → resuelta** — Quién lee hoy la «siguiente acción»: solo la franja del chat, la lista de tareas, la entrega de la IA y el resumen de la IA. No hay informes ni tableros que la cuenten (revisado en el código el 2026-12-11).
+
+## Clarifications
+
+- 2026-12-11 · ¿Qué se programa? → solo texto libre, hora tope antes del cierre de la ventana. *Por qué:* decisión de la persona responsable; las plantillas siguen en «Programar recordatorio».
+- 2026-12-11 · ¿Y si el cliente responde antes? → se cancela solo con nota en el chat. *Por qué:* ya no hace falta el seguimiento.
+- 2026-12-11 · ¿Qué pasa con la tarea y el recordatorio? → la franja amarilla se vuelve el mensaje programado; el recordatorio de plantillas/flujos se queda como está. *Por qué:* se pidió solo texto libre.
+- 2026-12-11 · Entrega de la IA y reasignación → ver las dos suposiciones de arriba. Aprobadas junto con la especificación.
+- 2026-12-11 · Pasada de huecos: el margen de 2 minutos, que escribir a mano no cancele y que las tareas ya abiertas se conserven siguen como suposiciones, sin pregunta nueva (no cambian lo que se construye de forma que valga molestar).
