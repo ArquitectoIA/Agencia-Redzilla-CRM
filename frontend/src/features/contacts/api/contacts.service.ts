@@ -32,6 +32,8 @@ export const filterBody = (f: Partial<ContactFilters>) => ({
 });
 
 export const contactsService = {
+  /** El chat de un contacto para abrirlo; si todavía no tiene ninguno, se deja uno vacío (en el canal pedido, si se pide). */
+  openChat: (personId: string, channelId?: string) => api.post<{ conversationId: string }>("/conversations/open", { personId, channelId }),
   list: (filters: Partial<ContactFilters> & { take?: number }, cursor?: string) =>
     api.get<{ items: ContactListItem[]; nextCursor: string | null; total: number | null }>("/contacts", { query: { ...filterQuery(filters), cursor, take: filters.take } }),
   plantilla: () => api.postFile("/contacts/import/template"),

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { closestCenter, DndContext, DragOverlay, MouseSensor, rectIntersection, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 import { arrayMove, horizontalListSortingStrategy, SortableContext, useSortable } from "@dnd-kit/sortable";
@@ -34,7 +33,6 @@ interface AccionesDeTarjeta {
   /** Cuándo terminó el último arrastre: un clic justo después de soltar no abre el chat. */
   ultimoArrastre: () => number;
   /** Dónde lleva el nombre: la ficha del contacto, con la vuelta marcada para regresar a este embudo. */
-  hrefContacto: (personId: string) => string;
   chatAbiertoId: string | null;
   /** Contactos marcados con la casilla (para actuar sobre varios a la vez). */
   marcados: Set<string>;
@@ -130,9 +128,9 @@ function Card({ card, overlay, acciones, abierta, libre }: { card: BoardCard; ov
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <Link href={acciones.hrefContacto(card.personId)} className="block min-w-0 truncate text-[13.5px] leading-tight font-bold hover:text-brand hover:underline" title={nombre}>
+            <span className="block min-w-0 truncate text-[13.5px] leading-tight font-bold" title={nombre}>
               {nombre}
-            </Link>
+            </span>
             {card.favorite ? <Star role="img" aria-label="Favorito" className="size-3.5 shrink-0 fill-warning text-warning" /> : null}
             <Bandera iso={iso} />
           </div>
@@ -345,7 +343,7 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
   );
 }
 
-export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, chatAbiertoId, onAnadir, puedeEditarColumnas, compacta }: {
+export function KanbanBoard({ board, query, onVerChat, onInfo, chatAbiertoId, onAnadir, puedeEditarColumnas, compacta }: {
   /** Vista compacta (se recuerda en este navegador). */
   compacta: boolean;
   /** Dueño y administrador: agregar, renombrar y eliminar columnas. */
@@ -413,7 +411,7 @@ export function KanbanBoard({ board, query, onVerChat, onInfo, hrefContacto, cha
   const alternarMarca = (id: string) => setMarcados((m) => { const n = new Set(m); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const [closing, setClosing] = useState<{ card: BoardCard; stageId: string; kind: "WON" | "LOST" } | null>(null);
   const ultimoArrastre = useRef(0);
-  const acciones: AccionesDeTarjeta = { onVerChat, onInfo, hrefContacto, chatAbiertoId, ultimoArrastre: () => ultimoArrastre.current, marcados, onMarcar: alternarMarca, recienMovida, compacta };
+  const acciones: AccionesDeTarjeta = { onVerChat, onInfo, chatAbiertoId, ultimoArrastre: () => ultimoArrastre.current, marcados, onMarcar: alternarMarca, recienMovida, compacta };
 
   const franja = useRef<HTMLDivElement>(null);
 

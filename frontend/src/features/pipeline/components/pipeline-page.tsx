@@ -108,7 +108,7 @@ export function PipelinePage() {
   }, [miDireccion, router, embudoActivo]);
 
   // Si cambias de embudo o de filtros, el chat abierto puede ya no estar en el tablero; se cierra para no confundir.
-  const chatVisible = chat && board?.columns.some((c) => c.cards.some((k) => k.conversation?.id === chat.id)) ? chat : null;
+  const chatVisible = chat && board?.columns.some((c) => c.cards.some((k) => k.personId === chat.personId)) ? chat : null;
   const fichaVisible = ficha && board?.columns.some((c) => c.cards.some((k) => k.personId === ficha)) ? ficha : null;
   const abrirFicha = (card: BoardCard) => {
     setFicha(card.personId);
@@ -215,7 +215,7 @@ export function PipelinePage() {
                 ))}
               </div>
             ) : (
-              <KanbanBoard board={board} query={query} onVerChat={abrirFicha} onInfo={verInfo} puedeEditarColumnas={account?.role === "OWNER" || account?.role === "ADMIN"} onAnadir={account?.role !== "VIEWER" ? (s) => setAgregando({ id: s.id, name: s.name }) : undefined} hrefContacto={hrefContacto} chatAbiertoId={fichaVisible} compacta={compacta} />
+              <KanbanBoard board={board} query={query} onVerChat={abrirFicha} onInfo={verInfo} puedeEditarColumnas={account?.role === "OWNER" || account?.role === "ADMIN"} onAnadir={account?.role !== "VIEWER" ? (s) => setAgregando({ id: s.id, name: s.name }) : undefined} chatAbiertoId={fichaVisible} compacta={compacta} />
             )
           ) : (
             <div className="px-4 pb-8 md:px-8">
@@ -268,6 +268,8 @@ export function PipelinePage() {
               key={fichaVisible}
               personId={fichaVisible}
               variant="panel"
+              canalId={embudoActivo?.channelId ?? undefined}
+              hrefPaginaCompleta={hrefContacto(fichaVisible)}
               onChat={(id) => setChat({ id, personId: fichaVisible })}
             />
           </aside>
@@ -290,7 +292,7 @@ export function PipelinePage() {
           </aside>
         ) : null}
       </div>
-      {embudoActivo ? <AgregarContactosDialog open={!!agregando} onOpenChange={(v) => !v && setAgregando(null)} pipelineId={embudoActivo.id} pipelineName={embudoActivo.name} stageId={agregando?.id} stageName={agregando?.name} /> : null}
+      {embudoActivo ? <AgregarContactosDialog open={!!agregando} onOpenChange={(v) => !v && setAgregando(null)} pipelineId={embudoActivo.id} pipelineName={embudoActivo.name} conLinea={!!embudoActivo.channelId} stageId={agregando?.id} stageName={agregando?.name} /> : null}
       <NewOpportunityDialog open={creating} onOpenChange={setCreating} pipelineId={embudoActivo?.id} />
     </div>
   );

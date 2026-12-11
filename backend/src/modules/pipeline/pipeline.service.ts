@@ -116,6 +116,8 @@ export class PipelineService {
       const convs = await this.prisma.conversation.findMany({ where: { accountId: scope.accountId, ...convWhere }, select: { id: true } });
       and.push({ conversationId: { in: convs.map((c) => c.id) } });
     }
+    // Un embudo de un número solo muestra a los contactos que escriben desde ese número.
+    if (pipeline.channelId) and.push({ person: { conversations: { some: { channelId: pipeline.channelId } } } });
     where.AND = and;
 
     const opportunities = await this.prisma.opportunity.findMany({
@@ -129,13 +131,14 @@ export class PipelineService {
     });
     // Datos del chat y usuario de WhatsApp de cada tarjeta (canal, asesor asignado, última actividad).
     // Una oportunidad creada a mano puede no traer el chat vinculado: se usa el último chat de esa persona, para que la tarjeta lo abra.
-    const sinChat = [...new Set(opportunities.filter((o) => !o.conversationId).map((o) => o.personId))];
+    // En un embudo de un número, el chat de cada tarjeta es siempre el de ese número.
+    const sinChat = [...new Set(opportunities.filter((o) => pipeline.channelId || !o.conversationId).map((o) => o.personId))];
     const chatsDePersona = new Map<string, string>();
     if (sinChat.length) {
-      const filas = await this.prisma.conversation.findMany({ where: { accountId: scope.accountId, personId: { in: sinChat } }, orderBy: { lastMessageAt: 'desc' }, select: { id: true, personId: true } });
+      const filas = await this.prisma.conversation.findMany({ where: { accountId: scope.accountId, personId: { in: sinChat }, ...(pipeline.channelId ? { channelId: pipeline.channelId } : {}) }, orderBy: { lastMessageAt: 'desc' }, select: { id: true, personId: true } });
       for (const f of filas) if (!chatsDePersona.has(f.personId)) chatsDePersona.set(f.personId, f.id);
     }
-    const chatDe = (o: { conversationId: string | null; personId: string }) => o.conversationId ?? chatsDePersona.get(o.personId) ?? null;
+    const chatDe = (o: { conversationId: string | null; personId: string }) => (pipeline.channelId ? chatsDePersona.get(o.personId) ?? null : o.conversationId ?? chatsDePersona.get(o.personId) ?? null);
     const convIds = [...new Set(opportunities.map((o) => chatDe(o)).filter((x): x is string => !!x))];
     const convRows = convIds.length
       ? await this.prisma.conversation.findMany({ where: { id: { in: convIds } }, select: { id: true, assigneeId: true, lastMessageAt: true, lastInboundAt: true, aiEnabled: true, aiState: true, channel: { select: { type: true, name: true } } } })
@@ -261,13 +264,15 @@ export class PipelineService {
   /** Contactos de la cuenta que todavía no están (abiertos) en este embudo, para poder ponerlos a mano. */
   async availableContacts(pipelineId: string, search?: string) {
     const scope = TenantContext.current();
-    const pipeline = await this.prisma.pipeline.findFirst({ where: { id: pipelineId, accountId: scope.accountId }, select: { id: true } });
+    const pipeline = await this.prisma.pipeline.findFirst({ where: { id: pipelineId, accountId: scope.accountId }, select: { id: true, channelId: true } });
     if (!pipeline) throw new NotFoundException('Embudo no encontrado');
     const texto = search?.trim();
     const where: Prisma.PersonWhereInput = {
       accountId: scope.accountId,
       mergedIntoId: null,
       opportunities: { none: { pipelineId, stage: { kind: 'OPEN' } } },
+      // En el embudo de un número solo se ofrecen los que han escrito desde ese número.
+      ...(pipeline.channelId ? { conversations: { some: { channelId: pipeline.channelId } } } : {}),
     };
     if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
     if (texto) where.OR = [{ name: { contains: texto, mode: 'insensitive' } }, { identifiers: { some: { value: { contains: texto, mode: 'insensitive' } } } }];
@@ -290,6 +295,7 @@ export class PipelineService {
       const etapa = await this.prisma.stage.findFirst({ where: { id: stageId, pipelineId, accountId: scope.accountId }, select: { kind: true } });
       if (!etapa) throw new BadRequestException('La etapa no es de ese embudo');
     }
+    const destino = await this.prisma.pipeline.findFirst({ where: { id: pipelineId, accountId: scope.accountId }, select: { channelId: true } });
     const ids = [...new Set(personIds)];
     const people = await this.prisma.person.findMany({
       where: { accountId: scope.accountId, id: { in: ids }, mergedIntoId: null, ...(isAdvisorScoped(scope) ? { ownerId: scope.userId } : {}) },
@@ -298,8 +304,14 @@ export class PipelineService {
     if (people.length !== ids.length) throw new BadRequestException('Alguno de los contactos no existe o no es tuyo');
     let added = 0;
     let skipped = 0;
+    let sinLinea = 0;
     for (const p of people) {
-      const chat = await this.prisma.conversation.findFirst({ where: { accountId: scope.accountId, personId: p.id }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
+      // Con número, solo entra quien ha escrito desde ese número, y queda con ese chat.
+      const chat = await this.prisma.conversation.findFirst({ where: { accountId: scope.accountId, personId: p.id, ...(destino?.channelId ? { channelId: destino.channelId } : {}) }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
+      if (destino?.channelId && !chat) {
+        sinLinea += 1;
+        continue;
+      }
       try {
         await this.create({ personId: p.id, title: p.name ?? 'Contacto', pipelineId, stageId, conversationId: chat?.id });
         added += 1;
@@ -308,7 +320,7 @@ export class PipelineService {
         skipped += 1;
       }
     }
-    return { added, skipped };
+    return { added, skipped, sinLinea };
   }
 
   /** Saca una oportunidad del embudo (el contacto y su chat siguen donde estaban). */
@@ -392,6 +404,16 @@ export class PipelineService {
       include: { stages: { orderBy: { position: 'asc' }, take: 1 } },
     });
     if (!pipeline) throw new BadRequestException(input.pipelineId ? 'El embudo no existe' : 'La cuenta no tiene embudo');
+    // Un embudo de un número solo recibe contactos que escriben desde ese número, con el chat de ese número.
+    if (pipeline.channelId) {
+      const chat = await this.prisma.conversation.findFirst({
+        where: { accountId, personId: input.personId, channelId: pipeline.channelId, ...(input.conversationId ? { id: input.conversationId } : {}) },
+        orderBy: { lastMessageAt: 'desc' },
+        select: { id: true },
+      });
+      if (!chat) throw new BadRequestException('Este contacto no ha escrito desde el número de este embudo');
+      input = { ...input, conversationId: chat.id };
+    }
     let tipoEtapa: string | undefined;
     if (input.pipelineId) {
       if (!pipeline.stages.length) throw new BadRequestException('El embudo no tiene etapas');
@@ -688,15 +710,19 @@ export class PipelineService {
   async onConversationCreated(e: DomainEventEnvelope<{ conversationId: string; personId: string; referral: Record<string, unknown> | null }>) {
     // Sin ningún embudo (la cuenta los borró todos) no hay dónde poner la oportunidad: el chat nace igual.
     if (!(await this.prisma.pipeline.count({ where: { accountId: e.accountId } }))) return;
-    const open = await this.prisma.opportunity.count({ where: { accountId: e.accountId, personId: e.payload.personId, closedAt: null } });
-    if (open > 0) return;
     const person = await this.prisma.person.findUnique({ where: { id: e.payload.personId }, select: { name: true } });
     const referral = e.payload.referral;
     // El chat va al embudo del número por el que escribió; si ese número no tiene embudo, al principal.
     const chat = await this.prisma.conversation.findUnique({ where: { id: e.payload.conversationId }, select: { channelId: true } });
     const delNumero = chat ? await this.prisma.pipeline.findFirst({ where: { accountId: e.accountId, channelId: chat.channelId }, select: { id: true } }) : null;
+    // Sin embudo para ese número, va a un embudo que no sea de ningún número (el principal si lo es); si no hay, no entra a ninguno.
+    const destino = delNumero ?? (await this.prisma.pipeline.findFirst({ where: { accountId: e.accountId, channelId: null }, orderBy: [{ isDefault: 'desc' }, { position: 'asc' }], select: { id: true } }));
+    if (!destino) return;
+    // Una persona está una sola vez (abierta) en cada embudo: si ya está en este, no se duplica.
+    const open = await this.prisma.opportunity.count({ where: { accountId: e.accountId, personId: e.payload.personId, pipelineId: destino.id, closedAt: null } });
+    if (open > 0) return;
     await this.createForSystem(e.accountId, {
-      pipelineId: delNumero?.id,
+      pipelineId: destino.id,
       personId: e.payload.personId,
       conversationId: e.payload.conversationId,
       title: person?.name ?? 'Nuevo lead',

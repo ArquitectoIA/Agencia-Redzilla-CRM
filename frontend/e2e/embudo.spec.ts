@@ -150,7 +150,9 @@ test.describe("Embudo de ventas", () => {
     await elegirFiltro(app, "Canal", "WHATSAPP", isMobile);
     await expect(app).toHaveURL(/canal=WHATSAPP/);
     await expect(tarjetas(app).first()).toBeVisible();
-    await tarjetas(app).first().getByRole("link").first().click();
+    await expect(tarjetas(app).first().getByRole("link")).toHaveCount(0); // el nombre ya no es un enlace: un clic en la tarjeta abre la hoja al lado
+    await abrirFichaDe(tarjetas(app).first());
+    await app.locator("[data-panel-ficha]").getByRole("link", { name: /Abrir en página completa/ }).click();
     await expect(app).toHaveURL(/\/contactos\/[a-z0-9]+\?volver=/);
     await app.getByRole("link", { name: /Embudo de ventas/ }).click();
     await expect(app).toHaveURL(/\/pipeline\?.*canal=WHATSAPP/);
@@ -734,6 +736,38 @@ test.describe("Embudo de ventas", () => {
     await expect(ficha).toBeVisible();
     await ficha.getByRole("button", { name: "Cerrar la hoja de vida" }).click();
     await expect(ficha).toHaveCount(0);
+  });
+
+  test("el botón Chat de la hoja de vida siempre está: sin conversación, abre (o deja) un chat para el contacto", async ({ app }) => {
+    const envios: string[] = [];
+    await app.route(/\/api\/contacts\/[a-z0-9]+$/, async (route) => {
+      const res = await route.fetch();
+      const json = await res.json();
+      json.conversations = []; // un contacto que todavía no tiene mensajes
+      await route.fulfill({ response: res, json });
+    });
+    await app.route(/\/api\/conversations\/open$/, (route) => {
+      envios.push(route.request().postData() ?? "");
+      return route.fulfill({ status: 200, json: { conversationId: "no-existe" } });
+    });
+    await abrirEmbudo(app);
+    await abrirFichaDe(tarjetas(app).first());
+    const boton = app.locator("[data-panel-ficha]").getByRole("button", { name: "Chat", exact: true });
+    await expect(boton).toBeVisible();
+    await boton.click();
+    await expect.poll(() => envios.length).toBeGreaterThan(0);
+    expect(JSON.parse(envios[0]!)).toMatchObject({ personId: expect.any(String) });
+  });
+
+  test("cada pestaña de embudo dice a qué línea pertenece (icono y número o cuenta)", async ({ app }) => {
+    await abrirEmbudo(app);
+    const pestanas = app.getByRole("tab").filter({ has: app.locator("[data-linea]") });
+    expect(await pestanas.count()).toBeGreaterThan(0);
+    for (const p of await pestanas.all()) {
+      const linea = (await p.locator("[data-linea]").innerText()).trim();
+      expect(linea.length).toBeGreaterThan(0);
+      if (linea !== "Sin línea") await expect(p.locator("svg, img").first()).toBeVisible(); // con línea: icono de la red
+    }
   });
 
   test("el panel del chat es ancho", async ({ app, isMobile }) => {

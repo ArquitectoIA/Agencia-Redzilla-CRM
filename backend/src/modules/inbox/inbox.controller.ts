@@ -63,6 +63,7 @@ export const templateSendSchema = z.object({ templateId: z.string().min(1), valu
 
 /** Mismo tope que un mensaje de texto: un borrador no puede ser más largo de lo que se podría enviar. */
 const draftSchema = z.object({ text: z.string().max(4096) });
+const openChatSchema = z.object({ personId: z.string().min(1), channelId: z.string().min(1).optional() });
 
 /** Cuánto dura el silencio de un chat. */
 const muteSchema = z.union([z.object({ duration: z.enum(MUTE_DURATIONS) }), z.object({ hours: z.number().int().min(1).max(MUTE_MAX_HORAS) })]);
@@ -207,6 +208,13 @@ export class InboxController {
   @Put(':id/messages/:messageId/reaction')
   react(@Param('id') id: string, @Param('messageId') messageId: string, @Body({ schema: reactionSchema }) body: z.infer<typeof reactionSchema>) {
     return this.inbox.reactToMessage(id, messageId, body.emoji);
+  }
+
+  /** El chat de un contacto para abrirlo (si todavía no tiene ninguno, se deja uno vacío). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post('open')
+  openChat(@Body({ schema: openChatSchema }) body: z.infer<typeof openChatSchema>) {
+    return this.inbox.openChatForPerson(body.personId, body.channelId);
   }
 
   @AccountScoped()

@@ -110,7 +110,8 @@ export function usePipelineMutations() {
       mutationFn: (v: { pipelineId: string; personIds: string[]; stageId?: string }) => pipelineService.addContacts(v.pipelineId, v.personIds, v.stageId),
       onSuccess: (r) => {
         refresh();
-        toast.success(r.added === 1 ? "Contacto agregado al embudo" : `${r.added} contactos agregados al embudo`, r.skipped ? { description: `${r.skipped} ya estaba(n) en el embudo.` } : undefined);
+        if (r.sinLinea) toast.warning(`${r.sinLinea === 1 ? "1 contacto no se agregó" : `${r.sinLinea} contactos no se agregaron`}`, { description: "Este embudo es de un número y solo recibe a quienes han escrito desde él." });
+        if (r.added || !r.sinLinea) toast.success(r.added === 1 ? "Contacto agregado al embudo" : `${r.added} contactos agregados al embudo`, r.skipped ? { description: `${r.skipped} ya estaba(n) en el embudo.` } : undefined);
       },
       onError: (e) => toast.error(e.message),
     }),
