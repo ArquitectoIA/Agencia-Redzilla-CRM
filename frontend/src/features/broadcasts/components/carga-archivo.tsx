@@ -147,7 +147,7 @@ export function CargaDeArchivo({ borrador, onCambio, onOcupado }: { borrador: Bo
           <FileSpreadsheet aria-hidden className="size-4 text-muted" /> Contactos desde un archivo
         </h3>
         {!lectura && !archivo ? (
-          <p className="text-[12px] text-muted">Sube un Excel (.xlsx) o un CSV de hasta 5 MB y 5 000 filas. La primera fila debe tener los títulos de las columnas. Se suma a los filtros, sin repetir personas.</p>
+          <p className="text-[12px] text-muted">Sube un Excel (.xlsx) o un CSV de hasta 5 MB y 5.000 filas. La primera fila debe tener los títulos de las columnas. Se suma a los filtros, sin repetir personas.</p>
         ) : null}
       </div>
 

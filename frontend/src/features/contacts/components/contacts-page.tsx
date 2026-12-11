@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { History, Plus, Star } from "lucide-react";
+import { ChevronLeft, ChevronRight, History, Plus, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Skeleton } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
@@ -30,6 +30,9 @@ import { HistorialDialog } from "./historial-dialog";
 import { ResumenContactos } from "./resumen-contactos";
 import { EMPTY_FILTERS, countActiveFilters, type ContactFilters } from "../types";
 
+/** Cuántos contactos se ven por página. */
+const POR_PAGINA = 50;
+
 export function ContactsPage() {
   const account = useActiveAccount();
   const params = useSearchParams();
@@ -40,10 +43,28 @@ export function ContactsPage() {
   const [creating, setCreating] = useState(() => params.get("nuevo") === "1");
   // La hoja de vida se abre en un panel lateral, sin salir de la lista. `?c=<id>` la abre directamente.
   const [ficha, setFicha] = useState<string | null>(() => params.get("c"));
-  const query = useContacts(filtros);
+  const query = useContacts({ ...filtros, take: POR_PAGINA });
   const total = query.data?.pages[0]?.total;
   const { data: tags } = useTags();
-  const items = query.data?.pages.flatMap((p) => p.items) ?? [];
+  // Una página a la vez (50 contactos): las que ya se bajaron quedan guardadas para ir y volver sin esperar.
+  const [pagina, setPagina] = useState(0);
+  const tabla = useRef<HTMLDivElement>(null);
+  const paginas = query.data?.pages ?? [];
+  const paginaActual = Math.min(pagina, Math.max(paginas.length - 1, 0));
+  const items = paginas[paginaActual]?.items ?? [];
+  const hayMas = paginaActual < paginas.length - 1 || !!query.hasNextPage;
+  const totalPaginas = total != null ? Math.max(1, Math.ceil(total / POR_PAGINA)) : null;
+  const irA = async (n: number) => {
+    if (n < 0) return;
+    if (n >= paginas.length) {
+      if (!query.hasNextPage) return;
+      await query.fetchNextPage();
+    }
+    setPagina(n);
+    setElegidos(new Set());
+    setTodoFiltrado(false);
+    tabla.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
   const [importando, setImportando] = useState(false);
   const [exportando, setExportando] = useState(false);
   const [historial, setHistorial] = useState(false);
@@ -59,6 +80,7 @@ export function ContactsPage() {
   const todosElegidos = idsVisibles.length > 0 && elegidosVisibles.length === idsVisibles.length;
   const cambiarFiltros = (f: ContactFilters) => {
     setFiltros(f);
+    setPagina(0);
     setElegidos(new Set());
     setTodoFiltrado(false);
   };
@@ -121,7 +143,7 @@ export function ContactsPage() {
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-card">
+      <div ref={tabla} className="scroll-mt-4 overflow-x-auto rounded-2xl border border-border bg-surface shadow-card">
         {query.isPending ? (
           <div className="space-y-2 p-4">
             {Array.from({ length: 6 }).map((_, i) => (
@@ -154,6 +176,7 @@ export function ContactsPage() {
                 <th className="px-2 py-2.5 font-medium sm:px-4">Embudo</th>
                 <th className="hidden px-3 py-2.5 text-center font-medium sm:table-cell">Origen</th>
                 <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Asignado</th>
+                <th className="hidden px-4 py-2.5 font-medium lg:table-cell">Fecha de ingreso</th>
                 <th className="hidden px-4 py-2.5 font-medium sm:table-cell">Actividad</th>
               </tr>
             </thead>
@@ -208,6 +231,10 @@ export function ContactsPage() {
                   <td className="hidden px-2 py-3 sm:table-cell">
                     <AsignadosCelda personId={c.id} ownerId={c.ownerId} assigneeIds={c.assigneeIds ?? []} puedeAsignar={puedeEliminar} />
                   </td>
+                  <td className="hidden px-4 py-3 whitespace-nowrap lg:table-cell">
+                    <span className="block">{new Date(c.createdAt).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" })}</span>
+                    <span className="block text-[12px] text-muted">{new Date(c.createdAt).toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit" })}</span>
+                  </td>
                   <td className="hidden px-4 py-3 text-muted sm:table-cell">{timeAgo(c.updatedAt)}</td>
                 </tr>
               ))}
@@ -217,13 +244,22 @@ export function ContactsPage() {
         {items.length > 0 ? (
           <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-[12.5px] text-muted">
             <span>
-              Mostrando {items.length}
+              Mostrando {paginaActual * POR_PAGINA + 1} - {paginaActual * POR_PAGINA + items.length}
               {total != null ? ` de ${new Intl.NumberFormat("es-CO").format(total)}` : ""}
             </span>
-            {query.hasNextPage ? (
-              <Button size="sm" variant="secondary" onClick={() => query.fetchNextPage()} loading={query.isFetchingNextPage}>
-                Cargar más
-              </Button>
+            {paginaActual > 0 || hayMas ? (
+              <nav className="flex items-center gap-2" aria-label="Páginas de contactos">
+                <Button size="sm" variant="secondary" onClick={() => irA(paginaActual - 1)} disabled={paginaActual === 0 || query.isFetchingNextPage} aria-label="Página anterior">
+                  <ChevronLeft /> Anterior
+                </Button>
+                <span className="px-1 tabular-nums" aria-current="page">
+                  Página {paginaActual + 1}
+                  {totalPaginas != null ? ` de ${totalPaginas}` : ""}
+                </span>
+                <Button size="sm" variant="secondary" onClick={() => irA(paginaActual + 1)} disabled={!hayMas} loading={query.isFetchingNextPage} aria-label="Página siguiente">
+                  Siguiente <ChevronRight />
+                </Button>
+              </nav>
             ) : null}
           </div>
         ) : null}

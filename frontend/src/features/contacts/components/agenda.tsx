@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bell, CalendarClock, CalendarPlus, Check } from "lucide-react";
+import { Bell, CalendarPlus, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Card, CardHeader, Field, Input, Select } from "@/components/ui/primitives";
@@ -16,7 +16,8 @@ import type { PersonCall } from "../types";
 import { CalendarioMes, claveDia, mayuscula } from "./calendario-mes";
 
 const HORA = new Intl.DateTimeFormat("es-CO", { hour: "numeric", minute: "2-digit" });
-const FECHA_CORTA = new Intl.DateTimeFormat("es-CO", { weekday: "short", day: "numeric", month: "short" });
+const MES = new Intl.DateTimeFormat("es-CO", { month: "short" });
+const DIA_SEMANA = new Intl.DateTimeFormat("es-CO", { weekday: "long" });
 const FECHA_LARGA = new Intl.DateTimeFormat("es-CO", { weekday: "long", day: "numeric", month: "long" });
 
 /** Fecha + «HH:MM» (hora local) como instante. */
@@ -190,22 +191,36 @@ export function SeguimientosCard({ tareas, puedeEditar, onAgendar, personId }: {
       <div className="space-y-2 p-3">
         {abiertas.length === 0 ? <p className="px-2 py-3 text-sm text-muted">No hay seguimientos pendientes.</p> : null}
         {abiertas.map((t) => {
-          const vencido = new Date(t.dueAt).getTime() < ahora;
+          const fecha = new Date(t.dueAt);
+          const vencido = fecha.getTime() < ahora;
           return (
-            <div key={t.id} className={cn("flex items-center gap-3 rounded-xl border px-3 py-2.5", vencido ? "border-danger/40 bg-danger/5" : "border-border")}>
-              {t.isReminder ? <Bell className={cn("size-4 shrink-0", vencido ? "text-danger" : "text-brand")} aria-label="Con aviso" /> : <CalendarClock className={cn("size-4 shrink-0", vencido ? "text-danger" : "text-muted")} />}
+            <div key={t.id} className="group flex items-center gap-3 rounded-xl border border-border px-3 py-2.5 transition hover:border-brand/30 hover:bg-surface-2/50">
+              {/* Como una hoja de calendario: el mes arriba y el día grande */}
+              <div className={cn("w-12 shrink-0 overflow-hidden rounded-lg border text-center", vencido ? "border-border" : "border-brand/25")} aria-hidden>
+                <p className={cn("py-0.5 text-[10px] leading-none font-bold tracking-wider uppercase", vencido ? "bg-surface-2 text-muted" : "bg-brand text-white")}>{MES.format(fecha).replace(".", "")}</p>
+                <p className="py-1 text-[18px] leading-none font-bold tabular-nums">{fecha.getDate()}</p>
+              </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13.5px] font-medium">{t.title}</p>
-                <p className={cn("text-[12px]", vencido ? "text-danger" : "text-muted")}>
-                  {FECHA_CORTA.format(new Date(t.dueAt))} · {HORA.format(new Date(t.dueAt))}
-                  {vencido ? " · Vencido" : ""}{t.isReminder ? (t.onlyIfNoReply ? " · Aviso si no responde" : " · Con aviso") : ""} · {miembros.get(t.assigneeId)?.name ?? "Sin responsable"}
+                <p className="truncate text-[13.5px] font-semibold">{t.title}</p>
+                <p className="truncate text-[12px] text-muted">
+                  {DIA_SEMANA.format(fecha)} · {HORA.format(fecha)} · {miembros.get(t.assigneeId)?.name ?? "Sin responsable"}
                 </p>
+                {vencido || t.isReminder ? (
+                  <p className="mt-0.5 flex items-center gap-1 text-[11.5px]">
+                    {vencido ? <span className="font-medium text-danger">Pasó la fecha</span> : null}
+                    {t.isReminder ? (
+                      <span className="inline-flex items-center gap-1 text-muted">
+                        <Bell className="size-3" aria-hidden /> {t.onlyIfNoReply ? "Aviso si no responde" : "Con aviso"}
+                      </span>
+                    ) : null}
+                  </p>
+                ) : null}
               </div>
               {puedeEditar ? (
                 <button
                   type="button"
                   onClick={() => complete.mutate({ id: t.id }, { onSuccess: () => qc.invalidateQueries({ queryKey: ["contacts", acc] }) })}
-                  className="rounded-md p-1.5 text-muted hover:bg-emerald-500/10 hover:text-emerald-600"
+                  className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border border-border text-muted transition hover:border-emerald-500 hover:bg-emerald-500 hover:text-white"
                   aria-label="Marcar como hecho"
                   title="Marcar como hecho"
                 >

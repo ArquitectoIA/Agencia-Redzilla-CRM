@@ -102,7 +102,7 @@ export function MediosArchivos({ personId }: { personId: string }) {
   );
 }
 
-function Fila({ item }: { item: PersonMediaItem }) {
+export function Fila({ item }: { item: PersonMediaItem }) {
   const Icono = ICONO[item.kind];
   const [abierto, setAbierto] = useState(false);
   const esArchivo = item.kind !== "link";
@@ -176,5 +176,104 @@ function DocumentoListo({ nombre, blob }: { nombre: string | null; blob: Blob })
     <a href={u} target="_blank" rel="noopener noreferrer" download={nombre ?? undefined} className="mt-1 inline-block text-[12.5px] font-medium text-brand hover:underline">
       Ver / descargar {nombre ?? "documento"}
     </a>
+  );
+}
+
+const SECCIONES: { kind: MediaKind; titulo: string; vacio: string }[] = [
+  { kind: "image", titulo: "Fotos", vacio: "Sin fotos" },
+  { kind: "video", titulo: "Videos", vacio: "Sin videos" },
+  { kind: "audio", titulo: "Audios", vacio: "Sin audios" },
+  { kind: "document", titulo: "Documentos y archivos", vacio: "Sin documentos" },
+  { kind: "link", titulo: "Enlaces", vacio: "Sin enlaces" },
+];
+
+/**
+ * Pestaña «Archivos»: todo lo que se compartió en los chats con este cliente, separado por tipo (fotos, videos, audios, documentos
+ * y enlaces), cada tipo en su propio bloque con su cantidad. Solo se muestran los tipos que existen.
+ */
+export function ArchivosPorTipo({ personId }: { personId: string }) {
+  const { data, isPending, isError } = useContactMedia(personId);
+  if (isPending) return <Skeleton className="h-40 rounded-2xl" />;
+  if (isError) return <p className="text-sm text-danger">No se pudieron cargar los archivos.</p>;
+  const total = data ? Object.values(data.counts).reduce((a, b) => a + b, 0) : 0;
+  if (!data || total === 0) {
+    return (
+      <Card className="px-5 py-10 text-center">
+        <span className="mx-auto grid size-12 place-items-center rounded-full bg-brand/10 text-brand">
+          <File className="size-5" aria-hidden />
+        </span>
+        <p className="mt-3 text-[14px] font-semibold">Todavía no se han compartido archivos ni enlaces</p>
+        <p className="mt-0.5 text-[12.5px] text-muted">Las fotos, videos, audios, documentos y enlaces de los chats aparecerán aquí, separados por tipo.</p>
+      </Card>
+    );
+  }
+  const bloques = SECCIONES.map((sec) => ({ ...sec, items: data.items.filter((i) => i.kind === sec.kind), n: data.counts[sec.kind] ?? 0 })).filter((b) => b.n > 0);
+  const fotos = bloques.find((b) => b.kind === "image");
+  const otros = bloques.filter((b) => b.kind !== "image");
+  return (
+    <div className="space-y-5">
+      {fotos ? <Seccion bloque={fotos} /> : null}
+      {otros.length ? (
+        <div className="grid items-start gap-5 @3xl:grid-cols-2">
+          {otros.map((b) => (
+            <Seccion key={b.kind} bloque={b} />
+          ))}
+        </div>
+      ) : null}
+      {data.truncated ? <p className="text-[12px] text-muted">Se muestran los más recientes.</p> : null}
+    </div>
+  );
+}
+
+function Seccion({ bloque }: { bloque: { kind: MediaKind; titulo: string; items: PersonMediaItem[]; n: number } }) {
+  const Icono = ICONO[bloque.kind];
+  const paso = bloque.kind === "image" ? 12 : 5;
+  const [visibles, setVisibles] = useState(paso);
+  return (
+    <Card aria-label={bloque.titulo}>
+      <div className="flex items-center gap-2.5 px-5 pt-4">
+        <span className="grid size-8 place-items-center rounded-lg bg-brand/10 text-brand">
+          <Icono className="size-4" aria-hidden />
+        </span>
+        <h3 className="text-[15px] font-semibold">{bloque.titulo}</h3>
+        <span className="tabular rounded-full border border-border bg-white px-2 py-0.5 text-[11.5px] font-semibold text-zinc-700">{bloque.n}</span>
+      </div>
+      <div className="space-y-2 px-5 pt-3 pb-5">
+        {bloque.kind === "image" ? (
+          <ul className="grid grid-cols-3 gap-2 @xl:grid-cols-4 @3xl:grid-cols-6">
+            {bloque.items.slice(0, visibles).map((i) => (
+              <Miniatura key={i.id} item={i} />
+            ))}
+          </ul>
+        ) : (
+          <ul className="space-y-2">
+            {bloque.items.slice(0, visibles).map((i) => (
+              <Fila key={i.id} item={i} />
+            ))}
+          </ul>
+        )}
+        {bloque.items.length > visibles ? (
+          <button type="button" onClick={() => setVisibles((v) => v + paso)} className="cursor-pointer text-[13px] font-medium text-brand hover:underline">
+            Ver más ({bloque.items.length - visibles})
+          </button>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+function Miniatura({ item }: { item: PersonMediaItem }) {
+  const { url, cargando, fallo } = useArchivo(item, true);
+  return (
+    <li className="aspect-square overflow-hidden rounded-xl border border-border bg-surface-2">
+      {url ? (
+        <a href={url} target="_blank" rel="noopener noreferrer" title={fullDate(item.at)} className="block size-full">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt={item.fileName ?? "Foto del chat"} className="size-full object-cover transition hover:scale-105" />
+        </a>
+      ) : (
+        <span className="grid size-full place-items-center text-[11px] text-muted">{cargando ? "…" : fallo ? "No disponible" : ""}</span>
+      )}
+    </li>
   );
 }

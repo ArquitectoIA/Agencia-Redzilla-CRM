@@ -23,10 +23,10 @@ function bajarProblemas(r: ImportCheck) {
  * Revisión del archivo ANTES de importar: cuántos serían nuevos, cuántos ya existen y qué filas traen problemas, con un botón para
  * bajar esas filas y corregirlas. No guarda nada. Se vuelve a calcular al cambiar la columna del teléfono o el nombre.
  */
-export function RevisionCarga({ archivo, mapa }: { archivo: File; mapa: ImportMapping }) {
+export function RevisionCarga({ archivo, mapa, country }: { archivo: File; mapa: ImportMapping; country: string }) {
   const { data, isPending, isError, error } = useQuery({
-    queryKey: ["contacts-import-check", archivo.name, archivo.size, archivo.lastModified, mapa.phone, mapa.name],
-    queryFn: () => contactsService.revisarArchivo(archivo, { mapping: mapa }),
+    queryKey: ["contacts-import-check", archivo.name, archivo.size, archivo.lastModified, mapa.phone, mapa.name, country],
+    queryFn: () => contactsService.revisarArchivo(archivo, { mapping: mapa, country }),
     staleTime: 60_000,
     retry: false,
   });

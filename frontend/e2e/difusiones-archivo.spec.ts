@@ -346,7 +346,7 @@ const ERRORES_DE_LECTURA: { code: string; status: number; texto: RegExp; extra?:
   { code: "FILE_UNSAFE", status: 422, texto: /no se permite por seguridad/ },
   { code: "FILE_TOO_MANY_ENTRIES", status: 422, texto: /demasiado complejo por dentro/ },
   { code: "FILE_TOO_BIG_UNPACKED", status: 422, texto: /demasiado grande por dentro/ },
-  { code: "FILE_TOO_MANY_ROWS", status: 422, texto: /más de 5 000 filas/ },
+  { code: "FILE_TOO_MANY_ROWS", status: 422, texto: /más de 5.000 filas/ },
   { code: "FILE_TOO_MANY_COLUMNS", status: 422, texto: /demasiadas columnas \(el máximo es 200\)/ },
   { code: "FILE_NO_DATA", status: 422, texto: /no tiene filas con datos/ },
   { code: "FILE_TOO_MUCH_CONTENT", status: 422, texto: /demasiado contenido/ },
@@ -879,7 +879,7 @@ test.describe("Accesible y usable en todos los anchos", () => {
   test("el paso de audiencia con el archivo vacío: capturas de partida", async ({ app }) => {
     await hastaAudiencia(app);
     await expect(regionArchivo(app)).toContainText("5 MB");
-    await expect(regionArchivo(app)).toContainText("5 000 filas");
+    await expect(regionArchivo(app)).toContainText("5.000 filas");
     await expect(regionArchivo(app)).toContainText("primera fila");
     expect(await desplazamientoHorizontal(app)).toBe(0);
     await foto(app, "00-audiencia-sin-archivo");

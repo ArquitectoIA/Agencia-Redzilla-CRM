@@ -14,6 +14,8 @@ export interface PersonFilter {
   sources?: (PersonSource | typeof NONE)[];
   /** Un responsable, o `NONE` para los que no tienen. Un asesor siempre ve solo lo suyo y esto se ignora. */
   ownerId?: string;
+  /** Varios responsables a la vez (quien sea de alguno de ellos); `NONE` suma a los que no tienen. Se junta con `ownerId`. */
+  ownerIds?: string[];
   /** Solo los marcados con la estrella «Seguimiento». */
   followUp?: boolean;
   /** Una línea (canal conectado): solo las personas que han tenido algún chat por ella. */
@@ -36,8 +38,12 @@ export function personWhere(scope: TenantScope, f: PersonFilter): Prisma.PersonW
   // «Es de» una persona si es su responsable principal o está entre los asignados adicionales.
   const isOf = (userId: string): Prisma.PersonWhereInput => ({ OR: [{ ownerId: userId }, { assignees: { some: { userId } } }] });
   if (isAdvisorScoped(scope)) and.push(isOf(scope.userId));
-  else if (f.ownerId === NONE) and.push({ ownerId: null, assignees: { none: {} } });
-  else if (f.ownerId) and.push(isOf(f.ownerId));
+  else {
+    const owners = [...new Set([...(f.ownerIds ?? []), ...(f.ownerId ? [f.ownerId] : [])])];
+    const de = owners.map((o): Prisma.PersonWhereInput => (o === NONE ? { ownerId: null, assignees: { none: {} } } : isOf(o)));
+    if (de.length === 1) and.push(de[0]);
+    else if (de.length > 1) and.push({ OR: de });
+  }
 
   if (f.from || f.to) {
     const range: Prisma.DateTimeFilter = { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) };

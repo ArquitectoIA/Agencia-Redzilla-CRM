@@ -392,7 +392,7 @@ export class IdentityService {
   async importContacts(
     accountId: string,
     rows: ImportContactRow[],
-    opts: { ownerId: string; tagId: string; restrictOwnerId?: string; source?: PersonSource },
+    opts: { ownerId: string; tagId: string; restrictOwnerId?: string; source?: PersonSource; /** Código de país de los números que vienen sin código (por defecto 57). */ country?: string },
   ): Promise<{ results: ImportContactResult[] }> {
     if (!(await this.prisma.tag.findFirst({ where: { id: opts.tagId, accountId }, select: { id: true } }))) throw new NotFoundException('Etiqueta no encontrada');
 
@@ -401,7 +401,7 @@ export class IdentityService {
     const seen = new Set<string>();
     rows.forEach((r, i) => {
       const row = r.row ?? i + 1;
-      const parsed = classifyImportedPhone(r.phone);
+      const parsed = classifyImportedPhone(r.phone, opts.country);
       if (parsed.kind === 'empty') return void results.push({ row, created: false, reason: 'NO_PHONE' });
       if (parsed.kind === 'invalid') return void results.push({ row, created: false, reason: 'NOT_LOADED' });
       if (seen.has(parsed.phone)) return void results.push({ row, created: false, reason: 'DUPLICATE' });

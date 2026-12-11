@@ -39,7 +39,7 @@ export function PestanasContactos({ filtros, onChange }: { filtros: ContactFilte
         className={cn("-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-2.5 text-[13.5px] font-medium transition-colors", on ? "border-brand text-foreground" : "border-transparent text-muted hover:text-foreground")}
       >
         {contenido}
-        {n !== undefined ? <span className={cn("inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-brand px-1.5 text-[11.5px] leading-none font-semibold text-white tabular-nums", !on && "opacity-85")}>{new Intl.NumberFormat("es-CO").format(n)}</span> : null}
+        {n !== undefined ? <span className={cn("inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-full px-1.5 text-[11.5px] leading-none font-semibold tabular-nums", on ? "bg-brand text-white" : "border border-border bg-white text-zinc-700")}>{new Intl.NumberFormat("es-CO").format(n)}</span> : null}
       </button>
     );
   };

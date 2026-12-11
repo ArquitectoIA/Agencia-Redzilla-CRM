@@ -17,6 +17,17 @@ describe('personWhere', () => {
     expect(personWhere(advisor, { ownerId: NONE }).AND).toEqual([suyo]);
   });
 
+  it('varios asesores a la vez: los contactos de cualquiera de ellos, y «sin asignar» se suma', () => {
+    const de = (u: string) => ({ OR: [{ ownerId: u }, { assignees: { some: { userId: u } } }] });
+    expect(personWhere(manager, { ownerIds: ['u8', 'u9'] }).AND).toEqual([{ OR: [de('u8'), de('u9')] }]);
+    expect(personWhere(manager, { ownerIds: ['u8', NONE] }).AND).toEqual([{ OR: [de('u8'), { ownerId: null, assignees: { none: {} } }] }]);
+    expect(personWhere(manager, { ownerIds: ['u8'], ownerId: 'u8' }).AND).toEqual([de('u8')]);
+  });
+
+  it('un asesor sigue viendo solo lo suyo aunque pida varios responsables', () => {
+    expect(personWhere(advisor, { ownerIds: ['u8', 'u9'] }).AND).toEqual([{ OR: [{ ownerId: 'u2' }, { assignees: { some: { userId: 'u2' } } }] }]);
+  });
+
   it('«sin responsable» (sin principal ni asignados) y una persona concreta (principal o asignada)', () => {
     expect(personWhere(manager, { ownerId: NONE }).AND).toEqual([{ ownerId: null, assignees: { none: {} } }]);
     expect(personWhere(manager, { ownerId: 'u9' }).AND).toEqual([{ OR: [{ ownerId: 'u9' }, { assignees: { some: { userId: 'u9' } } }] }]);

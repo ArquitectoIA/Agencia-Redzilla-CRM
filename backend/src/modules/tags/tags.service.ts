@@ -91,9 +91,12 @@ export class TagsService {
     return tags;
   }
 
-  async untagPerson(personId: string, tagId: string) {
+  /** Quita la etiqueta de la persona; devuelve el nombre de la etiqueta quitada (para dejarlo anotado), o `null` si no la tenía. */
+  async untagPerson(personId: string, tagId: string): Promise<string | null> {
     const { accountId } = TenantContext.current();
-    await this.prisma.personTag.deleteMany({ where: { accountId, personId, tagId } });
+    const tag = await this.prisma.tag.findFirst({ where: { id: tagId, accountId }, select: { name: true } });
+    const { count } = await this.prisma.personTag.deleteMany({ where: { accountId, personId, tagId } });
+    return count ? (tag?.name ?? null) : null;
   }
 
   private async ensure(id: string) {

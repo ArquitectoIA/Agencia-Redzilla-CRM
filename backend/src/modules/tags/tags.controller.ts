@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@ne
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
+import { AuditService } from '../audit/audit.service.js';
 import { TagsService } from './tags.service.js';
 
 const tagSchema = z.object({
@@ -12,7 +13,10 @@ const tagSchema = z.object({
 
 @Controller('tags')
 export class TagsController {
-  constructor(private readonly tags: TagsService) {}
+  constructor(
+    private readonly tags: TagsService,
+    private readonly audit: AuditService,
+  ) {}
 
   @AccountScoped()
   @Get()
@@ -49,15 +53,18 @@ export class TagsController {
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Post('persons/:personId/:tagId')
   @HttpCode(200)
-  tag(@Param('personId') personId: string, @Param('tagId') tagId: string) {
+  async tag(@Param('personId') personId: string, @Param('tagId') tagId: string) {
     const { accountId, userId } = TenantContext.current();
-    return this.tags.tagPerson(accountId, personId, tagId, 'MANUAL', { userId });
+    const tag = await this.tags.tagPerson(accountId, personId, tagId, 'MANUAL', { userId });
+    await this.audit.log('person.tag.added', 'Person', personId, { tag: tag.name });
+    return tag;
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Delete('persons/:personId/:tagId')
   @HttpCode(204)
-  untag(@Param('personId') personId: string, @Param('tagId') tagId: string) {
-    return this.tags.untagPerson(personId, tagId);
+  async untag(@Param('personId') personId: string, @Param('tagId') tagId: string) {
+    const quitada = await this.tags.untagPerson(personId, tagId);
+    if (quitada) await this.audit.log('person.tag.removed', 'Person', personId, { tag: quitada });
   }
 }

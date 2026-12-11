@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Link2, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Mail, MapPin, Pause, Phone, Play, RefreshCw, Tag, Trash2, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Field, Input, Select } from "@/components/ui/primitives";
@@ -11,6 +11,7 @@ import { contactsService } from "../api/contacts.service";
 import { useTags } from "../hooks/use-contacts";
 import { LineaCarga } from "./linea-carga";
 import { OrigenCarga } from "./origen-carga";
+import { FilaColumna, Pasos, Seccion } from "./dialogo-partes";
 import { IMPORT_FIELD_LABEL, SOURCE_INTERVALS, type PersonSource, type ContactSource, type ImportMapping, type ImportPreview } from "../types";
 
 const CAMPOS: (keyof ImportMapping)[] = ["phone", "name", "email", "city", "tags"];
@@ -70,6 +71,9 @@ export function FuentesDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   const repetida = mapa ? new Set(CAMPOS.flatMap((c) => (mapa[c] === null ? [] : [mapa[c]]))).size !== CAMPOS.filter((c) => mapa[c] !== null).length : false;
   const sinTelefono = !!mapa && mapa.phone === null;
 
+  const iconos: Record<keyof ImportMapping, ReactNode> = { phone: <Phone className="size-4" />, name: <User className="size-4" />, email: <Mail className="size-4" />, city: <MapPin className="size-4" />, tags: <Tag className="size-4" /> };
+  const propias = (etiquetas ?? []).filter((t) => !t.systemKey);
+
   return (
     <Dialog
       open={open}
@@ -77,53 +81,48 @@ export function FuentesDialog({ open, onOpenChange }: { open: boolean; onOpenCha
         if (!v) reiniciar();
         onOpenChange(v);
       }}
-      title="Importación automática"
-      description="Conecta una hoja de Google Sheets o un enlace y traemos los contactos nuevos cada cierto tiempo, sin subir archivos a mano."
+      brand
+      icon={<RefreshCw className="size-6" aria-hidden />}
+      title="Importación Automática"
+      description="Conecta una hoja de Google Sheets o un enlace y traemos los contactos nuevos solos."
+      headerExtra={<Pasos pasos={["Enlace", "Columnas"]} actual={vista ? 1 : 0} />}
       className="max-w-2xl"
     >
-      <div className="space-y-5 px-6 pt-2 pb-6">
+      <div className="space-y-4">
         {error ? <Aviso>{error}</Aviso> : null}
 
-        {fuentes?.length ? (
-          <ul className="space-y-2">
-            {fuentes.map((f) => (
-              <FuenteFila key={f.id} f={f} ocupado={sincronizar.isPending && sincronizar.variables === f.id} onSync={() => sincronizar.mutate(f.id)} onToggle={() => editar.mutate({ id: f.id, enabled: !f.enabled })} onDelete={() => confirm(`¿Quitar «${f.name}»? Los contactos ya importados se quedan.`) && borrar.mutate(f.id)} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted">Todavía no hay fuentes conectadas.</p>
-        )}
+        <Seccion titulo="Fuentes conectadas">
+          {fuentes?.length ? (
+            <ul className="space-y-2">
+              {fuentes.map((f) => (
+                <FuenteFila key={f.id} f={f} ocupado={sincronizar.isPending && sincronizar.variables === f.id} onSync={() => sincronizar.mutate(f.id)} onToggle={() => editar.mutate({ id: f.id, enabled: !f.enabled })} onDelete={() => confirm(`¿Quitar «${f.name}»? Los contactos ya importados se quedan.`) && borrar.mutate(f.id)} />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">Todavía no hay fuentes conectadas.</p>
+          )}
+        </Seccion>
 
-        <div className="space-y-3 rounded-2xl border border-border p-4">
-          <p className="flex items-center gap-2 text-sm font-semibold">
-            <Link2 className="size-4" /> Conectar una fuente nueva
-          </p>
+        <Seccion titulo="Conectar una fuente nueva">
           {!vista ? (
             <>
               <Field label="Enlace" hint="Pega el enlace de tu hoja de Google (compartida con «Cualquiera con el enlace») o de un archivo CSV/Excel público.">
                 <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/…" />
               </Field>
-              <Button variant="secondary" onClick={() => leer.mutate()} loading={leer.isPending} disabled={!url.trim()}>
+              <Button variant="primary" onClick={() => leer.mutate()} loading={leer.isPending} disabled={!url.trim()}>
                 Leer enlace
               </Button>
             </>
           ) : mapa ? (
             <>
               <p className="text-sm">Encontramos {vista.rowCount} filas. Dinos qué columna es cada dato:</p>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-3">
                 {CAMPOS.map((campo) => (
-                  <Field key={campo} label={IMPORT_FIELD_LABEL[campo] + (campo === "phone" ? " *" : "")}>
-                    <Select value={mapa[campo] === null ? "" : String(mapa[campo])} onChange={(e) => setMapa({ ...mapa, [campo]: e.target.value === "" ? null : Number(e.target.value) })}>
-                      <option value="">{campo === "phone" ? "Elige la columna…" : "No importar"}</option>
-                      {vista.columns.map((t, i) => (
-                        <option key={i} value={i}>
-                          {t}
-                        </option>
-                      ))}
-                    </Select>
-                  </Field>
+                  <FilaColumna key={campo} icono={iconos[campo]} titulo={IMPORT_FIELD_LABEL[campo === "phone" ? "phone" : campo]} obligatorio={campo === "phone"} value={mapa[campo]} onChange={(v) => setMapa({ ...mapa, [campo]: v })} vista={vista} />
                 ))}
-                <Field label="Nombre de la fuente">
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Nombre de la fuente *">
                   <Input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={60} placeholder="Ej. Formulario de la web" />
                 </Field>
                 <Field label="Con qué frecuencia">
@@ -137,10 +136,10 @@ export function FuentesDialog({ open, onOpenChange }: { open: boolean; onOpenCha
                 </Field>
                 <OrigenCarga value={origen} onChange={setOrigen} />
                 <LineaCarga value={lineaId} onChange={setLineaId} />
-                <Field label="Etiqueta" hint="Para encontrar a quienes entran por aquí.">
+                <Field className="sm:col-span-2" label="Etiqueta" hint="Para encontrar a quienes entran por aquí.">
                   <Select value={tagId} onChange={(e) => setTagId(e.target.value)}>
                     <option value="">Automática («Fuente: nombre»)</option>
-                    {etiquetas?.map((t) => (
+                    {propias.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name}
                       </option>
@@ -149,8 +148,8 @@ export function FuentesDialog({ open, onOpenChange }: { open: boolean; onOpenCha
                 </Field>
               </div>
               {repetida ? <Aviso tone="warning">Cada columna solo puede usarse para un dato.</Aviso> : null}
-              {sinTelefono ? <Aviso tone="warning">Elige cuál columna trae el teléfono.</Aviso> : null}
-              <div className="flex gap-2">
+              {sinTelefono ? <Aviso tone="warning">Elige cuál columna trae el celular.</Aviso> : null}
+              <div className="flex justify-end gap-2">
                 <Button variant="ghost" onClick={reiniciar}>
                   Cancelar
                 </Button>
@@ -160,7 +159,7 @@ export function FuentesDialog({ open, onOpenChange }: { open: boolean; onOpenCha
               </div>
             </>
           ) : null}
-        </div>
+        </Seccion>
       </div>
     </Dialog>
   );

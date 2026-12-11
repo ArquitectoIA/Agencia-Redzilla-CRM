@@ -1,16 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Download, FileText, Image as ImagenIcono, Link2, MessageSquareText, Mic, Users, Video } from "lucide-react";
+import { Check, Download, FileText, Image as ImagenIcono, Link2, MessageSquareText, Mic, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso } from "@/components/ui/primitives";
+import { Pasos, Seccion } from "./dialogo-partes";
+import { ProgresoDescarga, type FaseDescarga } from "./progreso-descarga";
 import { cn } from "@/lib/utils";
 import { contactsService } from "../api/contacts.service";
 import { EMPTY_FILTERS, EXPORT_BASICOS, EXPORT_GROUPS, EXPORT_MEDIA_OPCIONES, countActiveFilters, type ContactFilters, type ExportColumnKey, type ExportMedia } from "../types";
 
 const TODAS = EXPORT_GROUPS.flatMap((g) => g.columns.map((c) => c.key));
+/** ¿Están marcados exactamente estos datos (sin importar el orden)? */
+const mismos = (a: ExportColumnKey[], b: ExportColumnKey[]) => a.length === b.length && b.every((k) => a.includes(k));
 
 /**
  * Exportar contactos a Excel (.xlsx): la persona elige qué datos lleva el archivo y si
@@ -33,6 +37,8 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
   const alcance = elegidos.length > 0 ? "elegidos" : "filtrados";
   const [error, setError] = useState<string | null>(null);
   const [descargando, setDescargando] = useState(false);
+  const [fase, setFase] = useState<FaseDescarga>("preparando");
+  const [fraccion, setFraccion] = useState<number | null>(null);
 
 
   const alternar = (k: ExportColumnKey) => setDatos((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
@@ -40,15 +46,23 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
 
   async function descargar() {
     setDescargando(true);
+    setFase("preparando");
+    setFraccion(null);
     setError(null);
     try {
       const columns = TODAS.filter((k) => datos.includes(k)); // en el orden de la pantalla
-      const { blob, filename } = await contactsService.exportar({
-        columns,
-        format: formato,
-        media: conMedios ? medios : undefined,
-        ...(alcance === "elegidos" ? { ids: elegidos } : { filters: filtros }),
-      });
+      const { blob, filename } = await contactsService.exportar(
+        {
+          columns,
+          format: formato,
+          media: conMedios ? medios : undefined,
+          ...(alcance === "elegidos" ? { ids: elegidos } : { filters: filtros }),
+        },
+        (a) => {
+          setFase("descargando");
+          setFraccion(a.fraccion);
+        },
+      );
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -57,7 +71,9 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setFase("listo");
       toast.success("Archivo descargado");
+      await new Promise((r) => setTimeout(r, 1400)); // un momento para ver el 100 %
       onOpenChange(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo generar el archivo");
@@ -70,51 +86,59 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
     <Dialog
       open={open}
       onOpenChange={(v) => !descargando && onOpenChange(v)}
+      brand
+      icon={<Download className="size-6" aria-hidden />}
       title="Exportar Contactos"
-      description="Elige qué quieres llevarte de tus clientes."
+      description={descargando ? "Estamos generando tu archivo." : "Elige qué quieres llevarte de tus clientes."}
+      headerExtra={<Pasos pasos={["Elegir", "Descargar", "Listo"]} actual={fase === "listo" ? 2 : descargando ? 1 : 0} />}
       className="max-w-2xl"
       footer={
+        descargando ? null : (
         <>
-          <p className="mr-auto text-[12.5px] text-muted">
+          <p className="mr-auto self-center pt-1.5 text-[12.5px] text-muted">
             Se descarga como <strong className="text-foreground">{conMedios ? "ZIP (.zip)" : "Excel (.xlsx)"}</strong>
             {conMedios ? " con la hoja y una carpeta por contacto" : ""}
           </p>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={descargando}>
             Cancelar
           </Button>
-          <Button variant="primary" onClick={descargar} loading={descargando} disabled={datos.length === 0}>
+          <Button variant="primary" onClick={descargar} disabled={datos.length === 0}>
             <Download /> Descargar
           </Button>
         </>
+        )
       }
     >
-      <div className="space-y-5">
+      {descargando ? <ProgresoDescarga fase={fase} fraccion={fraccion} pesado={conMedios} /> : null}
+      <div className={cn("space-y-5", descargando && "hidden")}>
         {error ? <Aviso>{error}</Aviso> : null}
 
         {/* Cuántos contactos se exportan: un resumen, no un botón. */}
-        <div className="flex items-center gap-4 rounded-xl border border-border bg-surface-2 px-4 py-3" role="status">
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand/10 text-brand">
-            <Users className="size-5" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[15px] font-bold">
-              {elegidos.length > 0 ? `${elegidos.length} ${elegidos.length === 1 ? "contacto seleccionado" : "contactos seleccionados"}` : total != null ? `${new Intl.NumberFormat("es-CO").format(total)} ${total === 1 ? "contacto" : "contactos"}` : "Todos los contactos"}
-            </p>
-            <p className="text-[12.5px] text-muted">
-              {elegidos.length > 0 ? "Los que marcaste en la lista." : hayFiltros ? "Todos los que coinciden con los filtros que tienes puestos." : "Toda tu lista de contactos."} Hasta 20.000 por archivo.
-            </p>
-          </div>
+        <div className="text-center" role="status">
+          <p className="text-[15px] font-bold">
+            {elegidos.length > 0 ? `${elegidos.length} ${elegidos.length === 1 ? "Contacto seleccionado" : "Contactos seleccionados"} a Exportar` : total != null ? `${new Intl.NumberFormat("es-CO").format(total)} ${total === 1 ? "Contacto" : "Contactos"} a Exportar` : "Todos los Contactos a Exportar"}
+          </p>
+          <p className="text-[12.5px] text-muted">
+            {elegidos.length > 0 ? "Los que marcaste en la lista." : hayFiltros ? "Todos los que coinciden con los filtros que tienes puestos." : "Toda tu lista de contactos."} Hasta 20.000 por archivo.
+          </p>
         </div>
 
-        <section aria-labelledby="exp-datos" className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 id="exp-datos" className="text-[14px] font-bold">1. Datos del contacto</h3>
-            <div className="flex gap-1 text-[12.5px] font-medium">
-              <button type="button" className="cursor-pointer rounded-md px-2 py-1 text-brand hover:bg-brand/10" onClick={() => setDatos(EXPORT_BASICOS)}>Solo lo básico</button>
-              <button type="button" className="cursor-pointer rounded-md px-2 py-1 text-brand hover:bg-brand/10" onClick={() => setDatos(TODAS)}>Marcar todo</button>
-              <button type="button" className="cursor-pointer rounded-md px-2 py-1 text-muted hover:bg-surface-2" onClick={() => setDatos([])}>Quitar todo</button>
+        <Seccion
+          titulo="Datos a Exportar"
+          accion={
+            <div role="group" aria-label="Qué datos llevar" className="flex flex-wrap gap-1.5">
+              {[
+                { id: "principales", texto: "Datos Principales", on: mismos(datos, EXPORT_BASICOS), poner: () => setDatos(EXPORT_BASICOS) },
+                { id: "todo", texto: "Marcar todo", on: mismos(datos, TODAS), poner: () => setDatos(TODAS) },
+                { id: "nada", texto: "Quitar todo", on: datos.length === 0, poner: () => setDatos([]) },
+              ].map((o) => (
+                <button key={o.id} type="button" aria-pressed={o.on} onClick={o.poner} className={cn("cursor-pointer rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition", o.on ? "border-brand bg-brand text-white shadow-sm" : "border-border bg-surface text-muted hover:border-brand/40 hover:text-foreground")}>
+                  {o.texto}
+                </button>
+              ))}
             </div>
-          </div>
+          }
+        >
           <div className="grid gap-4 sm:grid-cols-2">
             {EXPORT_GROUPS.map((grupo) => (
               <fieldset key={grupo.title} className="space-y-1.5">
@@ -129,11 +153,10 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
             ))}
           </div>
           {datos.length === 0 ? <p className="text-[12.5px] text-danger">Marca al menos un dato para poder descargar.</p> : null}
-        </section>
+        </Seccion>
 
-        <section aria-labelledby="exp-chat" className="space-y-2">
+        <Seccion titulo="Mensajes y archivos del chat (opcional)">
           <div>
-            <h3 id="exp-chat" className="text-[14px] font-bold">2. Mensajes y archivos del chat <span className="font-normal text-muted">(opcional)</span></h3>
             <p className="text-[12.5px] text-muted">Marca lo que quieras llevarte de las conversaciones de cada contacto. Puedes elegir varias cosas.</p>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -152,7 +175,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
             })}
           </div>
           {conMedios ? <p className="text-[12.5px] text-muted">Hasta 300 contactos y unos 250 MB por descarga. Si tienes más, filtra por etiqueta o responsable y descarga por partes.</p> : null}
-        </section>
+        </Seccion>
       </div>
     </Dialog>
   );

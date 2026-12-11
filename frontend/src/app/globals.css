@@ -250,3 +250,26 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Barra de desplazamiento fina y de la marca, para las ventanas con encabezado de color. */
+.scroll-brand {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--brand) 55%, transparent) transparent;
+}
+.scroll-brand::-webkit-scrollbar {
+  width: 10px;
+}
+.scroll-brand::-webkit-scrollbar-track {
+  background: transparent;
+  margin-block: 6px;
+}
+.scroll-brand::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--brand) 50%, transparent);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+.scroll-brand::-webkit-scrollbar-thumb:hover {
+  background: var(--brand);
+  background-clip: content-box;
+}

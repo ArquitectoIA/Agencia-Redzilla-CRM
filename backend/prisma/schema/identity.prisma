@@ -105,6 +105,8 @@ model Person {
   tags          PersonTag[]
   notes         PersonNote[]
   calls         PersonCall[]
+  plans         PersonPlan[]
+  payments      PersonPayment[]
   tasks         Task[]
   /// Personas del equipo asignadas además del responsable principal (`ownerId`)
   assignees     PersonAssignee[]
@@ -248,6 +250,55 @@ model PersonCall {
 
   @@index([personId, calledAt])
   @@index([accountId, userId])
+}
+
+/// Un cobro recurrente del cliente (suscripción o mensualidad) con su fecha de corte
+model PersonPlan {
+  id          String   @id @default(cuid())
+  accountId   String
+  personId    String
+  name        String
+  amount      Decimal  @db.Decimal(14, 2)
+  currency    String   @default("COP")
+  /// Cada cuántos meses se cobra: 1 mensual, 3 trimestral, 12 anual…
+  everyMonths Int      @default(1)
+  /// Día del mes del corte (1 a 31); en meses más cortos se usa el último día
+  dueDay      Int
+  /// Próxima fecha de pago (solo la fecha, a las 00:00 UTC)
+  nextDueAt   DateTime
+  active      Boolean  @default(true)
+  notes       String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  person   Person          @relation(fields: [personId], references: [id], onDelete: Cascade)
+  payments PersonPayment[]
+
+  @@index([personId])
+  @@index([accountId, active, nextDueAt])
+}
+
+/// Un pago recibido de un cliente; cada pago cubre uno o más periodos de su cobro
+model PersonPayment {
+  id           String   @id @default(cuid())
+  accountId    String
+  personId     String
+  planId       String?
+  amount       Decimal  @db.Decimal(14, 2)
+  currency     String   @default("COP")
+  paidAt       DateTime @default(now())
+  /// Cuántos periodos cubre este pago
+  cycles       Int      @default(1)
+  note         String?
+  recordedById String?
+  createdAt    DateTime @default(now())
+
+  person Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
+  plan   PersonPlan?  @relation(fields: [planId], references: [id], onDelete: SetNull)
+
+  @@index([personId, paidAt])
+  @@index([planId])
 }
 
 /// Una carga manual de contactos: a quiénes creó, para deshacerla durante unos minutos
