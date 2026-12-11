@@ -245,8 +245,9 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
   const { setNodeRef: setColumnaRef, listeners: manija, transform, transition, isDragging } = useSortable({ id: `col:${col.stage.id}`, data: { type: "column" }, disabled: !edicion });
   const kindTone = col.stage.kind === "WON" ? "bg-success/[0.09]" : col.stage.kind === "LOST" ? "bg-danger/[0.07]" : "bg-foreground/[0.055]";
   const color = col.stage.color ?? "var(--muted)";
-  // El color de la columna es su fondo (un tono suave), no un borde.
-  const tinte = `color-mix(in srgb, ${color} 16%, transparent)`;
+  // El color de la columna tiñe su fondo (cabecera suave, cuerpo un poco más marcado) y además sigue el borde de color de arriba
+  // y la línea que separa el título del resto.
+  const tono = (p: number) => ({ backgroundImage: `linear-gradient(color-mix(in srgb, ${color} ${p}%, transparent), color-mix(in srgb, ${color} ${p}%, transparent))` });
   if (colapsada) {
     return (
       <div ref={setColumnaRef} style={{ transform: CSS.Translate.toString(transform), transition }} className="flex w-14 shrink-0 flex-col overflow-hidden rounded-2xl border border-border-input/40 bg-surface shadow-card" data-columna={col.stage.name} data-colapsada="">
@@ -266,7 +267,7 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
   return (
     <div
       ref={setColumnaRef}
-      style={{ transform: CSS.Translate.toString(transform), transition: transition, backgroundImage: `linear-gradient(${tinte}, ${tinte})` }}
+      style={{ transform: CSS.Translate.toString(transform), transition: transition }}
       className={cn("group/col flex w-[288px] shrink-0 flex-col overflow-hidden rounded-xl bg-surface-2/60 ring-1 ring-border/70", isDragging && "relative z-30 opacity-90 shadow-pop ring-2 ring-brand/40")}
       data-columna={col.stage.name}
     >
@@ -274,7 +275,8 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
       <div
         {...(edicion ? manija : {})}
         {...(edicion ? { "data-manija-columna": "", role: "button", "aria-label": `Mover la columna ${col.stage.name}`, title: "Arrastra la cabecera para mover la columna" } : {})}
-        className={cn("px-3 pt-2.5 pb-2", edicion && "touch-none select-none", edicion && (isDragging ? "cursor-grabbing" : "cursor-grab"))}
+        className={cn("border-t-[3px] px-3 pt-2.5 pb-2", edicion && "touch-none select-none", edicion && (isDragging ? "cursor-grabbing" : "cursor-grab"))}
+        style={{ borderTopColor: color, ...tono(9) }}
       >
         <div className="flex items-center gap-2">
           {col.cards.length > 0 ? (
@@ -334,7 +336,8 @@ function Column({ col, children, onAnadir, edicion, marcadas, onMarcarTodas, col
           </p>
         </div>
       </div>
-      <div ref={setNodeRef} className={cn("scroll-thin min-h-0 flex-1 space-y-2.5 overflow-y-auto p-2.5 transition", isOver && "bg-brand-soft ring-2 ring-brand/40 ring-inset")}>
+      <div ref={setNodeRef} style={col.stage.color ? tono(24) : undefined}
+        className={cn("scroll-thin min-h-0 flex-1 space-y-2.5 overflow-y-auto border-t border-border p-2.5 transition", !col.stage.color && kindTone, isOver && "bg-brand-soft ring-2 ring-brand/40 ring-inset")}>
         {children}
         {col.cards.length === 0 ? <p className="rounded-xl border border-dashed border-border-input/60 py-8 text-center text-[12.5px] text-muted">Arrastra aquí</p> : null}
       </div>
