@@ -151,5 +151,5 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([accountId, createdAt])
-  @@index([accountId, entity, entityId])
+  @@index([entityId], type: Hash)
 }
