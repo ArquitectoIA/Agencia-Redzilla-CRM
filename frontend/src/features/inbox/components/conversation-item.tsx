@@ -43,7 +43,6 @@ export function ConversationItem({
 }: {
   c: ConversationListItem;
   active: boolean;
-  /** El chat es de quien tiene la sesión: sale «Tú». */
   consulta?: string;
   busqueda?: string;
   archivada?: boolean;

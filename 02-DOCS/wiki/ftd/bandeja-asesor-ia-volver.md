@@ -15,7 +15,7 @@ Dentro: filas de la lista, encabezado del chat, bloque «Agente IA y resumen» d
 - [x] T1 Fila sin pastilla de asesor; autor del último mensaje en negrita. Prueba: `ia-encabezado-y-volver`, `asesor-llamativo`.
 - [x] T2 Interruptor de la IA en el encabezado (solo icono en celular), quitado de la ficha; el resumen se queda. Prueba: `ia-encabezado-y-volver`, `notas-y-registro`, `ficha-orden`, `densidad-e-icono-bot`.
 - [x] T3 La hoja de vida se abre con `?volver=` hacia el chat y el enlace dice «Bandeja». Prueba: `ia-encabezado-y-volver`.
-- [ ] T4 Revisor y PR hacia `desarrollo`.
+- [x] T4 Revisor (sin bloqueantes; corregí la prueba de «devolver a la IA» y un comentario huérfano) y PR hacia `desarrollo`.
 
 ## Evidence
 - `tsc` y ESLint sin errores ni avisos nuevos.
