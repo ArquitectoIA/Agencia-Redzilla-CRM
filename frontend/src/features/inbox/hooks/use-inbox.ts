@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { useSession } from "@/features/auth/store/session.store";
+import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { ApiError } from "@/lib/api/client";
 import { contactsService } from "@/features/contacts/api/contacts.service";
 import { inboxService, type SendInput } from "../api/inbox.service";
@@ -781,6 +781,14 @@ export function useAccionesEnLote() {
 export function usePropuestaIa(conversationId: string) {
   const acc = useAcc();
   return useQuery({ queryKey: ["inbox", acc, "propuesta-ia", conversationId], queryFn: () => inboxService.propuestaIa(conversationId), enabled: !!acc, staleTime: 0 });
+}
+
+/** Los chats con una propuesta de la IA esperando, para marcarlos en la lista. El observador no la consulta. */
+const comoConjunto = (r: { conversationIds: string[] }) => new Set(r.conversationIds);
+export function usePropuestasPendientes() {
+  const acc = useAcc();
+  const rol = useActiveAccount()?.role;
+  return useQuery({ queryKey: ["inbox", acc, "propuestas-pendientes"], queryFn: inboxService.propuestasPendientes, enabled: !!acc && !!rol && rol !== "VIEWER", staleTime: 15_000, select: comoConjunto });
 }
 
 /** Pide a la IA una respuesta para este chat («Sugerir» / «Pedir otra»). La nueva propuesta queda a la vista al instante. */

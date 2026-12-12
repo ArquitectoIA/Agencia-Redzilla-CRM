@@ -23,6 +23,8 @@ function setup(f: { message?: Record<string, unknown> | null; pending?: Record<s
   const inbox = {
     messageForSystem: vi.fn(async () => (f.message === undefined ? { id: 'm1', conversationId: 'c1', type: 'TEXT', direction: 'OUTBOUND', senderType: 'USER', body: 'Hola, con gusto te ayudo.' } : f.message)),
     emitConversation: vi.fn(async () => undefined),
+    // Los chats que esta persona puede ver: un asesor no ve los ajenos.
+    visibleIds: vi.fn(async (ids: string[]) => ids.filter((id) => id !== 'ajeno')),
     get: vi.fn(async (id: string) => {
       if (id === 'ajeno') throw new NotFoundException('Conversación no encontrada');
       return { id };
@@ -199,5 +201,21 @@ describe('Estadísticas de acierto', () => {
     expect(groupBy.mock.calls[0][0].where).toEqual({ accountId: 'acc-1' });
     expect(s).toMatchObject({ resolved: 4, hits: 2, accuracy: 0.5, ready: false, windowSize: 50 });
     expect(s.counts).toEqual({ PENDING: 0, SENT_AS_IS: 3, EDITED: 0, UNUSED: 1, SUPERSEDED: 0 });
+  });
+});
+
+describe('Chats con una propuesta esperando (para marcarlos en la lista)', () => {
+  it('devuelve solo los chats pendientes que esta persona puede ver', async () => {
+    const { service, findMany, inbox, as } = setup();
+    findMany.mockResolvedValueOnce([{ conversationId: 'c1' }, { conversationId: 'ajeno' }, { conversationId: 'c3' }] as never);
+    const ids = await as(() => service.pendingConversationIds());
+    expect(findMany.mock.calls[0][0].where).toEqual({ accountId: 'acc-1', status: 'PENDING' });
+    expect(inbox.visibleIds).toHaveBeenCalledWith(['c1', 'ajeno', 'c3']);
+    expect(ids).toEqual(['c1', 'c3']);
+  });
+
+  it('sin propuestas pendientes devuelve vacío', async () => {
+    const { service, as } = setup();
+    expect(await as(() => service.pendingConversationIds())).toEqual([]);
   });
 });

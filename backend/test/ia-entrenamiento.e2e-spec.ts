@@ -197,6 +197,54 @@ describe('Propuestas de la IA y modo entrenamiento (HTTP)', () => {
     expect((await request(app.getHttpServer()).get('/api/ai/config').set(como(gerente)).expect(200)).body.trainingMode).toBe(false);
   });
 
+  describe('chats con una propuesta esperando (marca en la lista)', () => {
+    let propia = '';
+    let asignadaAntes: string | null = null;
+
+    beforeAll(async () => {
+      // Un chat que SÍ es del asesor 2 (se asigna uno distinto del de las otras pruebas y luego se devuelve como estaba).
+      const otra = await prisma.conversation.findFirstOrThrow({ where: { accountId: gerente.accountId, id: { not: conversationId } }, orderBy: { createdAt: 'desc' } });
+      propia = otra.id;
+      asignadaAntes = otra.assigneeId;
+      await prisma.conversation.update({ where: { id: propia }, data: { assigneeId: asesor.userId } });
+    });
+
+    afterAll(async () => {
+      await prisma.conversation.update({ where: { id: propia }, data: { assigneeId: asignadaAntes } });
+    });
+
+    const lista = (u: { token: string; accountId: string }) => request(app.getHttpServer()).get('/api/ai/suggestions/pending').set(como(u));
+
+    it('la gerencia ve marcados todos los chats con propuesta; un asesor solo los suyos', async () => {
+      await prisma.aiSuggestion.createMany({
+        data: [
+          { accountId: gerente.accountId, conversationId, source: 'TRAINING', text: 'a', model: 'mock' },
+          { accountId: gerente.accountId, conversationId: propia, source: 'BUTTON', text: 'b', model: 'mock' },
+        ],
+      });
+      const todos = await lista(gerente).expect(200);
+      expect([...todos.body.conversationIds].sort()).toEqual([conversationId, propia].sort());
+      const suyos = await lista(asesor).expect(200);
+      expect(suyos.body.conversationIds).toEqual([propia]);
+    });
+
+    it('lo ya resuelto o reemplazado no se marca, y otra empresa no ve nada de esta', async () => {
+      await prisma.aiSuggestion.createMany({
+        data: [
+          { accountId: gerente.accountId, conversationId, source: 'TRAINING', text: 'a', model: 'mock', status: 'SENT_AS_IS', resolvedAt: new Date() },
+          { accountId: gerente.accountId, conversationId: propia, source: 'TRAINING', text: 'b', model: 'mock', status: 'SUPERSEDED', resolvedAt: new Date() },
+        ],
+      });
+      expect((await lista(gerente).expect(200)).body.conversationIds).toEqual([]);
+      await prisma.aiSuggestion.create({ data: { accountId: gerente.accountId, conversationId, source: 'TRAINING', text: 'c', model: 'mock' } });
+      expect((await lista(otraEmpresa).expect(200)).body.conversationIds).toEqual([]);
+    });
+
+    it('el observador no la consulta (403)', async () => {
+      await lista(observador).expect(403);
+    });
+  });
+
   describe('con la base real y los eventos reales', () => {
     const mensajeDe = (body: string, extra: Record<string, unknown> = {}) =>
       prisma.message.create({ data: { accountId: gerente.accountId, conversationId, direction: 'OUTBOUND', senderType: 'USER', type: 'TEXT', body, clientId: `e2e-ia-${Math.random().toString(36).slice(2)}`, ...extra } });

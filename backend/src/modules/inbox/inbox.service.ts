@@ -622,6 +622,13 @@ export class InboxService {
     return (await this.prisma.conversation.count({ where: { accountId, personId, lastInboundAt: { gt: since } } })) > 0;
   }
 
+  /** De estos chats, los que la persona actual puede ver (un asesor solo ve lo suyo). Para listas que arma otro módulo. */
+  async visibleIds(ids: string[]): Promise<string[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.prisma.conversation.findMany({ where: { id: { in: ids }, ...this.baseWhere(TenantContext.current()) }, select: { id: true } });
+    return rows.map((r) => r.id);
+  }
+
   async get(conversationId: string) {
     const scope = TenantContext.current();
     const conversation = await this.prisma.conversation.findFirst({

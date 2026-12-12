@@ -80,6 +80,13 @@ export class AiController {
     return s ? { id: s.id, text: s.text, model: s.model, source: s.source, createdAt: s.createdAt } : {};
   }
 
+  /** Los chats con una propuesta de la IA esperando (la lista de la bandeja los marca). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Get('suggestions/pending')
+  async pendingConversations() {
+    return { conversationIds: await this.suggestions.pendingConversationIds() };
+  }
+
   /** Descartar la propuesta pendiente: queda «no usada». */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Delete('conversations/:id/suggestion')
