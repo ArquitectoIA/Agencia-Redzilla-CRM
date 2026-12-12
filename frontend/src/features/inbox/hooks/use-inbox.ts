@@ -481,6 +481,8 @@ export function useAccionesSiguienteMensaje(conversationId: string) {
   const qc = useQueryClient();
   const refrescar = () => {
     qc.invalidateQueries({ queryKey: ["inbox", acc, "siguiente-mensaje", conversationId] });
+    qc.invalidateQueries({ queryKey: ["inbox", acc, "recordatorios", conversationId] });
+    qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
     qc.invalidateQueries({ queryKey: ["tasks", acc] });
   };
   return {

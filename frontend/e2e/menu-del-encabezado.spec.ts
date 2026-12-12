@@ -51,11 +51,10 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     expect(pos(/Etiquetas/)).toBe(-1);
     expect(pos(/favoritos/)).toBeGreaterThan(pos(/no leído|leído/));
     expect(pos(/Archivar chat/)).toBeGreaterThan(pos(/favoritos/));
-    expect(pos(/recordatorio/)).toBeGreaterThan(pos(/Archivar chat/));
-    // Plantilla y sugerir son de la caja de mensaje: viven en el «+», no en este menú.
+        // Plantilla y sugerir son de la caja de mensaje: viven en el «+», no en este menú.
     expect(pos(/plantilla/)).toBe(-1);
     expect(pos(/Sugerir respuesta con IA/)).toBe(-1);
-    expect(pos(/^Notas/)).toBeGreaterThan(pos(/recordatorio/));
+    expect(pos(/^Notas/)).toBeGreaterThan(pos(/Archivar chat/));
     expect(pos(/Bloquear conta/)).toBeGreaterThan(pos(/^Notas/));
     // Las dos opciones de notas no están sueltas: aparecen al tocar «Notas», y el menú sigue abierto.
     expect(pos(/notas de asesores|notas del sistema/)).toBe(-1);
@@ -77,8 +76,8 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     await app.keyboard.press("Escape");
     expect(delaFila[0]).toMatch(/Archivar chat/);
     expect(delEncabezado).toEqual(delaFila.filter((n) => !/^(Archivar|Desarchivar) chat$/.test(n)));
-    // Las opciones de tu imagen: silenciar, fijar, no leído, favoritos, etiquetas, recordatorio, bloquear, vaciar y eliminar.
-    for (const esperado of [/Silenciar notificaciones|Activar sonido/, /Fijar chat|Quitar de fijadas/, /no leído|leído/, /favoritos/, /Etiquetas/, /Programar recordatorio/, /Bloquear contacto|Desbloquear contacto/, /Vaciar chat/, /Eliminar chat/]) {
+    // Las opciones de tu imagen: silenciar, fijar, no leído, favoritos, etiquetas, bloquear, vaciar y eliminar.
+    for (const esperado of [/Silenciar notificaciones|Activar sonido/, /Fijar chat|Quitar de fijadas/, /no leído|leído/, /favoritos/, /Etiquetas/, /Bloquear contacto|Desbloquear contacto/, /Vaciar chat/, /Eliminar chat/]) {
       expect(delEncabezado.some((n) => esperado.test(n)), String(esperado)).toBe(true);
     }
   });
@@ -92,13 +91,10 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     await app.keyboard.press("Escape");
   });
 
-  test("«Programar recordatorio…» y «Bloquear contacto» del ⋮ abren sus ventanas", async ({ app }) => {
+  test("«Bloquear contacto» del ⋮ abre su ventana y «Programar recordatorio» ya no está", async ({ app }) => {
     await abrirChat(app);
     await mas(app).click();
-    await app.getByRole("menuitem", { name: /^Programar recordatorio/ }).click();
-    await expect(app.getByRole("dialog", { name: /recordatorio/i })).toBeVisible();
-    await app.keyboard.press("Escape");
-    await mas(app).click();
+    await expect(app.getByRole("menuitem", { name: /recordatorio/i })).toHaveCount(0);
     await app.getByRole("menuitem", { name: "Bloquear contacto" }).click();
     await expect(app.getByRole("dialog", { name: /¿Bloquear a/ })).toBeVisible();
     await app.getByRole("button", { name: "Cancelar" }).click();
