@@ -128,6 +128,8 @@ export const inboxService = {
   suggest: (id: string) => api.post<{ id: string | null; text: string; model: string | null }>(`/ai/conversations/${id}/suggest`),
   /** La propuesta de la IA que espera en este chat (vacío si no hay). */
   propuestaIa: (id: string) => api.get<{ id?: string; text?: string; model?: string; source?: "BUTTON" | "TRAINING" }>(`/ai/conversations/${id}/suggestion`),
+  /** Los chats con una propuesta de la IA esperando (la lista los marca). */
+  propuestasPendientes: () => api.get<{ conversationIds: string[] }>("/ai/suggestions/pending"),
   descartarPropuestaIa: (id: string) => api.delete<void>(`/ai/conversations/${id}/suggestion`),
   summarize: (id: string) => api.post<{ summary: string }>(`/ai/conversations/${id}/summarize`),
 };
