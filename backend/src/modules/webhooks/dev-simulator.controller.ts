@@ -9,6 +9,7 @@ import { env } from '../../config/env.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { INBOUND_QUEUE } from '../inbox/inbox.types.js';
 import type { InboundJob } from '../inbox/inbound.processor.js';
+import { CALLS_QUEUE, jobIdDeLlamada, type CallJob } from '../calls/calls.types.js';
 
 const simulateSchema = z.object({
   channelId: z.string(),
@@ -27,6 +28,21 @@ const simulateSchema = z.object({
     .optional(),
 });
 
+const simulateCallSchema = z.object({
+  channelId: z.string(),
+  phone: z.string().min(5).max(20),
+  name: z.string().optional(),
+  /** Oferta de audio (SDP) que arma la prueba, por ejemplo con una conexión del propio navegador. */
+  sdp: z.string().min(3).max(20_000),
+});
+
+const simulateCallEndSchema = z.object({
+  channelId: z.string(),
+  callId: z.string().min(3).max(120),
+  /** Si se manda, la llamada se contestó y duró esos segundos. */
+  durationSec: z.number().int().positive().max(86_400).optional(),
+});
+
 /**
  * Simulador de mensajes entrantes para desarrollo y demos (sin credenciales de Meta).
  * Pasa por la misma cola y el mismo flujo que un webhook real.
@@ -36,6 +52,7 @@ export class DevSimulatorController {
   constructor(
     @InjectQueue(INBOUND_QUEUE) private readonly inbound: Queue<InboundJob>,
     private readonly channels: ChannelsService,
+    @InjectQueue(CALLS_QUEUE) private readonly calls: Queue<CallJob>,
   ) {}
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
@@ -78,5 +95,42 @@ export class DevSimulatorController {
       { jobId: externalMessageId },
     );
     return { accepted: true, externalMessageId };
+  }
+
+  /** Simula que un cliente llama al número: entra por la misma cola que el aviso de Meta. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post('simulate/call')
+  @HttpCode(202)
+  async simulateCall(@Body({ schema: simulateCallSchema }) body: z.infer<typeof simulateCallSchema>) {
+    if (!env().ENABLE_DEV_TOOLS) throw new ForbiddenException('Herramientas de desarrollo desactivadas');
+    const { accountId } = TenantContext.current();
+    const channel = await this.channels.findById(accountId, body.channelId);
+    if (!channel) throw new ForbiddenException('Canal no encontrado');
+    const callId = `sim_call_${randomUUID()}`;
+    const event = {
+      tipo: 'connect' as const,
+      accountId,
+      channelId: channel.id,
+      callId,
+      from: { identifiers: [{ type: 'PHONE' as const, value: body.phone }], ...(body.name ? { name: body.name } : {}) },
+      timestamp: new Date().toISOString(),
+      sdpOffer: body.sdp,
+    };
+    await this.calls.add('call', { event }, { jobId: jobIdDeLlamada(event) });
+    return { accepted: true, callId };
+  }
+
+  /** Simula que el cliente cuelga (o que Meta da la llamada por terminada). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post('simulate/call-end')
+  @HttpCode(202)
+  async simulateCallEnd(@Body({ schema: simulateCallEndSchema }) body: z.infer<typeof simulateCallEndSchema>) {
+    if (!env().ENABLE_DEV_TOOLS) throw new ForbiddenException('Herramientas de desarrollo desactivadas');
+    const { accountId } = TenantContext.current();
+    const channel = await this.channels.findById(accountId, body.channelId);
+    if (!channel) throw new ForbiddenException('Canal no encontrado');
+    const event = { tipo: 'terminate' as const, accountId, channelId: channel.id, callId: body.callId, status: 'COMPLETED' as const, ...(body.durationSec ? { durationSec: body.durationSec } : {}) };
+    await this.calls.add('call', { event }, { jobId: jobIdDeLlamada(event) });
+    return { accepted: true };
   }
 }

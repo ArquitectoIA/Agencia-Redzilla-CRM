@@ -131,6 +131,25 @@ export class ChannelsService {
     return new Map(channels.map((c) => [c.externalId, { accountId: c.accountId, channelId: c.id }]));
   }
 
+  /**
+   * Una acción sobre una llamada que entra (contestar en dos pasos, rechazar o colgar). Los canales de prueba no hablan con Meta.
+   * Si Meta dice que la llamada ya no existe, el error lleva `llamadaTerminada`.
+   */
+  async accionDeLlamada(channel: ChannelConnection, accion: 'pre_accept' | 'accept' | 'reject' | 'terminate', callId: string, sdp?: string): Promise<void> {
+    if (channel.type !== 'WHATSAPP') throw new BadRequestException('Solo los números de WhatsApp reciben llamadas');
+    if (isSimulated(channel)) return;
+    const adapter = this.adapter(channel.type) as unknown as {
+      responderLlamada(c: ChannelConnection, id: string, sdp: string): Promise<void>;
+      confirmarLlamada(c: ChannelConnection, id: string, sdp: string): Promise<void>;
+      rechazarLlamada(c: ChannelConnection, id: string): Promise<void>;
+      terminarLlamada(c: ChannelConnection, id: string): Promise<void>;
+    };
+    if (accion === 'pre_accept') return adapter.responderLlamada(channel, callId, sdp ?? '');
+    if (accion === 'accept') return adapter.confirmarLlamada(channel, callId, sdp ?? '');
+    if (accion === 'reject') return adapter.rechazarLlamada(channel, callId);
+    return adapter.terminarLlamada(channel, callId);
+  }
+
   /** Sube un archivo al canal para poder enviarlo. Los canales de prueba no suben nada. */
   async uploadMedia(channel: ChannelConnection, file: RemoteFile): Promise<string> {
     if (isSimulated(channel)) return `sim_media_${randomUUID()}`;

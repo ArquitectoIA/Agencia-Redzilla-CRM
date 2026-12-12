@@ -14,7 +14,11 @@ export type RealtimeEvent =
   | 'task.updated'
   | 'presence.updated'
   | 'broadcast.updated'
-  | 'notification';
+  | 'notification'
+  /** Llamada de WhatsApp que entra: solo a las personas que deben contestarla. */
+  | 'call.incoming'
+  /** Cambio de una llamada (contestada, rechazada, terminada…): a toda la cuenta. */
+  | 'call.updated';
 
 @Injectable()
 export class RealtimeService {
@@ -26,6 +30,12 @@ export class RealtimeService {
 
   toAccount(accountId: string, event: RealtimeEvent, data: unknown) {
     this.server?.to(`account:${accountId}`).emit(event, data);
+  }
+
+  /** ¿Tiene la persona al menos una pestaña conectada ahora mismo? */
+  async estaConectado(userId: string): Promise<boolean> {
+    if (!this.server) return false;
+    return (await this.server.in(`user:${userId}`).fetchSockets()).length > 0;
   }
 
   toUser(userId: string, event: RealtimeEvent, data: unknown) {

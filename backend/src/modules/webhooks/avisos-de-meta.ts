@@ -46,7 +46,7 @@ export function avisosDeMeta(body: WhatsAppWebhook, canalConocido: (phoneNumberI
     for (const change of lista(entry.changes)) {
       if (!esObjeto(change)) continue;
       const campo = typeof change.field === 'string' ? change.field.replace(/[^a-z_]/g, '').slice(0, 60) : '';
-      if (campo && campo !== 'messages') anota(`Aviso de Meta de otro tipo (campo ${campo})`);
+      if (campo && campo !== 'messages' && campo !== 'calls') anota(`Aviso de Meta de otro tipo (campo ${campo})`);
       const value = change.value;
       if (!esObjeto(value)) continue;
       const phoneNumberId = esObjeto(value.metadata) ? value.metadata.phone_number_id : undefined;
