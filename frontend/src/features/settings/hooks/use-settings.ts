@@ -4,11 +4,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
 import { refreshSession } from "@/lib/api/client";
-import { settingsService } from "../api/settings.service";
+import { settingsService, type AjustesLlamada } from "../api/settings.service";
 
 export function useChannels() {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: ["channels", acc], queryFn: settingsService.channels, enabled: !!acc, staleTime: 60_000 });
+}
+
+/** El horario de llamadas de un número; solo se pide cuando la ventana está abierta. */
+export function useAjustesLlamada(channelId: string | null) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["call-settings", acc, channelId], queryFn: () => settingsService.callSettings(channelId!), enabled: !!acc && !!channelId });
 }
 
 export function useAccountSettings() {
@@ -23,6 +29,14 @@ export function useSettingsMutations() {
     for (const clave of ["tags", "inbox", "contacts", "pipeline"]) qc.invalidateQueries({ queryKey: [clave, acc] });
   };
   return {
+    saveCallSettings: useMutation({
+      mutationFn: (v: { id: string; ajustes: AjustesLlamada }) => settingsService.saveCallSettings(v.id, v.ajustes),
+      onSuccess: (_d, v) => {
+        qc.invalidateQueries({ queryKey: ["call-settings", acc, v.id] });
+        toast.success("Horario de llamadas guardado");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     updateAccount: useMutation({
       mutationFn: settingsService.updateAccount,
       onSuccess: async () => {
