@@ -18,6 +18,7 @@ import { ContactsSourcesService, createSourceSchema, previewSourceSchema, update
 import { ContactsBulkService, bulkSchema, type BulkInput } from './contacts-bulk.service.js';
 import { STATUSES, filterQuery, toPersonFilter } from './contacts-filter.js';
 import { ContactsExportMediaService } from './contacts-export-media.service.js';
+import { ContactsExportProgressService } from './contacts-export-progress.service.js';
 import { ContactsFilesService, exportSchema, type ExportInput, type IncomingFile } from './contacts-files.service.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { InboxModule } from '../inbox/inbox.module.js';
@@ -87,6 +88,7 @@ export class ContactsController {
     private readonly callsService: ContactsCallsService,
     private readonly billing: ContactsBillingService,
     private readonly audit: AuditService,
+    private readonly exportAvance: ContactsExportProgressService,
   ) {}
 
   @AccountScoped()
@@ -166,6 +168,13 @@ export class ContactsController {
     const file = await this.files.export(body);
     // Con el largo, el navegador sabe cuánto falta y la barra de descarga avanza de verdad.
     return new StreamableFile(file.buffer, { type: file.contentType, disposition: `attachment; filename="${file.filename}"`, length: file.buffer.length });
+  }
+
+  /** Avance en vivo de una descarga con chats (qué contacto y qué archivo va), para la pantalla de «Exportar». Sin datos: `null`. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('export/progress/:exportId')
+  exportProgress(@Param('exportId') exportId: string) {
+    return this.exportAvance.leer(TenantContext.current().accountId, exportId);
   }
 
   /** Paso 1 de la carga: lee el archivo (.xlsx o .csv) y propone qué columna es cada dato. No guarda nada. */
@@ -430,6 +439,6 @@ export class ContactsController {
 @Module({
   imports: [IdentityModule, InboxModule, PipelineModule, TasksModule],
   controllers: [ContactsController],
-  providers: [ContactsImportBatchService, ContactsFilesService, ContactsExportMediaService, ContactsBulkService, ContactsStatsService, ContactsSourcesService, ContactsMediaService, ContactsStarredService, ContactsRemindersService, ContactsCallsService, ContactsBillingService],
+  providers: [ContactsImportBatchService, ContactsFilesService, ContactsExportMediaService, ContactsExportProgressService, ContactsBulkService, ContactsStatsService, ContactsSourcesService, ContactsMediaService, ContactsStarredService, ContactsRemindersService, ContactsCallsService, ContactsBillingService],
 })
 export class ContactsModule {}

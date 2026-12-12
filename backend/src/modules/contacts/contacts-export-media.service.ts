@@ -61,6 +61,14 @@ export interface PersonaDeExportacion {
   phone: string;
 }
 
+/** Para contar lo que va pasando mientras se arma el zip (la pantalla de descarga lo muestra). */
+export interface AvanceDelZip {
+  /** Se empieza a leer el chat de un contacto (`indice`: cuántos van, contando este). */
+  chat(nombre: string, mensajes: number, indice: number): void;
+  /** Un archivo entró al zip. */
+  archivo(nombre: string, carpeta: string): void;
+}
+
 export interface ParteDelZip {
   name: string;
   data: Buffer;
@@ -77,7 +85,7 @@ export class ContactsExportMediaService {
    * Una carpeta por contacto con `mensajes.txt` y los archivos de los tipos elegidos.
    * Con `hoja` (los mismos encabezados y filas del Excel, fila `i` = persona `i`) agrega además el `index.html`: el visor que se abre primero.
    */
-  async armar(people: PersonaDeExportacion[], media: ExportMediaInput, hoja?: { headers: string[]; rows: string[][] }): Promise<ParteDelZip[]> {
+  async armar(people: PersonaDeExportacion[], media: ExportMediaInput, hoja?: { headers: string[]; rows: string[][] }, avance?: AvanceDelZip): Promise<ParteDelZip[]> {
     const { accountId } = TenantContext.current();
     const wanted = new Set<keyof typeof KIND_FOLDER>();
     if (media.images) wanted.add('IMAGE');
@@ -97,7 +105,7 @@ export class ContactsExportMediaService {
     if (people.length > lista.length) cortadoPorPersonas = true;
 
     const visor: VisorContacto[] = [];
-    for (const person of lista) {
+    for (const [indice, person] of lista.entries()) {
       const datosHoja = hoja ? hoja.headers.map((k, c) => ({ k, v: String(hoja.rows[people.indexOf(person)]?.[c] ?? '') })).filter((d) => d.v !== '') : [];
       const entrada: VisorContacto = { nombre: person.name ?? 'Sin nombre', telefono: person.phone, datos: datosHoja, mensajes: [] };
       visor.push(entrada);
@@ -117,6 +125,7 @@ export class ContactsExportMediaService {
           attachment: { select: { kind: true, mimeType: true, fileName: true, status: true } },
         },
       });
+      avance?.chat(person.name ?? 'Sin nombre', messages.length, indice + 1);
       if (!messages.length) continue;
 
       // Para el visor: cada mensaje con su texto (si se pidieron los mensajes) y su archivo; la ruta se completa al guardarlo en el zip.
@@ -176,6 +185,7 @@ export class ContactsExportMediaService {
           const fecha = formatoFecha.format(m.createdAt).replace(/[: ]/g, '-');
           const nombreEnZip = `${carpeta}/${KIND_FOLDER[kind]}/${fecha}_${String(n).padStart(3, '0')}_${base}.${extensionDe(m.attachment.fileName, file.mimeType || m.attachment.mimeType)}`;
           parts.push({ name: nombreEnZip, data: buffer });
+          avance?.archivo(nombreEnZip.slice(nombreEnZip.lastIndexOf('/') + 1), `${carpeta}/${KIND_FOLDER[kind]}`);
           const v = paraVisor.get(m.id);
           if (v?.a) v.a.r = nombreEnZip;
         } catch {

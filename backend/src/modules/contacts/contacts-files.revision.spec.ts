@@ -11,7 +11,7 @@ const as = <T>(fn: () => T) => TenantContext.run({ accountId: 'a1', userId: 'u1'
 
 function files(existing: string[] = []) {
   const identity = { existingPhones: vi.fn(async () => new Set(existing)) };
-  return { service: new ContactsFilesService({} as never, identity as never, { log: vi.fn() } as never, {} as never), identity };
+  return { service: new ContactsFilesService({} as never, identity as never, { log: vi.fn() } as never, {} as never, {} as never), identity };
 }
 
 describe('revisión de una carga antes de importar', () => {
@@ -59,7 +59,7 @@ describe('historial de cargas y descargas', () => {
 describe('asesor de una carga', () => {
   function conMembresia(found: object | null) {
     const prisma = { membership: { findFirst: vi.fn(async () => found) } };
-    const service = new ContactsFilesService(prisma as never, {} as never, { log: vi.fn() } as never, {} as never);
+    const service = new ContactsFilesService(prisma as never, {} as never, { log: vi.fn() } as never, {} as never, {} as never);
     const owner = (id?: string) => (service as unknown as { loadOwner(a: string, me: string, o?: string): Promise<string> }).loadOwner('a1', 'u1', id);
     return { prisma, owner };
   }
@@ -82,7 +82,7 @@ describe('asesor de una carga', () => {
 describe('línea de una carga', () => {
   function servicio(found: object | null) {
     const prisma = { channelConnection: { findFirst: vi.fn(async () => found) } };
-    const service = new ContactsFilesService(prisma as never, {} as never, { log: vi.fn() } as never, {} as never);
+    const service = new ContactsFilesService(prisma as never, {} as never, { log: vi.fn() } as never, {} as never, {} as never);
     return { prisma, linea: (id?: string) => (service as unknown as { loadLine(a: string, c?: string): Promise<string | null> }).loadLine('a1', id) };
   }
   it('sin elegir no hay línea', async () => {
