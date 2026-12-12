@@ -2,7 +2,28 @@
 
 import { Card, CardHeader, Skeleton, Switch } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
+import type { Improvement } from "../api/ai-agent.service";
 import { useSetTrainingMode, useTrainingStats } from "../hooks/use-ai-agent";
+
+const pct = (x: number) => `${Math.round(x * 100)} %`;
+
+/** Acierto antes y después de la primera lección activa; si a algún lado le faltan respuestas revisadas, lo dice. */
+function MejoraConLecciones({ mejora }: { mejora: Improvement }) {
+  const { before, after } = mejora;
+  return (
+    <p data-testid="mejora" className="rounded-lg bg-surface-2 px-3 py-2 text-sm">
+      {before && after ? (
+        <>
+          Antes de las lecciones: <b>{pct(before.accuracy)}</b>. Con lecciones: <b>{pct(after.accuracy)}</b>.
+        </>
+      ) : (
+        <span className="text-muted">
+          Mejora con lecciones: todavía no hay datos suficientes{mejora.activatedAt ? ` (hacen falta ${mejora.needed} respuestas revisadas antes y después de la primera lección)` : " (aún no hay lecciones activas)"}.
+        </span>
+      )}
+    </p>
+  );
+}
 
 /** Quién puede encender el entrenamiento mientras se definen los roles (el observador solo mira). */
 const PUEDEN_CAMBIAR = ["OWNER", "ADMIN", "MANAGER", "ADVISOR"];
@@ -65,6 +86,7 @@ export function EntrenamientoCard() {
             Aún no hay respuestas revisadas. Enciende el entrenamiento y la IA irá dejando sus propuestas en los chats nuevos.
           </p>
         )}
+        {training.improvement ? <MejoraConLecciones mejora={training.improvement} /> : null}
       </div>
     </Card>
   );

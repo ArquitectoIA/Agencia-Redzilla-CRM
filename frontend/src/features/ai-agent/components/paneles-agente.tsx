@@ -7,6 +7,7 @@ import { Mascot } from "@/components/brand/brand";
 import { formatNumber, formatUsd } from "@/lib/format";
 import type { AgentConfig, AgentConfigUpdate, UsageReport, PreviewResult } from "../api/ai-agent.service";
 import { EntrenamientoCard } from "./entrenamiento-card";
+import { LeccionesCard } from "./lecciones-card";
 import { ROLES } from "./proveedores-card";
 import type { PestanaId } from "./pestanas-agente";
 
@@ -206,9 +207,10 @@ export function PanelAprendizaje() {
         </p>
         <p className="flex items-start gap-2 text-sm text-muted">
           <Sparkles className="mt-0.5 size-4 shrink-0 text-brand" />
-          Próximamente: podrás ver y aprobar con un clic las lecciones que propone, y medir cuánto mejora.
+          Con lo que lee propone lecciones: tú las apruebas con un clic y la IA que atiende a tus clientes las usa desde ese momento.
         </p>
       </Card>
+      <LeccionesCard />
       <EntrenamientoCard />
     </div>
   );
