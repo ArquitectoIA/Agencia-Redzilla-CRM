@@ -10,7 +10,7 @@ import { Tip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { inboxService } from "../api/inbox.service";
 import { ApiError } from "@/lib/api/client";
-import { useDescartarPropuestaIa, useEnviarArchivo, useGuardarBorrador, usePropuestaIa, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
+import { useDescartarPropuestaIa, useEnviarArchivo, useGuardarBorrador, usePedirPropuestaIa, usePropuestaIa, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
 import { useGrabadora } from "../hooks/use-grabadora";
 import { PanelDeVoz } from "./panel-de-voz";
 import { BibliotecaDeArchivos } from "./biblioteca-de-archivos";
@@ -23,6 +23,7 @@ import { EmojiPicker } from "./emoji-picker";
 import { RespuestasRapidas } from "./respuestas-rapidas";
 import { EnviarUbicacion } from "./enviar-ubicacion";
 import { SelectorPlantillas } from "./selector-plantillas";
+import { PropuestaIa } from "./propuesta-ia";
 import { useVentanaCerrada } from "./window-countdown";
 import { useMediaQuery } from "@/lib/use-media";
 
@@ -82,18 +83,6 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   });
   const text = textos[mode];
   const setText = (valor: string) => setTextos((t) => ({ ...t, [mode]: valor }));
-  const [suggesting, setSuggesting] = useState(false);
-  // La propuesta de la IA (modo entrenamiento o botón «Sugerir»): se pone en el cuadro una sola vez y solo si está vacío.
-  const { data: propuesta } = usePropuestaIa(conversation.id);
-  const descartarPropuesta = useDescartarPropuestaIa(conversation.id);
-  const [propuestaPuesta, setPropuestaPuesta] = useState<string | null>(null);
-  const propuestaId = propuesta?.id;
-  const propuestaTexto = propuesta?.text;
-  // Se ajusta al renderizar (patrón de React para estado derivado de lo que llega): cada propuesta se pone una sola vez.
-  if (propuestaId && propuestaTexto && propuestaPuesta !== propuestaId) {
-    setPropuestaPuesta(propuestaId);
-    if (!textos.reply.trim()) setTextos((t) => ({ ...t, reply: propuestaTexto }));
-  }
   const [quickIndex, setQuickIndex] = useState(0);
   const ref = useRef<HTMLTextAreaElement>(null);
   const send = useSendMessage(conversation.id);
@@ -119,6 +108,21 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   const [ranuraDelPanel, setRanuraDelPanel] = useState<HTMLDivElement | null>(null);
   const windowClosed = useVentanaCerrada(conversation.window);
   const firstName = conversation.person.name?.split(" ")[0] ?? "";
+
+  // La propuesta de la IA (modo entrenamiento o «Sugerir»). Si hay cuadro de texto y está vacío, se pone una sola vez;
+  // si la persona ya escribió, su texto no se toca. Sin cuadro (ventana cerrada, contacto bloqueado) solo se muestra.
+  const puedeEscribir = conversation.send.canSend && !windowClosed;
+  const { data: propuesta } = usePropuestaIa(conversation.id);
+  const pedirPropuesta = usePedirPropuestaIa(conversation.id);
+  const descartarPropuesta = useDescartarPropuestaIa(conversation.id);
+  const [propuestaPuesta, setPropuestaPuesta] = useState<string | null>(null);
+  const propuestaId = propuesta?.id;
+  const propuestaTexto = propuesta?.text;
+  // Se ajusta al renderizar (patrón de React para estado derivado de lo que llega): cada propuesta se pone una sola vez.
+  if (propuestaId && propuestaTexto && propuestaPuesta !== propuestaId) {
+    setPropuestaPuesta(propuestaId);
+    if (puedeEscribir && !textos.reply.trim()) setTextos((t) => ({ ...t, reply: propuestaTexto }));
+  }
 
   // La nota interna se guarda sola en este navegador (diseño tolerante a errores). La respuesta ya no: va al servidor.
   useEffect(() => {
@@ -289,20 +293,31 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
     setText("");
   }
 
+  /** «Sugerir» y «Pedir otra». Nunca pisa lo que la persona escribió: solo llena un cuadro vacío o con la propuesta anterior sin tocar. */
   async function suggest() {
-    setSuggesting(true);
+    const anterior = propuestaTexto;
     try {
-      const res = await inboxService.suggest(conversation.id);
-      if (res.text) {
-        setMode("reply");
-        setText(res.text);
-        if (res.id) setPropuestaPuesta(res.id);
-        ref.current?.focus();
-      } else toast("La IA no tiene una sugerencia todavía");
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setSuggesting(false);
+      const res = await pedirPropuesta.mutateAsync();
+      if (!res.id || !res.text) return;
+      const nueva = res.text;
+      setMode("reply");
+      setPropuestaPuesta(res.id);
+      if (!puedeEscribir) return;
+      setTextos((t) => (!t.reply.trim() || (!!anterior && t.reply === anterior) ? { ...t, reply: nueva } : t));
+      ref.current?.focus();
+    } catch {
+      // El aviso de error ya lo mostró el hook.
+    }
+  }
+
+  /** Copia la propuesta, para cuando no hay cuadro de texto (por ejemplo con la ventana de 24 h cerrada). */
+  async function copiarPropuesta() {
+    if (!propuestaTexto) return;
+    try {
+      await navigator.clipboard.writeText(propuestaTexto);
+      toast.success("Respuesta copiada");
+    } catch {
+      toast.error("No se pudo copiar: selecciona el texto y cópialo a mano");
     }
   }
 
@@ -340,30 +355,33 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
               </Button>
             </Tip>
           ) : null}
-          <Tip content="Sugerir respuesta con IA">
-            <Button size="sm" variant="ghost" onClick={suggest} loading={suggesting} className="text-brand" aria-label="Sugerir">
-              {!suggesting ? <Sparkles /> : null} <span className="hidden sm:inline">Sugerir</span>
+          <Tip content="Pídele a la IA una respuesta para este chat (no se envía sola)">
+            <Button size="sm" variant="subtle" onClick={suggest} loading={pedirPropuesta.isPending} className="text-brand" aria-label={pedirPropuesta.isPending ? "Pensando…" : "Sugerir"}>
+              {!pedirPropuesta.isPending ? <Sparkles /> : null} <span className={pedirPropuesta.isPending ? undefined : "hidden sm:inline"}>{pedirPropuesta.isPending ? "Pensando…" : "Sugerir"}</span>
             </Button>
           </Tip>
         </div>
       </div>
 
-      {mode === "reply" && propuestaId ? (
-        <div data-testid="propuesta-ia" className="flex items-center gap-2 border-b border-border bg-brand/5 px-3 py-1.5 text-[12px] text-brand">
-          <Sparkles className="size-3.5 shrink-0" />
-          <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium">Respuesta propuesta por la IA</span>
-          <button
-            type="button"
-            className="cursor-pointer rounded-md px-2 py-1 font-medium text-muted hover:bg-surface-2 hover:text-foreground"
-            onClick={() => {
-              // Si la persona no la cambió, también se vacía el cuadro; si ya la editó, su texto no se toca.
-              if (propuestaTexto && textos.reply === propuestaTexto) setTextos((t) => ({ ...t, reply: "" }));
-              descartarPropuesta.mutate();
-            }}
-          >
-            Descartar
-          </button>
-        </div>
+      {mode === "reply" && propuestaId && propuestaTexto ? (
+        <PropuestaIa
+          texto={propuestaTexto}
+          puedeEscribir={puedeEscribir}
+          motivoSinCaja={windowClosed ? "La ventana de 24 h está cerrada: no se puede escribir texto libre. Copia la idea y envía una plantilla." : "En este chat no se puede escribir ahora. Si te sirve, copia la idea."}
+          enLaCaja={textos.reply === propuestaTexto}
+          pensando={pedirPropuesta.isPending}
+          onUsar={() => {
+            setTextos((t) => ({ ...t, reply: propuestaTexto }));
+            ref.current?.focus();
+          }}
+          onCopiar={copiarPropuesta}
+          onOtra={suggest}
+          onDescartar={() => {
+            // Si la persona no la cambió, también se vacía el cuadro; si ya la editó, su texto no se toca.
+            if (textos.reply === propuestaTexto) setTextos((t) => ({ ...t, reply: "" }));
+            descartarPropuesta.mutate();
+          }}
+        />
       ) : null}
 
       {mode === "reply" && !conversation.send.canSend ? (

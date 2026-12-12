@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { AlarmClock, AlertCircle, AlertTriangle, BellOff, Bot, BotOff, Check, CheckCheck, Clock, MoreHorizontal, Pin, Star } from "lucide-react";
+import { AlarmClock, AlertCircle, AlertTriangle, BellOff, Bot, BotOff, Check, CheckCheck, Clock, MoreHorizontal, Pin, Sparkles, Star } from "lucide-react";
 import { autorDelUltimo, botAtiende, ETIQUETA_DE_PALOMITAS, palomitasDelUltimo, textoDeVistaPrevia } from "../lib/resumen";
 import { Avatar } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { chatTime } from "@/lib/format";
 import { useVista, type DensidadLista } from "@/features/shell/store/vista.store";
 import { cn } from "@/lib/utils";
-import { useConversationActions } from "../hooks/use-inbox";
+import { useConversationActions, usePropuestasPendientes } from "../hooks/use-inbox";
 import { ChannelIcon } from "./channel-icon";
 import { MenuDelChat } from "./menu-del-chat";
 import { TextoResaltado } from "./texto-resaltado";
@@ -63,6 +63,9 @@ export function ConversationItem({
   // Como en WhatsApp: si hay una respuesta escrita y sin enviar, la fila la muestra como «Borrador:». No en el chat abierto
   // (ya está en la caja) ni al buscar (ahí se muestra dónde coincide lo buscado).
   const borrador = !active && !c.matchSnippet && c.draft ? c.draft.replace(/\s+/g, " ").trim() : null;
+  // La IA dejó una respuesta propuesta en este chat y nadie la ha usado: se avisa en la fila (en el chat abierto ya se ve arriba del cuadro).
+  const { data: conPropuestaPendiente } = usePropuestasPendientes();
+  const conPropuesta = !active && !borrador && !c.matchSnippet && !!conPropuestaPendiente?.has(c.id);
   const medidas = MEDIDAS[useVista((s) => s.densidad)];
 
   // Menú de la fila: botón ⋯ (al pasar el ratón o con el teclado), clic derecho y pulsación larga en pantallas táctiles.
@@ -230,6 +233,12 @@ export function ConversationItem({
                 <TextoResaltado texto={c.matchSnippet} termino={busqueda} />
               ) : (
                 <>
+                  {conPropuesta ? (
+                    <span data-testid="fila-con-propuesta" className="font-semibold text-brand">
+                      <Sparkles className="mr-1 inline size-3.5 align-[-2px]" />
+                      Propuesta lista ·{" "}
+                    </span>
+                  ) : null}
                   {autor ? <span className="font-bold text-foreground">{autor}: </span> : null}
                   <TextoResaltado texto={textoDeVistaPrevia(c.lastMessagePreview) || "—"} termino={busqueda} />
                 </>

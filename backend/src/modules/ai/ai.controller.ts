@@ -80,6 +80,13 @@ export class AiController {
     return s ? { id: s.id, text: s.text, model: s.model, source: s.source, createdAt: s.createdAt } : {};
   }
 
+  /** Los chats con una propuesta de la IA esperando (la lista de la bandeja los marca). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Get('suggestions/pending')
+  async pendingConversations() {
+    return { conversationIds: await this.suggestions.pendingConversationIds() };
+  }
+
   /** Descartar la propuesta pendiente: queda «no usada». */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Delete('conversations/:id/suggestion')
@@ -89,10 +96,18 @@ export class AiController {
   }
 
   /** Acierto de la IA sobre las últimas propuestas resueltas, para decidir cuándo pasar a modo activo. */
-  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR', 'VIEWER')
   @Get('training')
-  training() {
-    return this.suggestions.stats(TenantContext.current().accountId);
+  async training() {
+    const [stats, state] = await Promise.all([this.suggestions.stats(TenantContext.current().accountId), this.agent.trainingState()]);
+    return { ...stats, ...state };
+  }
+
+  /** Encender o apagar el entrenamiento: por ahora lo puede hacer cualquier cargo que atiende (no el observador). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Put('training-mode')
+  trainingMode(@Body({ schema: z.object({ enabled: z.boolean() }) }) body: { enabled: boolean }) {
+    return this.agent.setTrainingMode(body.enabled);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
