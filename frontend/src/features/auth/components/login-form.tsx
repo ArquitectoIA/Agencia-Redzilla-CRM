@@ -6,6 +6,7 @@ import { z } from "zod";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { ENTRADA_ESCALA_KEY, marcarEntradaSinChat } from "@/features/shell/entrada";
 import { Check, Eye, EyeOff, Loader2, Lock, Mail, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/primitives";
@@ -14,6 +15,7 @@ import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { authService } from "../api/auth.service";
 import { IconoFacebook, IconoGoogle } from "./canal-icons";
+import { aplicarModoCompacto } from "@/features/shell/modo-compacto";
 import { useSession } from "../store/session.store";
 
 const schema = z.object({
@@ -78,20 +80,36 @@ export function LoginForm() {
       try {
         const res = await authService.login(values.email, values.password);
         setOk(true);
+        // Todo lo que tarda se adelanta mientras corren las animaciones (unos 2,6 s), para que al abrirse las puertas la Bandeja ya esté lista:
+        // la sesión se guarda ya, la sección se precarga (en desarrollo, pidiéndola para que se compile) y se piden los chats sin responder.
+        const tieneCuentas = res.user.accounts.length > 0;
+        const destino = tieneCuentas ? "/bandeja" : "/admin/empresas";
+        setSession(res.accessToken, res.user);
+        // Quien entra llega directo a la Bandeja y con el Modo Compacto encendido.
+        if (tieneCuentas) aplicarModoCompacto(res.user.id, true);
+        router.prefetch(destino);
+        if (process.env.NODE_ENV === "development") void fetch(destino).catch(() => null);
+        const conteo = tieneCuentas ? inboxService.counts().catch(() => null) : Promise.resolve(null);
         // [H-6] El dinosaurio celebra un momento; [K-2] luego la tarjeta se abre como puerta doble y se entra al sistema.
         document.body.setAttribute("data-login-exito", "1");
         await new Promise((r) => setTimeout(r, 1700));
         document.body.setAttribute("data-login-saliendo", "1");
-        await new Promise((r) => setTimeout(r, 950));
-        setSession(res.accessToken, res.user);
-        // [E-9] Bienvenida con el nombre y los chats sin responder (si el dato tarda, se saluda sin cifra).
-        const conteo = res.user.accounts.length ? await Promise.race([inboxService.counts().catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 1500))]) : null;
-        const pendientes = conteo?.unanswered ?? conteo?.unread;
-        const nombre = res.user.name.split(" ")[0];
-        toast(`¡Hola, ${nombre}!`, {
-          description: typeof pendientes === "number" ? (pendientes > 0 ? `Tienes ${pendientes} ${pendientes === 1 ? "chat" : "chats"} sin responder.` : "Estás al día: no tienes chats sin responder.") : "Qué bueno verte de nuevo.",
+        // Las puertas tardan 500 ms: la Bandeja se pide a mitad de camino y aparece (desenfocada) justo cuando ya casi están abiertas.
+        await new Promise((r) => setTimeout(r, 250));
+        try {
+          window.sessionStorage.setItem(ENTRADA_ESCALA_KEY, "1");
+        } catch {
+          /* almacenamiento no disponible: se entra sin el efecto */
+        }
+        marcarEntradaSinChat();
+        // Se entra de inmediato; la bienvenida sale cuando llega el dato (o, si tarda, sin cifra), sin hacer esperar a nadie.
+        void Promise.race([conteo, new Promise<null>((r) => setTimeout(() => r(null), 1500))]).then((c) => {
+          const pendientes = c?.unanswered ?? c?.unread;
+          toast(`¡Hola, ${res.user.name.split(" ")[0]}!`, {
+            description: typeof pendientes === "number" ? (pendientes > 0 ? `Tienes ${pendientes} ${pendientes === 1 ? "chat" : "chats"} sin responder.` : "Estás al día: no tienes chats sin responder.") : "Qué bueno verte de nuevo.",
+          });
         });
-        router.replace(res.user.accounts.length ? "/inicio" : "/admin/empresas");
+        router.replace(destino);
       } catch (e) {
         // Si el servidor no responde (error 5xx) se avisa con claridad, en vez del mensaje genérico.
         setError(e instanceof ApiError && e.status >= 500 ? "No pudimos conectar con el servidor. Intenta de nuevo en un momento." : (e as Error).message);

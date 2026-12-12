@@ -2,94 +2,90 @@
 
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { cn } from "@/lib/utils";
 import { useTheme } from "next-themes";
-import { useQueryClient } from "@tanstack/react-query";
-import { BellRing, Check, LogOut, Moon, Sun } from "lucide-react";
+import { BellRing, LogOut, Moon, Sun } from "lucide-react";
 import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
-import { authService } from "@/features/auth/api/auth.service";
 import { useSession } from "@/features/auth/store/session.store";
-import { PushSettingsDialog, detachDeviceFromServer } from "@/features/push";
-import { PRESENCE_COLOR, PRESENCE_LABEL, useMembers, useTeamMutations, type Presence } from "@/features/team";
-import { disconnectRealtime } from "@/lib/realtime/socket";
-import type { NavItem } from "../navigation";
+import { PushSettingsDialog } from "@/features/push";
+import { cambiarTema } from "../cambiar-tema";
+import { useCerrarSesion } from "../hooks/use-cerrar-sesion";
+import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
+import type { GrupoMenu } from "../navigation";
+import { ICONO_DEL_PLAN } from "./plan-pastilla";
+import { ESTILO_DEL_PLAN, PALABRA_DEL_PLAN } from "./plan-estado";
 
 /**
- * Menú de la persona (estado, tema, avisos y cerrar sesión). Lo comparten la barra lateral del escritorio y la
- * navegación del celular, así cualquier rol lo alcanza en cualquier pantalla. `children` pinta el botón que lo abre.
+ * Menú de Perfil en el celular: las demás secciones, cómo está el plan, las notificaciones, el tema y cerrar sesión.
+ * En el escritorio la barra lateral usa `PerfilMenu`. `children` pinta el botón que lo abre.
  */
 export function UserMenu({
   children,
   triggerClassName,
   align = "start",
   "aria-label": ariaLabel,
-  secciones = [],
+  grupos = [],
+  onOpenChange,
 }: {
-  children: (state: { presence: Presence }) => ReactNode;
+  children: ReactNode;
   triggerClassName?: string;
   align?: "start" | "center" | "end";
   "aria-label"?: string;
-  /** Secciones que en esta pantalla no tienen otro acceso (en el celular no hay barra lateral). Ya filtradas por permiso. */
-  secciones?: NavItem[];
+  /** Bloques de secciones que en esta pantalla no tienen otro acceso (en el celular no hay barra lateral). Ya filtrados por cargo y permiso. */
+  grupos?: GrupoMenu[];
+  /** Avisa cuando el menú se abre o se cierra (la barra del celular marca «Perfil» como activo mientras está abierto). */
+  onOpenChange?: (abierto: boolean) => void;
 }) {
   const user = useSession((s) => s.user);
-  const clear = useSession((s) => s.clear);
-  const { data: team } = useMembers();
-  const { presence } = useTeamMutations();
+  const { estado } = useEstadoDelPlan();
   const { theme, setTheme } = useTheme();
   const router = useRouter();
-  const qc = useQueryClient();
+  const cerrarSesion = useCerrarSesion();
   const [pushOpen, setPushOpen] = useState(false);
 
   if (!user) return null;
-  const myPresence: Presence = team?.members.find((m) => m.userId === user.id)?.presence ?? "ONLINE";
-
-  async function logout() {
-    // Antes de cerrar la sesión (hace falta el token): este dispositivo deja de recibir los avisos de esta persona.
-    await detachDeviceFromServer().catch(() => undefined);
-    await authService.logout().catch(() => undefined);
-    disconnectRealtime();
-    qc.clear();
-    clear();
-    router.replace("/login");
-  }
+  const IconoPlan = ICONO_DEL_PLAN[estado];
+  // Solo el color del texto del semáforo (el borde es de la pastilla de escritorio).
+  const colorPlan = ESTILO_DEL_PLAN[estado].split(" ").find((c) => c.startsWith("text-"));
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu onOpenChange={onOpenChange}>
         <DropdownTrigger className={triggerClassName} aria-label={ariaLabel}>
-          {children({ presence: myPresence })}
+          {children}
         </DropdownTrigger>
         <DropdownContent align={align} side="top" className="w-60">
-          {secciones.length ? (
+          {grupos.length ? (
             <>
-              <DropdownLabel>Secciones</DropdownLabel>
-              {secciones.map((item) => (
-                <DropdownItem key={item.href} onSelect={() => router.push(item.href)}>
-                  <item.icon />
-                  {item.label}
-                </DropdownItem>
+              {grupos.map((g) => (
+                <div key={g.id}>
+                  <DropdownLabel>{g.titulo}</DropdownLabel>
+                  {g.items.map((item) => (
+                    <DropdownItem key={item.href} onSelect={() => router.push(item.href)}>
+                      <item.icon />
+                      {item.label}
+                    </DropdownItem>
+                  ))}
+                </div>
               ))}
               <DropdownSeparator />
             </>
           ) : null}
-          <DropdownLabel>Estado</DropdownLabel>
-          {(["ONLINE", "BUSY", "OFFLINE"] as Presence[]).map((p) => (
-            <DropdownItem key={p} onSelect={() => presence.mutate(p)}>
-              <span className="size-2.5 rounded-full" style={{ background: PRESENCE_COLOR[p] }} />
-              {PRESENCE_LABEL[p]}
-              {p === myPresence ? <Check className="ml-auto !text-brand" /> : null}
-            </DropdownItem>
-          ))}
+          {/* Cómo está el plan: Demo, Activo, Vence o Suspendido. Lleva a Suscripción. */}
+          <DropdownItem onSelect={() => router.push("/suscripcion")} className={colorPlan}>
+            <IconoPlan className={cn("!size-4", colorPlan && `!${colorPlan}`)} />
+            Plan {PALABRA_DEL_PLAN[estado]}
+          </DropdownItem>
           <DropdownSeparator />
           <DropdownItem onSelect={() => setPushOpen(true)}>
             <BellRing />
-            Avisos en este dispositivo
+            Notificaciones
           </DropdownItem>
-          <DropdownItem onSelect={() => setTheme(theme === "dark" ? "light" : "dark")}>
+          <DropdownItem onSelect={() => cambiarTema(setTheme, theme === "dark" ? "light" : "dark")}>
             {theme === "dark" ? <Sun /> : <Moon />}
             Tema {theme === "dark" ? "claro" : "oscuro"}
           </DropdownItem>
-          <DropdownItem onSelect={logout} className="text-danger">
+          <DropdownItem onSelect={cerrarSesion} className="text-danger">
             <LogOut className="!text-danger" />
             Cerrar sesión
           </DropdownItem>

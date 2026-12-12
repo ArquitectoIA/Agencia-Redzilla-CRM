@@ -15,7 +15,7 @@ export function Cantidad({ n, peligro, etiqueta }: { n: number; peligro?: boolea
     <span
       aria-label={etiqueta}
       className={cn(
-        "ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1.5 tabular text-[11px] leading-none font-bold text-white dark:text-background",
+        "ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-[7px] px-1.5 tabular text-[11px] leading-none font-bold text-white dark:text-background",
         peligro ? "bg-danger dark:text-white" : "bg-foreground group-aria-pressed:bg-brand dark:group-aria-pressed:text-white",
       )}
     >
@@ -36,6 +36,19 @@ const alSuscribir = (cb: () => void) => {
     window.removeEventListener("storage", cb);
   };
 };
+
+/** Las secciones de la columna de filtros de la Bandeja. */
+const SECCIONES = ["asesores", "canales", "etapas", "etiquetas", "otros", "sistema", "atencion", "reparto"];
+
+/** «Modo compacto»: pliega todas las secciones de la columna de filtros (true) o las deja todas abiertas (false) para esta persona. */
+export function plegarSeccionesDeFiltros(usuario: string, plegar: boolean) {
+  try {
+    localStorage.setItem(CLAVE(usuario), JSON.stringify(plegar ? SECCIONES : []));
+  } catch {
+    /* sin almacenamiento: no se recuerda */
+  }
+  window.dispatchEvent(new Event(AVISO));
+}
 
 function useSeccionAbierta(id: string) {
   const usuario = useSession((s) => s.user?.id) ?? "anonimo";

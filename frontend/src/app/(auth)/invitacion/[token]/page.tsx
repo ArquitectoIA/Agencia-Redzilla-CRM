@@ -24,7 +24,7 @@ export default function InvitationPage() {
     try {
       const res = await authService.acceptInvitation(token, name, password);
       setSession(res.accessToken, res.user);
-      router.replace("/inicio");
+      router.replace("/bandeja");
     } catch (err) {
       setError((err as Error).message);
     } finally {

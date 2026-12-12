@@ -456,6 +456,7 @@ export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
       <PageHeader title="Ajustes" description={account?.name} />
       <Segmented
         label="Secciones de Ajustes"
+        deslizante
         className="max-w-full overflow-x-auto"
         value={tab}
         onChange={(t) => {

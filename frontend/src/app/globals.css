@@ -450,10 +450,14 @@
 .login-sacude-form { animation: login-sacude-form 450ms ease-in-out; }
 
 /* [K-2] Salida «puerta doble»: la tarjeta se parte en dos y cada mitad se desliza a un lado. */
-.login-panel, .login-lado { transition: transform 900ms cubic-bezier(0.7, 0, 0.3, 1), opacity 800ms ease-in, border-radius 300ms ease; }
+.login-panel, .login-lado { transition: transform 500ms cubic-bezier(0.7, 0, 0.3, 1), opacity 400ms ease-in, border-radius 200ms ease; }
 body[data-login-saliendo] .login-tarjeta { overflow: visible; box-shadow: none; }
 body[data-login-saliendo] .login-panel { transform: translateX(-115%); opacity: 0; border-radius: 24px; }
 body[data-login-saliendo] .login-lado { transform: translateX(115%); opacity: 0; border-radius: 24px; }
+
+/* Entrada al sistema, justo después de iniciar sesión: la pantalla aparece al 50 % de opacidad y llega al 100 % mientras las puertas del acceso terminan de abrirse. */
+@keyframes entrada-opacidad { from { opacity: 0.5; } to { opacity: 1; } }
+.entrada-opacidad { animation: entrada-opacidad 500ms ease-out both; }
 
 /* Portada de acceso — nuevas ideas: [C-1] entrada del panel, [C-4] carrusel, [B-4] ups, [B-12] escritura, [B-15] ecualizador, [B-8] circuito, [B-1] pasos, [B-18]/[B-20] contraseña. */
 @keyframes login-panel-entra { from { opacity: 0; transform: translateX(-110px) scale(0.93); } to { opacity: 1; transform: none; } }
@@ -515,7 +519,21 @@ body[data-login-exito] .login-ups { opacity: 0; }
 @media (min-width: 1920px) and (min-height: 1040px) { .login-tarjeta { zoom: 1.4; } }
 
 /* [M-3] Al ingresar, el fondo se desvanece junto con las tarjetas. */
-.login-main { transition: background-color 1100ms ease; }
-.login-fondo, .login-pie { transition: opacity 1000ms ease; }
+.login-main { transition: background-color 400ms ease; }
+.login-fondo, .login-pie { transition: opacity 350ms ease; }
 body[data-login-saliendo] .login-main { background-color: transparent; }
 body[data-login-saliendo] .login-fondo, body[data-login-saliendo] .login-pie { opacity: 0; }
+
+/* [Visual 10] Cambio de tema con desvanecimiento: la clase la pone `cambiarTema` unos instantes. */
+html.tema-cambiando,
+html.tema-cambiando *,
+html.tema-cambiando *::before,
+html.tema-cambiando *::after {
+  transition:
+    background-color 0.35s ease,
+    color 0.35s ease,
+    border-color 0.35s ease,
+    fill 0.35s ease,
+    stroke 0.35s ease,
+    box-shadow 0.35s ease !important;
+}
