@@ -32,6 +32,7 @@ import { INBOUND_QUEUE } from '../inbox/inbox.types.js';
 import type { InboundJob } from '../inbox/inbound.processor.js';
 import type { InboundMessage } from '../channels/channel-adapter.js';
 import { verifyMetaSignature } from './meta-signature.js';
+import { CALLS_QUEUE, jobIdDeLlamada, type CallJob } from '../calls/calls.types.js';
 
 /** Los estados esperan detrás de los mensajes: en BullMQ un número mayor se atiende más tarde y sin prioridad va primero. */
 const STATUS_PRIORITY = 10;
@@ -48,6 +49,7 @@ export class WebhooksController {
     @InjectQueue(INBOUND_QUEUE) private readonly inbound: Queue<InboundJob>,
     private readonly channels: ChannelsService,
     private readonly crypto: CryptoService,
+    @InjectQueue(CALLS_QUEUE) private readonly calls: Queue<CallJob>,
   ) {}
 
   /** Verificación del webhook (hub.challenge). */
@@ -95,7 +97,12 @@ export class WebhooksController {
       ...messages.map((message) => ({ name: 'message', data: { kind: 'message' as const, message }, opts: { ...jobOpts, jobId: message.externalMessageId } })),
       ...statuses.map((status) => ({ name: 'status', data: { kind: 'status' as const, status }, opts: { ...jobOpts, priority: STATUS_PRIORITY } })),
     ]);
-    return { received: messages.length + statuses.length };
+    // Llamadas que entran: van a su propia cola (el módulo de llamadas las atiende). Mismo aviso de Meta, mismo id de trabajo.
+    const llamadas = WhatsAppCloudAdapter.parseCalls(body, (id) => map.get(id));
+    if (llamadas.length > 0) {
+      await this.calls.addBulk(llamadas.map((event) => ({ name: 'call', data: { event }, opts: { ...jobOpts, jobId: jobIdDeLlamada(event) } })));
+    }
+    return { received: messages.length + statuses.length + llamadas.length };
   }
 }
 

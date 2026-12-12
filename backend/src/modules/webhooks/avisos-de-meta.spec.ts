@@ -100,4 +100,10 @@ describe('avisosDeMeta', () => {
     expect(avisosDeMeta({} as WhatsAppWebhook, conocido)).toEqual([]);
     expect(avisosDeMeta({ entry: [{ id: 'x', changes: [{ field: 'messages' }] }] } as WhatsAppWebhook, conocido)).toEqual([]);
   });
+
+  it('el campo de llamadas es conocido: no se anota como «otro tipo», pero un campo desconocido sí', () => {
+    const llamada = cambio({ calls: [{ id: 'wacid.A', event: 'connect', direction: 'USER_INITIATED' }] }, 'calls');
+    expect(avisosDeMeta(llamada, conocido)).toEqual([]);
+    expect(avisosDeMeta(cambio({}, 'account_alerts'), conocido)).toEqual(['Aviso de Meta de otro tipo (campo account_alerts)']);
+  });
 });

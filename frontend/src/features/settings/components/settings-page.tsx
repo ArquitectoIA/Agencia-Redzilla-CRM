@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import { Copy, Pencil, Phone, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
@@ -21,6 +21,7 @@ import { esDeFabrica, type AccountSettings, type Channel } from "../api/settings
 import { PlantillasCard } from "./plantillas-card";
 import { ConectarCanal } from "./conectar-canal";
 import { EditarCanal, esNumeroReal } from "./editar-canal";
+import { LlamadasHorario } from "./llamadas-horario";
 import type { Pipeline } from "@/features/pipeline/types";
 
 const TABS = ["cuenta", "equipo", "canales", "etiquetas", "embudo"] as const;
@@ -245,7 +246,9 @@ function ChannelsTab() {
   const { updateChannel } = useSettingsMutations();
   const role = useActiveAccount()?.role;
   const puedeEditar = role === "OWNER" || role === "ADMIN";
+  const puedeLlamadas = puedeEditar || role === "MANAGER";
   const [editando, setEditando] = useState<Channel | null>(null);
+  const [llamadas, setLlamadas] = useState<Channel | null>(null);
   const [conectando, setConectando] = useState(false);
   const [desactivando, setDesactivando] = useState<Channel | null>(null);
   const cambiarEstado = (c: Channel, activo: boolean, alTerminar?: () => void) =>
@@ -312,6 +315,13 @@ function ChannelsTab() {
                       </Button>
                     </Tip>
                   ) : null}
+                  {puedeLlamadas && c.type === "WHATSAPP" ? (
+                    <Tip content="Horario de llamadas">
+                      <Button size="sm" variant="ghost" aria-label={`Llamadas de ${c.name}`} onClick={() => setLlamadas(c)}>
+                        <Phone />
+                      </Button>
+                    </Tip>
+                  ) : null}
                   {/* Apagar un canal corta los mensajes: se confirma. Encenderlo no hace daño: va directo. */}
                   <Switch
                     checked={c.status === "CONNECTED"}
@@ -334,6 +344,7 @@ function ChannelsTab() {
       <PlantillasCard />
       <ConectarCanal open={conectando} onClose={() => setConectando(false)} />
       <EditarCanal channel={editando} onClose={() => setEditando(null)} />
+      <LlamadasHorario channel={llamadas} onClose={() => setLlamadas(null)} />
       <Dialog
         open={!!desactivando}
         onOpenChange={(abierto) => !abierto && setDesactivando(null)}

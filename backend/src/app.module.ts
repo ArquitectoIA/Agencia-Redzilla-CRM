@@ -19,6 +19,7 @@ import { TagsModule } from './modules/tags/tags.module.js';
 import { ChannelsModule } from './modules/channels/channels.module.js';
 import { InboxModule } from './modules/inbox/inbox.module.js';
 import { WebhooksModule } from './modules/webhooks/webhooks.module.js';
+import { CallsModule } from './modules/calls/calls.module.js';
 import { PipelineModule } from './modules/pipeline/pipeline.module.js';
 import { TasksModule } from './modules/tasks/tasks.module.js';
 import { RoutingModule } from './modules/routing/routing.module.js';
@@ -52,6 +53,7 @@ import { BroadcastsModule } from './modules/broadcasts/broadcasts.module.js';
     ChannelsModule,
     InboxModule,
     WebhooksModule,
+    CallsModule,
     PipelineModule,
     TasksModule,
     RoutingModule,

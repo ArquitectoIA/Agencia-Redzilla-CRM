@@ -34,6 +34,7 @@ model ChannelConnection {
 
   account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
   conversations Conversation[]
+  whatsappCalls Call[]
   /// Contactos cargados a esta línea al importarlos
   people        Person[]       @relation("PersonLine")
   /// Su embudo (uno por número)
@@ -91,6 +92,7 @@ model Conversation {
   messages      Message[]
   userStates    ConversationUserState[]
   reminders     ScheduledReminder[]
+  whatsappCalls Call[]
   aiSuggestions AiSuggestion[]
 
   @@index([accountId, lastMessageAt])
@@ -155,6 +157,8 @@ enum MessageType {
   LOCATION
   INTERACTIVE
   UNSUPPORTED
+  /// Registro de una llamada de WhatsApp (el detalle está en Call y en el payload)
+  CALL
 }
 
 enum MessageStatus {
