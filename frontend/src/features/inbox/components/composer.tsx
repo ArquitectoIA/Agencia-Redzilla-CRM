@@ -298,6 +298,8 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
 
   /** «Sugerir» y «Pedir otra». Nunca pisa lo que la persona escribió: solo llena un cuadro vacío o con la propuesta anterior sin tocar. */
   async function suggest() {
+    // Desde el menú ⋮ del celular no hay botón que se bloquee: se evita pedir dos veces a la IA.
+    if (pedirPropuesta.isPending) return toast("La IA ya está pensando una respuesta…");
     const anterior = propuestaTexto;
     try {
       const res = await pedirPropuesta.mutateAsync();
