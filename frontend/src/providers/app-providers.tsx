@@ -29,7 +29,7 @@ function getQueryClient() {
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
-    <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
+    <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
       <QueryClientProvider client={getQueryClient()}>
         <Tooltip.Provider delayDuration={300}>
           {children}

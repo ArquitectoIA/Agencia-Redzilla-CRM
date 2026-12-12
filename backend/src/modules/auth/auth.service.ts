@@ -4,6 +4,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { env } from '../../config/env.js';
 import { MemberChangeGuards } from '../users/member-change-guards.js';
+import { ChannelsService } from '../channels/channels.service.js';
 import { PasswordService } from './password.service.js';
 import type { AcceptInvitationInput, LoginInput } from './auth.schemas.js';
 
@@ -11,6 +12,11 @@ const ACCESS_TTL_SECONDS = 15 * 60;
 export const REFRESH_TTL_DAYS = 30;
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
+
+/** Suma a cada cuenta su número de WhatsApp conectado (el selector de cuenta del menú lo muestra junto al nombre). */
+export function conTelefono<T extends { id: string }>(cuentas: T[], lineas: Map<string, { phone: string | null }>) {
+  return cuentas.map((c) => ({ ...c, phone: lineas.get(c.id)?.phone ?? null }));
+}
 
 @Injectable()
 export class AuthService {
@@ -21,6 +27,7 @@ export class AuthService {
     private readonly passwords: PasswordService,
     // Con valor por defecto, como en `UsersService`: las pruebas que arman el servicio a mano no lo pasan; Nest inyecta el de la app.
     private readonly guards: MemberChangeGuards = new MemberChangeGuards(),
+    private readonly channels: ChannelsService,
   ) {}
 
   async login(input: LoginInput) {
@@ -129,7 +136,7 @@ export class AuthService {
           select: {
             role: true,
             account: {
-              select: { id: true, name: true, slug: true, branding: true, status: true, saleLabel: true, currency: true, agency: { select: { id: true, name: true, branding: true } } },
+              select: { id: true, name: true, slug: true, branding: true, status: true, saleLabel: true, plan: true, planVenceEl: true, planPeriodo: true, currency: true, agency: { select: { id: true, name: true, branding: true } } },
             },
           },
         },
@@ -145,18 +152,19 @@ export class AuthService {
           id: { notIn: accounts.map((a) => a.id) },
           ...(user.isPlatformAdmin ? {} : { agencyId: { in: agencyIds } }),
         },
-        select: { id: true, name: true, slug: true, branding: true, status: true, saleLabel: true, currency: true, agency: { select: { id: true, name: true, branding: true } } },
+        select: { id: true, name: true, slug: true, branding: true, status: true, saleLabel: true, plan: true, planVenceEl: true, planPeriodo: true, currency: true, agency: { select: { id: true, name: true, branding: true } } },
         orderBy: { createdAt: 'asc' },
       });
       accounts.push(...extra.map((a) => ({ ...a, role: (user.isPlatformAdmin ? 'OWNER' : 'ADMIN') as typeof accounts[number]['role'] })));
     }
+    const lineas = await this.channels.whatsappLines(accounts.map((a) => a.id));
     return {
       id: user.id,
       email: user.email,
       name: user.name,
       avatarUrl: user.avatarUrl,
       isPlatformAdmin: user.isPlatformAdmin,
-      accounts,
+      accounts: conTelefono(accounts, lineas),
       agencies: user.agencyMemberships.map((a) => a.agency),
     };
   }

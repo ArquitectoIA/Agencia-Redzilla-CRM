@@ -26,6 +26,7 @@ import { BotonAdministrarEtiquetas, FilaDeFavoritos, SeccionDeAsesores, SeccionD
 import { BarraDeLote, BarraSuperiorDeLote } from "./barra-de-lote";
 import { MenuConfiguracion } from "./menu-configuracion";
 import { ConversationItem } from "./conversation-item";
+import { consumirEntradaSinChat } from "@/features/shell/entrada";
 
 export function ConversationList({ activeId }: { activeId?: string }) {
   const account = useActiveAccount();
@@ -74,6 +75,8 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   useEffect(() => {
     if (yaAbrioElPrimero.current || !query.isSuccess) return;
     yaAbrioElPrimero.current = true;
+    // Al llegar por el inicio de sesión o por un cambio de cuenta, la Bandeja se abre sin ningún chat elegido.
+    if (consumirEntradaSinChat()) return;
     // Solo al entrar «limpio»: si la dirección trae algo (una búsqueda, una vista, Archivadas, Bloqueados…), es una lista
     // elegida a propósito y no se abre nada solo.
     if (activeId || window.location.search || !primeroDeLaLista || !window.matchMedia("(min-width: 1024px)").matches) return;

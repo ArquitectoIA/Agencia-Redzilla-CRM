@@ -1,63 +1,114 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Avatar } from "@/components/ui/primitives";
-import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
-import { useInboxCounts } from "@/features/inbox/hooks/use-inbox";
-import { PRESENCE_COLOR } from "@/features/team";
+import { useSession } from "@/features/auth/store/session.store";
+import { Isotype } from "@/components/brand/brand";
 import { cn } from "@/lib/utils";
-import { useBroadcastsAccess } from "@/features/broadcasts";
-import { PRIMARY_NAV, SECONDARY_NAV, entradasVisibles } from "../navigation";
+import { useMenu } from "../hooks/use-menu";
+import type { GrupoMenu, NavItem } from "../navigation";
 import { UserMenu } from "./user-menu";
 
 /** ¿La ruta es una conversación abierta (`/bandeja/<id>`)? */
 export const estaEnUnChat = (pathname: string) => /^\/bandeja\/[^/]+/.test(pathname);
 
-/** PWA: navegación al alcance del pulgar (Ley de Fitts). */
+const etiqueta = "text-[10.5px] font-medium";
+const celda = "relative flex h-16 flex-col items-center justify-center gap-0.5";
+
+/**
+ * Barra de abajo del celular (PWA): fija, pegada al borde inferior, recta y con las esquinas de arriba apenas redondeadas.
+ * En el centro va siempre la Bandeja, en un círculo del color de la marca; a la izquierda, Perfil y Resumen; a la derecha,
+ * Contactos y Difusiones (si el cargo no tiene Difusiones, Embudo). Todo lo demás está dentro de Perfil.
+ */
 export function MobileNav() {
   const pathname = usePathname();
   const user = useSession((s) => s.user);
-  const { data: counts } = useInboxCounts();
-  const role = useActiveAccount()?.role;
-  const difusiones = useBroadcastsAccess().canSend;
-  // La barra de abajo solo tiene las cinco principales: Difusiones se alcanza desde «Perfil», y solo con permiso.
-  const secciones = entradasVisibles(SECONDARY_NAV, role, { difusiones }).filter((i) => i.permiso === "difusiones");
+  const { grupos: visibles, ajustes, badges } = useMenu();
+  // Con el menú de Perfil abierto, Perfil queda activo (isotipo rojo y nombre en negrita) y las demás opciones se desactivan.
+  const [perfilAbierto, setPerfilAbierto] = useState(false);
+
+  const { resumen, bandeja, contactos, derecha, grupos } = useMemo(() => {
+    const todos = visibles.flatMap((g) => g.items);
+    const buscar = (href: string) => todos.find((i) => i.href === href);
+    const resumen = buscar("/inicio");
+    const bandeja = buscar("/bandeja");
+    const contactos = buscar("/contactos");
+    const derecha = buscar("/difusiones") ?? buscar("/pipeline");
+    const enBarra = new Set([resumen, bandeja, contactos, derecha].filter(Boolean).map((i) => (i as NavItem).href));
+    // Lo que no cabe en la barra (Embudo, Seguimientos, Flujos, Agente IA, Informes…) y Configuración, dentro del menú de Perfil.
+    const grupos: GrupoMenu[] = visibles.map((g) => ({ ...g, items: g.items.filter((i) => !enBarra.has(i.href)) })).filter((g) => g.items.length > 0);
+    if (ajustes) grupos.push({ id: "ajustes", titulo: "Configuración", items: [ajustes] });
+    return { resumen, bandeja, contactos, derecha, grupos };
+  }, [visibles, ajustes]);
+
   // Dentro de una conversación la barra inferior le quita espacio a la escritura; se vuelve con «Volver».
   if (estaEnUnChat(pathname)) return null;
+
+  const enlace = (item: NavItem | undefined) => {
+    if (!item) return <span />;
+    const activo = !perfilAbierto && (pathname === item.href || pathname.startsWith(`${item.href}/`));
+    const Icon = item.icon;
+    const cantidad = item.badge ? badges[item.badge] : 0;
+    return (
+      <Link key={item.href} href={item.href} aria-current={activo ? "page" : undefined} className={cn(celda, "transition-colors", activo ? "text-foreground" : "text-muted")}>
+        <span className="relative">
+          <Icon className={cn("size-[22px]", activo && "text-brand")} />
+          {cantidad ? <span className="absolute -top-1.5 -right-2.5 min-w-4 rounded-[6px] bg-brand px-1 text-center text-[11px] leading-4 font-semibold text-white">{cantidad > 99 ? "99+" : cantidad}</span> : null}
+        </span>
+        <span className={cn(etiqueta, activo && "font-bold")}>{item.label}</span>
+      </Link>
+    );
+  };
+
+  const BandejaIcon = bandeja?.icon;
+  const enBandeja = !perfilAbierto && pathname.startsWith("/bandeja");
+  const sinResponder = bandeja?.badge ? badges[bandeja.badge] : 0;
+
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-      {PRIMARY_NAV.map((item) => {
-        const active = pathname.startsWith(item.href);
-        const Icon = item.icon;
-        const badge = item.badge === "inbox" ? counts?.unanswered : 0;
-        return (
-          <Link key={item.href} href={item.href} className={cn("relative flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-muted", active && "text-brand")}>
-            <Icon className="size-5" />
-            {item.label}
-            {badge ? <span className="absolute top-1.5 right-[calc(50%-18px)] min-w-4 rounded-full bg-brand px-1 text-[11px] leading-4 text-white">{badge}</span> : null}
+    <nav aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-40 rounded-t-2xl border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgba(0,0,0,0.35)] md:hidden">
+      <div className="grid grid-cols-5 items-center">
+        {/* Perfil: abre las demás secciones y el menú de la persona (estado, avisos, tema, cerrar sesión). */}
+        {user ? (
+          <UserMenu align="start" aria-label="Perfil y más secciones" grupos={grupos} onOpenChange={setPerfilAbierto} triggerClassName={cn(celda, "transition-colors", perfilAbierto ? "text-foreground" : "text-muted")}>
+            {/* El isotipo de Redzilla en el gris de los demás íconos del menú. */}
+            {perfilAbierto ? (
+              <Isotype variant="red" size={26} />
+            ) : (
+              <>
+                {/* En tema claro el isotipo va negro y en oscuro blanco, siempre con la opacidad de los demás íconos inactivos. */}
+                <Isotype variant="black" size={26} className="opacity-55 dark:hidden" />
+                <Isotype variant="white" size={26} className="hidden opacity-55 dark:block" />
+              </>
+            )}
+            <span className={cn(etiqueta, perfilAbierto && "font-bold")}>Perfil</span>
+          </UserMenu>
+        ) : (
+          <span />
+        )}
+        {enlace(resumen)}
+
+        {/* Bandeja: siempre al centro, la acción principal. */}
+        {bandeja && BandejaIcon ? (
+          <Link href={bandeja.href} aria-label={bandeja.label} aria-current={enBandeja ? "page" : undefined} className="relative flex h-16 items-center justify-center">
+            <span
+              className={cn(
+                "relative -mt-5 grid size-[60px] place-items-center rounded-full bg-brand text-white ring-[5px] ring-surface transition-transform active:scale-95",
+                "shadow-[0_8px_16px_-6px_var(--brand)]",
+                enBandeja && "scale-105",
+              )}
+            >
+              <BandejaIcon className="size-7" />
+              {sinResponder ? <span className="absolute -top-1 -right-1 min-w-5 rounded-full bg-foreground px-1 text-center text-[11px] leading-5 font-semibold text-background ring-2 ring-surface">{sinResponder > 99 ? "99+" : sinResponder}</span> : null}
+            </span>
           </Link>
-        );
-      })}
-      {/* En el celular no hay barra lateral: el menú de la persona (estado, avisos, tema, cerrar sesión) vive aquí. */}
-      {user ? (
-        <UserMenu
-          align="end"
-          aria-label="Mi perfil"
-          secciones={secciones}
-          triggerClassName="relative flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-muted"
-        >
-          {({ presence }) => (
-            <>
-              <span className="relative">
-                <Avatar name={user.name} src={user.avatarUrl} size={22} />
-                <span className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-surface" style={{ background: PRESENCE_COLOR[presence] }} />
-              </span>
-              Perfil
-            </>
-          )}
-        </UserMenu>
-      ) : null}
+        ) : (
+          <span />
+        )}
+
+        {enlace(contactos)}
+        {enlace(derecha)}
+      </div>
     </nav>
   );
 }

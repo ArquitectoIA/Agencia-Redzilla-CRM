@@ -13,6 +13,14 @@ export interface SessionAccount {
   role: AccountRole;
   status: "ACTIVE" | "SUSPENDED";
   saleLabel: string;
+  /** Plan de suscripción de la cuenta. */
+  plan: string;
+  /** Fecha de corte del plan (ISO); sin fecha, el plan está al día. */
+  planVenceEl: string | null;
+  /** Cada cuánto se renueva: MENSUAL, TRIMESTRAL, SEMESTRAL o ANUAL. */
+  planPeriodo: string;
+  /** Primer número de WhatsApp conectado (para el selector de cuenta); `null` si no hay. */
+  phone: string | null;
   currency: string;
   branding: Branding | null;
   agency: { id: string; name: string; branding: Branding | null };

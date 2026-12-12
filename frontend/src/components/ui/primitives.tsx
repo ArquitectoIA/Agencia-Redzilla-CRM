@@ -1,7 +1,7 @@
 "use client";
 
 import { Avatar as AvatarPrimitive, Switch as SwitchPrimitive, Tooltip as TooltipPrimitive } from "radix-ui";
-import type { ComponentProps, ReactNode } from "react";
+import { useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { cn, initials } from "@/lib/utils";
 
 export function Input({ className, ...props }: ComponentProps<"input">) {
@@ -162,9 +162,35 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted">{children}</kbd>;
 }
 
-export function Segmented<T extends string>({ value, onChange, options, className, label, disabled }: { disabled?: boolean; value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; className?: string; /** Nombre del grupo para quien usa lector de pantalla. */ label?: string }) {
+export function Segmented<T extends string>({ value, onChange, options, className, label, disabled, deslizante }: { disabled?: boolean; value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; className?: string; /** Nombre del grupo para quien usa lector de pantalla. */ label?: string; /** La selección es una franja de color de marca que se desliza de una opción a otra (como la del menú lateral). */ deslizante?: boolean }) {
+  const caja = useRef<HTMLDivElement>(null);
+  const franja = useRef<HTMLSpanElement>(null);
+  const yaMedido = useRef(false);
+  useLayoutEffect(() => {
+    if (!deslizante) return;
+    const medir = () => {
+      const activo = caja.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+      const f = franja.current;
+      if (!activo || !f) return;
+      // La primera vez se coloca sin deslizar.
+      if (!yaMedido.current) f.style.transition = "none";
+      f.style.width = `${activo.offsetWidth}px`;
+      f.style.transform = `translateX(${activo.offsetLeft}px)`;
+      f.style.opacity = "1";
+      if (!yaMedido.current) {
+        void f.offsetWidth;
+        f.style.transition = "";
+        yaMedido.current = true;
+      }
+    };
+    medir();
+    const observador = new ResizeObserver(medir);
+    if (caja.current) observador.observe(caja.current);
+    return () => observador.disconnect();
+  }, [deslizante, value]);
   return (
-    <div role={label ? "group" : undefined} aria-label={label} className={cn("inline-flex rounded-lg border border-border-input bg-surface-2 p-0.5", className)}>
+    <div ref={caja} role={label ? "group" : undefined} aria-label={label} className={cn("relative inline-flex rounded-lg border border-border-input bg-surface-2 p-0.5", className)}>
+      {deslizante ? <span ref={franja} aria-hidden className="pointer-events-none absolute top-0.5 left-0 h-7 rounded-md bg-brand opacity-0 transition-[transform,width,opacity] duration-300 ease-out" /> : null}
       {options.map((o) => (
         <button
           key={o.value}
@@ -172,7 +198,10 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
           aria-pressed={value === o.value}
           disabled={disabled}
           onClick={() => onChange(o.value)}
-          className={cn("h-7 rounded-md px-3 text-[13px] font-medium text-muted transition disabled:opacity-60", value === o.value && "bg-surface text-foreground shadow-card")}
+          className={cn(
+            "relative h-7 rounded-md px-3 text-[13px] font-medium text-muted transition disabled:opacity-60",
+            value === o.value && (deslizante ? "text-white" : "bg-surface text-foreground shadow-card"),
+          )}
         >
           {o.label}
         </button>

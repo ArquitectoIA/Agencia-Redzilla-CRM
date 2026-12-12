@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Download, FileText, Image as ImagenIcono, Link2, MessageSquareText, Mic, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { Pasos, Seccion } from "./dialogo-partes";
 import { ProgresoDescarga, type FaseDescarga } from "./progreso-descarga";
 import { cn } from "@/lib/utils";
 import { contactsService } from "../api/contacts.service";
-import { EMPTY_FILTERS, EXPORT_BASICOS, EXPORT_GROUPS, EXPORT_MEDIA_OPCIONES, countActiveFilters, type ContactFilters, type ExportColumnKey, type ExportMedia } from "../types";
+import { EMPTY_FILTERS, EXPORT_BASICOS, EXPORT_GROUPS, EXPORT_MEDIA_OPCIONES, countActiveFilters, type AvanceExportacion, type ContactFilters, type ExportColumnKey, type ExportMedia } from "../types";
 
 const TODAS = EXPORT_GROUPS.flatMap((g) => g.columns.map((c) => c.key));
 /** ¿Están marcados exactamente estos datos (sin importar el orden)? */
@@ -39,6 +39,25 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
   const [descargando, setDescargando] = useState(false);
   const [fase, setFase] = useState<FaseDescarga>("preparando");
   const [fraccion, setFraccion] = useState<number | null>(null);
+  const [recibido, setRecibido] = useState(0);
+  /** Qué contacto y qué archivo va entrando al zip, consultado cada medio segundo mientras el servidor lo arma. */
+  const [avance, setAvance] = useState<AvanceExportacion | null>(null);
+  const [exportId, setExportId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!exportId || fase !== "preparando" || !conMedios) return;
+    let vivo = true;
+    const consultar = () =>
+      contactsService
+        .avanceExportacion(exportId)
+        .then((a) => vivo && a && setAvance(a))
+        .catch(() => undefined); // es solo para mirar: si falla, la barra sigue sola
+    const t = setInterval(consultar, 500);
+    return () => {
+      vivo = false;
+      clearInterval(t);
+    };
+  }, [exportId, fase, conMedios]);
   /** Nombre del archivo en curso: el que dará el servidor (misma fecha de Bogotá) y, al llegar, el real. */
   const [archivo, setArchivo] = useState<string>();
 
@@ -50,6 +69,10 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
     setDescargando(true);
     setFase("preparando");
     setFraccion(null);
+    setRecibido(0);
+    setAvance(null);
+    const id = crypto.randomUUID();
+    setExportId(id);
     setError(null);
     setArchivo(`contactos-${new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(new Date())}.${conMedios ? "zip" : formato}`);
     try {
@@ -59,11 +82,13 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
           columns,
           format: formato,
           media: conMedios ? medios : undefined,
+          exportId: conMedios ? id : undefined,
           ...(alcance === "elegidos" ? { ids: elegidos } : { filters: filtros }),
         },
         (a) => {
           setFase("descargando");
           setFraccion(a.fraccion);
+          setRecibido(a.recibido);
         },
       );
       const nombre = filename ?? `contactos.${conMedios ? "zip" : formato}`;
@@ -114,7 +139,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
         )
       }
     >
-      {descargando ? <ProgresoDescarga fase={fase} fraccion={fraccion} pesado={conMedios} archivo={archivo} /> : null}
+      {descargando ? <ProgresoDescarga fase={fase} fraccion={fraccion} pesado={conMedios} archivo={archivo} recibido={recibido} avance={avance} /> : null}
       <div className={cn("space-y-5", descargando && "hidden")}>
         {error ? <Aviso>{error}</Aviso> : null}
 

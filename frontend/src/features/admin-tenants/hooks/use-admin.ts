@@ -49,6 +49,34 @@ export function useAdminMutations() {
         toast.success(v.status === "SUSPENDED" ? "Empresa suspendida" : "Empresa reactivada");
       },
     }),
+    setPlan: useMutation({
+      mutationFn: (v: { id: string; plan: string }) => adminService.setAccountPlan(v.id, v.plan),
+      onSuccess: async () => {
+        refresh();
+        // El menú lateral lee el plan de la sesión: se recarga para que se vea el cambio.
+        await refreshSession();
+        toast.success("Plan actualizado");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    setPlanPeriod: useMutation({
+      mutationFn: (v: { id: string; periodo: string }) => adminService.setAccountPlanPeriod(v.id, v.periodo),
+      onSuccess: async () => {
+        refresh();
+        await refreshSession();
+        toast.success("Periodo de renovación actualizado");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    setPlanDue: useMutation({
+      mutationFn: (v: { id: string; vence: string | null }) => adminService.setAccountPlanDue(v.id, v.vence),
+      onSuccess: async () => {
+        refresh();
+        await refreshSession();
+        toast.success("Fecha de corte actualizada");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     setPrice: useMutation({
       mutationFn: adminService.setPrice,
       onSuccess: () => {

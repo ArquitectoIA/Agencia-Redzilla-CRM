@@ -16,6 +16,11 @@ export function isIOS(): boolean {
   return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
 }
 
+/** ¿Es un celular o una tableta (Android, iPhone, iPad)? En un computador no se ofrece instalar la app. */
+export function isMobileDevice(): boolean {
+  return isIOS() || /Android|Mobi|Tablet/i.test(navigator.userAgent);
+}
+
 /** ¿La app corre ya instalada (ventana propia o pantalla de inicio)? */
 export function isStandalone(): boolean {
   return window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
