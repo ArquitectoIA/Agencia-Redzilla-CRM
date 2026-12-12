@@ -70,7 +70,7 @@ function montar(opciones: { asignada?: string | null; conectados?: string[]; mie
     ...opciones.meta,
   };
   const realtime = {
-    estaConectado: vi.fn(async (id: string, _cuenta?: string) => (opciones.conectados ?? ['asesor1', 'asesor2', 'gerente', 'obs']).includes(id)),
+    estaConectado: vi.fn(async (id: string, cuenta?: string) => cuenta !== 'otra-cuenta' && (opciones.conectados ?? ['asesor1', 'asesor2', 'gerente', 'obs']).includes(id)),
     toUserEnCuenta: vi.fn(),
     toAccount: vi.fn(),
   };
@@ -625,6 +625,12 @@ describe('Parte 3: nadie conectado (AC15)', () => {
     expect(r.inbox.actualizarFilaLlamada).toHaveBeenCalledWith('acc-1', 'msg-1', { estado: 'MISSED' });
   });
 
+  it('nadie conectado y nadie a quien avisar (solo asesores, sin asignada): igual queda no atendida al instante', async () => {
+    const r = montar({ conectados: [], asignada: null, miembros: [{ userId: 'asesor1', role: 'ADVISOR' }] });
+    await r.service.registrarEntrante(connect());
+    expect(r.filas[0]).toMatchObject({ status: 'MISSED', endReason: 'Nadie estaba conectado' });
+  });
+
   it('con alguien conectado suena y NO se avisa por el dispositivo', async () => {
     const r = montar({ conectados: ['asesor2'], asignada: null });
     await r.service.registrarEntrante(connect());
@@ -687,7 +693,8 @@ describe('Parte 3: se cae quien contestó (AC3)', () => {
     await r.service.vence('acc-1', 'call1', 'desconexion');
     expect(r.channels.accionDeLlamada).toHaveBeenCalledWith(expect.anything(), 'terminate', 'wacid.A1');
     expect(r.filas[0]).toMatchObject({ status: 'ENDED' });
-    expect(r.filas[0]!.durationSec).toBeGreaterThanOrEqual(42);
+    expect(r.filas[0]!.durationSec).toBe(42);
+    expect(r.filas[0]!.endReason).toBeNull();
     expect(r.inbox.actualizarFilaLlamada).toHaveBeenLastCalledWith('acc-1', 'msg-1', expect.objectContaining({ estado: 'ENDED', duracionSeg: expect.any(Number) }));
   });
 
@@ -700,12 +707,32 @@ describe('Parte 3: se cae quien contestó (AC3)', () => {
     expect(r.filas[0]!.status).toBe('ACCEPTED');
   });
 
+  it('si se cayó antes de conectar el audio, también se vigila (a los 10 s, no a los 60 s)', async () => {
+    const r = montar();
+    await contestada(r, false);
+    await r.service.alDesconectarse({ accountId: 'acc-1', userId: 'asesor1' });
+    expect(r.queue.add).toHaveBeenCalledWith('vence', { vence: expect.objectContaining({ fase: 'desconexion' }) }, expect.objectContaining({ delay: 10_000 }));
+  });
+
+  it('una pestaña abierta en OTRA cuenta no cuenta como que volvió', async () => {
+    const r = montar();
+    await contestada(r);
+    await r.service.vence('acc-1', 'call1', 'desconexion');
+    expect(r.realtime.estaConectado).toHaveBeenCalledWith('asesor1', 'acc-1');
+  });
+
+  it('un fallo al vigilar la desconexión no sale hacia quien cierra el socket', async () => {
+    const r = montar();
+    r.prisma.call.findMany.mockRejectedValueOnce(new Error('BD caída'));
+    await expect(r.service.alDesconectarse({ accountId: 'acc-1', userId: 'asesor1' })).resolves.toBeUndefined();
+  });
+
   it('si aún no se había conectado el audio, queda no atendida y también se corta', async () => {
     const r = montar();
     await contestada(r, false);
     r.realtime.estaConectado.mockResolvedValue(false);
     await r.service.vence('acc-1', 'call1', 'desconexion');
-    expect(r.filas[0]!.status).toBe('MISSED');
+    expect(r.filas[0]).toMatchObject({ status: 'MISSED', endReason: 'Se cayó la conexión de quien contestó' });
     expect(r.channels.accionDeLlamada).toHaveBeenCalledWith(expect.anything(), 'terminate', 'wacid.A1');
   });
 
@@ -759,13 +786,13 @@ describe('Parte 3: barrido de llamadas colgadas (4 h)', () => {
     await r.service.responder(asesor, 'call1', 'v=0 respuesta');
     await r.service.confirmarAudio(asesor, 'call1', 'v=0 respuesta');
     r.channels.accionDeLlamada.mockClear();
-    vi.setSystemTime(new Date(AHORA.getTime() + 3 * 3600_000));
+    vi.setSystemTime(new Date(AHORA.getTime() + 4 * 3600_000 - 60_000));
     expect(await r.service.barrerColgadas()).toBe(0);
     expect(r.filas[0]!.status).toBe('ACCEPTED');
     vi.setSystemTime(new Date(AHORA.getTime() + 4 * 3600_000 + 60_000));
     expect(await r.service.barrerColgadas()).toBe(1);
     expect(r.channels.accionDeLlamada).toHaveBeenCalledWith(expect.anything(), 'terminate', 'wacid.A1');
-    expect(r.filas[0]).toMatchObject({ status: 'ENDED' });
+    expect(r.filas[0]).toMatchObject({ status: 'ENDED', durationSec: 4 * 3600 + 60 });
     expect(await r.service.barrerColgadas()).toBe(0);
   });
 });
