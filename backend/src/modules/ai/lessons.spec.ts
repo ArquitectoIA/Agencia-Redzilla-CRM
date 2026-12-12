@@ -67,6 +67,11 @@ describe('improvement (acierto antes y después de la primera lección activa)',
     const rows = [...many(60, miss, '2026-12-11T00:00:00Z').map((r, i) => ({ ...r, resolvedAt: new Date(Date.UTC(2026, 11, 11, 0, 0, i)) })), ...many(20, hit, '2026-12-01T00:00:00Z')];
     expect(improvement(rows, activated).after?.resolved).toBe(50);
   });
+  it('antes también cuentan solo las 50 más recientes', () => {
+    // llegan de la más nueva a la más vieja: 10 aciertos recientes y 50 fallos viejos
+    const rows = [...Array.from({ length: 10 }, () => hit('2026-12-09T00:00:00Z')), ...Array.from({ length: 50 }, () => miss('2026-12-01T00:00:00Z'))];
+    expect(improvement(rows, activated).before).toEqual({ resolved: 50, hits: 10, accuracy: 0.2 });
+  });
   it('las pendientes no cuentan', () => {
     const rows = [...many(25, hit, '2026-12-01T00:00:00Z'), { status: 'PENDING' as const, similarity: null, resolvedAt: null }];
     expect(improvement(rows, activated).before?.resolved).toBe(25);

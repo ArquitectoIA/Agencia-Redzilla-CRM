@@ -94,6 +94,9 @@ describe('AiLessonsService.propose', () => {
     expect(contenido).not.toContain('EDICION-LEVE');
     expect(contenido).not.toContain('PENDIENTE-X');
     expect(suggestions.find((s) => s.id === 'x3')!.lessonReviewedAt).toBeInstanceOf(Date);
+    // solo se marcan los que de verdad se le mostraron a la IA
+    expect(suggestions.find((s) => s.id === 'x1')!.lessonReviewedAt).toBeFalsy();
+    expect(suggestions.find((s) => s.id === 'x2')!.lessonReviewedAt).toBeFalsy();
     await as('acc-1', () => service.propose());
     expect(gateway.run).toHaveBeenCalledTimes(1); // mañana no se repite el mismo gasto
   });
@@ -103,15 +106,19 @@ describe('AiLessonsService.propose', () => {
     const spy = vi.spyOn(service, 'proposeFor').mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ created: 0 });
     await service.proposeForAll();
     expect(spy).toHaveBeenCalledTimes(2);
-    const where = JSON.stringify(prisma.aiSuggestion.findMany.mock.calls[0]![0].where);
-    expect(where).toContain('correction');
-    expect(where).toContain('lessonReviewedAt');
+    expect(prisma.aiSuggestion.findMany.mock.calls[0]![0]).toEqual({
+      where: { lessonReviewedAt: null, OR: [{ status: { in: ['EDITED', 'UNUSED'] } }, { correction: { not: null } }] },
+      distinct: ['accountId'],
+      select: { accountId: true },
+    });
   });
   it('sin servicio o sin presupuesto no se crea nada y se avisa claro (AC10)', async () => {
     for (const err of [new AiUnavailableError(['x']), new AiBudgetExceededError()]) {
-      const { service, lessons, as } = setup({ suggestions: corr, ai: async () => { throw err; } });
+      const { service, lessons, suggestions, as } = setup({ suggestions: corr, ai: async () => { throw err; } });
       await expect(as('acc-1', () => service.propose())).rejects.toBeInstanceOf(ServiceUnavailableException);
       expect(lessons).toHaveLength(0);
+      // Si la IA no pudo, los casos NO se marcan: mañana se vuelve a intentar.
+      expect(suggestions.every((s) => !s.lessonReviewedAt)).toBe(true);
     }
   });
   it('ignora las correcciones de otra cuenta (AC9)', async () => {
@@ -188,6 +195,18 @@ describe('AiLessonsService.improvement', () => {
     expect(r.activatedAt).toEqual(new Date(Date.UTC(2026, 11, 1)));
     expect(r.before).toEqual({ resolved: 20, hits: 10, accuracy: 0.5 });
     expect(r.after).toEqual({ resolved: 20, hits: 20, accuracy: 1 });
+  });
+  it('cada lado mide las 50 más recientes, el borde cuenta como «después» y no entra nada de otra cuenta', async () => {
+    const at = new Date(Date.UTC(2026, 11, 1));
+    const fila = (id: string, ok: boolean, resolvedAt: Date, accountId = 'acc-1') => sug({ id, accountId, status: ok ? 'SENT_AS_IS' : 'UNUSED', similarity: ok ? 1 : 0, resolvedAt });
+    const t = (dias: number, i: number) => new Date(at.getTime() + dias * 86_400_000 + i * 60_000);
+    // 60 de después: las 10 más nuevas aciertan, el resto falla; 60 de antes igual; una de otra cuenta antes; una justo en el borde (falla)
+    const despues = Array.from({ length: 60 }, (_, i) => fila(`d${i}`, i >= 50, t(1, i)));
+    const antes = Array.from({ length: 60 }, (_, i) => fila(`a${i}`, i >= 50, t(-10, i)));
+    const { service } = setup({ suggestions: [...despues, ...antes, fila('ajena', false, t(-5, 0), 'acc-2'), fila('borde', false, at)], lessons: [lesson({ text: 'primera', status: 'ACTIVE', activatedAt: at })] });
+    const r = await service.improvement('acc-1');
+    expect(r.after).toEqual({ resolved: 50, hits: 10, accuracy: 0.2 }); // las 50 más nuevas: 10 aciertos; el borde y las viejas quedan fuera
+    expect(r.before).toEqual({ resolved: 50, hits: 10, accuracy: 0.2 });
   });
   it('sin lecciones activadas no compara', async () => {
     const { service } = setup();

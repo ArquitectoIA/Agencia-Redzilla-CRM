@@ -10,7 +10,7 @@ const TURNO = { reply: 'Hola, ¿en qué te ayudo?', handoff: false, handoffReaso
 const DE_LA_IA = { id: 'c1', personId: 'p1', status: 'BOT', aiEnabled: true, aiState: 'ATTENDING', person: { name: 'Ana', qualification: [] }, referral: null };
 const cfgBase = { name: 'Redzy', enabled: true, autoReply: true, trainingMode: false, replyDelaySeconds: 8, qualificationCriteria: [], instructions: '', knowledgeBase: '', tone: null };
 
-function setup(f: { lessons?: string[]; pending?: Record<string, unknown> | null; gatewayError?: Error } = {}) {
+function setup(f: { lessons?: string[]; pending?: Record<string, unknown> | null; gatewayError?: Error; lessonResult?: unknown } = {}) {
   const inbox = {
     findForSystem: vi.fn(async () => DE_LA_IA),
     recentMessages: vi.fn(async () => [{ type: 'TEXT', direction: 'INBOUND', body: 'Hola' }]),
@@ -34,7 +34,7 @@ function setup(f: { lessons?: string[]; pending?: Record<string, unknown> | null
     create: vi.fn(async (_a: string, _c: string, i: Record<string, unknown>) => ({ id: 's2', ...i })),
     pending: vi.fn(async () => (f.pending === undefined ? { id: 's1', text: 'Texto viejo', source: 'BUTTON' } : f.pending)),
   };
-  const lessons = { activeForPrompt: vi.fn(async () => f.lessons ?? []), addFromCorrection: vi.fn(async () => ({ id: 'l1' })) };
+  const lessons = { activeForPrompt: vi.fn(async () => f.lessons ?? []), addFromCorrection: vi.fn(async () => (f.lessonResult === undefined ? { id: 'l1' } : f.lessonResult)) };
   const identity = { findById: vi.fn(async () => null), updateFromAi: vi.fn() };
   const routing = { handoff: vi.fn() };
   const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, identity as never, tags as never, {} as never, routing as never, { publish: vi.fn() } as never, { getJob: vi.fn(), add: vi.fn() } as never, suggestions as never, lessons as never);
@@ -51,6 +51,9 @@ describe('buildAgentSystem con lecciones', () => {
     expect(s).toContain('Lecciones aprobadas por el equipo');
     expect(s).toContain('- Tutea al cliente');
     expect(s).toContain('- No prometas descuentos');
+  });
+  it('las reglas fijas del texto mandan sobre las lecciones', () => {
+    expect(buildAgentSystem({ ...base, lessons: ['Tutea'] })).toContain('mandan las reglas fijas');
   });
   it('sin lecciones, o con la lista vacía, el texto es exactamente el de antes (AC2)', () => {
     expect(buildAgentSystem({ ...base, lessons: [] })).toBe(buildAgentSystem(base));
@@ -101,6 +104,24 @@ describe('«Corregir»', () => {
     const b = setup();
     await b.as(() => b.agent.correct('c1', 'Tutea', true));
     expect(b.lessons.addFromCorrection).toHaveBeenCalledWith('acc-1', 'u1', 'Tutea', 's1');
+  });
+  it('avisa si la lección se creó o si ya existía (lessonCreated)', async () => {
+    const nueva = setup();
+    expect((await nueva.as(() => nueva.agent.correct('c1', 'Tutea', true))).lessonCreated).toBe(true);
+    const repetida = setup({ lessonResult: null });
+    expect((await repetida.as(() => repetida.agent.correct('c1', 'Tutea', true))).lessonCreated).toBe(false);
+    const sinMarcar = setup();
+    expect((await sinMarcar.as(() => sinMarcar.agent.correct('c1', 'Tutea', false))).lessonCreated).toBe(false);
+  });
+  it('el aviso de corrección se une al último mensaje del cliente: no quedan dos turnos seguidos del mismo rol', async () => {
+    const { agent, gateway, as } = setup();
+    await as(() => agent.correct('c1', 'Más corto', false));
+    const mensajes = (gateway.run.mock.calls[0]![1] as { messages: { role: string; content: string }[] }).messages;
+    expect(mensajes).toHaveLength(1);
+    expect(mensajes[0]!.role).toBe('user');
+    expect(mensajes[0]!.content).toContain('Hola'); // lo que escribió el cliente sigue ahí
+    expect(mensajes[0]!.content).toContain('Más corto');
+    mensajes.forEach((m, i) => i && expect(m.role).not.toBe(mensajes[i - 1]!.role));
   });
   it('sin propuesta pendiente, o en un chat que la persona no ve, da 404', async () => {
     const sin = setup({ pending: null });
