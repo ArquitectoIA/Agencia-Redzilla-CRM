@@ -10,6 +10,7 @@ import { Sidebar } from "./sidebar";
 import { cn } from "@/lib/utils";
 import { MobileNav, estaEnUnChat } from "./mobile-nav";
 import { RealtimeBridge } from "./realtime-bridge";
+import { AvisoDeLlamada } from "@/features/calls";
 import { VistaSync } from "./vista-sync";
 import { CommandPalette } from "./command-palette";
 import { BarraSuperior } from "./barra-superior";
@@ -81,6 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className={cn("flex h-dvh overflow-hidden", entrada && "entrada-opacidad")}>
       <BrandingStyle />
       <RealtimeBridge />
+      <AvisoDeLlamada />
       <PushBootstrap />
       <VistaSync />
       <Sidebar onOpenPalette={() => setPaletteOpen(true)} />

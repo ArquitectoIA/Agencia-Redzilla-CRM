@@ -18,6 +18,7 @@ const QUE_SE_MANDABA: Record<Message["type"], string> = {
   NOTE: "Nota",
   LOCATION: "Ubicación",
   INTERACTIVE: "Mensaje con botones",
+  CALL: "Llamada",
   UNSUPPORTED: "Mensaje",
 };
 

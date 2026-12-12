@@ -30,6 +30,7 @@ import { EmbudoContacto } from "./embudo-contacto";
 import { DatosAdicionales } from "./datos-adicionales";
 import { FuentesCampanas } from "./fuentes-campanas";
 import { LlamadasCard, RegistroLlamadaDialog } from "./llamadas";
+import { LlamadasDeWhatsapp } from "@/features/calls";
 import { ArchivosPorTipo } from "./medios-archivos";
 import { MensajesDestacados } from "./mensajes-destacados";
 import { Observaciones } from "./observaciones";
@@ -262,6 +263,7 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
           <Observaciones person={person} puedeEditar={puedeEditar} />
         </div>
             <div className="space-y-5">
+          <LlamadasDeWhatsapp personId={personId} />
           <LlamadasCard personId={personId} llamadas={data.calls} puedeEditar={puedeEditar} onRegistrar={(l) => {
               setLlamadaAbierta(l ?? null);
               setRegistrando(true);

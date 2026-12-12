@@ -71,3 +71,17 @@ Archivo de solo agregar. Rama `feat/llamadas-nucleo`. Estado reconstruido del á
 - panel de cierre registrado con las tres lentes. Honestidad: corrección se revisó en `3afcf8a` y seguridad y pruebas en `9d1798f`; después solo hubo correcciones derivadas de esos informes (`f2a1e2e` y las pruebas de este commit), sin una nueva ronda completa.
 - controls: backend 220 archivos / 2612 pruebas verdes; e2e-spec Postgres 3/3; frontend `tsc`, `eslint` y `next build` verdes; `tsc` de build del backend limpio.
 - pendiente humano: aprobar la migración `20261218110000_llamadas` al fusionar la PR.
+
+## T022–T028 — parte 2: pantalla de la llamada y registro visible (2026-12-12)
+- rama: `feat/llamadas-pantalla` (desde `desarrollo` con la PR #252 ya fusionada).
+- hecho: `frontend/src/features/calls/` (estado de llamadas activas, `useLlamadaWebRtc`, aviso global montado en el shell, sección «Llamadas de WhatsApp» en la ficha), eventos `call.incoming`/`call.updated` en el puente de tiempo real, fila «Llamada» en la burbuja del chat (el tipo `CALL`).
+- observador: no recibe el aviso (el servidor no se lo manda y la pantalla lo ignora por si acaso); el servidor le responde 403 al intentar contestar.
+- pruebas: `llamadas-estado.spec.ts` (lógica pura, 5) y `llamadas-aviso.spec.ts` (6, contra la API real de pruebas): aviso en menos de 3 s, rechazar deja «Llamada rechazada», otra persona la toma, contestar con micrófono falso de Chromium y una segunda pestaña que hace de WhatsApp (audio WebRTC real: conecta, corre el contador, silenciar, colgar y queda «contestada · mm:ss»), sin micrófono, ficha y observador. Verdes en escritorio 1440/1024 y móvil 360.
+- sin cambios de servidor en esta parte.
+
+## T022–T028 — panel de cierre de la parte 2 (2026-12-12)
+- review: corrección, seguridad y pruebas (3 revisores independientes, un solo informe cada uno). Sin bloqueantes; varios «debería arreglarse» repetidos entre lentes.
+- corregido: la llamada en pantalla se limpia al cambiar de cuenta o sesión; si contesté en otra pestaña mía, esta quita la tarjeta; un aviso viejo no resucita la tarjeta y una tarjeta que se quedó sin noticias del servidor se va sola a los 90 s; si falla un paso antes de tomar la llamada se puede reintentar, y si falla después (confirmación o audio) se cuelga y se avisa; el micrófono y la conexión se sueltan aunque la tarjeta se cierre a mitad de camino y si el audio se cae; «Colgar» no da por terminada una llamada si el servidor falla; «Rechazar» con 409 quita la tarjeta; mensaje propio cuando el navegador no da micrófono por no ser https; la ficha se refresca sola al entrar una llamada.
+- pruebas: 7 de lógica y 10 de pantalla (antes 5 y 6). Se comprobó con cambios deliberados (mutantes) que fallan si se rompe: limpiar al cambiar de cuenta, silenciar de verdad, pestañas del mismo usuario y colgar tras fallo de confirmación. Se agregó medición de audio en los dos sentidos y de que el micrófono se abre, se silencia y se cierra.
+- decisión: el reintento tras un 502 de «responder» se prueba hasta que vuelve a llegar al servidor; que Meta acepte una segunda respuesta de audio sobre la misma oferta solo se puede confirmar en la prueba real (parte 3).
+- no cubierto (menor): AC5 (fila «no atendida») y la fila en la vista previa de la lista solo están probadas por la prueba de servidor y por la captura; el guard del observador en el puente es defensa extra (el servidor ya no le manda el aviso). Si se cuelga la pestaña de quien contestó, el cierre por desconexión es de la parte 3 (T030).

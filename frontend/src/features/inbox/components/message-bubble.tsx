@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, ArrowRightLeft, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Forward, Loader2, Mic, Music, Pause, Play, Reply, Smile, StickyNote, Star, User, Video, X } from "lucide-react";
+import { AlertCircle, ArrowRightLeft, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Forward, Loader2, Mic, Music, Pause, Phone, Play, Reply, Smile, StickyNote, Star, User, Video, X } from "lucide-react";
 import { format } from "date-fns";
 import { Popover } from "@/components/ui/overlays";
 import { inboxService } from "../api/inbox.service";
@@ -364,6 +364,7 @@ function Contenido({ m }: { m: Message }) {
   if (m.type === "IMAGE" && datos.kind === "sticker") {
     return <p className="text-muted italic">🖼️ Sticker · todavía no se muestra aquí, se ve en WhatsApp</p>;
   }
+  if (m.type === "CALL") return <p className="flex items-center gap-2 font-medium"><Phone className="size-4 shrink-0" aria-hidden />{m.body}</p>;
   const archivo = ETIQUETA_DE_ARCHIVO[m.type];
   if (archivo) {
     return (
