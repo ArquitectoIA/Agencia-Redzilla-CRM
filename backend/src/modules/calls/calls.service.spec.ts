@@ -560,3 +560,50 @@ describe('Panel de cierre: el asesor ve solo lo suyo', () => {
     expect(await r.service.listarDePersona(asesor, 'p1')).toHaveLength(1);
   });
 });
+
+describe('Panel de cierre: huecos de prueba que dejaron los mutantes', () => {
+  it('pregunta si cada persona está conectada EN la cuenta de la llamada', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    expect(r.realtime.estaConectado.mock.calls.length).toBeGreaterThan(0);
+    for (const [, cuenta] of r.realtime.estaConectado.mock.calls) expect(cuenta).toBe('acc-1');
+  });
+
+  it('el cierre «sonando» y el «contestando» tienen ids de trabajo distintos (si fueran iguales, BullMQ ignoraría el segundo)', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    await r.service.responder(asesor, 'call1', 'v=0');
+    const ids = r.queue.add.mock.calls.map((c) => (c as unknown as [string, unknown, { jobId: string }])[2].jobId);
+    expect(ids).toContain('vence_call1');
+    expect(ids).toContain('vence_c_call1');
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('si no se puede programar el cierre al contestar, contestar igual funciona', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    r.queue.add.mockRejectedValueOnce(new Error('Redis caído'));
+    await expect(r.service.responder(asesor, 'call1', 'v=0')).resolves.toBeUndefined();
+    expect(r.filas[0]!.status).toBe('ANSWERING');
+  });
+
+  it('el cierre «contestando» con una lectura vieja (ya conectada en la base) no corta la llamada viva en Meta', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    await r.service.responder(asesor, 'call1', 'v=0');
+    const vieja = { ...r.filas[0]! };
+    await r.service.confirmarAudio(asesor, 'call1', 'v=0');
+    r.channels.accionDeLlamada.mockClear();
+    r.prisma.call.findFirst.mockResolvedValueOnce(vieja);
+    await r.service.vence('acc-1', 'call1', 'contestando');
+    expect(r.channels.accionDeLlamada).not.toHaveBeenCalled();
+    expect(r.filas[0]!.status).toBe('ACCEPTED');
+  });
+
+  it('un aviso que llega muy tarde nunca programa un cierre con espera negativa', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect({ timestamp: '2026-12-12T09:59:30Z' }));
+    const opciones = (r.queue.add.mock.calls[0] as unknown as [string, unknown, { delay: number }])[2];
+    expect(opciones.delay).toBeGreaterThanOrEqual(0);
+  });
+});

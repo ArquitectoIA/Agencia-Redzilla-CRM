@@ -64,3 +64,10 @@ Archivo de solo agregar. Rama `feat/llamadas-nucleo`. Estado reconstruido del á
 - review: sin bloqueantes; 1 «debería arreglarse» y 1 menor.
 - corregido: la lista de llamadas de una persona (`GET /calls/persona/:id`) ahora aplica la regla de la ficha (`IdentityService.puedeVer`): el asesor que no puede ver a esa persona recibe lista vacía. El usuario de WhatsApp también se borra de los datos del trabajo en Redis.
 - decisión (se deja así, anotada): contestar y rechazar no se limitan por asesor asignado. La especificación manda que, si la persona asignada no está conectada, el aviso va a todo el equipo que escribe; limitar la API lo contradiría. Se revisa si algún día hay acceso por chat.
+
+## T021 — panel de cierre, pruebas; cierre de la parte 1 (2026-12-12)
+- review (pruebas, 27 mutantes sobre lo nuevo): sin bloqueantes; 3 huecos «debería arreglarse» y varios menores.
+- corregido (el código ya era correcto; faltaba fijarlo): se pregunta por la conexión EN la cuenta; los ids de cierre «sonando» y «contestando» son distintos; contestar funciona aunque no se pueda programar el cierre; el cierre «contestando» con lectura vieja no corta una llamada viva; el teléfono no queda en Redis; espera de cierre nunca negativa. Cada hueco se comprobó con un mutante que ahora hace fallar las pruebas.
+- panel de cierre registrado con las tres lentes. Honestidad: corrección se revisó en `3afcf8a` y seguridad y pruebas en `9d1798f`; después solo hubo correcciones derivadas de esos informes (`f2a1e2e` y las pruebas de este commit), sin una nueva ronda completa.
+- controls: backend 220 archivos / 2612 pruebas verdes; e2e-spec Postgres 3/3; frontend `tsc`, `eslint` y `next build` verdes; `tsc` de build del backend limpio.
+- pendiente humano: aprobar la migración `20261217000000_llamadas` al fusionar la PR.
