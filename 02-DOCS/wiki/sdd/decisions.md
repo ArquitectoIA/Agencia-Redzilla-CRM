@@ -255,3 +255,26 @@ Context   — Una prueba con la base real mostró que 3 propuestas a la vez en e
 Options    — Un reintento; hasta 4 intentos; bloqueo explícito por chat.
 Decision   — Hasta 4 intentos antes de dejar subir el error.
 Why        — Cada choque deja pasar a otra petición; es lo más simple y la prueba real lo cubre.
+
+## 2026-12-12 — Llamadas de WhatsApp, fase 1 (análisis)
+- **No hay acceso por chat en el CRM:** solo cuenta y rol. El criterio «chat sin acceso» pasó a «persona de otra cuenta»; si algún día hay acceso por chat, el reparto del aviso lo respeta.
+- **El aviso de llamada sin nadie conectado respeta «Silenciar todos los avisos»** y no tiene ajuste propio en la fase 1.
+- **3 PR en vez de 6:** núcleo y horario, pantalla y registro, cierre y prueba real; cada uno se nota al probar.
+
+## 2026-12-11 — Reparto del aviso, SDP reenviado y horario en Meta  (feature: llamadas-fase-1-entrantes, tasks: T010, T014, T018)
+Context   — Al implementar la parte 1 hubo tres puntos que el plan dejaba abiertos.
+Options    — (a) `destinatarios` devuelve un booleano de push o la lista de quién; (b) guardar el SDP de respuesta en el servidor o que el cliente lo reenvíe en `audio-conectado`; (c) guardar el horario en la base del CRM o leerlo y escribirlo en Meta.
+Decision   — (a) lista `pushA`; (b) el cliente reenvía el SDP; (c) el horario vive en Meta para números reales (en los de prueba, en `settings.llamadas`).
+Why        — (a) la parte 3 necesita saber a quién avisar; (b) no se guarda audio ni respuestas de más en el servidor; (c) Meta es quien decide si la llamada suena, una copia local podría contradecirla.
+
+## 2026-12-11 — Qué se arregla ya y qué se deja a la parte 3 tras la revisión  (feature: llamadas-fase-1-entrantes, tasks: T021)
+Context   — Los tres revisores de la parte 1 no hallaron bloqueantes pero sí defectos reales de reintentos, orden de avisos y cierres por tiempo.
+Options    — (a) arreglar todo ahora, incluido el barrido de llamadas conectadas y el push sin nadie conectado; (b) arreglar lo que rompe la parte 1 y dejar a la parte 3 lo que ya estaba planeado allí.
+Decision   — (b). Se arreglan los defectos propios de la parte 1. El barrido de 4 h, el corte por desconexión y el push sin nadie conectado siguen en T029–T031.
+Why        — Esas piezas ya tienen tarea y prueba prevista en el plan; adelantarlas mezcla partes y agranda esta PR sin hacerla más visible.
+
+## 2026-12-12 — El asesor y las llamadas: ver lo suyo, contestar como el aviso  (feature: llamadas-fase-1-entrantes, task: T021)
+Context   — El revisor de seguridad notó que un asesor podía listar las llamadas de una persona que su ficha le niega, y contestar una llamada asignada a otro.
+Options    — (a) limitar todo por asesor asignado; (b) limitar solo lo que se ve (la lista) y dejar contestar igual que el aviso (asignada si está conectada, si no todo el equipo).
+Decision   — (b). `GET /calls/persona/:id` usa la misma regla de la ficha; contestar/rechazar siguen abiertos al equipo que escribe.
+Why        — La especificación manda que, sin la persona asignada conectada, el aviso (y por tanto el poder contestar) sea de todo el equipo; limitar la API lo rompería. Mostrar historial sí debe respetar «el asesor ve solo lo suyo».

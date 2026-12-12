@@ -2,12 +2,15 @@ import { AiProvidersService } from './ai-providers.service.js';
 
 vi.mock('../../common/context/tenant-context.js', () => ({ TenantContext: { current: () => ({ accountId: 'acc-1', role: 'OWNER' }) } }));
 
-type Row = { id: string; accountId: string; position: number; provider: string; model: string; apiKey: string | null };
+type Row = { id: string; accountId: string; position: number; provider: string; model: string; apiKey: string | null; role?: 'ATENCION' | 'INTERNO' };
 
 function setup(rows: Row[], defaults: { provider: string; model: string; key: null; isFallback: boolean }[] = []) {
   const prisma = {
     aiProviderStep: {
-      findMany: vi.fn().mockImplementation(async ({ where }: { where: { accountId: string } }) => rows.filter((r) => r.accountId === where.accountId)),
+      // Como la base: filtra por cuenta, por rol (sin rol = atención al cliente) y por ids si se piden.
+      findMany: vi.fn().mockImplementation(async ({ where }: { where: { accountId: string; role?: string; id?: { in: string[] } } }) =>
+        rows.filter((r) => r.accountId === where.accountId && (!where.role || (r.role ?? 'ATENCION') === where.role) && (!where.id || where.id.in.includes(r.id))),
+      ),
       findFirst: vi.fn().mockImplementation(async ({ where }: { where: { id: string; accountId: string } }) => rows.find((r) => r.id === where.id && r.accountId === where.accountId) ?? null),
       deleteMany: vi.fn().mockReturnValue('borrar'),
       createMany: vi.fn().mockReturnValue('crear'),
@@ -16,7 +19,8 @@ function setup(rows: Row[], defaults: { provider: string; model: string; key: nu
   };
   const crypto = { encrypt: (s: string) => `enc(${s})`, decrypt: (s: string) => s.replace(/^enc\((.*)\)$/, '$1'), mask: (s: string | null) => (s ? `••••${s.slice(-4)}` : null) };
   const gateway = { resolveChain: vi.fn().mockResolvedValue(defaults), probe: vi.fn().mockResolvedValue({ ok: true, ms: 5 }) };
-  return { service: new AiProvidersService(prisma as never, crypto as never, gateway as never), prisma, gateway };
+  const openrouter = { freeModels: vi.fn().mockResolvedValue(['nvidia/nemotron-3-ultra-550b-a55b:free', 'x/vivo:free']) };
+  return { service: new AiProvidersService(prisma as never, crypto as never, gateway as never, openrouter as never), prisma, gateway, openrouter };
 }
 
 describe('AiProvidersService', () => {
@@ -68,32 +72,76 @@ describe('AiProvidersService', () => {
 
   it('al guardar, un paso con id conserva su llave solo si sigue siendo del mismo proveedor', async () => {
     const { service, prisma } = setup([{ id: 'a', accountId: 'acc-1', position: 0, provider: 'gemini', model: 'gemini-2.0-flash', apiKey: 'enc(AIza-1234567890)' }]);
-    await service.replace([{ id: 'a', provider: 'gemini', model: 'gemini-2.0-flash' }]);
+    await service.replace('ATENCION', [{ id: 'a', provider: 'gemini', model: 'gemini-2.0-flash' }]);
     expect(prisma.aiProviderStep.createMany.mock.calls[0][0].data[0].apiKey).toBe('enc(AIza-1234567890)');
-    await service.replace([{ id: 'a', provider: 'groq', model: 'llama-3.3-70b-versatile' }]);
+    await service.replace('ATENCION', [{ id: 'a', provider: 'groq', model: 'llama-3.3-70b-versatile' }]);
     expect(prisma.aiProviderStep.createMany.mock.calls[1][0].data[0].apiKey).toBeNull();
   });
 
   it('el «:free» solo vale en OpenRouter: en otro proveedor un modelo no listado sigue siendo rechazado', async () => {
     const { service } = setup([]);
-    await expect(service.replace([{ provider: 'groq', model: 'x:free' }])).rejects.toThrow(/no es gratuito/);
-    await expect(service.replace([{ provider: 'openrouter', model: 'x/y:free' }])).resolves.toBeDefined();
+    await expect(service.replace('ATENCION', [{ provider: 'groq', model: 'x:free' }])).rejects.toThrow(/no es gratuito/);
+    await expect(service.replace('ATENCION', [{ provider: 'openrouter', model: 'x/y:free' }])).resolves.toBeDefined();
   });
 
   it('un paso ya guardado (p. ej. migrado) que no cambia se conserva aunque no sea gratuito; si se cambia el modelo, se exige la regla', async () => {
     const { service } = setup([{ id: 'a', accountId: 'acc-1', position: 0, provider: 'anthropic', model: 'claude-opus-5-5', apiKey: null }]);
-    await expect(service.replace([{ id: 'a', provider: 'anthropic', model: 'claude-opus-5-5' }])).resolves.toBeDefined();
-    await expect(service.replace([{ id: 'a', provider: 'anthropic', model: 'claude-sonnet-5-5' }])).rejects.toThrow(/gratuito|llave/i);
+    await expect(service.replace('ATENCION', [{ id: 'a', provider: 'anthropic', model: 'claude-opus-5-5' }])).resolves.toBeDefined();
+    await expect(service.replace('ATENCION', [{ id: 'a', provider: 'anthropic', model: 'claude-sonnet-5-5' }])).rejects.toThrow(/gratuito|llave/i);
   });
 
   it('cambiar solo el proveedor de un paso guardado (mismo modelo) vuelve a exigir la regla', async () => {
     const { service } = setup([{ id: 'a', accountId: 'acc-1', position: 0, provider: 'groq', model: 'gpt-x', apiKey: null }]);
-    await expect(service.replace([{ id: 'a', provider: 'openai', model: 'gpt-x' }])).rejects.toThrow(/gratuito|llave/i);
+    await expect(service.replace('ATENCION', [{ id: 'a', provider: 'openai', model: 'gpt-x' }])).rejects.toThrow(/gratuito|llave/i);
   });
 
   it('quitar la llave a un paso de pago sin tocar proveedor ni modelo no se salta la regla', async () => {
     const { service } = setup([{ id: 'a', accountId: 'acc-1', position: 0, provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'enc(sk-ant-12345678)' }]);
-    await expect(service.replace([{ id: 'a', provider: 'anthropic', model: 'claude-opus-5-5', apiKey: null }])).rejects.toThrow(/gratuito|llave/i);
-    await expect(service.replace([{ id: 'a', provider: 'anthropic', model: 'claude-opus-5-5' }])).resolves.toBeDefined();
+    await expect(service.replace('ATENCION', [{ id: 'a', provider: 'anthropic', model: 'claude-opus-5-5', apiKey: null }])).rejects.toThrow(/gratuito|llave/i);
+    await expect(service.replace('ATENCION', [{ id: 'a', provider: 'anthropic', model: 'claude-opus-5-5' }])).resolves.toBeDefined();
+  });
+
+  it('el trabajo interno sin pasos propios dice que usa la cadena de atención al cliente', async () => {
+    const { service, gateway } = setup([], [{ provider: 'groq', model: 'llama-3.3-70b-versatile', key: null, isFallback: false }]);
+    const v = await service.view('INTERNO');
+    expect(v).toMatchObject({ role: 'INTERNO', usesAttentionChain: true, chain: [] });
+    expect(gateway.resolveChain).toHaveBeenCalledWith('acc-1', 'INTERNO');
+  });
+
+  it('la atención al cliente no puede quedarse sin proveedores, pero el trabajo interno sí (usa la de atención)', async () => {
+    const { service, prisma } = setup([]);
+    await expect(service.replace('ATENCION', [])).rejects.toThrow(/al menos un proveedor/);
+    await expect(service.replace('INTERNO', [])).resolves.toBeDefined();
+    expect(prisma.aiProviderStep.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', role: 'INTERNO' } });
+  });
+
+  it('guardar un rol solo borra y crea los pasos de ese rol', async () => {
+    const { service, prisma } = setup([]);
+    await service.replace('INTERNO', [{ provider: 'groq', model: 'llama-3.3-70b-versatile' }]);
+    expect(prisma.aiProviderStep.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'acc-1', role: 'INTERNO' } });
+    expect(prisma.aiProviderStep.createMany.mock.calls[0][0].data[0]).toMatchObject({ role: 'INTERNO', accountId: 'acc-1', position: 0 });
+  });
+
+  it('el catálogo de OpenRouter trae la lista viva (con Nemotron); los demás proveedores conservan la suya', async () => {
+    const { service } = setup([]);
+    const v = await service.view();
+    expect(v.catalog.find((c) => c.provider === 'openrouter')!.models).toEqual(['nvidia/nemotron-3-ultra-550b-a55b:free', 'x/vivo:free']);
+    expect(v.catalog.find((c) => c.provider === 'groq')!.models).toContain('llama-3.3-70b-versatile');
+  });
+
+  it('un modelo gratuito de OpenRouter que no está en la lista (pero termina en «:free») se acepta sin llave propia', async () => {
+    const { service } = setup([]);
+    await expect(service.replace('ATENCION', [{ provider: 'openrouter', model: 'nuevo/de-hoy:free' }])).resolves.toBeDefined();
+  });
+
+  it('un paso de OTRO rol no cede su llave ni su identidad: guardarlo en este rol lo trata como nuevo y exige la regla gratuita', async () => {
+    const { service } = setup([{ id: 'a', accountId: 'acc-1', position: 0, role: 'ATENCION', provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'enc(sk-ant-12345678)' }]);
+    await expect(service.replace('INTERNO', [{ id: 'a', provider: 'anthropic', model: 'claude-opus-5-5' }])).rejects.toThrow(/gratuito|llave/i);
+  });
+
+  it('el trabajo interno sin cadena propia también trae la lista viva de modelos de OpenRouter', async () => {
+    const { service } = setup([]);
+    const v = await service.view('INTERNO');
+    expect(v.catalog.find((c) => c.provider === 'openrouter')!.models).toEqual(['nvidia/nemotron-3-ultra-550b-a55b:free', 'x/vivo:free']);
   });
 });

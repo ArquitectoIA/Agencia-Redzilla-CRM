@@ -25,7 +25,13 @@ export interface ChainStepView {
   mayUseData: boolean;
 }
 
+/** Quién usa la cadena: la IA que habla con el cliente o la que trabaja por dentro. */
+export type AiRole = "ATENCION" | "INTERNO";
+
 export interface ProvidersView {
+  role: AiRole;
+  /** Solo el trabajo interno: sin cadena propia usa la de atención al cliente (la lista viene vacía). */
+  usesAttentionChain: boolean;
   isDefault: boolean;
   usingTestAi: boolean;
   chain: ChainStepView[];
@@ -103,8 +109,8 @@ export interface TrainingStats {
 export const aiAgentService = {
   training: () => api.get<TrainingStats>("/ai/training"),
   setTrainingMode: (enabled: boolean) => api.put<{ trainingMode: boolean; enabled: boolean; autoReply: boolean }>("/ai/training-mode", { enabled }),
-  providers: () => api.get<ProvidersView>("/ai/providers"),
-  saveProviders: (chain: ChainStepInput[]) => api.put<ProvidersView>("/ai/providers", { chain }),
+  providers: (role: AiRole) => api.get<ProvidersView>(`/ai/providers?role=${role}`),
+  saveProviders: (role: AiRole, chain: ChainStepInput[]) => api.put<ProvidersView>(`/ai/providers?role=${role}`, { chain }),
   testProvider: (body: { provider: Provider; model: string; apiKey?: string; stepId?: string }) => api.post<ProviderTestResult>("/ai/providers/test", body),
   config: () => api.get<AgentConfig>("/ai/config"),
   update: (data: AgentConfigUpdate) => api.put<AgentConfig>("/ai/config", data),

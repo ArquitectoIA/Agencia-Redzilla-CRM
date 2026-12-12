@@ -17,6 +17,15 @@ export interface Channel {
   wabaId?: string;
 }
 
+export type DiaDeLlamada = "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
+
+/** Si el número recibe llamadas y en qué horario (horas en cuatro cifras, «0800»). Un tramo por día. */
+export interface AjustesLlamada {
+  activo: boolean;
+  zonaHoraria: string;
+  dias: { dia: DiaDeLlamada; abre: string; cierra: string }[];
+}
+
 export interface AccountSettings {
   id: string;
   name: string;
@@ -50,6 +59,8 @@ export const settingsService = {
   createChannel: (data: { type: ChannelType; name: string; externalId?: string; displayIdentifier?: string; accessToken?: string; wabaId?: string; simulated?: boolean }) =>
     api.post<Channel>("/channels", data),
   updateChannel: (id: string, data: { name?: string; status?: "CONNECTED" | "DISCONNECTED"; accessToken?: string; wabaId?: string }) => api.patch<Channel>(`/channels/${id}`, data),
+  callSettings: (id: string) => api.get<AjustesLlamada>(`/channels/${id}/llamadas`),
+  saveCallSettings: (id: string, data: AjustesLlamada) => api.put<AjustesLlamada>(`/channels/${id}/llamadas`, data),
   createTag: (data: { name: string; color?: string; category?: string; system?: boolean }) => api.post<Tag>("/tags", data),
   updateTag: (id: string, data: { name?: string; color?: string }) => api.patch<Tag>(`/tags/${id}`, data),
   deleteTag: (id: string) => api.delete<void>(`/tags/${id}`),

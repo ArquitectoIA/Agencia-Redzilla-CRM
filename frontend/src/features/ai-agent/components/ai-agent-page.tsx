@@ -1,22 +1,22 @@
 "use client";
 
-import { useState } from "react";
-import { FlaskConical, Plus, ShieldCheck, Sparkles, Trash2, Wallet } from "lucide-react";
+import { Suspense, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardHeader, Field, Input, Select, Skeleton, Switch, TagChip, Textarea } from "@/components/ui/primitives";
+import { Skeleton } from "@/components/ui/primitives";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
-import { Mascot } from "@/components/brand/brand";
 import { useActiveAccount } from "@/features/auth/store/session.store";
-import { formatNumber, formatUsd } from "@/lib/format";
 import { useAgentConfig, useAgentMutations, useAiUsage } from "../hooks/use-ai-agent";
-import type { AgentConfigUpdate } from "../api/ai-agent.service";
+import type { AgentConfig, AgentConfigUpdate } from "../api/ai-agent.service";
 import { EntrenamientoCard } from "./entrenamiento-card";
+import { PanelAprendizaje, PanelAtencion, PanelConsumo, PanelResumen, type ContextoAgente } from "./paneles-agente";
+import { PESTANAS, PestanasAgente, pestanaValida, type PestanaId } from "./pestanas-agente";
 import { ProveedoresCard } from "./proveedores-card";
 
 /** Quienes pueden ver la configuración completa del agente; el resto, por ahora, solo ve el entrenamiento. */
 const VEN_CONFIGURACION = ["OWNER", "ADMIN", "MANAGER"];
-
-const TASK_LABEL: Record<string, string> = { REPLY: "Responder", SUGGEST: "Sugerir", SUMMARIZE: "Resumir", TAG: "Etiquetar", QUALIFY: "Calificar", LAB: "Laboratorio" };
+/** Quienes pueden cambiarla, y con ella los proveedores y las llaves. */
+const EDITAN = ["OWNER", "ADMIN"];
 
 export function AiAgentPage() {
   const account = useActiveAccount();
@@ -29,17 +29,25 @@ export function AiAgentPage() {
       </PageContainer>
     );
   }
-  return <AiAgentCompleta />;
+  // useSearchParams (la pestaña vive en la dirección) pide un Suspense.
+  return (
+    <Suspense fallback={<PageContainer><Skeleton className="h-96 rounded-2xl" /></PageContainer>}>
+      <AiAgentCompleta />
+    </Suspense>
+  );
 }
 
 function AiAgentCompleta() {
   const account = useActiveAccount();
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
   const { data: cfg, isPending } = useAgentConfig();
   const { data: usage } = useAiUsage();
   const { update, preview } = useAgentMutations();
   const [draft, setDraft] = useState<AgentConfigUpdate>({});
   const [testMessage, setTestMessage] = useState("Hola, ¿cuánto cuesta el plan Pro? Estoy en Bogotá y lo quiero ya");
-  const canEdit = account && ["OWNER", "ADMIN"].includes(account.role);
+  const canEdit = !!account && EDITAN.includes(account.role);
 
   if (isPending || !cfg) {
     return (
@@ -49,204 +57,43 @@ function AiAgentCompleta() {
     );
   }
 
-  const v = { ...cfg, ...draft };
-  const set = <K extends keyof AgentConfigUpdate>(k: K, val: AgentConfigUpdate[K]) => setDraft((d) => ({ ...d, [k]: val }));
-  const dirty = Object.keys(draft).length > 0;
-  const budgetPct = v.monthlyBudgetUsd ? Math.min(100, (cfg.monthSpendUsd / v.monthlyBudgetUsd) * 100) : 0;
+  // Los proveedores y sus llaves son solo de dueño y administrador: el gerente no ve esa pestaña.
+  const visibles = PESTANAS.map((p) => p.id).filter((id) => id !== "proveedores" || canEdit);
+  const activa = pestanaValida(params.get("pestana"), visibles);
+  const ir = (p: PestanaId) => router.replace(`${pathname}?pestana=${p}`, { scroll: false });
 
-  function save() {
-    update.mutate(draft, { onSuccess: () => setDraft({}) });
-  }
+  const v: AgentConfig = { ...cfg, ...draft };
+  const set: ContextoAgente["set"] = (k, val) => setDraft((d) => ({ ...d, [k]: val }));
+  const ctx: ContextoAgente = { cfg, v, set, canEdit };
+  const dirty = Object.keys(draft).length > 0;
 
   return (
     <PageContainer className="space-y-6">
       <PageHeader
         title="Agente de IA"
-        description="Uno por cuenta: responde, etiqueta, precalifica, califica y pasa a un asesor cuando la persona está lista para comprar."
+        description="Dos IA por cuenta: una atiende a tus clientes y otra trabaja por dentro (resume, etiqueta, califica y aprende)."
         actions={
           canEdit ? (
-            <Button variant="primary" onClick={save} disabled={!dirty} loading={update.isPending}>
+            <Button variant="primary" onClick={() => update.mutate(draft, { onSuccess: () => setDraft({}) })} disabled={!dirty} loading={update.isPending}>
               Guardar cambios
             </Button>
           ) : null
         }
       />
 
-      <Card className="flex flex-wrap items-center gap-5 p-5">
-        <Mascot pose="trabajando" size={84} />
-        <div className="min-w-48 flex-1">
-          <p className="font-display text-lg font-bold">{v.name}</p>
-          <p className="text-sm text-muted">
-            {v.enabled ? (v.trainingMode ? "En entrenamiento: propone la respuesta y una persona la envía o la corrige." : v.autoReply ? "Atiende solo y entrega a un asesor cuando hace falta." : "Solo sugiere respuestas al asesor.") : "Apagado en toda la cuenta."}
-          </p>
-        </div>
-        <label className="flex items-center gap-3 text-sm">
-          Responde solo <Switch checked={v.autoReply} onCheckedChange={(x) => set("autoReply", x)} disabled={!canEdit} label="Responde solo" />
-        </label>
-        <label className="flex items-center gap-3 text-sm font-medium">
-          Encendido <Switch checked={v.enabled} onCheckedChange={(x) => set("enabled", x)} disabled={!canEdit} label="Agente encendido" />
-        </label>
-      </Card>
+      <PestanasAgente visibles={visibles} activa={activa} onChange={ir} />
 
-      <EntrenamientoCard />
-
-      <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
-        <div className="space-y-6">
-          <Card>
-            <CardHeader title="Instrucciones y conocimiento" description="El agente nunca da precios ni datos que no estén en su base (mínima sorpresa)." />
-            <div className="space-y-4 p-5">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Nombre del agente">
-                  <Input value={v.name} onChange={(e) => set("name", e.target.value)} disabled={!canEdit} />
-                </Field>
-                <Field label="Espera antes de responder" hint="Agrupa mensajes seguidos (cada respuesta de servicio se cobra)">
-                  <Select value={v.replyDelaySeconds} onChange={(e) => set("replyDelaySeconds", Number(e.target.value))} disabled={!canEdit}>
-                    {[0, 5, 8, 15, 30, 60].map((s) => (
-                      <option key={s} value={s}>
-                        {s === 0 ? "Inmediato" : `${s} segundos`}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              </div>
-              <Field label="Tono de la marca">
-                <Input value={v.tone ?? ""} onChange={(e) => set("tone", e.target.value)} placeholder="Cercano, profesional, tutea…" disabled={!canEdit} />
-              </Field>
-              <Field label="Instrucciones">
-                <Textarea value={v.instructions} onChange={(e) => set("instructions", e.target.value)} rows={4} disabled={!canEdit} />
-              </Field>
-              <Field label="Base de conocimiento" hint="Servicios, precios, horarios, medios de pago, preguntas frecuentes.">
-                <Textarea value={v.knowledgeBase} onChange={(e) => set("knowledgeBase", e.target.value)} rows={8} className="font-mono text-[13px]" disabled={!canEdit} />
-              </Field>
-            </div>
-          </Card>
-
-          <Card>
-            <CardHeader title="Precalificación" description="El agente pregunta solo lo que falta, uno a la vez y sin formularios." />
-            <div className="space-y-2 p-5">
-              {v.qualificationCriteria.map((c, i) => (
-                <div key={i} className="flex gap-2">
-                  <Input
-                    value={c.key}
-                    onChange={(e) => set("qualificationCriteria", v.qualificationCriteria.map((x, j) => (j === i ? { ...x, key: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "") } : x)))}
-                    className="w-36 font-mono text-[13px]"
-                    disabled={!canEdit}
-                  />
-                  <Input value={c.question} onChange={(e) => set("qualificationCriteria", v.qualificationCriteria.map((x, j) => (j === i ? { ...x, question: e.target.value } : x)))} disabled={!canEdit} />
-                  {canEdit ? (
-                    <Button size="icon" variant="ghost" onClick={() => set("qualificationCriteria", v.qualificationCriteria.filter((_, j) => j !== i))} aria-label="Quitar criterio">
-                      <Trash2 />
-                    </Button>
-                  ) : null}
-                </div>
-              ))}
-              {canEdit ? (
-                <Button size="sm" variant="ghost" onClick={() => set("qualificationCriteria", [...v.qualificationCriteria, { key: "nuevo", question: "" }])}>
-                  <Plus /> Agregar criterio
-                </Button>
-              ) : null}
-            </div>
-          </Card>
-
-          {canEdit ? <ProveedoresCard /> : null}
-        </div>
-
-        <div className="space-y-6">
-          <Card>
-            <CardHeader title="Probar el agente" description="Sin enviar mensajes reales" />
-            <div className="space-y-3 p-5">
-              <Textarea value={testMessage} onChange={(e) => setTestMessage(e.target.value)} rows={3} />
-              <Button className="w-full" onClick={() => preview.mutate(testMessage)} loading={preview.isPending}>
-                <FlaskConical /> Probar
-              </Button>
-              {preview.data ? (
-                <div className="animate-slide-up space-y-3 rounded-xl bg-surface-2 p-3 text-[13px]">
-                  <div className="rounded-xl rounded-tr-md bg-bubble-out px-3 py-2">{preview.data.reply || <i className="text-muted">(sin texto)</i>}</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {preview.data.tags.map((t) => (
-                      <TagChip key={t} name={t} ai color="#e52228" />
-                    ))}
-                  </div>
-                  <p>
-                    Puntaje <b>{preview.data.score}</b> · {preview.data.handoff ? <Badge tone="brand">Pasa a asesor: {preview.data.handoffReason}</Badge> : <Badge>Sigue la IA</Badge>}
-                  </p>
-                  <p className="text-muted">{preview.data.summary}</p>
-                  <p className="text-[11px] text-muted">
-                    {preview.data.model}
-                    {preview.data.isFallback ? " (respaldo)" : ""} · {formatUsd(preview.data.costUsd, 5)}
-                  </p>
-                </div>
-              ) : null}
-            </div>
-          </Card>
-
-          <Card>
-            <CardHeader title="Control de gasto" description="Cada cuenta decide cuánto gastar en IA y cuándo parar" />
-            <div className="space-y-4 p-5">
-              <div>
-                <div className="mb-1.5 flex justify-between text-[13px]">
-                  <span className="flex items-center gap-1.5">
-                    <Wallet className="size-4 text-muted" /> Este mes
-                  </span>
-                  <span className="font-semibold tabular">
-                    {formatUsd(cfg.monthSpendUsd, 2)} {v.monthlyBudgetUsd ? `de ${formatUsd(v.monthlyBudgetUsd, 0)}` : ""}
-                  </span>
-                </div>
-                <div className="h-2 overflow-hidden rounded-full bg-surface-2">
-                  <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${budgetPct}%` }} />
-                </div>
-              </div>
-              <Field label="Tope mensual (USD)" hint="Al llegar al tope, las conversaciones pasan a un asesor.">
-                <Input type="number" min={0} value={v.monthlyBudgetUsd ?? ""} onChange={(e) => set("monthlyBudgetUsd", e.target.value === "" ? null : Number(e.target.value))} disabled={!canEdit} placeholder="Sin tope" />
-              </Field>
-            </div>
-          </Card>
-
-          {usage ? (
-            <Card>
-              <CardHeader title="Consumo del mes" description="Por modelo y por tarea" />
-              <div className="space-y-4 p-5 text-[13px]">
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-xl bg-surface-2 p-2">
-                    <p className="text-[11px] text-muted">Llamadas</p>
-                    <p className="font-bold tabular">{formatNumber(usage.totals.calls)}</p>
-                  </div>
-                  <div className="rounded-xl bg-surface-2 p-2">
-                    <p className="text-[11px] text-muted">Tokens</p>
-                    <p className="font-bold tabular">{formatNumber(usage.totals.inputTokens + usage.totals.outputTokens)}</p>
-                  </div>
-                  <div className="rounded-xl bg-surface-2 p-2">
-                    <p className="text-[11px] text-muted">Respaldo</p>
-                    <p className="font-bold tabular">{usage.totals.fallbackCalls}</p>
-                  </div>
-                </div>
-                {usage.byModel.map((m) => (
-                  <div key={m.model} className="flex justify-between">
-                    <span className="font-mono text-[12px]">{m.model}</span>
-                    <span className="tabular">
-                      {formatUsd(m.costUsd)} · {m.calls}
-                    </span>
-                  </div>
-                ))}
-                <div className="flex flex-wrap gap-1.5 border-t border-border pt-3">
-                  {usage.byTask.map((t) => (
-                    <Badge key={t.task}>
-                      {TASK_LABEL[t.task] ?? t.task}: {formatUsd(t.costUsd, 3)}
-                    </Badge>
-                  ))}
-                </div>
-              </div>
-            </Card>
-          ) : null}
-
-          <Card className="flex items-start gap-3 p-4 text-[13px] text-muted">
-            <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
-            <p>
-              Las llaves se guardan cifradas (AES-256-GCM) y nunca se muestran completas. El agente se limita al negocio de la cuenta, como exige la política de Meta.
-              <Sparkles className="ml-1 inline size-3.5 text-brand" />
-            </p>
-          </Card>
-        </div>
+      <div id="panel-agente" role="tabpanel" aria-labelledby={`pestana-${activa}`} className="space-y-6">
+        {activa === "resumen" ? <PanelResumen ctx={ctx} ir={ir} /> : null}
+        {activa === "atencion" ? <PanelAtencion ctx={ctx} probar={preview} mensaje={testMessage} setMensaje={setTestMessage} /> : null}
+        {activa === "aprendizaje" ? <PanelAprendizaje /> : null}
+        {activa === "proveedores" ? (
+          <div className="space-y-6">
+            <ProveedoresCard role="ATENCION" />
+            <ProveedoresCard role="INTERNO" />
+          </div>
+        ) : null}
+        {activa === "consumo" ? <PanelConsumo ctx={ctx} usage={usage} /> : null}
       </div>
     </PageContainer>
   );

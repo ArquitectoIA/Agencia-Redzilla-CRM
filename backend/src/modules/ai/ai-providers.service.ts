@@ -2,8 +2,10 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
+import type { AiProviderRole } from '../../generated/prisma/client.js';
 import { AiGatewayService } from './ai-gateway.service.js';
 import { PROVIDER_CATALOG } from './providers/ai-provider.js';
+import { OpenRouterModelsService } from './openrouter-models.service.js';
 
 export interface ChainStepInput {
   id?: string;
@@ -20,14 +22,26 @@ export class AiProvidersService {
     private readonly prisma: PrismaService,
     private readonly crypto: CryptoService,
     private readonly gateway: AiGatewayService,
+    private readonly openrouter: OpenRouterModelsService,
   ) {}
 
-  async view() {
+  /** El catálogo con la lista viva de modelos gratuitos de OpenRouter (si no responde, la de respaldo). */
+  private async catalog() {
+    const live = await this.openrouter.freeModels();
+    return PROVIDER_CATALOG.map((c) => (c.provider === 'openrouter' ? { ...c, models: live } : c));
+  }
+
+  async view(role: AiProviderRole = 'ATENCION') {
     const { accountId } = TenantContext.current();
-    const rows = await this.prisma.aiProviderStep.findMany({ where: { accountId }, orderBy: { position: 'asc' } });
+    const rows = await this.prisma.aiProviderStep.findMany({ where: { accountId, role }, orderBy: { position: 'asc' } });
+    // El trabajo interno sin pasos propios usa la cadena de atención al cliente.
+    if (role === 'INTERNO' && rows.length === 0) {
+      const efectiva = await this.gateway.resolveChain(accountId, 'INTERNO');
+      return { role, usesAttentionChain: true, isDefault: false, usingTestAi: efectiva.every((s) => s.provider === 'mock'), chain: [], catalog: await this.catalog() };
+    }
     const isDefault = rows.length === 0;
     const steps = isDefault
-      ? (await this.gateway.resolveChain(accountId)).map((s, position) => ({ id: null as string | null, position, provider: s.provider, model: s.model, apiKey: null as string | null }))
+      ? (await this.gateway.resolveChain(accountId, role)).map((s, position) => ({ id: null as string | null, position, provider: s.provider, model: s.model, apiKey: null as string | null }))
       : rows.map((r) => ({ id: r.id as string | null, position: r.position, provider: r.provider, model: r.model, apiKey: r.apiKey }));
     const chain = steps.map((s) => {
       const info = PROVIDER_CATALOG.find((c) => c.provider === s.provider);
@@ -43,14 +57,15 @@ export class AiProvidersService {
         mayUseData: !!info?.mayUseData && !hasOwnKey,
       };
     });
-    return { isDefault, usingTestAi: chain.length > 0 && chain.every((c) => c.provider === 'mock'), chain, catalog: PROVIDER_CATALOG };
+    return { role, usesAttentionChain: false, isDefault, usingTestAi: chain.length > 0 && chain.every((c) => c.provider === 'mock'), chain, catalog: await this.catalog() };
   }
 
-  async replace(input: ChainStepInput[]) {
+  async replace(role: AiProviderRole, input: ChainStepInput[]) {
     const { accountId } = TenantContext.current();
+    if (input.length === 0 && role === 'ATENCION') throw new BadRequestException('La atención al cliente necesita al menos un proveedor.');
     const ids = input.map((s) => s.id).filter((x): x is string => !!x);
     // Solo se conserva la llave de pasos de ESTA cuenta.
-    const mine = new Map((await this.prisma.aiProviderStep.findMany({ where: { accountId, id: { in: ids } } })).map((r) => [r.id, r]));
+    const mine = new Map((await this.prisma.aiProviderStep.findMany({ where: { accountId, role, id: { in: ids } } })).map((r) => [r.id, r]));
     const data = input.map((s, position) => {
       // La llave guardada solo se conserva si el paso sigue siendo del mismo proveedor: no viaja a otro.
       const guardada = s.id && mine.get(s.id)?.provider === s.provider ? (mine.get(s.id)?.apiKey ?? null) : null;
@@ -60,10 +75,10 @@ export class AiProvidersService {
       // «Sin cambios» incluye la llave: quitarle la llave a un paso de pago lo dejaría gastando la llave compartida.
       const sinCambios = !!previo && previo.provider === s.provider && previo.model === s.model && !previo.apiKey;
       if (!sinCambios) this.exigirLlaveSiNoEsGratuito(s.provider, s.model, !!apiKey);
-      return { accountId, position, provider: s.provider, model: s.model, apiKey };
+      return { accountId, role, position, provider: s.provider, model: s.model, apiKey };
     });
-    await this.prisma.$transaction([this.prisma.aiProviderStep.deleteMany({ where: { accountId } }), this.prisma.aiProviderStep.createMany({ data })]);
-    return this.view();
+    await this.prisma.$transaction([this.prisma.aiProviderStep.deleteMany({ where: { accountId, role } }), this.prisma.aiProviderStep.createMany({ data })]);
+    return this.view(role);
   }
 
   /**

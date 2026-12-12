@@ -5,6 +5,7 @@ import { env } from '../../../config/env.js';
 import { ChannelSendError, codigoDeError } from '../channel-adapter.js';
 import type { ChannelAdapter, InboundMessage, MessageStatusUpdate, OutboundMessage, OutboundTarget, RemoteFile, RemoteTemplate, SendResult, TemplateDefinition } from '../channel-adapter.js';
 import * as templateApi from './whatsapp-template-api.js';
+import { parseCalls, type AjustesLlamada, type CallEvent, type DiaDeLlamada } from './whatsapp-llamadas.js';
 
 /**
  * Lo máximo que se descarga de Meta para mostrarlo: 100 MB, que es también lo máximo que Meta entrega a una app.
@@ -152,6 +153,105 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     this.logger.warn(`WhatsApp no bloqueó al contacto (HTTP ${res.status}, código ${code ?? '-'}): ${detail}`);
     if (code === 190) throw new Error('WhatsApp rechazó el token de acceso del canal.');
     throw new Error(blocked ? `WhatsApp no dejó bloquearlo (suele pasar si no escribió en las últimas 24 h): ${detail}` : `WhatsApp no lo desbloqueó: ${detail}`);
+  }
+
+  /** Contestar en dos pasos: primero se manda la respuesta de audio (pre_accept)… */
+  responderLlamada(channel: ChannelConnection, callId: string, sdp: string): Promise<void> {
+    return this.accionDeLlamada(channel, callId, 'pre_accept', sdp);
+  }
+
+  /** …y cuando el audio del navegador ya está conectado se confirma (accept) con el MISMO audio (SDP). */
+  confirmarLlamada(channel: ChannelConnection, callId: string, sdp: string): Promise<void> {
+    return this.accionDeLlamada(channel, callId, 'accept', sdp);
+  }
+
+  rechazarLlamada(channel: ChannelConnection, callId: string): Promise<void> {
+    return this.accionDeLlamada(channel, callId, 'reject');
+  }
+
+  terminarLlamada(channel: ChannelConnection, callId: string): Promise<void> {
+    return this.accionDeLlamada(channel, callId, 'terminate');
+  }
+
+  /**
+   * Una acción sobre una llamada que entra (API de llamadas de Meta). Los errores salen en español y sin el token ni el audio (SDP).
+   * Si la llamada ya no existe o ya terminó, el error lleva `llamadaTerminada` para que quien llama la cierre sin alarma.
+   */
+  private async accionDeLlamada(channel: ChannelConnection, callId: string, action: 'pre_accept' | 'accept' | 'reject' | 'terminate', sdp?: string): Promise<void> {
+    if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
+    const creds = JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
+    const res = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${channel.externalId}/calls`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${creds.accessToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', call_id: callId, action, ...(sdp ? { session: { sdp_type: 'answer', sdp } } : {}) }),
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => {
+      throw new Error('No se pudo contactar a WhatsApp.');
+    });
+    if (res.ok) return;
+    const data = (await res.json().catch(() => ({}))) as { error?: MetaError };
+    const code = data.error?.code;
+    const detail = (data.error?.error_user_msg ?? data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(creds.accessToken, '***').replace(/\s+/g, ' ').slice(0, 160);
+    this.logger.warn(`WhatsApp no aceptó la acción ${action} de la llamada (HTTP ${res.status}, código ${code ?? '-'}): ${detail}`);
+    if (code === 190) throw new Error('WhatsApp rechazó el token de acceso del canal.');
+    const error = new Error(`WhatsApp no pudo completar la llamada (${action}).`) as Error & { llamadaTerminada?: boolean };
+    if (/not found|no longer|ended|terminated|expired|does not exist/i.test(detail)) error.llamadaTerminada = true;
+    throw error;
+  }
+
+  /** El horario de llamadas que tiene el número en Meta (el horario vive allá: Meta decide si la llamada suena o no). */
+  async leerAjustesLlamada(channel: ChannelConnection): Promise<AjustesLlamada> {
+    const creds = this.credencialesDe(channel);
+    const url = new URL(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${encodeURIComponent(channel.externalId)}/settings`);
+    const res = await fetch(url, { headers: { authorization: `Bearer ${creds.accessToken}` }, signal: AbortSignal.timeout(15_000) }).catch(() => {
+      throw new Error('No se pudo contactar a WhatsApp.');
+    });
+    if (!res.ok) throw await this.errorDeAjustes(res, creds.accessToken, 'leer');
+    const data = (await res.json().catch(() => ({}))) as {
+      calling?: { status?: string; call_hours?: { timezone_id?: string; weekly_operating_hours?: { day_of_week: DiaDeLlamada; open_time: string; close_time: string }[] } };
+    };
+    const horas = data.calling?.call_hours;
+    return {
+      activo: data.calling?.status === 'ENABLED',
+      zonaHoraria: horas?.timezone_id ?? 'America/Bogota',
+      dias: (horas?.weekly_operating_hours ?? []).map((d) => ({ dia: d.day_of_week, abre: d.open_time, cierra: d.close_time })),
+    };
+  }
+
+  /** Guarda en Meta si el número recibe llamadas y en qué horario. */
+  async guardarAjustesLlamada(channel: ChannelConnection, ajustes: AjustesLlamada): Promise<void> {
+    const creds = this.credencialesDe(channel);
+    const res = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${encodeURIComponent(channel.externalId)}/settings`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${creds.accessToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        calling: {
+          status: ajustes.activo ? 'ENABLED' : 'DISABLED',
+          call_hours: {
+            status: 'ENABLED',
+            timezone_id: ajustes.zonaHoraria,
+            weekly_operating_hours: ajustes.dias.map((d) => ({ day_of_week: d.dia, open_time: d.abre, close_time: d.cierra })),
+          },
+        },
+      }),
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => {
+      throw new Error('No se pudo contactar a WhatsApp.');
+    });
+    if (!res.ok) throw await this.errorDeAjustes(res, creds.accessToken, 'guardar');
+  }
+
+  private credencialesDe(channel: ChannelConnection): WhatsAppCredentials {
+    if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
+    return JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
+  }
+
+  private async errorDeAjustes(res: Response, token: string, accion: 'leer' | 'guardar'): Promise<Error> {
+    const data = (await res.json().catch(() => ({}))) as { error?: MetaError };
+    const detail = (data.error?.error_user_msg ?? data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(token, '***').replace(/\s+/g, ' ').slice(0, 160);
+    this.logger.warn(`WhatsApp no dejó ${accion} los ajustes de llamada (HTTP ${res.status}, código ${data.error?.code ?? '-'}): ${detail}`);
+    if (data.error?.code === 190) return new Error('WhatsApp rechazó el token de acceso del canal.');
+    return new Error(`WhatsApp no pudo ${accion} el horario de llamadas.`);
   }
 
   /** Todas las plantillas de la cuenta de WhatsApp (WABA) del canal. Los errores salen en español y sin el token. */
@@ -318,6 +418,11 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
   }
 
   /** Traduce el webhook de Meta a mensajes y estados normalizados. */
+  /** Llamadas que entran avisadas por Meta (campo `calls`). */
+  static parseCalls(body: WhatsAppWebhook, resolveChannel: (phoneNumberId: string) => { accountId: string; channelId: string } | undefined): CallEvent[] {
+    return parseCalls(body, resolveChannel);
+  }
+
   static parseWebhook(
     body: WhatsAppWebhook,
     resolveChannel: (phoneNumberId: string) => { accountId: string; channelId: string } | undefined,
@@ -471,6 +576,8 @@ export interface WhatsAppWebhook {
           referral?: unknown;
           errors?: { code?: number; title?: string }[];
         }[];
+        /** Llamadas (campo `calls`): se leen con `parseCalls`. */
+        calls?: unknown[];
         statuses?: { id: string; status: 'sent' | 'delivered' | 'read' | 'failed'; errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[] }[];
       };
     }[];

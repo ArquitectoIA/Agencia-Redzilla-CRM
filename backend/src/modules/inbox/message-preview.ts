@@ -8,6 +8,7 @@ export function vistaPreviaDelTipo(type: string, payload?: Record<string, unknow
     LOCATION: 'Ubicación',
     INTERACTIVE: 'Respuesta a un botón',
     UNSUPPORTED: 'Mensaje no compatible',
+    CALL: 'Llamada',
   };
   return etiquetas[type] ?? 'Mensaje';
 }

@@ -21,9 +21,11 @@ const chainSchema = z.object({
         apiKey: z.string().trim().min(8).max(300).nullable().optional(),
       }),
     )
-    .min(1)
+    // Vacía solo vale para el trabajo interno: significa «usar la cadena de atención al cliente».
     .max(5),
 });
+
+const roleQuery = z.object({ role: z.enum(['ATENCION', 'INTERNO']).default('ATENCION') });
 
 const testSchema = z.object({ provider: catalogEnum, model: z.string().trim().min(1).max(120), apiKey: z.string().trim().min(8).max(300).optional(), stepId: z.string().max(60).optional() });
 
@@ -74,14 +76,14 @@ export class AiController {
 
   @AccountScoped('OWNER', 'ADMIN')
   @Get('providers')
-  providers() {
-    return this.providersService.view();
+  providers(@Query({ schema: roleQuery }) query: z.infer<typeof roleQuery>) {
+    return this.providersService.view(query.role);
   }
 
   @AccountScoped('OWNER', 'ADMIN')
   @Put('providers')
-  replaceProviders(@Body({ schema: chainSchema }) body: z.infer<typeof chainSchema>) {
-    return this.providersService.replace(body.chain);
+  replaceProviders(@Query({ schema: roleQuery }) query: z.infer<typeof roleQuery>, @Body({ schema: chainSchema }) body: z.infer<typeof chainSchema>) {
+    return this.providersService.replace(query.role, body.chain);
   }
 
   // Probar gasta una llamada del proveedor (a veces de la llave compartida): tope bajo por minuto.

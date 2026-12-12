@@ -51,7 +51,7 @@ export const SUGGESTED_MODELS: Record<string, string[]> = {
   openai: [],
   groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
   gemini: ['gemini-2.0-flash', 'gemini-2.5-flash'],
-  openrouter: ['meta-llama/llama-3.3-70b-instruct:free'],
+  openrouter: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3.5-lightning:free', 'google/gemma-4-31b-it:free'],
   mock: ['mock-small', 'mock-backup'],
 };
 

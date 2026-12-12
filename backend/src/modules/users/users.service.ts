@@ -45,6 +45,11 @@ export class UsersService {
     return { ficha: row.ficha ?? null, menuCompacto: row.menuCompacto ?? null };
   }
 
+  /** Las personas activas de una cuenta con su rol (para repartir avisos, como el de una llamada que entra). */
+  miembrosActivos(accountId: string): Promise<{ userId: string; role: AccountRole }[]> {
+    return this.prisma.membership.findMany({ where: { accountId, isActive: true }, select: { userId: true, role: true } });
+  }
+
   async listMembers() {
     const { accountId } = TenantContext.current();
     const members = await this.prisma.membership.findMany({

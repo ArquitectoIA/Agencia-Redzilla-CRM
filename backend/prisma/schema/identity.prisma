@@ -101,6 +101,7 @@ model Person {
   line          ChannelConnection? @relation("PersonLine", fields: [lineId], references: [id], onDelete: SetNull)
   identifiers   PersonIdentifier[]
   conversations Conversation[]
+  whatsappCalls Call[]
   opportunities Opportunity[]
   tags          PersonTag[]
   notes         PersonNote[]
