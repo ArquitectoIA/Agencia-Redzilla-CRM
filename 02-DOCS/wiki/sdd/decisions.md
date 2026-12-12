@@ -266,3 +266,9 @@ Context   — Al implementar la parte 1 hubo tres puntos que el plan dejaba abie
 Options    — (a) `destinatarios` devuelve un booleano de push o la lista de quién; (b) guardar el SDP de respuesta en el servidor o que el cliente lo reenvíe en `audio-conectado`; (c) guardar el horario en la base del CRM o leerlo y escribirlo en Meta.
 Decision   — (a) lista `pushA`; (b) el cliente reenvía el SDP; (c) el horario vive en Meta para números reales (en los de prueba, en `settings.llamadas`).
 Why        — (a) la parte 3 necesita saber a quién avisar; (b) no se guarda audio ni respuestas de más en el servidor; (c) Meta es quien decide si la llamada suena, una copia local podría contradecirla.
+
+## 2026-12-11 — Qué se arregla ya y qué se deja a la parte 3 tras la revisión  (feature: llamadas-fase-1-entrantes, tasks: T021)
+Context   — Los tres revisores de la parte 1 no hallaron bloqueantes pero sí defectos reales de reintentos, orden de avisos y cierres por tiempo.
+Options    — (a) arreglar todo ahora, incluido el barrido de llamadas conectadas y el push sin nadie conectado; (b) arreglar lo que rompe la parte 1 y dejar a la parte 3 lo que ya estaba planeado allí.
+Decision   — (b). Se arreglan los defectos propios de la parte 1. El barrido de 4 h, el corte por desconexión y el push sin nadie conectado siguen en T029–T031.
+Why        — Esas piezas ya tienen tarea y prueba prevista en el plan; adelantarlas mezcla partes y agranda esta PR sin hacerla más visible.

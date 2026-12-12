@@ -31,3 +31,18 @@ Archivo de solo agregar. Rama `feat/llamadas-nucleo`. Estado reconstruido del á
 ## Cola de decisiones
 - review-after: Colombia y tarifa de Meta se confirman con la llamada real (parte 3).
 - blocking: aprobación humana de la migración `20261217000000_llamadas` antes de subir (nivel 2).
+
+## T021 — revisión de la parte 1, ronda 1 (2026-12-11)
+- status: corregido; ronda 2 en curso
+- risk: tier 2 (migración) — tres revisores en paralelo (corrección, seguridad, pruebas). Ninguno halló bloqueantes.
+- review: 3 informes → hallazgos reales corregidos en el commit `08fd4bd`:
+  - Aviso a la pestaña equivocada (persona con dos cuentas): `estaConectado`/`toUserEnCuenta` ahora miran la cuenta.
+  - Trabajo que falla tras crear la llamada y se reintenta: se completa aviso y cierre (`reintento`).
+  - «Terminó» antes que «entró»: el procesador reintenta hasta que la llamada exista.
+  - Llamada tomada sin audio o devuelta a «sonando»: cierres por tiempo propios (fase `contestando` a 60 s, `sonando` a 30 s tras el fallo).
+  - Regla de «la llamada ya terminó» sin la palabra `already`.
+  - Oferta de audio y teléfono se borran de los datos del trabajo en Redis (al atender o en el último intento).
+  - `Cache-Control: no-store` en la oferta; el simulador limita los trabajos que guarda Redis.
+  - Pruebas: guarda de estados previos de `finalizar`, observador al rechazar/colgar/confirmar, rechazo con Meta caído, idempotencia de `responder`, rama P2002, aviso sin nombre, `estadosPrevios`, filtro de cuenta en la fila del chat, reclamación contra Postgres real (3 carreras).
+- controls: backend 219 archivos / 2587 pruebas verdes; e2e-spec contra Postgres 8/8; `tsc` de build limpio; lint solo avisos.
+- no corregido (anotado, no bloquea): rastro de auditoría al contestar/rechazar/colgar; llamada conectada (ACCEPTED) sin cierre propio si Meta nunca manda el fin (barrido de 4 h y desconexión → parte 3, T030/T031); número DISCONNECTED igual hace sonar; push cuando nadie está conectado (parte 3, T029); `colgar` concurrente con `confirmarAudio` (ventana muy estrecha).
