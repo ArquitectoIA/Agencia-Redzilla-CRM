@@ -260,3 +260,9 @@ Why        — Cada choque deja pasar a otra petición; es lo más simple y la p
 - **No hay acceso por chat en el CRM:** solo cuenta y rol. El criterio «chat sin acceso» pasó a «persona de otra cuenta»; si algún día hay acceso por chat, el reparto del aviso lo respeta.
 - **El aviso de llamada sin nadie conectado respeta «Silenciar todos los avisos»** y no tiene ajuste propio en la fase 1.
 - **3 PR en vez de 6:** núcleo y horario, pantalla y registro, cierre y prueba real; cada uno se nota al probar.
+
+## 2026-12-11 — Reparto del aviso, SDP reenviado y horario en Meta  (feature: llamadas-fase-1-entrantes, tasks: T010, T014, T018)
+Context   — Al implementar la parte 1 hubo tres puntos que el plan dejaba abiertos.
+Options    — (a) `destinatarios` devuelve un booleano de push o la lista de quién; (b) guardar el SDP de respuesta en el servidor o que el cliente lo reenvíe en `audio-conectado`; (c) guardar el horario en la base del CRM o leerlo y escribirlo en Meta.
+Decision   — (a) lista `pushA`; (b) el cliente reenvía el SDP; (c) el horario vive en Meta para números reales (en los de prueba, en `settings.llamadas`).
+Why        — (a) la parte 3 necesita saber a quién avisar; (b) no se guarda audio ni respuestas de más en el servidor; (c) Meta es quien decide si la llamada suena, una copia local podría contradecirla.
