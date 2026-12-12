@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { z } from 'zod';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
@@ -146,6 +147,12 @@ export class AiLessonsService {
     const first = await this.prisma.aiLesson.findFirst({ where: { accountId, activatedAt: { not: null } }, orderBy: { activatedAt: 'asc' } });
     const rows = await this.prisma.aiSuggestion.findMany({ where: { accountId, status: { not: 'PENDING' } }, orderBy: { resolvedAt: 'desc' }, take: 400, select: { status: true, similarity: true, resolvedAt: true } });
     return improvement(rows as never, first?.activatedAt ?? null);
+  }
+
+  /** Una vez al día, de madrugada. */
+  @Cron('30 6 * * *')
+  async proposeDaily() {
+    await this.proposeForAll();
   }
 
   /** Trabajo diario: cada cuenta con correcciones nuevas propone lecciones; si una falla, las demás siguen. */
