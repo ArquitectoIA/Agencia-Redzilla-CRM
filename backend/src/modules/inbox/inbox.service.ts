@@ -17,6 +17,7 @@ import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_E
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
+import { textoDeLlamada, type EstadoDeLlamada } from './llamada-texto.js';
 import { condicionesDeBusqueda, fragmentoAlrededor, MIN_BUSQUEDA_EN_MENSAJES } from './inbox-search.js';
 import { mensajeSinRespuestaDeIa } from './unread-rules.js';
 import { enMB, limiteDeClase, MAX_PESO_POR_REENVIO, MAX_VIDEO_A_COMPRIMIR, nombreSeguro, validarGrabacion, validarSubida, type ClaseDeArchivo } from './attachment-rules.js';
@@ -1521,7 +1522,7 @@ export class InboxService {
    * `isNewContact`: la persona se creó con este mensaje (lo sabe quien resolvió la identidad); los avisos lo usan
    * para distinguir un contacto que escribe por primera vez de uno que abre otra conversación.
    */
-  async ingestInbound(msg: InboundMessage, personId: string, options: { isNewContact?: boolean } = {}) {
+  async ingestInbound(msg: InboundMessage, personId: string, options: { isNewContact?: boolean; esLlamada?: boolean } = {}) {
     // Una reacción no es un mensaje: se pega al mensaje reaccionado y no abre ni mueve la conversación.
     if (msg.reaction) return this.applyReaction(msg.accountId, msg.reaction);
     if (msg.externalMessageId) {
@@ -1649,6 +1650,8 @@ export class InboxService {
         isNewContact,
       });
     }
+    // La fila de una llamada no es un mensaje que haya que contestar: no la atiende el bot ni corren automatizaciones o avisos de mensaje.
+    if (options.esLlamada) return { conversation: updated, message, isNew };
     // Un chat que ya existía (abierto) puede tener una difusión reciente: una sola consulta acotada a este chat y a esta cuenta.
     if (!isNew && !broadcastId) broadcastId = (await this.ultimaDifusion(this.prisma, msg.accountId, { id: conversation.id, accountId: msg.accountId }, now))?.broadcastId;
     await this.events.publish(msg.accountId, 'message.received', {
@@ -1663,6 +1666,60 @@ export class InboxService {
       ...(broadcastId ? { broadcastId } : {}),
     });
     return { conversation: updated, message, isNew };
+  }
+
+  /**
+   * Deja la llamada que entra como una fila del chat (mensaje de tipo CALL). Crea o reabre el chat como lo haría un mensaje, pero no
+   * dispara al bot ni a las automatizaciones. Un aviso repetido de Meta devuelve la fila que ya existe.
+   */
+  async registrarLlamada(
+    accountId: string,
+    llamada: { channelId: string; personId: string; callId: string; timestamp: string; isNewContact?: boolean },
+  ): Promise<{ conversationId: string; messageId: string }> {
+    const externalMessageId = `call:${llamada.callId}`;
+    const resultado = await this.ingestInbound(
+      {
+        accountId,
+        channelId: llamada.channelId,
+        externalMessageId,
+        from: { identifiers: [] },
+        type: 'CALL',
+        body: textoDeLlamada('RINGING'),
+        payload: { kind: 'call', callId: llamada.callId, estado: 'RINGING' },
+        timestamp: llamada.timestamp,
+      },
+      llamada.personId,
+      { isNewContact: llamada.isNewContact, esLlamada: true },
+    );
+    if (resultado && 'message' in resultado) return { conversationId: resultado.message.conversationId, messageId: resultado.message.id };
+    const existente = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId, externalId: externalMessageId } }, select: { id: true, conversationId: true } });
+    if (!existente) throw new NotFoundException('No se encontró la fila de la llamada');
+    return { conversationId: existente.conversationId, messageId: existente.id };
+  }
+
+  /** Quién atiende el chat (para saber a quién le suena una llamada); `null` si no hay chat o nadie lo atiende. */
+  async asignadaDe(accountId: string, conversationId: string): Promise<string | null> {
+    return (await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, select: { assigneeId: true } }))?.assigneeId ?? null;
+  }
+
+  /** Cambia la fila de la llamada (estado, duración y texto) y avisa a la pantalla; la vista previa de la lista solo cambia si la llamada es lo último del chat. */
+  async actualizarFilaLlamada(accountId: string, messageId: string, cambio: { estado: EstadoDeLlamada; duracionSeg?: number | null }): Promise<void> {
+    const fila = await this.prisma.message.findFirst({ where: { id: messageId, accountId, type: 'CALL' }, include: { attachment: ADJUNTO_VISIBLE } });
+    if (!fila) return;
+    const previo = fila.payload && typeof fila.payload === 'object' && !Array.isArray(fila.payload) ? (fila.payload as Record<string, unknown>) : {};
+    const { duracionSeg: _anterior, ...resto } = previo;
+    const body = textoDeLlamada(cambio.estado, cambio.duracionSeg);
+    const updated = await this.prisma.message.update({
+      where: { id: fila.id },
+      data: { body, payload: { ...resto, kind: 'call', estado: cambio.estado, ...(cambio.duracionSeg ? { duracionSeg: cambio.duracionSeg } : {}) } as Prisma.InputJsonValue },
+      include: { attachment: ADJUNTO_VISIBLE },
+    });
+    this.realtime.toAccount(accountId, 'message.updated', (await this.conNombreDeAutor([updated]))[0]);
+    const { count } = await this.prisma.conversation.updateMany({ where: { id: fila.conversationId, accountId, lastMessageAt: fila.createdAt }, data: { lastMessagePreview: body } });
+    if (count > 0) {
+      const conversacion = await this.prisma.conversation.findFirstOrThrow({ where: { id: fila.conversationId, accountId }, include: conversationInclude });
+      this.realtime.toAccount(accountId, 'conversation.updated', conversacion);
+    }
   }
 
   /**
