@@ -6,13 +6,13 @@ tags: [sdd, plan, llamadas, whatsapp]
 timestamp: 2026-12-11T22:00:00Z
 topic: sdd
 slug: llamadas-fase-1-entrantes
-status: draft
+status: approved
 branch: docs/llamadas-fase-1-plan
 ---
 
 # Plan — Llamadas de WhatsApp que entran (fase 1)
 
-> Spec: [../specs/llamadas-fase-1-entrantes.md](../specs/llamadas-fase-1-entrantes.md) · Constitution: [../constitution.md](../constitution.md) · Status: borrador (pendiente de aprobación)
+> Spec: [../specs/llamadas-fase-1-entrantes.md](../specs/llamadas-fase-1-entrantes.md) · Constitution: [../constitution.md](../constitution.md) · Status: approved (2026-12-11, persona responsable)
 > Last updated: 2026-12-11
 
 ## 0. Global Constraints
