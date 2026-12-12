@@ -1,5 +1,4 @@
 import { abrir, expect, test } from "./fixtures";
-import { abrirFiltros, tituloDeSeccion } from "./ayudas-filtros";
 
 /**
  * Bandeja, de fábrica: el menú lateral principal entra contraído (Modo Compacto), la ficha del contacto entra cerrada y de
@@ -20,18 +19,30 @@ test.describe("Bandeja: barras de fábrica", () => {
     expect((await menuLateral(app).boundingBox())!.width).toBeLessThan(100);
   });
 
-  test("apagar el Modo Compacto abre el menú lateral y no toca la ficha ni los filtros", async ({ app }) => {
-    await app.addInitScript(() => window.localStorage.setItem("e2e.filtros-de-fabrica", "1"));
-    await abrir(app, "/bandeja?vista=todas");
-    await abrirFiltros(app);
-    const abiertas = async () => [await tituloDeSeccion(app, "Atención").getAttribute("aria-expanded"), await tituloDeSeccion(app, "Asesores").getAttribute("aria-expanded")];
-    const antes = await abiertas();
+  test("en la Bandeja el menú entra siempre contraído, aunque el Modo Compacto esté apagado, y un botón lo abre mientras se está ahí", async ({ app }) => {
+    await abrir(app, "/bandeja");
     await app.getByRole("switch", { name: "Modo Compacto" }).click();
+    await expect(app.getByRole("switch", { name: "Modo Compacto" })).not.toBeChecked();
+    // El interruptor no mueve el menú de la Bandeja.
+    expect((await menuLateral(app).boundingBox())!.width).toBeLessThan(100);
+    await app.getByRole("button", { name: "Expandir menú" }).click();
     await expect.poll(async () => (await menuLateral(app).boundingBox())!.width).toBeGreaterThan(200);
-    expect(await abiertas()).toEqual(antes);
+    // Al salir y volver a entrar a la Bandeja, vuelve contraído.
+    await app.goto("/inicio");
+    await expect(app.locator("main").first()).toBeVisible();
+    await app.goto("/bandeja");
+    await expect(app.locator("main").first()).toBeVisible();
+    await expect.poll(async () => (await menuLateral(app).boundingBox())!.width).toBeLessThan(100);
+  });
+
+  test("fuera de la Bandeja sí cuenta el Modo Compacto", async ({ app }) => {
+    await abrir(app, "/bandeja");
+    await app.getByRole("switch", { name: "Modo Compacto" }).click();
+    await app.goto("/inicio");
+    await expect(app.locator("main").first()).toBeVisible();
+    await expect.poll(async () => (await menuLateral(app).boundingBox())!.width).toBeGreaterThan(200);
     await app.getByRole("switch", { name: "Modo Compacto" }).click();
     await expect.poll(async () => (await menuLateral(app).boundingBox())!.width).toBeLessThan(100);
-    expect(await abiertas()).toEqual(antes);
   });
 
   test("la ficha entra cerrada y, si se abre, se queda abierta al recargar", async ({ app }) => {

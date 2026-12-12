@@ -72,8 +72,10 @@ test.describe("Ficha del contacto", () => {
     expect(caja.width).toBeGreaterThanOrEqual(14);
     expect(caja.width).toBeLessThanOrEqual(20);
     expect(caja.height).toBeGreaterThanOrEqual(48);
-    // Cerrada, queda pegada al borde derecho de la pantalla.
-    expect(Math.round(caja.x + caja.width)).toBe(ancho);
+    // Cerrada, queda pegada al borde derecho del chat (que llega al borde de la pantalla salvo la barra de desplazamiento del sistema).
+    const bordeDelChat = await flecha.evaluate((el) => Math.round(((el as HTMLElement).offsetParent as HTMLElement).getBoundingClientRect().right));
+    expect(Math.round(caja.x + caja.width)).toBe(bordeDelChat);
+    expect(bordeDelChat).toBeGreaterThan(ancho - 30);
     // Con el color de la marca, no gris.
     const color = await flecha.evaluate((el) => getComputedStyle(el).color);
     expect(color).not.toBe("rgb(0, 0, 0)");
