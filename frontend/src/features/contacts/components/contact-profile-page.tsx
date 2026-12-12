@@ -60,7 +60,7 @@ const TIMELINE_ICON = {
 function useDestinoDeVuelta(): { href: string; nombre: string } | null {
   const volver = useSearchParams().get("volver");
   if (!volver || !volver.startsWith("/") || volver.startsWith("//") || volver.startsWith("/\\")) return null;
-  return { href: volver, nombre: volver.startsWith("/pipeline") ? "Embudo de ventas" : "Volver" };
+  return { href: volver, nombre: volver.startsWith("/pipeline") ? "Embudo de ventas" : volver.startsWith("/bandeja") ? "Bandeja" : "Volver" };
 }
 
 /** Contenedor: la página completa o el panel lateral (en ambos, las columnas se acomodan según el ancho disponible, no el de la pantalla). */

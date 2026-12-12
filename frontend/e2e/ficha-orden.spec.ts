@@ -69,7 +69,9 @@ test.describe("Ficha lateral: orden y bloques", () => {
     // El resumen ya no es una tarjeta aparte: está dentro del bloque del agente.
     const bloqueIa = ficha.locator("section").filter({ hasText: /^Agente IA y resumen/i });
     await expect(bloqueIa.getByText("Resumen IA", { exact: true })).toBeVisible();
-    await expect(bloqueIa.getByRole("switch", { name: "Agente de IA en esta conversación" })).toBeVisible();
+    // El interruptor ya no está en la ficha: está en el encabezado del chat.
+    await expect(bloqueIa.getByRole("switch")).toHaveCount(0);
+    await expect(app.getByRole("switch", { name: "Agente de IA en esta conversación" })).toBeVisible();
     // Las notas tienen su propio bloque, aparte de las etapas.
     const bloqueNotas = ficha.locator("section").filter({ has: app.getByRole("button", { name: "Notas", exact: true }) });
     await expect(bloqueNotas.getByPlaceholder("Nota fija sobre el cliente…")).toBeVisible();
@@ -161,7 +163,7 @@ test.describe("Ficha lateral: orden y bloques", () => {
     await expect(origen().getByText(/Entró por|Click-to-WhatsApp|Anuncio/)).toHaveCount(0);
     // Cada bloque guarda lo suyo: plegar «Origen» no pliega los demás.
     const ia = fichaDe(app).locator("section").filter({ hasText: /^Agente IA y resumen/i });
-    await expect(ia.getByRole("switch", { name: "Agente de IA en esta conversación" })).toBeVisible();
+    await expect(ia.getByText("Resumen IA", { exact: true })).toBeVisible();
     await expect(fichaDe(app).locator("section").filter({ hasText: /^Medios y archivos/i }).getByRole("button", { name: /^Medios y archivos/i })).toHaveAttribute("aria-expanded", "true");
     // Y se vuelve a abrir con otro toque (deja el navegador como estaba).
     await botonOrigen().click();
@@ -177,11 +179,11 @@ test.describe("Ficha lateral: orden y bloques", () => {
     await errores().getByRole("button", { name: /^Errores/i }).click();
     await ia().getByRole("button", { name: /^Agente IA y resumen/i }).click();
     await expect(errores().getByText("Media upload error")).toHaveCount(0);
-    await expect(ia().getByRole("switch", { name: "Agente de IA en esta conversación" })).toHaveCount(0);
+    await expect(ia().getByText("Resumen IA", { exact: true })).toHaveCount(0);
     await app.reload();
     await abrirFicha(app);
     await expect(errores().getByText("Media upload error")).toBeVisible();
-    await expect(ia().getByRole("switch", { name: "Agente de IA en esta conversación" })).toBeVisible();
+    await expect(ia().getByText("Resumen IA", { exact: true })).toBeVisible();
   });
 
   test("Identidad siempre está a la vista: tiene avatar, nombre y canal, y no se pliega", async ({ app }) => {
