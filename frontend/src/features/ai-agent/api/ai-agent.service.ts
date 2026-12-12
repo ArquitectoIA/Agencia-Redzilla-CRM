@@ -57,10 +57,15 @@ export interface TrainingStats {
   ready: boolean;
   windowSize: number;
   counts: Record<"PENDING" | "SENT_AS_IS" | "EDITED" | "UNUSED" | "SUPERSEDED", number>;
+  /** Lo único de la configuración que ve cualquier cargo: si el entrenamiento y el agente están encendidos. */
+  trainingMode: boolean;
+  enabled: boolean;
+  autoReply: boolean;
 }
 
 export const aiAgentService = {
   training: () => api.get<TrainingStats>("/ai/training"),
+  setTrainingMode: (enabled: boolean) => api.put<{ trainingMode: boolean; enabled: boolean; autoReply: boolean }>("/ai/training-mode", { enabled }),
   config: () => api.get<AgentConfig>("/ai/config"),
   update: (data: AgentConfigUpdate) => api.put<AgentConfig>("/ai/config", data),
   preview: (message: string) => api.post<PreviewResult>("/ai/preview", { message }),

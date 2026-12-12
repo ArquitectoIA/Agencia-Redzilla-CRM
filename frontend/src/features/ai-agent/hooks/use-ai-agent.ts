@@ -15,6 +15,25 @@ export function useTrainingStats() {
   return useQuery({ queryKey: ["ai", acc, "training"], queryFn: aiAgentService.training, enabled: !!acc });
 }
 
+/** Enciende o apaga el entrenamiento al instante (sin «Guardar cambios»): es un interruptor, no un formulario. */
+export function useSetTrainingMode() {
+  const acc = useSession((s) => s.activeAccountId);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: aiAgentService.setTrainingMode,
+    onSuccess: (data) => {
+      void qc.invalidateQueries({ queryKey: ["ai", acc, "training"] });
+      void qc.invalidateQueries({ queryKey: ["ai", acc, "config"] });
+      if (data.trainingMode && !data.enabled) toast.warning("Entrenamiento encendido, pero el agente está apagado", { description: "Un administrador debe encender el agente para que la IA empiece a proponer respuestas." });
+      else
+        toast.success(data.trainingMode ? "Entrenamiento encendido" : "Entrenamiento apagado", {
+          description: data.trainingMode ? "La IA dejará su respuesta en el chat y una persona la envía, la corrige o la descarta." : data.enabled && data.autoReply ? "La IA vuelve a responder sola." : "La IA no responderá sola a los clientes.",
+        });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
 export function useAiUsage() {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: ["ai", acc, "usage"], queryFn: aiAgentService.usage, enabled: !!acc });

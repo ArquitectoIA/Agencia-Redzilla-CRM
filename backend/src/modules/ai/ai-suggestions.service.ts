@@ -64,6 +64,13 @@ export class AiSuggestionsService {
     return this.pending(accountId, conversationId);
   }
 
+  /** Los chats de esta persona con una propuesta de la IA esperando, para marcarlos en la lista (un asesor, solo los suyos). */
+  async pendingConversationIds(): Promise<string[]> {
+    const { accountId } = TenantContext.current();
+    const rows = await this.prisma.aiSuggestion.findMany({ where: { accountId, status: 'PENDING' }, select: { conversationId: true }, orderBy: { createdAt: 'desc' }, take: 500 });
+    return this.inbox.visibleIds(rows.map((r) => r.conversationId));
+  }
+
   /** La persona descarta la propuesta pendiente: queda «no usada». */
   async discard(conversationId: string) {
     const { accountId, userId } = TenantContext.current();
