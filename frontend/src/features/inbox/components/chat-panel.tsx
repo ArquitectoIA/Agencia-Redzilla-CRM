@@ -409,7 +409,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         {/* El estado (plazo, IA, ventana) va siempre en su propia franja bajo el encabezado: así la fila de arriba no se amontona. */}
         {/* En el celular la franja de estado y «Programa el siguiente mensaje» comparten renglón: ventana a la izquierda, mensaje a la derecha. */}
         <div className="max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:border-b max-sm:border-border max-sm:bg-surface">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-1.5 empty:hidden max-sm:flex-none max-sm:border-b-0">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-1.5 empty:hidden max-sm:max-w-full max-sm:flex-none max-sm:border-b-0">
           <InsigniasDePlazo conversation={conversation} />
           {/* En el celular el interruptor del encabezado ya dice si la IA atiende: aquí sobra y quita sitio a la ventana. */}
           {botAtiende(conversation) && !enCelular ? (
@@ -421,7 +421,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         </div>
         {/* Celular: «Etiquetas» ocupa el lugar que tenía «Programar» (que ahora vive en el menú ⋮), a la derecha de la ventana. */}
         {!readOnly && enCelular ? (
-          <Button size="sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" className="ml-auto mr-2 text-muted">
+          <Button size="sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" className="mr-9 ml-auto text-muted">
             <Tag /> Etiquetas
           </Button>
         ) : null}

@@ -688,7 +688,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
           ) : (
           <div className={cn(enCelular && "flex items-end gap-2")}>
           {enCelular && mode === "reply" ? menuMas : null}
-          <div className={cn("flex items-end border py-2 transition focus-within:ring-4", enCelular ? "min-w-0 flex-1 gap-1 rounded-3xl px-2" : "gap-2 rounded-xl px-3", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>
+          <div className={cn("flex items-end border transition focus-within:ring-4", enCelular ? "min-w-0 flex-1 gap-1 rounded-3xl px-2 py-[5px]" : "gap-2 rounded-xl px-3 py-2", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>
             {mode === "reply" ? (
               <div className="flex shrink-0 items-center">
                 <EmojiPicker alElegir={insertar} ranura={ranuraDelPanel} stickers={{ conversationId: conversation.id, puedeEnviar: conversation.send.canSend && !windowClosed }} />
@@ -729,7 +729,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
                 }
               }}
               placeholder={mode === "note" ? (enCelular ? "Nota visible solo para el equipo" : "Nota visible solo para el equipo…") : enCelular ? "Escribe un mensaje" : "Escribe un mensaje · «/» para respuestas rápidas"}
-              className="max-h-44 min-h-6 min-w-0 flex-1 resize-none bg-transparent text-[14px] leading-6 outline-none placeholder:text-muted max-sm:[&::placeholder]:overflow-hidden max-sm:[&::placeholder]:text-ellipsis max-sm:[&::placeholder]:whitespace-nowrap"
+              className="max-h-44 min-h-6 min-w-0 flex-1 resize-none bg-transparent text-[14px] leading-6 outline-none max-sm:my-1 placeholder:text-muted max-sm:[&::placeholder]:overflow-hidden max-sm:[&::placeholder]:text-ellipsis max-sm:[&::placeholder]:whitespace-nowrap"
             />
             {/* En el celular, a la derecha del cuadro: el clip (con la biblioteca). Respuestas rápidas y nota interna van en el «+». */}
             {enCelular && mode === "reply" ? menuAdjuntar : null}
