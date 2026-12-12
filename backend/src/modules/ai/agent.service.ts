@@ -32,12 +32,6 @@ export interface UpdateAgentConfigInput {
   knowledgeBase?: string;
   qualificationCriteria?: { key: string; question: string }[];
   replyDelaySeconds?: number;
-  primaryProvider?: string;
-  primaryModel?: string;
-  fallbackProvider?: string;
-  fallbackModel?: string;
-  primaryApiKey?: string | null;
-  fallbackApiKey?: string | null;
   monthlyBudgetUsd?: number | null;
 }
 
@@ -242,8 +236,6 @@ export class AgentService {
     return {
       ...cfg,
       monthlyBudgetUsd: cfg.monthlyBudgetUsd === null ? null : Number(cfg.monthlyBudgetUsd),
-      primaryApiKey: this.crypto.mask(cfg.primaryApiKey ? this.crypto.decrypt(cfg.primaryApiKey) : null),
-      fallbackApiKey: this.crypto.mask(cfg.fallbackApiKey ? this.crypto.decrypt(cfg.fallbackApiKey) : null),
       monthSpendUsd: spend,
       providers: SUGGESTED_MODELS,
     };
@@ -254,9 +246,6 @@ export class AgentService {
     const data: Prisma.AiAgentConfigUpdateInput = {
       ...input,
       qualificationCriteria: input.qualificationCriteria as Prisma.InputJsonValue | undefined,
-      // Llaves: undefined = no cambia; null o '' = usar la de la plataforma.
-      primaryApiKey: input.primaryApiKey === undefined ? undefined : input.primaryApiKey ? this.crypto.encrypt(input.primaryApiKey) : null,
-      fallbackApiKey: input.fallbackApiKey === undefined ? undefined : input.fallbackApiKey ? this.crypto.encrypt(input.fallbackApiKey) : null,
     };
     await this.prisma.aiAgentConfig.upsert({ where: { accountId }, create: { accountId }, update: {} });
     await this.prisma.aiAgentConfig.update({ where: { accountId }, data });

@@ -5,8 +5,26 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { AgentService } from './agent.service.js';
 import { AiUsageService } from './ai-usage.service.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
+import { AiProvidersService } from './ai-providers.service.js';
+import { CATALOG_PROVIDER_IDS } from './providers/ai-provider.js';
 
-const providerEnum = z.enum(['anthropic', 'openai', 'gemini', 'openrouter', 'groq', 'mock']);
+const catalogEnum = z.enum(CATALOG_PROVIDER_IDS);
+
+const chainSchema = z.object({
+  chain: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(60).optional(),
+        provider: catalogEnum,
+        model: z.string().trim().min(1).max(120),
+        apiKey: z.string().trim().min(8).max(300).nullable().optional(),
+      }),
+    )
+    .min(1)
+    .max(5),
+});
+
+const testSchema = z.object({ provider: catalogEnum, model: z.string().trim().min(1).max(120), apiKey: z.string().trim().min(8).max(300).optional(), stepId: z.string().max(60).optional() });
 
 const configSchema = z
   .object({
@@ -19,12 +37,6 @@ const configSchema = z
     knowledgeBase: z.string().max(60_000),
     qualificationCriteria: z.array(z.object({ key: z.string().regex(/^[a-z0-9_]{2,30}$/), question: z.string().min(3).max(200) })).max(10),
     replyDelaySeconds: z.coerce.number().int().min(0).max(120),
-    primaryProvider: providerEnum,
-    primaryModel: z.string().min(1).max(80),
-    fallbackProvider: providerEnum,
-    fallbackModel: z.string().min(1).max(80),
-    primaryApiKey: z.string().max(300).nullable(),
-    fallbackApiKey: z.string().max(300).nullable(),
     monthlyBudgetUsd: z.coerce.number().nonnegative().nullable(),
   })
   .partial();
@@ -44,6 +56,7 @@ export class AiController {
     private readonly agent: AgentService,
     private readonly usage: AiUsageService,
     private readonly suggestions: AiSuggestionsService,
+    private readonly providersService: AiProvidersService,
   ) {}
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
@@ -56,6 +69,25 @@ export class AiController {
   @Put('config')
   updateConfig(@Body({ schema: configSchema }) body: z.infer<typeof configSchema>) {
     return this.agent.updateConfig(body);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Get('providers')
+  providers() {
+    return this.providersService.view();
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Put('providers')
+  replaceProviders(@Body({ schema: chainSchema }) body: z.infer<typeof chainSchema>) {
+    return this.providersService.replace(body.chain);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN')
+  @Post('providers/test')
+  @HttpCode(200)
+  testProvider(@Body({ schema: testSchema }) body: z.infer<typeof testSchema>) {
+    return this.providersService.test(body);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')

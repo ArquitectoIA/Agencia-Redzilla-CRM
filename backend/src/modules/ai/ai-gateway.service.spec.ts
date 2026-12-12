@@ -166,4 +166,32 @@ describe('AiGatewayService (cadena de proveedores)', () => {
     const { gateway } = setup({ steps: cadena3, fails: ['p1', 'p2', 'p3'] });
     await expect(gateway.run(ctx, req)).rejects.toThrow(/p1\/m1.*p2\/m2.*p3\/m3/);
   });
+
+  describe('probar un proveedor', () => {
+    it('responde ok con el tiempo y sin registrar consumo de la cuenta', async () => {
+      const { gateway, prisma, by } = setup({ steps: cadena3 });
+      const r = await gateway.probe('p1', 'm1', 'mi-llave');
+      expect(r.ok).toBe(true);
+      expect((by.p1.call as ReturnType<typeof vi.fn>).mock.calls[0][0]).toMatchObject({ model: 'm1', apiKey: 'mi-llave' });
+      expect(prisma.aiUsage.create).not.toHaveBeenCalled();
+    });
+
+    it('si falla, devuelve el motivo en vez de lanzar', async () => {
+      const { gateway } = setup({ fails: ['p1'] });
+      expect(await gateway.probe('p1', 'm1', 'k')).toMatchObject({ ok: false, error: 'caído' });
+    });
+
+    it('sin llave propia ni de la plataforma, lo dice sin llamar al proveedor', async () => {
+      const { gateway, by } = setup({ withoutPlatformKey: ['p1'] });
+      const r = await gateway.probe('p1', 'm1');
+      expect(r.ok).toBe(false);
+      expect(r.error).toMatch(/llave/i);
+      expect(by.p1.call).not.toHaveBeenCalled();
+    });
+
+    it('un proveedor desconocido no llama a nadie', async () => {
+      const { gateway } = setup();
+      expect(await gateway.probe('inventado', 'm')).toMatchObject({ ok: false });
+    });
+  });
 });

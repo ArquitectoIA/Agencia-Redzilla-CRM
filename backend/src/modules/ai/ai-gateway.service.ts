@@ -140,6 +140,20 @@ export class AiGatewayService {
     return free.map((d, i) => ({ ...d, key: null, isFallback: i > 0 }));
   }
 
+  /** Una llamada mínima para comprobar que un proveedor, modelo y llave responden. No se registra como consumo de la cuenta. */
+  async probe(providerName: string, model: string, apiKey?: string): Promise<{ ok: boolean; ms: number; error?: string }> {
+    const provider = this.providers.get(providerName);
+    if (!provider) return { ok: false, ms: 0, error: 'Proveedor desconocido' };
+    if (!apiKey && !provider.hasPlatformKey?.()) return { ok: false, ms: 0, error: 'No hay llave: pega una o pide que se configure la de la plataforma' };
+    const started = Date.now();
+    try {
+      await provider.call({ system: 'Responde solo: OK', messages: [{ role: 'user', content: 'Hola' }], maxTokens: 16, task: 'LAB', model, apiKey });
+      return { ok: true, ms: Date.now() - started };
+    } catch (err) {
+      return { ok: false, ms: Date.now() - started, error: (err as Error).message.slice(0, 200) };
+    }
+  }
+
   /** Un paso usa la llave de la plataforma si no trae una propia y el proveedor no es el de prueba. */
   private usesPlatformKey(step: ChainStep) {
     return !step.key && step.provider !== 'mock';
