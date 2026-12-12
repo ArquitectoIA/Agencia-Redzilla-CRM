@@ -86,7 +86,7 @@ export function BarraSuperior() {
       prepararSonido();
       sonarMensaje();
     }
-    // Modo compacto: encendido, se pliegan los menús (el lateral, las secciones de filtros y los bloques de la ficha); apagado, se abren todos.
+    // Modo compacto: solo contrae o abre el menú lateral principal.
     if (id === "compacto") {
       aplicarModoCompacto(usuarioId, valor);
     }

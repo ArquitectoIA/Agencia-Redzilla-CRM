@@ -24,9 +24,12 @@ export function Cantidad({ n, peligro, etiqueta }: { n: number; peligro?: boolea
   );
 }
 
-const CLAVE = (usuario: string) => `redzy:filtros-cerrados:${usuario}`;
+const CLAVE = (usuario: string) => `redzy:filtros-abiertos:${usuario}`;
 
-/** Qué secciones de la columna están cerradas: por persona, y se recuerda al volver (todas empiezan abiertas). */
+/** Lo que se ve abierto la primera vez: Atención y Etiquetas. Lo demás empieza cerrado; después manda lo que la persona haga. */
+const ABIERTAS_AL_INICIO = ["atencion", "etiquetas"];
+
+/** Qué secciones de la columna están abiertas: por persona, y se recuerda al volver. */
 const AVISO = "redzy:filtros-cerrados";
 const alSuscribir = (cb: () => void) => {
   window.addEventListener(AVISO, cb);
@@ -37,19 +40,6 @@ const alSuscribir = (cb: () => void) => {
   };
 };
 
-/** Las secciones de la columna de filtros de la Bandeja. */
-const SECCIONES = ["asesores", "canales", "etapas", "etiquetas", "otros", "sistema", "atencion", "reparto"];
-
-/** «Modo compacto»: pliega todas las secciones de la columna de filtros (true) o las deja todas abiertas (false) para esta persona. */
-export function plegarSeccionesDeFiltros(usuario: string, plegar: boolean) {
-  try {
-    localStorage.setItem(CLAVE(usuario), JSON.stringify(plegar ? SECCIONES : []));
-  } catch {
-    /* sin almacenamiento: no se recuerda */
-  }
-  window.dispatchEvent(new Event(AVISO));
-}
-
 function useSeccionAbierta(id: string) {
   const usuario = useSession((s) => s.user?.id) ?? "anonimo";
   // El texto guardado es el «estado»: así todas las copias de la columna (fija y desplegable) se mantienen iguales.
@@ -57,25 +47,25 @@ function useSeccionAbierta(id: string) {
     alSuscribir,
     () => {
       try {
-        return localStorage.getItem(CLAVE(usuario)) ?? "[]";
+        return localStorage.getItem(CLAVE(usuario)) ?? JSON.stringify(ABIERTAS_AL_INICIO);
       } catch {
-        return "[]";
+        return JSON.stringify(ABIERTAS_AL_INICIO);
       }
     },
-    () => "[]",
+    () => JSON.stringify(ABIERTAS_AL_INICIO),
   );
-  const cerradas = (() => {
+  const abiertas = (() => {
     try {
       return JSON.parse(guardado) as string[];
     } catch {
-      return [];
+      return ABIERTAS_AL_INICIO;
     }
   })();
-  const abierta = !cerradas.includes(id);
+  const abierta = abiertas.includes(id);
   const alternar = () => {
-    const siguientes = new Set(cerradas);
-    if (abierta) siguientes.add(id);
-    else siguientes.delete(id);
+    const siguientes = new Set(abiertas);
+    if (abierta) siguientes.delete(id);
+    else siguientes.add(id);
     try {
       localStorage.setItem(CLAVE(usuario), JSON.stringify([...siguientes]));
     } catch {
@@ -87,7 +77,7 @@ function useSeccionAbierta(id: string) {
 }
 
 /**
- * Una sección de la columna de filtros: título pequeño que abre y cierra la sección (empieza abierta y se recuerda por
+ * Una sección de la columna de filtros: título pequeño que abre y cierra la sección (Atención y Etiquetas empiezan abiertas, el resto cerradas; se recuerda por
  * persona), con «Quitar» cuando hay algo marcado y, si está cerrada, cuántos hay marcados dentro.
  */
 export function Seccion({ id, titulo, marcadas = 0, onQuitar, children }: { id: string; titulo: string; marcadas?: number; onQuitar?: () => void; children: ReactNode }) {

@@ -52,7 +52,7 @@ interface VistaState {
   /** Cuánto se oscurece (+) o aclara (−) la imagen propia, de -70 a 70. */
   fondoBrillo: number;
   setFondoBrillo: (valor: number) => void;
-  /** ¿Está abierta ahora la ficha del contacto? Solo lo usa el menú lateral para dejar sitio; no se guarda: al abrir un chat siempre arranca cerrada. */
+  /** ¿Dejó la persona abierta la ficha del contacto? `null` = nunca la tocó (entra cerrada). Se guarda en este navegador. */
   ficha: boolean | null;
   /** Menú lateral de solo íconos. */
   menuCompacto: boolean | null;
@@ -60,7 +60,7 @@ interface VistaState {
   setMenuCompacto: (compacto: boolean) => void;
 }
 
-const elegirGuardado = (s: VistaState) => ({ densidad: s.densidad, menuCompacto: s.menuCompacto, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoColor: s.fondoColor, fondoBrillo: s.fondoBrillo, verNotas: s.verNotas, verNotasDelSistema: s.verNotasDelSistema });
+const elegirGuardado = (s: VistaState) => ({ densidad: s.densidad, menuCompacto: s.menuCompacto, ficha: s.ficha, fondo: s.fondo, fondoPropio: s.fondoPropio, fondoColor: s.fondoColor, fondoBrillo: s.fondoBrillo, verNotas: s.verNotas, verNotasDelSistema: s.verNotasDelSistema });
 
 export const useVista = create<VistaState>()(
   persist(

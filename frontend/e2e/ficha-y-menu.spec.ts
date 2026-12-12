@@ -88,14 +88,20 @@ test.describe("Ficha del contacto", () => {
     await expect(ficha(app)).toHaveCount(0);
   });
 
-  test("la ficha arranca cerrada al abrir la página (también tras recargar)", async ({ app }) => {
+  test("la ficha entra cerrada la primera vez; en columna recuerda cómo se dejó tras recargar, y en medianas y celular vuelve a cerrada", async ({ app }) => {
     await abrirChat(app);
+    await expect(app.getByRole("button", { name: "Ver ficha" })).toBeVisible();
     await botonFicha(app).click();
     await expect(ficha(app)).toBeVisible();
     await app.reload();
     await expect(botonFicha(app)).toBeVisible();
-    await expect(ficha(app)).toHaveCount(0);
-    await expect(app.getByRole("button", { name: "Ver ficha" })).toBeVisible();
+    if (hayColumna(app)) {
+      await expect(ficha(app)).toBeVisible();
+      await botonFicha(app).click();
+    } else {
+      await expect(ficha(app)).toHaveCount(0);
+      await expect(app.getByRole("button", { name: "Ver ficha" })).toBeVisible();
+    }
   });
 
   test("en pantallas anchas se queda como la dejó la persona al cambiar de contacto", async ({ app }) => {
@@ -206,20 +212,20 @@ test.describe("Menú lateral", () => {
     await app.getByRole("button", { name: "Expandir menú" }).click();
   });
 
-  test("al abrir la ficha en una pantalla ancha pero no amplia, el menú se contrae solo para que el chat respire", async ({ app }) => {
-    test.skip(!hayColumna(app) || ancho(app) >= 1500, "Solo entre 1280 y 1499 px");
+  test("abrir o cerrar la ficha no mueve el menú lateral (en la Bandeja entra contraído)", async ({ app }) => {
+    test.skip(!hayColumna(app), "La columna fija solo existe desde 1280 px");
     await abrirChat(app);
-    await expect(lateral(app)).toHaveCSS("width", "248px");
+    await expect(lateral(app)).toHaveCSS("width", "68px");
     await botonFicha(app).click();
     await expect(lateral(app)).toHaveCSS("width", "68px");
     await botonFicha(app).click();
-    await expect(lateral(app)).toHaveCSS("width", "248px");
+    await expect(lateral(app)).toHaveCSS("width", "68px");
   });
 
-  test("en la Bandeja se contrae solo cuando la pantalla no es ancha, para dar sitio al chat", async ({ app }) => {
+  test("en la Bandeja el menú entra contraído (Modo Compacto de fábrica), en cualquier ancho", async ({ app }) => {
     test.skip(esMovil(app), "El celular usa la barra inferior");
     await abrir(app, "/bandeja");
-    await expect(lateral(app)).toHaveCSS("width", hayColumna(app) ? "248px" : "68px");
+    await expect(lateral(app)).toHaveCSS("width", "68px");
   });
 });
 

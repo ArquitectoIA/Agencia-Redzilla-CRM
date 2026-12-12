@@ -37,6 +37,16 @@ export const test = base.extend<Opciones & { app: Page }>({
       try {
         window.localStorage.setItem("redzy.pwa.install-guide-seen", "1");
         window.localStorage.setItem("redzy.pwa.push-prompt-seen", "1");
+        // De fábrica solo Atención y Etiquetas entran abiertas; las pruebas parten con todas las secciones abiertas, salvo la que
+        // pone «e2e.filtros-de-fabrica» (ver `secciones-de-filtros.spec.ts`).
+        const original = Storage.prototype.getItem;
+        Storage.prototype.getItem = function (clave: string) {
+          const valor = original.call(this, clave);
+          if (valor === null && clave.startsWith("redzy:filtros-abiertos:") && original.call(this, "e2e.filtros-de-fabrica") === null) {
+            return JSON.stringify(["asesores", "canales", "etapas", "etiquetas", "otros", "sistema", "atencion", "reparto"]);
+          }
+          return valor;
+        };
       } catch {
         /* sin almacenamiento */
       }

@@ -2,16 +2,26 @@ import { abrir, expect, test } from "./fixtures";
 import { abrirFiltros, filasDeSeccion, seccionDeFiltros, tituloDeSeccion } from "./ayudas-filtros";
 
 /**
- * Las secciones de la columna de filtros se abren y se cierran con su título. Empiezan abiertas, «Todas» nunca se cierra, y lo
+ * Las secciones de la columna de filtros se abren y se cierran con su título. De fábrica solo Atención y Etiquetas entran abiertas, «Todas» nunca se cierra, y lo
  * que cada persona deja cerrado se recuerda al recargar y al volver (por persona, en el navegador).
  */
 test.describe("Secciones de los filtros", () => {
-  test("empiezan abiertas, se cierran y se abren, y «Todas» no tiene título que cerrar", async ({ app }) => {
+  test("de fábrica solo Atención y Etiquetas entran abiertas; lo que se abre o cierra se recuerda", async ({ app }) => {
+    await app.addInitScript(() => window.localStorage.setItem("e2e.filtros-de-fabrica", "1"));
     await abrir(app, "/bandeja");
     await abrirFiltros(app);
-    for (const t of ["Canales y números", "Asesores", "Atención", "Reparto", "Etiquetas", "Otros"]) {
-      await expect(tituloDeSeccion(app, t)).toHaveAttribute("aria-expanded", "true");
-    }
+    for (const t of ["Atención", "Etiquetas"]) await expect(tituloDeSeccion(app, t)).toHaveAttribute("aria-expanded", "true");
+    for (const t of ["Canales y números", "Asesores", "Reparto", "Otros"]) await expect(tituloDeSeccion(app, t)).toHaveAttribute("aria-expanded", "false");
+    await tituloDeSeccion(app, "Asesores").click();
+    await app.reload();
+    await abrirFiltros(app);
+    await expect(tituloDeSeccion(app, "Asesores")).toHaveAttribute("aria-expanded", "true");
+    await expect(tituloDeSeccion(app, "Etiquetas")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("se cierran y se abren, y «Todas» no tiene título que cerrar", async ({ app }) => {
+    await abrir(app, "/bandeja");
+    await abrirFiltros(app);
     await expect(app.getByRole("button", { name: /^Sin responder/ })).toBeVisible();
     await tituloDeSeccion(app, "Atención").click();
     await expect(tituloDeSeccion(app, "Atención")).toHaveAttribute("aria-expanded", "false");
