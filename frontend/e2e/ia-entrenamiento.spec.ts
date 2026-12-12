@@ -20,7 +20,7 @@ test.describe("Entrenamiento del agente de IA (dueño)", () => {
 
   test("sin respuestas revisadas explica cómo empezar", async ({ app }) => {
     await app.route("**/api/ai/training", (r) => r.fulfill({ json: stats(0, 0) }));
-    await abrir(app, "/agente-ia");
+    await abrir(app, "/agente-ia?pestana=aprendizaje");
     const tarjeta = app.getByTestId("entrenamiento");
     await expect(tarjeta).toBeVisible();
     await expect(app.getByTestId("sin-datos-entrenamiento")).toBeVisible();
@@ -29,14 +29,14 @@ test.describe("Entrenamiento del agente de IA (dueño)", () => {
 
   test("con pocas respuestas muestra el porcentaje y dice que todavía no es momento", async ({ app }) => {
     await app.route("**/api/ai/training", (r) => r.fulfill({ json: stats(10, 9) }));
-    await abrir(app, "/agente-ia");
+    await abrir(app, "/agente-ia?pestana=aprendizaje");
     await expect(app.getByTestId("acierto")).toHaveText("90 % de acierto");
     await expect(app.getByTestId("recomendacion")).toContainText("Todavía no es momento");
   });
 
   test("con 30 respuestas y 90 % recomienda pasar a modo activo, pero el entrenamiento sigue como estaba", async ({ app }) => {
     await app.route("**/api/ai/training", (r) => r.fulfill({ json: stats(30, 28) }));
-    await abrir(app, "/agente-ia");
+    await abrir(app, "/agente-ia?pestana=aprendizaje");
     await expect(app.getByTestId("recomendacion")).toContainText("Tú decides cuándo");
     const interruptor = app.getByTestId("entrenamiento").getByRole("switch", { name: "Modo entrenamiento" });
     const antes = await interruptor.getAttribute("aria-checked");
@@ -53,7 +53,7 @@ test.describe("Entrenamiento del agente de IA (dueño)", () => {
       estado = { trainingMode: (enviado as { enabled: boolean }).enabled, enabled: true, autoReply: true };
       await route.fulfill({ json: estado });
     });
-    await abrir(app, "/agente-ia");
+    await abrir(app, "/agente-ia?pestana=aprendizaje");
     const interruptor = app.getByTestId("entrenamiento").getByRole("switch", { name: "Modo entrenamiento" });
     await expect(interruptor).toHaveAttribute("aria-checked", "false");
     await interruptor.click();
@@ -66,7 +66,7 @@ test.describe("Entrenamiento del agente de IA (dueño)", () => {
 
   test("si el agente está apagado en la cuenta lo avisa, porque entonces no propondría nada", async ({ app }) => {
     await app.route("**/api/ai/training", (r) => r.fulfill({ json: stats(0, 0, { trainingMode: true, enabled: false, autoReply: true }) }));
-    await abrir(app, "/agente-ia");
+    await abrir(app, "/agente-ia?pestana=aprendizaje");
     await expect(app.getByTestId("agente-apagado")).toContainText("apagado");
   });
 });
@@ -74,12 +74,12 @@ test.describe("Entrenamiento del agente de IA (dueño)", () => {
 test.describe("Entrenamiento del agente de IA (asesor)", () => {
   test.use({ rol: "asesor" });
 
-  test("el asesor ve «Agente de IA» en el menú y solo la tarjeta de entrenamiento, sin instrucciones ni llaves", async ({ app }, testInfo) => {
+  test("el asesor ve «Agente IA» en el menú y solo la tarjeta de entrenamiento, sin instrucciones ni llaves", async ({ app }, testInfo) => {
     await app.route("**/api/ai/training", (r) => r.fulfill({ json: stats(0, 0) }));
     await abrir(app, "/agente-ia");
     await expect(app.getByTestId("entrenamiento")).toBeVisible();
     // El menú inferior del celular no trae esta sección para ningún cargo (ya era así): allí se entra por la dirección.
-    if (!testInfo.project.name.startsWith("movil")) await expect(app.getByRole("link", { name: "Agente de IA" }).first()).toBeVisible();
+    if (!testInfo.project.name.startsWith("movil")) await expect(app.getByRole("link", { name: "Agente IA" }).first()).toBeVisible();
     await expect(app.getByText("Instrucciones y conocimiento")).toHaveCount(0);
     await expect(app.getByText("Llave propia")).toHaveCount(0);
     await expect(app.getByRole("button", { name: "Guardar cambios" })).toHaveCount(0);
@@ -94,7 +94,7 @@ test.describe("Entrenamiento del agente de IA (asesor)", () => {
       estado = { trainingMode: (enviado as { enabled: boolean }).enabled, enabled: true, autoReply: true };
       await route.fulfill({ json: estado });
     });
-    await abrir(app, "/agente-ia");
+    await abrir(app, "/agente-ia?pestana=aprendizaje");
     const interruptor = app.getByTestId("entrenamiento").getByRole("switch", { name: "Modo entrenamiento" });
     await expect(interruptor).toBeEnabled();
     await interruptor.click();
@@ -111,7 +111,7 @@ test.describe("Entrenamiento: apagarlo no deja a la IA escribiendo sola sin que 
 
     test("con el entrenamiento encendido y «Responde solo» encendido, el asesor no puede apagarlo y se le dice por qué", async ({ app }) => {
       await app.route("**/api/ai/training", (r) => r.fulfill({ json: stats(0, 0, encendidoYResponde) }));
-      await abrir(app, "/agente-ia");
+      await abrir(app, "/agente-ia?pestana=aprendizaje");
       const interruptor = app.getByTestId("entrenamiento").getByRole("switch", { name: "Modo entrenamiento" });
       await expect(interruptor).toHaveAttribute("aria-checked", "true");
       await expect(interruptor).toBeDisabled();
@@ -120,7 +120,7 @@ test.describe("Entrenamiento: apagarlo no deja a la IA escribiendo sola sin que 
 
     test("si apagarlo es inofensivo («Responde solo» apagado), el asesor sí puede", async ({ app }) => {
       await app.route("**/api/ai/training", (r) => r.fulfill({ json: stats(0, 0, { ...encendidoYResponde, autoReply: false }) }));
-      await abrir(app, "/agente-ia");
+      await abrir(app, "/agente-ia?pestana=aprendizaje");
       await expect(app.getByTestId("entrenamiento").getByRole("switch", { name: "Modo entrenamiento" })).toBeEnabled();
       await expect(app.getByTestId("apagar-solo-dueno")).toHaveCount(0);
     });
@@ -132,7 +132,7 @@ test.describe("Entrenamiento: apagarlo no deja a la IA escribiendo sola sin que 
         estado = { trainingMode: true, enabled: false, autoReply: true };
         await route.fulfill({ json: estado });
       });
-      await abrir(app, "/agente-ia");
+      await abrir(app, "/agente-ia?pestana=aprendizaje");
       await app.getByTestId("entrenamiento").getByRole("switch", { name: "Modo entrenamiento" }).click();
       await expect(app.getByTestId("agente-apagado")).toContainText("administrador");
     });
@@ -143,7 +143,7 @@ test.describe("Entrenamiento: apagarlo no deja a la IA escribiendo sola sin que 
 
     test("el dueño sí puede apagarlo aunque «Responde solo» esté encendido", async ({ app }) => {
       await app.route("**/api/ai/training", (r) => r.fulfill({ json: stats(0, 0, encendidoYResponde) }));
-      await abrir(app, "/agente-ia");
+      await abrir(app, "/agente-ia?pestana=aprendizaje");
       await expect(app.getByTestId("entrenamiento").getByRole("switch", { name: "Modo entrenamiento" })).toBeEnabled();
     });
   });
@@ -154,6 +154,6 @@ test.describe("Entrenamiento del agente de IA (observador)", () => {
 
   test("el observador no tiene la página en el menú", async ({ app }) => {
     await abrir(app, "/bandeja");
-    await expect(app.getByRole("link", { name: "Agente de IA" })).toHaveCount(0);
+    await expect(app.getByRole("link", { name: "Agente IA" })).toHaveCount(0);
   });
 });

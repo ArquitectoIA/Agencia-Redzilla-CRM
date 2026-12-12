@@ -5,9 +5,18 @@ import { ArrowDown, ArrowUp, Bot, KeyRound, Plus, ShieldAlert, Trash2, Zap } fro
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardHeader, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { useProviders, useSaveProviders, useTestProvider } from "../hooks/use-ai-agent";
-import type { ChainStepInput, ChainStepView, Provider, ProviderTestResult, ProvidersView } from "../api/ai-agent.service";
+import type { AiRole, ChainStepInput, ChainStepView, Provider, ProviderTestResult, ProvidersView } from "../api/ai-agent.service";
 
 const MAX_PASOS = 5;
+
+/** El proveedor de mentira se llama «mock» por dentro; en pantalla es la IA de prueba. */
+const nombreDe = (p: string) => (p === "mock" ? "IA de prueba" : p);
+
+/** Los dos roles de la IA, con la explicación de una línea que ve quien configura. */
+export const ROLES: Record<AiRole, { titulo: string; que: string; id: string }> = {
+  ATENCION: { titulo: "Atención al cliente", que: "La IA que habla con tus clientes: responde o sugiere la respuesta al asesor.", id: "atencion" },
+  INTERNO: { titulo: "Trabajo interno", que: "La IA que nunca habla con clientes: resume, etiqueta, califica y aprende de todas las conversaciones.", id: "interno" },
+};
 
 interface Fila {
   /** Identidad estable en pantalla (el id real puede faltar mientras se usa la cadena por defecto) */
@@ -29,15 +38,17 @@ const desdeVista = (c: ChainStepView): Fila => ({ clave: c.id ?? `n-${c.position
  * «Proveedores de IA»: la cadena de modelos de la cuenta (de 1 a 5), probados en orden hasta que uno responde. Por defecto
  * son gratuitos; cada cuenta puede cambiar el orden o poner su propia llave. Las llaves guardadas nunca se ven completas.
  */
-export function ProveedoresCard() {
-  const { data, isPending } = useProviders();
+export function ProveedoresCard({ role }: { role: AiRole }) {
+  const { data, isPending } = useProviders(role);
   if (isPending || !data) return <Skeleton className="h-64 rounded-2xl" />;
   // Al guardar, la cadena que vuelve del servidor reinicia el editor con lo ya guardado.
-  return <ProveedoresEditor key={JSON.stringify(data.chain)} data={data} />;
+  return <ProveedoresEditor key={`${role}-${data.usesAttentionChain}-${JSON.stringify(data.chain)}`} role={role} data={data} />;
 }
 
-function ProveedoresEditor({ data }: { data: ProvidersView }) {
-  const guardar = useSaveProviders();
+function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }) {
+  const guardar = useSaveProviders(role);
+  // El trabajo interno sin cadena propia empieza sin filas; «Crear una cadena propia» las abre.
+  const [creando, setCreando] = useState(false);
   const probar = useTestProvider();
   const [filas, setFilas] = useState<Fila[]>(() => data.chain.map(desdeVista));
   const [resultados, setResultados] = useState<Record<string, ProviderTestResult>>({});
@@ -55,7 +66,7 @@ function ProveedoresEditor({ data }: { data: ProvidersView }) {
 
   const original = JSON.stringify(data.chain.map((c) => [c.id, c.provider, c.model]));
   const actual = JSON.stringify(filas.map((f) => [f.id, f.provider, f.model]));
-  const sucio = original !== actual || filas.some((f) => f.nuevaLlave || f.quitarLlave) || data.isDefault;
+  const sucio = original !== actual || filas.some((f) => f.nuevaLlave || f.quitarLlave) || data.isDefault || creando;
 
   function enviar() {
     const chain: ChainStepInput[] = filas.map((f) => ({
@@ -74,15 +85,47 @@ function ProveedoresEditor({ data }: { data: ProvidersView }) {
     );
   }
 
-  return (
-    <Card data-testid="proveedores">
-      <CardHeader
-        title="Proveedores de IA"
-        description="Se prueban en orden: si el primero falla, responde el siguiente. Por defecto son gratuitos; si quieres, pon tu propia llave o cambia el orden."
-        action={
-          <Button variant="primary" size="sm" data-testid="guardar-proveedores" onClick={enviar} disabled={!sucio || filas.some((f) => !f.model.trim())} loading={guardar.isPending}>
-            Guardar proveedores
+  const rol = ROLES[role];
+
+  function crearPropia() {
+    const primero = catalogo.find((c) => c.free) ?? catalogo[0];
+    setFilas([{ clave: "semilla", id: null, provider: primero.provider, model: primero.models[0] ?? "", hasOwnKey: false, keyMask: null, nuevaLlave: "", quitarLlave: false }]);
+    setCreando(true);
+  }
+
+  // El trabajo interno sin cadena propia usa la de atención al cliente: se dice y se ofrece crear una propia.
+  if (data.usesAttentionChain && !creando) {
+    return (
+      <Card data-testid={`proveedores-${rol.id}`}>
+        <CardHeader title={rol.titulo} description={rol.que} />
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <p data-testid="usa-cadena-de-atencion" className="text-sm text-muted">
+            Usa la misma cadena de proveedores que la atención al cliente. Crea una propia si quieres otro orden, otros modelos o tu propia llave.
+          </p>
+          <Button size="sm" onClick={crearPropia}>
+            <Plus /> Crear una cadena propia
           </Button>
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <Card data-testid={`proveedores-${rol.id}`}>
+      <CardHeader
+        title={rol.titulo}
+        description={`${rol.que} Se prueban en orden: si el primero falla, responde el siguiente. Por defecto son gratuitos; si quieres, pon tu propia llave o cambia el orden.`}
+        action={
+          <div className="flex flex-wrap justify-end gap-2">
+            {role === "INTERNO" ? (
+              <Button size="sm" variant="ghost" onClick={() => guardar.mutate([])} loading={guardar.isPending} disabled={creando}>
+                Usar la cadena de atención al cliente
+              </Button>
+            ) : null}
+            <Button variant="primary" size="sm" data-testid="guardar-proveedores" onClick={enviar} disabled={!sucio || filas.some((f) => !f.model.trim())} loading={guardar.isPending}>
+              Guardar proveedores
+            </Button>
+          </div>
         }
       />
       <div className="space-y-3 p-5">
@@ -102,7 +145,7 @@ function ProveedoresEditor({ data }: { data: ProvidersView }) {
               <div className="flex flex-wrap items-center gap-2">
                 <Bot className="size-4 text-brand" />
                 <p className="font-semibold">{i === 0 ? "Principal" : `Respaldo ${i}`}</p>
-                <span className="text-sm text-muted">{entrada?.label ?? f.provider}</span>
+                <span className="text-sm text-muted">{entrada?.label ?? nombreDe(f.provider)}</span>
                 {gratuito ? <Badge tone="success">Gratuito</Badge> : f.hasOwnKey || f.nuevaLlave ? <Badge tone="brand">Llave propia</Badge> : null}
                 <div className="ml-auto flex items-center gap-1">
                   <Button size="icon" variant="ghost" aria-label="Subir" disabled={i === 0} onClick={() => mover(i, -1)}>
@@ -130,7 +173,7 @@ function ProveedoresEditor({ data }: { data: ProvidersView }) {
                         {c.label}
                       </option>
                     ))}
-                    {!entrada ? <option value={f.provider}>{f.provider}</option> : null}
+                    {!entrada ? <option value={f.provider}>{nombreDe(f.provider)}</option> : null}
                   </Select>
                 </Field>
                 <Field label="Modelo">
