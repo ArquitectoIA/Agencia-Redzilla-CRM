@@ -27,6 +27,7 @@ export function MenuDelChat({
   sinArchivar = false,
   abierto,
   onAbiertoChange,
+  extras,
   children,
 }: {
   c: ConversationListItem;
@@ -36,6 +37,8 @@ export function MenuDelChat({
   sinArchivar?: boolean;
   abierto?: boolean;
   onAbiertoChange?: (v: boolean) => void;
+  /** Opciones de más para el celular (el encabezado del chat las pasa aquí en vez de dejarlas en la caja de respuesta). */
+  extras?: ReactNode;
   children: ReactNode;
 }) {
   const personal = useEstadoPersonal(c.id);
@@ -54,6 +57,8 @@ export function MenuDelChat({
   const [silencioAMedida, setSilencioAMedida] = useState(false);
   // En el celular el submenú lateral no cabe: «Silenciar notificaciones» abre una ventanita con las mismas opciones.
   const hayEscritorio = useMediaQuery(ANCHO.escritorio);
+  // En el celular el menú se ordena por importancia: silenciar, fijar, no leído, y luego etiquetas, favoritos y archivar.
+  const celular = useMediaQuery("(max-width: 639px)");
   const [eligiendoSilencio, setEligiendoSilencio] = useState(false);
   const [horasSilencio, setHorasSilencio] = useState("");
   const horas = Number(horasSilencio);
@@ -61,17 +66,29 @@ export function MenuDelChat({
   const [programando, setProgramando] = useState(false);
   const [etiquetando, setEtiquetando] = useState(false);
 
+  const archivarItem = sinArchivar ? null : (
+    <DropdownItem onSelect={() => personal.archivar.mutate(!archivada)} className={celular ? "font-semibold text-brand data-[highlighted]:bg-brand/10 [&_svg]:text-brand" : undefined}>
+      {archivada ? <ArchiveRestore /> : <Archive />}
+      {archivada ? "Desarchivar chat" : "Archivar chat"}
+    </DropdownItem>
+  );
+  const favoritoItem = puedeBloquear ? (
+    <DropdownItem onSelect={() => personal.favorito.mutate(!c.favorite)}>
+      <Star /> {c.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
+    </DropdownItem>
+  ) : null;
+  const etiquetasItem = (
+    <DropdownItem onSelect={() => setEtiquetando(true)}>
+      <Tag /> Etiquetas…
+    </DropdownItem>
+  );
+
   return (
     <>
       <DropdownMenu open={menuAbierto} onOpenChange={setMenuAbierto}>
         <DropdownTrigger asChild>{children}</DropdownTrigger>
         <DropdownContent align="end">
-          {sinArchivar ? null : (
-            <DropdownItem onSelect={() => personal.archivar.mutate(!archivada)}>
-              {archivada ? <ArchiveRestore /> : <Archive />}
-              {archivada ? "Desarchivar chat" : "Archivar chat"}
-            </DropdownItem>
-          )}
+          {celular ? null : archivarItem}
           {puedeBloquear ? (
             c.muted ? (
               <DropdownItem onSelect={() => personal.silenciar.mutate(null)}>
@@ -110,14 +127,16 @@ export function MenuDelChat({
               <MailCheck /> Marcar como no leído
             </DropdownItem>
           )}
-          {puedeBloquear ? (
-            <DropdownItem onSelect={() => personal.favorito.mutate(!c.favorite)}>
-              <Star /> {c.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
-            </DropdownItem>
+          {celular ? null : favoritoItem}
+          {celular ? null : etiquetasItem}
+          {celular ? (
+            <>
+              {etiquetasItem}
+              {favoritoItem}
+              {archivarItem}
+            </>
           ) : null}
-          <DropdownItem onSelect={() => setEtiquetando(true)}>
-            <Tag /> Etiquetas…
-          </DropdownItem>
+          {celular ? extras : null}
           {puedeBloquear ? (
             <DropdownItem onSelect={() => setProgramando(true)}>
               <AlarmClock /> Programar recordatorio…

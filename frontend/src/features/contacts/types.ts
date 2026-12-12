@@ -398,3 +398,11 @@ export interface PersonChange {
   diff: Record<string, unknown> | null;
   at: string;
 }
+
+/** Avance en vivo de una exportación con chats: cada línea es un contacto o un archivo que va entrando al zip (la más nueva primero). */
+export type AvanceExportacion = {
+  total: number;
+  hechos: number;
+  terminado: boolean;
+  recientes: { tipo: "chat" | "archivo"; texto: string; detalle: string }[];
+};

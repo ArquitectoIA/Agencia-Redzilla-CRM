@@ -10,6 +10,10 @@ export class AnthropicProvider implements AiProvider {
   readonly name = 'anthropic';
   private readonly clients = new Map<string, Anthropic>();
 
+  hasPlatformKey() {
+    return !!env().ANTHROPIC_API_KEY;
+  }
+
   private client(apiKey?: string) {
     const key = apiKey || env().ANTHROPIC_API_KEY;
     if (!key) throw new AiProviderError('No hay llave de Anthropic configurada', this.name, false);

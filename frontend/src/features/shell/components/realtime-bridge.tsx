@@ -11,6 +11,7 @@ import { inboxKeys } from "@/features/inbox/hooks/use-inbox";
 import { inboxService } from "@/features/inbox/api/inbox.service";
 import { combinarMensaje, mezclarMensajes } from "@/features/inbox/lib/mensajes";
 import { debeSonar, prepararSonido, sonarMensaje } from "@/features/inbox/lib/sonido";
+import { useBarra } from "../store/barra.store";
 import { pushService } from "@/features/push/api/push.service";
 import type { ConversationListItem, Message } from "@/features/inbox/types";
 
@@ -49,6 +50,8 @@ export function RealtimeBridge() {
     // o si hay silencio general, no suena: mejor callar que sonar sobre algo que la persona silenció.
     const sonarSiCorresponde = async (m: Message) => {
       if (m.direction !== "INBOUND" || m.senderType !== "CONTACT") return;
+      // El interruptor «Notificaciones» de la barra de arriba apaga el tono.
+      if (!useBarra.getState().activas.notificaciones) return;
       try {
         const abiertaYVisible = window.location.pathname.includes(`/bandeja/${m.conversationId}`) && document.visibilityState === "visible";
         if (abiertaYVisible) return;

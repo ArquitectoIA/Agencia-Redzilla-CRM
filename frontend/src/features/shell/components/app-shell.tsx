@@ -12,6 +12,9 @@ import { MobileNav, estaEnUnChat } from "./mobile-nav";
 import { RealtimeBridge } from "./realtime-bridge";
 import { VistaSync } from "./vista-sync";
 import { CommandPalette } from "./command-palette";
+import { BarraSuperior } from "./barra-superior";
+import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
+import { ENTRADA_ESCALA_KEY } from "../entrada";
 import { PushBootstrap } from "@/features/push";
 
 /** Aplica el color de la marca blanca de la cuenta activa (cambia color y logo, nunca la estructura). */
@@ -31,6 +34,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // Justo después de iniciar sesión, la pantalla aparece al 50 % de opacidad y llega al 100 % (la marca la deja el formulario de acceso).
+  const [entrada] = useState(() => {
+    try {
+      return typeof window !== "undefined" && window.sessionStorage.getItem(ENTRADA_ESCALA_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    if (entrada) window.sessionStorage.removeItem(ENTRADA_ESCALA_KEY);
+  }, [entrada]);
+  // Cuenta suspendida por falta de pago: solo puede entrar a Suscripción para pagar.
+  const { bloqueada } = useEstadoDelPlan();
+  const soloSuscripcion = bloqueada && !pathname.startsWith("/suscripcion");
+  useEffect(() => {
+    if (soloSuscripcion) router.replace("/suscripcion");
+  }, [soloSuscripcion, router]);
 
   useEffect(() => {
     if (status === "loading") void refreshSession();
@@ -58,13 +78,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex h-dvh overflow-hidden">
+    <div className={cn("flex h-dvh overflow-hidden", entrada && "entrada-opacidad")}>
       <BrandingStyle />
       <RealtimeBridge />
       <PushBootstrap />
       <VistaSync />
       <Sidebar onOpenPalette={() => setPaletteOpen(true)} />
-      <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto md:pb-0", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>{children}</main>
+      {/* El menú lateral y la barra de arriba forman un marco oscuro; el contenido se asoma con la esquina de arriba a la izquierda curva. */}
+      <div className="flex min-w-0 flex-1 flex-col md:bg-sidebar">
+        <BarraSuperior />
+        <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>{soloSuscripcion ? null : children}</main>
+      </div>
       <MobileNav />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
     </div>

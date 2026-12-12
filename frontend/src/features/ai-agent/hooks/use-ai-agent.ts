@@ -10,6 +10,28 @@ export function useAgentConfig() {
   return useQuery({ queryKey: ["ai", acc, "config"], queryFn: aiAgentService.config, enabled: !!acc });
 }
 
+export function useProviders(enabled = true) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["ai", acc, "providers"], queryFn: aiAgentService.providers, enabled: !!acc && enabled });
+}
+
+export function useSaveProviders() {
+  const acc = useSession((s) => s.activeAccountId);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: aiAgentService.saveProviders,
+    onSuccess: (data) => {
+      qc.setQueryData(["ai", acc, "providers"], data);
+      toast.success("Proveedores de IA guardados");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
+export function useTestProvider() {
+  return useMutation({ mutationFn: aiAgentService.testProvider });
+}
+
 export function useTrainingStats() {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: ["ai", acc, "training"], queryFn: aiAgentService.training, enabled: !!acc });

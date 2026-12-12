@@ -41,6 +41,18 @@ describe('exportar medios', () => {
     expect(getMedia).not.toHaveBeenCalled();
   });
 
+  it('cuenta lo que va pasando: cada contacto con su número y cada archivo que entra al zip', async () => {
+    const { svc } = servicio(mensajes);
+    const avance = { chat: vi.fn(), archivo: vi.fn() };
+    await TenantContext.run(dueno, () =>
+      svc.armar([{ id: 'p1', name: 'Ana', phone: '300' }, { id: 'p2', name: null, phone: '' }], { images: true, documents: true }, undefined, avance),
+    );
+    expect(avance.chat).toHaveBeenNthCalledWith(1, 'Ana', 4, 1);
+    expect(avance.chat).toHaveBeenNthCalledWith(2, 'Sin nombre', 4, 2);
+    expect(avance.archivo).toHaveBeenCalledWith(expect.stringMatching(/\.pdf$/), 'Ana-300/documentos');
+    expect(avance.archivo).toHaveBeenCalledTimes(4); // 2 archivos por contacto
+  });
+
   it('descarga solo los tipos elegidos y los guarda por carpeta', async () => {
     const { svc, getMedia } = servicio(mensajes);
     const partes = await TenantContext.run(dueno, () => svc.armar([{ id: 'p1', name: 'Ana', phone: '300' }], { images: true, documents: true }));

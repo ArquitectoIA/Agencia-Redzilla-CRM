@@ -20,7 +20,7 @@ describe('origen de una carga', () => {
 });
 
 describe('asesor y etiquetas de una carga', () => {
-  const crear = (prisma: unknown) => new ContactsFilesService(prisma as never, {} as never, {} as never, {} as never) as unknown as {
+  const crear = (prisma: unknown) => new ContactsFilesService(prisma as never, {} as never, {} as never, {} as never, {} as never) as unknown as {
     loadOwner(a: string, me: string, o?: string | null): Promise<string | null>;
     loadTags(a: string, ids: string[]): Promise<{ id: string; name: string }[]>;
   };

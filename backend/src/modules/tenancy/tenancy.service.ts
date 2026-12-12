@@ -7,6 +7,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { CreateAccountInput, CreateAgencyInput, UpdateAccountSettingsInput } from './tenancy.schemas.js';
 import { AccountBootstrapService } from './account-bootstrap.service.js';
+import { ChannelsService } from '../channels/channels.service.js';
 
 @Injectable()
 export class TenancyService {
@@ -16,6 +17,7 @@ export class TenancyService {
     private readonly passwords: PasswordService,
     private readonly audit: AuditService,
     private readonly bootstrap: AccountBootstrapService,
+    private readonly channels: ChannelsService,
   ) {}
 
   // ───────────── Panel central (operador de plataforma) ─────────────
@@ -51,9 +53,12 @@ export class TenancyService {
       _sum: { costUsd: true },
     });
     const spendByAccount = new Map(spend.map((s) => [s.accountId, Number(s._sum.costUsd ?? 0)]));
+    // Cómo conecta WhatsApp cada cuenta (API oficial o coexistencia), por el servicio del módulo de canales.
+    const lines = await this.channels.whatsappLines(accounts.map((a) => a.id));
     return accounts.map(({ _count, ...a }) => ({
       ...a,
       counts: _count,
+      whatsappModes: lines.get(a.id)?.modes ?? [],
       aiSpendMonthUsd: spendByAccount.get(a.id) ?? 0,
     }));
   }
@@ -62,7 +67,8 @@ export class TenancyService {
     await this.ensureSlugFree('account', input.slug);
     const result = await this.prisma.$transaction(async (tx) => {
       const account = await tx.account.create({
-        data: { agencyId: input.agencyId, name: input.name, slug: input.slug, niche: input.niche },
+        // Toda cuenta nueva empieza en DEMO gratuita por 3 días; vencida, queda suspendida hasta elegir un plan y pagar.
+        data: { agencyId: input.agencyId, name: input.name, slug: input.slug, niche: input.niche, plan: 'Demo', planVenceEl: new Date(Date.now() + 3 * 86_400_000) },
       });
       let invitationToken: string | undefined;
       if (input.ownerPassword) {
@@ -100,6 +106,26 @@ export class TenancyService {
   async setAccountStatus(accountId: string, status: 'ACTIVE' | 'SUSPENDED') {
     const account = await this.prisma.account.update({ where: { id: accountId }, data: { status } });
     await this.audit.log(`account.${status.toLowerCase()}`, 'Account', accountId);
+    return account;
+  }
+
+  async setAccountPlan(accountId: string, plan: string) {
+    const account = await this.prisma.account.update({ where: { id: accountId }, data: { plan } });
+    await this.audit.log('account.plan_changed', 'Account', accountId, { plan });
+    return account;
+  }
+
+  /** Fecha de corte del plan (mediodía UTC, para que no cambie de día según la zona horaria). Null la quita. */
+  async setAccountPlanDue(accountId: string, vence: string | null) {
+    const planVenceEl = vence ? new Date(`${vence}T12:00:00.000Z`) : null;
+    const account = await this.prisma.account.update({ where: { id: accountId }, data: { planVenceEl } });
+    await this.audit.log('account.plan_due_changed', 'Account', accountId, { vence });
+    return account;
+  }
+
+  async setAccountPlanPeriod(accountId: string, periodo: string) {
+    const account = await this.prisma.account.update({ where: { id: accountId }, data: { planPeriodo: periodo } });
+    await this.audit.log('account.plan_period_changed', 'Account', accountId, { periodo });
     return account;
   }
 

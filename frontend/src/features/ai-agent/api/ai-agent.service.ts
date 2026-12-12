@@ -1,6 +1,50 @@
 import { api } from "@/lib/api/client";
 
-export type Provider = "anthropic" | "openai" | "gemini" | "openrouter" | "mock";
+export type Provider = "anthropic" | "openai" | "gemini" | "openrouter" | "groq" | "mock";
+
+export interface ProviderCatalogEntry {
+  provider: Provider;
+  label: string;
+  /** Tiene plan gratuito que la plataforma usa por defecto */
+  free: boolean;
+  /** El proveedor puede usar lo que se le envía para mejorar sus productos */
+  mayUseData: boolean;
+  models: string[];
+}
+
+export interface ChainStepView {
+  /** Vacío mientras la cuenta usa la cadena por defecto (aún no guardó la suya) */
+  id: string | null;
+  position: number;
+  provider: Provider;
+  model: string;
+  hasOwnKey: boolean;
+  /** ••••abcd; la llave completa nunca llega al navegador */
+  keyMask: string | null;
+  free: boolean;
+  mayUseData: boolean;
+}
+
+export interface ProvidersView {
+  isDefault: boolean;
+  usingTestAi: boolean;
+  chain: ChainStepView[];
+  catalog: ProviderCatalogEntry[];
+}
+
+/** apiKey omitida = conserva la llave del paso; null = la borra (usa la de la plataforma); texto = la reemplaza. */
+export interface ChainStepInput {
+  id?: string;
+  provider: Provider;
+  model: string;
+  apiKey?: string | null;
+}
+
+export interface ProviderTestResult {
+  ok: boolean;
+  ms: number;
+  error?: string;
+}
 
 export interface AgentConfig {
   accountId: string;
@@ -14,13 +58,6 @@ export interface AgentConfig {
   knowledgeBase: string;
   qualificationCriteria: { key: string; question: string }[];
   replyDelaySeconds: number;
-  primaryProvider: Provider;
-  primaryModel: string;
-  fallbackProvider: Provider;
-  fallbackModel: string;
-  /** Enmascaradas (••••abcd) o null = llave de la plataforma */
-  primaryApiKey: string | null;
-  fallbackApiKey: string | null;
   monthlyBudgetUsd: number | null;
   monthSpendUsd: number;
   providers: Record<Provider, string[]>;
@@ -66,6 +103,9 @@ export interface TrainingStats {
 export const aiAgentService = {
   training: () => api.get<TrainingStats>("/ai/training"),
   setTrainingMode: (enabled: boolean) => api.put<{ trainingMode: boolean; enabled: boolean; autoReply: boolean }>("/ai/training-mode", { enabled }),
+  providers: () => api.get<ProvidersView>("/ai/providers"),
+  saveProviders: (chain: ChainStepInput[]) => api.put<ProvidersView>("/ai/providers", { chain }),
+  testProvider: (body: { provider: Provider; model: string; apiKey?: string; stepId?: string }) => api.post<ProviderTestResult>("/ai/providers/test", body),
   config: () => api.get<AgentConfig>("/ai/config"),
   update: (data: AgentConfigUpdate) => api.put<AgentConfig>("/ai/config", data),
   preview: (message: string) => api.post<PreviewResult>("/ai/preview", { message }),

@@ -7,6 +7,8 @@ import { AlertTriangle, Bot, ChevronDown, ExternalLink, Image as ImageIcon, Mega
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useMediaQuery } from "@/lib/use-media";
+import { DatosDelCliente } from "./datos-del-cliente";
 import { Avatar, Badge, Textarea, Tip } from "@/components/ui/primitives";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useContactMutations, useContactProfile } from "@/features/contacts/hooks/use-contacts";
@@ -17,6 +19,7 @@ import { erroresDeLaConversacion } from "../lib/errores";
 import { inboxService } from "../api/inbox.service";
 import { inboxKeys, useMessages } from "../hooks/use-inbox";
 import type { ConversationDetail } from "../types";
+import { useBarra } from "@/features/shell/store/barra.store";
 import { ChannelIcon } from "./channel-icon";
 import { EtapasDelEmbudo } from "./etapas-del-embudo";
 import { FichaHistorial } from "./ficha-historial";
@@ -37,6 +40,20 @@ function recordarAbierto(id: string, porDefecto: boolean): boolean {
 function Block({ id, icon, title, action, children, tone, defaultOpen = true, recordar = true }: { id: string; icon: ReactNode; title: string; action?: ReactNode; children: ReactNode; tone?: "danger"; defaultOpen?: boolean; recordar?: boolean }) {
   // Lo urgente (errores, el interruptor de la IA) se puede plegar un rato, pero nunca queda oculto «para siempre»: vuelve abierto.
   const [open, setOpen] = useState(() => (recordar ? recordarAbierto(id, defaultOpen) : defaultOpen));
+  // «Modo compacto» (barra de arriba): al encenderlo los bloques se pliegan y al apagarlo se abren, todos a la vez.
+  const modoCompacto = useBarra((s) => s.activas.compacto ?? false);
+  const [modoVisto, setModoVisto] = useState(modoCompacto);
+  if (modoVisto !== modoCompacto) {
+    setModoVisto(modoCompacto);
+    if (recordar) {
+      setOpen(!modoCompacto);
+      try {
+        window.localStorage.setItem(CLAVE_PLEGADO + id, modoCompacto ? "0" : "1");
+      } catch {
+        /* sin almacenamiento: no se recuerda */
+      }
+    }
+  }
   function alternar() {
     const siguiente = !open;
     setOpen(siguiente);
@@ -91,6 +108,7 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
   const volverAqui = `?volver=${encodeURIComponent(usePathname() + (consultaActual ? `?${consultaActual}` : ""))}`;
   const [summarizing, setSummarizing] = useState(false);
   const [showIds, setShowIds] = useState(false);
+  const enCelular = useMediaQuery("(max-width: 639px)");
   const [note, setNote] = useState("");
 
   const person = profile?.person;
@@ -162,6 +180,8 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
               </div>
             </div>
           ) : null}
+          {/* En el celular el encabezado del chat solo trae el nombre y el teléfono: aquí van siempre a la vista el teléfono, el ID y el usuario. */}
+          {enCelular ? <DatosDelCliente identificadores={person?.identifiers ?? []} canal={conversation.channel.type} envuelve /> : null}
           <div className="flex items-center justify-between gap-2">
             <button onClick={() => setShowIds((v) => !v)} className="text-[12px] font-medium text-brand hover:underline">
               {showIds ? "Ocultar identificadores" : "Ver identificadores"}

@@ -7,6 +7,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import type { ChannelConnection, ChannelType, Prisma } from '../../generated/prisma/client.js';
 import type { AjustesLlamada } from './adapters/whatsapp-llamadas.js';
 import { AJUSTES_DE_LLAMADA_INICIALES } from './llamadas-ajustes.js';
+import { whatsappMode, type WhatsappMode } from './whatsapp-mode.js';
 import { CHANNEL_ADAPTERS, type ChannelAdapter, type OutboundMessage, type OutboundTarget, type RemoteFile, type RemoteTemplate, type SendResult, type TemplateDefinition } from './channel-adapter.js';
 
 /** Qué plantillas puede usar un canal: las locales (simulado), las de su cuenta de WhatsApp o ninguna. */
@@ -37,6 +38,28 @@ export class ChannelsService {
     @Inject(CHANNEL_ADAPTERS) adapters: ChannelAdapter[],
   ) {
     this.adapters = new Map(adapters.map((a) => [a.type, a]));
+  }
+
+  /**
+   * Resumen de WhatsApp de varias cuentas en una sola consulta: el primer número conectado (para el selector de cuenta)
+   * y cómo conecta cada una, por API oficial o por coexistencia (para la consola central). No expone credenciales.
+   */
+  async whatsappLines(accountIds: string[]): Promise<Map<string, { phone: string | null; modes: WhatsappMode[] }>> {
+    const lines = new Map<string, { phone: string | null; modes: WhatsappMode[] }>();
+    if (!accountIds.length) return lines;
+    const channels = await this.prisma.channelConnection.findMany({
+      where: { accountId: { in: accountIds }, type: 'WHATSAPP' },
+      orderBy: { createdAt: 'asc' },
+      select: { accountId: true, status: true, displayIdentifier: true, settings: true },
+    });
+    for (const c of channels) {
+      const line = lines.get(c.accountId) ?? { phone: null, modes: [] };
+      if (!line.phone && c.status === 'CONNECTED' && c.displayIdentifier) line.phone = c.displayIdentifier;
+      const mode = whatsappMode(c.settings);
+      if (!line.modes.includes(mode)) line.modes.push(mode);
+      lines.set(c.accountId, line);
+    }
+    return lines;
   }
 
   adapter(type: ChannelType): ChannelAdapter {

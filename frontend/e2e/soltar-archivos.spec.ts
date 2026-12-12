@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { abrir, expect, test } from "./fixtures";
+import { abrir, expect, modoNota, test } from "./fixtures";
 
 /**
  * Soltar archivos sobre el chat para adjuntarlos. Un formato que WhatsApp no admite (por ejemplo un video MOV) se rechaza con
@@ -30,7 +30,7 @@ async function abrirChat(page: Page, abierta = true) {
   await permitirEscribir(page, abierta);
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
-  await expect(page.getByRole("button", { name: "Mensaje", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nota interna" })).toBeVisible();
 }
 
 type Soltable = { name: string; type: string; contenido?: string };
@@ -89,7 +89,7 @@ test.describe("Soltar archivos sobre el chat", () => {
 
   test("en una nota interna no se adjunta y se explica por qué", async ({ app }) => {
     await abrirChat(app);
-    await app.getByRole("button", { name: "Nota interna" }).click();
+    await modoNota(app);
     await soltar(app, zonaDelChat(app), [{ name: "a.pdf", type: "application/pdf", contenido: "%PDF-1.7\n" }]);
     await expect(avisos(app).filter({ hasText: "Las notas internas no llevan archivos" })).toBeVisible();
     await expect(tarjeta(app)).toHaveCount(0);

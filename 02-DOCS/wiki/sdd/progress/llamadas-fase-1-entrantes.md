@@ -11,7 +11,7 @@ Archivo de solo agregar. Rama `feat/llamadas-nucleo`. Estado reconstruido del á
 ## T001–T016 — núcleo de llamadas (2026-12-11)
 - status: complete
 - red/green: cada pieza empezó con su prueba en rojo por aserción (con módulos vacíos para que no fallara por importación): `parseCalls`, avisos de Meta, webhook, migración (e2e-spec contra `redzy_e2e`), fila de llamada en el chat, eventos en tiempo real, reparto del aviso, estados, acciones del canal, servicio, controlador, simulador.
-- files: `backend/src/modules/calls/*`, `channels/adapters/whatsapp-llamadas.ts`, `whatsapp-cloud.adapter.ts`, `channels.service.ts`, `inbox/*`, `users.service.ts`, `webhooks/*`, `realtime.service.ts`, `prisma/schema/calls.prisma`, migración `20261217000000_llamadas`.
+- files: `backend/src/modules/calls/*`, `channels/adapters/whatsapp-llamadas.ts`, `whatsapp-cloud.adapter.ts`, `channels.service.ts`, `inbox/*`, `users.service.ts`, `webhooks/*`, `realtime.service.ts`, `prisma/schema/calls.prisma`, migración `20261218110000_llamadas`.
 - risk: tier 2 (migración) — tres revisores y aprobación humana.
 - controls: pruebas del backend 215 archivos / 2533 verdes; `tsc -p tsconfig.build.json` limpio; lint solo avisos; humo real: API de pruebas en 4100 contra `redzy_e2e`, «llamar» por el simulador creó contacto, fila «Llamada entrante» y la llamada en RINGING.
 
@@ -30,7 +30,7 @@ Archivo de solo agregar. Rama `feat/llamadas-nucleo`. Estado reconstruido del á
 
 ## Cola de decisiones
 - review-after: Colombia y tarifa de Meta se confirman con la llamada real (parte 3).
-- blocking: aprobación humana de la migración `20261217000000_llamadas` antes de subir (nivel 2).
+- blocking: aprobación humana de la migración `20261218110000_llamadas` antes de subir (nivel 2).
 
 ## T021 — revisión de la parte 1, ronda 1 (2026-12-11)
 - status: corregido; ronda 2 en curso
@@ -70,4 +70,4 @@ Archivo de solo agregar. Rama `feat/llamadas-nucleo`. Estado reconstruido del á
 - corregido (el código ya era correcto; faltaba fijarlo): se pregunta por la conexión EN la cuenta; los ids de cierre «sonando» y «contestando» son distintos; contestar funciona aunque no se pueda programar el cierre; el cierre «contestando» con lectura vieja no corta una llamada viva; el teléfono no queda en Redis; espera de cierre nunca negativa. Cada hueco se comprobó con un mutante que ahora hace fallar las pruebas.
 - panel de cierre registrado con las tres lentes. Honestidad: corrección se revisó en `3afcf8a` y seguridad y pruebas en `9d1798f`; después solo hubo correcciones derivadas de esos informes (`f2a1e2e` y las pruebas de este commit), sin una nueva ronda completa.
 - controls: backend 220 archivos / 2612 pruebas verdes; e2e-spec Postgres 3/3; frontend `tsc`, `eslint` y `next build` verdes; `tsc` de build del backend limpio.
-- pendiente humano: aprobar la migración `20261217000000_llamadas` al fusionar la PR.
+- pendiente humano: aprobar la migración `20261218110000_llamadas` al fusionar la PR.

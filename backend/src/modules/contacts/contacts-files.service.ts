@@ -11,6 +11,7 @@ import { personWhere } from '../identity/person-filter.js';
 import { SOURCE_LABEL, STATUS_LABEL } from '../identity/person-source.js';
 import { filterBody, toPersonFilter } from './contacts-filter.js';
 import { IMPORT_FIELDS, buildCsv, buildXlsx, cleanEmail, splitTagNames, suggestMapping, zip, type ImportMapping } from './contacts-files.js';
+import { ContactsExportProgressService } from './contacts-export-progress.service.js';
 import { ContactsExportMediaService, exportMediaSchema, hasMedia, type PersonaDeExportacion } from './contacts-export-media.service.js';
 
 /** Tope de filas de una exportación: más que eso se hace por partes (filtrando por etiqueta o responsable). */
@@ -90,6 +91,8 @@ export const exportSchema = filterBody.extend({
   ids: z.array(z.string().min(1)).min(1).max(5000).optional(),
   /** Mensajes y archivos del chat de cada contacto. Con alguno marcado, la descarga es un .zip con una carpeta por contacto. */
   media: exportMediaSchema.optional(),
+  /** Un código que elige la pantalla para consultar el avance de esta descarga mientras se arma. */
+  exportId: z.string().regex(/^[A-Za-z0-9-]{8,64}$/).optional(),
 });
 export type ExportInput = z.infer<typeof exportSchema>;
 
@@ -138,6 +141,7 @@ export class ContactsFilesService {
     private readonly identity: IdentityService,
     private readonly audit: AuditService,
     private readonly exportMedia: ContactsExportMediaService,
+    private readonly exportProgress: ContactsExportProgressService,
   ) {}
 
   // ───────────── Exportar
@@ -184,7 +188,16 @@ export class ContactsFilesService {
     if (input.media && hasMedia(input.media)) {
       // Con mensajes o archivos: un .zip con la hoja de datos y una carpeta por contacto.
       const hoja = input.format === 'csv' ? { name: 'contactos.csv', data: buildCsv(headers, rows) } : { name: 'contactos.xlsx', data: buildXlsx(headers, rows) };
-      const partes = await this.exportMedia.armar(people, input.media, { headers, rows }); // incluye el index.html: el visor que se abre primero
+      const { accountId } = scope;
+      const id = input.exportId;
+      if (id) this.exportProgress.iniciar(accountId, id, people.length);
+      const avance = id ? { chat: (n: string, m: number, i: number) => this.exportProgress.chat(accountId, id, n, m, i), archivo: (n: string, c: string) => this.exportProgress.archivo(accountId, id, n, c) } : undefined;
+      let partes;
+      try {
+        partes = await this.exportMedia.armar(people, input.media, { headers, rows }, avance); // incluye el index.html: el visor que se abre primero
+      } finally {
+        if (id) this.exportProgress.terminar(accountId, id);
+      }
       return { filename: `contactos-${stamp}.zip`, contentType: 'application/zip', buffer: zip([hoja, ...partes]), rows: rows.length };
     }
     return input.format === 'csv'

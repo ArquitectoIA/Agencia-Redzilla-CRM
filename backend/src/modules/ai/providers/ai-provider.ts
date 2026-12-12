@@ -28,6 +28,8 @@ export interface AiCallResult<T = unknown> {
 /** Contrato común para Anthropic, OpenAI, Gemini, OpenRouter y el simulador. */
 export interface AiProvider {
   readonly name: string;
+  /** ¿La plataforma tiene una llave propia para este proveedor? (los gratuitos por defecto solo entran si la hay) */
+  hasPlatformKey?(): boolean;
   call<T>(input: AiCallInput<T>): Promise<AiCallResult<T>>;
 }
 
@@ -47,7 +49,28 @@ export const AI_PROVIDERS = Symbol('AI_PROVIDERS');
 export const SUGGESTED_MODELS: Record<string, string[]> = {
   anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
   openai: [],
-  gemini: [],
-  openrouter: [],
+  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
+  gemini: ['gemini-2.0-flash', 'gemini-2.5-flash'],
+  openrouter: ['meta-llama/llama-3.3-70b-instruct:free'],
   mock: ['mock-small', 'mock-backup'],
 };
+
+export interface ProviderCatalogEntry {
+  provider: string;
+  label: string;
+  /** Tiene un plan gratuito que la plataforma usa por defecto */
+  free: boolean;
+  /** El proveedor puede usar lo que se le envía para mejorar sus productos (típico del plan gratuito) */
+  mayUseData: boolean;
+  models: string[];
+}
+
+/** Proveedores que una cuenta puede poner en su cadena (el de prueba no se ofrece). */
+export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
+  { provider: 'groq', label: 'Groq', free: true, mayUseData: false, models: SUGGESTED_MODELS.groq },
+  { provider: 'gemini', label: 'Google Gemini', free: true, mayUseData: true, models: SUGGESTED_MODELS.gemini },
+  { provider: 'openrouter', label: 'OpenRouter (modelos gratuitos)', free: true, mayUseData: true, models: SUGGESTED_MODELS.openrouter },
+  { provider: 'openai', label: 'OpenAI', free: false, mayUseData: false, models: SUGGESTED_MODELS.openai },
+  { provider: 'anthropic', label: 'Anthropic (Claude)', free: false, mayUseData: false, models: SUGGESTED_MODELS.anthropic },
+];
+export const CATALOG_PROVIDER_IDS = PROVIDER_CATALOG.map((c) => c.provider) as [string, ...string[]];

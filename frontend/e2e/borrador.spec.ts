@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, expect, sesionDe, test } from "./fixtures";
+import { abrir, expect, modoNota, sesionDe, test } from "./fixtures";
 
 /**
  * Borrador de la respuesta: lo escrito y sin enviar se guarda en el servidor (personal), la lista lo muestra como
@@ -112,16 +112,16 @@ test.describe("Borrador de la respuesta", () => {
   test("una nota interna sin enviar no cuenta como borrador de respuesta", async ({ app }) => {
     await abrirChat(app, carlos);
     try {
-      await app.getByRole("button", { name: "Nota interna" }).click();
+      await modoNota(app);
       await caja(app).fill("nota solo para el equipo");
       await salirDelChat(app);
       await expect(fila(app, carlos)).not.toContainText("Borrador:");
       await fila(app, carlos).click();
-      await app.getByRole("button", { name: "Nota interna" }).click();
+      await modoNota(app);
       await expect(caja(app)).toHaveValue("nota solo para el equipo");
     } finally {
       await abrirChat(app, carlos);
-      await app.getByRole("button", { name: "Nota interna" }).click();
+      await modoNota(app);
       await caja(app).fill("");
     }
   });

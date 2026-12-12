@@ -3,10 +3,9 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { personWhere } from '../identity/person-filter.js';
 
-/** `settings.mode = 'COEXISTENCE'` marca el número en coexistencia; todo lo demás es la API de WhatsApp Business. */
-export function whatsappMode(settings: unknown): 'API' | 'COEXISTENCE' {
-  return (settings as { mode?: string } | null)?.mode === 'COEXISTENCE' ? 'COEXISTENCE' : 'API';
-}
+import { whatsappMode } from '../channels/whatsapp-mode.js';
+
+export { whatsappMode };
 
 /** Cifras de la parte de arriba de Contactos: sobre toda la base que la persona puede ver, sin los filtros de la lista. */
 @Injectable()

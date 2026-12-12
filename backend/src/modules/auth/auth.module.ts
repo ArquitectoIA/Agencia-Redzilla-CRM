@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
+import { ChannelsModule } from '../channels/channels.module.js';
 import { UsersModule } from '../users/users.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
@@ -7,7 +8,7 @@ import { PasswordService } from './password.service.js';
 
 @Global()
 @Module({
-  imports: [JwtModule.register({}), UsersModule],
+  imports: [JwtModule.register({}), UsersModule, ChannelsModule],
   controllers: [AuthController],
   providers: [AuthService, PasswordService],
   exports: [PasswordService, JwtModule],

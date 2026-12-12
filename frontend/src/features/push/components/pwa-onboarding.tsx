@@ -8,7 +8,7 @@ import { useSession } from "@/features/auth/store/session.store";
 import { useAppBadge } from "../hooks/use-app-badge";
 import { usePushNotifications } from "../hooks/use-push-notifications";
 import { registerServiceWorker, syncDeviceWithServer } from "../lib/device-push";
-import { isIOS, isStandalone } from "../lib/platform";
+import { isIOS, isMobileDevice, isStandalone } from "../lib/platform";
 
 const INSTALL_SEEN = "redzy.pwa.install-guide-seen";
 const PUSH_SEEN = "redzy.pwa.push-prompt-seen";
@@ -80,7 +80,7 @@ function PwaOnboarding() {
   // Este componente solo se monta con la sesión abierta (siempre en el navegador), así que leer `window` aquí es seguro.
   const browser = typeof window !== "undefined";
   const [ios] = useState(() => browser && isIOS());
-  const [installOpen, setInstallOpen] = useState(() => browser && !isStandalone() && !wasSeen(INSTALL_SEEN));
+  const [installOpen, setInstallOpen] = useState(() => browser && isMobileDevice() && !isStandalone() && !wasSeen(INSTALL_SEEN)); // la guía de instalar solo sale en el celular
   const [pushDismissed, setPushDismissed] = useState(() => !browser || wasSeen(PUSH_SEEN));
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
 

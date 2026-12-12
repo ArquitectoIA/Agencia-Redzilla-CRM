@@ -1,5 +1,5 @@
 import { api, type AvanceDescarga } from "@/lib/api/client";
-import type { BillingOverview, BillingPlan, PersonChange, ImportCheck, Transfer, ImportBatch, CallDirection, CallOutcome, MensajeDestacado, PersonMedia, ContactSource, BulkAction, ContactFilters, ContactStats, ContactListItem, ContactProfile, ExportColumnKey, ExportMedia, ImportMapping, ImportPreview, ImportSummary, Person, PersonGender, PersonSource, PersonStatus } from "../types";
+import type { AvanceExportacion, BillingOverview, BillingPlan, PersonChange, ImportCheck, Transfer, ImportBatch, CallDirection, CallOutcome, MensajeDestacado, PersonMedia, ContactSource, BulkAction, ContactFilters, ContactStats, ContactListItem, ContactProfile, ExportColumnKey, ExportMedia, ImportMapping, ImportPreview, ImportSummary, Person, PersonGender, PersonSource, PersonStatus } from "../types";
 
 /** Los filtros como van en la URL de la lista (las listas, separadas por comas). */
 /** Un día (AAAA-MM-DD) como instante: el inicio o el final de ese día en la hora de quien mira. */
@@ -77,7 +77,9 @@ export const contactsService = {
   optOut: (id: string) => api.post(`/contacts/${id}/opt-out`),
   resolveSuggestion: (suggestionId: string, accept: boolean) => api.post(`/contacts/suggestions/${suggestionId}`, { accept }),
   /** Descarga la lista en Excel o CSV con los datos elegidos. Con `ids` va solo lo elegido; sin ellos, todo lo que coincide con los filtros. */
-  exportar: (input: { columns: ExportColumnKey[]; format: "xlsx" | "csv"; ids?: string[]; filters?: Partial<ContactFilters>; media?: ExportMedia }, onProgress?: (a: AvanceDescarga) => void) => api.postFile("/contacts/export", { columns: input.columns, format: input.format, ids: input.ids, media: input.media, ...(input.ids ? {} : filterBody(input.filters ?? {})) }, onProgress),
+  exportar: (input: { columns: ExportColumnKey[]; format: "xlsx" | "csv"; ids?: string[]; filters?: Partial<ContactFilters>; media?: ExportMedia; /** Código para consultar el avance mientras el servidor arma el zip. */ exportId?: string }, onProgress?: (a: AvanceDescarga) => void) => api.postFile("/contacts/export", { columns: input.columns, format: input.format, ids: input.ids, media: input.media, exportId: input.exportId, ...(input.ids ? {} : filterBody(input.filters ?? {})) }, onProgress),
+  /** Qué contacto y qué archivo va entrando al zip (null si el servidor no tiene datos de esa descarga). */
+  avanceExportacion: (exportId: string) => api.get<AvanceExportacion | null>(`/contacts/export/progress/${exportId}`),
   /** Paso 1 de la carga: lee el archivo y propone las columnas. No guarda nada. */
   previsualizarArchivo: (file: File) => {
     const form = new FormData();

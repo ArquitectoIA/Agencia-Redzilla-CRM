@@ -31,6 +31,16 @@ export const createAccountSchema = z.object({
   ownerPassword: z.string().min(10).optional(),
 });
 
+/** Plan de suscripción de una cuenta: un nombre corto (Básico, Profesional…). */
+export const updateAccountPlanSchema = z.object({ plan: z.string().trim().min(1).max(40) });
+
+/** Cada cuánto se renueva el plan. */
+export const PERIODOS_DE_PLAN = ['MENSUAL', 'TRIMESTRAL', 'SEMESTRAL', 'ANUAL'] as const;
+export const updateAccountPlanPeriodSchema = z.object({ periodo: z.enum(PERIODOS_DE_PLAN) });
+
+/** Fecha de renovación del plan: «AAAA-MM-DD», o null para quitarla (el plan queda al día). */
+export const updateAccountPlanDueSchema = z.object({ vence: z.union([z.iso.date(), z.null()]) });
+
 export const updateTenantStatusSchema = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED']) });
 
 export const updateAccountSettingsSchema = z.object({

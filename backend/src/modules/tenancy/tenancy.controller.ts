@@ -4,6 +4,9 @@ import { TenancyService } from './tenancy.service.js';
 import {
   createAccountSchema,
   createAgencySchema,
+  updateAccountPlanSchema,
+  updateAccountPlanDueSchema,
+  updateAccountPlanPeriodSchema,
   updateAccountSettingsSchema,
   updateTenantStatusSchema,
   type CreateAccountInput,
@@ -40,6 +43,21 @@ export class PlatformAdminController {
   @Post('accounts')
   createAccount(@Body({ schema: createAccountSchema }) body: CreateAccountInput) {
     return this.tenancy.createAccount(body);
+  }
+
+  @Patch('accounts/:id/plan')
+  setAccountPlan(@Param('id') id: string, @Body({ schema: updateAccountPlanSchema }) body: { plan: string }) {
+    return this.tenancy.setAccountPlan(id, body.plan);
+  }
+
+  @Patch('accounts/:id/plan-vence')
+  setAccountPlanDue(@Param('id') id: string, @Body({ schema: updateAccountPlanDueSchema }) body: { vence: string | null }) {
+    return this.tenancy.setAccountPlanDue(id, body.vence);
+  }
+
+  @Patch('accounts/:id/plan-periodo')
+  setAccountPlanPeriod(@Param('id') id: string, @Body({ schema: updateAccountPlanPeriodSchema }) body: { periodo: string }) {
+    return this.tenancy.setAccountPlanPeriod(id, body.periodo);
   }
 
   @Patch('accounts/:id/status')

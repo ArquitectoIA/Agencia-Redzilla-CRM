@@ -7,9 +7,11 @@ import { Building2, LogIn, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardHeader, Field, Input, Select, Skeleton, Switch } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
+import { PERIODOS, valorDelPlan } from "@/features/shell/planes";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { useSession } from "@/features/auth/store/session.store";
 import { refreshSession } from "@/lib/api/client";
+import { marcarEntradaSinChat } from "@/features/shell/entrada";
 import { formatNumber, formatUsd, timeAgo } from "@/lib/format";
 import { useAdminAccounts, useAdminMutations, useAgencies } from "../hooks/use-admin";
 
@@ -31,7 +33,7 @@ export function TenantsPage() {
   const [agencyId, setAgencyId] = useState("");
   const { data: agencies } = useAgencies();
   const { data: accounts, isPending } = useAdminAccounts(agencyId || undefined);
-  const { createAgency, createAccount, setStatus } = useAdminMutations();
+  const { createAgency, createAccount, setStatus, setPlan, setPlanDue, setPlanPeriod } = useAdminMutations();
   const [newAgency, setNewAgency] = useState(false);
   const [newAccount, setNewAccount] = useState(false);
   const [agencyForm, setAgencyForm] = useState({ name: "", color: "#e52228" });
@@ -48,7 +50,8 @@ export function TenantsPage() {
     if (!user?.accounts.some((a) => a.id === accountId)) await refreshSession();
     setActiveAccount(accountId);
     qc.clear();
-    router.push("/inicio");
+    marcarEntradaSinChat();
+    router.push("/bandeja");
   }
 
   return (
@@ -110,11 +113,13 @@ export function TenantsPage() {
                 <tr>
                   <th className="px-3 py-2 font-medium">Empresa</th>
                   <th className="px-3 py-2 font-medium">Agencia</th>
+                  <th className="px-3 py-2 font-medium">Plan</th>
+                  <th className="px-3 py-2 font-medium">Fecha de renovación</th>
                   <th className="px-3 py-2 text-right font-medium">Usuarios</th>
                   <th className="px-3 py-2 text-right font-medium">Canales</th>
                   <th className="px-3 py-2 text-right font-medium">Contactos</th>
-                  <th className="px-3 py-2 text-right font-medium">Conversaciones</th>
-                  <th className="px-3 py-2 text-right font-medium">IA del mes</th>
+                  <th className="px-3 py-2 font-medium">Conexión</th>
+                  <th className="px-3 py-2 text-right font-medium whitespace-nowrap">Valor del plan</th>
                   <th className="px-3 py-2 font-medium">Estado</th>
                   <th className="px-3 py-2" />
                 </tr>
@@ -129,11 +134,67 @@ export function TenantsPage() {
                       </p>
                     </td>
                     <td className="px-3 py-3 text-muted">{a.agency.name}</td>
+                    <td className="px-3 py-3">
+                      {/* Demo (3 días gratis), Básico o Profesional. Si la cuenta trae otro nombre, se conserva en la lista. */}
+                      <Select
+                        value={a.plan}
+                        aria-label={`Plan de ${a.name}`}
+                        className="h-8 w-36"
+                        onChange={(e) => {
+                          const plan = e.currentTarget.value;
+                          if (plan !== a.plan) setPlan.mutate({ id: a.id, plan });
+                        }}
+                      >
+                        {["Demo", "Básico", "Profesional"].includes(a.plan) ? null : <option value={a.plan}>{a.plan}</option>}
+                        <option value="Demo">Demo</option>
+                        <option value="Básico">Básico</option>
+                        <option value="Profesional">Profesional</option>
+                      </Select>
+                    </td>
+                    <td className="px-3 py-3">
+                      {/* Fecha de renovación: faltando 3 días la cuenta ve «Vence» (amarillo); 3 días después queda «Suspendido» y solo entra a Suscripción. En Demo es el último día gratis. Vacía = al día. */}
+                      <Select
+                        value={a.planPeriodo}
+                        aria-label={`Periodo de renovación de ${a.name}`}
+                        className="mb-1 h-8 w-40"
+                        onChange={(e) => setPlanPeriod.mutate({ id: a.id, periodo: e.currentTarget.value })}
+                      >
+                        {PERIODOS.map((p) => (
+                          <option key={p.value} value={p.value}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </Select>
+                      <Input
+                        key={a.planVenceEl ?? "sin-fecha"}
+                        type="date"
+                        defaultValue={a.planVenceEl?.slice(0, 10) ?? ""}
+                        aria-label={`Fecha de renovación del plan de ${a.name}`}
+                        className="h-8 w-40"
+                        onChange={(e) => {
+                          const vence = e.currentTarget.value || null;
+                          if (vence !== (a.planVenceEl?.slice(0, 10) ?? null)) setPlanDue.mutate({ id: a.id, vence });
+                        }}
+                      />
+                    </td>
                     <td className="px-3 py-3 text-right tabular">{a.counts.memberships}</td>
                     <td className="px-3 py-3 text-right tabular">{a.counts.channels}</td>
                     <td className="px-3 py-3 text-right tabular">{formatNumber(a.counts.persons)}</td>
-                    <td className="px-3 py-3 text-right tabular">{formatNumber(a.counts.conversations)}</td>
-                    <td className="px-3 py-3 text-right font-semibold tabular">{formatUsd(a.aiSpendMonthUsd)}</td>
+                    <td className="px-3 py-3">
+                      {/* Dato de conexión de WhatsApp: API oficial o coexistencia (la app del celular sigue activa). */}
+                      {a.whatsappModes.length ? (
+                        <span className="flex flex-wrap gap-1">
+                          {a.whatsappModes.map((m) => (
+                            <span key={m} className={m === "API" ? "rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-600" : "rounded-full bg-violet-500/12 px-2 py-0.5 text-[11px] font-semibold text-violet-600"}>
+                              {m === "API" ? "API" : "Coexistente"}
+                            </span>
+                          ))}
+                        </span>
+                      ) : (
+                        <span className="text-muted">—</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3 text-right font-semibold whitespace-nowrap tabular">{valorDelPlan(a.plan, a.planPeriodo)}</td>
                     <td className="px-3 py-3">
                       <span className="flex items-center gap-2">
                         <Switch checked={a.status === "ACTIVE"} onCheckedChange={(v) => setStatus.mutate({ id: a.id, status: v ? "ACTIVE" : "SUSPENDED" })} label="Activa" />
