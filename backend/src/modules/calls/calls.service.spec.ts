@@ -730,6 +730,28 @@ describe('Parte 3: se cae quien contestó (AC3)', () => {
   });
 });
 
+describe('Parte 3: un fallo al avisar el cambio no deshace el cierre', () => {
+  it('sin nadie conectado, aunque falle la fila del chat, igual se avisa por el dispositivo y se corta lo demás', async () => {
+    const r = montar({ conectados: [] });
+    r.inbox.actualizarFilaLlamada.mockRejectedValueOnce(new Error('BD caída'));
+    await expect(r.service.registrarEntrante(connect())).resolves.toMatchObject({ id: 'call1' });
+    expect(r.filas[0]!.status).toBe('MISSED');
+    expect(r.events.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('al cortar por desconexión, aunque falle la fila del chat, igual se manda terminate a WhatsApp', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    await r.service.responder(asesor, 'call1', 'v=0 respuesta');
+    await r.service.confirmarAudio(asesor, 'call1', 'v=0 respuesta');
+    r.channels.accionDeLlamada.mockClear();
+    r.realtime.estaConectado.mockResolvedValue(false);
+    r.inbox.actualizarFilaLlamada.mockRejectedValueOnce(new Error('BD caída'));
+    await r.service.vence('acc-1', 'call1', 'desconexion');
+    expect(r.channels.accionDeLlamada).toHaveBeenCalledWith(expect.anything(), 'terminate', 'wacid.A1');
+  });
+});
+
 describe('Parte 3: barrido de llamadas colgadas (4 h)', () => {
   it('cierra las conectadas hace más de 4 horas y deja las recientes', async () => {
     const r = montar();

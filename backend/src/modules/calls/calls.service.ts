@@ -303,7 +303,8 @@ export class CallsService {
       data: { status: desenlace.estado, endedAt: new Date(), durationSec: desenlace.duracionSeg ?? null, endReason: desenlace.motivo ?? null, sdpOffer: null },
     });
     if (count === 0) return false;
-    await this.avisarCambio(call, desenlace.estado, desenlace.duracionSeg);
+    // El estado ya quedó guardado: si avisar a las pantallas o al chat falla, no se deshace ni se repite el cierre (un reintento ya no podría hacerlo).
+    await this.avisarCambio(call, desenlace.estado, desenlace.duracionSeg).catch((e: Error) => this.logger.warn(`No se pudo avisar el cambio de una llamada (${e.message})`));
     return true;
   }
 
