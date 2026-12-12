@@ -2,14 +2,12 @@ import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
 
 /**
- * El asesor asignado se ve a primera vista: en la fila de la lista, una pastilla con su foto (y «Tú» si el chat es mío);
- * en el encabezado, un botón azul con su foto, o con borde discontinuo ámbar si no tiene asesor. Cada prueba deja todo
+ * El asesor asignado se ve a primera vista en el encabezado del chat: un botón azul con su foto, o con borde discontinuo ámbar si no tiene asesor. Cada prueba deja todo
  * como estaba.
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
 const maria = /María Fernanda López/;
 const botonAsesor = (page: Page) => page.locator("header").getByRole("button", { name: /^(Asignada|Asignar$)/ });
-const chip = (page: Page) => fila(page, maria).first().getByTestId("asesor-de-la-fila");
 
 async function abrirChat(page: Page) {
   await abrir(page, "/bandeja?vista=todas");
@@ -25,24 +23,14 @@ const estilo = (page: Page) =>
   });
 
 test.describe("Asesor asignado a la vista", () => {
-  test("la fila muestra una pastilla con foto y nombre; los chats de otros no dicen «Tú»", async ({ app }) => {
+  test("la fila ya no muestra al asesor: se ve en el encabezado del chat", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
-    const pastillas = app.getByTestId("asesor-de-la-fila");
-    await expect(pastillas.first()).toBeVisible();
-    const n = await pastillas.count();
-    for (let i = 0; i < n; i++) {
-      const p = pastillas.nth(i);
-      const texto = ((await p.innerText()) ?? "").trim();
-      expect(texto.length).toBeGreaterThan(0);
-      // Foto o iniciales dentro de la pastilla, y fondo con color (no texto suelto).
-      expect(await p.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
-      if (texto !== "Tú" && texto !== "Asignada") await expect(p.locator("span").first()).toBeVisible();
-    }
+    await expect(fila(app, maria).first()).toBeVisible();
+    await expect(app.getByTestId("asesor-de-la-fila")).toHaveCount(0);
   });
 
-  test("sin asesor el botón del encabezado pide atención (discontinuo, ámbar); con asesor es azul y sólido; en la fila, «Tú» si es mío", async ({ app }) => {
+  test("sin asesor el botón del encabezado pide atención (discontinuo, ámbar); con asesor es azul y sólido", async ({ app }) => {
     test.setTimeout(120_000);
-    // Aunque yo no aparezca en la lista del equipo, mis chats dicen «Tú».
     await app.route(/\/api\/members(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: { members: [], invitations: [] } }) : route.fallback()));
     await abrirChat(app);
     const original = (await botonAsesor(app).getAttribute("aria-label"))!;
@@ -53,7 +41,6 @@ test.describe("Asesor asignado a la vista", () => {
       const sin = await estilo(app);
       expect(sin.borde).toBe("dashed");
       expect(sin.ancho).toBeGreaterThanOrEqual(1);
-      await expect(chip(app)).toHaveCount(0);
 
       await botonAsesor(app).click();
       await app.getByRole("menuitem", { name: /Quedármela yo/ }).click();
@@ -61,9 +48,6 @@ test.describe("Asesor asignado a la vista", () => {
       const con = await estilo(app);
       expect(con.borde).toBe("solid");
       expect(con.fondo).not.toBe(sin.fondo);
-      await expect(chip(app)).toContainText("Tú");
-      await expect(chip(app)).not.toContainText("Asignada");
-      await expect(chip(app)).toHaveAttribute("title", /^Asignada a ti/);
     } finally {
       await app.unroute(/\/api\/members(\?.*)?$/);
       await app.reload();

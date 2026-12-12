@@ -11,7 +11,6 @@ import { useVista, type DensidadLista } from "@/features/shell/store/vista.store
 import { cn } from "@/lib/utils";
 import { useConversationActions } from "../hooks/use-inbox";
 import { ChannelIcon } from "./channel-icon";
-import { ChipDeAsesor } from "./chip-de-asesor";
 import { MenuDelChat } from "./menu-del-chat";
 import { TextoResaltado } from "./texto-resaltado";
 import { datosDelCliente } from "../lib/datos-del-cliente";
@@ -37,8 +36,6 @@ export interface SeleccionDeFila {
 export function ConversationItem({
   c,
   active,
-  assigneeName,
-  asignadaAMi = false,
   consulta,
   busqueda,
   archivada = false,
@@ -46,9 +43,6 @@ export function ConversationItem({
 }: {
   c: ConversationListItem;
   active: boolean;
-  assigneeName?: string;
-  /** El chat es de quien tiene la sesión: sale «Tú». */
-  asignadaAMi?: boolean;
   consulta?: string;
   busqueda?: string;
   archivada?: boolean;
@@ -236,7 +230,7 @@ export function ConversationItem({
                 <TextoResaltado texto={c.matchSnippet} termino={busqueda} />
               ) : (
                 <>
-                  {autor ? <span className="font-medium">{autor}: </span> : null}
+                  {autor ? <span className="font-bold text-foreground">{autor}: </span> : null}
                   <TextoResaltado texto={textoDeVistaPrevia(c.lastMessagePreview) || "—"} termino={busqueda} />
                 </>
               )}
@@ -265,7 +259,6 @@ export function ConversationItem({
                 {t.tag.name}
               </span>
             ))}
-            {c.assigneeId ? <ChipDeAsesor nombre={assigneeName} yo={asignadaAMi} /> : null}
           </div>
         </div>
       </Link>

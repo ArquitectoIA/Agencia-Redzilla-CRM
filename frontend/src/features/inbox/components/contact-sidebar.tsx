@@ -1,21 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { AlertTriangle, Bot, ChevronDown, ExternalLink, Image as ImageIcon, Megaphone, Plus, RefreshCw, Sparkles, StickyNote, Target, Trash2, Trophy, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Avatar, Badge, Switch, Textarea, Tip } from "@/components/ui/primitives";
+import { Avatar, Badge, Textarea, Tip } from "@/components/ui/primitives";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useContactMutations, useContactProfile } from "@/features/contacts/hooks/use-contacts";
 import { IDENTIFIER_LABEL } from "@/features/contacts/types";
 import { formatPhone, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { erroresDeLaConversacion } from "../lib/errores";
-import { botAtiende } from "../lib/resumen";
 import { inboxService } from "../api/inbox.service";
-import { inboxKeys, useConversationActions, useMessages } from "../hooks/use-inbox";
+import { inboxKeys, useMessages } from "../hooks/use-inbox";
 import type { ConversationDetail } from "../types";
 import { ChannelIcon } from "./channel-icon";
 import { EtapasDelEmbudo } from "./etapas-del-embudo";
@@ -86,7 +86,9 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
   const { data: mensajes, isPending: cargandoMensajes, isError: falloMensajes } = useMessages(conversation.id);
   const errores = erroresDeLaConversacion(mensajes ?? []);
   const contact = useContactMutations(conversation.personId);
-  const actions = useConversationActions(conversation.id);
+  // «Atrás» en la hoja de vida vuelve a este chat.
+  const consultaActual = useSearchParams().toString();
+  const volverAqui = `?volver=${encodeURIComponent(usePathname() + (consultaActual ? `?${consultaActual}` : ""))}`;
   const [summarizing, setSummarizing] = useState(false);
   const [showIds, setShowIds] = useState(false);
   const [note, setNote] = useState("");
@@ -164,7 +166,7 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
             <button onClick={() => setShowIds((v) => !v)} className="text-[12px] font-medium text-brand hover:underline">
               {showIds ? "Ocultar identificadores" : "Ver identificadores"}
             </button>
-            <Link href={`/contactos/${conversation.personId}`} className="flex items-center gap-1 text-[12px] font-medium text-foreground/80 hover:text-brand">
+            <Link href={`/contactos/${conversation.personId}${volverAqui}`} className="flex items-center gap-1 text-[12px] font-medium text-foreground/80 hover:text-brand">
               Abrir hoja de vida <ExternalLink className="size-3" />
             </Link>
           </div>
@@ -184,18 +186,6 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
       {/* Agente de IA y su resumen, juntos: es lo que el asesor mira antes de responder */}
       <Block id="ia" recordar={false} icon={<Bot />} title="Agente IA y resumen">
         <div className="space-y-3">
-          <div className="flex items-center justify-between gap-3 text-[13px]">
-            <div>
-              <p className="font-medium">{botAtiende(conversation) ? "Atendiendo" : conversation.aiState === "HANDED_OFF" ? "Entregada a un asesor" : "En pausa"}</p>
-              <p className="text-[12px] text-muted">Se pausa sola cuando un asesor responde.</p>
-            </div>
-            <Switch checked={botAtiende(conversation)} onCheckedChange={(v) => actions.setAi.mutate(v)} disabled={readOnly} label="Agente de IA en esta conversación" />
-          </div>
-          {conversation.aiState === "HANDED_OFF" && !readOnly ? (
-            <Button size="sm" className="w-full" loading={actions.setAi.isPending} onClick={() => actions.setAi.mutate(true)}>
-              Devolver a la IA
-            </Button>
-          ) : null}
           <Apartado titulo="Resumen IA">
             <div className="flex items-start gap-2">
               <Sparkles className="mt-0.5 size-4 shrink-0 text-brand" />
