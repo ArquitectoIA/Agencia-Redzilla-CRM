@@ -97,7 +97,7 @@ export class CallsService {
   /** Hace sonar la llamada a quien corresponde y programa su cierre si nadie la toma. Se puede repetir sin daño (el cierre tiene id fijo). */
   private async avisarYProgramar(call: Call, ev: Conecta): Promise<void> {
     // Primero el cierre: si avisar falla en todos los intentos, la llamada igual se cierra sola (el id fijo lo hace repetible).
-    await this.queue.add('vence', { vence: { accountId: ev.accountId, callId: call.id, fase: 'sonando' } }, { delay: ESPERA_DE_LLAMADA_MS, jobId: `vence_${call.id}`, removeOnComplete: true, removeOnFail: 100 });
+    await this.queue.add('vence', { vence: { accountId: ev.accountId, callId: call.id, fase: 'sonando' } }, { delay: Math.max(RECIERRE_TRAS_FALLO_MIN_MS, ESPERA_DE_LLAMADA_MS - (Date.now() - call.startedAt.getTime())), jobId: `vence_${call.id}`, removeOnComplete: true, removeOnFail: 100 });
     const asignada = await this.inbox.asignadaDe(ev.accountId, call.conversationId);
     const miembros = await this.users.miembrosActivos(ev.accountId);
     // Conectado EN ESTA cuenta: una pestaña abierta en otra cuenta no cuenta (el aviso no le llegaría).
@@ -226,11 +226,12 @@ export class CallsService {
     if (!call) return;
     if (fase === 'sonando') {
       if (call.status !== 'RINGING') return;
-      await this.finalizar(call, { estado: 'MISSED', motivo: 'Nadie la contestó a tiempo' });
+      // Solo desde «sonando»: si alguien la tomó justo ahora, no se le quita.
+      await this.finalizar(call, { estado: 'MISSED', motivo: 'Nadie la contestó a tiempo' }, ['RINGING']);
       return;
     }
     if (call.status !== 'ANSWERING') return;
-    if (!(await this.finalizar(call, { estado: 'MISSED', motivo: 'El audio no llegó a conectarse' }))) return;
+    if (!(await this.finalizar(call, { estado: 'MISSED', motivo: 'El audio no llegó a conectarse' }, ['ANSWERING']))) return;
     await this.canalDe(call).then((canal) => this.channels.accionDeLlamada(canal, 'terminate', call.externalId)).catch((e: Error) => this.logger.warn(`No se pudo cortar en WhatsApp una llamada sin audio (${e.message})`));
   }
 
@@ -241,9 +242,9 @@ export class CallsService {
   }
 
   /** Cambia la llamada a un estado final solo si todavía está en uno de los estados desde los que se puede llegar; luego avisa. */
-  private async finalizar(call: Call, desenlace: { estado: 'ENDED' | 'MISSED'; duracionSeg?: number; motivo?: string }): Promise<boolean> {
+  private async finalizar(call: Call, desenlace: { estado: 'ENDED' | 'MISSED'; duracionSeg?: number; motivo?: string }, soloDesde?: EstadoLlamada[]): Promise<boolean> {
     const { count } = await this.prisma.call.updateMany({
-      where: { id: call.id, accountId: call.accountId, status: { in: estadosPrevios(desenlace.estado) } },
+      where: { id: call.id, accountId: call.accountId, status: { in: soloDesde ?? estadosPrevios(desenlace.estado) } },
       data: { status: desenlace.estado, endedAt: new Date(), durationSec: desenlace.duracionSeg ?? null, endReason: desenlace.motivo ?? null, sdpOffer: null },
     });
     if (count === 0) return false;

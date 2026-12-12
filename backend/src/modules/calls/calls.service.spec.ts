@@ -127,10 +127,10 @@ describe('CallsService.registrarEntrante', () => {
     expect(avisos(r)).toHaveLength(3);
   });
 
-  it('programa el cierre por falta de respuesta a los 75 segundos', async () => {
+  it('programa el cierre por falta de respuesta a los 75 s de que entró la llamada (aquí ya pasaron 30)', async () => {
     const r = montar();
     await r.service.registrarEntrante(connect());
-    expect(r.queue.add).toHaveBeenCalledWith('vence', { vence: { accountId: 'acc-1', callId: 'call1', fase: 'sonando' } }, expect.objectContaining({ delay: 75_000 }));
+    expect(r.queue.add).toHaveBeenCalledWith('vence', { vence: { accountId: 'acc-1', callId: 'call1', fase: 'sonando' } }, expect.objectContaining({ delay: 45_000 }));
   });
 
   it('un aviso que llega muy tarde se guarda como no atendida y no hace sonar a nadie', async () => {
@@ -500,7 +500,7 @@ describe('Revisión ronda 2', () => {
     const r = montar();
     r.users.miembrosActivos.mockRejectedValue(new Error('base caída'));
     await expect(r.service.registrarEntrante(connect())).rejects.toThrow();
-    expect(r.queue.add).toHaveBeenCalledWith('vence', { vence: { accountId: 'acc-1', callId: 'call1', fase: 'sonando' } }, expect.objectContaining({ jobId: 'vence_call1', delay: 75_000 }));
+    expect(r.queue.add).toHaveBeenCalledWith('vence', { vence: { accountId: 'acc-1', callId: 'call1', fase: 'sonando' } }, expect.objectContaining({ jobId: 'vence_call1', delay: 45_000 }));
   });
 
   it('el cierre tras un fallo de Meta respeta lo que le queda de vida a la llamada (no la corta antes que Meta)', async () => {
@@ -519,5 +519,28 @@ describe('Revisión ronda 2', () => {
     r.channels.findById.mockResolvedValueOnce(null as never);
     await expect(r.service.vence('acc-1', 'call1', 'contestando')).resolves.toBeUndefined();
     expect(r.filas[0]!.status).toBe('MISSED');
+  });
+});
+
+describe('Panel de cierre', () => {
+  it('el cierre «sonando» no pisa una llamada que otra persona tomó entre la lectura y la escritura', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    const vieja = { ...r.filas[0]! };
+    await r.service.responder(asesor, 'call1', 'v=0');
+    r.prisma.call.findFirst.mockResolvedValueOnce(vieja);
+    await r.service.vence('acc-1', 'call1', 'sonando');
+    expect(r.filas[0]!.status).toBe('ANSWERING');
+    expect(r.filas[0]!.sdpOffer).not.toBeNull();
+  });
+
+  it('el reintento de un connect programa el cierre con lo que le queda a la llamada, no con 75 s nuevos', async () => {
+    const r = montar();
+    r.queue.add.mockRejectedValueOnce(new Error('Redis caído'));
+    await expect(r.service.registrarEntrante(connect())).rejects.toThrow();
+    vi.setSystemTime(new Date('2026-12-12T10:00:50Z'));
+    r.queue.add.mockClear();
+    await r.service.registrarEntrante(connect(), { reintento: true });
+    expect(r.queue.add).toHaveBeenCalledWith('vence', expect.anything(), expect.objectContaining({ delay: 25_000, jobId: 'vence_call1' }));
   });
 });

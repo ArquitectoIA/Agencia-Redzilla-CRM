@@ -54,3 +54,8 @@ Archivo de solo agregar. Rama `feat/llamadas-nucleo`. Estado reconstruido del á
 - anotado para la parte 2 (pantalla): el aviso puede llegar dos veces al mismo navegador si un reintento ocurre tras avisar → el frontend debe deduplicar por `callId` (T022).
 - anotado, no corregido (poco probable o ya planeado en la parte 3): `accept` en vuelo justo a los 60 s; fila del chat de una llamada «demasiado vieja» si falla su actualización; socket que aún se autentica (milisegundos) no recibe el aviso.
 - controls: backend 219 archivos / 2590 pruebas verdes; e2e-spec contra Postgres real 3/3; `tsc` de build limpio.
+
+## T021 — panel de cierre (2026-12-12)
+- status: en curso. Corrección: revisada (sin bloqueantes; 1 «debería arreglarse» y 1 menor, ambos corregidos). Seguridad y pruebas: se cortaron por el límite de uso de la cuenta; se retoman cuando se reinicie.
+- corregido: el cierre «sonando» solo cierra desde «sonando» (no pisa a quien tomó la llamada justo antes); el cierre «contestando» solo desde «tomada»; el reintento de un connect programa el cierre según lo que le queda a la llamada.
+- controls: backend 219 archivos / 2601 pruebas verdes; e2e-spec Postgres 3/3; `tsc` de build limpio.
