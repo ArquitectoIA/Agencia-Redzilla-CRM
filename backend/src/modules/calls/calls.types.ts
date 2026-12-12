@@ -15,5 +15,5 @@ export const ESPERA_DE_LLAMADA_MS = 75_000;
 /** Cuánto espera el CRM a que el audio de quien contestó se conecte antes de soltar la llamada. */
 export const ESPERA_DE_AUDIO_MS = 60_000;
 
-/** Si Meta no aceptó la respuesta y la llamada vuelve a sonar, se vuelve a revisar pronto (sigue lo que le quede de vida). */
-export const RECIERRE_TRAS_FALLO_MS = 30_000;
+/** Si Meta no aceptó la respuesta y la llamada vuelve a sonar, se revisa cuando le quede de vida (75 s desde que entró), pero nunca antes de esto. */
+export const RECIERRE_TRAS_FALLO_MIN_MS = 1_000;

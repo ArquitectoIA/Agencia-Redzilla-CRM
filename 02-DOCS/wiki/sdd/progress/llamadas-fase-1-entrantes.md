@@ -46,3 +46,11 @@ Archivo de solo agregar. Rama `feat/llamadas-nucleo`. Estado reconstruido del á
   - Pruebas: guarda de estados previos de `finalizar`, observador al rechazar/colgar/confirmar, rechazo con Meta caído, idempotencia de `responder`, rama P2002, aviso sin nombre, `estadosPrevios`, filtro de cuenta en la fila del chat, reclamación contra Postgres real (3 carreras).
 - controls: backend 219 archivos / 2587 pruebas verdes; e2e-spec contra Postgres 8/8; `tsc` de build limpio; lint solo avisos.
 - no corregido (anotado, no bloquea): rastro de auditoría al contestar/rechazar/colgar; llamada conectada (ACCEPTED) sin cierre propio si Meta nunca manda el fin (barrido de 4 h y desconexión → parte 3, T030/T031); número DISCONNECTED igual hace sonar; push cuando nadie está conectado (parte 3, T029); `colgar` concurrente con `confirmarAudio` (ventana muy estrecha).
+
+## T021 — ronda 2 de revisión (2026-12-11)
+- status: complete (T021 cerrada, falta aprobación humana de la migración al fusionar la PR)
+- review: revisor de corrección sobre solo el diff nuevo: sin bloqueantes; 3 «debería arreglarse» y 4 menores.
+- corregido: el cierre de 75 s se programa ANTES de avisar (si avisar falla siempre, igual se cierra); el cierre tras un fallo de Meta respeta lo que le queda de vida a la llamada; un canal ya inexistente no hace fallar el cierre «contestando».
+- anotado para la parte 2 (pantalla): el aviso puede llegar dos veces al mismo navegador si un reintento ocurre tras avisar → el frontend debe deduplicar por `callId` (T022).
+- anotado, no corregido (poco probable o ya planeado en la parte 3): `accept` en vuelo justo a los 60 s; fila del chat de una llamada «demasiado vieja» si falla su actualización; socket que aún se autentica (milisegundos) no recibe el aviso.
+- controls: backend 219 archivos / 2590 pruebas verdes; e2e-spec contra Postgres real 3/3; `tsc` de build limpio.

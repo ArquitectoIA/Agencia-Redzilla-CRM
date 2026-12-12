@@ -13,7 +13,7 @@ import { InboxService } from '../inbox/inbox.service.js';
 import { UsersService } from '../users/users.service.js';
 import { destinatarios } from './calls.destinatarios.js';
 import { desenlaceDeTerminate, esFinal, estadosPrevios, type EstadoLlamada } from './calls.estados.js';
-import { CALLS_QUEUE, ESPERA_DE_AUDIO_MS, ESPERA_DE_LLAMADA_MS, RECIERRE_TRAS_FALLO_MS, type CallJob } from './calls.types.js';
+import { CALLS_QUEUE, ESPERA_DE_AUDIO_MS, ESPERA_DE_LLAMADA_MS, RECIERRE_TRAS_FALLO_MIN_MS, type CallJob } from './calls.types.js';
 
 type Conecta = Extract<CallEvent, { tipo: 'connect' }>;
 type Termina = Extract<CallEvent, { tipo: 'terminate' }>;
@@ -96,6 +96,8 @@ export class CallsService {
 
   /** Hace sonar la llamada a quien corresponde y programa su cierre si nadie la toma. Se puede repetir sin daño (el cierre tiene id fijo). */
   private async avisarYProgramar(call: Call, ev: Conecta): Promise<void> {
+    // Primero el cierre: si avisar falla en todos los intentos, la llamada igual se cierra sola (el id fijo lo hace repetible).
+    await this.queue.add('vence', { vence: { accountId: ev.accountId, callId: call.id, fase: 'sonando' } }, { delay: ESPERA_DE_LLAMADA_MS, jobId: `vence_${call.id}`, removeOnComplete: true, removeOnFail: 100 });
     const asignada = await this.inbox.asignadaDe(ev.accountId, call.conversationId);
     const miembros = await this.users.miembrosActivos(ev.accountId);
     // Conectado EN ESTA cuenta: una pestaña abierta en otra cuenta no cuenta (el aviso no le llegaría).
@@ -105,7 +107,6 @@ export class CallsService {
     for (const userId of aviso) {
       await this.realtime.toUserEnCuenta(userId, ev.accountId, 'call.incoming', { callId: call.id, conversationId: call.conversationId, personId: call.personId, nombre, desde: ev.timestamp });
     }
-    await this.queue.add('vence', { vence: { accountId: ev.accountId, callId: call.id, fase: 'sonando' } }, { delay: ESPERA_DE_LLAMADA_MS, jobId: `vence_${call.id}`, removeOnComplete: true, removeOnFail: 100 });
   }
 
   /** Programa un cierre por tiempo. Si no se puede programar, solo se anota: no debe tumbar la acción de la persona. */
@@ -141,7 +142,7 @@ export class CallsService {
       // Meta no aceptó: la llamada vuelve a sonar para que otra persona (o la misma) la tome.
       const { count: liberada } = await this.prisma.call.updateMany({ where: { id, accountId: scope.accountId, status: 'ANSWERING' }, data: { status: 'RINGING', answeredById: null } });
       // Vuelve a sonar: necesita su propio cierre, el de los 75 s pudo haber pasado mientras estaba tomada.
-      if (liberada) await this.programarCierre(call, 'sonando', RECIERRE_TRAS_FALLO_MS, `vence_${call.id}_r${Date.now()}`);
+      if (liberada) await this.programarCierre(call, 'sonando', Math.max(RECIERRE_TRAS_FALLO_MIN_MS, ESPERA_DE_LLAMADA_MS - (Date.now() - call.startedAt.getTime())), `vence_${call.id}_r${Date.now()}`);
       throw new BadGatewayException('WhatsApp no aceptó la respuesta de la llamada. Intenta de nuevo.');
     }
     // Si el audio nunca se conecta (cierra el navegador, falla el micrófono), la llamada no se queda tomada para siempre.
@@ -230,7 +231,7 @@ export class CallsService {
     }
     if (call.status !== 'ANSWERING') return;
     if (!(await this.finalizar(call, { estado: 'MISSED', motivo: 'El audio no llegó a conectarse' }))) return;
-    await this.channels.accionDeLlamada(await this.canalDe(call), 'terminate', call.externalId).catch((e: Error) => this.logger.warn(`No se pudo cortar en WhatsApp una llamada sin audio (${e.message})`));
+    await this.canalDe(call).then((canal) => this.channels.accionDeLlamada(canal, 'terminate', call.externalId)).catch((e: Error) => this.logger.warn(`No se pudo cortar en WhatsApp una llamada sin audio (${e.message})`));
   }
 
   /** Las llamadas de una persona (para la ficha), de la más nueva a la más vieja y sin la oferta de audio. */

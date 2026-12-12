@@ -75,7 +75,7 @@ function montar(opciones: { asignada?: string | null; conectados?: string[]; mie
   };
   const queue = { add: vi.fn(async () => undefined) };
   const service = new CallsService(prisma as never, inbox as never, identity as never, users as never, channels as never, realtime as never, queue as never);
-  return { service, filas, prisma, inbox, identity, channels, realtime, queue };
+  return { service, filas, prisma, inbox, identity, users, channels, realtime, queue };
 }
 
 const avisos = (r: ReturnType<typeof montar>) => r.realtime.toUserEnCuenta.mock.calls.filter((c) => c[2] === 'call.incoming').map((c) => c[0]);
@@ -441,7 +441,7 @@ describe('Revisión: cierre por tiempo de la llamada tomada', () => {
     r.queue.add.mockClear();
     await expect(r.service.responder(asesor, 'call1', 'v=0')).rejects.toThrow();
     expect(r.filas[0]!.status).toBe('RINGING');
-    expect(r.queue.add).toHaveBeenCalledWith('vence', { vence: { accountId: 'acc-1', callId: 'call1', fase: 'sonando' } }, expect.objectContaining({ delay: 30_000 }));
+    expect(r.queue.add).toHaveBeenCalledWith('vence', { vence: { accountId: 'acc-1', callId: 'call1', fase: 'sonando' } }, expect.objectContaining({ delay: 45_000 }));
   });
 });
 
@@ -492,5 +492,32 @@ describe('Revisión: lo que las pruebas anteriores no fijaban', () => {
     r.prisma.call.findUnique.mockResolvedValueOnce(vieja);
     await r.service.cerrarPorAviso(terminate({ durationSec: 99 }));
     expect(r.filas[0]).toMatchObject({ status: 'ENDED', durationSec: 42 });
+  });
+});
+
+describe('Revisión ronda 2', () => {
+  it('el cierre de la llamada se programa ANTES de avisar: si avisar falla en todos los intentos, no queda sonando para siempre', async () => {
+    const r = montar();
+    r.users.miembrosActivos.mockRejectedValue(new Error('base caída'));
+    await expect(r.service.registrarEntrante(connect())).rejects.toThrow();
+    expect(r.queue.add).toHaveBeenCalledWith('vence', { vence: { accountId: 'acc-1', callId: 'call1', fase: 'sonando' } }, expect.objectContaining({ jobId: 'vence_call1', delay: 75_000 }));
+  });
+
+  it('el cierre tras un fallo de Meta respeta lo que le queda de vida a la llamada (no la corta antes que Meta)', async () => {
+    const r = montar({ meta: { accionDeLlamada: vi.fn(async () => { throw new Error('x'); }) } });
+    await r.service.registrarEntrante(connect());
+    vi.setSystemTime(new Date('2026-12-12T10:00:50Z'));
+    r.queue.add.mockClear();
+    await expect(r.service.responder(asesor, 'call1', 'v=0')).rejects.toThrow();
+    expect(r.queue.add).toHaveBeenCalledWith('vence', expect.anything(), expect.objectContaining({ delay: 25_000 }));
+  });
+
+  it('si el número ya no existe, el cierre «contestando» igual deja la llamada cerrada y no falla el trabajo', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    await r.service.responder(asesor, 'call1', 'v=0');
+    r.channels.findById.mockResolvedValueOnce(null as never);
+    await expect(r.service.vence('acc-1', 'call1', 'contestando')).resolves.toBeUndefined();
+    expect(r.filas[0]!.status).toBe('MISSED');
   });
 });
