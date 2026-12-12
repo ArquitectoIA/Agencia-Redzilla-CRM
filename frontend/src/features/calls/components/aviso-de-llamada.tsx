@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { useLlamadasStore } from "../store/llamadas.store";
 import { useLlamadaWebRtc } from "../hooks/use-llamada-webrtc";
-import { reloj } from "../lib/llamadas-activas";
+import { VIDA_MAXIMA_MS, edadDeLlamada, reloj } from "../lib/llamadas-activas";
 import type { LlamadaActiva } from "../types";
 
 function Duracion({ desde }: { desde: number }) {
@@ -24,6 +24,7 @@ function TarjetaDeLlamada({ llamada }: { llamada: LlamadaActiva }) {
   const router = useRouter();
   const audio = useRef<HTMLAudioElement | null>(null);
   const quita = useLlamadasStore((s) => s.quita);
+  const contesta = useLlamadasStore((s) => s.contesta);
   const { estado, mensaje, silenciada, enCursoDesde, contestar, silenciar, colgar, rechazar } = useLlamadaWebRtc(llamada.callId, audio);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupada, setOcupada] = useState(false);
@@ -33,8 +34,20 @@ function TarjetaDeLlamada({ llamada }: { llamada: LlamadaActiva }) {
     if (estado === "terminada") quita(llamada.callId);
   }, [estado, llamada.callId, quita]);
 
+  // Una llamada que suena no dura más que esto: si se perdió el aviso de que terminó (se cayó la conexión), la tarjeta se va sola.
+  useEffect(() => {
+    if (estado !== "sonando") return;
+    const t = setTimeout(() => quita(llamada.callId), Math.max(1_000, VIDA_MAXIMA_MS - edadDeLlamada(llamada.desde, Date.now())));
+    return () => clearTimeout(t);
+  }, [estado, llamada.callId, llamada.desde, quita]);
+
   const sonando = estado === "sonando" || estado === "error-microfono";
-  const hayError = estado === "error-microfono";
+  const hayError = sonando && !!mensaje;
+
+  function alContestar() {
+    contesta(llamada.callId);
+    void contestar();
+  }
 
   async function alRechazar() {
     setOcupada(true);
@@ -43,6 +56,11 @@ function TarjetaDeLlamada({ llamada }: { llamada: LlamadaActiva }) {
       await rechazar();
       quita(llamada.callId);
     } catch (e) {
+      // 409: ya terminó o la tomó otra persona; no hay nada que rechazar.
+      if (e instanceof ApiError && e.status === 409) {
+        quita(llamada.callId);
+        return;
+      }
       setAviso(e instanceof ApiError ? e.message : "No se pudo rechazar la llamada.");
       setOcupada(false);
     }
@@ -81,7 +99,7 @@ function TarjetaDeLlamada({ llamada }: { llamada: LlamadaActiva }) {
             <Button variant="danger" className="flex-1" onClick={alRechazar} disabled={ocupada}>
               <PhoneOff /> Rechazar
             </Button>
-            <Button variant="primary" className="flex-1" onClick={() => void contestar()} disabled={ocupada}>
+            <Button variant="primary" className="flex-1" onClick={alContestar} disabled={ocupada}>
               <Phone /> {hayError ? "Reintentar" : "Contestar"}
             </Button>
           </>

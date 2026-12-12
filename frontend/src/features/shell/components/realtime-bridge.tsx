@@ -121,7 +121,9 @@ export function RealtimeBridge() {
     // Llamadas de WhatsApp: suena para quien puede contestar (el observador no las recibe); lo que cambia o termina se quita o se marca.
     const puedeContestar = () => useSession.getState().user?.accounts.find((a) => a.id === acc)?.role !== "VIEWER";
     const onLlamada = (a: AvisoDeLlamadaEntrante) => {
-      if (puedeContestar()) useLlamadasStore.getState().llega(a);
+      if (!puedeContestar()) return;
+      useLlamadasStore.getState().llega(a);
+      qc.invalidateQueries({ queryKey: ["calls", acc] });
     };
     const onLlamadaCambia = (c: AvisoDeCambioDeLlamada) => {
       useLlamadasStore.getState().cambia(c, useSession.getState().user?.id);
@@ -162,6 +164,8 @@ export function RealtimeBridge() {
     socket.on("call.incoming", onLlamada);
     socket.on("call.updated", onLlamadaCambia);
     return () => {
+      // Lo que sonaba era de la cuenta o la sesión que se deja.
+      useLlamadasStore.getState().limpia();
       socket.off("call.incoming", onLlamada);
       socket.off("call.updated", onLlamadaCambia);
       window.removeEventListener("pointerdown", prepararSonido);
