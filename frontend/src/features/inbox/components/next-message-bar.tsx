@@ -86,7 +86,7 @@ export function NextMessageBar({ conversationId, window: ventana }: { conversati
   if (editando) {
     const sinTiempo = !!tope && tope.getTime() <= ahora;
     return (
-      <div className="flex flex-col gap-2 border-b border-border bg-surface px-4 py-2.5">
+      <div className="flex flex-col gap-2 border-b border-border bg-surface px-4 py-2.5 max-sm:basis-full">
         <div className="flex items-center gap-2 text-[13px] font-medium">
           <CalendarClock className="size-4 text-brand" /> Siguiente mensaje
         </div>
@@ -145,7 +145,7 @@ export function NextMessageBar({ conversationId, window: ventana }: { conversati
     const sale = new Date(programado.runAt);
     const enviando = programado.status === "SENDING";
     return (
-      <div role="status" className="flex items-start gap-3 border-b border-border bg-surface px-4 py-2 text-[13px] max-sm:flex-wrap max-sm:gap-y-1.5 max-sm:pr-8">
+      <div role="status" className="flex items-start gap-3 border-b border-border bg-surface px-4 py-2 text-[13px] max-sm:basis-full max-sm:flex-wrap max-sm:gap-y-1.5 max-sm:pr-8">
         <Send className="mt-0.5 size-4 shrink-0 text-brand" />
         <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-2rem)]">
           <div className="font-medium">
@@ -172,7 +172,7 @@ export function NextMessageBar({ conversationId, window: ventana }: { conversati
   if (tarea) {
     const vence = new Date(tarea.dueAt);
     return (
-      <div className="flex items-center gap-3 border-b border-border bg-surface px-4 py-2 text-[13px] max-sm:flex-wrap max-sm:gap-y-1.5 max-sm:pr-8">
+      <div className="flex items-center gap-3 border-b border-border bg-surface px-4 py-2 text-[13px] max-sm:basis-full max-sm:flex-wrap max-sm:gap-y-1.5 max-sm:pr-8">
         <CalendarClock className="size-4 shrink-0 text-brand" />
         <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-2rem)]">
           <span className="font-medium">{tarea.title}</span>
@@ -209,10 +209,12 @@ export function NextMessageBar({ conversationId, window: ventana }: { conversati
   return (
     <button
       onClick={() => abrir()}
-      className={cn("flex w-full items-center gap-2 border-b border-warning/30 bg-warning/10 py-2 pr-8 pl-4 text-left text-[13px] text-warning transition hover:bg-warning/15")}
+      aria-label="Programa el siguiente mensaje"
+      className={cn("flex w-full items-center gap-2 border-b border-warning/30 bg-warning/10 py-2 pr-8 pl-4 text-left text-[13px] text-warning transition hover:bg-warning/15 max-sm:ml-auto max-sm:w-auto max-sm:border-b-0 max-sm:bg-transparent max-sm:py-1.5 max-sm:pl-2")}
     >
       <CalendarClock className="size-4 shrink-0" />
-      <span className="font-medium">Programa el siguiente mensaje</span>
+      <span className="font-medium max-sm:hidden">Programa el siguiente mensaje</span>
+      <span aria-hidden className="font-medium sm:hidden">Programar mensaje</span>
       <span className="text-warning/80 max-sm:hidden">· Se enviará solo al cliente a la hora que elijas.</span>
     </button>
   );

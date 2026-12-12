@@ -58,6 +58,7 @@ test.describe("Colores de las burbujas, nombres y notas", () => {
   });
 
   test("«Ocultar notas», a la izquierda de «Plantillas», despliega dos casillas que se pueden marcar a la vez", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) < 640, "En el celular «Ocultar notas» está en el menú ⋮ del encabezado");
     await abrirChat(app);
     await expect(app.getByText("Cliente interesado en el plan alto")).toBeVisible();
     await expect(app.getByText("desactivó el bot en este chat")).toBeVisible();

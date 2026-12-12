@@ -28,6 +28,20 @@ async function abrirChat(page: Page) {
 }
 
 test.describe("Encabezado del chat: datos del cliente", () => {
+  // En el celular (menos de 640 px) el encabezado solo trae el teléfono: el ID y el usuario van en la ficha, siempre a la vista.
+  test.beforeEach(async ({ app }, info) => {
+    test.skip((app.viewportSize()?.width ?? 1280) < 640 && !/celular/.test(info.title), "En el celular el encabezado solo trae el teléfono");
+  });
+
+  test("celular: el encabezado solo trae el teléfono, sin ID ni usuario", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
+    await abrirChat(app);
+    const datos = app.getByTestId("datos-del-cliente");
+    await expect(datos.getByRole("button", { name: /copiar teléfono/i })).toBeVisible();
+    await expect(datos.getByRole("button", { name: /copiar id/i })).toHaveCount(0);
+    await expect(datos.getByRole("button", { name: /copiar usuario/i })).toHaveCount(0);
+  });
+
   test("el canal va antes del nombre y debajo salen el teléfono y el ID, en ese orden", async ({ app }) => {
     await conIdentificadores(app, [
       { type: "PHONE", value: "573001234567" },

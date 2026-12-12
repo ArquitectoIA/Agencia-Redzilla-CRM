@@ -61,3 +61,33 @@ export async function abrir(page: Page, ruta: string) {
 export async function desplazamientoHorizontal(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
+
+/** Pone la caja en «Nota interna». En el celular es un botón que se enciende y se apaga; en el escritorio, una pestaña. */
+export async function modoNota(page: Page) {
+  const nota = page.getByRole("button", { name: "Nota interna" });
+  if ((await nota.getAttribute("aria-pressed")) !== "true") await nota.click();
+}
+
+/** Vuelve la caja a «Mensaje»: en el celular apaga el botón de nota; en el escritorio toca la pestaña «Mensaje». */
+export async function modoMensaje(page: Page) {
+  const nota = page.getByRole("button", { name: "Nota interna" });
+  const mensaje = page.getByRole("button", { name: "Mensaje", exact: true });
+  if (await mensaje.count()) await mensaje.click();
+  else if ((await nota.getAttribute("aria-pressed")) === "true") await nota.click();
+}
+
+/** Abre las respuestas rápidas: en el celular están dentro del clip; en el escritorio tienen su botón. */
+export async function abrirRapidas(page: Page) {
+  const boton = page.getByRole("button", { name: "Respuestas rápidas" });
+  if (await boton.count()) return void (await boton.click());
+  await page.getByRole("button", { name: "Adjuntar un archivo" }).click();
+  await page.getByRole("menuitem", { name: /Respuestas rápidas/ }).click();
+}
+
+/** Abre la biblioteca de archivos: en el celular está dentro del clip; en el escritorio tiene su botón. */
+export async function abrirBiblioteca(page: Page) {
+  const boton = page.getByRole("button", { name: "Biblioteca de archivos", exact: true });
+  if (await boton.count()) return void (await boton.click());
+  await page.getByRole("button", { name: "Adjuntar un archivo" }).click();
+  await page.getByRole("menuitem", { name: /Biblioteca de archivos/ }).click();
+}
