@@ -1,0 +1,50 @@
+// Llamadas de WhatsApp que entran (plan llamadas-fase-1-entrantes, T001).
+
+enum CallStatus {
+  /// Suena: nadie la ha tomado todavía
+  RINGING
+  /// Una persona la tomó y está armando el audio
+  ANSWERING
+  /// El audio quedó conectado
+  ACCEPTED
+  /// Terminó después de haberse contestado
+  ENDED
+  /// La persona del equipo la rechazó
+  REJECTED
+  /// Nadie la contestó
+  MISSED
+}
+
+model Call {
+  id             String     @id @default(cuid())
+  accountId      String
+  channelId      String
+  conversationId String
+  personId       String
+  /// id de la llamada en Meta (wacid…); con la cuenta es único: Meta puede repetir el aviso
+  externalId     String
+  status         CallStatus @default(RINGING)
+  /// Oferta de audio (SDP) de Meta; se borra al terminar la llamada
+  sdpOffer       String?
+  /// Fila de la llamada en el chat (Message de tipo CALL)
+  messageId      String?
+  startedAt      DateTime
+  answeredAt     DateTime?
+  endedAt        DateTime?
+  durationSec    Int?
+  /// Quién del equipo la contestó
+  answeredById   String?
+  endReason      String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  account      Account           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  channel      ChannelConnection @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  person       Person            @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, externalId])
+  @@index([accountId, personId, startedAt])
+  @@index([accountId, conversationId, startedAt])
+  @@index([status, startedAt])
+}

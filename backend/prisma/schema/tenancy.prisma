@@ -52,6 +52,7 @@ model Account {
   contactImportSources    ContactImportSource[]
   contactImportBatches    ContactImportBatch[]
   conversations           Conversation[]
+  whatsappCalls           Call[]
   pipelines               Pipeline[]
   tags                    Tag[]
   aiConfig                AiAgentConfig?
