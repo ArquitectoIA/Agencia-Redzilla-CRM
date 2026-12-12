@@ -5,14 +5,17 @@ import { env } from '../../../config/env.js';
 import { AiProviderError, type AiCallInput, type AiCallResult, type AiProvider } from './ai-provider.js';
 
 /**
- * OpenAI y proveedores con API compatible (Gemini, OpenRouter), usando el SDK de OpenAI.
- * Cada cuenta trae su llave; OpenAI puede usar además la llave de la plataforma.
+ * OpenAI y proveedores con API compatible (Groq, Gemini, OpenRouter), usando el SDK de OpenAI.
+ * Cada cuenta puede traer su llave; si no, se usa la llave de la plataforma cuando el servidor la tiene.
  */
 abstract class OpenAiCompatibleProvider implements AiProvider {
   abstract readonly name: string;
   protected abstract readonly baseURL?: string;
   protected platformKey(): string | undefined {
     return undefined;
+  }
+  hasPlatformKey() {
+    return !!this.platformKey();
   }
   private readonly clients = new Map<string, OpenAI>();
 
@@ -71,10 +74,25 @@ export class OpenAiProvider extends OpenAiCompatibleProvider {
 export class GeminiProvider extends OpenAiCompatibleProvider {
   readonly name = 'gemini';
   protected readonly baseURL = 'https://generativelanguage.googleapis.com/v1beta/openai/';
+  protected platformKey() {
+    return env().GEMINI_API_KEY || undefined;
+  }
 }
 
 @Injectable()
 export class OpenRouterProvider extends OpenAiCompatibleProvider {
   readonly name = 'openrouter';
   protected readonly baseURL = 'https://openrouter.ai/api/v1';
+  protected platformKey() {
+    return env().OPENROUTER_API_KEY || undefined;
+  }
+}
+
+@Injectable()
+export class GroqProvider extends OpenAiCompatibleProvider {
+  readonly name = 'groq';
+  protected readonly baseURL = 'https://api.groq.com/openai/v1';
+  protected platformKey() {
+    return env().GROQ_API_KEY || undefined;
+  }
 }
