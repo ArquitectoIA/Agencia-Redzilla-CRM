@@ -77,7 +77,7 @@ export interface Message {
   senderUserId: string | null;
   /** Nombre de quien lo escribió, puesto por el servidor: sale aunque esa persona no esté en la lista del equipo (administradores de plataforma o de agencia). */
   senderName?: string | null;
-  type: "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "DOCUMENT" | "TEMPLATE" | "NOTE" | "LOCATION" | "INTERACTIVE" | "UNSUPPORTED";
+  type: "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "DOCUMENT" | "TEMPLATE" | "NOTE" | "LOCATION" | "INTERACTIVE" | "UNSUPPORTED" | "CALL";
   body: string | null;
   mediaUrl: string | null;
   /** Datos propios del tipo: ubicación { lat, lng, name?, address? }, sticker { kind: "sticker" }, respuesta { kind: "reply" }, cita { replyTo: { id, preview, fromContact } } */

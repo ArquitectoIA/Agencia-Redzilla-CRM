@@ -12,6 +12,7 @@ import { inboxService } from "@/features/inbox/api/inbox.service";
 import { combinarMensaje, mezclarMensajes } from "@/features/inbox/lib/mensajes";
 import { debeSonar, prepararSonido, sonarMensaje } from "@/features/inbox/lib/sonido";
 import { useBarra } from "../store/barra.store";
+import { useLlamadasStore, type AvisoDeCambioDeLlamada, type AvisoDeLlamadaEntrante } from "@/features/calls";
 import { pushService } from "@/features/push/api/push.service";
 import type { ConversationListItem, Message } from "@/features/inbox/types";
 
@@ -117,6 +118,16 @@ export function RealtimeBridge() {
       });
     };
 
+    // Llamadas de WhatsApp: suena para quien puede contestar (el observador no las recibe); lo que cambia o termina se quita o se marca.
+    const puedeContestar = () => useSession.getState().user?.accounts.find((a) => a.id === acc)?.role !== "VIEWER";
+    const onLlamada = (a: AvisoDeLlamadaEntrante) => {
+      if (puedeContestar()) useLlamadasStore.getState().llega(a);
+    };
+    const onLlamadaCambia = (c: AvisoDeCambioDeLlamada) => {
+      useLlamadasStore.getState().cambia(c, useSession.getState().user?.id);
+      qc.invalidateQueries({ queryKey: ["calls", acc] });
+    };
+
     // Si la conexión se cae y vuelve, los avisos de ese rato se perdieron: se piden de nuevo los chats, los contadores y lo último de
     // cada chat abierto (sin tirar el historial ya cargado). Sin esto, un mensaje nuevo solo aparecía al cambiar de chat.
     const alReconectar = () => {
@@ -148,7 +159,11 @@ export function RealtimeBridge() {
     socket.on("task.updated", onTask);
     socket.on("presence.updated", onPresence);
     socket.on("notification", onNotification);
+    socket.on("call.incoming", onLlamada);
+    socket.on("call.updated", onLlamadaCambia);
     return () => {
+      socket.off("call.incoming", onLlamada);
+      socket.off("call.updated", onLlamadaCambia);
       window.removeEventListener("pointerdown", prepararSonido);
       window.removeEventListener("keydown", prepararSonido);
       socket.io.off("reconnect", alReconectar);

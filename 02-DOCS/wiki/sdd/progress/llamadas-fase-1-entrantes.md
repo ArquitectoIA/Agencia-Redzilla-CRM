@@ -71,3 +71,10 @@ Archivo de solo agregar. Rama `feat/llamadas-nucleo`. Estado reconstruido del á
 - panel de cierre registrado con las tres lentes. Honestidad: corrección se revisó en `3afcf8a` y seguridad y pruebas en `9d1798f`; después solo hubo correcciones derivadas de esos informes (`f2a1e2e` y las pruebas de este commit), sin una nueva ronda completa.
 - controls: backend 220 archivos / 2612 pruebas verdes; e2e-spec Postgres 3/3; frontend `tsc`, `eslint` y `next build` verdes; `tsc` de build del backend limpio.
 - pendiente humano: aprobar la migración `20261218110000_llamadas` al fusionar la PR.
+
+## T022–T028 — parte 2: pantalla de la llamada y registro visible (2026-12-12)
+- rama: `feat/llamadas-pantalla` (desde `desarrollo` con la PR #252 ya fusionada).
+- hecho: `frontend/src/features/calls/` (estado de llamadas activas, `useLlamadaWebRtc`, aviso global montado en el shell, sección «Llamadas de WhatsApp» en la ficha), eventos `call.incoming`/`call.updated` en el puente de tiempo real, fila «Llamada» en la burbuja del chat (el tipo `CALL`).
+- observador: no recibe el aviso (el servidor no se lo manda y la pantalla lo ignora por si acaso); el servidor le responde 403 al intentar contestar.
+- pruebas: `llamadas-estado.spec.ts` (lógica pura, 5) y `llamadas-aviso.spec.ts` (6, contra la API real de pruebas): aviso en menos de 3 s, rechazar deja «Llamada rechazada», otra persona la toma, contestar con micrófono falso de Chromium y una segunda pestaña que hace de WhatsApp (audio WebRTC real: conecta, corre el contador, silenciar, colgar y queda «contestada · mm:ss»), sin micrófono, ficha y observador. Verdes en escritorio 1440/1024 y móvil 360.
+- sin cambios de servidor en esta parte.
