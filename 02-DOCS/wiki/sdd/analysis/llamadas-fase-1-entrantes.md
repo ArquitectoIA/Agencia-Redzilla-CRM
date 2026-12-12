@@ -63,3 +63,7 @@ Sin tareas huérfanas con alcance nuevo. T015, T021 y T032 son de soporte y cier
 - `tasks`: hallazgos 2, 4 y 5.
 
 Ninguno bloquea. Los hallazgos 1, 3 y 4 conviene cerrarlos antes de las tareas que tocan (T010, T029 y T012).
+
+## Cierre de hallazgos (2026-12-12)
+
+Hallazgos 1 a 5 cerrados por la persona responsable («dale como tú sepas mejor»): AC10 pasó a «persona de otra cuenta» con su suposición escrita; T026, T027 y T028 usan archivos de prueba distintos; T029 respeta «Silenciar todos los avisos»; T007 y T008 traen su bloque de interfaces; T031 pide la aprobación de las capturas. Hallazgos 6 y 7 aceptados (el forecast de 3 PR prevalece sobre el §6).

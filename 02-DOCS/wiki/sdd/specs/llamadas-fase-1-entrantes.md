@@ -59,7 +59,7 @@ Asesores y gerentes que atienden la bandeja, con el CRM abierto en su navegador,
 
 ## What it must respect
 - La conexión del número por API pura: coexistencia queda fuera (ver Non-goals).
-- Las personas del equipo que no tengan acceso a un chat no ven sus llamadas ni reciben el aviso.
+- Las personas de otra cuenta no ven las llamadas de esta cuenta ni reciben el aviso. Hoy el acceso en el CRM es por cuenta y por rol: no existe acceso por chat.
 - El tiempo que da Meta para contestar (menos de un minuto): si nadie contesta, la llamada se registra como no atendida.
 - Cada llamada se registra una sola vez, aunque Meta repita el aviso.
 - Lo ya existente de la bandeja (mensajes, etiquetas, asignación) sigue funcionando igual.
@@ -91,7 +91,7 @@ Asesores y gerentes que atienden la bandeja, con el CRM abierto en su navegador,
 - Dado que Meta repite el mismo aviso de llamada, cuando llega la segunda vez, entonces no se duplica la fila ni el aviso.
 - Dado una llamada registrada, cuando se abre la ficha del cliente, entonces la sección «Llamadas» la lista con fecha, resultado y duración.
 - Dado un observador en un chat, cuando entra una llamada de ese cliente, entonces ve el registro pero no puede contestar.
-- Dado un cliente de otro chat al que la persona no tiene acceso, cuando llama, entonces esa persona no recibe el aviso.
+- Dado una persona de otra cuenta, cuando un cliente llama a esta cuenta, entonces esa persona no recibe el aviso ni puede ver, contestar ni listar la llamada.
 - Dado un chat con persona asignada, cuando el cliente llama, entonces el aviso le llega solo a esa persona y a nadie más del equipo.
 - Dado un chat sin persona asignada, cuando el cliente llama, entonces el aviso le llega a todo el equipo con acceso.
 - Dado un gerente que guarda un horario de llamadas para una cuenta, cuando se vuelve a abrir la configuración de esa cuenta, entonces el horario aparece igual y Meta lo tiene aplicado.
@@ -99,6 +99,7 @@ Asesores y gerentes que atienden la bandeja, con el CRM abierto en su navegador,
 - Dado que nadie está conectado, cuando un cliente llama, entonces la llamada queda «no atendida» y el gerente recibe una notificación.
 
 ## Points to clarify
+- **suposición tomada** — «Tener acceso» al chat significa ser de la cuenta con rol de escritura; el CRM no tiene acceso por chat. *Base:* se revisó el código de la bandeja (2026-12-12). *Riesgo:* si más adelante se agrega acceso por chat, el reparto del aviso debe respetarlo.
 - **suposición tomada** — El aviso va a la persona asignada y, si no hay asignada, a todo el equipo con acceso (decidido por la persona responsable el 2026-12-11). *Base:* su respuesta. *Riesgo:* si la asignada está ausente y conectada, no contesta; por eso se pasa al equipo si no está conectada.
 - **suposición tomada** — Al activar llamadas en una cuenta, el horario inicial es lunes a viernes de 8:00 a 18:00, editable. *Base:* la persona responsable aprobó sin fijar otro. *Riesgo:* horario que no calza con la operación; se cambia desde la configuración de la cuenta.
 - **suposición tomada** — Sin nadie conectado se avisa por notificaciones del dispositivo y al gerente. *Base:* propuesta aceptada por la persona responsable el 2026-12-11. *Riesgo:* depende de que las notificaciones del dispositivo ya funcionen.

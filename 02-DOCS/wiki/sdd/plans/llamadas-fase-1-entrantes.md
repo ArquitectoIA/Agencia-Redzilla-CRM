@@ -253,6 +253,12 @@ Comandos de comprobación: backend `pnpm test -- <archivo>` (Vitest) y `pnpm lin
 **T014 — Interfaces**
 - Produces: `GET /calls/:id/oferta → { sdp }`; `POST /calls/:id/responder { sdp } → 204 | 409`; `POST /calls/:id/audio-conectado → 204`; `POST /calls/:id/rechazar → 204`; `POST /calls/:id/colgar → 204`; `GET /people/:personId/calls → { id, estado, iniciadaAt, duracionSeg? }[]`, de la más nueva a la más vieja.
 
+**T007 — Interfaces**
+- Produces: `InboxService.registrarLlamada(accountId, { channelId, personId, callId, estado, nombre? }): Promise<{ conversationId: string; messageId: string }>` y `InboxService.actualizarFilaLlamada(accountId, messageId, { estado, duracionSeg? }): Promise<void>`. La fila es un `Message` `type: CALL`, `direction: INBOUND`, `senderType: CONTACT`, con `externalId` = `call:<callId>` y `payload` = `{ kind: 'call', callId, estado, duracionSeg? }`.
+
+**T008 — Interfaces**
+- Produces: `RealtimeService.estaConectado(userId: string): Promise<boolean>` y los eventos `'call.incoming'` y `'call.updated'` en `RealtimeEvent`.
+
 ### Parte 1 (continuación) — Horario por cuenta
 
 | ID | [P] | Task | Done-check | Depends-on | Trace | Risk |
@@ -275,8 +281,8 @@ Comandos de comprobación: backend `pnpm test -- <archivo>` (Vitest) y `pnpm lin
 | T024 |  | Hook `useLlamadaWebRtc`: micrófono, oferta, respuesta, `responder` luego `audio-conectado`, silenciar y colgar; error de micrófono | `pnpm test:e2e llamadas-audio.spec.ts` con micrófono falso de Chromium: la negociación termina y el estado pasa a «en curso»; sin permiso de micrófono se muestra el mensaje y el aviso sigue | T023 | AC2 | 1 |
 | T025 |  | Control de llamada en curso: duración, silenciar y colgar | `pnpm test:e2e llamadas-audio.spec.ts`: el contador corre, «Silenciar» cambia el estado y «Colgar» cierra el control y deja la fila «contestada · mm:ss» | T024 | AC2, AC3 | 1 |
 | T026 | [P] | Fila «Llamada» en el chat y en la vista previa de la lista de chats | `pnpm test:e2e llamadas-registro.spec.ts`: se ven contestada con duración, rechazada y no atendida | T022 | AC3, AC4, AC5 | 1 |
-| T027 | [P] | Sección «Llamadas» en la ficha, de la más nueva a la más vieja | `pnpm test:e2e llamadas-registro.spec.ts`: la ficha lista fecha, resultado y duración en el orden correcto | T022 | AC8 | 1 |
-| T028 |  | El observador ve el registro y no los botones de contestar | `pnpm test:e2e llamadas-registro.spec.ts`: como observador no hay aviso ni botón; el servidor responde 403 si se intenta | T023, T026 | AC9 | 1 |
+| T027 | [P] | Sección «Llamadas» en la ficha, de la más nueva a la más vieja | `pnpm test:e2e llamadas-ficha.spec.ts`: la ficha lista fecha, resultado y duración en el orden correcto | T022 | AC8 | 1 |
+| T028 |  | El observador ve el registro y no los botones de contestar | `pnpm test:e2e llamadas-observador.spec.ts`: como observador no hay aviso ni botón; el servidor responde 403 si se intenta | T023, T026 | AC9 | 1 |
 
 **T022 — Interfaces**
 - Consumes: eventos `call.incoming { callId, conversationId, nombre }` y `call.updated { callId, estado, duracionSeg? }` (de T008 y T012).
@@ -290,9 +296,9 @@ Comandos de comprobación: backend `pnpm test -- <archivo>` (Vitest) y `pnpm lin
 
 | ID | [P] | Task | Done-check | Depends-on | Trace | Risk |
 | --- | --- | --- | --- | --- | --- | --- |
-| T029 |  | Sin nadie conectado: la llamada queda `MISSED` y se avisa por push a las personas de escritura y a la gerencia | `pnpm test -- calls.sin-conectados.spec.ts`: sin sockets abiertos se llama al aviso push una vez por destinatario y la llamada queda no atendida | T021 | AC15 | 1 |
+| T029 |  | Sin nadie conectado: la llamada queda `MISSED` y se avisa por push a las personas de escritura y a la gerencia; respeta «Silenciar todos los avisos» y no tiene ajuste propio en la fase 1 | `pnpm test -- calls.sin-conectados.spec.ts`: sin sockets abiertos se llama al aviso push una vez por destinatario y la llamada queda no atendida | T021 | AC15 | 1 |
 | T030 |  | Si se cierra la pestaña de quien contesta, a los 10 s sin volver el servidor manda `terminate`; barrido de 4 h de llamadas `ACCEPTED` | `pnpm test -- calls.desconexion.spec.ts` con reloj simulado: a los 10 s se manda `terminate` y la fila queda con la duración hasta ese momento; una `ACCEPTED` de 4 h se cierra | T021 | AC3 | 1 |
-| T031 |  | Prueba real con el número de prueba: suscribir `calls` en Meta, activar el horario, llamar desde un celular y contestar, rechazar y dejar sonar | Capturas del aviso, la fila y la ficha en `02-DOCS/wiki/sdd/verifications/llamadas-fase-1-entrantes-<fecha>.md`; audio en los dos sentidos confirmado por la persona responsable; se anota si la cuenta de Meta cobró algo | T025, T027, T029, T030 | AC1, AC2, AC3, AC4, AC5 | 1 |
+| T031 |  | Prueba real con el número de prueba: suscribir `calls` en Meta, activar el horario, llamar desde un celular y contestar, rechazar y dejar sonar | Capturas del aviso, la fila y la ficha en `02-DOCS/wiki/sdd/verifications/llamadas-fase-1-entrantes-<fecha>.md`, aprobadas por la persona responsable; audio en los dos sentidos confirmado por la persona responsable; se anota si la cuenta de Meta cobró algo | T025, T027, T029, T030 | AC1, AC2, AC3, AC4, AC5 | 1 |
 | T032 |  | Cierre: todos los controles en verde y `verify` de la rama | Cada fila marcada; `pnpm lint && pnpm test && pnpm build` en `backend/` y `pnpm lint && pnpm build && pnpm test:e2e` en `frontend/` salen en 0 | todas | AC1 a AC15 | — |
 
 ## Review Workload Forecast
@@ -302,4 +308,4 @@ Comandos de comprobación: backend `pnpm test -- <archivo>` (Vitest) y `pnpm lin
 | Estimated changed lines | 2.800 a 3.600 | 1 migración, 1 módulo nuevo en el servidor con 5 servicios y pruebas, cambios en el adaptador de WhatsApp, el webhook, Inbox y Realtime, y una carpeta nueva de pantalla con aviso, audio, fila y ficha |
 | Files / areas | unos 45 archivos: base de datos, webhooks, canales, Inbox, tiempo real, módulo de llamadas, simulador, configuración de canales, bandeja y ficha | |
 | Risk | máximo nivel 2; 1 tarea de nivel 2 (T001, la migración) y T021 que la hereda | Una migración exige tres revisores y aprobación humana antes de fusionar |
-| Suggested delivery | autochain en 3 PR | El plan decía un PR por rebanada; como un PR que no se nota al probar no sirve, se agrupan así: **PR A** (T001 a T021: núcleo y horario, con pantalla de horario y llamadas registradas con el simulador), **PR B** (T022 a T028: pantalla de la llamada y registro visible), **PR C** (T029 a T032: sin conectados, cierre y prueba real). Cada uno supera las 400 líneas por la naturaleza del cambio |
+| Suggested delivery | autochain en 3 PR | (Prevalece sobre el «un PR por rebanada» del §6.) El plan decía un PR por rebanada; como un PR que no se nota al probar no sirve, se agrupan así: **PR A** (T001 a T021: núcleo y horario, con pantalla de horario y llamadas registradas con el simulador), **PR B** (T022 a T028: pantalla de la llamada y registro visible), **PR C** (T029 a T032: sin conectados, cierre y prueba real). Cada uno supera las 400 líneas por la naturaleza del cambio |

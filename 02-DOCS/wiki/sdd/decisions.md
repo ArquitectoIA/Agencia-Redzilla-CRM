@@ -255,3 +255,8 @@ Context   — Una prueba con la base real mostró que 3 propuestas a la vez en e
 Options    — Un reintento; hasta 4 intentos; bloqueo explícito por chat.
 Decision   — Hasta 4 intentos antes de dejar subir el error.
 Why        — Cada choque deja pasar a otra petición; es lo más simple y la prueba real lo cubre.
+
+## 2026-12-12 — Llamadas de WhatsApp, fase 1 (análisis)
+- **No hay acceso por chat en el CRM:** solo cuenta y rol. El criterio «chat sin acceso» pasó a «persona de otra cuenta»; si algún día hay acceso por chat, el reparto del aviso lo respeta.
+- **El aviso de llamada sin nadie conectado respeta «Silenciar todos los avisos»** y no tiene ajuste propio en la fase 1.
+- **3 PR en vez de 6:** núcleo y horario, pantalla y registro, cierre y prueba real; cada uno se nota al probar.
