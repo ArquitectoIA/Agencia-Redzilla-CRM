@@ -37,6 +37,12 @@ export interface BoardFilters {
   ai?: 'on' | 'off';
 }
 
+/** El filtro de asesores llega como una lista separada por comas (uno o varios). */
+function asesoresDe(valor: string): string | { in: string[] } {
+  const ids = [...new Set(valor.split(',').map((x) => x.trim()).filter(Boolean))];
+  return ids.length === 1 ? ids[0]! : { in: ids };
+}
+
 @Injectable()
 export class PipelineService {
   constructor(
@@ -86,7 +92,7 @@ export class PipelineService {
 
     const where: Prisma.OpportunityWhereInput = { accountId: scope.accountId, pipelineId: pipeline.id };
     if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
-    else if (params.ownerId) where.ownerId = params.ownerId;
+    else if (params.ownerId) where.ownerId = asesoresDe(params.ownerId);
     if (params.search) where.OR = [{ title: { contains: params.search, mode: 'insensitive' } }, { person: { name: { contains: params.search, mode: 'insensitive' } } }];
     if (params.createdFrom || params.createdTo) where.createdAt = { gte: params.createdFrom ? new Date(params.createdFrom) : undefined, lte: params.createdTo ? new Date(params.createdTo) : undefined };
     if (params.tagId) where.person = { tags: { some: { tagId: params.tagId } } };
@@ -340,7 +346,7 @@ export class PipelineService {
     const scope = TenantContext.current();
     const where: Prisma.OpportunityWhereInput = { accountId: scope.accountId };
     if (isAdvisorScoped(scope)) where.ownerId = scope.userId;
-    else if (params.ownerId) where.ownerId = params.ownerId;
+    else if (params.ownerId) where.ownerId = asesoresDe(params.ownerId);
     if (params.pipelineId) where.pipelineId = params.pipelineId;
     if (params.status === 'open') where.stage = { kind: 'OPEN' };
     if (params.status === 'won') where.stage = { kind: 'WON' };

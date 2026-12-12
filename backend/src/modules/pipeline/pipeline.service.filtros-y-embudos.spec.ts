@@ -39,6 +39,25 @@ describe('PipelineService: filtros del tablero', () => {
   });
 });
 
+describe('PipelineService: filtro de asesores', () => {
+  const prismaCon = (oppFindMany: ReturnType<typeof vi.fn>) => ({
+    pipeline: { findFirst: vi.fn(async () => ({ id: 'pl1', channelId: null, stages: [] })) },
+    opportunity: { findMany: oppFindMany },
+    conversation: { findMany: vi.fn(async () => []) },
+    personIdentifier: { findMany: vi.fn(async () => []) },
+    conversationUserState: { findMany: vi.fn(async () => []) },
+  });
+
+  it('varios asesores separados por coma se piden con «in»; uno solo, directo', async () => {
+    const oppFindMany = vi.fn(async (_args: Record<string, unknown>) => []);
+    const service = new PipelineService(prismaCon(oppFindMany) as never, {} as never, {} as never, {} as never);
+    await TenantContext.run(dueno, () => service.board({ ownerId: 'a1,a2, a1' }));
+    expect((oppFindMany.mock.calls[0]![0] as { where: Record<string, unknown> }).where.ownerId).toEqual({ in: ['a1', 'a2'] });
+    await TenantContext.run(dueno, () => service.board({ ownerId: 'a1' }));
+    expect((oppFindMany.mock.calls[1]![0] as { where: Record<string, unknown> }).where.ownerId).toBe('a1');
+  });
+});
+
 describe('PipelineService: varios embudos', () => {
   const lista = vi.fn(async () => []);
   const auditoria = { log: vi.fn(async () => undefined) };
