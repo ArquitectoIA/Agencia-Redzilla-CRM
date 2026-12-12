@@ -236,6 +236,13 @@ La persona responsable pidió que la imagen, el video o el documento de una plan
 - **El envío programado reutiliza `sendFromUser`** con el alcance de quien lo programó (rol leído de su membresía activa), así hereda las mismas reglas de canal, ventana y efectos que una respuesta a mano, y el `clientId` `sm:<id>` evita el doble envío.
 - **Quien programó y ya no está activo:** el mensaje no sale y queda como fallido con nota (no «cancelado»); el resultado es el mismo y así se ve.
 
+## 2026-12-11 — Llamadas de WhatsApp, fase 1 (plan)
+- **El audio va en el navegador, sin servidor de medios.** Meta manda su oferta de audio, el navegador arma la respuesta y el audio va directo entre ambos; el servidor del CRM solo pasa las órdenes (contestar, rechazar, colgar). Se descartó un servidor de audio propio: más control, pero otro servicio que operar en el VPS. Costo: la grabación de la fase 2 probablemente use la que ofrece Meta.
+- **Contestar en dos pasos (`pre_accept`, luego `accept`)** con el mismo SDP, para no perder las primeras palabras, como recomienda Meta. Si en la prueba real da problemas, se contesta solo con `accept`.
+- **El horario de llamadas vive en Meta**, por cuenta; el CRM lo lee y lo escribe en los ajustes del número. Evita dos copias que se desfasen.
+- **La fila de la llamada en el chat es un `Message` de tipo `CALL`** y la tabla `Call` guarda el estado. Migración aditiva; es de nivel 2 y necesita aprobación humana.
+- **Las llamadas que entran se asumen sin costo**, según la documentación de Meta y lo dicho por la persona responsable; se revisa en la cuenta de Meta tras la primera llamada real.
+
 ## 2026-12-11 — IA que aprende de las correcciones (plan)  (feature: ia-entrenamiento)
 - **El producto es un ARM** (CRM con IA operativa bajo supervisión humana). Esta entrega es el paso 1 y 2 del orden aprobado: registro de correcciones y modo entrenamiento; la IA operativa revisora, los módulos operativos y la cadena de varios proveedores gratis (con Nemotron) son entregas aparte.
 - **La sugerencia se enlaza al envío por conversación, no por un id en el cuerpo del envío.** Hay a lo sumo una pendiente por chat (índice único parcial). El módulo de IA se entera de lo enviado escuchando `message.sent` y leyendo el texto con `InboxService.messageForSystem`. Así Inbox no conoce a la IA (regla 4) y no cambia el contrato de envío. Costo: un texto sin relación se detecta por parecido bajo (umbral 0.3).
