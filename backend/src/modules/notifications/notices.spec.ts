@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignedNotice, contactNotice, handoffNotice, messageNotice, slaNotice } from './notices.js';
+import { assignedNotice, contactNotice, handoffNotice, messageNotice, slaNotice, callMissedNotice } from './notices.js';
 
 const LABEL = 'María López · +57 300 123 4567';
 

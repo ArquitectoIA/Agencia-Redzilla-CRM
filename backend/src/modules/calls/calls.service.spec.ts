@@ -28,6 +28,7 @@ const ajena = { userId: 'x', accountId: 'acc-2', role: 'ADMIN', isPlatformAdmin:
 function coincide(fila: Fila, where: Fila): boolean {
   return Object.entries(where).every(([k, v]) => {
     if (v && typeof v === 'object' && 'in' in v) return (v as { in: unknown[] }).in.includes(fila[k]);
+    if (v && typeof v === 'object' && 'lt' in v) return fila[k] != null && fila[k] < (v as { lt: Date }).lt;
     if (k === 'accountId_externalId') return fila.accountId === (v as Fila).accountId && fila.externalId === (v as Fila).externalId;
     return fila[k] === v;
   });
@@ -74,8 +75,9 @@ function montar(opciones: { asignada?: string | null; conectados?: string[]; mie
     toAccount: vi.fn(),
   };
   const queue = { add: vi.fn(async () => undefined) };
-  const service = new CallsService(prisma as never, inbox as never, identity as never, users as never, channels as never, realtime as never, queue as never);
-  return { service, filas, prisma, inbox, identity, users, channels, realtime, queue };
+  const events = { publish: vi.fn(async (..._a: unknown[]) => undefined) };
+  const service = new CallsService(prisma as never, inbox as never, identity as never, users as never, channels as never, realtime as never, queue as never, events as never);
+  return { service, filas, prisma, inbox, identity, users, channels, realtime, queue, events };
 }
 
 const avisos = (r: ReturnType<typeof montar>) => r.realtime.toUserEnCuenta.mock.calls.filter((c) => c[2] === 'call.incoming').map((c) => c[0]);
@@ -605,5 +607,143 @@ describe('Panel de cierre: huecos de prueba que dejaron los mutantes', () => {
     await r.service.registrarEntrante(connect({ timestamp: '2026-12-12T09:59:30Z' }));
     const opciones = (r.queue.add.mock.calls[0] as unknown as [string, unknown, { delay: number }])[2];
     expect(opciones.delay).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('Parte 3: nadie conectado (AC15)', () => {
+  it('sin nadie conectado la llamada queda no atendida y se avisa UNA vez, a la persona asignada y a la gerencia', async () => {
+    const r = montar({ conectados: [], asignada: 'asesor1' });
+    const call = await r.service.registrarEntrante(connect());
+    expect(r.filas[0]).toMatchObject({ status: 'MISSED', endReason: 'Nadie estaba conectado' });
+    expect(call?.id).toBe('call1');
+    expect(avisos(r)).toEqual([]);
+    expect(r.events.publish).toHaveBeenCalledTimes(1);
+    const [cuenta, tipo, datos] = r.events.publish.mock.calls[0] as [string, string, { callId: string; conversationId: string; userIds: string[] }];
+    expect([cuenta, tipo]).toEqual(['acc-1', 'call.unattended']);
+    expect(datos).toMatchObject({ callId: 'call1', conversationId: 'conv-1' });
+    expect([...datos.userIds].sort()).toEqual(['asesor1', 'gerente']);
+    expect(r.inbox.actualizarFilaLlamada).toHaveBeenCalledWith('acc-1', 'msg-1', { estado: 'MISSED' });
+  });
+
+  it('con alguien conectado suena y NO se avisa por el dispositivo', async () => {
+    const r = montar({ conectados: ['asesor2'], asignada: null });
+    await r.service.registrarEntrante(connect());
+    expect(r.filas[0]!.status).toBe('RINGING');
+    expect(r.events.publish).not.toHaveBeenCalled();
+  });
+
+  it('un reintento del aviso no repite el aviso del dispositivo', async () => {
+    const r = montar({ conectados: [] });
+    await r.service.registrarEntrante(connect());
+    await r.service.registrarEntrante(connect(), { reintento: true });
+    expect(r.events.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('si avisar por el dispositivo falla, la llamada igual queda registrada como no atendida', async () => {
+    const r = montar({ conectados: [] });
+    r.events.publish.mockRejectedValueOnce(new Error('Redis caído'));
+    await expect(r.service.registrarEntrante(connect())).resolves.toMatchObject({ id: 'call1' });
+    expect(r.filas[0]!.status).toBe('MISSED');
+  });
+});
+
+describe('Parte 3: se cae quien contestó (AC3)', () => {
+  async function contestada(r: ReturnType<typeof montar>, conectada = true) {
+    await r.service.registrarEntrante(connect());
+    await r.service.responder(asesor, 'call1', 'v=0 respuesta');
+    if (conectada) await r.service.confirmarAudio(asesor, 'call1', 'v=0 respuesta');
+    r.queue.add.mockClear();
+    r.channels.accionDeLlamada.mockClear();
+  }
+
+  it('al desconectarse quien contestó se programa la revisión a los 10 s, con un id propio', async () => {
+    const r = montar();
+    await contestada(r);
+    await r.service.alDesconectarse({ accountId: 'acc-1', userId: 'asesor1' });
+    expect(r.queue.add).toHaveBeenCalledTimes(1);
+    const [, datos, opciones] = r.queue.add.mock.calls[0] as unknown as [string, { vence: Record<string, string> }, { delay: number; jobId: string }];
+    expect(datos.vence).toEqual({ accountId: 'acc-1', callId: 'call1', fase: 'desconexion' });
+    expect(opciones.delay).toBe(10_000);
+    expect(opciones.jobId).toBe('vence_d_call1');
+  });
+
+  it('si se desconecta otra persona (o la llamada no era suya o ya terminó) no se programa nada', async () => {
+    const r = montar();
+    await contestada(r);
+    await r.service.alDesconectarse({ accountId: 'acc-1', userId: 'asesor2' });
+    await r.service.alDesconectarse({ accountId: 'acc-2', userId: 'asesor1' });
+    expect(r.queue.add).not.toHaveBeenCalled();
+    await r.service.colgar(asesor, 'call1');
+    r.queue.add.mockClear();
+    await r.service.alDesconectarse({ accountId: 'acc-1', userId: 'asesor1' });
+    expect(r.queue.add).not.toHaveBeenCalled();
+  });
+
+  it('a los 10 s sin volver: se corta en WhatsApp y la fila queda con la duración hasta ese momento', async () => {
+    const r = montar();
+    await contestada(r);
+    vi.setSystemTime(new Date(AHORA.getTime() + 42_000));
+    r.realtime.estaConectado.mockResolvedValue(false);
+    await r.service.vence('acc-1', 'call1', 'desconexion');
+    expect(r.channels.accionDeLlamada).toHaveBeenCalledWith(expect.anything(), 'terminate', 'wacid.A1');
+    expect(r.filas[0]).toMatchObject({ status: 'ENDED' });
+    expect(r.filas[0]!.durationSec).toBeGreaterThanOrEqual(42);
+    expect(r.inbox.actualizarFilaLlamada).toHaveBeenLastCalledWith('acc-1', 'msg-1', expect.objectContaining({ estado: 'ENDED', duracionSeg: expect.any(Number) }));
+  });
+
+  it('si volvió a conectarse a tiempo, no se toca la llamada', async () => {
+    const r = montar();
+    await contestada(r);
+    r.realtime.estaConectado.mockResolvedValue(true);
+    await r.service.vence('acc-1', 'call1', 'desconexion');
+    expect(r.channels.accionDeLlamada).not.toHaveBeenCalled();
+    expect(r.filas[0]!.status).toBe('ACCEPTED');
+  });
+
+  it('si aún no se había conectado el audio, queda no atendida y también se corta', async () => {
+    const r = montar();
+    await contestada(r, false);
+    r.realtime.estaConectado.mockResolvedValue(false);
+    await r.service.vence('acc-1', 'call1', 'desconexion');
+    expect(r.filas[0]!.status).toBe('MISSED');
+    expect(r.channels.accionDeLlamada).toHaveBeenCalledWith(expect.anything(), 'terminate', 'wacid.A1');
+  });
+
+  it('una llamada que ya terminó, o ajena a esa cuenta, no se vuelve a cortar', async () => {
+    const r = montar();
+    await contestada(r);
+    await r.service.colgar(asesor, 'call1');
+    r.channels.accionDeLlamada.mockClear();
+    r.realtime.estaConectado.mockResolvedValue(false);
+    await r.service.vence('acc-1', 'call1', 'desconexion');
+    await r.service.vence('acc-2', 'call1', 'desconexion');
+    expect(r.channels.accionDeLlamada).not.toHaveBeenCalled();
+  });
+
+  it('si WhatsApp ya la había cortado, igual queda cerrada en el CRM', async () => {
+    const r = montar();
+    await contestada(r);
+    r.realtime.estaConectado.mockResolvedValue(false);
+    r.channels.accionDeLlamada.mockRejectedValueOnce(Object.assign(new Error('ya terminó'), { llamadaTerminada: true }));
+    await r.service.vence('acc-1', 'call1', 'desconexion');
+    expect(r.filas[0]!.status).toBe('ENDED');
+  });
+});
+
+describe('Parte 3: barrido de llamadas colgadas (4 h)', () => {
+  it('cierra las conectadas hace más de 4 horas y deja las recientes', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    await r.service.responder(asesor, 'call1', 'v=0 respuesta');
+    await r.service.confirmarAudio(asesor, 'call1', 'v=0 respuesta');
+    r.channels.accionDeLlamada.mockClear();
+    vi.setSystemTime(new Date(AHORA.getTime() + 3 * 3600_000));
+    expect(await r.service.barrerColgadas()).toBe(0);
+    expect(r.filas[0]!.status).toBe('ACCEPTED');
+    vi.setSystemTime(new Date(AHORA.getTime() + 4 * 3600_000 + 60_000));
+    expect(await r.service.barrerColgadas()).toBe(1);
+    expect(r.channels.accionDeLlamada).toHaveBeenCalledWith(expect.anything(), 'terminate', 'wacid.A1');
+    expect(r.filas[0]).toMatchObject({ status: 'ENDED' });
+    expect(await r.service.barrerColgadas()).toBe(0);
   });
 });
