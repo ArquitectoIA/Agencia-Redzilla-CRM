@@ -15,7 +15,6 @@ import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { authService } from "../api/auth.service";
 import { IconoFacebook, IconoGoogle } from "./canal-icons";
-import { aplicarModoCompacto } from "@/features/shell/modo-compacto";
 import { useSession } from "../store/session.store";
 
 const schema = z.object({
@@ -85,8 +84,6 @@ export function LoginForm() {
         const tieneCuentas = res.user.accounts.length > 0;
         const destino = tieneCuentas ? "/bandeja" : "/admin/empresas";
         setSession(res.accessToken, res.user);
-        // Quien entra llega directo a la Bandeja y con el Modo Compacto encendido.
-        if (tieneCuentas) aplicarModoCompacto(res.user.id, true);
         router.prefetch(destino);
         if (process.env.NODE_ENV === "development") void fetch(destino).catch(() => null);
         const conteo = tieneCuentas ? inboxService.counts().catch(() => null) : Promise.resolve(null);
