@@ -59,3 +59,8 @@ Archivo de solo agregar. Rama `feat/llamadas-nucleo`. Estado reconstruido del á
 - status: en curso. Corrección: revisada (sin bloqueantes; 1 «debería arreglarse» y 1 menor, ambos corregidos). Seguridad y pruebas: se cortaron por el límite de uso de la cuenta; se retoman cuando se reinicie.
 - corregido: el cierre «sonando» solo cierra desde «sonando» (no pisa a quien tomó la llamada justo antes); el cierre «contestando» solo desde «tomada»; el reintento de un connect programa el cierre según lo que le queda a la llamada.
 - controls: backend 219 archivos / 2601 pruebas verdes; e2e-spec Postgres 3/3; `tsc` de build limpio.
+
+## T021 — panel de cierre, seguridad (2026-12-12)
+- review: sin bloqueantes; 1 «debería arreglarse» y 1 menor.
+- corregido: la lista de llamadas de una persona (`GET /calls/persona/:id`) ahora aplica la regla de la ficha (`IdentityService.puedeVer`): el asesor que no puede ver a esa persona recibe lista vacía. El usuario de WhatsApp también se borra de los datos del trabajo en Redis.
+- decisión (se deja así, anotada): contestar y rechazar no se limitan por asesor asignado. La especificación manda que, si la persona asignada no está conectada, el aviso va a todo el equipo que escribe; limitar la API lo contradiría. Se revisa si algún día hay acceso por chat.

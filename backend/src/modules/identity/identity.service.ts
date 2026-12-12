@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { EventsService } from '../events/events.service.js';
 import { AuditService } from '../audit/audit.service.js';
-import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
+import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import type { IdentifierType, LinkMethod, PersonGender, PersonSource, PersonStatus, Prisma } from '../../generated/prisma/client.js';
 import { chunk } from '../../common/chunk.js';
 import { classifyImportedPhone, normalizePhone } from './phone.js';
@@ -529,6 +529,14 @@ export class IdentityService {
     ]);
     const hasMore = items.length > take;
     return { items: items.slice(0, take).map(withAssigneeIds), nextCursor: hasMore ? items[take - 1].id : null, total };
+  }
+
+  /** ¿Puede esta persona del equipo ver a este contacto? Misma regla que la ficha: el asesor solo ve lo suyo, o lo que no tiene dueño. */
+  async puedeVer(scope: TenantScope, personId: string): Promise<boolean> {
+    const person = await this.prisma.person.findFirst({ where: { id: personId, accountId: scope.accountId }, select: { ownerId: true, assignees: { select: { userId: true } } } });
+    if (!person) return false;
+    if (!isAdvisorScoped(scope) || !person.ownerId) return true;
+    return person.ownerId === scope.userId || person.assignees.some((a) => a.userId === scope.userId);
   }
 
   async get(personId: string) {

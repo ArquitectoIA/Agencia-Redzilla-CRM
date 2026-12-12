@@ -58,7 +58,7 @@ function montar(opciones: { asignada?: string | null; conectados?: string[]; mie
     actualizarFilaLlamada: vi.fn(async () => undefined),
     asignadaDe: vi.fn(async () => (opciones.asignada === undefined ? null : opciones.asignada)),
   };
-  const identity = { resolvePerson: vi.fn(async () => ({ personId: 'p1', created: true })), recordUsername: vi.fn(async () => true) };
+  const identity = { resolvePerson: vi.fn(async () => ({ personId: 'p1', created: true })), recordUsername: vi.fn(async () => true), puedeVer: vi.fn(async (_scope: unknown, _personId: string) => true) };
   const users = {
     miembrosActivos: vi.fn(async () => opciones.miembros ?? [{ userId: 'asesor1', role: 'ADVISOR' }, { userId: 'asesor2', role: 'ADVISOR' }, { userId: 'gerente', role: 'MANAGER' }, { userId: 'obs', role: 'VIEWER' }]),
   };
@@ -542,5 +542,21 @@ describe('Panel de cierre', () => {
     r.queue.add.mockClear();
     await r.service.registrarEntrante(connect(), { reintento: true });
     expect(r.queue.add).toHaveBeenCalledWith('vence', expect.anything(), expect.objectContaining({ delay: 25_000, jobId: 'vence_call1' }));
+  });
+});
+
+describe('Panel de cierre: el asesor ve solo lo suyo', () => {
+  it('la lista de llamadas de una persona que el asesor no puede ver sale vacía (como su ficha)', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    r.identity.puedeVer.mockResolvedValueOnce(false);
+    expect(await r.service.listarDePersona(asesor, 'p1')).toEqual([]);
+    expect(r.identity.puedeVer).toHaveBeenCalledWith(expect.objectContaining({ userId: 'asesor1', accountId: 'acc-1' }), 'p1');
+  });
+
+  it('si puede ver a la persona, ve sus llamadas', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    expect(await r.service.listarDePersona(asesor, 'p1')).toHaveLength(1);
   });
 });

@@ -34,6 +34,7 @@ describe('CallsProcessor', () => {
     expect(job.updateData).toHaveBeenCalledOnce();
     const guardado = JSON.stringify((job.updateData.mock.calls[0] as unknown[])[0]);
     expect(guardado).not.toContain('oferta secreta');
+    expect(guardado).not.toContain('573001112233');
   });
 
   it('si el trabajo falla y se va a reintentar, los datos NO se borran (el reintento los necesita)', async () => {

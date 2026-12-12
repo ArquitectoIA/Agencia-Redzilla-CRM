@@ -25,7 +25,7 @@ export class CallsProcessor extends WorkerHost {
     if (event.tipo === 'connect') {
       // La oferta de audio (SDP) y el teléfono no se quedan en Redis: se borran al atender el aviso, o en el último intento.
       // Si va a haber otro intento NO se borran: el reintento los necesita.
-      const borrar = () => job.updateData({ event: { ...event, sdpOffer: '', from: { ...event.from, identifiers: [], name: undefined } } }).catch(() => undefined);
+      const borrar = () => job.updateData({ event: { ...event, sdpOffer: '', from: { ...event.from, identifiers: [], name: undefined, username: undefined } } }).catch(() => undefined);
       try {
         const call = await this.calls.registrarEntrante(event, { reintento: job.attemptsMade > 0 });
         if (call) this.logger.debug(`Llamada ${call.id} (${call.status}) en la conversación ${call.conversationId}`);

@@ -237,6 +237,8 @@ export class CallsService {
 
   /** Las llamadas de una persona (para la ficha), de la más nueva a la más vieja y sin la oferta de audio. */
   async listarDePersona(scope: TenantScope, personId: string) {
+    // El asesor ve solo lo suyo: si no puede ver a la persona, tampoco sus llamadas (igual que su ficha).
+    if (!(await this.identity.puedeVer(scope, personId))) return [];
     const llamadas = await this.prisma.call.findMany({ where: { accountId: scope.accountId, personId }, orderBy: { startedAt: 'desc' }, take: 100 });
     return llamadas.map(sinOferta);
   }
