@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
@@ -264,22 +264,32 @@ export class AgentService {
   }
 
   /**
-   * Interruptor del entrenamiento, abierto a todos los cargos de la cuenta mientras se definen los roles. Solo toca estos
-   * dos campos (nunca llaves ni instrucciones, que siguen reservadas a dueño y administrador). Al encenderlo también se
-   * enciende el agente: un entrenamiento con el agente apagado no propondría nada.
+   * Interruptor del entrenamiento, abierto a los cargos que atienden mientras se definen los roles. Solo toca estos campos
+   * (nunca llaves ni instrucciones, que siguen reservadas a dueño y administrador), con dos límites:
+   * - Encender: lo puede hacer cualquiera; solo dueño y administrador, además, encienden el agente (que otro cargo no
+   *   reactive uno que el dueño apagó a propósito: gasta IA y manda los chats al proveedor).
+   * - Apagar: si con eso la IA pasaría a responder sola a los clientes (agente y «Responde solo» encendidos), solo dueño
+   *   o administrador; un asesor no decide eso.
    */
   async setTrainingMode(enabled: boolean) {
-    const { accountId } = TenantContext.current();
+    const { accountId, role } = TenantContext.current();
+    const decideElDueno = role === 'OWNER' || role === 'ADMIN';
     await this.prisma.aiAgentConfig.upsert({ where: { accountId }, create: { accountId }, update: {} });
-    await this.prisma.aiAgentConfig.update({ where: { accountId }, data: enabled ? { trainingMode: true, enabled: true } : { trainingMode: false } });
+    if (!enabled && !decideElDueno) {
+      const actual = await this.gateway.config(accountId);
+      if (actual.trainingMode && actual.enabled && actual.autoReply) {
+        throw new ForbiddenException('Apagar el entrenamiento haría que la IA responda sola a los clientes. Eso solo lo puede decidir un dueño o administrador.');
+      }
+    }
+    await this.prisma.aiAgentConfig.update({ where: { accountId }, data: enabled ? (decideElDueno ? { trainingMode: true, enabled: true } : { trainingMode: true }) : { trainingMode: false } });
     return this.trainingState();
   }
 
-  /** Solo si el entrenamiento y el agente están encendidos: lo único de la configuración que ven todos los cargos. */
+  /** Tres sí/no: lo único de la configuración que ven todos los cargos (nada de llaves ni instrucciones). */
   async trainingState() {
     const { accountId } = TenantContext.current();
     const cfg = await this.gateway.config(accountId);
-    return { trainingMode: !!cfg.trainingMode, enabled: !!cfg.enabled };
+    return { trainingMode: !!cfg.trainingMode, enabled: !!cfg.enabled, autoReply: !!cfg.autoReply };
   }
 
   /** Prueba rápida del agente (sin enviar mensajes reales). */

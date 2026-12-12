@@ -26,6 +26,7 @@ describe('Propuestas de la IA y modo entrenamiento (HTTP)', () => {
   let conversationId = '';
   let trainingAntes = false;
   let activoAntes = false;
+  let respondeSoloAntes = true;
 
   const login = async (email: string) => {
     const res = await request(app.getHttpServer()).post('/api/auth/login').send({ email, password: 'Redzy2026!' }).expect(200);
@@ -57,6 +58,7 @@ describe('Propuestas de la IA y modo entrenamiento (HTTP)', () => {
     const antes = await prisma.aiAgentConfig.findUnique({ where: { accountId: gerente.accountId } });
     trainingAntes = antes?.trainingMode ?? false;
     activoAntes = antes?.enabled ?? false;
+    respondeSoloAntes = antes?.autoReply ?? true;
   });
 
   afterEach(async () => {
@@ -65,7 +67,7 @@ describe('Propuestas de la IA y modo entrenamiento (HTTP)', () => {
   });
 
   afterAll(async () => {
-    await prisma.aiAgentConfig.updateMany({ where: { accountId: gerente.accountId }, data: { trainingMode: trainingAntes, enabled: activoAntes } });
+    await prisma.aiAgentConfig.updateMany({ where: { accountId: gerente.accountId }, data: { trainingMode: trainingAntes, enabled: activoAntes, autoReply: respondeSoloAntes } });
     await app.close();
   });
 
@@ -137,6 +139,7 @@ describe('Propuestas de la IA y modo entrenamiento (HTTP)', () => {
     expect(delAsesor.body).toMatchObject({ resolved: 3, hits: 2 });
     expect(typeof delAsesor.body.trainingMode).toBe('boolean');
     expect(typeof delAsesor.body.enabled).toBe('boolean');
+    expect(typeof delAsesor.body.autoReply).toBe('boolean');
     await request(app.getHttpServer()).get('/api/ai/training').set(como(observador)).expect(200);
   });
 
@@ -144,20 +147,45 @@ describe('Propuestas de la IA y modo entrenamiento (HTTP)', () => {
     const interruptor = (u: { token: string; accountId: string }, enabled: unknown) =>
       request(app.getHttpServer()).put('/api/ai/training-mode').set(como(u)).send({ enabled });
 
-    it('un asesor lo enciende: queda guardado y además enciende el agente, para que haga algo', async () => {
-      await prisma.aiAgentConfig.updateMany({ where: { accountId: gerente.accountId }, data: { trainingMode: false, enabled: false } });
+    const config = (data: Record<string, unknown>) => prisma.aiAgentConfig.updateMany({ where: { accountId: gerente.accountId }, data });
+    const guardado = () => prisma.aiAgentConfig.findUniqueOrThrow({ where: { accountId: gerente.accountId } });
+
+    it('un asesor lo enciende: queda guardado y NO toca el agente (eso lo decide el dueño)', async () => {
+      await config({ trainingMode: false, enabled: false });
       const res = await interruptor(asesor, true).expect(200);
-      expect(res.body).toMatchObject({ trainingMode: true, enabled: true });
-      const guardado = await prisma.aiAgentConfig.findUniqueOrThrow({ where: { accountId: gerente.accountId } });
-      expect(guardado).toMatchObject({ trainingMode: true, enabled: true });
+      expect(res.body).toMatchObject({ trainingMode: true, enabled: false });
+      expect(await guardado()).toMatchObject({ trainingMode: true, enabled: false });
       const estado = await request(app.getHttpServer()).get('/api/ai/training').set(como(gerente)).expect(200);
-      expect(estado.body).toMatchObject({ trainingMode: true, enabled: true });
+      expect(estado.body).toMatchObject({ trainingMode: true, enabled: false });
     });
 
-    it('al apagarlo solo se apaga el entrenamiento: el agente sigue como estaba', async () => {
-      await prisma.aiAgentConfig.updateMany({ where: { accountId: gerente.accountId }, data: { trainingMode: true, enabled: true } });
-      const res = await interruptor(gerente, false).expect(200);
+    it('el dueño lo enciende y además enciende el agente, para que haga algo', async () => {
+      await config({ trainingMode: false, enabled: false });
+      const res = await interruptor(propietario, true).expect(200);
+      expect(res.body).toMatchObject({ trainingMode: true, enabled: true });
+      expect(await guardado()).toMatchObject({ trainingMode: true, enabled: true });
+    });
+
+    it('un asesor o la gerencia NO pueden apagarlo si eso hace que la IA escriba sola a los clientes (403, no cambia nada)', async () => {
+      await config({ trainingMode: true, enabled: true, autoReply: true });
+      await interruptor(asesor, false).expect(403);
+      await interruptor(gerente, false).expect(403);
+      expect((await guardado()).trainingMode).toBe(true);
+    });
+
+    it('el dueño sí puede apagarlo aunque la IA vaya a responder sola; el agente sigue como estaba', async () => {
+      await config({ trainingMode: true, enabled: true, autoReply: true });
+      const res = await interruptor(propietario, false).expect(200);
       expect(res.body).toMatchObject({ trainingMode: false, enabled: true });
+    });
+
+    it('un asesor sí puede apagarlo cuando es inofensivo: «Responde solo» apagado o el agente apagado', async () => {
+      await config({ trainingMode: true, enabled: true, autoReply: false });
+      await interruptor(asesor, false).expect(200);
+      expect((await guardado()).trainingMode).toBe(false);
+      await config({ trainingMode: true, enabled: false, autoReply: true });
+      await interruptor(asesor, false).expect(200);
+      expect((await guardado()).trainingMode).toBe(false);
     });
 
     it('dueño, administrador y gerente también pueden; el observador no (403) y no cambia nada', async () => {

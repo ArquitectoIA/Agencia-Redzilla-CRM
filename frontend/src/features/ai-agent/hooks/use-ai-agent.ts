@@ -24,9 +24,11 @@ export function useSetTrainingMode() {
     onSuccess: (data) => {
       void qc.invalidateQueries({ queryKey: ["ai", acc, "training"] });
       void qc.invalidateQueries({ queryKey: ["ai", acc, "config"] });
-      toast.success(data.trainingMode ? "Entrenamiento encendido" : "Entrenamiento apagado", {
-        description: data.trainingMode ? "La IA dejará su respuesta en el chat y una persona la envía, la corrige o la descarta." : "La IA vuelve a su modo anterior.",
-      });
+      if (data.trainingMode && !data.enabled) toast.warning("Entrenamiento encendido, pero el agente está apagado", { description: "Un administrador debe encender el agente para que la IA empiece a proponer respuestas." });
+      else
+        toast.success(data.trainingMode ? "Entrenamiento encendido" : "Entrenamiento apagado", {
+          description: data.trainingMode ? "La IA dejará su respuesta en el chat y una persona la envía, la corrige o la descarta." : data.enabled && data.autoReply ? "La IA vuelve a responder sola." : "La IA no responderá sola a los clientes.",
+        });
     },
     onError: (e) => toast.error(e.message),
   });
