@@ -54,8 +54,11 @@ export function useTaskMutations() {
       onError: (e) => toast.error(e.message),
     }),
     update: useMutation({
-      mutationFn: (v: { id: string; title?: string; dueAt?: string }) => tasksService.update(v.id, v),
-      onSuccess: refresh,
+      mutationFn: ({ id, ...data }: { id: string } & Parameters<typeof tasksService.update>[1]) => tasksService.update(id, data),
+      onSuccess: () => {
+        refresh();
+        toast.success("Seguimiento actualizado");
+      },
       onError: (e) => toast.error(e.message),
     }),
   };

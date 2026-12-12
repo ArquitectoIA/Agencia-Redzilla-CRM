@@ -1,0 +1,125 @@
+"use client";
+
+import { useState } from "react";
+import { addDays, format, set } from "date-fns";
+import { CalendarClock, Check } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Field, Input, Select } from "@/components/ui/primitives";
+import { Dialog } from "@/components/ui/overlays";
+import { useSession } from "@/features/auth/store/session.store";
+import { SelectorDeContactos } from "@/features/inbox/components/selector-de-contactos";
+import { useMembers } from "@/features/team";
+import { cn } from "@/lib/utils";
+import { EQUIPOS, TIPOS } from "../agenda";
+import { useTaskMutations } from "../hooks/use-tasks";
+import { FECHAS_RAPIDAS } from "../fechas-rapidas";
+import type { Task, TaskKind, TaskTeam } from "../types";
+
+const paraCampo = (d: Date) => format(d, "yyyy-MM-dd'T'HH:mm");
+
+/** La fecha con la que abre una tarea nueva: el día elegido en el calendario si no ha pasado; si no, mañana. A las 9. */
+function fechaNueva(diaInicial?: Date) {
+  const base = diaInicial && set(diaInicial, { hours: 23, minutes: 59 }) > new Date() ? diaInicial : addDays(new Date(), 1);
+  return set(base, { hours: 9, minutes: 0 });
+}
+
+/** Crear una tarea (con `tarea` vacía) o editarla. Al cerrar se desmonta, así que siempre abre limpio. */
+export function SeguimientoDialog({ tarea, diaInicial, esAsesor, onClose }: { tarea?: Task; diaInicial?: Date; /** El asesor agenda para sí mismo: no elige responsable. */ esAsesor?: boolean; onClose: () => void }) {
+  const yo = useSession((s) => s.user?.id);
+  const { data } = useMembers();
+  const equipo = (data?.members ?? []).filter((m) => m.isActive && m.role !== "VIEWER");
+  const { create, update } = useTaskMutations();
+  const [titulo, setTitulo] = useState(tarea?.title ?? "");
+  const [tipo, setTipo] = useState<TaskKind>(tarea?.kind ?? "SEGUIMIENTO");
+  const [grupo, setGrupo] = useState<TaskTeam>(tarea?.team ?? "VENTAS");
+  const [cuando, setCuando] = useState(() => paraCampo(tarea ? new Date(tarea.dueAt) : fechaNueva(diaInicial)));
+  const [responsable, setResponsable] = useState(tarea?.assigneeId ?? "");
+  const [contacto, setContacto] = useState<Map<string, string>>(new Map());
+
+  const listo = !!titulo.trim() && !!cuando;
+
+  function guardar() {
+    const dueAt = new Date(cuando).toISOString();
+    if (tarea) update.mutate({ id: tarea.id, title: titulo.trim(), dueAt, kind: tipo, team: grupo, assigneeId: responsable || undefined }, { onSuccess: onClose });
+    else create.mutate({ title: titulo.trim(), dueAt, kind: tipo, team: grupo, assigneeId: responsable || undefined, personId: [...contacto.keys()][0] }, { onSuccess: onClose });
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => !v && onClose()}
+      title={tarea ? "Editar tarea" : "Nueva tarea"}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button variant="primary" disabled={!listo} loading={create.isPending || update.isPending} onClick={guardar}>
+            {tarea ? <Check /> : <CalendarClock />} {tarea ? "Guardar" : "Agendar"}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <div role="group" aria-label="Tipo de tarea" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {(Object.keys(TIPOS) as TaskKind[]).map((k) => {
+            const { texto, icono: Icono, color } = TIPOS[k];
+            return (
+              <button key={k} type="button" aria-pressed={tipo === k} onClick={() => setTipo(k)} className={cn("flex flex-col items-center gap-1 rounded-xl border-2 py-2 text-[12px] font-semibold transition", tipo !== k && "border-border text-muted hover:bg-surface-2")} style={tipo === k ? { borderColor: color, color, background: `color-mix(in oklab, ${color} 8%, transparent)` } : undefined}>
+                <Icono className="size-4" aria-hidden /> {texto}
+              </button>
+            );
+          })}
+        </div>
+        <Field label="¿Qué hay que hacer?">
+          <Input value={titulo} onChange={(e) => setTitulo(e.target.value)} autoFocus placeholder={TIPOS[tipo].ejemplo} maxLength={200} />
+        </Field>
+        <Field label="¿Para cuándo?">
+          <Input type="datetime-local" value={cuando} onChange={(e) => setCuando(e.target.value)} />
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {FECHAS_RAPIDAS.map((f) => (
+              <button key={f.texto} type="button" onClick={() => setCuando(paraCampo(f.aplicar(cuando ? new Date(cuando) : new Date())))} className="rounded-lg border border-border px-2.5 py-1 text-[12px] font-medium text-muted transition hover:bg-surface-2 hover:text-foreground">
+                {f.texto}
+              </button>
+            ))}
+          </div>
+        </Field>
+        <div className={cn("grid gap-3", !esAsesor && "sm:grid-cols-2")}>
+          <Field label="Equipo">
+            <Select value={grupo} onChange={(e) => setGrupo(e.target.value as TaskTeam)}>
+              {Object.entries(EQUIPOS).map(([valor, texto]) => (
+                <option key={valor} value={valor}>
+                  {texto}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {esAsesor ? null : (
+            <Field label="Responsable">
+              <Select value={responsable || yo || ""} onChange={(e) => setResponsable(e.target.value)}>
+                {equipo.map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {m.userId === yo ? `${m.name} (yo)` : m.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+        </div>
+        {tarea ? (
+          tarea.person?.name ? (
+            <p className="text-sm text-muted">
+              Contacto: <strong className="text-foreground">{tarea.person.name}</strong>
+            </p>
+          ) : null
+        ) : (
+          <div>
+            <p className="mb-1.5 text-[13px] font-medium">Contacto (opcional)</p>
+            {/* Un solo contacto: el último que se marque reemplaza al anterior. */}
+            <SelectorDeContactos elegidos={contacto} onChange={(m) => setContacto(new Map([...m].slice(-1)))} />
+          </div>
+        )}
+      </div>
+    </Dialog>
+  );
+}

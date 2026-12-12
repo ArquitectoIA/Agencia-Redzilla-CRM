@@ -108,6 +108,10 @@ model Task {
   createdById    String?
   title          String
   dueAt          DateTime
+  /// Clase de tarea de la agenda: CONTACTAR, CITA, SEGUIMIENTO o TAREA (vacío = seguimiento)
+  kind           String?
+  /// Equipo al que pertenece: VENTAS, SOPORTE u OTROS (vacío = otros)
+  team           String?
   status         TaskStatus @default(OPEN)
   /// Es la «siguiente acción» de la conversación
   isNextAction   Boolean    @default(false)

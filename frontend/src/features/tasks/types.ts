@@ -1,4 +1,9 @@
+export type TaskKind = "CONTACTAR" | "CITA" | "SEGUIMIENTO" | "TAREA";
+export type TaskTeam = "VENTAS" | "SOPORTE" | "OTROS";
+
 export interface Task {
+  kind?: TaskKind | null;
+  team?: TaskTeam | null;
   id: string;
   title: string;
   dueAt: string;
@@ -19,7 +24,7 @@ export interface Task {
 }
 
 
-export type TaskBucket = "overdue" | "today" | "upcoming" | "done" | "all";
+export type TaskBucket = "overdue" | "today" | "upcoming" | "open" | "done" | "all";
 
 
 export interface CreateTaskInput {
@@ -29,6 +34,8 @@ export interface CreateTaskInput {
   conversationId?: string;
   opportunityId?: string;
   assigneeId?: string;
+  kind?: TaskKind;
+  team?: TaskTeam | null;
   isNextAction?: boolean;
   reason?: string;
   isReminder?: boolean;

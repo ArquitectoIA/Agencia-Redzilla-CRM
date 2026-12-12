@@ -1,10 +1,11 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { EventsService } from '../events/events.service.js';
 import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
-import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
+import { IDENTITY_MERGING, IdentityService, type IdentityMergingEvent } from '../identity/identity.service.js';
+import { UsersService } from '../users/users.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 
 export interface CreateTaskInput {
@@ -14,6 +15,8 @@ export interface CreateTaskInput {
   conversationId?: string;
   opportunityId?: string;
   assigneeId?: string;
+  kind?: string;
+  team?: string | null;
   isNextAction?: boolean;
   reason?: string;
   isReminder?: boolean;
@@ -27,9 +30,11 @@ export class TasksService {
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
     private readonly events: EventsService,
+    private readonly identity: IdentityService,
+    private readonly users: UsersService,
   ) {}
 
-  async list(params: { bucket?: 'overdue' | 'today' | 'upcoming' | 'done' | 'all'; mine?: boolean; personId?: string; from?: string; to?: string }) {
+  async list(params: { bucket?: 'overdue' | 'today' | 'upcoming' | 'open' | 'done' | 'all'; mine?: boolean; personId?: string; from?: string; to?: string }) {
     const scope = TenantContext.current();
     const where: Prisma.TaskWhereInput = { accountId: scope.accountId };
     if (isAdvisorScoped(scope) || params.mine) where.assigneeId = scope.userId;
@@ -47,6 +52,10 @@ export class TasksService {
       case 'upcoming':
         Object.assign(where, { status: 'OPEN', dueAt: { gte: end } });
         break;
+      case 'open':
+        // Todo lo pendiente: la agenda reparte en atrasadas, hoy y próximas con la hora de quien la mira.
+        where.status = 'OPEN';
+        break;
       case 'done':
         where.status = { in: ['DONE', 'DISMISSED'] };
         break;
@@ -56,7 +65,7 @@ export class TasksService {
     return this.prisma.task.findMany({
       where,
       orderBy: { dueAt: params.bucket === 'done' ? 'desc' : 'asc' },
-      take: 200,
+      take: params.bucket === 'open' ? 500 : 200,
       include: { person: { select: { id: true, name: true } } },
     });
   }
@@ -78,6 +87,9 @@ export class TasksService {
   async create(input: CreateTaskInput) {
     const { accountId, userId, role } = TenantContext.current();
     if (role === 'VIEWER') throw new ForbiddenException('El observador no puede crear seguimientos');
+    // El contacto y el responsable llegan del navegador: tienen que ser de esta cuenta.
+    if (input.personId && !(await this.identity.findById(accountId, input.personId))) throw new NotFoundException('Contacto no encontrado');
+    if (input.assigneeId && input.assigneeId !== userId) await this.validarResponsable(accountId, input.assigneeId);
     return this.createForSystem(accountId, { ...input, assigneeId: input.assigneeId ?? userId }, userId);
   }
 
@@ -94,6 +106,8 @@ export class TasksService {
         accountId,
         title: input.title,
         dueAt: new Date(input.dueAt),
+        kind: input.kind,
+        team: input.team,
         personId: input.personId,
         conversationId: input.conversationId,
         opportunityId: input.opportunityId,
@@ -107,7 +121,7 @@ export class TasksService {
       },
     });
     await this.events.publish(accountId, 'task.created', { taskId: task.id, conversationId: input.conversationId ?? null });
-    this.realtime.toAccount(accountId, 'task.updated', task);
+    this.avisarCambio(accountId, task.id);
     return task;
   }
 
@@ -125,7 +139,7 @@ export class TasksService {
   /** Cierra un recordatorio que ya no hace falta avisar (sin que nadie lo atienda). */
   async dismissReminder(accountId: string, taskId: string, reason: string, now: Date) {
     const closed = await this.prisma.task.update({ where: { id: taskId }, data: { status: 'DISMISSED', completedAt: now, reason } });
-    this.realtime.toAccount(accountId, 'task.updated', closed);
+    this.avisarCambio(accountId, closed.id);
   }
 
   async complete(taskId: string, status: 'DONE' | 'DISMISSED' = 'DONE') {
@@ -133,18 +147,23 @@ export class TasksService {
     const task = await this.ensure(taskId);
     if (isAdvisorScoped(scope) && task.assigneeId !== scope.userId) throw new ForbiddenException('No es tu seguimiento');
     const updated = await this.prisma.task.update({ where: { id: taskId }, data: { status, completedAt: new Date() } });
-    this.realtime.toAccount(scope.accountId, 'task.updated', updated);
+    this.avisarCambio(scope.accountId, updated.id);
     return updated;
   }
 
-  async update(taskId: string, data: { title?: string; dueAt?: string; assigneeId?: string }) {
-    const { accountId } = TenantContext.current();
-    await this.ensure(taskId);
+  async update(taskId: string, data: { title?: string; dueAt?: string; assigneeId?: string; kind?: string; team?: string | null }) {
+    const scope = TenantContext.current();
+    const { accountId } = scope;
+    const task = await this.ensure(taskId);
+    if (isAdvisorScoped(scope) && task.assigneeId !== scope.userId) throw new ForbiddenException('No es tu seguimiento');
+    if (data.assigneeId && data.assigneeId !== task.assigneeId) await this.validarResponsable(accountId, data.assigneeId);
+    const dueAt = data.dueAt ? new Date(data.dueAt) : undefined;
     const updated = await this.prisma.task.update({
       where: { id: taskId },
-      data: { ...data, dueAt: data.dueAt ? new Date(data.dueAt) : undefined },
+      // Con fecha nueva, un recordatorio que ya avisó vuelve a avisar a su hora.
+      data: { ...data, dueAt, remindedAt: dueAt && dueAt.getTime() !== task.dueAt?.getTime() ? null : undefined },
     });
-    this.realtime.toAccount(accountId, 'task.updated', updated);
+    this.avisarCambio(accountId, updated.id);
     return updated;
   }
 
@@ -165,6 +184,15 @@ export class TasksService {
 
   forPerson(accountId: string, personId: string) {
     return this.prisma.task.findMany({ where: { accountId, personId }, orderBy: { dueAt: 'desc' }, take: 50 });
+  }
+
+  /** El aviso llega a toda la cuenta, así que solo lleva el identificador: cada pantalla vuelve a pedir lo que puede ver. */
+  private avisarCambio(accountId: string, id: string) {
+    this.realtime.toAccount(accountId, 'task.updated', { id });
+  }
+
+  private async validarResponsable(accountId: string, userId: string) {
+    if (!(await this.users.puedeRecibirTareas(accountId, userId))) throw new BadRequestException('Esa persona no puede ser responsable en esta cuenta');
   }
 
   private async ensure(taskId: string) {

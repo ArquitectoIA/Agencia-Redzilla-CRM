@@ -1,173 +1,199 @@
 "use client";
 
-import Link from "next/link";
-import { useState } from "react";
-import { addDays, format, isPast, startOfWeek } from "date-fns";
+import { useMemo, useState } from "react";
+import { format, isSameDay } from "date-fns";
 import { es } from "date-fns/locale";
-import { CalendarClock, Check, MessageCircle, Plus, Sparkles, X } from "lucide-react";
+import { AlertTriangle, CalendarCheck2, CalendarDays, CheckCircle2, Lock, Plus, Sun, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, Field, Input, Segmented, Skeleton } from "@/components/ui/primitives";
-import { Dialog } from "@/components/ui/overlays";
+import { Card, Segmented, Skeleton } from "@/components/ui/primitives";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/brand/brand";
-import { useActiveAccount } from "@/features/auth/store/session.store";
+import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
+import { CalendarioMes, claveDia } from "@/features/contacts/components/calendario-mes";
 import { useMemberMap } from "@/features/team";
 import { cn } from "@/lib/utils";
-import { useTaskCounts, useTaskMutations, useTasks, type Task, type TaskBucket } from "..";
+import { EQUIPOS, agrupar, equipoDe, nombreDelDia, resumir, type Vista } from "../agenda";
+import { useTasks } from "../hooks/use-tasks";
+import type { Task, TaskTeam } from "../types";
+import { COLUMNAS, FilaTarea } from "./fila-tarea";
+import { SeguimientoDialog } from "./seguimiento-dialog";
 
-function TaskRow({ t, showOwner }: { t: Task; showOwner?: string }) {
-  const { complete } = useTaskMutations();
-  const overdue = t.status === "OPEN" && isPast(new Date(t.dueAt));
+function Tarjeta({ activa, onClick, icono: Icono, titulo, numero, detalle, color }: { activa: boolean; onClick: () => void; icono: LucideIcon; titulo: string; numero: number; detalle: string; color: string }) {
   return (
-    <li className="group flex items-center gap-3 rounded-xl px-3 py-3 hover:bg-surface-2/60">
-      <button
-        onClick={() => complete.mutate({ id: t.id })}
-        disabled={t.status !== "OPEN"}
-        className={cn("grid size-5 shrink-0 place-items-center rounded-full border-2 transition", t.status === "DONE" ? "border-success bg-success text-white" : "border-border hover:border-success")}
-        aria-label="Marcar hecho"
-      >
-        {t.status === "DONE" ? <Check className="size-3" /> : null}
-      </button>
-      <div className="min-w-0 flex-1">
-        <p className={cn("truncate text-[14px] font-medium", t.status !== "OPEN" && "text-muted line-through")}>{t.title}</p>
-        <p className="flex items-center gap-1.5 text-[12px] text-muted">
-          <span className={cn(overdue && "font-semibold text-danger")}>{format(new Date(t.dueAt), "EEE d MMM · HH:mm", { locale: es })}</span>
-          {t.person?.name ? <span>· {t.person.name}</span> : null}
-          {showOwner ? <span>· {showOwner}</span> : null}
-          {t.suggestedByAi ? (
-            <span className="inline-flex items-center gap-0.5 text-brand">
-              · <Sparkles className="size-3" /> IA
-            </span>
-          ) : null}
-        </p>
-      </div>
-      {overdue ? <Badge tone="danger">Vencido</Badge> : null}
-      {t.conversationId ? (
-        <Button size="icon-sm" variant="ghost" asChild>
-          <Link href={`/bandeja/${t.conversationId}`} aria-label="Abrir conversación">
-            <MessageCircle />
-          </Link>
-        </Button>
-      ) : null}
-      {t.status === "OPEN" ? (
-        <Button size="icon-sm" variant="ghost" className="opacity-0 group-hover:opacity-100" onClick={() => complete.mutate({ id: t.id, status: "DISMISSED" })} aria-label="Descartar">
-          <X />
-        </Button>
-      ) : null}
-    </li>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={activa}
+      className={cn("rounded-2xl border-2 bg-surface p-3.5 text-left shadow-card transition hover:-translate-y-0.5", activa ? "" : "border-transparent")}
+      style={activa ? { borderColor: color, background: `color-mix(in oklab, ${color} 7%, var(--surface))` } : undefined}
+    >
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-[13px] font-semibold">{titulo}</span>
+        <span className="grid size-8 place-items-center rounded-full" style={{ background: `color-mix(in oklab, ${color} 14%, transparent)`, color }}>
+          <Icono className="size-4" aria-hidden />
+        </span>
+      </span>
+      <span className="mt-1 block font-display text-3xl font-bold tabular-nums">{numero}</span>
+      <span className="block text-[12px] text-muted">{detalle}</span>
+    </button>
   );
 }
 
+const VACIO: Record<Vista, [string, string]> = {
+  hoy: ["Tu día está libre 🙌", "No tienes nada pendiente para hoy. Crea una tarea o mira las próximas."],
+  dia: ["Nada agendado este día", "Toca «Nueva tarea» para agendar algo en esta fecha."],
+  atrasadas: ["Vas al día 🙌", "No hay nada atrasado."],
+  proximas: ["Sin tareas próximas", "Agenda lo que sigue para que nada se enfríe."],
+  hechas: ["Todavía no hay tareas cerradas", "Las que marques como hechas aparecen aquí."],
+};
+
 export function TasksPage() {
   const account = useActiveAccount();
-  const [bucket, setBucket] = useState<TaskBucket>("today");
-  const [mine, setMine] = useState(account?.role === "ADVISOR");
-  const [view, setView] = useState<"list" | "week">("list");
-  const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState({ title: "", due: format(addDays(new Date(), 1), "yyyy-MM-dd'T'09:00") });
-  const { data: counts } = useTaskCounts();
-  const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
-  const list = useTasks(view === "week" ? { bucket: "all", mine, from: weekStart.toISOString(), to: addDays(weekStart, 7).toISOString() } : { bucket, mine });
-  const { create } = useTaskMutations();
+  const yo = useSession((s) => s.user?.id);
+  const esAsesor = account?.role === "ADVISOR";
+  const puedeEditar = account?.role !== "VIEWER";
+  const [vista, setVista] = useState<Vista>("hoy"); // siempre se entra por Hoy
+  const [dia, setDia] = useState(() => new Date());
+  const [equipo, setEquipo] = useState<TaskTeam | "TODOS">("TODOS");
+  const [deQuien, setDeQuien] = useState<"todas" | "mias">("todas");
+  const [verCalendario, setVerCalendario] = useState(false);
+  /** `"nueva"` para crear; una tarea para editarla; vacío = cerrado. */
+  const [dialogo, setDialogo] = useState<Task | "nueva" | null>(null);
   const members = useMemberMap();
+  const pendientes = useTasks({ bucket: "open" });
+  const hechas = useTasks({ bucket: "done" });
+
+  // El servidor ya le manda al asesor solo lo suyo; aquí se aplican los filtros que elige la persona.
+  const visible = (t: Task) => (equipo === "TODOS" || equipoDe(t) === equipo) && (deQuien === "todas" || t.assigneeId === yo);
+  const abiertas = (pendientes.data ?? []).filter(visible);
+  const cerradas = (hechas.data ?? []).filter(visible);
+
+  const ahora = new Date();
+  const numeros = resumir(abiertas, ahora);
+  const grupos = agrupar(vista, abiertas, cerradas, dia, ahora);
+  const marcados = useMemo(() => new Set((pendientes.data ?? []).filter((t) => (equipo === "TODOS" || equipoDe(t) === equipo) && (deQuien === "todas" || t.assigneeId === yo)).map((t) => claveDia(new Date(t.dueAt)))), [pendientes.data, equipo, deQuien, yo]);
+
+  const hechasHoy = cerradas.filter((t) => t.status === "DONE" && isSameDay(new Date(t.dueAt), ahora)).length;
+  const totalHoy = numeros.hoy + hechasHoy;
+  const elegir = (v: Vista) => {
+    setVista(v);
+    if (v === "hoy") setDia(new Date());
+  };
+  const elegirDia = (d: Date) => {
+    setDia(d);
+    setVista(isSameDay(d, new Date()) ? "hoy" : "dia");
+    setVerCalendario(false);
+  };
+
+  const fechaLarga = format(vista === "dia" ? dia : ahora, "EEEE d 'de' MMMM", { locale: es });
+  const titulo = { hoy: `Hoy, ${fechaLarga}`, dia: nombreDelDia(dia, ahora), atrasadas: "Atrasadas", proximas: "Próximas", hechas: "Cerradas" }[vista];
 
   return (
-    <PageContainer className="space-y-5">
+    <PageContainer className="space-y-4">
       <PageHeader
         title="Seguimientos"
-        description="Lo que prometiste hacer, con fecha. Se programan desde la conversación o la oportunidad."
+        description="Tu agenda: qué hay que hacer, con quién y cuándo."
         actions={
-          <>
-            <Segmented value={view} onChange={setView} options={[{ value: "list", label: "Lista" }, { value: "week", label: "Semana" }]} />
-            <Button variant="primary" onClick={() => setCreating(true)}>
-              <Plus /> Nuevo
+          puedeEditar ? (
+            <Button variant="primary" onClick={() => setDialogo("nueva")}>
+              <Plus /> Nueva tarea
             </Button>
-          </>
+          ) : null
         }
       />
-      <div className="flex flex-wrap items-center gap-2">
-        {view === "list" ? (
-          <Segmented
-            value={bucket}
-            onChange={setBucket}
-            options={[
-              { value: "overdue", label: <span>Vencidos {counts?.overdue ? <b className="text-danger">{counts.overdue}</b> : null}</span> },
-              { value: "today", label: <span>Hoy {counts?.today ? <b>{counts.today}</b> : null}</span> },
-              { value: "upcoming", label: <span>Próximos {counts?.upcoming ? <b>{counts.upcoming}</b> : null}</span> },
-              { value: "done", label: "Hechos" },
-            ]}
-          />
-        ) : null}
-        {account?.role !== "ADVISOR" ? (
-          <label className="ml-auto flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="accent-[var(--brand)]" /> Solo los míos
-          </label>
-        ) : null}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tarjeta activa={vista === "hoy"} onClick={() => elegir("hoy")} icono={Sun} titulo="Hoy" numero={numeros.hoy} detalle="por hacer hoy" color="var(--brand)" />
+        <Tarjeta activa={vista === "atrasadas"} onClick={() => elegir("atrasadas")} icono={AlertTriangle} titulo="Atrasadas" numero={numeros.atrasadas} detalle="ya se pasó la hora" color="var(--warning)" />
+        <Tarjeta activa={vista === "proximas"} onClick={() => elegir("proximas")} icono={CalendarCheck2} titulo="Próximas" numero={numeros.proximas} detalle="de mañana en adelante" color="var(--info)" />
+        <Tarjeta activa={vista === "hechas"} onClick={() => elegir("hechas")} icono={CheckCircle2} titulo="Cerradas" numero={cerradas.length} detalle="hechas o descartadas" color="var(--success)" />
       </div>
 
-      {view === "list" ? (
-        <Card className="p-2">
-          {list.isPending ? (
-            <div className="space-y-2 p-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <Segmented value={equipo} onChange={setEquipo} options={[{ value: "TODOS", label: "Todos los equipos" }, ...Object.entries(EQUIPOS).map(([value, label]) => ({ value: value as TaskTeam, label }))]} />
+        {esAsesor ? (
+          <span className="ml-auto inline-flex items-center gap-1.5 text-[13px] text-muted">
+            <Lock className="size-3.5" aria-hidden /> Solo ves tus tareas
+          </span>
+        ) : (
+          <div className="ml-auto">
+            <Segmented value={deQuien} onChange={setDeQuien} options={[{ value: "todas", label: "Todo el equipo" }, { value: "mias", label: "Solo las mías" }]} />
+          </div>
+        )}
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18.5rem]">
+        <Card className="order-2 overflow-hidden lg:order-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+            <h2 className="font-display text-lg font-bold first-letter:uppercase">{titulo}</h2>
+            {vista === "hoy" && totalHoy ? (
+              <div className="flex items-center gap-2 text-[12px] text-muted">
+                <span className="h-2 w-28 overflow-hidden rounded-full bg-surface-2">
+                  <span className="block h-full rounded-full bg-success transition-all" style={{ width: `${(hechasHoy / totalHoy) * 100}%` }} />
+                </span>
+                <span>
+                  <strong className="text-foreground tabular-nums">{hechasHoy}</strong> de {totalHoy} hechas
+                </span>
+              </div>
+            ) : null}
+          </div>
+
+          {pendientes.isPending || hechas.isPending ? (
+            <div className="space-y-2 p-4">
+              <Skeleton className="h-12" />
               <Skeleton className="h-12" />
               <Skeleton className="h-12" />
             </div>
-          ) : list.data?.length ? (
-            <ul>
-              {list.data.map((t) => (
-                <TaskRow key={t.id} t={t} showOwner={!mine ? members.get(t.assigneeId)?.name : undefined} />
+          ) : pendientes.isError || hechas.isError ? (
+            <div className="p-6 text-center text-sm text-danger">
+              No se pudieron cargar las tareas.{" "}
+              <button type="button" className="font-semibold underline" onClick={() => void Promise.all([pendientes.refetch(), hechas.refetch()])}>
+                Intentar de nuevo
+              </button>
+            </div>
+          ) : grupos.length ? (
+            <>
+              <div className={cn("hidden gap-x-3 border-b border-border py-2 pr-3 pl-5 text-[11px] font-semibold tracking-wide text-muted uppercase md:grid", COLUMNAS)}>
+                <span />
+                <span>Hora</span>
+                <span>Tarea y cliente</span>
+                <span>Equipo</span>
+                <span title="Responsable">De</span>
+                <span className="text-right">Acciones</span>
+              </div>
+              {grupos.map((g) => (
+                <section key={g.titulo} aria-label={g.titulo}>
+                  <h3 className={cn("flex items-center gap-2 bg-surface-2/60 px-5 py-1.5 text-[12px] font-semibold", g.alerta ? "text-danger" : "text-muted")}>
+                    {g.titulo} <span className="tabular-nums">({g.tareas.length})</span>
+                  </h3>
+                  <ul className="divide-y divide-border">
+                    {g.tareas.map((t) => (
+                      <FilaTarea key={t.id} t={t} ahora={ahora} responsable={members.get(t.assigneeId)?.name} onEdit={puedeEditar && t.status === "OPEN" ? () => setDialogo(t) : undefined} />
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </>
           ) : (
-            <EmptyState compact title={bucket === "overdue" ? "Nada vencido 🙌" : "Sin seguimientos aquí"} description="Programa la siguiente acción desde cada conversación para que nada se enfríe." />
+            <EmptyState compact title={VACIO[vista][0]} description={VACIO[vista][1]} />
           )}
         </Card>
-      ) : (
-        <div className="grid gap-3 md:grid-cols-7">
-          {Array.from({ length: 7 }).map((_, i) => {
-            const day = addDays(weekStart, i);
-            const tasks = list.data?.filter((t) => new Date(t.dueAt).toDateString() === day.toDateString()) ?? [];
-            const today = day.toDateString() === new Date().toDateString();
-            return (
-              <Card key={i} className={cn("min-h-40 p-3", today && "ring-2 ring-brand/30")}>
-                <p className={cn("mb-2 text-[12px] font-semibold capitalize", today ? "text-brand" : "text-muted")}>{format(day, "EEE d", { locale: es })}</p>
-                <div className="space-y-1.5">
-                  {tasks.map((t) => (
-                    <div key={t.id} className={cn("rounded-lg px-2 py-1.5 text-[12px]", t.status === "DONE" ? "bg-success/10 text-muted line-through" : "bg-surface-2")}>
-                      <span className="font-semibold">{format(new Date(t.dueAt), "HH:mm")}</span> {t.title}
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
 
-      <Dialog
-        open={creating}
-        onOpenChange={setCreating}
-        title="Nuevo seguimiento"
-        footer={
-          <Button
-            variant="primary"
-            disabled={!form.title.trim()}
-            loading={create.isPending}
-            onClick={() => create.mutate({ title: form.title, dueAt: new Date(form.due).toISOString() }, { onSuccess: () => setCreating(false) })}
-          >
-            <CalendarClock /> Programar
+        <div className="order-1 lg:sticky lg:top-4 lg:order-2">
+          <Button variant="ghost" className="w-full lg:hidden" onClick={() => setVerCalendario((v) => !v)} aria-expanded={verCalendario}>
+            <CalendarDays /> {verCalendario ? "Ocultar calendario" : "Ver calendario"}
           </Button>
-        }
-      >
-        <div className="space-y-3">
-          <Field label="¿Qué hay que hacer?">
-            <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} autoFocus placeholder="Llamar para confirmar el pago" />
-          </Field>
-          <Field label="¿Para cuándo?">
-            <Input type="datetime-local" value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} />
-          </Field>
+          <Card className={cn("mx-auto w-full max-w-sm p-4 lg:block", verCalendario ? "mt-2 block" : "hidden")}>
+            {/* La llave hace que el calendario salte al mes del día elegido (por ejemplo al volver a «Hoy»). */}
+            <CalendarioMes key={claveDia(dia)} valor={dia} onChange={elegirDia} marcados={marcados} />
+            <p className="mt-3 flex items-center gap-2 border-t border-border pt-3 text-[12px] text-muted">
+              <span className="size-1.5 rounded-full bg-brand" aria-hidden /> Días con tareas pendientes
+            </p>
+          </Card>
         </div>
-      </Dialog>
+      </div>
+
+      {dialogo ? <SeguimientoDialog tarea={dialogo === "nueva" ? undefined : dialogo} diaInicial={vista === "dia" ? dia : undefined} esAsesor={esAsesor} onClose={() => setDialogo(null)} /> : null}
     </PageContainer>
   );
 }

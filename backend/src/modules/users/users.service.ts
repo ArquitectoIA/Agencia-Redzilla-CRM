@@ -50,6 +50,12 @@ export class UsersService {
     return this.prisma.membership.findMany({ where: { accountId, isActive: true }, select: { userId: true, role: true } });
   }
 
+  /** ¿Se le puede encargar trabajo? Es del equipo de esta cuenta, está activo y no es solo observador. */
+  async puedeRecibirTareas(accountId: string, userId: string): Promise<boolean> {
+    const member = await this.prisma.membership.findFirst({ where: { accountId, userId, isActive: true, role: { not: 'VIEWER' } }, select: { id: true } });
+    return !!member;
+  }
+
   async listMembers() {
     const { accountId } = TenantContext.current();
     const members = await this.prisma.membership.findMany({

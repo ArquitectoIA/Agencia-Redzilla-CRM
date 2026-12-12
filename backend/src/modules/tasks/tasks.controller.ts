@@ -10,6 +10,8 @@ const createSchema = z.object({
   conversationId: z.string().optional(),
   opportunityId: z.string().optional(),
   assigneeId: z.string().optional(),
+  kind: z.enum(['CONTACTAR', 'CITA', 'SEGUIMIENTO', 'TAREA']).optional(),
+  team: z.enum(['VENTAS', 'SOPORTE', 'OTROS']).nullable().optional(),
   isNextAction: z.boolean().optional(),
   reason: z.string().max(300).optional(),
   /** Recordatorio personal: avisa a su hora. `onlyIfNoReply`: solo si el cliente no ha escrito para entonces. */
@@ -18,7 +20,7 @@ const createSchema = z.object({
 });
 
 const listQuery = z.object({
-  bucket: z.enum(['overdue', 'today', 'upcoming', 'done', 'all']).optional(),
+  bucket: z.enum(['overdue', 'today', 'upcoming', 'open', 'done', 'all']).optional(),
   mine: z
     .enum(['true', 'false'])
     .optional()
@@ -64,7 +66,7 @@ export class TasksController {
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Patch(':id')
-  update(@Param('id') id: string, @Body({ schema: createSchema.pick({ title: true, dueAt: true, assigneeId: true }).partial() }) body: { title?: string; dueAt?: string; assigneeId?: string }) {
+  update(@Param('id') id: string, @Body({ schema: createSchema.pick({ title: true, dueAt: true, assigneeId: true, kind: true, team: true }).partial() }) body: { title?: string; dueAt?: string; assigneeId?: string; kind?: string; team?: string | null }) {
     return this.tasks.update(id, body);
   }
 }
