@@ -94,4 +94,14 @@ describe('Esquema de la cadena de proveedores de IA (T001)', () => {
     const pasos = await prisma.aiProviderStep.findMany({ where: { accountId } });
     expect(pasos.map((p) => [p.position, p.provider])).toEqual([[0, 'anthropic']]);
   });
+
+  it('con principal de prueba (mock) y respaldo real, el respaldo pasa a ser el primer paso', async () => {
+    await prisma.aiAgentConfig.update({
+      where: { accountId },
+      data: { primaryProvider: 'mock', primaryModel: 'mock-small', primaryApiKey: null, fallbackProvider: 'groq', fallbackModel: 'llama-3.3-70b-versatile', fallbackApiKey: 'cifrada-r' },
+    });
+    for (const sql of sentenciasDeCopia()) await prisma.$executeRawUnsafe(sql);
+    const pasos = await prisma.aiProviderStep.findMany({ where: { accountId } });
+    expect(pasos.map((p) => [p.position, p.provider, p.apiKey])).toEqual([[0, 'groq', 'cifrada-r']]);
+  });
 });

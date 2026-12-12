@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
+import { Throttle } from '@nestjs/throttler';
 import { AccountScoped, PlatformAdmin } from '../../common/decorators/auth.decorators.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { AgentService } from './agent.service.js';
@@ -83,6 +84,8 @@ export class AiController {
     return this.providersService.replace(body.chain);
   }
 
+  // Probar gasta una llamada del proveedor (a veces de la llave compartida): tope bajo por minuto.
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @AccountScoped('OWNER', 'ADMIN')
   @Post('providers/test')
   @HttpCode(200)

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
@@ -51,15 +51,27 @@ export class AiProvidersService {
     const ids = input.map((s) => s.id).filter((x): x is string => !!x);
     // Solo se conserva la llave de pasos de ESTA cuenta.
     const mine = new Map((await this.prisma.aiProviderStep.findMany({ where: { accountId, id: { in: ids } } })).map((r) => [r.id, r]));
-    const data = input.map((s, position) => ({
-      accountId,
-      position,
-      provider: s.provider,
-      model: s.model,
-      apiKey: s.apiKey === undefined ? (s.id ? (mine.get(s.id)?.apiKey ?? null) : null) : s.apiKey ? this.crypto.encrypt(s.apiKey) : null,
-    }));
+    const data = input.map((s, position) => {
+      // La llave guardada solo se conserva si el paso sigue siendo del mismo proveedor: no viaja a otro.
+      const guardada = s.id && mine.get(s.id)?.provider === s.provider ? (mine.get(s.id)?.apiKey ?? null) : null;
+      const apiKey = s.apiKey === undefined ? guardada : s.apiKey ? this.crypto.encrypt(s.apiKey) : null;
+      this.exigirLlaveSiNoEsGratuito(s.provider, s.model, !!apiKey);
+      return { accountId, position, provider: s.provider, model: s.model, apiKey };
+    });
     await this.prisma.$transaction([this.prisma.aiProviderStep.deleteMany({ where: { accountId } }), this.prisma.aiProviderStep.createMany({ data })]);
     return this.view();
+  }
+
+  /**
+   * Sin llave propia solo se usa la llave gratuita de la plataforma: el proveedor debe tener plan gratuito y el modelo estar
+   * en su lista (o, en OpenRouter, terminar en «:free»). Así la llave compartida no gasta modelos de pago.
+   */
+  private exigirLlaveSiNoEsGratuito(provider: string, model: string, tieneLlave: boolean) {
+    if (tieneLlave) return;
+    const info = PROVIDER_CATALOG.find((c) => c.provider === provider);
+    if (!info?.free) throw new BadRequestException(`${info?.label ?? provider} no tiene plan gratuito: pega tu propia llave.`);
+    const gratuito = info.models.includes(model) || (provider === 'openrouter' && model.endsWith(':free'));
+    if (!gratuito) throw new BadRequestException(`El modelo «${model}» no es gratuito con la llave de la plataforma: elige uno de la lista o pega tu propia llave.`);
   }
 
   /** Llama una vez al proveedor con un mensaje mínimo, para comprobar que la llave y el modelo responden. */
@@ -68,9 +80,10 @@ export class AiProvidersService {
     let encrypted: string | null = null;
     if (!input.apiKey && input.stepId) {
       const step = await this.prisma.aiProviderStep.findFirst({ where: { id: input.stepId, accountId } });
-      encrypted = step?.apiKey ?? null;
+      encrypted = step && step.provider === input.provider ? step.apiKey : null;
     }
     const apiKey = input.apiKey || (encrypted ? this.crypto.decrypt(encrypted) : undefined);
+    this.exigirLlaveSiNoEsGratuito(input.provider, input.model, !!apiKey);
     return this.gateway.probe(input.provider, input.model, apiKey);
   }
 }

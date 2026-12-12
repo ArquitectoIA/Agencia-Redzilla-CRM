@@ -122,10 +122,10 @@ export class AiGatewayService {
       } catch (err) {
         const message = (err as Error).message;
         errors.push(`${step.provider}/${step.model}: ${message}`);
-        this.circuit.set(circuitKey, Date.now() + CIRCUIT_OPEN_MS);
+        // Un error que no se arregla reintentando (petición inválida) no debe dejar sano al paso fuera de juego.
+        if (!(err instanceof AiProviderError) || err.retryable) this.circuit.set(circuitKey, Date.now() + CIRCUIT_OPEN_MS);
         await this.record(ctx, step, null, Date.now() - started, message);
         this.logger.warn(`IA ${step.provider}/${step.model} falló (${ctx.task}): ${message}`);
-        if (err instanceof AiProviderError && !err.retryable && isLast) break;
       }
     }
     throw new AiUnavailableError(errors);

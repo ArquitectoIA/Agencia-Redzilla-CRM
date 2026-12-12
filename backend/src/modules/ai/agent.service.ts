@@ -233,8 +233,11 @@ export class AgentService {
     const { accountId } = TenantContext.current();
     const cfg = await this.gateway.config(accountId);
     const spend = await this.gateway.monthSpendUsd(accountId);
+    // Las columnas viejas de principal/respaldo (y sus llaves cifradas) ya no se usan: no salen en la configuración.
+    const { primaryApiKey, fallbackApiKey, primaryProvider, primaryModel, fallbackProvider, fallbackModel, ...visible } = cfg;
+    void [primaryApiKey, fallbackApiKey, primaryProvider, primaryModel, fallbackProvider, fallbackModel];
     return {
-      ...cfg,
+      ...visible,
       monthlyBudgetUsd: cfg.monthlyBudgetUsd === null ? null : Number(cfg.monthlyBudgetUsd),
       monthSpendUsd: spend,
       providers: SUGGESTED_MODELS,

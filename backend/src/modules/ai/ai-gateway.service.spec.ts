@@ -194,4 +194,43 @@ describe('AiGatewayService (cadena de proveedores)', () => {
       expect(await gateway.probe('inventado', 'm')).toMatchObject({ ok: false });
     });
   });
+
+  describe('tope diario, pausa y errores que no se arreglan reintentando', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('el tope se cuenta solo con las llamadas exitosas de ESA cuenta que usaron la llave de la plataforma, desde hoy a las 00:00', async () => {
+      const { gateway, prisma } = setup({ steps: [{ provider: 'p1', model: 'm1' }] });
+      await gateway.run(ctx, req);
+      const where = prisma.aiUsage.count.mock.calls[0][0].where;
+      expect(where).toMatchObject({ accountId: 'acc', usesPlatformKey: true, success: true });
+      const desde: Date = where.createdAt.gte;
+      expect([desde.getHours(), desde.getMinutes(), desde.getSeconds()]).toEqual([0, 0, 0]);
+    });
+
+    it('justo debajo del tope todavía se llama; en el tope ya no', async () => {
+      const abajo = setup({ steps: [{ provider: 'p1', model: 'm1' }], platformUsedToday: 2 });
+      await expect(abajo.gateway.run(ctx, req)).resolves.toMatchObject({ provider: 'p1' });
+      const tope = setup({ steps: [{ provider: 'p1', model: 'm1' }], platformUsedToday: 3 });
+      await expect(tope.gateway.run(ctx, req)).rejects.toBeInstanceOf(AiUnavailableError);
+    });
+
+    it('la pausa se acaba: pasados unos minutos el paso vuelve a intentarse', async () => {
+      vi.useFakeTimers();
+      const { gateway, by } = setup({ steps: cadena3, fails: ['p1'] });
+      await gateway.run(ctx, req);
+      await gateway.run(ctx, req);
+      expect(by.p1.call).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(4 * 60_000);
+      await gateway.run(ctx, req);
+      expect(by.p1.call).toHaveBeenCalledTimes(2);
+    });
+
+    it('un error que no se arregla reintentando no deja al paso fuera de juego', async () => {
+      const { gateway, by } = setup({ steps: cadena3 });
+      (by.p1.call as ReturnType<typeof vi.fn>).mockRejectedValue(new AiProviderError('petición inválida', 'p1', false));
+      await gateway.run(ctx, req);
+      await gateway.run(ctx, req);
+      expect(by.p1.call).toHaveBeenCalledTimes(2);
+    });
+  });
 });
