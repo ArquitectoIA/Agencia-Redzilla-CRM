@@ -18,7 +18,7 @@ export interface OpcionFiltro {
  * Filtro de varias opciones: un botón con el nombre (y cuántas hay elegidas) que abre una lista con casillas. Con muchas opciones
  * (las etiquetas) trae un buscador. `pie` es un espacio extra al final (por ejemplo «Cualquiera / Todas»).
  */
-export function MultiFiltro({ titulo, opciones, elegidas, onChange, buscable, pie }: { titulo: string; opciones: OpcionFiltro[]; elegidas: string[]; onChange: (v: string[]) => void; buscable?: boolean; pie?: ReactNode }) {
+export function MultiFiltro({ titulo, opciones, elegidas, onChange, buscable, pie, compacto }: { compacto?: boolean; titulo: string; opciones: OpcionFiltro[]; elegidas: string[]; onChange: (v: string[]) => void; buscable?: boolean; pie?: ReactNode }) {
   const [filtro, setFiltro] = useState("");
   const activas = elegidas.length;
   const visibles = opciones.filter((o) => o.label.toLowerCase().includes(filtro.trim().toLowerCase()));
@@ -32,7 +32,7 @@ export function MultiFiltro({ titulo, opciones, elegidas, onChange, buscable, pi
         <button
           type="button"
           className={cn(
-            "inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-sm transition",
+            "inline-flex items-center gap-1.5 rounded-lg border px-3 text-sm transition", compacto ? "h-9" : "h-10",
             activas ? "border-brand/40 bg-brand/5 text-foreground hover:bg-surface-2" : "border-border bg-surface text-muted hover:bg-surface-2",
           )}
         >
