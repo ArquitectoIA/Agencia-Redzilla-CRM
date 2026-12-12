@@ -11,6 +11,8 @@ export interface CreateSuggestionInput {
   model: string;
   source: 'BUTTON' | 'TRAINING';
   createdById?: string;
+  /** Lo que la persona dijo con «Corregir» para que la IA rehiciera la propuesta. */
+  correction?: string;
 }
 
 /** Intentos al guardar una propuesta cuando varias llegan a la vez al mismo chat (cada choque deja pasar a otra). */
@@ -36,7 +38,7 @@ export class AiSuggestionsService {
       this.prisma.$transaction(async (tx) => {
         await tx.aiSuggestion.updateMany({ where: { accountId, conversationId, status: 'PENDING' }, data: { status: 'SUPERSEDED', resolvedAt: new Date() } });
         return tx.aiSuggestion.create({
-          data: { accountId, conversationId, source: input.source, text: input.text, model: input.model, createdById: input.createdById ?? null },
+          data: { accountId, conversationId, source: input.source, text: input.text, model: input.model, createdById: input.createdById ?? null, correction: input.correction ?? null },
         });
       });
     let suggestion;

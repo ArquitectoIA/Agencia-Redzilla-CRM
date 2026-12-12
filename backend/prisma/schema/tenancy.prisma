@@ -64,6 +64,7 @@ model Account {
   aiUsage                 AiUsage[]
   aiProviderSteps         AiProviderStep[]
   aiSuggestions           AiSuggestion[]
+  aiLessons               AiLesson[]
   automations             Automation[]
   pushSubscriptions       PushSubscription[]
   notificationPreferences NotificationPreference[]

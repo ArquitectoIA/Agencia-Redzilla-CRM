@@ -22,6 +22,8 @@ export interface PromptContext {
   knownQualification?: unknown;
   tagCatalog: string[];
   referral?: unknown;
+  /** Lecciones aprobadas por el equipo (solo las activas de la cuenta). */
+  lessons?: string[];
 }
 
 /**
@@ -39,6 +41,7 @@ export function buildAgentSystem(ctx: PromptContext): string {
     '## Instrucciones de la cuenta',
     ctx.config.instructions || '(sin instrucciones adicionales)',
     '',
+    ...(ctx.lessons?.length ? ['## Lecciones aprobadas por el equipo', 'El equipo corrigió respuestas anteriores y dejó estas reglas. Tenlas presentes al responder:', ...ctx.lessons.map((l) => `- ${l}`), ''] : []),
     '## Base de conocimiento',
     ctx.config.knowledgeBase || '(vacía: no des precios ni condiciones; ofrece pasar con un asesor)',
     '',
