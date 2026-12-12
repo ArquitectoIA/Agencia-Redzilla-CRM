@@ -7,6 +7,8 @@ import { AlertTriangle, Bot, ChevronDown, ExternalLink, Image as ImageIcon, Mega
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useMediaQuery } from "@/lib/use-media";
+import { DatosDelCliente } from "./datos-del-cliente";
 import { Avatar, Badge, Textarea, Tip } from "@/components/ui/primitives";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useContactMutations, useContactProfile } from "@/features/contacts/hooks/use-contacts";
@@ -91,6 +93,7 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
   const volverAqui = `?volver=${encodeURIComponent(usePathname() + (consultaActual ? `?${consultaActual}` : ""))}`;
   const [summarizing, setSummarizing] = useState(false);
   const [showIds, setShowIds] = useState(false);
+  const enCelular = useMediaQuery("(max-width: 639px)");
   const [note, setNote] = useState("");
 
   const person = profile?.person;
@@ -162,15 +165,17 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
               </div>
             </div>
           ) : null}
+          {/* En el celular el encabezado del chat solo trae el nombre y el teléfono: aquí van siempre a la vista el teléfono, el ID y el usuario. */}
+          {enCelular ? <DatosDelCliente identificadores={person?.identifiers ?? []} canal={conversation.channel.type} envuelve /> : null}
           <div className="flex items-center justify-between gap-2">
-            <button onClick={() => setShowIds((v) => !v)} className="text-[12px] font-medium text-brand hover:underline">
+            <button onClick={() => setShowIds((v) => !v)} className="text-[12px] font-medium text-brand hover:underline max-sm:hidden">
               {showIds ? "Ocultar identificadores" : "Ver identificadores"}
             </button>
             <Link href={`/contactos/${conversation.personId}${volverAqui}`} className="flex items-center gap-1 text-[12px] font-medium text-foreground/80 hover:text-brand">
               Abrir hoja de vida <ExternalLink className="size-3" />
             </Link>
           </div>
-          {showIds ? (
+          {showIds && !enCelular ? (
             <ul className="space-y-1 border-l-2 border-border pl-3">
               {(person?.identifiers ?? []).map((i) => (
                 <li key={i.id} className="text-[12px]">

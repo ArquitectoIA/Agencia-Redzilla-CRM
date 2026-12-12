@@ -1,5 +1,5 @@
 import type { Page, Request } from "@playwright/test";
-import { abrir, expect, test } from "./fixtures";
+import { abrir, abrirBiblioteca, expect, test } from "./fixtures";
 
 /** P1-6 etapa 3 en pantalla: la biblioteca de archivos. El servidor de la biblioteca se simula; no se manda nada a WhatsApp. */
 
@@ -75,7 +75,7 @@ test.describe("Biblioteca de archivos", () => {
 
   test("lista fotos, audios y documentos con nombre, tipo y tamaño", async ({ app }) => {
     await abrirChat(app);
-    await botonBiblioteca(app).click();
+    await abrirBiblioteca(app);
     const lista = app.getByTestId("biblioteca-lista");
     await expect(lista.getByText("catalogo.pdf")).toBeVisible();
     await expect(lista.getByText("lista.xls")).toBeVisible();
@@ -90,7 +90,7 @@ test.describe("Biblioteca de archivos", () => {
 
   test("sin archivos guardados lo dice con claridad", async ({ app }) => {
     await abrirChat(app, []);
-    await botonBiblioteca(app).click();
+    await abrirBiblioteca(app);
     await expect(app.getByTestId("biblioteca-vacia")).toBeVisible();
   });
 
@@ -102,7 +102,7 @@ test.describe("Biblioteca de archivos", () => {
     });
     await abrirChat(app);
     await caja(app).fill("Aquí van los precios");
-    await botonBiblioteca(app).click();
+    await abrirBiblioteca(app);
     await expect(botonEnviar(app)).toBeDisabled();
     await elegir(app, "precios.pdf").click();
     await expect(elegir(app, "precios.pdf")).toHaveAttribute("aria-checked", "true");
@@ -126,7 +126,7 @@ test.describe("Biblioteca de archivos", () => {
     });
     await abrirChat(app);
     await caja(app).fill("Mira esto");
-    await botonBiblioteca(app).click();
+    await abrirBiblioteca(app);
     // Se eligen en otro orden: el envío sigue el orden de la lista.
     await elegir(app, "saludo.mp3").click();
     await elegir(app, "fachada.png").click();
@@ -148,7 +148,7 @@ test.describe("Biblioteca de archivos", () => {
     });
     await abrirChat(app);
     await caja(app).fill("No se pierde");
-    await botonBiblioteca(app).click();
+    await abrirBiblioteca(app);
     await elegir(app, "saludo.mp3").click();
     await botonEnviar(app).click();
     await expect(app.getByTestId("biblioteca-lista")).toHaveCount(0);
@@ -158,7 +158,7 @@ test.describe("Biblioteca de archivos", () => {
 
   test("buscar por nombre (sin importar mayúsculas) y filtrar por tipo", async ({ app }) => {
     await abrirChat(app);
-    await botonBiblioteca(app).click();
+    await abrirBiblioteca(app);
     const lista = app.getByTestId("biblioteca-lista");
     await dialogo(app).getByPlaceholder("Buscar por nombre").fill("LISTA");
     await expect(lista.getByText("lista.xls")).toBeVisible();
@@ -182,7 +182,7 @@ test.describe("Biblioteca de archivos", () => {
       return route.fulfill({ status: 201, json: { id: "f-foto", kind: "IMAGE", mimeType: "image/png", fileName: "foto.png", sizeBytes: 10, createdAt: new Date().toISOString() } });
     });
     await abrirChat(app);
-    await botonBiblioteca(app).click();
+    await abrirBiblioteca(app);
     await app.getByLabel("Elegir archivos para guardar").setInputFiles({ name: "foto.png", mimeType: "image/png", buffer: PNG });
     await expect(app.getByText("Archivo guardado en la biblioteca")).toBeVisible();
     expect(subidas).toHaveLength(1);
@@ -202,7 +202,7 @@ test.describe("Biblioteca de archivos", () => {
       return route.fulfill({ status: 201, json: mensaje("DOCUMENT", "x") });
     });
     await abrirChat(app);
-    await botonBiblioteca(app).click();
+    await abrirBiblioteca(app);
     await app.getByLabel("Elegir archivos para guardar").setInputFiles([
       { name: "uno.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n") },
       { name: "dos.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7\n") },
@@ -220,7 +220,7 @@ test.describe("Biblioteca de archivos", () => {
       return route.fulfill({ status: 201, json: { id: "n-1", kind: "DOCUMENT", mimeType: "application/pdf", fileName: "arrastrado.pdf", sizeBytes: 9, createdAt: new Date().toISOString() } });
     });
     await abrirChat(app);
-    await botonBiblioteca(app).click();
+    await abrirBiblioteca(app);
     const zona = app.getByTestId("biblioteca-zona");
     const dataTransfer = await app.evaluateHandle(() => {
       const dt = new DataTransfer();
@@ -242,7 +242,7 @@ test.describe("Biblioteca de archivos", () => {
       return route.fulfill({ status: 201, json: ARCHIVOS[0] });
     });
     await abrirChat(app);
-    await botonBiblioteca(app).click();
+    await abrirBiblioteca(app);
     await app.getByLabel("Elegir archivos para guardar").setInputFiles({ name: "programa.exe", mimeType: "application/x-msdownload", buffer: Buffer.from("MZ") });
     await expect(app.locator("[data-sonner-toast]").first()).toBeVisible();
     expect(subidas).toBe(0);
@@ -256,7 +256,7 @@ test.describe("Biblioteca de archivos", () => {
       return route.fulfill({ status: 201, json: mensaje("DOCUMENT", "catalogo.pdf") });
     });
     await abrirChat(app);
-    await botonBiblioteca(app).click();
+    await abrirBiblioteca(app);
     await elegir(app, "catalogo.pdf").click();
     await botonEnviar(app).click();
     await expect(app.getByText(/Ese archivo ya no está en la biblioteca/)).toBeVisible();
@@ -276,7 +276,7 @@ test.describe("Biblioteca de archivos", () => {
       return route.fulfill({ json: { ok: true } });
     });
     await abrirChat(app);
-    await botonBiblioteca(app).click();
+    await abrirBiblioteca(app);
     await app.getByRole("button", { name: "Borrar precios.pdf de la biblioteca" }).click();
     await expect.poll(() => borrado).toMatch(/\/api\/library\/f-doc$/);
   });

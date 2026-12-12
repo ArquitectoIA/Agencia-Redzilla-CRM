@@ -24,6 +24,7 @@ async function abrirChat(page: Page) {
 
 test.describe("Encabezado del chat: botón ⋮", () => {
   test("ya no hay campana: el ⋮ va al final, después de Archivar, y se mantienen Etiquetas, Asignar y Archivar", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) < 640, "En el celular Etiquetas y Archivar viven dentro del ⋮ (se prueba aparte)");
     await abrirChat(app);
     const cab = encabezado(app);
     await expect(cab.getByRole("button", { name: "Favorito y sonido" })).toHaveCount(0);
@@ -34,6 +35,23 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     expect(puntos.x).toBeGreaterThan(archivar.x + archivar.width - 1);
     // No hace más alto el encabezado.
     expect((await cab.boundingBox())!.height).toBeLessThanOrEqual(65);
+  });
+
+  test("en el celular, el ⋮ ordena: etiquetas, favoritos y archivar; y trae plantilla, sugerir y ocultar notas", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
+    await abrirChat(app);
+    const cab = encabezado(app);
+    await expect(cab.getByRole("button", { name: "Etiquetas" })).toBeHidden();
+    await expect(cab.getByRole("button", { name: /^(Archivar|Desarchivar)$/ })).toBeHidden();
+    await mas(app).click();
+    const nombres = await itemsDelMenu(app);
+    const pos = (re: RegExp) => nombres.findIndex((n) => re.test(n));
+    expect(pos(/no leído|leído/)).toBeGreaterThanOrEqual(0);
+    expect(pos(/Etiquetas/)).toBeGreaterThan(pos(/no leído|leído/));
+    expect(pos(/favoritos/)).toBeGreaterThan(pos(/Etiquetas/));
+    expect(pos(/Archivar chat/)).toBeGreaterThan(pos(/favoritos/));
+    expect(pos(/Bloquear conta/)).toBeGreaterThan(pos(/Archivar chat/));
+    for (const esperado of [/Sugerir respuesta con IA/, /Ocultar notas de asesores/, /Ocultar notas del sistema/]) expect(nombres.some((n) => esperado.test(n)), String(esperado)).toBe(true);
   });
 
   test("el menú del ⋮ trae lo mismo que el de la fila, menos «Archivar chat»", async ({ app }) => {

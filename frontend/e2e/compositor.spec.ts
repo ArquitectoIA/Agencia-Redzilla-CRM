@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, expect, test } from "./fixtures";
+import { abrir, abrirRapidas, expect, modoMensaje, modoNota, test } from "./fixtures";
 
 /** P1-3 (parte): emojis, botón de respuestas rápidas con crear/editar/borrar y borradores separados por modo. */
 const caja = (page: Page) => page.getByPlaceholder(/Escribe un mensaje|Nota visible/);
@@ -45,7 +45,7 @@ test.describe("Compositor", () => {
 
   test("las respuestas rápidas se insertan desde su botón", async ({ app }) => {
     await abrirChat(app);
-    await app.getByRole("button", { name: "Respuestas rápidas" }).click();
+    await abrirRapidas(app);
     const primera = app.getByRole("button", { name: /^\/\w/ }).first();
     await expect(primera).toBeVisible();
     await primera.click();
@@ -57,7 +57,7 @@ test.describe("Compositor", () => {
     test.setTimeout(90_000);
     const atajo = `prueba-${Date.now().toString(36)}`;
     await abrirChat(app);
-    await app.getByRole("button", { name: "Respuestas rápidas" }).click();
+    await abrirRapidas(app);
     await app.getByRole("button", { name: "Nueva" }).click();
     await app.getByLabel(/^Atajo/).fill(atajo);
     await app.getByLabel(/^Texto/).fill("Texto de prueba para {{nombre}}");
@@ -75,7 +75,7 @@ test.describe("Compositor", () => {
 
   test("un atajo repetido se avisa y no se crea", async ({ app }) => {
     await abrirChat(app);
-    await app.getByRole("button", { name: "Respuestas rápidas" }).click();
+    await abrirRapidas(app);
     const existente = (await app.getByRole("button", { name: /^\/\w/ }).first().innerText()).match(/\/([\w-]+)/)![1]!;
     await app.getByRole("button", { name: "Nueva" }).click();
     await app.getByLabel(/^Atajo/).fill(existente);
@@ -87,15 +87,15 @@ test.describe("Compositor", () => {
   test("el borrador de la respuesta y el de la nota no se mezclan y se conservan al cambiar de modo", async ({ app }) => {
     await abrirChat(app);
     await caja(app).fill("borrador de respuesta");
-    await app.getByRole("button", { name: "Nota interna" }).click();
+    await modoNota(app);
     await expect(caja(app)).toHaveValue("");
     await caja(app).fill("borrador de nota");
-    await app.getByRole("button", { name: "Mensaje", exact: true }).click();
+    await modoMensaje(app);
     await expect(caja(app)).toHaveValue("borrador de respuesta");
-    await app.getByRole("button", { name: "Nota interna" }).click();
+    await modoNota(app);
     await expect(caja(app)).toHaveValue("borrador de nota");
     await caja(app).fill("");
-    await app.getByRole("button", { name: "Mensaje", exact: true }).click();
+    await modoMensaje(app);
     await caja(app).fill("");
   });
 
@@ -107,7 +107,7 @@ test.describe("Compositor como asesor", () => {
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').first().click();
     await expect(caja(app)).toBeVisible();
-    await app.getByRole("button", { name: "Respuestas rápidas" }).click();
+    await abrirRapidas(app);
     await expect(app.getByRole("button", { name: /^\/\w/ }).first()).toBeVisible();
     await expect(app.getByRole("button", { name: "Nueva" })).toHaveCount(0);
     await expect(app.getByRole("button", { name: /^Editar \// })).toHaveCount(0);
@@ -116,6 +116,7 @@ test.describe("Compositor como asesor", () => {
 
 test.describe("Pestañas del compositor", () => {
   test("«Mensaje» y «Nota interna» se ven como pestañas: la elegida se une al cuadro y la otra queda hundida", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) < 640, "En el celular no hay pestañas: la nota es un botón junto al cuadro");
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés/ }).click();
     const responder = app.getByRole("button", { name: "Mensaje", exact: true });
