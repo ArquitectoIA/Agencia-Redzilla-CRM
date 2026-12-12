@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from "react";
-import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, BellOff, Bot, BotOff, ChevronLeft, EyeOff, FileText, Sparkles, ChevronRight, Clock, Forward, Loader2, MoreVertical, Paperclip, Star, Tag, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, BellOff, Bot, BotOff, ChevronDown, ChevronLeft, Eye, EyeOff, FileText, Sparkles, ChevronRight, Clock, Forward, Loader2, MoreVertical, Paperclip, Star, Tag, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { DropdownItem } from "@/components/ui/overlays";
@@ -67,22 +67,36 @@ function OpcionesDeCaja({ conversation, composer }: { conversation: Conversation
   const setVerNotas = useVista((s) => s.setVerNotas);
   const setVerSistema = useVista((s) => s.setVerNotasDelSistema);
   const puedeEscribir = conversation.send.canSend;
+  const [notasAbiertas, setNotasAbiertas] = useState(false);
+  const notasVisibles = verNotas || verSistema;
   return (
     <>
       {conversation.window.applies && !ventanaCerrada && puedeEscribir ? (
-        <DropdownItem onSelect={() => composer.current?.abrirPlantillas()}>
+        <DropdownItem onSelect={() => composer.current?.abrirPlantillas()} className="[&_svg]:text-success">
           <FileText /> Enviar una plantilla
         </DropdownItem>
       ) : null}
-      <DropdownItem onSelect={() => composer.current?.sugerir()}>
+      <DropdownItem onSelect={() => composer.current?.sugerir()} className="[&_svg]:text-brand">
         <Sparkles /> Sugerir respuesta con IA
       </DropdownItem>
-      <DropdownItem onSelect={() => setVerNotas(!verNotas)}>
-        <EyeOff /> {verNotas ? "Ocultar notas de asesores" : "Mostrar notas de asesores"}
+      {/* Las dos opciones de notas se juntan en una: al tocarla se despliegan, sin cerrar el menú. */}
+      <DropdownItem
+        onSelect={(e) => {
+          e.preventDefault();
+          setNotasAbiertas((a) => !a);
+        }}
+        aria-expanded={notasAbiertas}
+      >
+        {notasVisibles ? <Eye /> : <EyeOff />} Notas
+        <span className="ml-auto text-xs text-muted">{notasVisibles ? "Visibles" : "Ocultas"}</span>
+        <ChevronDown className={cn("transition-transform", notasAbiertas && "rotate-180")} />
       </DropdownItem>
-      <DropdownItem onSelect={() => setVerSistema(!verSistema)}>
-        <EyeOff /> {verSistema ? "Ocultar notas del sistema" : "Mostrar notas del sistema"}
-      </DropdownItem>
+      {notasAbiertas ? (
+        <div className="ml-4 border-l border-border pl-1">
+          <DropdownItem onSelect={(e) => (e.preventDefault(), setVerNotas(!verNotas))}>{verNotas ? "Ocultar notas de asesores" : "Mostrar notas de asesores"}</DropdownItem>
+          <DropdownItem onSelect={(e) => (e.preventDefault(), setVerSistema(!verSistema))}>{verSistema ? "Ocultar notas del sistema" : "Mostrar notas del sistema"}</DropdownItem>
+        </div>
+      ) : null}
     </>
   );
 }

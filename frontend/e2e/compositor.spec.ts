@@ -11,6 +11,22 @@ async function abrirChat(page: Page) {
 }
 
 test.describe("Compositor", () => {
+  test("en el celular el micrófono es un botón redondo aparte, a la derecha del campo (como WhatsApp), y se vuelve «Enviar» al escribir", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
+    await abrirChat(app);
+    const campo = (await caja(app).boundingBox())!;
+    const mic = app.getByRole("button", { name: "Grabar una nota de voz" });
+    const m = (await mic.boundingBox())!;
+    // A la derecha del campo y no dentro de él; redondo y de tamaño cómodo para el dedo.
+    expect(m.x).toBeGreaterThanOrEqual(campo.x + campo.width);
+    expect(Math.round(m.width)).toBe(Math.round(m.height));
+    expect(m.width).toBeGreaterThanOrEqual(40);
+    await caja(app).fill("hola");
+    const enviar = (await app.getByRole("button", { name: "Enviar", exact: true }).boundingBox())!;
+    expect(enviar.x).toBeGreaterThanOrEqual(campo.x + campo.width);
+    await caja(app).fill("");
+  });
+
   test("elige un emoji buscando una palabra y lo pone donde está el cursor", async ({ app }) => {
     await abrirChat(app);
     await caja(app).fill("Hola  Carlos");
