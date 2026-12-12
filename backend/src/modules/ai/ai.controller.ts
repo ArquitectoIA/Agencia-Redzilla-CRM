@@ -89,10 +89,18 @@ export class AiController {
   }
 
   /** Acierto de la IA sobre las últimas propuestas resueltas, para decidir cuándo pasar a modo activo. */
-  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR', 'VIEWER')
   @Get('training')
-  training() {
-    return this.suggestions.stats(TenantContext.current().accountId);
+  async training() {
+    const [stats, state] = await Promise.all([this.suggestions.stats(TenantContext.current().accountId), this.agent.trainingState()]);
+    return { ...stats, ...state };
+  }
+
+  /** Encender o apagar el entrenamiento: por ahora lo puede hacer cualquier cargo que atiende (no el observador). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Put('training-mode')
+  trainingMode(@Body({ schema: z.object({ enabled: z.boolean() }) }) body: { enabled: boolean }) {
+    return this.agent.setTrainingMode(body.enabled);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')

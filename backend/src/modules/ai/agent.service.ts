@@ -263,6 +263,25 @@ export class AgentService {
     return this.getConfig();
   }
 
+  /**
+   * Interruptor del entrenamiento, abierto a todos los cargos de la cuenta mientras se definen los roles. Solo toca estos
+   * dos campos (nunca llaves ni instrucciones, que siguen reservadas a dueño y administrador). Al encenderlo también se
+   * enciende el agente: un entrenamiento con el agente apagado no propondría nada.
+   */
+  async setTrainingMode(enabled: boolean) {
+    const { accountId } = TenantContext.current();
+    await this.prisma.aiAgentConfig.upsert({ where: { accountId }, create: { accountId }, update: {} });
+    await this.prisma.aiAgentConfig.update({ where: { accountId }, data: enabled ? { trainingMode: true, enabled: true } : { trainingMode: false } });
+    return this.trainingState();
+  }
+
+  /** Solo si el entrenamiento y el agente están encendidos: lo único de la configuración que ven todos los cargos. */
+  async trainingState() {
+    const { accountId } = TenantContext.current();
+    const cfg = await this.gateway.config(accountId);
+    return { trainingMode: !!cfg.trainingMode, enabled: !!cfg.enabled };
+  }
+
   /** Prueba rápida del agente (sin enviar mensajes reales). */
   async preview(message: string) {
     const { accountId } = TenantContext.current();

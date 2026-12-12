@@ -32,13 +32,17 @@ function setup(f: { cfg?: Record<string, unknown>; turn?: Record<string, unknown
       return { data: { ...TURNO, ...f.turn }, model: 'mock-small', text: 'Hola, ¿en qué te ayudo?', isFallback: false };
     }),
   };
-  const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
+  const prisma = {
+    account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) },
+    // Guardar cambia lo que se lee después, como la base real.
+    aiAgentConfig: { upsert: vi.fn(async () => ({})), update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => Object.assign(cfg, data)) },
+  };
   const tags = { catalog: vi.fn(async () => []), tagPersonByNames: vi.fn() };
   const identity = { findById: vi.fn(async () => null), updateFromAi: vi.fn() };
   const queue = { getJob: vi.fn(async () => null), add: vi.fn() };
   const suggestions = { create: vi.fn(async () => ({ id: 's1' })) };
   const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, identity as never, tags as never, {} as never, routing as never, { publish: vi.fn() } as never, queue as never, suggestions as never);
-  return { agent, inbox, routing, gateway, queue, suggestions };
+  return { agent, inbox, routing, gateway, queue, suggestions, prisma };
 }
 
 const mensaje = { eventId: 'e1', accountId: 'acc-1', type: 'message.received' as const, occurredAt: '2026-12-11T12:00:00Z', payload: { conversationId: 'c1', humanHandling: false } };
@@ -132,5 +136,34 @@ describe('El botón «Sugerir» queda registrado', () => {
     const res = await TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'ADVISOR', isPlatformAdmin: false }, () => agent.suggest('c1'));
     expect(suggestions.create).toHaveBeenCalledWith('acc-1', 'c1', { text: 'Hola, ¿en qué te ayudo?', model: 'mock-small', source: 'BUTTON', createdById: 'u1' });
     expect(res).toMatchObject({ id: 's1', text: 'Hola, ¿en qué te ayudo?', model: 'mock-small', isFallback: false });
+  });
+});
+
+describe('Interruptor del entrenamiento (abierto a todos los cargos)', () => {
+  const como = (fn: () => Promise<unknown>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'ADVISOR', isPlatformAdmin: false }, fn);
+
+  it('al encenderlo guarda el entrenamiento y enciende el agente, solo de la cuenta de quien lo pide', async () => {
+    const { agent, prisma } = setup({ cfg: { enabled: false, trainingMode: false } });
+    const res = await como(() => agent.setTrainingMode(true));
+    expect(prisma.aiAgentConfig.update).toHaveBeenCalledWith({ where: { accountId: 'acc-1' }, data: { trainingMode: true, enabled: true } });
+    expect(res).toEqual({ trainingMode: true, enabled: true });
+  });
+
+  it('al apagarlo solo toca el entrenamiento y deja el agente como estaba', async () => {
+    const { agent, prisma } = setup({ cfg: { enabled: true, trainingMode: true } });
+    const res = await como(() => agent.setTrainingMode(false));
+    expect(prisma.aiAgentConfig.update).toHaveBeenCalledWith({ where: { accountId: 'acc-1' }, data: { trainingMode: false } });
+    expect(res).toEqual({ trainingMode: false, enabled: true });
+  });
+
+  it('crea la configuración si la cuenta aún no tenía una', async () => {
+    const { agent, prisma } = setup();
+    await como(() => agent.setTrainingMode(true));
+    expect(prisma.aiAgentConfig.upsert).toHaveBeenCalledWith({ where: { accountId: 'acc-1' }, create: { accountId: 'acc-1' }, update: {} });
+  });
+
+  it('el estado devuelve solo si el entrenamiento y el agente están encendidos, sin llaves ni instrucciones', async () => {
+    const { agent } = setup({ cfg: { enabled: true, trainingMode: true, instructions: 'secreto', primaryApiKey: 'cifrada' } });
+    expect(await como(() => agent.trainingState())).toEqual({ trainingMode: true, enabled: true });
   });
 });
