@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import { Clock, FileText, Film, FolderOpen, Image as ImageIcon, Lock, MapPin, Mic, Music, Paperclip, Plus, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
+import { Clock, FileText, Film, FolderOpen, Zap, Image as ImageIcon, Lock, MapPin, Mic, Music, Paperclip, Plus, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
 import { toast } from "sonner";
 import { ChannelIcon } from "./channel-icon";
 import { OcultarNotas } from "./filtro-de-notas";
@@ -104,6 +104,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   useEffect(() => (vistaDelAdjunto ? () => URL.revokeObjectURL(vistaDelAdjunto) : undefined), [vistaDelAdjunto]);
   const { data: quickReplies } = useQuickReplies();
   const [plantillas, setPlantillas] = useState(false);
+  const [rapidas, setRapidas] = useState(false);
   const [biblioteca, setBiblioteca] = useState(false);
   const [ubicacion, setUbicacion] = useState(false);
   const enCelular = useMediaQuery("(max-width: 639px)");
@@ -447,6 +448,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
         insertar(q.content);
         void inboxService.useQuickReply(q.id);
       }}
+      {...(enCelular ? { abierto: rapidas, alCambiarAbierto: setRapidas, ancla: true } : {})}
     />
   );
 
@@ -480,6 +482,24 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
           <span className="flex flex-col">
             <span className="text-[14px] font-semibold">Sugerir respuesta con IA</span>
             <span className="text-[11.5px] text-muted">No se envía sola</span>
+          </span>
+        </DropdownItem>
+        <DropdownItem onSelect={() => window.setTimeout(() => setRapidas(true), 60)} className="gap-3 rounded-xl py-2">
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+            <Zap className="!size-5 !text-current" />
+          </span>
+          <span className="flex flex-col">
+            <span className="text-[14px] font-semibold">Respuestas rápidas</span>
+            <span className="text-[11.5px] text-muted">Textos que usas seguido</span>
+          </span>
+        </DropdownItem>
+        <DropdownItem onSelect={() => setMode("note")} className="gap-3 rounded-xl py-2">
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-warning/15 text-warning">
+            <StickyNote className="!size-5 !text-current" />
+          </span>
+          <span className="flex flex-col">
+            <span className="text-[14px] font-semibold">Nota interna</span>
+            <span className="text-[11.5px] text-muted">Solo la ve el equipo</span>
           </span>
         </DropdownItem>
       </DropdownContent>
@@ -667,7 +687,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
                   </Button>
                 </Tip>
                 )}
-                {enCelular ? null : botonRapidas}
+                {botonRapidas}
               </div>
             ) : (
               <div className="flex shrink-0 items-center">
@@ -698,10 +718,10 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
               placeholder={mode === "note" ? (enCelular ? "Nota visible solo para el equipo" : "Nota visible solo para el equipo…") : enCelular ? "Escribe un mensaje" : "Escribe un mensaje · «/» para respuestas rápidas"}
               className="max-h-44 min-h-6 min-w-0 flex-1 resize-none bg-transparent text-[14px] leading-6 outline-none placeholder:text-muted max-sm:[&::placeholder]:overflow-hidden max-sm:[&::placeholder]:text-ellipsis max-sm:[&::placeholder]:whitespace-nowrap"
             />
-            {/* En el celular, a la derecha del cuadro: el rayo (respuestas rápidas), el clip (con la biblioteca) y el botón de nota interna. */}
-            {enCelular && mode === "reply" ? botonRapidas : null}
+            {/* En el celular, a la derecha del cuadro: el clip (con la biblioteca). Respuestas rápidas y nota interna van en el «+». */}
             {enCelular && mode === "reply" ? menuAdjuntar : null}
-            {enCelular ? botonNota : null}
+            {/* La nota interna se elige desde el «+»; mientras está activa, este botón (encendido) sirve para volver al mensaje. */}
+            {enCelular && mode === "note" ? botonNota : null}
             {enCelular ? null : botonVozOEnviar}
           </div>
           {/* En el celular, como en WhatsApp: el micrófono (o «Enviar») es un botón redondo aparte, a la derecha del campo. */}

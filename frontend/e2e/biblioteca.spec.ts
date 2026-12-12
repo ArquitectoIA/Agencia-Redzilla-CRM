@@ -1,5 +1,5 @@
 import type { Page, Request } from "@playwright/test";
-import { abrir, abrirBiblioteca, expect, test } from "./fixtures";
+import { abrir, abrirBiblioteca, expect, modoNota, test } from "./fixtures";
 
 /** P1-6 etapa 3 en pantalla: la biblioteca de archivos. El servidor de la biblioteca se simula; no se manda nada a WhatsApp. */
 
@@ -283,7 +283,7 @@ test.describe("Biblioteca de archivos", () => {
 
   test("en una nota interna no hay botón de biblioteca", async ({ app }) => {
     await abrirChat(app);
-    await app.getByRole("button", { name: "Nota interna" }).click();
+    await modoNota(app);
     await expect(botonBiblioteca(app)).toHaveCount(0);
   });
 });
