@@ -1,0 +1,195 @@
+"use client";
+
+import { useState } from "react";
+import { ArrowDown, ArrowUp, Bot, KeyRound, Plus, ShieldAlert, Trash2, Zap } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Badge, Card, CardHeader, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
+import { useProviders, useSaveProviders, useTestProvider } from "../hooks/use-ai-agent";
+import type { ChainStepInput, ChainStepView, Provider, ProviderTestResult, ProvidersView } from "../api/ai-agent.service";
+
+const MAX_PASOS = 5;
+
+interface Fila {
+  /** Identidad estable en pantalla (el id real puede faltar mientras se usa la cadena por defecto) */
+  clave: string;
+  id: string | null;
+  provider: Provider;
+  model: string;
+  hasOwnKey: boolean;
+  keyMask: string | null;
+  /** Llave nueva escrita ahora; vacío = no se toca */
+  nuevaLlave: string;
+  /** El usuario pidió volver a la llave de la plataforma */
+  quitarLlave: boolean;
+}
+
+const desdeVista = (c: ChainStepView): Fila => ({ clave: c.id ?? `n-${c.position}`, id: c.id, provider: c.provider, model: c.model, hasOwnKey: c.hasOwnKey, keyMask: c.keyMask, nuevaLlave: "", quitarLlave: false });
+
+/**
+ * «Proveedores de IA»: la cadena de modelos de la cuenta (de 1 a 5), probados en orden hasta que uno responde. Por defecto
+ * son gratuitos; cada cuenta puede cambiar el orden o poner su propia llave. Las llaves guardadas nunca se ven completas.
+ */
+export function ProveedoresCard() {
+  const { data, isPending } = useProviders();
+  if (isPending || !data) return <Skeleton className="h-64 rounded-2xl" />;
+  // Al guardar, la cadena que vuelve del servidor reinicia el editor con lo ya guardado.
+  return <ProveedoresEditor key={JSON.stringify(data.chain)} data={data} />;
+}
+
+function ProveedoresEditor({ data }: { data: ProvidersView }) {
+  const guardar = useSaveProviders();
+  const probar = useTestProvider();
+  const [filas, setFilas] = useState<Fila[]>(() => data.chain.map(desdeVista));
+  const [resultados, setResultados] = useState<Record<string, ProviderTestResult>>({});
+  const [contador, setContador] = useState(0);
+
+  const catalogo = data.catalog;
+  const info = (p: Provider) => catalogo.find((c) => c.provider === p);
+  const cambia = (clave: string, parche: Partial<Fila>) => setFilas((fs) => fs.map((f) => (f.clave === clave ? { ...f, ...parche } : f)));
+  const mover = (i: number, d: -1 | 1) =>
+    setFilas((fs) => {
+      const copia = [...fs];
+      [copia[i], copia[i + d]] = [copia[i + d], copia[i]];
+      return copia;
+    });
+
+  const original = JSON.stringify(data.chain.map((c) => [c.id, c.provider, c.model]));
+  const actual = JSON.stringify(filas.map((f) => [f.id, f.provider, f.model]));
+  const sucio = original !== actual || filas.some((f) => f.nuevaLlave || f.quitarLlave) || data.isDefault;
+
+  function enviar() {
+    const chain: ChainStepInput[] = filas.map((f) => ({
+      ...(f.id ? { id: f.id } : {}),
+      provider: f.provider,
+      model: f.model.trim(),
+      ...(f.nuevaLlave ? { apiKey: f.nuevaLlave.trim() } : f.quitarLlave ? { apiKey: null } : {}),
+    }));
+    guardar.mutate(chain);
+  }
+
+  function probarFila(i: number, f: Fila) {
+    probar.mutate(
+      { provider: f.provider, model: f.model, ...(f.nuevaLlave ? { apiKey: f.nuevaLlave } : {}), ...(f.id ? { stepId: f.id } : {}) },
+      { onSuccess: (r) => setResultados((x) => ({ ...x, [i]: r })), onError: (e) => setResultados((x) => ({ ...x, [i]: { ok: false, ms: 0, error: e.message } })) },
+    );
+  }
+
+  return (
+    <Card data-testid="proveedores">
+      <CardHeader
+        title="Proveedores de IA"
+        description="Se prueban en orden: si el primero falla, responde el siguiente. Por defecto son gratuitos; si quieres, pon tu propia llave o cambia el orden."
+        action={
+          <Button variant="primary" size="sm" data-testid="guardar-proveedores" onClick={enviar} disabled={!sucio || filas.some((f) => !f.model.trim())} loading={guardar.isPending}>
+            Guardar proveedores
+          </Button>
+        }
+      />
+      <div className="space-y-3 p-5">
+        {data.usingTestAi ? (
+          <p data-testid="ia-de-prueba" className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">
+            <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+            Esta cuenta usa una IA de prueba: responde con frases simples y no entiende de verdad. Agrega un proveedor real para que la IA sirva.
+          </p>
+        ) : null}
+        {filas.map((f, i) => {
+          const entrada = info(f.provider);
+          const gratuito = !f.hasOwnKey && !f.nuevaLlave && !!entrada?.free;
+          const usaDatos = !f.hasOwnKey && !f.nuevaLlave && !!entrada?.mayUseData;
+          const resultado = resultados[i];
+          return (
+            <div key={f.clave} data-testid={`paso-proveedor-${i}`} className="space-y-3 rounded-xl border border-border p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <Bot className="size-4 text-brand" />
+                <p className="font-semibold">{i === 0 ? "Principal" : `Respaldo ${i}`}</p>
+                <span className="text-sm text-muted">{entrada?.label ?? f.provider}</span>
+                {gratuito ? <Badge tone="success">Gratuito</Badge> : f.hasOwnKey || f.nuevaLlave ? <Badge tone="brand">Llave propia</Badge> : null}
+                <div className="ml-auto flex items-center gap-1">
+                  <Button size="icon" variant="ghost" aria-label="Subir" disabled={i === 0} onClick={() => mover(i, -1)}>
+                    <ArrowUp />
+                  </Button>
+                  <Button size="icon" variant="ghost" aria-label="Bajar" disabled={i === filas.length - 1} onClick={() => mover(i, 1)}>
+                    <ArrowDown />
+                  </Button>
+                  <Button size="icon" variant="ghost" aria-label="Quitar" disabled={filas.length <= 1} onClick={() => setFilas((fs) => fs.filter((x) => x.clave !== f.clave))}>
+                    <Trash2 />
+                  </Button>
+                </div>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                <Field label="Proveedor">
+                  <Select
+                    value={f.provider}
+                    onChange={(e) => {
+                      const p = e.target.value as Provider;
+                      cambia(f.clave, { provider: p, model: info(p)?.models[0] ?? "", id: null, hasOwnKey: false, keyMask: null, nuevaLlave: "", quitarLlave: false });
+                    }}
+                  >
+                    {catalogo.map((c) => (
+                      <option key={c.provider} value={c.provider}>
+                        {c.label}
+                      </option>
+                    ))}
+                    {!entrada ? <option value={f.provider}>{f.provider}</option> : null}
+                  </Select>
+                </Field>
+                <Field label="Modelo">
+                  <Input list={`modelos-${f.clave}`} value={f.model} onChange={(e) => cambia(f.clave, { model: e.target.value })} />
+                  <datalist id={`modelos-${f.clave}`}>
+                    {(entrada?.models ?? []).map((m) => (
+                      <option key={m} value={m} />
+                    ))}
+                  </datalist>
+                </Field>
+              </div>
+              {f.provider !== "mock" ? (
+                <Field label="Llave propia" hint={f.hasOwnKey && !f.quitarLlave ? `Guardada y cifrada: ${f.keyMask}` : "Sin llave propia: se usa la llave gratuita de la plataforma, con un tope diario por cuenta"}>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <KeyRound className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
+                      <Input type="password" aria-label="Llave propia" value={f.nuevaLlave} onChange={(e) => cambia(f.clave, { nuevaLlave: e.target.value })} placeholder={f.hasOwnKey ? "Pega una nueva para reemplazarla" : "Pega tu llave (opcional)"} className="pl-9" />
+                    </div>
+                    {f.hasOwnKey && !f.quitarLlave ? (
+                      <Button size="sm" variant="ghost" onClick={() => cambia(f.clave, { quitarLlave: true, nuevaLlave: "" })}>
+                        Quitar llave
+                      </Button>
+                    ) : null}
+                  </div>
+                </Field>
+              ) : null}
+              {usaDatos ? (
+                <p data-testid="aviso-datos" className="flex items-start gap-2 text-[13px] text-warning">
+                  <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+                  El plan gratuito de este proveedor puede usar los mensajes que le enviamos para mejorar sus productos. Para datos sensibles, pon una llave propia de pago.
+                </p>
+              ) : null}
+              <div className="flex flex-wrap items-center gap-3">
+                <Button size="sm" variant="secondary" onClick={() => probarFila(i, f)} loading={probar.isPending && probar.variables?.model === f.model && probar.variables?.provider === f.provider}>
+                  <Zap /> Probar
+                </Button>
+                {resultado ? (
+                  <span data-testid={`resultado-prueba-${i}`} className={resultado.ok ? "text-sm text-success" : "text-sm text-danger"}>
+                    {resultado.ok ? `Responde en ${resultado.ms} ms` : `No responde: ${resultado.error ?? "error desconocido"}`}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          );
+        })}
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={filas.length >= MAX_PASOS}
+          onClick={() => {
+            const siguiente = catalogo.find((c) => !filas.some((f) => f.provider === c.provider)) ?? catalogo[0];
+            setContador((n) => n + 1);
+            setFilas((fs) => [...fs, { clave: `nuevo-${contador}`, id: null, provider: siguiente.provider, model: siguiente.models[0] ?? "", hasOwnKey: false, keyMask: null, nuevaLlave: "", quitarLlave: false }]);
+          }}
+        >
+          <Plus /> Agregar proveedor
+        </Button>
+        {filas.length >= MAX_PASOS ? <p className="text-[13px] text-muted">Máximo {MAX_PASOS} proveedores.</p> : null}
+      </div>
+    </Card>
+  );
+}

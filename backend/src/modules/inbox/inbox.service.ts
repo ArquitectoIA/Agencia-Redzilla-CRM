@@ -1204,6 +1204,9 @@ export class InboxService {
   ): Promise<Message> {
     const now = new Date();
     const wasAwaiting = conversation.awaitingSince;
+    // En modo entrenamiento la IA solo propone (no responde sola): que una persona envíe no la pausa.
+    const entrenando = conversation.aiState === 'ATTENDING' && !!(await this.prisma.aiAgentConfig.findUnique({ where: { accountId: scope.accountId }, select: { trainingMode: true } }))?.trainingMode;
+    const pausaLaIa = conversation.aiState === 'ATTENDING' && !entrenando;
     const updated = await this.prisma.conversation.update({
       where: { id: conversationId },
       data: {
@@ -1213,13 +1216,13 @@ export class InboxService {
         status: 'OPEN',
         firstResponseAt: conversation.firstResponseAt ?? now,
         hiddenAt: null,
-        aiState: conversation.aiState === 'ATTENDING' ? 'PAUSED' : conversation.aiState,
+        aiState: pausaLaIa ? 'PAUSED' : conversation.aiState,
         assigneeId: conversation.assigneeId ?? scope.userId,
       },
       include: conversationInclude,
     });
     this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
-    if (conversation.aiState === 'ATTENDING') {
+    if (pausaLaIa) {
       await this.addSystemNote(scope.accountId, conversationId, `⏸️ El bot se pausó porque ${await this.actorName(scope.userId)} respondió en el chat.`);
     }
     // Quien responde ya leyó la conversación (para los demás sigue como estaba).

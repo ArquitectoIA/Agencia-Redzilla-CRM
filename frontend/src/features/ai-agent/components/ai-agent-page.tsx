@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, FlaskConical, KeyRound, Plus, ShieldCheck, Sparkles, Trash2, Wallet } from "lucide-react";
+import { FlaskConical, Plus, ShieldCheck, Sparkles, Trash2, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, CardHeader, Field, Input, Select, Skeleton, Switch, TagChip, Textarea } from "@/components/ui/primitives";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
@@ -9,19 +9,12 @@ import { Mascot } from "@/components/brand/brand";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { formatNumber, formatUsd } from "@/lib/format";
 import { useAgentConfig, useAgentMutations, useAiUsage } from "../hooks/use-ai-agent";
-import type { AgentConfigUpdate, Provider } from "../api/ai-agent.service";
+import type { AgentConfigUpdate } from "../api/ai-agent.service";
 import { EntrenamientoCard } from "./entrenamiento-card";
+import { ProveedoresCard } from "./proveedores-card";
 
 /** Quienes pueden ver la configuración completa del agente; el resto, por ahora, solo ve el entrenamiento. */
 const VEN_CONFIGURACION = ["OWNER", "ADMIN", "MANAGER"];
-
-const PROVIDERS: { value: Provider; label: string }[] = [
-  { value: "anthropic", label: "Anthropic (Claude)" },
-  { value: "openai", label: "OpenAI" },
-  { value: "gemini", label: "Google Gemini" },
-  { value: "openrouter", label: "OpenRouter" },
-  { value: "mock", label: "Simulado (demo, sin costo real)" },
-];
 
 const TASK_LABEL: Record<string, string> = { REPLY: "Responder", SUGGEST: "Sugerir", SUMMARIZE: "Resumir", TAG: "Etiquetar", QUALIFY: "Calificar", LAB: "Laboratorio" };
 
@@ -45,7 +38,6 @@ function AiAgentCompleta() {
   const { data: usage } = useAiUsage();
   const { update, preview } = useAgentMutations();
   const [draft, setDraft] = useState<AgentConfigUpdate>({});
-  const [keys, setKeys] = useState({ primary: "", fallback: "" });
   const [testMessage, setTestMessage] = useState("Hola, ¿cuánto cuesta el plan Pro? Estoy en Bogotá y lo quiero ya");
   const canEdit = account && ["OWNER", "ADMIN"].includes(account.role);
 
@@ -59,19 +51,11 @@ function AiAgentCompleta() {
 
   const v = { ...cfg, ...draft };
   const set = <K extends keyof AgentConfigUpdate>(k: K, val: AgentConfigUpdate[K]) => setDraft((d) => ({ ...d, [k]: val }));
-  const dirty = Object.keys(draft).length > 0 || keys.primary || keys.fallback;
+  const dirty = Object.keys(draft).length > 0;
   const budgetPct = v.monthlyBudgetUsd ? Math.min(100, (cfg.monthSpendUsd / v.monthlyBudgetUsd) * 100) : 0;
-  const sameProvider = v.primaryProvider === v.fallbackProvider && v.primaryProvider !== "mock";
 
   function save() {
-    update.mutate(
-      {
-        ...draft,
-        ...(keys.primary ? { primaryApiKey: keys.primary } : {}),
-        ...(keys.fallback ? { fallbackApiKey: keys.fallback } : {}),
-      },
-      { onSuccess: () => (setKeys({ primary: "", fallback: "" }), setDraft({})) },
-    );
+    update.mutate(draft, { onSuccess: () => setDraft({}) });
   }
 
   return (
@@ -164,60 +148,7 @@ function AiAgentCompleta() {
             </div>
           </Card>
 
-          <Card>
-            <CardHeader title="Modelos" description="Siempre dos: principal y de respaldo, idealmente de proveedores distintos. El respaldo entra solo si el principal falla." />
-            <div className="grid gap-5 p-5 md:grid-cols-2">
-              {(["primary", "fallback"] as const).map((slot) => {
-                const provider = slot === "primary" ? v.primaryProvider : v.fallbackProvider;
-                const model = slot === "primary" ? v.primaryModel : v.fallbackModel;
-                const masked = slot === "primary" ? cfg.primaryApiKey : cfg.fallbackApiKey;
-                const suggestions = cfg.providers[provider] ?? [];
-                return (
-                  <div key={slot} className="space-y-3 rounded-xl border border-border p-4">
-                    <div className="flex items-center gap-2">
-                      <Bot className="size-4 text-brand" />
-                      <p className="font-semibold">{slot === "primary" ? "Principal" : "Respaldo"}</p>
-                    </div>
-                    <Field label="Proveedor">
-                      <Select
-                        value={provider}
-                        disabled={!canEdit}
-                        onChange={(e) => {
-                          const p = e.target.value as Provider;
-                          const first = cfg.providers[p]?.[0] ?? "";
-                          if (slot === "primary") setDraft((d) => ({ ...d, primaryProvider: p, primaryModel: first }));
-                          else setDraft((d) => ({ ...d, fallbackProvider: p, fallbackModel: first }));
-                        }}
-                      >
-                        {PROVIDERS.map((p) => (
-                          <option key={p.value} value={p.value}>
-                            {p.label}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <Field label="Modelo">
-                      <Input list={`models-${slot}`} value={model} onChange={(e) => set(slot === "primary" ? "primaryModel" : "fallbackModel", e.target.value)} disabled={!canEdit} />
-                      <datalist id={`models-${slot}`}>
-                        {suggestions.map((m) => (
-                          <option key={m} value={m} />
-                        ))}
-                      </datalist>
-                    </Field>
-                    {provider !== "mock" ? (
-                      <Field label="Llave propia (opcional)" hint={masked ? `Guardada y cifrada: ${masked}` : "Sin llave propia: se usa la de la plataforma"}>
-                        <div className="relative">
-                          <KeyRound className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-                          <Input type="password" value={keys[slot]} onChange={(e) => setKeys((k) => ({ ...k, [slot]: e.target.value }))} placeholder="sk-…" className="pl-9" disabled={!canEdit} />
-                        </div>
-                      </Field>
-                    ) : null}
-                  </div>
-                );
-              })}
-              {sameProvider ? <p className="text-[13px] text-warning md:col-span-2">Recomendado: usa un proveedor distinto para el respaldo, así una caída de uno no deja chats sin respuesta.</p> : null}
-            </div>
-          </Card>
+          {canEdit ? <ProveedoresCard /> : null}
         </div>
 
         <div className="space-y-6">

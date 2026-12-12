@@ -4,6 +4,7 @@ import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import type { AiAgentConfig, AiTask } from '../../generated/prisma/client.js';
 import { AI_PROVIDERS, AiProviderError, type AiCallInput, type AiCallResult, type AiProvider } from './providers/ai-provider.js';
 import { computeCostUsd } from './cost.js';
+import { env } from '../../config/env.js';
 
 export class AiBudgetExceededError extends Error {
   constructor() {
@@ -22,14 +23,32 @@ export interface GatewayResult<T> extends AiCallResult<T> {
   model: string;
   isFallback: boolean;
   costUsd: number;
+  /** Lugar que ocupaba en la cadena el paso que respondió (0 = el primero) */
+  chainPosition: number;
 }
+
+interface ChainStep {
+  provider: string;
+  model: string;
+  /** Llave propia cifrada; vacía = llave de la plataforma */
+  key: string | null;
+  isFallback: boolean;
+}
+
+/** Cadena gratuita que recibe toda cuenta sin pasos propios; entran solo los proveedores con llave de la plataforma. */
+export const DEFAULT_CHAIN: { provider: string; model: string }[] = [
+  { provider: 'groq', model: 'llama-3.3-70b-versatile' },
+  { provider: 'gemini', model: 'gemini-2.0-flash' },
+  { provider: 'openrouter', model: 'meta-llama/llama-3.3-70b-instruct:free' },
+];
 
 const CIRCUIT_OPEN_MS = 3 * 60_000;
 
 /**
  * Puerta única a los modelos de IA:
- * - Modelo principal y de respaldo (de otro proveedor): el respaldo entra solo si el principal falla.
- * - Interruptor: si el principal falla, se deja de llamar unos minutos y luego se reintenta.
+ * - Cadena de modelos por cuenta (1 a 5 pasos): se prueban en orden y responde el primero que funcione.
+ * - Interruptor: un paso que falla se salta unos minutos (menos el último) y luego se reintenta.
+ * - Tope diario por cuenta sobre la llave de la plataforma, para que una cuenta no agote el límite de todas.
  * - Registro por llamada (cuenta, conversación, tarea, modelo, tokens y costo) y tope mensual.
  */
 @Injectable()
@@ -66,21 +85,27 @@ export class AiGatewayService {
     if (cfg.monthlyBudgetUsd && (await this.monthSpendUsd(ctx.accountId)) >= Number(cfg.monthlyBudgetUsd)) {
       throw new AiBudgetExceededError();
     }
-    const chain = [
-      { provider: cfg.primaryProvider, model: cfg.primaryModel, key: cfg.primaryApiKey, isFallback: false },
-      { provider: cfg.fallbackProvider, model: cfg.fallbackModel, key: cfg.fallbackApiKey, isFallback: true },
-    ];
+    const chain = await this.resolveChain(ctx.accountId);
+    const platformUsedToday = chain.some((s) => this.usesPlatformKey(s)) ? await this.platformCallsToday(ctx.accountId) : 0;
+    const dailyCap = env().AI_PLATFORM_DAILY_CAP;
     const errors: string[] = [];
-    for (const step of chain) {
+    for (const [index, step] of chain.entries()) {
       const circuitKey = `${ctx.accountId}:${step.provider}:${step.model}`;
       const openUntil = this.circuit.get(circuitKey);
-      if (!step.isFallback && openUntil && openUntil > Date.now()) {
+      const isLast = index === chain.length - 1;
+      // El último paso nunca se salta por pausa: es la última oportunidad de responder.
+      if (!isLast && openUntil && openUntil > Date.now()) {
         errors.push(`${step.provider}/${step.model}: en pausa tras fallar`);
         continue;
       }
       const provider = this.providers.get(step.provider);
       if (!provider) {
         errors.push(`${step.provider}: proveedor desconocido`);
+        continue;
+      }
+      const platform = this.usesPlatformKey(step);
+      if (platform && platformUsedToday >= dailyCap) {
+        errors.push(`${step.provider}/${step.model}: la cuenta llegó al tope diario de la llave compartida`);
         continue;
       }
       const started = Date.now();
@@ -93,22 +118,64 @@ export class AiGatewayService {
         });
         this.circuit.delete(circuitKey);
         const costUsd = await this.record(ctx, step, result, Date.now() - started);
-        return { ...result, provider: step.provider, model: step.model, isFallback: step.isFallback, costUsd };
+        return { ...result, provider: step.provider, model: step.model, isFallback: step.isFallback, costUsd, chainPosition: index };
       } catch (err) {
         const message = (err as Error).message;
         errors.push(`${step.provider}/${step.model}: ${message}`);
-        if (!step.isFallback) this.circuit.set(circuitKey, Date.now() + CIRCUIT_OPEN_MS);
+        // Un error que no se arregla reintentando (petición inválida) no debe dejar sano al paso fuera de juego.
+        if (!(err instanceof AiProviderError) || err.retryable) this.circuit.set(circuitKey, Date.now() + CIRCUIT_OPEN_MS);
         await this.record(ctx, step, null, Date.now() - started, message);
         this.logger.warn(`IA ${step.provider}/${step.model} falló (${ctx.task}): ${message}`);
-        if (err instanceof AiProviderError && !err.retryable && step.isFallback) break;
       }
     }
     throw new AiUnavailableError(errors);
   }
 
+  /** Pasos de la cuenta por posición; sin pasos, la cadena gratuita por defecto con los proveedores que tengan llave de la plataforma. */
+  async resolveChain(accountId: string): Promise<ChainStep[]> {
+    const rows = await this.prisma.aiProviderStep.findMany({ where: { accountId, enabled: true }, orderBy: { position: 'asc' } });
+    if (rows.length) return rows.map((r, i) => ({ provider: r.provider, model: r.model, key: r.apiKey, isFallback: i > 0 }));
+    const free = DEFAULT_CHAIN.filter((d) => this.providers.get(d.provider)?.hasPlatformKey?.());
+    if (!free.length) return [{ provider: 'mock', model: 'mock-small', key: null, isFallback: false }, { provider: 'mock', model: 'mock-backup', key: null, isFallback: true }];
+    return free.map((d, i) => ({ ...d, key: null, isFallback: i > 0 }));
+  }
+
+  /** Una llamada mínima para comprobar que un proveedor, modelo y llave responden. No se registra como consumo de la cuenta. */
+  /** Con la llave de la plataforma (sin apiKey) y una cuenta, la prueba cuenta para el tope diario y queda registrada. */
+  async probe(providerName: string, model: string, apiKey?: string, accountId?: string): Promise<{ ok: boolean; ms: number; error?: string }> {
+    const provider = this.providers.get(providerName);
+    if (!provider) return { ok: false, ms: 0, error: 'Proveedor desconocido' };
+    if (!apiKey && !provider.hasPlatformKey?.()) return { ok: false, ms: 0, error: 'No hay llave: pega una o pide que se configure la de la plataforma' };
+    const delPlataforma = !apiKey && providerName !== 'mock' && !!accountId;
+    if (delPlataforma && (await this.platformCallsToday(accountId!)) >= env().AI_PLATFORM_DAILY_CAP) {
+      return { ok: false, ms: 0, error: 'Esta cuenta ya usó su tope diario de la llave gratuita de la plataforma' };
+    }
+    const started = Date.now();
+    const step: ChainStep = { provider: providerName, model, key: null, isFallback: false };
+    try {
+      const result = await provider.call({ system: 'Responde solo: OK', messages: [{ role: 'user', content: 'Hola' }], maxTokens: 16, task: 'LAB', model, apiKey });
+      if (delPlataforma) await this.record({ accountId: accountId!, task: 'LAB' }, step, result, Date.now() - started);
+      return { ok: true, ms: Date.now() - started };
+    } catch (err) {
+      if (delPlataforma) await this.record({ accountId: accountId!, task: 'LAB' }, step, null, Date.now() - started, (err as Error).message);
+      return { ok: false, ms: Date.now() - started, error: (err as Error).message.slice(0, 200) };
+    }
+  }
+
+  /** Un paso usa la llave de la plataforma si no trae una propia y el proveedor no es el de prueba. */
+  private usesPlatformKey(step: ChainStep) {
+    return !step.key && step.provider !== 'mock';
+  }
+
+  private async platformCallsToday(accountId: string) {
+    const since = new Date();
+    since.setHours(0, 0, 0, 0);
+    return this.prisma.aiUsage.count({ where: { accountId, usesPlatformKey: true, success: true, createdAt: { gte: since } } });
+  }
+
   private async record(
     ctx: { accountId: string; conversationId?: string; task: AiTask },
-    step: { provider: string; model: string; isFallback: boolean },
+    step: ChainStep,
     result: AiCallResult<unknown> | null,
     latencyMs: number,
     error?: string,
@@ -134,6 +201,7 @@ export class AiGatewayService {
         cachedTokens: usage.cachedTokens,
         costUsd,
         isFallback: step.isFallback,
+        usesPlatformKey: this.usesPlatformKey(step),
         success: !error,
         latencyMs,
         error: error?.slice(0, 500),
