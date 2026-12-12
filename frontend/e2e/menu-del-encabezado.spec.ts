@@ -37,7 +37,7 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     expect((await cab.boundingBox())!.height).toBeLessThanOrEqual(65);
   });
 
-  test("en el celular, el ⋮ va por grupos: sin etiquetas, plantilla y sugerir abajo, y las notas en una sola opción que se despliega", async ({ app }) => {
+  test("en el celular, el ⋮ va por grupos: sin etiquetas, plantilla y sugerir fuera (van en el «+» de la caja), y las notas en una sola opción que se despliega", async ({ app }) => {
     test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
     await abrirChat(app);
     const cab = encabezado(app);
@@ -52,8 +52,10 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     expect(pos(/favoritos/)).toBeGreaterThan(pos(/no leído|leído/));
     expect(pos(/Archivar chat/)).toBeGreaterThan(pos(/favoritos/));
     expect(pos(/recordatorio/)).toBeGreaterThan(pos(/Archivar chat/));
-    expect(pos(/Sugerir respuesta con IA/)).toBeGreaterThan(pos(/recordatorio/));
-    expect(pos(/^Notas/)).toBeGreaterThan(pos(/Sugerir respuesta con IA/));
+    // Plantilla y sugerir son de la caja de mensaje: viven en el «+», no en este menú.
+    expect(pos(/plantilla/)).toBe(-1);
+    expect(pos(/Sugerir respuesta con IA/)).toBe(-1);
+    expect(pos(/^Notas/)).toBeGreaterThan(pos(/recordatorio/));
     expect(pos(/Bloquear conta/)).toBeGreaterThan(pos(/^Notas/));
     // Las dos opciones de notas no están sueltas: aparecen al tocar «Notas», y el menú sigue abierto.
     expect(pos(/notas de asesores|notas del sistema/)).toBe(-1);

@@ -27,6 +27,31 @@ test.describe("Compositor", () => {
     await caja(app).fill("");
   });
 
+  test("en el celular la barra queda limpia: el «+» trae plantilla, sugerir, respuestas rápidas y nota interna, y no hay rayo suelto", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
+    await abrirChat(app);
+    const campo = (await caja(app).boundingBox())!;
+    await expect(app.getByRole("button", { name: "Respuestas rápidas" })).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Nota interna" })).toHaveCount(0);
+    await app.getByRole("button", { name: "Adjuntar un archivo" }).click();
+    await expect(app.getByRole("menuitem", { name: /Respuestas rápidas/ })).toHaveCount(0);
+    await app.keyboard.press("Escape");
+    // El «+» queda a la izquierda del campo.
+    const mas = (await app.getByRole("button", { name: "Más para responder" }).boundingBox())!;
+    expect(mas.x + mas.width).toBeLessThanOrEqual(campo.x);
+    await app.getByRole("button", { name: "Más para responder" }).click();
+    for (const n of [/Sugerir respuesta con IA/, /Respuestas rápidas/, /Nota interna/]) await expect(app.getByRole("menuitem", { name: n })).toBeVisible();
+    // Respuestas rápidas se abre desde ahí.
+    await app.getByRole("menuitem", { name: /Respuestas rápidas/ }).click();
+    await expect(app.getByRole("button", { name: /^\/\w/ }).first()).toBeVisible();
+    await app.keyboard.press("Escape");
+    // Nota interna: se activa desde el «+» y el botón encendido sirve para volver.
+    await modoNota(app);
+    await expect(app.getByRole("button", { name: "Nota interna" })).toHaveAttribute("aria-pressed", "true");
+    await app.getByRole("button", { name: "Nota interna" }).click();
+    await expect(app.getByRole("button", { name: "Más para responder" })).toBeVisible();
+  });
+
   test("elige un emoji buscando una palabra y lo pone donde está el cursor", async ({ app }) => {
     await abrirChat(app);
     await caja(app).fill("Hola  Carlos");

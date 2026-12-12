@@ -27,7 +27,7 @@ async function simular(page: Page, detalle: { unreadCount: number; markedUnread:
 async function abrirPrimerChat(page: Page) {
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').first().click();
-  await expect(page.getByRole("button", { name: "Nota interna" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Nota interna|Más para responder)$/ })).toBeVisible();
   await page.waitForTimeout(1200);
 }
 

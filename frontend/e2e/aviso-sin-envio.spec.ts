@@ -1,4 +1,4 @@
-import { abrir, expect, test } from "./fixtures";
+import { abrir, expect, modoNota, test } from "./fixtures";
 
 /** P0-7 (problema E7): el chat web ya no deja escribir para fallar después; y el visitante de la demo sí puede recibir respuesta. */
 test.describe("Avisar antes de enviar", () => {
@@ -21,7 +21,7 @@ test.describe("Avisar antes de enviar", () => {
     });
     await app.locator('a[href^="/bandeja/"]').first().click();
     await expect(app.getByRole("alert").filter({ hasText: /no tiene un identificador/ })).toBeVisible();
-    await app.getByRole("button", { name: "Nota interna" }).click();
+    await modoNota(app);
     await expect(app.getByRole("alert").filter({ hasText: /No se puede responder/ })).toHaveCount(0);
   });
 });

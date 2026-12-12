@@ -168,9 +168,14 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
           {/* En el celular el encabezado del chat solo trae el nombre y el teléfono: aquí van siempre a la vista el teléfono, el ID y el usuario. */}
           {enCelular ? <DatosDelCliente identificadores={person?.identifiers ?? []} canal={conversation.channel.type} envuelve /> : null}
           <div className="flex items-center justify-between gap-2">
-            <button onClick={() => setShowIds((v) => !v)} className="text-[12px] font-medium text-brand hover:underline">
-              {showIds ? "Ocultar identificadores" : "Ver identificadores"}
-            </button>
+            {/* En el celular los identificadores ya están a la vista arriba: el botón sobra. */}
+            {enCelular ? (
+              <span />
+            ) : (
+              <button onClick={() => setShowIds((v) => !v)} className="text-[12px] font-medium text-brand hover:underline">
+                {showIds ? "Ocultar identificadores" : "Ver identificadores"}
+              </button>
+            )}
             <Link href={`/contactos/${conversation.personId}${volverAqui}`} className="flex items-center gap-1 text-[12px] font-medium text-foreground/80 hover:text-brand">
               Abrir hoja de vida <ExternalLink className="size-3" />
             </Link>
