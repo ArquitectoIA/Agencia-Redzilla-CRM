@@ -12,7 +12,8 @@ async function iniciarSesion(page: import("@playwright/test").Page) {
   await page.locator('input[placeholder="Correo de Acceso"]:visible').first().fill(USUARIOS.gerente);
   await page.locator('input[placeholder="Tu contraseña"]:visible').first().fill(CLAVE);
   await page.locator('button[type="submit"]:visible').first().click();
-  await expect(page).toHaveURL(/\/(bandeja|inicio|admin)/, { timeout: 30_000 });
+  // El gerente tiene cuentas: llega a la Bandeja, como antes (C3).
+  await expect(page).toHaveURL(/\/bandeja/, { timeout: 30_000 });
 }
 const compactoGuardado = (page: import("@playwright/test").Page) =>
   page.evaluate(() => (JSON.parse(window.localStorage.getItem("redzy.barra") ?? "{}") as { state?: { activas?: { compacto?: boolean } } }).state?.activas?.compacto);
