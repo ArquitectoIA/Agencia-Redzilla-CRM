@@ -24,6 +24,12 @@ describe('capLessons (tope de cantidad y de tamaño)', () => {
     expect(out.join('').length).toBeLessThanOrEqual(MAX_CHARS);
     expect(out).toHaveLength(2);
   });
+  it('el tope de caracteres es exactamente MAX_CHARS: 2000 entra, 2001 no', () => {
+    expect(MAX_CHARS).toBe(2000);
+    // cada texto mide su largo más un dígito: 1000 + 1000 = 2000 entra; 1001 + 1000 = 2001 no
+    expect(capLessons([l(1, 999), l(2, 999)])).toHaveLength(2);
+    expect(capLessons([l(1, 1000), l(2, 999)])).toHaveLength(1);
+  });
   it('sin lecciones no devuelve nada', () => {
     expect(capLessons([])).toEqual([]);
   });
@@ -49,6 +55,17 @@ describe('improvement (acierto antes y después de la primera lección activa)',
     const r = improvement(rows, activated);
     expect(r.before?.resolved).toBe(25);
     expect(r.after).toBeNull();
+  });
+  it('hacen falta exactamente 20 resueltas por lado: con 15 y 15 no hay comparación', () => {
+    expect(MIN_FOR_IMPROVEMENT).toBe(20);
+    const rows = [...many(15, hit, '2026-12-01T00:00:00Z'), ...many(15, hit, '2026-12-11T00:00:00Z')];
+    const r = improvement(rows, activated);
+    expect(r.before).toBeNull();
+    expect(r.after).toBeNull();
+  });
+  it('el acierto de después mira las 50 más recientes', () => {
+    const rows = [...many(60, miss, '2026-12-11T00:00:00Z').map((r, i) => ({ ...r, resolvedAt: new Date(Date.UTC(2026, 11, 11, 0, 0, i)) })), ...many(20, hit, '2026-12-01T00:00:00Z')];
+    expect(improvement(rows, activated).after?.resolved).toBe(50);
   });
   it('las pendientes no cuentan', () => {
     const rows = [...many(25, hit, '2026-12-01T00:00:00Z'), { status: 'PENDING' as const, similarity: null, resolvedAt: null }];

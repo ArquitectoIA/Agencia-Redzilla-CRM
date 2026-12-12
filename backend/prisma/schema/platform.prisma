@@ -69,6 +69,8 @@ model AiSuggestion {
   messageId      String?
   /// Lo que la persona dijo con «Corregir» para que la IA lo rehiciera
   correction     String?
+  /// Cuándo se le mostró este caso a la IA que propone lecciones (haya dado lección o no): no se vuelve a enviar
+  lessonReviewedAt DateTime?
   /// Quien pidió «Sugerir» (vacío en entrenamiento)
   createdById    String?
   resolvedById   String?

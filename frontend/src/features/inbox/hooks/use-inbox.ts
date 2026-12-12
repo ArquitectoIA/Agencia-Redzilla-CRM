@@ -813,7 +813,10 @@ export function useCorregirPropuestaIa(conversationId: string) {
     mutationFn: (v: { feedback: string; asLesson: boolean }) => inboxService.correct(conversationId, v.feedback, v.asLesson),
     onSuccess: (res, v) => {
       qc.setQueryData(["inbox", acc, "propuesta-ia", conversationId], { id: res.id, text: res.text, model: res.model ?? undefined, source: "BUTTON" as const });
-      if (v.asLesson) toast.success("Propuesta corregida. La lección quedó por aprobar en «Agente IA».");
+      if (v.asLesson) {
+        if (res.lessonCreated) toast.success("Propuesta corregida. La lección quedó por aprobar en «Agente IA».");
+        else toast("Propuesta corregida. Esa lección ya existía, no se creó otra.");
+      }
     },
     onError: (e) => toast.error(e.message),
   });

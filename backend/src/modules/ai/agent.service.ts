@@ -177,7 +177,11 @@ export class AgentService {
     const { ctx, messages } = await this.chatForAdvisor(accountId, conversationId);
     const pending = await this.suggestions.pending(accountId, conversationId);
     if (!pending) throw new NotFoundException('No hay una propuesta para corregir');
-    messages.push({ role: 'user', content: `Tu propuesta anterior fue: «${pending.text}».\nEl asesor la corrige así: «${feedback}».\nEscribe SOLO el nuevo mensaje corregido.` });
+    const nota = `Tu propuesta anterior fue: «${pending.text}».\nEl asesor la corrige así: «${feedback}».\nEscribe SOLO el nuevo mensaje corregido.`;
+    // Muchos proveedores no aceptan dos turnos seguidos del mismo rol: si el último ya es del cliente, se une a él.
+    const last = messages[messages.length - 1];
+    if (last?.role === 'user') last.content = `${last.content}\n\n${nota}`;
+    else messages.push({ role: 'user', content: nota });
     let result;
     try {
       result = await this.gateway.run(
@@ -191,9 +195,11 @@ export class AgentService {
       throw err;
     }
     if (!result.text.trim()) throw new ServiceUnavailableException('La IA no devolvió una propuesta nueva; vuelve a intentarlo.');
-    const saved = await this.suggestions.create(accountId, conversationId, { text: result.text, model: result.model, source: pending.source, createdById: userId, correction: feedback });
-    if (asLesson) await this.lessons.addFromCorrection(accountId, userId, feedback, saved.id);
-    return { id: saved.id, text: result.text, model: result.model, isFallback: result.isFallback };
+    // La corrección queda en la propuesta que estaba mal (la que se reemplaza), no en la nueva: ahí está el error del que se aprende.
+    await this.prisma.aiSuggestion.update({ where: { id: pending.id }, data: { correction: feedback } });
+    const saved = await this.suggestions.create(accountId, conversationId, { text: result.text, model: result.model, source: pending.source, createdById: userId });
+    const lesson = asLesson ? await this.lessons.addFromCorrection(accountId, userId, feedback, pending.id) : null;
+    return { id: saved.id, text: result.text, model: result.model, isFallback: result.isFallback, lessonCreated: !!lesson };
   }
 
   /** Resumen, etiquetas (solo del catálogo), precalificación y puntaje en la ficha. */

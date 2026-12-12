@@ -117,13 +117,17 @@ describe('Lecciones y «Corregir» (HTTP)', () => {
     const vieja = await prisma.aiSuggestion.create({ data: { accountId: gerente.accountId, conversationId, source: 'BUTTON', text: 'Hola, ¡cuánto gusto!', model: 'mock' } });
     const r = await http().post(`/api/ai/conversations/${conversationId}/correct`).set(como(gerente)).send({ feedback: 'Más corto, sin exclamaciones', asLesson: true }).expect(200);
     expect(r.body.text).toBeTruthy();
-    expect((await prisma.aiSuggestion.findUniqueOrThrow({ where: { id: vieja.id } })).status).toBe('SUPERSEDED');
+    // La corrección queda en la propuesta mala (la reemplazada): es de ella de donde se aprende.
+    const reemplazada = await prisma.aiSuggestion.findUniqueOrThrow({ where: { id: vieja.id } });
+    expect(reemplazada.status).toBe('SUPERSEDED');
+    expect(reemplazada.correction).toBe('Más corto, sin exclamaciones');
     const nueva = await prisma.aiSuggestion.findFirstOrThrow({ where: { conversationId, status: 'PENDING' } });
-    expect(nueva.correction).toBe('Más corto, sin exclamaciones');
+    expect(nueva.correction).toBeNull();
+    expect(r.body.lessonCreated).toBe(true);
     expect(await prisma.message.count({ where: { conversationId } })).toBe(mensajesAntes);
     const hechas = await prisma.aiLesson.findMany({ where: { accountId: gerente.accountId } });
     expect(hechas).toHaveLength(1);
-    expect(hechas[0]).toMatchObject({ status: 'PENDING', origin: 'CORRECTION', text: 'Más corto, sin exclamaciones' });
+    expect(hechas[0]).toMatchObject({ status: 'PENDING', origin: 'CORRECTION', text: 'Más corto, sin exclamaciones', sourceSuggestionIds: [vieja.id] });
     // Sin marcar «lección», no se crea ninguna.
     await http().post(`/api/ai/conversations/${conversationId}/correct`).set(como(gerente)).send({ feedback: 'Otro tono' }).expect(200);
     expect(await prisma.aiLesson.count({ where: { accountId: gerente.accountId } })).toBe(1);

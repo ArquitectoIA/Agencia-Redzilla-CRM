@@ -63,10 +63,10 @@ export class AiLessonsService {
       where: { accountId, status: { not: 'PENDING' } },
       orderBy: { resolvedAt: 'desc' },
       take: MAX_CASES * 3,
-      select: { id: true, status: true, similarity: true, text: true, finalText: true, correction: true },
+      select: { id: true, status: true, similarity: true, text: true, finalText: true, correction: true, lessonReviewedAt: true },
     });
     const cases = recent
-      .filter((s) => !used.has(s.id))
+      .filter((s) => !used.has(s.id) && !s.lessonReviewedAt)
       .filter((s) => s.correction || s.status === 'UNUSED' || (s.status === 'EDITED' && (s.similarity ?? 0) < SIMILARITY_HIT_MIN))
       .slice(0, MAX_CASES);
     if (!cases.length) return { created: 0 };
@@ -84,6 +84,8 @@ export class AiLessonsService {
       }
       throw err;
     }
+    // Ya se le mostraron a la IA: no se repiten mañana aunque no hayan dado una lección nueva.
+    await this.prisma.aiSuggestion.updateMany({ where: { accountId, id: { in: cases.map((c) => c.id) } }, data: { lessonReviewedAt: new Date() } });
     const seen = new Set<string>();
     const data = proposed
       .map((t) => normalize(t))
@@ -145,8 +147,15 @@ export class AiLessonsService {
   /** Acierto antes y después de la primera lección activa de la cuenta. */
   async improvement(accountId: string) {
     const first = await this.prisma.aiLesson.findFirst({ where: { accountId, activatedAt: { not: null } }, orderBy: { activatedAt: 'asc' } });
-    const rows = await this.prisma.aiSuggestion.findMany({ where: { accountId, status: { not: 'PENDING' } }, orderBy: { resolvedAt: 'desc' }, take: 400, select: { status: true, similarity: true, resolvedAt: true } });
-    return improvement(rows as never, first?.activatedAt ?? null);
+    const at = first?.activatedAt ?? null;
+    if (!at) return improvement([], null);
+    const select = { status: true, similarity: true, resolvedAt: true };
+    // Cada lado se pide por separado: así uno no se queda sin filas por culpa del otro.
+    const [after, before] = await Promise.all([
+      this.prisma.aiSuggestion.findMany({ where: { accountId, status: { not: 'PENDING' }, resolvedAt: { gte: at } }, orderBy: { resolvedAt: 'desc' }, take: 100, select }),
+      this.prisma.aiSuggestion.findMany({ where: { accountId, status: { not: 'PENDING' }, resolvedAt: { lt: at } }, orderBy: { resolvedAt: 'desc' }, take: 100, select }),
+    ]);
+    return improvement([...after, ...before] as never, at);
   }
 
   /** Una vez al día, de madrugada. */
@@ -157,7 +166,7 @@ export class AiLessonsService {
 
   /** Trabajo diario: cada cuenta con correcciones nuevas propone lecciones; si una falla, las demás siguen. */
   async proposeForAll() {
-    const accounts = await this.prisma.aiSuggestion.findMany({ where: { status: { in: ['EDITED', 'UNUSED'] } }, distinct: ['accountId'], select: { accountId: true } });
+    const accounts = await this.prisma.aiSuggestion.findMany({ where: { lessonReviewedAt: null, OR: [{ status: { in: ['EDITED', 'UNUSED'] } }, { correction: { not: null } }] }, distinct: ['accountId'], select: { accountId: true } });
     for (const { accountId } of accounts) {
       try {
         await this.proposeFor(accountId);

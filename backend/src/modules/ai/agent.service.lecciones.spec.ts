@@ -28,7 +28,7 @@ function setup(f: { lessons?: string[]; pending?: Record<string, unknown> | null
       return { data: TURNO, model: 'mock-small', text: 'Hola, te cuento con gusto.', isFallback: false, costUsd: 0 };
     }),
   };
-  const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
+  const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) }, aiSuggestion: { update: vi.fn(async () => ({})) } };
   const tags = { catalog: vi.fn(async () => []), tagPersonByNames: vi.fn() };
   const suggestions = {
     create: vi.fn(async (_a: string, _c: string, i: Record<string, unknown>) => ({ id: 's2', ...i })),
@@ -39,7 +39,7 @@ function setup(f: { lessons?: string[]; pending?: Record<string, unknown> | null
   const routing = { handoff: vi.fn() };
   const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, identity as never, tags as never, {} as never, routing as never, { publish: vi.fn() } as never, { getJob: vi.fn(), add: vi.fn() } as never, suggestions as never, lessons as never);
   const as = <T,>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'ADVISOR', isPlatformAdmin: false }, fn);
-  return { agent, inbox, gateway, suggestions, lessons, as };
+  return { agent, inbox, gateway, suggestions, lessons, prisma, as };
 }
 
 const systemDe = (gateway: { run: { mock: { calls: unknown[][] } } }, n = 0) => (gateway.run.mock.calls[n]![1] as { system: string }).system;
@@ -81,14 +81,17 @@ describe('La IA de atención recibe las lecciones activas de su cuenta', () => {
 
 describe('«Corregir»', () => {
   it('rehace la propuesta con la frase, no envía nada al cliente y guarda la frase en la nueva (AC6)', async () => {
-    const { agent, gateway, inbox, suggestions, as } = setup();
+    const { agent, gateway, inbox, suggestions, prisma, as } = setup();
     const r = await as(() => agent.correct('c1', 'Más corto y sin signos de exclamación', false));
+    // La corrección queda en la propuesta mala (la reemplazada), para que la IA de lecciones vea el error.
+    expect(prisma.aiSuggestion.update).toHaveBeenCalledWith({ where: { id: 's1' }, data: { correction: 'Más corto y sin signos de exclamación' } });
     expect(inbox.sendAsAi).not.toHaveBeenCalled();
     const mensajes = (gateway.run.mock.calls[0]![1] as { messages: { content: string }[] }).messages.map((m) => m.content).join('\n');
     expect(mensajes).toContain('Texto viejo');
     expect(mensajes).toContain('Más corto y sin signos de exclamación');
     expect(gateway.run.mock.calls[0]![0]).toMatchObject({ accountId: 'acc-1', task: 'SUGGEST' });
-    expect(suggestions.create).toHaveBeenCalledWith('acc-1', 'c1', expect.objectContaining({ text: 'Hola, te cuento con gusto.', source: 'BUTTON', correction: 'Más corto y sin signos de exclamación', createdById: 'u1' }));
+    expect(suggestions.create).toHaveBeenCalledWith('acc-1', 'c1', expect.objectContaining({ text: 'Hola, te cuento con gusto.', source: 'BUTTON', createdById: 'u1' }));
+    expect(suggestions.create.mock.calls[0]![2]).not.toHaveProperty('correction');
     expect(r).toMatchObject({ id: 's2', text: 'Hola, te cuento con gusto.' });
   });
   it('solo crea una lección si se marcó (AC7)', async () => {
@@ -97,7 +100,7 @@ describe('«Corregir»', () => {
     expect(a.lessons.addFromCorrection).not.toHaveBeenCalled();
     const b = setup();
     await b.as(() => b.agent.correct('c1', 'Tutea', true));
-    expect(b.lessons.addFromCorrection).toHaveBeenCalledWith('acc-1', 'u1', 'Tutea', 's2');
+    expect(b.lessons.addFromCorrection).toHaveBeenCalledWith('acc-1', 'u1', 'Tutea', 's1');
   });
   it('sin propuesta pendiente, o en un chat que la persona no ve, da 404', async () => {
     const sin = setup({ pending: null });
