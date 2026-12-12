@@ -31,6 +31,12 @@ model Account {
   currency           String       @default("COP")
   /// Nombre que la cuenta da a la venta: Oportunidad, Pedido, Negocio, Cotización
   saleLabel          String       @default("Oportunidad")
+  /// Plan de suscripción de la cuenta (texto libre, lo cambia el panel central): se muestra en el menú lateral
+  plan               String       @default("Básico")
+  /// Fecha de corte del plan (la fija el panel central). Sin fecha, el plan está al día. Tres días después de pasar, la cuenta queda suspendida en la interfaz.
+  planVenceEl        DateTime?
+  /// Cada cuánto se renueva el plan: MENSUAL, TRIMESTRAL, SEMESTRAL o ANUAL (la fecha de renovación es planVenceEl)
+  planPeriodo        String       @default("MENSUAL")
   niche              String?
   monthlySalesGoal   Decimal?     @db.Decimal(14, 2)
   /// Interruptor de todos los tiempos de respuesta: apagado, no corre el reloj, no se reasigna y «Vencidas» queda vacía
