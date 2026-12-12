@@ -1,8 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AccountScoped, PlatformAdmin } from '../../common/decorators/auth.decorators.js';
+import { TenantContext } from '../../common/context/tenant-context.js';
 import { AgentService } from './agent.service.js';
 import { AiUsageService } from './ai-usage.service.js';
+import { AiSuggestionsService } from './ai-suggestions.service.js';
 
 const providerEnum = z.enum(['anthropic', 'openai', 'gemini', 'openrouter', 'mock']);
 
@@ -10,6 +12,7 @@ const configSchema = z
   .object({
     enabled: z.boolean(),
     autoReply: z.boolean(),
+    trainingMode: z.boolean(),
     name: z.string().trim().min(1).max(40),
     instructions: z.string().max(8000),
     tone: z.string().max(300).nullable(),
@@ -40,6 +43,7 @@ export class AiController {
   constructor(
     private readonly agent: AgentService,
     private readonly usage: AiUsageService,
+    private readonly suggestions: AiSuggestionsService,
   ) {}
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
@@ -66,6 +70,29 @@ export class AiController {
   @HttpCode(200)
   suggest(@Param('id') id: string) {
     return this.agent.suggest(id);
+  }
+
+  /** La propuesta de la IA que espera en este chat (la del modo entrenamiento o la del botón «Sugerir»). Vacío si no hay. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Get('conversations/:id/suggestion')
+  async pendingSuggestion(@Param('id') id: string) {
+    const s = await this.suggestions.pendingForCurrentUser(id);
+    return s ? { id: s.id, text: s.text, model: s.model, source: s.source, createdAt: s.createdAt } : {};
+  }
+
+  /** Descartar la propuesta pendiente: queda «no usada». */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Delete('conversations/:id/suggestion')
+  @HttpCode(204)
+  async discardSuggestion(@Param('id') id: string) {
+    await this.suggestions.discard(id);
+  }
+
+  /** Acierto de la IA sobre las últimas propuestas resueltas, para decidir cuándo pasar a modo activo. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('training')
+  training() {
+    return this.suggestions.stats(TenantContext.current().accountId);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')

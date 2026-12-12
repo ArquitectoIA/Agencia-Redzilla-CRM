@@ -92,6 +92,8 @@ export function RealtimeBridge() {
       qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, c.id) });
       // El mensaje programado de este chat pudo cambiar (el cliente respondió, salió o falló).
       qc.invalidateQueries({ queryKey: ["inbox", acc, "siguiente-mensaje", c.id] });
+      // La IA pudo dejar, reemplazar o resolver su propuesta de respuesta en este chat.
+      qc.invalidateQueries({ queryKey: ["inbox", acc, "propuesta-ia", c.id] });
     };
     const onConversationDeleted = () => {
       qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });

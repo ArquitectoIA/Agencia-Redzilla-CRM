@@ -1666,6 +1666,26 @@ export class InboxService {
   }
 
   /**
+   * El chat para abrir desde la hoja de vida o el embudo: el más reciente de la persona (en el canal pedido, si lo hay) o, si todavía
+   * no tiene ninguno, uno vacío en ese canal; sin canal pedido, en un número de WhatsApp conectado si tiene teléfono, o en cualquier canal conectado.
+   */
+  async openChatForPerson(personId: string, channelId?: string): Promise<{ conversationId: string }> {
+    const { accountId } = TenantContext.current();
+    const persona = await this.prisma.person.findFirst({ where: { id: personId, accountId }, select: { id: true, identifiers: { where: { retiredAt: null }, select: { type: true } } } });
+    if (!persona) throw new NotFoundException('Contacto no encontrado');
+    const ultimo = await this.prisma.conversation.findFirst({ where: { accountId, personId, ...(channelId ? { channelId } : {}) }, orderBy: { lastMessageAt: 'desc' }, select: { id: true } });
+    if (ultimo) return { conversationId: ultimo.id };
+    let canal = channelId;
+    if (!canal) {
+      const conectados = await this.prisma.channelConnection.findMany({ where: { accountId, status: 'CONNECTED' }, orderBy: { createdAt: 'asc' }, select: { id: true, type: true } });
+      const conTelefono = persona.identifiers.some((i) => i.type === 'PHONE');
+      canal = (conTelefono ? conectados.find((c) => c.type === 'WHATSAPP') : undefined)?.id ?? conectados[0]?.id;
+    }
+    if (!canal) throw new BadRequestException('No hay un número o canal conectado para abrir este chat');
+    return { conversationId: await this.ensureQuietConversation(accountId, personId, canal) };
+  }
+
+  /**
    * Chat silencioso de las difusiones: uno ya resuelto para alguien que nunca escribió, que no aparece en la bandeja,
    * no suma no leídos ni tiene responsable, y no avisa a nadie. Reutiliza el chat sin resolver de la persona en ese
    * canal; si no hay, el más reciente esté como esté; si tampoco, crea uno resuelto. Dos llamadas a la vez para la misma
@@ -2143,6 +2163,14 @@ export class InboxService {
       select: { id: true },
     });
     if (enCurso) throw new StatusBeforeMessageError();
+  }
+
+  /** Lectura de un mensaje para otros módulos (por ejemplo la IA): solo de esa cuenta y solo lo necesario. */
+  messageForSystem(accountId: string, messageId: string) {
+    return this.prisma.message.findFirst({
+      where: { id: messageId, accountId },
+      select: { id: true, conversationId: true, type: true, direction: true, senderType: true, body: true, clientId: true },
+    });
   }
 
   findForSystem(accountId: string, conversationId: string) {

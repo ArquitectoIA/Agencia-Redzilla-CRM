@@ -30,9 +30,52 @@ model AiAgentConfig {
   primaryApiKey         String?
   fallbackApiKey        String?
   monthlyBudgetUsd      Decimal? @db.Decimal(10, 2)
+  /// true: la IA no responde sola; deja su respuesta propuesta en el chat y una persona la envía o la corrige
+  trainingMode          Boolean  @default(false)
   updatedAt             DateTime @updatedAt
 
   account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+}
+
+enum AiSuggestionSource {
+  BUTTON
+  TRAINING
+}
+
+enum AiSuggestionStatus {
+  PENDING
+  SENT_AS_IS
+  EDITED
+  UNUSED
+  SUPERSEDED
+}
+
+/// Respuesta que propuso la IA y lo que la persona hizo con ella (base del indicador de acierto). A lo sumo una PENDING por chat (índice parcial en la migración).
+model AiSuggestion {
+  id             String             @id @default(cuid())
+  accountId      String
+  conversationId String
+  source         AiSuggestionSource
+  status         AiSuggestionStatus @default(PENDING)
+  /// Lo que propuso la IA
+  text           String
+  /// Lo que se envió
+  finalText      String?
+  /// Parecido (0 a 1) entre lo propuesto y lo enviado
+  similarity     Float?
+  model          String
+  messageId      String?
+  /// Quien pidió «Sugerir» (vacío en entrenamiento)
+  createdById    String?
+  resolvedById   String?
+  createdAt      DateTime           @default(now())
+  resolvedAt     DateTime?
+
+  account      Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, status, resolvedAt])
+  @@index([accountId, conversationId, createdAt])
 }
 
 /// Registro por llamada al modelo: base del cobro y del costo por conversación

@@ -9,6 +9,7 @@ import { AdminAiController, AiController } from './ai.controller.js';
 import { AiGatewayService } from './ai-gateway.service.js';
 import { AiUsageService } from './ai-usage.service.js';
 import { AgentService, AI_QUEUE } from './agent.service.js';
+import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiProcessor } from './ai.processor.js';
 import { AI_PROVIDERS } from './providers/ai-provider.js';
 import { AnthropicProvider } from './providers/anthropic.provider.js';
@@ -25,6 +26,7 @@ const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouter
     { provide: AI_PROVIDERS, useFactory: (...p: unknown[]) => p, inject: providers },
     AiGatewayService,
     AiUsageService,
+    AiSuggestionsService,
     AgentService,
     AiProcessor,
   ],

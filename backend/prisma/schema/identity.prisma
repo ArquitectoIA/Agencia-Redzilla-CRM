@@ -294,8 +294,8 @@ model PersonPayment {
   recordedById String?
   createdAt    DateTime @default(now())
 
-  person Person       @relation(fields: [personId], references: [id], onDelete: Cascade)
-  plan   PersonPlan?  @relation(fields: [planId], references: [id], onDelete: SetNull)
+  person Person      @relation(fields: [personId], references: [id], onDelete: Cascade)
+  plan   PersonPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
 
   @@index([personId, paidAt])
   @@index([planId])

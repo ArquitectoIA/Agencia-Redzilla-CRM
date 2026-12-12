@@ -3,12 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, LayoutGrid, List, Plus, Rows3, Volume2, VolumeX } from "lucide-react";
+import { LayoutGrid, List, Plus, Rows3, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Segmented, Skeleton } from "@/components/ui/primitives";
 import { PageHeader } from "@/components/layout/page-header";
 import { useActiveAccount } from "@/features/auth/store/session.store";
-import { ChatPanel } from "@/features/inbox/components/chat-panel";
 import { useMemberMap } from "@/features/team";
 import { formatMoney, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -20,6 +19,7 @@ import type { BoardCard } from "../types";
 import { BarraDeFiltros } from "./barra-de-filtros";
 import { KanbanBoard } from "./kanban-board";
 import { AgregarContactosDialog } from "./agregar-contactos-dialog";
+import { PanelesDelContacto } from "./paneles-del-contacto";
 import { NewOpportunityDialog } from "./new-opportunity-dialog";
 import { SelectorDeEmbudos } from "./selector-de-embudos";
 
@@ -48,6 +48,8 @@ export function PipelinePage() {
   const [filtros, setFiltros] = useState<FiltrosEmbudo>(() => filtrosDeUrl(params));
   const [embudoElegido, setEmbudoElegido] = useState<string>(() => params.get("embudo") ?? "");
   const [chat, setChat] = useState<{ id: string; personId: string } | null>(null);
+  // Hoja de vida del contacto, en un panel a la derecha. El chat se abre desde ella y la deja a su lado.
+  const [ficha, setFicha] = useState<string | null>(null);
   const { data: pipelines } = usePipelines();
   const [crearPedido, setCrearPedido] = useState(0);
   // Vista compacta: se recuerda en este navegador.
@@ -64,7 +66,7 @@ export function PipelinePage() {
   const buscado = useRetardado(filtros.search);
   const query = useMemo(() => consultaDeFiltros({ ...filtros, search: buscado }, embudoActivo?.id), [filtros, buscado, embudoActivo?.id]);
   const { data: board, isPending } = useBoard(query);
-  const list = useQuery({ queryKey: ["pipeline", account?.id, "list", embudoActivo?.id, tab, filtros.ownerId], queryFn: () => pipelineService.list({ pipelineId: embudoActivo?.id, status: tab, ownerId: filtros.ownerId || undefined }), enabled: view === "list" && !!embudoActivo });
+  const list = useQuery({ queryKey: ["pipeline", account?.id, "list", embudoActivo?.id, tab, filtros.asesores], queryFn: () => pipelineService.list({ pipelineId: embudoActivo?.id, status: tab, ownerId: filtros.asesores.length ? filtros.asesores.join(",") : undefined }), enabled: view === "list" && !!embudoActivo });
   const total = board?.columns.reduce((s, c) => s + c.count, 0) ?? 0;
   const openTotal = board?.columns.filter((c) => c.stage.kind === "OPEN").reduce((s, c) => s + c.total, 0) ?? 0;
   const lineaSinEmbudo = !!pipelines && !!linea && !pipelines.some((p) => (linea === "sin" ? !p.channelId : p.channelId === linea));
@@ -105,14 +107,21 @@ export function PipelinePage() {
   }, [miDireccion, router, embudoActivo]);
 
   // Si cambias de embudo o de filtros, el chat abierto puede ya no estar en el tablero; se cierra para no confundir.
-  const chatVisible = chat && board?.columns.some((c) => c.cards.some((k) => k.conversation?.id === chat.id)) ? chat : null;
-  const abrirChat = (card: BoardCard) => card.conversation && setChat({ id: card.conversation.id, personId: card.personId });
+  const chatVisible = chat && board?.columns.some((c) => c.cards.some((k) => k.personId === chat.personId)) ? chat : null;
+  const fichaVisible = ficha && board?.columns.some((c) => c.cards.some((k) => k.personId === ficha)) ? ficha : null;
+  const abrirFicha = (card: BoardCard) => {
+    setFicha(card.personId);
+    // Otro contacto: el chat que había abierto ya no es el suyo.
+    if (chat && chat.personId !== card.personId) setChat(null);
+  };
+  const conFicha = !!fichaVisible && view === "board";
+  const conChat = !!chatVisible && view === "board";
   const hrefContacto = (personId: string) => `/contactos/${personId}?volver=${encodeURIComponent(miDireccion)}`;
   // «Info del contacto»: la página del contacto, con la vuelta marcada para regresar a este embudo.
   const verInfo = (card: BoardCard) => router.push(hrefContacto(card.personId));
 
   return (
-    <div className={cn("flex h-full flex-col", chatVisible && view === "board" && "lg:pr-[min(760px,56vw)]")}>
+    <div className={cn("flex h-full flex-col transition-[padding] duration-300 ease-out", conChat && conFicha && "lg:pr-[min(700px,50vw)]", conChat && !conFicha && "lg:pr-[min(760px,56vw)]", !conChat && conFicha && "lg:pr-[min(600px,42vw)]")}>
       <div className="px-4 pt-6 pb-4 md:px-8 md:pt-8">
         <PageHeader
           title="Embudo de ventas"
@@ -205,7 +214,7 @@ export function PipelinePage() {
                 ))}
               </div>
             ) : (
-              <KanbanBoard board={board} query={query} onVerChat={abrirChat} onInfo={verInfo} puedeEditarColumnas={account?.role === "OWNER" || account?.role === "ADMIN"} onAnadir={account?.role !== "VIEWER" ? (s) => setAgregando({ id: s.id, name: s.name }) : undefined} hrefContacto={hrefContacto} chatAbiertoId={chatVisible?.id ?? null} compacta={compacta} />
+              <KanbanBoard board={board} query={query} onVerChat={abrirFicha} onInfo={verInfo} puedeEditarColumnas={account?.role === "OWNER" || account?.role === "ADMIN"} onAnadir={account?.role !== "VIEWER" ? (s) => setAgregando({ id: s.id, name: s.name }) : undefined} chatAbiertoId={fichaVisible} compacta={compacta} />
             )
           ) : (
             <div className="px-4 pb-8 md:px-8">
@@ -238,25 +247,25 @@ export function PipelinePage() {
             </div>
           )}
         </div>
-        {/* El chat ocupa toda la derecha, de arriba a abajo, con la misma medida sin importar lo largo que sea. */}
-        {chatVisible && view === "board" ? (
-          <aside aria-label="Chat del contacto" data-panel-chat className="fixed inset-y-0 right-0 z-40 w-full lg:w-[min(760px,56vw)]">
-            <button
-              type="button"
-              onClick={() => setChat(null)}
-              aria-label="Ocultar el chat"
-              title="Ocultar el chat"
-              className="absolute top-1/2 -left-8 z-10 hidden h-28 w-8 -translate-y-1/2 cursor-pointer place-items-center rounded-l-xl border-2 border-r-0 border-brand bg-brand text-brand-foreground shadow-pop ring-4 ring-brand/20 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:grid"
-            >
-              <ChevronRight className="size-6" strokeWidth={3} />
-            </button>
-            <div className="flex h-full min-h-0 flex-col overflow-hidden border-l border-border bg-surface shadow-pop [&>*]:h-full [&>*]:min-h-0">
-              <ChatPanel key={chatVisible.id} conversationId={chatVisible.id} enPanel onCerrar={() => setChat(null)} hrefContacto={hrefContacto(chatVisible.personId)} />
-            </div>
-          </aside>
+        {/* Hoja de vida y chat a la derecha, con la flecha hacia atrás que oculta los dos. */}
+        {view === "board" ? (
+          <PanelesDelContacto
+            fichaId={fichaVisible}
+            chat={chatVisible}
+            canalId={embudoActivo?.channelId ?? undefined}
+            hrefPaginaCompleta={hrefContacto}
+            hrefContacto={hrefContacto}
+            onAbrirChat={(id, personId) => setChat({ id, personId })}
+            onCerrarFicha={() => setFicha(null)}
+            onCerrarChat={() => setChat(null)}
+            onOcultarTodo={() => {
+              setChat(null);
+              setFicha(null);
+            }}
+          />
         ) : null}
       </div>
-      {embudoActivo ? <AgregarContactosDialog open={!!agregando} onOpenChange={(v) => !v && setAgregando(null)} pipelineId={embudoActivo.id} pipelineName={embudoActivo.name} stageId={agregando?.id} stageName={agregando?.name} /> : null}
+      {embudoActivo ? <AgregarContactosDialog open={!!agregando} onOpenChange={(v) => !v && setAgregando(null)} pipelineId={embudoActivo.id} pipelineName={embudoActivo.name} conLinea={!!embudoActivo.channelId} stageId={agregando?.id} stageName={agregando?.name} /> : null}
       <NewOpportunityDialog open={creating} onOpenChange={setCreating} pipelineId={embudoActivo?.id} />
     </div>
   );

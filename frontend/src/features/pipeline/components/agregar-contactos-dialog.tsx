@@ -15,7 +15,7 @@ import { pipelineService } from "../api/pipeline.service";
 import { usePipelineMutations } from "../hooks/use-pipeline";
 
 /** Pone a mano en el embudo a contactos que todavía no están en él (entran en la primera etapa, con su chat si lo tienen). */
-export function AgregarContactosDialog({ open, onOpenChange, pipelineId, pipelineName, stageId, stageName }: { open: boolean; onOpenChange: (v: boolean) => void; pipelineId: string; pipelineName: string; stageId?: string; stageName?: string }) {
+export function AgregarContactosDialog({ open, onOpenChange, pipelineId, pipelineName, stageId, stageName, conLinea }: { /** El embudo es de un número: solo se ofrecen contactos que han escrito desde él. */ conLinea?: boolean; open: boolean; onOpenChange: (v: boolean) => void; pipelineId: string; pipelineName: string; stageId?: string; stageName?: string }) {
   const account = useActiveAccount();
   const [texto, setTexto] = useState("");
   const [buscado, setBuscado] = useState("");
@@ -66,7 +66,7 @@ export function AgregarContactosDialog({ open, onOpenChange, pipelineId, pipelin
       open={open}
       onOpenChange={cerrar}
       title={stageName ? `Añadir a «${stageName}»` : "Agregar contactos al embudo"}
-      description={`Elige los contactos que aún no están en «${pipelineName}». Quedan registrados en ${stageName ? `la columna «${stageName}»` : "la primera etapa"}.`}
+      description={`Elige los contactos${conLinea ? " que han escrito desde el número de este embudo y" : ""} que aún no están en «${pipelineName}». Quedan registrados en ${stageName ? `la columna «${stageName}»` : "la primera etapa"}.`}
       footer={
         <>
           <Button variant="ghost" onClick={() => cerrar(false)}>
@@ -84,7 +84,7 @@ export function AgregarContactosDialog({ open, onOpenChange, pipelineId, pipelin
         </>
       }
     >
-      <Segmented value={modo} onChange={setModo} label="Origen del contacto" className="mb-3" options={[{ value: "existente", label: "Ya existe" }, { value: "nuevo", label: "Contacto nuevo" }]} />
+      {conLinea ? null : <Segmented value={modo} onChange={setModo} label="Origen del contacto" className="mb-3" options={[{ value: "existente", label: "Ya existe" }, { value: "nuevo", label: "Contacto nuevo" }]} />}
       {modo === "nuevo" ? (
         <div className="space-y-3">
           <Input autoFocus value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)} placeholder="Nombre" aria-label="Nombre del contacto nuevo" maxLength={80} />
@@ -95,7 +95,7 @@ export function AgregarContactosDialog({ open, onOpenChange, pipelineId, pipelin
       {modo === "nuevo" ? null : <Input autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Busca por nombre, teléfono o correo" aria-label="Buscar contacto" />}
       <div className={cn("mt-3 max-h-72 space-y-1 overflow-y-auto", modo === "nuevo" && "hidden")} role="listbox" aria-multiselectable aria-label="Contactos disponibles">
         {isPending ? <p className="px-3 py-6 text-center text-sm text-muted">Buscando…</p> : null}
-        {data && !data.length ? <p className="px-3 py-6 text-center text-sm text-muted">{buscado ? "Ningún contacto coincide." : "Todos tus contactos ya están en este embudo."}</p> : null}
+        {data && !data.length ? <p className="px-3 py-6 text-center text-sm text-muted">{buscado ? "Ningún contacto coincide." : conLinea ? "No hay contactos de este número para agregar." : "Todos tus contactos ya están en este embudo."}</p> : null}
         {data?.map((c) => {
           const marcado = elegidos.includes(c.id);
           const dato = c.identifiers.find((i) => i.type === "PHONE")?.value;

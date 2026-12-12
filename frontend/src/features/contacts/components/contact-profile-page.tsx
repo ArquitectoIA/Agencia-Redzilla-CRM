@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { useState } from "react";
 import { Activity, AlertTriangle, ArrowLeft, AtSign, CreditCard, History, Paperclip, User, CalendarClock, Fingerprint, Mail, Maximize2, MessageCircle, Phone, Radio, Star, StickyNote, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +14,7 @@ import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ChannelIcon } from "@/features/inbox/components/channel-icon";
 import { formatPhone, fullDate, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { contactsService } from "../api/contacts.service";
 import { useBilling } from "../hooks/use-billing";
 import { useContactMutations, useContactProfile, useContactStats } from "../hooks/use-contacts";
 import { formatMoney as dinero } from "@/lib/format";
@@ -66,7 +69,7 @@ function Shell({ variant, className, children }: { variant: "page" | "panel"; cl
 }
 
 /** Hoja de vida: todo lo que la plataforma sabe de la persona en una sola página. */
-export function ContactProfilePage({ personId, variant = "page" }: { personId: string; /** `panel`: dentro del panel lateral de la lista (sin barra de regreso). */ variant?: "page" | "panel" }) {
+export function ContactProfilePage({ personId, variant = "page", onChat, canalId, hrefPaginaCompleta }: { personId: string; /** A dónde lleva «Abrir en página completa» (por ejemplo, con la vuelta marcada al embudo). */ hrefPaginaCompleta?: string; /** Embudo de un número: el chat que se abre es el de ese número. */ canalId?: string; /** `panel`: dentro del panel lateral de la lista (sin barra de regreso). */ variant?: "page" | "panel"; /** Si se da, el botón «Chat» abre el chat al lado en vez de ir a la Bandeja. */ onChat?: (conversationId: string) => void }) {
   const account = useActiveAccount();
   const volver = useDestinoDeVuelta();
   const { data, isPending } = useContactProfile(personId);
@@ -78,6 +81,13 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
   const [llamadaAbierta, setLlamadaAbierta] = useState<PersonCall | null>(null);
   const [ahora] = useState(() => Date.now());
   const mutaciones = useContactMutations(personId);
+  const router = useRouter();
+  // «Chat» siempre está: si el contacto todavía no tiene conversación, se deja una vacía y se abre.
+  const abrirChat = useMutation({
+    mutationFn: () => contactsService.openChat(personId, canalId),
+    onSuccess: ({ conversationId }) => (onChat ? onChat(conversationId) : router.push(`/bandeja/${conversationId}`)),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo abrir el chat"),
+  });
   const { data: lineas } = useContactStats("");
   const { data: cobros } = useBilling(personId);
 
@@ -111,7 +121,7 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
   return (
     <Shell variant={variant} className="cascada space-y-5">
       {variant === "panel" ? (
-        <Link href={`/contactos/${personId}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
+        <Link href={hrefPaginaCompleta ?? `/contactos/${personId}`} className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
           <Maximize2 className="size-3.5" /> Abrir en página completa
         </Link>
       ) : (
@@ -142,14 +152,18 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
             {puedeEditar ? <EtiquetasMas person={person} /> : null}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {lastConversation ? (
+        <div className="flex w-full flex-wrap gap-2 @2xl:w-auto">
+          {!canalId && !onChat && lastConversation ? (
             <Button variant="primary" asChild>
               <Link href={`/bandeja/${lastConversation.id}`}>
-                <MessageCircle /> Escribir
+                <MessageCircle /> Chat
               </Link>
             </Button>
-          ) : null}
+          ) : (
+            <Button variant="primary" loading={abrirChat.isPending} onClick={() => abrirChat.mutate()}>
+              <MessageCircle /> Chat
+            </Button>
+          )}
           {telefono ? (
             <Button variant="secondary" asChild>
               {/* Abre la llamada en el teléfono y la deja registrada al instante; después se anota cómo le fue. */}
@@ -288,7 +302,8 @@ export function ContactProfilePage({ personId, variant = "page" }: { personId: s
                 </select>
               }
             />
-            <div className="px-5 pt-3 pb-5">
+            {/* Con scroll propio: una historia larga no alarga toda la hoja de vida. */}
+            <div className="scroll-brand max-h-[26rem] overflow-y-auto px-5 pt-3 pb-5">
               {/* Continuidad: una sola línea */}
               <ol className="relative space-y-4 border-l-2 border-border pl-5">
                 {timeline
