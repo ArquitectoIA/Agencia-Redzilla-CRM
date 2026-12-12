@@ -78,6 +78,24 @@ model AiSuggestion {
   @@index([accountId, conversationId, createdAt])
 }
 
+/// Paso de la cadena de proveedores de IA de una cuenta: se prueban por posición hasta que uno responde. Sin llave propia usa la de la plataforma.
+model AiProviderStep {
+  id        String   @id @default(cuid())
+  accountId String
+  position  Int
+  provider  String
+  model     String
+  /// Llave propia cifrada (AES-256-GCM); vacía = llave de la plataforma
+  apiKey    String?
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, position])
+}
+
 /// Registro por llamada al modelo: base del cobro y del costo por conversación
 model AiUsage {
   id             String   @id @default(cuid())
@@ -91,6 +109,8 @@ model AiUsage {
   cachedTokens   Int      @default(0)
   costUsd        Decimal  @default(0) @db.Decimal(12, 6)
   isFallback     Boolean  @default(false)
+  /// true: se usó la llave de la plataforma (cuenta contra el tope diario por cuenta)
+  usesPlatformKey Boolean @default(false)
   success        Boolean  @default(true)
   latencyMs      Int      @default(0)
   error          String?
