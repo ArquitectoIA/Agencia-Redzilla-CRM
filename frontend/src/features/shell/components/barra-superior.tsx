@@ -16,7 +16,7 @@ import { tituloDeRuta } from "../navigation";
 import { useMenu } from "../hooks/use-menu";
 import { aplicarModoCompacto } from "../modo-compacto";
 import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
-import { ESTILO_DEL_PLAN } from "./plan-estado";
+import { TEXTO_DEL_PLAN } from "./plan-estado";
 import { useBarra, type FuncionDeBarra } from "../store/barra.store";
 
 /** Funciones de la derecha. «Notificaciones» hace algo real (el tono de mensaje nuevo); aquí se sumarán las que se decidan. */
@@ -59,7 +59,7 @@ export function BarraSuperior() {
   const [copiado, setCopiado] = useState(false);
   // El número toma el color del semáforo del plan (Demo, Activo, Vence o Suspendido).
   const { estado } = useEstadoDelPlan();
-  const colorDelPlan = ESTILO_DEL_PLAN[estado].split(" ").find((c) => c.startsWith("text-")) ?? "text-white";
+  const colorDelPlan = TEXTO_DEL_PLAN[estado];
   const linea = canales?.find((c) => c.type === "WHATSAPP" && c.status === "CONNECTED" && c.displayIdentifier);
   // Solo se muestra si de verdad es un teléfono (números de 8 a 15 cifras).
   const digitos = linea?.displayIdentifier?.replace(/\D/g, "") ?? "";

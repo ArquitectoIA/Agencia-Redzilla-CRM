@@ -13,7 +13,7 @@ import { useCerrarSesion } from "../hooks/use-cerrar-sesion";
 import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import type { GrupoMenu } from "../navigation";
 import { ICONO_DEL_PLAN } from "./plan-pastilla";
-import { ESTILO_DEL_PLAN, PALABRA_DEL_PLAN } from "./plan-estado";
+import { PALABRA_DEL_PLAN, TEXTO_DEL_PLAN, TEXTO_FORZADO_DEL_PLAN } from "./plan-estado";
 
 /**
  * Menú de Perfil en el celular: las demás secciones, cómo está el plan, las notificaciones, el tema y cerrar sesión.
@@ -45,8 +45,6 @@ export function UserMenu({
 
   if (!user) return null;
   const IconoPlan = ICONO_DEL_PLAN[estado];
-  // Solo el color del texto del semáforo (el borde es de la pastilla de escritorio).
-  const colorPlan = ESTILO_DEL_PLAN[estado].split(" ").find((c) => c.startsWith("text-"));
 
   return (
     <>
@@ -72,8 +70,8 @@ export function UserMenu({
             </>
           ) : null}
           {/* Cómo está el plan: Demo, Activo, Vence o Suspendido. Lleva a Suscripción. */}
-          <DropdownItem onSelect={() => router.push("/suscripcion")} className={colorPlan}>
-            <IconoPlan className={cn("!size-4", colorPlan && `!${colorPlan}`)} />
+          <DropdownItem onSelect={() => router.push("/suscripcion")} className={TEXTO_DEL_PLAN[estado]}>
+            <IconoPlan className={cn("!size-4", TEXTO_FORZADO_DEL_PLAN[estado])} />
             Plan {PALABRA_DEL_PLAN[estado]}
           </DropdownItem>
           <DropdownSeparator />

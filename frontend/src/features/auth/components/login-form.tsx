@@ -106,6 +106,7 @@ export function LoginForm() {
         void Promise.race([conteo, new Promise<null>((r) => setTimeout(() => r(null), 1500))]).then((c) => {
           const pendientes = c?.unanswered ?? c?.unread;
           toast(`¡Hola, ${res.user.name.split(" ")[0]}!`, {
+            className: "toast-bienvenida",
             description: typeof pendientes === "number" ? (pendientes > 0 ? `Tienes ${pendientes} ${pendientes === 1 ? "chat" : "chats"} sin responder.` : "Estás al día: no tienes chats sin responder.") : "Qué bueno verte de nuevo.",
           });
         });

@@ -1,5 +1,4 @@
 /** Planes de la plataforma. Los precios son mensuales, en pesos colombianos (COP). */
-export const PLAN_DEMO = "Demo";
 
 export type PlanDePago = "Básico" | "Profesional";
 
