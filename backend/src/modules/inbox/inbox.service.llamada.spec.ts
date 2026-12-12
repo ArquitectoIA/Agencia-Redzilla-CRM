@@ -78,6 +78,12 @@ describe('InboxService.actualizarFilaLlamada', () => {
     await service.actualizarFilaLlamada('acc-2', 'm1', { estado: 'ENDED' });
     expect(messageUpdate).not.toHaveBeenCalled();
   });
+
+  it('la búsqueda de la fila lleva la cuenta y el tipo CALL (así no se toca la de otra cuenta ni un mensaje que no es llamada)', async () => {
+    const { service, prisma } = montar({ fila });
+    await service.actualizarFilaLlamada('acc-2', 'm1', { estado: 'ENDED' });
+    expect((prisma.message.findFirst.mock.calls[0]![0] as Record<string, any>).where).toMatchObject({ id: 'm1', accountId: 'acc-2', type: 'CALL' });
+  });
 });
 
 describe('InboxService.asignadaDe', () => {

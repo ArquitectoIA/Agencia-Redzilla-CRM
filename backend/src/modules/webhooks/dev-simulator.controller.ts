@@ -116,7 +116,7 @@ export class DevSimulatorController {
       timestamp: new Date().toISOString(),
       sdpOffer: body.sdp,
     };
-    await this.calls.add('call', { event }, { jobId: jobIdDeLlamada(event) });
+    await this.calls.add('call', { event }, { jobId: jobIdDeLlamada(event), removeOnComplete: 100, removeOnFail: 100 });
     return { accepted: true, callId };
   }
 
@@ -130,7 +130,7 @@ export class DevSimulatorController {
     const channel = await this.channels.findById(accountId, body.channelId);
     if (!channel) throw new ForbiddenException('Canal no encontrado');
     const event = { tipo: 'terminate' as const, accountId, channelId: channel.id, callId: body.callId, status: 'COMPLETED' as const, ...(body.durationSec ? { durationSec: body.durationSec } : {}) };
-    await this.calls.add('call', { event }, { jobId: jobIdDeLlamada(event) });
+    await this.calls.add('call', { event }, { jobId: jobIdDeLlamada(event), removeOnComplete: 100, removeOnFail: 100 });
     return { accepted: true };
   }
 }

@@ -60,6 +60,12 @@ describe('WhatsApp: acciones sobre una llamada', () => {
     expect(f).not.toHaveBeenCalled();
   });
 
+  it('un error de «ya aceptada» NO se toma por llamada terminada (un reintento legítimo no debe cerrar una llamada viva)', async () => {
+    responder(400, { error: { code: 138000, message: 'Call already accepted' } });
+    const error = await adapter().confirmarLlamada(canal, 'wacid.A1', sdp).catch((e: Error) => e);
+    expect((error as Error & { llamadaTerminada?: boolean }).llamadaTerminada).toBeUndefined();
+  });
+
   it('si la llamada ya no existe en Meta se avisa para cerrarla sin ruido', async () => {
     responder(400, { error: { code: 138001, message: 'Call not found' } });
     const error = await adapter().terminarLlamada(canal, 'wacid.A1').catch((e: Error) => e);

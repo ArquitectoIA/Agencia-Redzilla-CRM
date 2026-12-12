@@ -1,4 +1,4 @@
-import { desenlaceDeTerminate, ESTADOS_FINALES, esFinal, puedePasar } from './calls.estados.js';
+import { desenlaceDeTerminate, ESTADOS_FINALES, esFinal, estadosPrevios, puedePasar } from './calls.estados.js';
 
 /** Estados de una llamada (plan llamadas-fase-1-entrantes, T005). */
 describe('estados de la llamada', () => {
@@ -48,5 +48,23 @@ describe('cómo termina según el aviso terminate de Meta', () => {
 
   it('un fallo de Meta antes de contestar es no atendida y deja el motivo', () => {
     expect(desenlaceDeTerminate({ estadoActual: 'RINGING', status: 'FAILED', errorMessage: 'Media negotiation failed' })).toEqual({ estado: 'MISSED', motivo: 'Media negotiation failed' });
+  });
+});
+
+/** Desde qué estados se puede llegar a otro: es la guarda que evita pisar un desenlace que llegó en medio. */
+describe('estadosPrevios', () => {
+  it('a «no atendida» solo se llega sonando o tomada', () => {
+    expect([...estadosPrevios('MISSED')].sort()).toEqual(['ANSWERING', 'RINGING']);
+  });
+  it('a «terminada» solo se llega desde tomada o conectada, nunca sonando', () => {
+    expect([...estadosPrevios('ENDED')].sort()).toEqual(['ACCEPTED', 'ANSWERING']);
+  });
+  it('a «rechazada» solo se llega sonando', () => {
+    expect([...estadosPrevios('REJECTED')]).toEqual(['RINGING']);
+  });
+  it('un estado final nunca es punto de partida', () => {
+    for (const hacia of ['ENDED', 'MISSED', 'REJECTED', 'ACCEPTED', 'ANSWERING'] as const) {
+      for (const final of ESTADOS_FINALES) expect(estadosPrevios(hacia)).not.toContain(final);
+    }
   });
 });

@@ -195,7 +195,7 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     this.logger.warn(`WhatsApp no aceptó la acción ${action} de la llamada (HTTP ${res.status}, código ${code ?? '-'}): ${detail}`);
     if (code === 190) throw new Error('WhatsApp rechazó el token de acceso del canal.');
     const error = new Error(`WhatsApp no pudo completar la llamada (${action}).`) as Error & { llamadaTerminada?: boolean };
-    if (/not found|no longer|already|ended|terminated|expired/i.test(detail)) error.llamadaTerminada = true;
+    if (/not found|no longer|ended|terminated|expired|does not exist/i.test(detail)) error.llamadaTerminada = true;
     throw error;
   }
 

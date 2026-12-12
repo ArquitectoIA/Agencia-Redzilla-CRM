@@ -34,6 +34,11 @@ describe('CallsController', () => {
     expect(calls.listarDePersona).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'acc-1' }), 'p1');
   });
 
+  it('la oferta de audio nunca se guarda en caché (lleva datos de conexión)', () => {
+    const cabeceras = Reflect.getMetadata('__headers__', CallsController.prototype.oferta) as { name: string; value: string }[];
+    expect(cabeceras).toContainEqual({ name: 'Cache-Control', value: 'no-store' });
+  });
+
   it('el audio (SDP) debe parecer un SDP y tener un tamaño razonable', () => {
     expect(sdpSchema.safeParse({ sdp: 'v=0\r\no=- 1 1 IN IP4 0.0.0.0\r\n' }).success).toBe(true);
     expect(sdpSchema.safeParse({ sdp: '' }).success).toBe(false);

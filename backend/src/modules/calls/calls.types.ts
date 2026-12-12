@@ -4,10 +4,16 @@ import type { CallEvent } from '../channels/adapters/whatsapp-llamadas.js';
 export const CALLS_QUEUE = 'call-events';
 
 /** Un aviso de Meta, o el cierre programado de una llamada que nadie contestó. */
-export type CallJob = { event: CallEvent } | { vence: { accountId: string; callId: string } };
+export type CallJob = { event: CallEvent } | { vence: { accountId: string; callId: string; fase: 'sonando' | 'contestando' } };
 
 /** BullMQ no admite «:» en un id propio: el mismo aviso de Meta siempre produce el mismo id. */
 export const jobIdDeLlamada = (event: CallEvent): string => `call_${event.callId}_${event.tipo}`;
 
 /** Cuánto espera el CRM antes de dar una llamada por no atendida si Meta no avisa (Meta da 30 a 60 segundos). */
 export const ESPERA_DE_LLAMADA_MS = 75_000;
+
+/** Cuánto espera el CRM a que el audio de quien contestó se conecte antes de soltar la llamada. */
+export const ESPERA_DE_AUDIO_MS = 60_000;
+
+/** Si Meta no aceptó la respuesta y la llamada vuelve a sonar, se vuelve a revisar pronto (sigue lo que le quede de vida). */
+export const RECIERRE_TRAS_FALLO_MS = 30_000;

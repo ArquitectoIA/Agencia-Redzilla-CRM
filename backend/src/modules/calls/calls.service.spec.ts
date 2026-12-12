@@ -69,8 +69,8 @@ function montar(opciones: { asignada?: string | null; conectados?: string[]; mie
     ...opciones.meta,
   };
   const realtime = {
-    estaConectado: vi.fn(async (id: string) => (opciones.conectados ?? ['asesor1', 'asesor2', 'gerente', 'obs']).includes(id)),
-    toUser: vi.fn(),
+    estaConectado: vi.fn(async (id: string, _cuenta?: string) => (opciones.conectados ?? ['asesor1', 'asesor2', 'gerente', 'obs']).includes(id)),
+    toUserEnCuenta: vi.fn(),
     toAccount: vi.fn(),
   };
   const queue = { add: vi.fn(async () => undefined) };
@@ -78,7 +78,7 @@ function montar(opciones: { asignada?: string | null; conectados?: string[]; mie
   return { service, filas, prisma, inbox, identity, channels, realtime, queue };
 }
 
-const avisos = (r: ReturnType<typeof montar>) => r.realtime.toUser.mock.calls.filter((c) => c[1] === 'call.incoming').map((c) => c[0]);
+const avisos = (r: ReturnType<typeof montar>) => r.realtime.toUserEnCuenta.mock.calls.filter((c) => c[2] === 'call.incoming').map((c) => c[0]);
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -99,9 +99,10 @@ describe('CallsService.registrarEntrante', () => {
   it('el aviso lleva el nombre pero nunca la oferta de audio (SDP)', async () => {
     const r = montar();
     await r.service.registrarEntrante(connect());
-    const aviso = r.realtime.toUser.mock.calls.find((c) => c[1] === 'call.incoming')!;
-    expect(aviso[2]).toMatchObject({ callId: 'call1', conversationId: 'conv-1', nombre: 'Ana Gómez' });
-    expect(JSON.stringify(aviso[2])).not.toContain('oferta');
+    const aviso = r.realtime.toUserEnCuenta.mock.calls.find((c) => c[2] === 'call.incoming')!;
+    expect(aviso[1]).toBe('acc-1');
+    expect(aviso[3]).toMatchObject({ callId: 'call1', conversationId: 'conv-1', nombre: 'Ana Gómez' });
+    expect(JSON.stringify(aviso[3])).not.toContain('oferta');
   });
 
   it('con persona asignada y conectada el aviso es solo para ella (AC11)', async () => {
@@ -129,7 +130,7 @@ describe('CallsService.registrarEntrante', () => {
   it('programa el cierre por falta de respuesta a los 75 segundos', async () => {
     const r = montar();
     await r.service.registrarEntrante(connect());
-    expect(r.queue.add).toHaveBeenCalledWith('vence', { vence: { accountId: 'acc-1', callId: 'call1' } }, expect.objectContaining({ delay: 75_000 }));
+    expect(r.queue.add).toHaveBeenCalledWith('vence', { vence: { accountId: 'acc-1', callId: 'call1', fase: 'sonando' } }, expect.objectContaining({ delay: 75_000 }));
   });
 
   it('un aviso que llega muy tarde se guarda como no atendida y no hace sonar a nadie', async () => {
@@ -308,10 +309,10 @@ describe('CallsService.cerrarPorAviso (terminate de Meta)', () => {
 
   it('un terminate repetido o de una llamada desconocida se ignora', async () => {
     const r = montar();
-    await expect(r.service.cerrarPorAviso(terminate({ callId: 'wacid.NADA' }))).resolves.toBeUndefined();
+    await expect(r.service.cerrarPorAviso(terminate({ callId: 'wacid.NADA' }))).resolves.toBe(false);
     await r.service.registrarEntrante(connect());
-    await r.service.cerrarPorAviso(terminate());
-    await r.service.cerrarPorAviso(terminate());
+    expect(await r.service.cerrarPorAviso(terminate())).toBe(true);
+    expect(await r.service.cerrarPorAviso(terminate())).toBe(true);
     expect(r.inbox.actualizarFilaLlamada).toHaveBeenCalledTimes(1);
   });
 });
@@ -320,7 +321,7 @@ describe('CallsService.vence (trabajo de los 75 segundos)', () => {
   it('cierra como no atendida una llamada que sigue sonando', async () => {
     const r = montar();
     await r.service.registrarEntrante(connect());
-    await r.service.vence('acc-1', 'call1');
+    await r.service.vence('acc-1', 'call1', 'sonando');
     expect(r.filas[0]!.status).toBe('MISSED');
   });
 
@@ -328,7 +329,7 @@ describe('CallsService.vence (trabajo de los 75 segundos)', () => {
     const r = montar();
     await r.service.registrarEntrante(connect());
     await r.service.responder(asesor, 'call1', 'v=0');
-    await r.service.vence('acc-1', 'call1');
+    await r.service.vence('acc-1', 'call1', 'sonando');
     expect(r.filas[0]!.status).toBe('ANSWERING');
   });
 });
@@ -352,5 +353,144 @@ describe('CallsService.oferta y lista', () => {
     expect(lista.map((c) => c.id)).toEqual(['call2', 'call1']);
     expect(JSON.stringify(lista)).not.toContain('oferta');
     expect(await r.service.listarDePersona(ajena, 'p1')).toEqual([]);
+  });
+});
+
+describe('Revisión: reintentos y orden de los avisos', () => {
+  it('si falla después de crear la llamada y el trabajo se reintenta, se vuelve a avisar y a programar el cierre', async () => {
+    const r = montar();
+    r.queue.add.mockRejectedValueOnce(new Error('Redis caído'));
+    await expect(r.service.registrarEntrante(connect())).rejects.toThrow();
+    expect(r.filas).toHaveLength(1);
+    avisos(r).length = 0;
+    r.realtime.toUserEnCuenta.mockClear();
+    const call = await r.service.registrarEntrante(connect(), { reintento: true });
+    expect(call).toMatchObject({ id: 'call1', status: 'RINGING' });
+    expect(avisos(r).length).toBeGreaterThan(0);
+    expect(r.queue.add).toHaveBeenLastCalledWith('vence', { vence: { accountId: 'acc-1', callId: 'call1', fase: 'sonando' } }, expect.objectContaining({ jobId: 'vence_call1' }));
+    expect(r.filas).toHaveLength(1);
+    expect(r.inbox.registrarLlamada).toHaveBeenCalledTimes(1);
+  });
+
+  it('un reintento sobre una llamada que ya no suena no hace sonar a nadie', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    await r.service.rechazar(asesor, 'call1');
+    r.realtime.toUserEnCuenta.mockClear();
+    expect(await r.service.registrarEntrante(connect(), { reintento: true })).toBeNull();
+    expect(avisos(r)).toEqual([]);
+  });
+
+  it('dos trabajos que registran a la vez la misma llamada: el que pierde la carrera (P2002) no falla', async () => {
+    const r = montar();
+    r.prisma.call.create.mockRejectedValueOnce(Object.assign(new Error('unique'), { code: 'P2002' }));
+    await expect(r.service.registrarEntrante(connect())).resolves.toBeNull();
+  });
+
+  it('un aviso sin nombre lleva el teléfono (AC1: nombre o número)', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect({ from: { identifiers: [{ type: 'PHONE', value: '573001112233' }] } }));
+    const aviso = r.realtime.toUserEnCuenta.mock.calls.find((c) => c[2] === 'call.incoming')!;
+    expect(aviso[3]).toMatchObject({ nombre: '573001112233' });
+  });
+
+  it('un fallo al anotar el usuario de WhatsApp no tumba la llamada', async () => {
+    const r = montar();
+    r.identity.recordUsername.mockRejectedValueOnce(new Error('x'));
+    await expect(r.service.registrarEntrante(connect({ from: { identifiers: [{ type: 'PHONE', value: '573001112233' }], username: 'ana' } }))).resolves.toMatchObject({ status: 'RINGING' });
+  });
+});
+
+describe('Revisión: cierre por tiempo de la llamada tomada', () => {
+  it('al contestar se programa un cierre (fase «contestando») por si el audio nunca se conecta', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    await r.service.responder(asesor, 'call1', 'v=0 respuesta');
+    expect(r.queue.add).toHaveBeenLastCalledWith('vence', { vence: { accountId: 'acc-1', callId: 'call1', fase: 'contestando' } }, expect.objectContaining({ delay: 60_000 }));
+  });
+
+  it('si el audio nunca se conectó, la fase «contestando» la deja no atendida y corta en Meta', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    await r.service.responder(asesor, 'call1', 'v=0 respuesta');
+    await r.service.vence('acc-1', 'call1', 'contestando');
+    expect(r.filas[0]!.status).toBe('MISSED');
+    expect(r.channels.accionDeLlamada).toHaveBeenLastCalledWith(expect.anything(), 'terminate', 'wacid.A1');
+  });
+
+  it('la fase «contestando» no toca una llamada ya conectada', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    await r.service.responder(asesor, 'call1', 'v=0');
+    await r.service.confirmarAudio(asesor, 'call1', 'v=0');
+    await r.service.vence('acc-1', 'call1', 'contestando');
+    expect(r.filas[0]!.status).toBe('ACCEPTED');
+  });
+
+  it('el cierre de los 75 s no cierra una llamada que alguien tomó justo antes', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    await r.service.responder(asesor, 'call1', 'v=0');
+    await r.service.vence('acc-1', 'call1', 'sonando');
+    expect(r.filas[0]!.status).toBe('ANSWERING');
+  });
+
+  it('si Meta rechaza la respuesta y la llamada vuelve a sonar, se programa otro cierre', async () => {
+    const r = montar({ meta: { accionDeLlamada: vi.fn(async () => { throw new Error('x'); }) } });
+    await r.service.registrarEntrante(connect());
+    r.queue.add.mockClear();
+    await expect(r.service.responder(asesor, 'call1', 'v=0')).rejects.toThrow();
+    expect(r.filas[0]!.status).toBe('RINGING');
+    expect(r.queue.add).toHaveBeenCalledWith('vence', { vence: { accountId: 'acc-1', callId: 'call1', fase: 'sonando' } }, expect.objectContaining({ delay: 30_000 }));
+  });
+});
+
+describe('Revisión: lo que las pruebas anteriores no fijaban', () => {
+  it('el observador no puede rechazar una llamada (AC9)', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    await expect(r.service.rechazar(observador, 'call1')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(r.filas[0]!.status).toBe('RINGING');
+    await expect(r.service.colgar(observador, 'call1')).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(r.service.confirmarAudio(observador, 'call1', 'v=0')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('si Meta no contesta al rechazar, igual queda rechazada, el chat se actualiza y se avisa', async () => {
+    const r = montar({ meta: { accionDeLlamada: vi.fn(async () => { throw new Error('Meta caído'); }) } });
+    await r.service.registrarEntrante(connect());
+    await expect(r.service.rechazar(asesor, 'call1')).resolves.toBeUndefined();
+    expect(r.filas[0]!.status).toBe('REJECTED');
+    expect(r.inbox.actualizarFilaLlamada).toHaveBeenCalledWith('acc-1', 'msg-1', expect.objectContaining({ estado: 'REJECTED' }));
+    expect(r.realtime.toAccount).toHaveBeenCalledWith('acc-1', 'call.updated', expect.objectContaining({ estado: 'REJECTED' }));
+  });
+
+  it('la misma persona que ya tomó la llamada y pulsa contestar otra vez no recibe un conflicto', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    await r.service.responder(asesor, 'call1', 'v=0');
+    await expect(r.service.responder(asesor, 'call1', 'v=0')).resolves.toBeUndefined();
+    expect(r.channels.accionDeLlamada).toHaveBeenCalledTimes(1);
+  });
+
+  it('un cierre que leyó un estado viejo no pisa un rechazo que llegó en medio', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    const vieja = { ...r.filas[0]! };
+    await r.service.rechazar(asesor, 'call1');
+    r.prisma.call.findFirst.mockResolvedValueOnce(vieja);
+    await r.service.vence('acc-1', 'call1', 'sonando');
+    expect(r.filas[0]!.status).toBe('REJECTED');
+  });
+
+  it('un terminate con duración no pisa una duración ya guardada', async () => {
+    const r = montar();
+    await r.service.registrarEntrante(connect());
+    await r.service.responder(asesor, 'call1', 'v=0');
+    await r.service.confirmarAudio(asesor, 'call1', 'v=0');
+    await r.service.cerrarPorAviso(terminate({ durationSec: 42 }));
+    const vieja = { ...r.filas[0]!, status: 'ACCEPTED' };
+    r.prisma.call.findUnique.mockResolvedValueOnce(vieja);
+    await r.service.cerrarPorAviso(terminate({ durationSec: 99 }));
+    expect(r.filas[0]).toMatchObject({ status: 'ENDED', durationSec: 42 });
   });
 });

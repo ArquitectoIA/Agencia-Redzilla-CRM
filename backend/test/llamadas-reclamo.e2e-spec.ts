@@ -30,7 +30,7 @@ describe('Carreras de las llamadas contra Postgres (T005, T006)', () => {
     const c = await prisma.conversation.findFirstOrThrow({ orderBy: { createdAt: 'asc' }, select: { id: true, accountId: true, channelId: true, personId: true } });
     base = { accountId: c.accountId, channelId: c.channelId, conversationId: c.id, personId: c.personId };
     const channels = { findById: vi.fn(async () => ({ id: base.channelId, accountId: base.accountId, type: 'WHATSAPP', externalId: '1', settings: {} })), accionDeLlamada: accion };
-    service = new CallsService(prisma, { actualizarFilaLlamada: actualizarFila } as never, {} as never, {} as never, channels as never, { toAccount, toUser: vi.fn() } as never, { add: vi.fn() } as never);
+    service = new CallsService(prisma, { actualizarFilaLlamada: actualizarFila } as never, {} as never, {} as never, channels as never, { toAccount, toUser: vi.fn() } as never, { add: vi.fn(async () => undefined) } as never);
   });
 
   afterEach(async () => {

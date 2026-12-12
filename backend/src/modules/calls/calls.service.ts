@@ -13,7 +13,7 @@ import { InboxService } from '../inbox/inbox.service.js';
 import { UsersService } from '../users/users.service.js';
 import { destinatarios } from './calls.destinatarios.js';
 import { desenlaceDeTerminate, esFinal, estadosPrevios, type EstadoLlamada } from './calls.estados.js';
-import { CALLS_QUEUE, ESPERA_DE_LLAMADA_MS, type CallJob } from './calls.types.js';
+import { CALLS_QUEUE, ESPERA_DE_AUDIO_MS, ESPERA_DE_LLAMADA_MS, RECIERRE_TRAS_FALLO_MS, type CallJob } from './calls.types.js';
 
 type Conecta = Extract<CallEvent, { tipo: 'connect' }>;
 type Termina = Extract<CallEvent, { tipo: 'terminate' }>;
@@ -45,9 +45,16 @@ export class CallsService {
   ) {}
 
   /** Meta avisa de una llamada que entra. Devuelve `null` si el aviso ya estaba registrado (Meta repite avisos). */
-  async registrarEntrante(ev: Conecta): Promise<Call | null> {
+  async registrarEntrante(ev: Conecta, opciones: { reintento?: boolean } = {}): Promise<Call | null> {
     const externalId = ev.callId;
-    if (await this.prisma.call.findUnique({ where: { accountId_externalId: { accountId: ev.accountId, externalId } } })) return null;
+    const existente = await this.prisma.call.findUnique({ where: { accountId_externalId: { accountId: ev.accountId, externalId } } });
+    if (existente) {
+      // Un aviso repetido de Meta se ignora. Pero si es el REINTENTO de un trabajo que falló después de crear la llamada, falta lo último
+      // (avisar y programar el cierre): se completa, y solo mientras la llamada siga sonando.
+      if (!opciones.reintento || existente.status !== 'RINGING') return null;
+      await this.avisarYProgramar(existente, ev);
+      return existente;
+    }
 
     const { personId, created } = await this.identity.resolvePerson(ev.accountId, ev.from.identifiers, { name: ev.from.name, source: sourceOfInbound(ev.from.identifiers) });
     if (ev.from.username) {
@@ -83,16 +90,27 @@ export class CallsService {
       return call;
     }
 
-    const asignada = await this.inbox.asignadaDe(ev.accountId, fila.conversationId);
+    await this.avisarYProgramar(call, ev);
+    return call;
+  }
+
+  /** Hace sonar la llamada a quien corresponde y programa su cierre si nadie la toma. Se puede repetir sin daño (el cierre tiene id fijo). */
+  private async avisarYProgramar(call: Call, ev: Conecta): Promise<void> {
+    const asignada = await this.inbox.asignadaDe(ev.accountId, call.conversationId);
     const miembros = await this.users.miembrosActivos(ev.accountId);
-    const conEstado = await Promise.all(miembros.map(async (m) => ({ userId: m.userId, rol: m.role, conectado: await this.realtime.estaConectado(m.userId) })));
+    // Conectado EN ESTA cuenta: una pestaña abierta en otra cuenta no cuenta (el aviso no le llegaría).
+    const conEstado = await Promise.all(miembros.map(async (m) => ({ userId: m.userId, rol: m.role, conectado: await this.realtime.estaConectado(m.userId, ev.accountId) })));
     const { aviso } = destinatarios({ asignadaId: asignada, miembros: conEstado });
     const nombre = ev.from.name ?? ev.from.identifiers.find((i) => i.type === 'PHONE')?.value ?? 'WhatsApp';
     for (const userId of aviso) {
-      this.realtime.toUser(userId, 'call.incoming', { callId: call.id, conversationId: fila.conversationId, personId, nombre, desde: ev.timestamp });
+      await this.realtime.toUserEnCuenta(userId, ev.accountId, 'call.incoming', { callId: call.id, conversationId: call.conversationId, personId: call.personId, nombre, desde: ev.timestamp });
     }
-    await this.queue.add('vence', { vence: { accountId: ev.accountId, callId: call.id } }, { delay: ESPERA_DE_LLAMADA_MS, jobId: `vence_${call.id}`, removeOnComplete: true, removeOnFail: 100 });
-    return call;
+    await this.queue.add('vence', { vence: { accountId: ev.accountId, callId: call.id, fase: 'sonando' } }, { delay: ESPERA_DE_LLAMADA_MS, jobId: `vence_${call.id}`, removeOnComplete: true, removeOnFail: 100 });
+  }
+
+  /** Programa un cierre por tiempo. Si no se puede programar, solo se anota: no debe tumbar la acción de la persona. */
+  private async programarCierre(call: Call, fase: 'sonando' | 'contestando', delay: number, jobId: string): Promise<void> {
+    await this.queue.add('vence', { vence: { accountId: call.accountId, callId: call.id, fase } }, { delay, jobId, removeOnComplete: true, removeOnFail: 100 }).catch((e: Error) => this.logger.warn(`No se pudo programar el cierre de una llamada (${e.message})`));
   }
 
   /** La oferta de audio de Meta: solo para quien puede contestar y mientras la llamada suena (o ya la tomó esa persona). */
@@ -121,9 +139,13 @@ export class CallsService {
         throw new ConflictException('La llamada ya terminó');
       }
       // Meta no aceptó: la llamada vuelve a sonar para que otra persona (o la misma) la tome.
-      await this.prisma.call.updateMany({ where: { id, accountId: scope.accountId, status: 'ANSWERING' }, data: { status: 'RINGING', answeredById: null } });
+      const { count: liberada } = await this.prisma.call.updateMany({ where: { id, accountId: scope.accountId, status: 'ANSWERING' }, data: { status: 'RINGING', answeredById: null } });
+      // Vuelve a sonar: necesita su propio cierre, el de los 75 s pudo haber pasado mientras estaba tomada.
+      if (liberada) await this.programarCierre(call, 'sonando', RECIERRE_TRAS_FALLO_MS, `vence_${call.id}_r${Date.now()}`);
       throw new BadGatewayException('WhatsApp no aceptó la respuesta de la llamada. Intenta de nuevo.');
     }
+    // Si el audio nunca se conecta (cierra el navegador, falla el micrófono), la llamada no se queda tomada para siempre.
+    await this.programarCierre(call, 'contestando', ESPERA_DE_AUDIO_MS, `vence_c_${call.id}`);
     this.realtime.toAccount(scope.accountId, 'call.updated', { callId: call.id, conversationId: call.conversationId, estado: 'ANSWERING', answeredById: scope.userId });
   }
 
@@ -182,22 +204,33 @@ export class CallsService {
   }
 
   /** Meta avisa que la llamada terminó. */
-  async cerrarPorAviso(ev: Termina): Promise<void> {
+  /** Devuelve `false` si la llamada aún no se conoce: el aviso de «terminó» puede llegar antes que el de «entró», y quien lo llama lo reintenta. */
+  async cerrarPorAviso(ev: Termina): Promise<boolean> {
     const call = await this.prisma.call.findUnique({ where: { accountId_externalId: { accountId: ev.accountId, externalId: ev.callId } } });
     if (!call) {
-      this.logger.debug('Terminó una llamada que el CRM no conoce: se ignora');
-      return;
+      return false;
     }
-    if (esFinal(call.status)) return;
+    if (esFinal(call.status)) return true;
     const desenlace = desenlaceDeTerminate({ estadoActual: call.status, status: ev.status, durationSec: ev.durationSec, errorMessage: ev.errorMessage, conectadaEn: call.answeredAt });
     await this.finalizar(call, desenlace);
+    return true;
   }
 
-  /** Han pasado los 75 segundos: si nadie la tomó, queda no atendida. */
-  async vence(accountId: string, callId: string): Promise<void> {
+  /**
+   * Cierre por tiempo. Fase «sonando» (75 s): si nadie la tomó, queda no atendida. Fase «contestando» (60 s tras tomarla):
+   * si el audio nunca se conectó, se corta en Meta y queda no atendida. Cada fase solo toca llamadas en su estado.
+   */
+  async vence(accountId: string, callId: string, fase: 'sonando' | 'contestando' = 'sonando'): Promise<void> {
     const call = await this.prisma.call.findFirst({ where: { id: callId, accountId } });
-    if (!call || call.status !== 'RINGING') return;
-    await this.finalizar(call, { estado: 'MISSED', motivo: 'Nadie la contestó a tiempo' });
+    if (!call) return;
+    if (fase === 'sonando') {
+      if (call.status !== 'RINGING') return;
+      await this.finalizar(call, { estado: 'MISSED', motivo: 'Nadie la contestó a tiempo' });
+      return;
+    }
+    if (call.status !== 'ANSWERING') return;
+    if (!(await this.finalizar(call, { estado: 'MISSED', motivo: 'El audio no llegó a conectarse' }))) return;
+    await this.channels.accionDeLlamada(await this.canalDe(call), 'terminate', call.externalId).catch((e: Error) => this.logger.warn(`No se pudo cortar en WhatsApp una llamada sin audio (${e.message})`));
   }
 
   /** Las llamadas de una persona (para la ficha), de la más nueva a la más vieja y sin la oferta de audio. */

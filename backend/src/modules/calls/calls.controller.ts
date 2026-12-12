@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
@@ -17,6 +17,7 @@ export class CallsController {
 
   /** La oferta de audio de Meta, solo para quien puede contestar y mientras la llamada suena. */
   @AccountScoped()
+  @Header('Cache-Control', 'no-store')
   @Get(':id/oferta')
   oferta(@Param('id') id: string) {
     return this.calls.oferta(TenantContext.current(), id);
