@@ -6,7 +6,7 @@ import { Switch as SwitchPrimitive } from "radix-ui";
 import { toast } from "sonner";
 import Link from "next/link";
 import { Bell, Check, PanelLeftClose, Settings, type LucideIcon } from "lucide-react";
-import { useActiveAccount } from "@/features/auth/store/session.store";
+import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { prepararSonido, sonarMensaje } from "@/features/inbox/lib/sonido";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { formatPhone } from "@/lib/format";
@@ -64,6 +64,7 @@ export function BarraSuperior() {
   // Solo se muestra si de verdad es un teléfono (números de 8 a 15 cifras).
   const digitos = linea?.displayIdentifier?.replace(/\D/g, "") ?? "";
   const celular = digitos.length >= 8 && digitos.length <= 15 ? formatPhone(linea?.displayIdentifier) : "";
+  const usuarioId = useSession((s) => s.user?.id) ?? "anonimo";
   const { ajustes } = useMenu();
 
   // [Funcional 7] Un clic en el número lo copia.
@@ -87,7 +88,7 @@ export function BarraSuperior() {
     }
     // Modo compacto: solo contrae o abre el menú lateral principal.
     if (id === "compacto") {
-      aplicarModoCompacto(valor);
+      aplicarModoCompacto(usuarioId, valor);
     }
   }
 
