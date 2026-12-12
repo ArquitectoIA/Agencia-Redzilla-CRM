@@ -39,6 +39,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
   const [descargando, setDescargando] = useState(false);
   const [fase, setFase] = useState<FaseDescarga>("preparando");
   const [fraccion, setFraccion] = useState<number | null>(null);
+  const [recibido, setRecibido] = useState(0);
   /** Nombre del archivo en curso: el que dará el servidor (misma fecha de Bogotá) y, al llegar, el real. */
   const [archivo, setArchivo] = useState<string>();
 
@@ -50,6 +51,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
     setDescargando(true);
     setFase("preparando");
     setFraccion(null);
+    setRecibido(0);
     setError(null);
     setArchivo(`contactos-${new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(new Date())}.${conMedios ? "zip" : formato}`);
     try {
@@ -64,6 +66,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
         (a) => {
           setFase("descargando");
           setFraccion(a.fraccion);
+          setRecibido(a.recibido);
         },
       );
       const nombre = filename ?? `contactos.${conMedios ? "zip" : formato}`;
@@ -114,7 +117,7 @@ function ExportarContenido({ open, onOpenChange, elegidos, filtros, total }: Pro
         )
       }
     >
-      {descargando ? <ProgresoDescarga fase={fase} fraccion={fraccion} pesado={conMedios} archivo={archivo} /> : null}
+      {descargando ? <ProgresoDescarga fase={fase} fraccion={fraccion} pesado={conMedios} archivo={archivo} recibido={recibido} /> : null}
       <div className={cn("space-y-5", descargando && "hidden")}>
         {error ? <Aviso>{error}</Aviso> : null}
 

@@ -14,7 +14,13 @@ const TOPE_PREPARANDO = 85;
  * falta, pero siempre se ve que algo ocurre); cuando empieza a llegar, sigue el avance real; al terminar marca 100 %.
  * `pesado` (con mensajes y archivos) la hace avanzar más lento y avisa que puede tardar.
  */
-export function ProgresoDescarga({ fase, fraccion, pesado, archivo }: { fase: FaseDescarga; fraccion: number | null; pesado: boolean; /** Nombre del archivo que se está generando y bajando. */ archivo?: string }) {
+/** Tamaño legible: «850 KB», «12,4 MB». */
+function tamano(bytes: number) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString("es-CO", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} MB`;
+}
+
+export function ProgresoDescarga({ fase, fraccion, pesado, archivo, recibido }: { fase: FaseDescarga; fraccion: number | null; pesado: boolean; /** Nombre del archivo que se está generando y bajando. */ archivo?: string; /** Bytes que ya llegaron: se ve correr mientras baja. */ recibido?: number }) {
   const [segundos, setSegundos] = useState(0);
   useEffect(() => {
     if (fase !== "preparando") return;
@@ -55,16 +61,17 @@ export function ProgresoDescarga({ fase, fraccion, pesado, archivo }: { fase: Fa
           <span className={cn("tabular-nums", fase === "listo" ? "text-success" : "text-brand")}>{entero} %</span>
         </div>
         <div role="progressbar" aria-label="Avance de la descarga" aria-valuemin={0} aria-valuemax={100} aria-valuenow={entero} className="h-3 overflow-hidden rounded-full bg-surface-2">
-          <div className={cn("h-full rounded-full transition-[width] duration-300 ease-out", fase === "listo" ? "bg-success" : "bg-brand")} style={{ width: `${entero}%` }} />
+          <div className={cn("h-full rounded-full transition-[width] duration-300 ease-out", fase === "listo" ? "bg-success" : "bg-brand barra-viva")} style={{ width: `${entero}%` }} />
         </div>
         {archivo ? (
           <div className="mt-3 flex items-center justify-center gap-2 text-[12.5px]" aria-live="polite">
             {pesado ? <FileArchive className="size-4 shrink-0 text-muted" aria-hidden /> : <FileSpreadsheet className="size-4 shrink-0 text-muted" aria-hidden />}
             <span className="text-muted">{fase === "listo" ? "Archivo:" : fase === "descargando" ? "Descargando:" : "Armando:"}</span>
             <strong className="truncate font-semibold text-foreground">{archivo}</strong>
+            {/* Los bytes que van llegando cambian sin parar: así se ve que el archivo sí está bajando. */}
+            {fase === "descargando" && recibido ? <span className="shrink-0 tabular-nums font-semibold text-brand">{tamano(recibido)}</span> : null}
           </div>
         ) : null}
-        {pesado && fase !== "listo" ? <p className="mt-1 text-center text-[11.5px] text-muted">Lleva la hoja de contactos, index.html para verlo ordenado y una carpeta por contacto.</p> : null}
       </div>
     </div>
   );
