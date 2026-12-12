@@ -3,25 +3,25 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
-import { aiAgentService } from "../api/ai-agent.service";
+import { aiAgentService, type AiRole, type ChainStepInput } from "../api/ai-agent.service";
 
 export function useAgentConfig() {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: ["ai", acc, "config"], queryFn: aiAgentService.config, enabled: !!acc });
 }
 
-export function useProviders(enabled = true) {
+export function useProviders(role: AiRole, enabled = true) {
   const acc = useSession((s) => s.activeAccountId);
-  return useQuery({ queryKey: ["ai", acc, "providers"], queryFn: aiAgentService.providers, enabled: !!acc && enabled });
+  return useQuery({ queryKey: ["ai", acc, "providers", role], queryFn: () => aiAgentService.providers(role), enabled: !!acc && enabled });
 }
 
-export function useSaveProviders() {
+export function useSaveProviders(role: AiRole) {
   const acc = useSession((s) => s.activeAccountId);
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: aiAgentService.saveProviders,
+    mutationFn: (chain: ChainStepInput[]) => aiAgentService.saveProviders(role, chain),
     onSuccess: (data) => {
-      qc.setQueryData(["ai", acc, "providers"], data);
+      qc.setQueryData(["ai", acc, "providers", role], data);
       toast.success("Proveedores de IA guardados");
     },
     onError: (e) => toast.error(e.message),
