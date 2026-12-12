@@ -62,7 +62,7 @@ export function PanelesDelContacto({
   return (
     <div data-dock className="fixed inset-y-0 right-0 z-30 flex w-full flex-col lg:w-max">
       {/* Flecha hacia atrás: oculta el chat y la hoja de vida a la vez. */}
-      <div className="flex h-11 shrink-0 items-center justify-end border-b border-l border-border bg-surface px-3 animate-fade-in">
+      <div className="flex h-11 shrink-0 items-center justify-start border-b border-l border-border bg-surface px-3 animate-fade-in">
         <button
           type="button"
           onClick={onOcultarTodo}

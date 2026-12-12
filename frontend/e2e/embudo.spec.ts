@@ -881,10 +881,10 @@ test.describe("Embudo de ventas", () => {
     }
     const flecha = app.getByRole("button", { name: "Volver al embudo" });
     await expect(flecha).toBeVisible();
-    // Está arriba, en la esquina derecha.
+    // Está arriba, en la esquina izquierda del panel.
     const f = (await flecha.boundingBox())!;
     expect(f.y).toBeLessThan(60);
-    expect(f.x + f.width).toBeGreaterThan(app.viewportSize()!.width - 40);
+    expect(Math.abs(f.x - (await ficha.boundingBox())!.x)).toBeLessThan(40); // alineada con el borde izquierdo de los paneles
     await flecha.click();
     await expect(chat).toHaveCount(0); // salen deslizándose y después desaparecen
     await expect(ficha).toHaveCount(0);
