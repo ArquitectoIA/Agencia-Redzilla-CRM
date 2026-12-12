@@ -12,10 +12,18 @@ interface BarraState {
 export const useBarra = create<BarraState>()(
   persist(
     (set) => ({
-      // Modo compacto apagado = todos los menús que se pliegan entran abiertos; encendido = entran plegados.
-      activas: { notificaciones: true, compacto: false },
+      // Modo compacto encendido por defecto: el menú lateral principal entra contraído (da sitio a la Bandeja).
+      activas: { notificaciones: true, compacto: true },
       cambiar: (id, valor) => set((s) => ({ activas: { ...s.activas, [id]: valor } })),
     }),
-    { name: "redzy.barra" },
+    {
+      name: "redzy.barra",
+      // Versión 1: el modo compacto pasó a ser el de fábrica; quien lo tenía apagado de antes entra con el nuevo (si lo apaga, se respeta).
+      version: 1,
+      migrate: (guardado, version) => {
+        const estado = guardado as { activas?: Record<string, boolean> };
+        return version < 1 ? { ...estado, activas: { ...estado.activas, compacto: true } } : estado;
+      },
+    },
   ),
 );

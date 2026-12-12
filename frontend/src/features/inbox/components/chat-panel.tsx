@@ -12,7 +12,6 @@ import { botAtiende } from "../lib/resumen";
 import { porDia } from "../lib/dias";
 import { plazosDelChat } from "../lib/plazos";
 import { useVista } from "@/features/shell/store/vista.store";
-import { useBarra } from "@/features/shell/store/barra.store";
 import { cn } from "@/lib/utils";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useCloseConversationNotices } from "@/features/push";
@@ -144,11 +143,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   // otra vez; al recargar la página arranca cerrada. En medianas y celular se abre solo para el chat donde se pulsó.
   const hayColumna = useMediaQuery(ANCHO.columna) && !enPanel;
   const hayEscritorio = useMediaQuery(ANCHO.escritorio) || enPanel;
-  // Sin elección hecha, la ficha sigue al «Modo compacto» de la barra de arriba: apagado entra abierta, encendido entra cerrada.
-  const modoCompacto = useBarra((s) => s.activas.compacto ?? false);
-  // Entra abierta solo si cabe sin apretar el chat (1536 px o más); en pantallas más chicas la persona la abre con la flecha.
-  const cabeAbierta = useMediaQuery("(min-width: 1536px)");
-  const fichaEnColumna = useVista((s) => s.ficha) ?? (!modoCompacto && cabeAbierta);
+  // La primera vez la ficha entra cerrada; si la persona la abre, se recuerda así (abierta o cerrada) en este navegador.
+  const fichaEnColumna = useVista((s) => s.ficha) ?? false;
   const setFichaEnColumna = useVista((s) => s.setFicha);
   const [fichaAbiertaDe, setFichaAbiertaDe] = useState<string | null>(null);
   const fichaAbierta = hayColumna ? fichaEnColumna : fichaAbiertaDe === conversationId;

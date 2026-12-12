@@ -25,7 +25,11 @@ async function ponerOQuitarEnElChat(page: Page, chat: RegExp, etiqueta: string, 
   await abrir(page, "/bandeja?vista=todas");
   await fila(page, chat).click();
   await expect(page).toHaveURL(/\/bandeja\/[a-z0-9]+/);
-  await page.getByRole("button", { name: "Etiquetas", exact: true }).and(page.locator(":not([aria-expanded])")).click();
+  if ((page.viewportSize()?.width ?? 1280) < 640) {
+    // En el celular «Etiquetas» vive dentro del ⋮ del encabezado.
+    await page.getByRole("button", { name: "Más opciones del chat" }).click();
+    await page.getByRole("menuitem", { name: /Etiquetas/ }).click();
+  } else await page.getByRole("button", { name: "Etiquetas", exact: true }).and(page.locator(":not([aria-expanded])")).click();
   const casilla = page.getByRole("dialog").getByRole("checkbox", { name: etiqueta });
   await expect(casilla).toHaveAttribute("aria-checked", poner ? "false" : "true");
   await casilla.click();
