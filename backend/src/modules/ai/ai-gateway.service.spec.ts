@@ -225,6 +225,21 @@ describe('AiGatewayService (cadena de proveedores)', () => {
       expect(by.p1.call).toHaveBeenCalledTimes(2);
     });
 
+    it('si probar con la llave de la plataforma falla, el fallo queda registrado; con llave propia no se registra', async () => {
+      const a = setup({ steps: [], fails: ['p1'] });
+      expect(await a.gateway.probe('p1', 'm1', undefined, 'acc')).toMatchObject({ ok: false });
+      expect(a.usage).toEqual([expect.objectContaining({ provider: 'p1', usesPlatformKey: true, success: false })]);
+      const b = setup({ steps: [], fails: ['p1'] });
+      await b.gateway.probe('p1', 'm1', 'mi-llave', 'acc');
+      expect(b.usage).toEqual([]);
+    });
+
+    it('probar con el proveedor de prueba (mock) no cuenta para el tope ni se registra', async () => {
+      const m = setup({ steps: [], platformUsedToday: 3 });
+      expect(await m.gateway.probe('mock', 'mock-small', undefined, 'acc')).toMatchObject({ ok: true });
+      expect(m.usage).toEqual([]);
+    });
+
     it('un error cualquiera (p. ej. de red, no AiProviderError) sí pausa el paso', async () => {
       const { gateway, by } = setup({ steps: cadena3 });
       (by.p1.call as ReturnType<typeof vi.fn>).mockRejectedValue(new TypeError('fetch failed'));

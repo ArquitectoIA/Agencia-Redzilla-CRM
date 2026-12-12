@@ -57,7 +57,8 @@ export class AiProvidersService {
       const apiKey = s.apiKey === undefined ? guardada : s.apiKey ? this.crypto.encrypt(s.apiKey) : null;
       // Un paso ya guardado que no cambia (migrado o existente) se conserva tal cual; la regla es para lo nuevo o lo que se cambia.
       const previo = s.id ? mine.get(s.id) : undefined;
-      const sinCambios = !!previo && previo.provider === s.provider && previo.model === s.model;
+      // «Sin cambios» incluye la llave: quitarle la llave a un paso de pago lo dejaría gastando la llave compartida.
+      const sinCambios = !!previo && previo.provider === s.provider && previo.model === s.model && !previo.apiKey;
       if (!sinCambios) this.exigirLlaveSiNoEsGratuito(s.provider, s.model, !!apiKey);
       return { accountId, position, provider: s.provider, model: s.model, apiKey };
     });

@@ -85,4 +85,15 @@ describe('AiProvidersService', () => {
     await expect(service.replace([{ id: 'a', provider: 'anthropic', model: 'claude-opus-5-5' }])).resolves.toBeDefined();
     await expect(service.replace([{ id: 'a', provider: 'anthropic', model: 'claude-sonnet-5-5' }])).rejects.toThrow(/gratuito|llave/i);
   });
+
+  it('cambiar solo el proveedor de un paso guardado (mismo modelo) vuelve a exigir la regla', async () => {
+    const { service } = setup([{ id: 'a', accountId: 'acc-1', position: 0, provider: 'groq', model: 'gpt-x', apiKey: null }]);
+    await expect(service.replace([{ id: 'a', provider: 'openai', model: 'gpt-x' }])).rejects.toThrow(/gratuito|llave/i);
+  });
+
+  it('quitar la llave a un paso de pago sin tocar proveedor ni modelo no se salta la regla', async () => {
+    const { service } = setup([{ id: 'a', accountId: 'acc-1', position: 0, provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'enc(sk-ant-12345678)' }]);
+    await expect(service.replace([{ id: 'a', provider: 'anthropic', model: 'claude-opus-5-5', apiKey: null }])).rejects.toThrow(/gratuito|llave/i);
+    await expect(service.replace([{ id: 'a', provider: 'anthropic', model: 'claude-opus-5-5' }])).resolves.toBeDefined();
+  });
 });
