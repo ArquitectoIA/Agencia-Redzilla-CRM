@@ -783,6 +783,20 @@ export function usePropuestaIa(conversationId: string) {
   return useQuery({ queryKey: ["inbox", acc, "propuesta-ia", conversationId], queryFn: () => inboxService.propuestaIa(conversationId), enabled: !!acc, staleTime: 0 });
 }
 
+/** Pide a la IA una respuesta para este chat («Sugerir» / «Pedir otra»). La nueva propuesta queda a la vista al instante. */
+export function usePedirPropuestaIa(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => inboxService.suggest(conversationId),
+    onSuccess: (res) => {
+      if (res.id && res.text) qc.setQueryData(["inbox", acc, "propuesta-ia", conversationId], { id: res.id, text: res.text, model: res.model ?? undefined, source: "BUTTON" as const });
+      else toast("La IA no tiene una sugerencia todavía");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
 export function useDescartarPropuestaIa(conversationId: string) {
   const acc = useAcc();
   const qc = useQueryClient();
