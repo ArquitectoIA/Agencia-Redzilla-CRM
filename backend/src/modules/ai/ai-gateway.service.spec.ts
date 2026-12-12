@@ -225,6 +225,35 @@ describe('AiGatewayService (cadena de proveedores)', () => {
       expect(by.p1.call).toHaveBeenCalledTimes(2);
     });
 
+    it('un error cualquiera (p. ej. de red, no AiProviderError) sí pausa el paso', async () => {
+      const { gateway, by } = setup({ steps: cadena3 });
+      (by.p1.call as ReturnType<typeof vi.fn>).mockRejectedValue(new TypeError('fetch failed'));
+      await gateway.run(ctx, req);
+      await gateway.run(ctx, req);
+      expect(by.p1.call).toHaveBeenCalledTimes(1);
+    });
+
+    it('la pausa dura minutos: a 1 minuto sigue en pausa', async () => {
+      vi.useFakeTimers();
+      const { gateway, by } = setup({ steps: cadena3, fails: ['p1'] });
+      await gateway.run(ctx, req);
+      vi.advanceTimersByTime(60_000);
+      await gateway.run(ctx, req);
+      expect(by.p1.call).toHaveBeenCalledTimes(1);
+    });
+
+    it('probar con la llave de la plataforma cuenta para el tope diario y queda registrado; con el tope lleno no llama', async () => {
+      const ok = setup({ steps: [] });
+      expect(await ok.gateway.probe('p1', 'm1', undefined, 'acc')).toMatchObject({ ok: true });
+      expect(ok.usage).toEqual([expect.objectContaining({ provider: 'p1', usesPlatformKey: true, success: true })]);
+      const lleno = setup({ steps: [], platformUsedToday: 3 });
+      expect(await lleno.gateway.probe('p1', 'm1', undefined, 'acc')).toMatchObject({ ok: false, error: expect.stringContaining('tope') });
+      expect(lleno.by.p1.call).not.toHaveBeenCalled();
+      // con llave propia no cuenta ni se bloquea
+      expect(await lleno.gateway.probe('p1', 'm1', 'mi-llave', 'acc')).toMatchObject({ ok: true });
+      expect(lleno.usage).toEqual([]);
+    });
+
     it('un error que no se arregla reintentando no deja al paso fuera de juego', async () => {
       const { gateway, by } = setup({ steps: cadena3 });
       (by.p1.call as ReturnType<typeof vi.fn>).mockRejectedValue(new AiProviderError('petición inválida', 'p1', false));

@@ -173,5 +173,15 @@ describe('Cadena de proveedores de IA (HTTP)', () => {
     it('rechaza un proveedor que no está en el catálogo (400)', async () => {
       await request(app.getHttpServer()).post('/api/ai/providers/test').set(como(propietario)).send({ provider: 'inventado', model: 'm' }).expect(400);
     });
+
+    // Va al final: gasta el cupo por minuto de esta IP en la ruta de probar.
+    it('probar tiene tope bajo por minuto (en 8 llamadas seguidas aparece un 429)', async () => {
+      const codigos: number[] = [];
+      for (let i = 0; i < 8; i++) {
+        const r = await request(app.getHttpServer()).post('/api/ai/providers/test').set(como(propietario)).send({ provider: 'inventado', model: 'x' });
+        codigos.push(r.status);
+      }
+      expect(codigos).toContain(429);
+    });
   });
 });

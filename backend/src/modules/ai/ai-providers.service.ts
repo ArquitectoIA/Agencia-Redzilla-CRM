@@ -55,7 +55,10 @@ export class AiProvidersService {
       // La llave guardada solo se conserva si el paso sigue siendo del mismo proveedor: no viaja a otro.
       const guardada = s.id && mine.get(s.id)?.provider === s.provider ? (mine.get(s.id)?.apiKey ?? null) : null;
       const apiKey = s.apiKey === undefined ? guardada : s.apiKey ? this.crypto.encrypt(s.apiKey) : null;
-      this.exigirLlaveSiNoEsGratuito(s.provider, s.model, !!apiKey);
+      // Un paso ya guardado que no cambia (migrado o existente) se conserva tal cual; la regla es para lo nuevo o lo que se cambia.
+      const previo = s.id ? mine.get(s.id) : undefined;
+      const sinCambios = !!previo && previo.provider === s.provider && previo.model === s.model;
+      if (!sinCambios) this.exigirLlaveSiNoEsGratuito(s.provider, s.model, !!apiKey);
       return { accountId, position, provider: s.provider, model: s.model, apiKey };
     });
     await this.prisma.$transaction([this.prisma.aiProviderStep.deleteMany({ where: { accountId } }), this.prisma.aiProviderStep.createMany({ data })]);
@@ -84,6 +87,6 @@ export class AiProvidersService {
     }
     const apiKey = input.apiKey || (encrypted ? this.crypto.decrypt(encrypted) : undefined);
     this.exigirLlaveSiNoEsGratuito(input.provider, input.model, !!apiKey);
-    return this.gateway.probe(input.provider, input.model, apiKey);
+    return this.gateway.probe(input.provider, input.model, apiKey, accountId);
   }
 }

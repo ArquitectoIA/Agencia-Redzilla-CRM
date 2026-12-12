@@ -141,15 +141,23 @@ export class AiGatewayService {
   }
 
   /** Una llamada mínima para comprobar que un proveedor, modelo y llave responden. No se registra como consumo de la cuenta. */
-  async probe(providerName: string, model: string, apiKey?: string): Promise<{ ok: boolean; ms: number; error?: string }> {
+  /** Con la llave de la plataforma (sin apiKey) y una cuenta, la prueba cuenta para el tope diario y queda registrada. */
+  async probe(providerName: string, model: string, apiKey?: string, accountId?: string): Promise<{ ok: boolean; ms: number; error?: string }> {
     const provider = this.providers.get(providerName);
     if (!provider) return { ok: false, ms: 0, error: 'Proveedor desconocido' };
     if (!apiKey && !provider.hasPlatformKey?.()) return { ok: false, ms: 0, error: 'No hay llave: pega una o pide que se configure la de la plataforma' };
+    const delPlataforma = !apiKey && providerName !== 'mock' && !!accountId;
+    if (delPlataforma && (await this.platformCallsToday(accountId!)) >= env().AI_PLATFORM_DAILY_CAP) {
+      return { ok: false, ms: 0, error: 'Esta cuenta ya usó su tope diario de la llave gratuita de la plataforma' };
+    }
     const started = Date.now();
+    const step: ChainStep = { provider: providerName, model, key: null, isFallback: false };
     try {
-      await provider.call({ system: 'Responde solo: OK', messages: [{ role: 'user', content: 'Hola' }], maxTokens: 16, task: 'LAB', model, apiKey });
+      const result = await provider.call({ system: 'Responde solo: OK', messages: [{ role: 'user', content: 'Hola' }], maxTokens: 16, task: 'LAB', model, apiKey });
+      if (delPlataforma) await this.record({ accountId: accountId!, task: 'LAB' }, step, result, Date.now() - started);
       return { ok: true, ms: Date.now() - started };
     } catch (err) {
+      if (delPlataforma) await this.record({ accountId: accountId!, task: 'LAB' }, step, null, Date.now() - started, (err as Error).message);
       return { ok: false, ms: Date.now() - started, error: (err as Error).message.slice(0, 200) };
     }
   }

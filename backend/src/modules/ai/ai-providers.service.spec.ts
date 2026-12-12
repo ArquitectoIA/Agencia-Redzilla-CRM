@@ -45,19 +45,19 @@ describe('AiProvidersService', () => {
     const { service, prisma, gateway } = setup([{ id: 'ajeno', accountId: 'otra', position: 0, provider: 'groq', model: 'llama-3.3-70b-versatile', apiKey: 'enc(llave-ajena-12345678)' }]);
     await service.test({ provider: 'groq', model: 'llama-3.3-70b-versatile', stepId: 'ajeno' });
     expect(prisma.aiProviderStep.findFirst).toHaveBeenCalledWith({ where: { id: 'ajeno', accountId: 'acc-1' } });
-    expect(gateway.probe).toHaveBeenCalledWith('groq', 'llama-3.3-70b-versatile', undefined);
+    expect(gateway.probe).toHaveBeenCalledWith('groq', 'llama-3.3-70b-versatile', undefined, 'acc-1');
   });
 
   it('probar con la llave guardada de un paso de otro proveedor no la usa', async () => {
     const { service, gateway } = setup([{ id: 'a', accountId: 'acc-1', position: 0, provider: 'openai', model: 'gpt-x', apiKey: 'enc(llave-openai-12345678)' }]);
     await service.test({ provider: 'groq', model: 'llama-3.3-70b-versatile', stepId: 'a' });
-    expect(gateway.probe).toHaveBeenCalledWith('groq', 'llama-3.3-70b-versatile', undefined);
+    expect(gateway.probe).toHaveBeenCalledWith('groq', 'llama-3.3-70b-versatile', undefined, 'acc-1');
   });
 
   it('probar con una llave pegada la usa tal cual', async () => {
     const { service, gateway } = setup([]);
     await service.test({ provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'sk-mia-12345678' });
-    expect(gateway.probe).toHaveBeenCalledWith('anthropic', 'claude-opus-5-5', 'sk-mia-12345678');
+    expect(gateway.probe).toHaveBeenCalledWith('anthropic', 'claude-opus-5-5', 'sk-mia-12345678', 'acc-1');
   });
 
   it('sin llave, un modelo de pago no se prueba con la llave de la plataforma', async () => {
@@ -72,5 +72,17 @@ describe('AiProvidersService', () => {
     expect(prisma.aiProviderStep.createMany.mock.calls[0][0].data[0].apiKey).toBe('enc(AIza-1234567890)');
     await service.replace([{ id: 'a', provider: 'groq', model: 'llama-3.3-70b-versatile' }]);
     expect(prisma.aiProviderStep.createMany.mock.calls[1][0].data[0].apiKey).toBeNull();
+  });
+
+  it('el «:free» solo vale en OpenRouter: en otro proveedor un modelo no listado sigue siendo rechazado', async () => {
+    const { service } = setup([]);
+    await expect(service.replace([{ provider: 'groq', model: 'x:free' }])).rejects.toThrow(/no es gratuito/);
+    await expect(service.replace([{ provider: 'openrouter', model: 'x/y:free' }])).resolves.toBeDefined();
+  });
+
+  it('un paso ya guardado (p. ej. migrado) que no cambia se conserva aunque no sea gratuito; si se cambia el modelo, se exige la regla', async () => {
+    const { service } = setup([{ id: 'a', accountId: 'acc-1', position: 0, provider: 'anthropic', model: 'claude-opus-5-5', apiKey: null }]);
+    await expect(service.replace([{ id: 'a', provider: 'anthropic', model: 'claude-opus-5-5' }])).resolves.toBeDefined();
+    await expect(service.replace([{ id: 'a', provider: 'anthropic', model: 'claude-sonnet-5-5' }])).rejects.toThrow(/gratuito|llave/i);
   });
 });
