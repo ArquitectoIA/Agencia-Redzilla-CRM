@@ -27,6 +27,24 @@ test.describe("Compositor", () => {
     await caja(app).fill("");
   });
 
+  test("en el celular el rayo de respuestas rápidas está en la barra (no dentro del clip) y el «+» trae sugerir con IA", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
+    await abrirChat(app);
+    const campo = (await caja(app).boundingBox())!;
+    const rayo = (await app.getByRole("button", { name: "Respuestas rápidas" }).boundingBox())!;
+    // El rayo está a la derecha del texto, en la misma barra.
+    expect(rayo.x).toBeGreaterThan(campo.x);
+    await app.getByRole("button", { name: "Adjuntar un archivo" }).click();
+    await expect(app.getByRole("menuitem", { name: /Respuestas rápidas/ })).toHaveCount(0);
+    await app.keyboard.press("Escape");
+    // El «+» queda a la izquierda del campo.
+    const mas = (await app.getByRole("button", { name: "Más para responder" }).boundingBox())!;
+    expect(mas.x + mas.width).toBeLessThanOrEqual(campo.x);
+    await app.getByRole("button", { name: "Más para responder" }).click();
+    await expect(app.getByRole("menuitem", { name: /Sugerir respuesta con IA/ })).toBeVisible();
+    await app.keyboard.press("Escape");
+  });
+
   test("elige un emoji buscando una palabra y lo pone donde está el cursor", async ({ app }) => {
     await abrirChat(app);
     await caja(app).fill("Hola  Carlos");

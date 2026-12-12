@@ -88,10 +88,7 @@ export async function modoMensaje(page: Page) {
 
 /** Abre las respuestas rápidas: en el celular están dentro del clip; en el escritorio tienen su botón. */
 export async function abrirRapidas(page: Page) {
-  const boton = page.getByRole("button", { name: "Respuestas rápidas" });
-  if (await boton.count()) return void (await boton.click());
-  await page.getByRole("button", { name: "Adjuntar un archivo" }).click();
-  await page.getByRole("menuitem", { name: /Respuestas rápidas/ }).click();
+  await page.getByRole("button", { name: "Respuestas rápidas" }).click();
 }
 
 /** Abre la biblioteca de archivos: en el celular está dentro del clip; en el escritorio tiene su botón. */

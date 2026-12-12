@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from "react";
-import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, BellOff, Bot, BotOff, ChevronDown, ChevronLeft, Eye, EyeOff, FileText, Sparkles, ChevronRight, Clock, Forward, Loader2, MoreVertical, Paperclip, Star, Tag, X } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, BellOff, Bot, BotOff, ChevronDown, ChevronLeft, Eye, EyeOff, ChevronRight, Clock, Forward, Loader2, MoreVertical, Paperclip, Star, Tag, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { DropdownItem } from "@/components/ui/overlays";
@@ -21,7 +21,7 @@ import { dayLabel } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useGuardarStickerDeMensaje, useMessages, useReaccionar, useDestacarMensaje } from "../hooks/use-inbox";
 import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-presencia";
-import type { ConversationDetail, Message } from "../types";
+import type { Message } from "../types";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
 import { CHANNEL_META } from "./channel-icon";
 import { ChannelIcon } from "./channel-icon";
@@ -34,7 +34,7 @@ import { MessageBubble, type AccionesDeMensaje } from "./message-bubble";
 import { MAX_MENSAJES_REENVIO } from "../lib/reenviar";
 import { NextMessageBar } from "./next-message-bar";
 import { ReenviarDialogo } from "./reenviar-dialogo";
-import { useVentanaCerrada, WindowCountdown } from "./window-countdown";
+import { WindowCountdown } from "./window-countdown";
 
 /** Los plazos que corren en el chat, cada uno con su nombre (primera respuesta, siguiente respuesta, resolución). */
 function InsigniasDePlazo({ conversation }: { conversation: Parameters<typeof plazosDelChat>[0] }) {
@@ -60,25 +60,15 @@ const esArrastreDeArchivos = (e: DragEvent<HTMLElement>) => e.currentTarget.cont
  * Lo que en el escritorio vive en la barra de la caja de respuesta (plantillas, sugerencia de la IA, ocultar notas) y en el celular
  * pasa al menú ⋮ del encabezado, para que la caja de texto quede limpia como la de WhatsApp.
  */
-function OpcionesDeCaja({ conversation, composer }: { conversation: ConversationDetail; composer: RefObject<ManejoDeComposer | null> }) {
-  const ventanaCerrada = useVentanaCerrada(conversation.window);
+function OpcionesDeCaja() {
   const verNotas = useVista((s) => s.verNotas);
   const verSistema = useVista((s) => s.verNotasDelSistema);
   const setVerNotas = useVista((s) => s.setVerNotas);
   const setVerSistema = useVista((s) => s.setVerNotasDelSistema);
-  const puedeEscribir = conversation.send.canSend;
   const [notasAbiertas, setNotasAbiertas] = useState(false);
   const notasVisibles = verNotas || verSistema;
   return (
     <>
-      {conversation.window.applies && !ventanaCerrada && puedeEscribir ? (
-        <DropdownItem onSelect={() => composer.current?.abrirPlantillas()} className="[&_svg]:text-success">
-          <FileText /> Enviar una plantilla
-        </DropdownItem>
-      ) : null}
-      <DropdownItem onSelect={() => composer.current?.sugerir()} className="[&_svg]:text-brand">
-        <Sparkles /> Sugerir respuesta con IA
-      </DropdownItem>
       {/* Las dos opciones de notas se juntan en una: al tocarla se despliegan, sin cerrar el menú. */}
       <DropdownItem
         onSelect={(e) => {
@@ -405,7 +395,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           ) : null}
           {/* El mismo menú que el ⋯ de la fila de la lista; sin «Archivar chat» porque el botón de arriba ya lo hace. */}
           {!readOnly ? (
-            <MenuDelChat c={conversation} active archivada={archivada} sinArchivar={!enCelular} extras={<OpcionesDeCaja conversation={conversation} composer={composer} />}>
+            <MenuDelChat c={conversation} active archivada={archivada} sinArchivar={!enCelular} extras={<OpcionesDeCaja />}>
               <Button size="icon-sm" variant="ghost" aria-label="Más opciones del chat" title="Más opciones">
                 <MoreVertical />
               </Button>

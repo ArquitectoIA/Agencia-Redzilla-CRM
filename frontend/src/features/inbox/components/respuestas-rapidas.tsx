@@ -9,7 +9,7 @@ import type { QuickReply } from "../types";
 import { useGestionarRespuestasRapidas, useQuickReplies } from "../hooks/use-inbox";
 
 /** Botón de respuestas rápidas: lista para insertar y, para quien tiene permiso, crear, editar y borrar. */
-export function RespuestasRapidas({ alElegir, nombre, disabled, abierto: abiertoDeFuera, alCambiarAbierto, ancla = false }: { alElegir: (q: QuickReply) => void; nombre: string; disabled?: boolean; abierto?: boolean; alCambiarAbierto?: (v: boolean) => void; ancla?: boolean }) {
+export function RespuestasRapidas({ alElegir, nombre, disabled, abierto: abiertoDeFuera, alCambiarAbierto }: { alElegir: (q: QuickReply) => void; nombre: string; disabled?: boolean; abierto?: boolean; alCambiarAbierto?: (v: boolean) => void }) {
   const { data: respuestas } = useQuickReplies();
   const rol = useActiveAccount()?.role;
   const puedeGestionar = !!rol && ["OWNER", "ADMIN", "MANAGER"].includes(rol);
@@ -40,14 +40,9 @@ export function RespuestasRapidas({ alElegir, nombre, disabled, abierto: abierto
       side="top"
       className="w-[340px]"
       trigger={
-        ancla ? (
-          // En el celular se abre desde el clip: este punto invisible solo le da al panel dónde apoyarse.
-          <button type="button" tabIndex={-1} aria-hidden className="pointer-events-none size-px opacity-0" />
-        ) : (
-          <Button type="button" size="icon-sm" variant="ghost" aria-label="Respuestas rápidas" title="Respuestas rápidas" disabled={disabled}>
-            <Zap />
-          </Button>
-        )
+        <Button type="button" size="icon-sm" variant="ghost" aria-label="Respuestas rápidas" title="Respuestas rápidas" disabled={disabled}>
+          <Zap />
+        </Button>
       }
     >
       {edicion ? (
