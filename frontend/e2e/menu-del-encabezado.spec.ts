@@ -37,7 +37,7 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     expect((await cab.boundingBox())!.height).toBeLessThanOrEqual(65);
   });
 
-  test("en el celular, el ⋮ ordena: etiquetas, favoritos y archivar; y trae plantilla, sugerir y ocultar notas", async ({ app }) => {
+  test("en el celular, el ⋮ va por grupos: sin etiquetas, plantilla y sugerir abajo, y las notas en una sola opción que se despliega", async ({ app }) => {
     test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
     await abrirChat(app);
     const cab = encabezado(app);
@@ -47,11 +47,21 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     const nombres = await itemsDelMenu(app);
     const pos = (re: RegExp) => nombres.findIndex((n) => re.test(n));
     expect(pos(/no leído|leído/)).toBeGreaterThanOrEqual(0);
-    expect(pos(/Etiquetas/)).toBeGreaterThan(pos(/no leído|leído/));
-    expect(pos(/favoritos/)).toBeGreaterThan(pos(/Etiquetas/));
+    // Etiquetas ya no está en el menú del celular.
+    expect(pos(/Etiquetas/)).toBe(-1);
+    expect(pos(/favoritos/)).toBeGreaterThan(pos(/no leído|leído/));
     expect(pos(/Archivar chat/)).toBeGreaterThan(pos(/favoritos/));
-    expect(pos(/Bloquear conta/)).toBeGreaterThan(pos(/Archivar chat/));
-    for (const esperado of [/Sugerir respuesta con IA/, /Ocultar notas de asesores/, /Ocultar notas del sistema/]) expect(nombres.some((n) => esperado.test(n)), String(esperado)).toBe(true);
+    expect(pos(/recordatorio/)).toBeGreaterThan(pos(/Archivar chat/));
+    expect(pos(/Sugerir respuesta con IA/)).toBeGreaterThan(pos(/recordatorio/));
+    expect(pos(/^Notas/)).toBeGreaterThan(pos(/Sugerir respuesta con IA/));
+    expect(pos(/Bloquear conta/)).toBeGreaterThan(pos(/^Notas/));
+    // Las dos opciones de notas no están sueltas: aparecen al tocar «Notas», y el menú sigue abierto.
+    expect(pos(/notas de asesores|notas del sistema/)).toBe(-1);
+    await app.getByRole("menuitem", { name: /^Notas/ }).click();
+    await expect(app.getByRole("menuitem", { name: "Ocultar notas de asesores" })).toBeVisible();
+    await expect(app.getByRole("menuitem", { name: "Ocultar notas del sistema" })).toBeVisible();
+    await app.getByRole("menuitem", { name: "Ocultar notas de asesores" }).click();
+    await expect(app.getByRole("menuitem", { name: "Mostrar notas de asesores" })).toBeVisible();
   });
 
   test("el menú del ⋮ trae lo mismo que el de la fila, menos «Archivar chat»", async ({ app }) => {
@@ -72,6 +82,7 @@ test.describe("Encabezado del chat: botón ⋮", () => {
   });
 
   test("«Etiquetas…» del ⋮ abre la ventana de etiquetas del chat", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) < 640, "En el celular el ⋮ ya no trae «Etiquetas…»");
     await abrirChat(app);
     await mas(app).click();
     await app.getByRole("menuitem", { name: /^Etiquetas/ }).click();

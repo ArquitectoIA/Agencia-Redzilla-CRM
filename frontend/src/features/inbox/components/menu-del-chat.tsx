@@ -73,7 +73,7 @@ export function MenuDelChat({
     </DropdownItem>
   );
   const favoritoItem = puedeBloquear ? (
-    <DropdownItem onSelect={() => personal.favorito.mutate(!c.favorite)}>
+    <DropdownItem onSelect={() => personal.favorito.mutate(!c.favorite)} className={celular ? "[&_svg]:text-warning" : undefined}>
       <Star /> {c.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
     </DropdownItem>
   ) : null;
@@ -129,19 +129,21 @@ export function MenuDelChat({
           )}
           {celular ? null : favoritoItem}
           {celular ? null : etiquetasItem}
+          {/* Celular, por grupos: lo del chat (arriba), favoritos y archivar, y las herramientas al final. «Etiquetas» ya está en el encabezado. */}
           {celular ? (
             <>
-              {etiquetasItem}
+              <DropdownSeparator />
               {favoritoItem}
               {archivarItem}
             </>
           ) : null}
-          {celular ? extras : null}
+          {celular ? <DropdownSeparator /> : null}
           {puedeBloquear ? (
-            <DropdownItem onSelect={() => setProgramando(true)}>
+            <DropdownItem onSelect={() => setProgramando(true)} className={celular ? "[&_svg]:text-info" : undefined}>
               <AlarmClock /> Programar recordatorio…
             </DropdownItem>
           ) : null}
+          {celular ? extras : null}
           {puedeBloquear ? (
             <>
               <DropdownSeparator />
