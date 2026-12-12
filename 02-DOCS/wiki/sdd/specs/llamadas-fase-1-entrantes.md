@@ -7,7 +7,7 @@ timestamp: 2026-12-11T12:00:00Z
 topic: sdd
 slug: llamadas-fase-1-entrantes
 status: approved
-branch: docs/llamadas-fase-1-spec
+branch: docs/llamadas-fase-1-plan
 ---
 
 # Spec — Llamadas de WhatsApp que entran (fase 1)

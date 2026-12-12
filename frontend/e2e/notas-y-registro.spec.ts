@@ -42,13 +42,14 @@ test.describe("Notas y registro de acciones", () => {
 
   test("activar y desactivar el bot deja escrito en el chat quién lo hizo", async ({ app }) => {
     const ficha = await abrirChatConFicha(app);
-    const interruptor = ficha.getByRole("switch", { name: "Agente de IA en esta conversación" });
+    // El interruptor de la IA vive en el encabezado del chat, no en la ficha.
+    await cerrarFicha(app);
+    const interruptor = app.getByRole("switch", { name: "Agente de IA en esta conversación" });
     const antes = await interruptor.getAttribute("aria-checked");
     await interruptor.click();
     await expect(app.getByText(/(activó|desactivó|devolvió el chat a la IA)/).last()).toBeVisible();
     if ((await interruptor.getAttribute("aria-checked")) !== antes) await interruptor.click();
     await expect(app.getByText(/ (activó el bot|desactivó el bot|devolvió el chat a la IA)/).last()).toBeVisible();
-    await cerrarFicha(app);
   });
 });
 

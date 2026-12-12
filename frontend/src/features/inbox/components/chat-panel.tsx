@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
-import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, BellOff, Bot, ChevronLeft, ChevronRight, Clock, Forward, Loader2, MoreVertical, Paperclip, Star, Tag, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, BellOff, Bot, BotOff, ChevronLeft, ChevronRight, Clock, Forward, Loader2, MoreVertical, Paperclip, Star, Tag, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { botAtiende } from "../lib/resumen";
@@ -60,6 +60,10 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const { data: conversation, isPending } = useConversation(conversationId);
   const { data: messages } = useMessages(conversationId);
   const actions = useConversationActions(conversationId);
+  // Al abrir la ficha del cliente desde aquí, «atrás» debe volver a este mismo chat y no a la lista de contactos.
+  const consultaActual = useSearchParams().toString();
+  const dondeEstoy = usePathname() + (consultaActual ? `?${consultaActual}` : "");
+  const volverAqui = `?volver=${encodeURIComponent(dondeEstoy)}`;
   const personal = useEstadoPersonal(conversationId);
   const router = useRouter();
   const [etiquetando, setEtiquetando] = useState(false);
@@ -306,7 +310,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               <span data-testid="cuenta-del-chat" role="img" title={cuenta} aria-label={cuenta} className="grid size-5 shrink-0 place-items-center">
                 <ChannelIcon type={conversation.channel.type} className="size-4" />
               </span>
-              <Link href={hrefContacto ?? `/contactos/${conversation.personId}`} title={conversation.person.name ?? undefined} className="min-w-0 truncate font-semibold hover:underline">
+              <Link href={hrefContacto ?? `/contactos/${conversation.personId}${volverAqui}`} title={conversation.person.name ?? undefined} className="min-w-0 truncate font-semibold hover:underline">
                 {conversation.person.name ?? "Sin nombre"}
               </Link>
               {/* Lo que antes decía la campana: si el chat está silenciado o en favoritos. */}
@@ -315,6 +319,24 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             </div>
             <DatosDelCliente identificadores={conversation.person.identifiers} canal={conversation.channel.type} />
           </div>
+          {/* El agente de IA se enciende o se pausa aquí, a un toque, sin abrir la ficha. */}
+          {!readOnly ? (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={botAtiende(conversation)}
+              aria-label="Agente de IA en esta conversación"
+              title={botAtiende(conversation) ? "IA atendiendo: pulsa para pausarla en este chat" : conversation.aiState === "HANDED_OFF" ? "Entregada a un asesor: pulsa para devolver el chat a la IA" : "IA en pausa: pulsa para activarla en este chat"}
+              disabled={actions.setAi.isPending}
+              onClick={() => actions.setAi.mutate(!botAtiende(conversation))}
+              className={cn(
+                "inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] font-semibold ring-1 ring-inset transition disabled:opacity-50 max-sm:size-8 max-sm:justify-center max-sm:px-0",
+                botAtiende(conversation) ? "bg-success/15 text-success ring-success/40" : "bg-surface-2 text-muted ring-border hover:text-foreground",
+              )}
+            >
+              {botAtiende(conversation) ? <Bot className="size-4" /> : <BotOff className="size-4" />} <span className="max-sm:hidden">IA</span>
+            </button>
+          ) : null}
           {!readOnly ? (
             <Button size="sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" title="Etiquetas de esta conversación">
               <Tag />

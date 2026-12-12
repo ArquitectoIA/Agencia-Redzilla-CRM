@@ -3,13 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, LayoutGrid, List, Plus, Rows3, Volume2, VolumeX, X } from "lucide-react";
+import { LayoutGrid, List, Plus, Rows3, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Segmented, Skeleton } from "@/components/ui/primitives";
 import { PageHeader } from "@/components/layout/page-header";
 import { useActiveAccount } from "@/features/auth/store/session.store";
-import { ContactProfilePage } from "@/features/contacts/components/contact-profile-page";
-import { ChatPanel } from "@/features/inbox/components/chat-panel";
 import { useMemberMap } from "@/features/team";
 import { formatMoney, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -21,6 +19,7 @@ import type { BoardCard } from "../types";
 import { BarraDeFiltros } from "./barra-de-filtros";
 import { KanbanBoard } from "./kanban-board";
 import { AgregarContactosDialog } from "./agregar-contactos-dialog";
+import { PanelesDelContacto } from "./paneles-del-contacto";
 import { NewOpportunityDialog } from "./new-opportunity-dialog";
 import { SelectorDeEmbudos } from "./selector-de-embudos";
 
@@ -67,7 +66,7 @@ export function PipelinePage() {
   const buscado = useRetardado(filtros.search);
   const query = useMemo(() => consultaDeFiltros({ ...filtros, search: buscado }, embudoActivo?.id), [filtros, buscado, embudoActivo?.id]);
   const { data: board, isPending } = useBoard(query);
-  const list = useQuery({ queryKey: ["pipeline", account?.id, "list", embudoActivo?.id, tab, filtros.ownerId], queryFn: () => pipelineService.list({ pipelineId: embudoActivo?.id, status: tab, ownerId: filtros.ownerId || undefined }), enabled: view === "list" && !!embudoActivo });
+  const list = useQuery({ queryKey: ["pipeline", account?.id, "list", embudoActivo?.id, tab, filtros.asesores], queryFn: () => pipelineService.list({ pipelineId: embudoActivo?.id, status: tab, ownerId: filtros.asesores.length ? filtros.asesores.join(",") : undefined }), enabled: view === "list" && !!embudoActivo });
   const total = board?.columns.reduce((s, c) => s + c.count, 0) ?? 0;
   const openTotal = board?.columns.filter((c) => c.stage.kind === "OPEN").reduce((s, c) => s + c.total, 0) ?? 0;
   const lineaSinEmbudo = !!pipelines && !!linea && !pipelines.some((p) => (linea === "sin" ? !p.channelId : p.channelId === linea));
@@ -122,7 +121,7 @@ export function PipelinePage() {
   const verInfo = (card: BoardCard) => router.push(hrefContacto(card.personId));
 
   return (
-    <div className={cn("flex h-full flex-col", conChat && conFicha && "lg:pr-[min(700px,50vw)]", conChat && !conFicha && "lg:pr-[min(760px,56vw)]", !conChat && conFicha && "lg:pr-[min(600px,42vw)]")}>
+    <div className={cn("flex h-full flex-col transition-[padding] duration-300 ease-out", conChat && conFicha && "lg:pr-[min(700px,50vw)]", conChat && !conFicha && "lg:pr-[min(760px,56vw)]", !conChat && conFicha && "lg:pr-[min(600px,42vw)]")}>
       <div className="px-4 pt-6 pb-4 md:px-8 md:pt-8">
         <PageHeader
           title="Embudo de ventas"
@@ -248,48 +247,22 @@ export function PipelinePage() {
             </div>
           )}
         </div>
-        {/* La hoja de vida del contacto, a la derecha. Si se abre el chat, ella se corre a la izquierda del chat y no se cierra. */}
-        {fichaVisible && view === "board" ? (
-          <aside
-            aria-label="Hoja de vida del contacto"
-            data-panel-ficha
-            className={cn("fixed inset-y-0 right-0 z-30 w-full overflow-y-auto border-l border-border bg-background shadow-pop [scrollbar-gutter:stable]", conChat ? "lg:right-[min(700px,50vw)] lg:w-[min(480px,34vw)]" : "lg:w-[min(600px,42vw)]")}
-          >
-            <button
-              type="button"
-              onClick={() => setFicha(null)}
-              aria-label="Cerrar la hoja de vida"
-              title="Cerrar la hoja de vida"
-              className="absolute top-4 right-4 z-10 grid size-9 cursor-pointer place-items-center rounded-full bg-surface text-muted shadow-card transition hover:bg-surface-2 hover:text-foreground"
-            >
-              <X className="size-4" />
-            </button>
-            <ContactProfilePage
-              key={fichaVisible}
-              personId={fichaVisible}
-              variant="panel"
-              canalId={embudoActivo?.channelId ?? undefined}
-              hrefPaginaCompleta={hrefContacto(fichaVisible)}
-              onChat={(id) => setChat({ id, personId: fichaVisible })}
-            />
-          </aside>
-        ) : null}
-        {/* El chat ocupa toda la derecha, de arriba a abajo, con la misma medida sin importar lo largo que sea. */}
-        {chatVisible && view === "board" ? (
-          <aside aria-label="Chat del contacto" data-panel-chat className={cn("fixed inset-y-0 right-0 z-40 w-full", conFicha ? "lg:w-[min(700px,50vw)]" : "lg:w-[min(760px,56vw)]")}>
-            <button
-              type="button"
-              onClick={() => setChat(null)}
-              aria-label="Ocultar el chat"
-              title="Ocultar el chat"
-              className="absolute top-1/2 -left-8 z-10 hidden h-28 w-8 -translate-y-1/2 cursor-pointer place-items-center rounded-l-xl border-2 border-r-0 border-brand bg-brand text-brand-foreground shadow-pop ring-4 ring-brand/20 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand lg:grid"
-            >
-              <ChevronRight className="size-6" strokeWidth={3} />
-            </button>
-            <div className="flex h-full min-h-0 flex-col overflow-hidden border-l border-border bg-surface shadow-pop [&>*]:h-full [&>*]:min-h-0">
-              <ChatPanel key={chatVisible.id} conversationId={chatVisible.id} enPanel onCerrar={() => setChat(null)} hrefContacto={hrefContacto(chatVisible.personId)} />
-            </div>
-          </aside>
+        {/* Hoja de vida y chat a la derecha, con la flecha hacia atrás que oculta los dos. */}
+        {view === "board" ? (
+          <PanelesDelContacto
+            fichaId={fichaVisible}
+            chat={chatVisible}
+            canalId={embudoActivo?.channelId ?? undefined}
+            hrefPaginaCompleta={hrefContacto}
+            hrefContacto={hrefContacto}
+            onAbrirChat={(id, personId) => setChat({ id, personId })}
+            onCerrarFicha={() => setFicha(null)}
+            onCerrarChat={() => setChat(null)}
+            onOcultarTodo={() => {
+              setChat(null);
+              setFicha(null);
+            }}
+          />
         ) : null}
       </div>
       {embudoActivo ? <AgregarContactosDialog open={!!agregando} onOpenChange={(v) => !v && setAgregando(null)} pipelineId={embudoActivo.id} pipelineName={embudoActivo.name} conLinea={!!embudoActivo.channelId} stageId={agregando?.id} stageName={agregando?.name} /> : null}

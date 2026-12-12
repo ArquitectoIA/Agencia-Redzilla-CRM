@@ -68,7 +68,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
     items: [
       { href: "/automatizaciones", label: "Flujos", icon: Workflow, roles: ["OWNER", "ADMIN", "MANAGER"] },
       { href: "/difusiones", label: "Difusiones", icon: Megaphone, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"], permiso: "difusiones" },
-      { href: "/agente-ia", label: "Agente IA", icon: Bot, roles: ["OWNER", "ADMIN", "MANAGER"] },
+      { href: "/agente-ia", label: "Agente IA", icon: Bot, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"] },
       INFORMES,
     ],
   },

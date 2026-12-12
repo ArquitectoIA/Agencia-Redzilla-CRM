@@ -141,7 +141,7 @@ test.describe("Icono del bot en la fila", () => {
     });
   });
 
-  test("el icono de la fila y el panel de la derecha dicen lo mismo", async ({ app }) => {
+  test("el icono de la fila y el interruptor del encabezado dicen lo mismo", async ({ app }) => {
     await app.route(/\/api\/conversations\?.*$/, async (route) => {
       const res = await route.fetch();
       const json = await res.json();
@@ -157,11 +157,8 @@ test.describe("Icono del bot en la fila", () => {
     const primera = filas(app).first();
     await expect(primera.locator('[aria-label^="Bot desactivado"]')).toBeVisible();
     await primera.click();
-    // La ficha puede estar cerrada según el ancho y lo que se eligió antes: se abre si hace falta.
-    const verFicha = app.getByRole("button", { name: "Ver ficha" });
-    await expect(verFicha.or(app.getByRole("button", { name: "Ocultar ficha" }))).toBeVisible();
-    if (await verFicha.isVisible()) await verFicha.click();
-    await expect(app.getByRole("complementary", { name: "Ficha del contacto" }).getByText("En pausa", { exact: true })).toBeVisible();
+    // El interruptor del encabezado del chat dice lo mismo que el icono de la fila: la IA está en pausa.
+    await expect(app.locator("header").getByRole("switch", { name: "Agente de IA en esta conversación" })).toHaveAttribute("aria-checked", "false");
   });
 
   test("el icono se ve de un tamaño claro, con su recuadro, y no solo un trazo fino", async ({ app }) => {
