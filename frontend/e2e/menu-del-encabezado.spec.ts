@@ -37,17 +37,20 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     expect((await cab.boundingBox())!.height).toBeLessThanOrEqual(65);
   });
 
-  test("en el celular, el ⋮ va por grupos: sin etiquetas, plantilla y sugerir fuera (van en el «+» de la caja), y las notas en una sola opción que se despliega", async ({ app }) => {
+  test("en el celular, el ⋮ va por grupos: «Programar» arriba y resaltado, sin etiquetas (van en la franja del chat), plantilla y sugerir fuera (van en el «+» de la caja), y las notas en una sola opción que se despliega", async ({ app }) => {
     test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
     await abrirChat(app);
     const cab = encabezado(app);
     await expect(cab.getByRole("button", { name: "Etiquetas" })).toBeHidden();
     await expect(cab.getByRole("button", { name: /^(Archivar|Desarchivar)$/ })).toBeHidden();
+    // «Etiquetas» ocupa en la franja del chat el lugar que tenía «Programar».
+    await expect(app.getByRole("button", { name: "Etiquetas", exact: true })).toBeVisible();
     await mas(app).click();
     const nombres = await itemsDelMenu(app);
     const pos = (re: RegExp) => nombres.findIndex((n) => re.test(n));
-    expect(pos(/no leído|leído/)).toBeGreaterThanOrEqual(0);
-    // Etiquetas ya no está en el menú del celular.
+    expect(pos(/^Programar$/)).toBe(0);
+    expect(pos(/no leído|leído/)).toBeGreaterThan(0);
+    // Etiquetas no está en el menú del chat del celular.
     expect(pos(/Etiquetas/)).toBe(-1);
     expect(pos(/favoritos/)).toBeGreaterThan(pos(/no leído|leído/));
     expect(pos(/Archivar chat/)).toBeGreaterThan(pos(/favoritos/));
@@ -89,6 +92,17 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     await app.getByRole("menuitem", { name: /^Etiquetas/ }).click();
     await expect(app.getByRole("dialog", { name: "Etiquetas" })).toBeVisible();
     await app.keyboard.press("Escape");
+  });
+
+  test("en el celular, «Etiquetas» de la franja abre la ventana de etiquetas y «Programar» del ⋮ abre su ventana", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
+    await abrirChat(app);
+    await app.getByRole("button", { name: "Etiquetas", exact: true }).click();
+    await expect(app.getByRole("dialog", { name: "Etiquetas" })).toBeVisible();
+    await app.keyboard.press("Escape");
+    await mas(app).click();
+    await app.getByRole("menuitem", { name: "Programar", exact: true }).click();
+    await expect(app.getByRole("dialog", { name: /Programar/ })).toBeVisible();
   });
 
   test("«Bloquear contacto» del ⋮ abre su ventana y «Programar recordatorio» ya no está", async ({ app }) => {

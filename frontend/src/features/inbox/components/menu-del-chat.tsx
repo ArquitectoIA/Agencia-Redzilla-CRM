@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, ArchiveRestore, Bell, BellOff, Eraser, MailCheck, MailOpen, Pin, PinOff, ShieldBan, ShieldCheck, Star, Tag, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, CalendarClock, Eraser, MailCheck, MailOpen, Pin, PinOff, ShieldBan, ShieldCheck, Star, Tag, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownSub, DropdownSubContent, DropdownSubTrigger, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -27,6 +27,7 @@ export function MenuDelChat({
   abierto,
   onAbiertoChange,
   extras,
+  onProgramar,
   children,
 }: {
   c: ConversationListItem;
@@ -38,6 +39,8 @@ export function MenuDelChat({
   onAbiertoChange?: (v: boolean) => void;
   /** Opciones de más para el celular (el encabezado del chat las pasa aquí en vez de dejarlas en la caja de respuesta). */
   extras?: ReactNode;
+  /** Solo el encabezado del chat: en el celular «Programar» va en este menú, resaltado y arriba de todo. */
+  onProgramar?: () => void;
   children: ReactNode;
 }) {
   const personal = useEstadoPersonal(c.id);
@@ -86,6 +89,14 @@ export function MenuDelChat({
       <DropdownMenu open={menuAbierto} onOpenChange={setMenuAbierto}>
         <DropdownTrigger asChild>{children}</DropdownTrigger>
         <DropdownContent align="end">
+          {celular && onProgramar ? (
+            <>
+              <DropdownItem onSelect={onProgramar} className="font-semibold text-warning data-[highlighted]:bg-warning/10 [&_svg]:text-warning">
+                <CalendarClock /> Programar
+              </DropdownItem>
+              <DropdownSeparator />
+            </>
+          ) : null}
           {celular ? null : archivarItem}
           {puedeBloquear ? (
             c.muted ? (
@@ -127,10 +138,11 @@ export function MenuDelChat({
           )}
           {celular ? null : favoritoItem}
           {celular ? null : etiquetasItem}
-          {/* Celular, por grupos: lo del chat (arriba), favoritos y archivar, y las herramientas al final. «Etiquetas» ya está en el encabezado. */}
+          {/* Celular, por grupos: lo del chat (arriba), favoritos y archivar, y las herramientas al final. «Etiquetas» ya está en la franja del chat, así que solo se repite en el menú de la fila. */}
           {celular ? (
             <>
               <DropdownSeparator />
+              {onProgramar ? null : etiquetasItem}
               {favoritoItem}
               {archivarItem}
             </>

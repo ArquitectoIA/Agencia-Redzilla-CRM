@@ -83,6 +83,16 @@ export async function modoNota(page: Page) {
   await page.getByRole("menuitem", { name: /Nota interna/ }).click();
 }
 
+/** Abre la ventana «Programar»: en el celular está en el menú ⋮ del chat; en el escritorio, en la franja de arriba. */
+export async function irAProgramar(page: Page) {
+  if ((page.viewportSize()?.width ?? 1280) < 640) {
+    await page.getByRole("button", { name: "Más opciones del chat" }).click();
+    await page.getByRole("menuitem", { name: "Programar", exact: true }).click();
+  } else {
+    await page.getByRole("button", { name: "Programar", exact: true }).first().click();
+  }
+}
+
 /** Vuelve la caja a «Mensaje»: en el celular apaga el botón de nota; en el escritorio toca la pestaña «Mensaje». */
 export async function modoMensaje(page: Page) {
   const nota = page.getByRole("button", { name: "Nota interna" });

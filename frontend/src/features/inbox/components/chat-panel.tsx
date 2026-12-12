@@ -104,6 +104,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const personal = useEstadoPersonal(conversationId);
   const router = useRouter();
   const [etiquetando, setEtiquetando] = useState(false);
+  const [programando, setProgramando] = useState(false);
   const account = useActiveAccount();
   const me = useSession((s) => s.user);
   const members = useMemberMap();
@@ -395,7 +396,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           ) : null}
           {/* El mismo menú que el ⋯ de la fila de la lista; sin «Archivar chat» porque el botón de arriba ya lo hace. */}
           {!readOnly ? (
-            <MenuDelChat c={conversation} active archivada={archivada} sinArchivar={!enCelular} extras={<OpcionesDeCaja />}>
+            <MenuDelChat c={conversation} active archivada={archivada} sinArchivar={!enCelular} extras={<OpcionesDeCaja />} onProgramar={() => setProgramando(true)}>
               <Button size="icon-sm" variant="ghost" aria-label="Más opciones del chat" title="Más opciones">
                 <MoreVertical />
               </Button>
@@ -418,7 +419,15 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           ) : null}
           <WindowCountdown window={conversation.window} />
         </div>
-        {!readOnly ? <NextMessageBar conversationId={conversation.id} channelType={conversation.channel.type} nombre={conversation.person.name} window={conversation.window} /> : null}
+        {/* Celular: «Etiquetas» ocupa el lugar que tenía «Programar» (que ahora vive en el menú ⋮), a la derecha de la ventana. */}
+        {!readOnly && enCelular ? (
+          <Button size="sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" className="ml-auto mr-2 text-muted">
+            <Tag /> Etiquetas
+          </Button>
+        ) : null}
+        {!readOnly ? (
+          <NextMessageBar conversationId={conversation.id} channelType={conversation.channel.type} nombre={conversation.person.name} window={conversation.window} abierto={programando} onAbiertoChange={setProgramando} />
+        ) : null}
         </div>
 
         <div className="relative flex min-h-0 flex-1 flex-col">

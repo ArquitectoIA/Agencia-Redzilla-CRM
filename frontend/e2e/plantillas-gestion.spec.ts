@@ -1,5 +1,5 @@
 import type { Page, Request } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, test, USUARIOS } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, irAProgramar, test, USUARIOS } from "./fixtures";
 
 /**
  * Plantillas, parte 2 (spec plantillas-gestion): crear, editar, borrar, subir el archivo y dar el permiso.
@@ -461,7 +461,7 @@ test.describe("Plantilla con archivo en la conversación", () => {
     await app.route("**/api/conversations/*/templates", (route) => route.fulfill({ json: [fija, sinFijo] }));
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
-    await app.getByRole("button", { name: "Programar", exact: true }).first().click();
+    await irAProgramar(app);
     await app.getByRole("dialog", { name: /Programar/ }).getByRole("radio", { name: /^Plantilla/ }).click();
     const opciones = app.getByRole("dialog", { name: /Programar/ }).getByRole("combobox", { name: "Plantilla" }).getByRole("option");
     await expect(opciones).toHaveText(["Elige una plantilla…", "oferta_con_imagen (es)"]);
