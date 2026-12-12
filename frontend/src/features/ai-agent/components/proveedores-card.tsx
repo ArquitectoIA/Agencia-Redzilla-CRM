@@ -118,7 +118,7 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
         action={
           <div className="flex flex-wrap justify-end gap-2">
             {role === "INTERNO" ? (
-              <Button size="sm" variant="ghost" onClick={() => guardar.mutate([])} loading={guardar.isPending} disabled={creando}>
+              <Button size="sm" variant="ghost" onClick={() => window.confirm("Se borrará la cadena propia del trabajo interno y las llaves guardadas en ella. ¿Seguir?") && guardar.mutate([])} loading={guardar.isPending} disabled={creando}>
                 Usar la cadena de atención al cliente
               </Button>
             ) : null}

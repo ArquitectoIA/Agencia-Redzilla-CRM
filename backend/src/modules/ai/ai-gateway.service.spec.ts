@@ -316,11 +316,19 @@ describe('AiGatewayService (cadena de proveedores)', () => {
       expect(by.groq.call).toHaveBeenCalledTimes(1);
     });
 
-    it('la pausa de un paso de atención no afecta al mismo proveedor en la cadena interna de otra cuenta', async () => {
-      const { gateway, by } = setup({ steps: [{ provider: 'p1', model: 'm1', role: 'ATENCION' }, { provider: 'p2', model: 'm2', role: 'ATENCION' }], fails: ['p1'] });
-      await gateway.run({ accountId: 'acc', task: 'REPLY' }, req);
-      await gateway.run({ accountId: 'acc', task: 'REPLY' }, req);
-      expect(by.p1.call).toHaveBeenCalledTimes(1);
+    it('la pausa es por rol: que falle un proveedor en las tareas internas no lo saca de juego en la atención al cliente', async () => {
+      const { gateway, by } = setup({
+        steps: [
+          { provider: 'p1', model: 'm1', role: 'INTERNO' },
+          { provider: 'p3', model: 'm3', role: 'INTERNO' },
+          { provider: 'p1', model: 'm1', role: 'ATENCION' },
+          { provider: 'p2', model: 'm2', role: 'ATENCION' },
+        ],
+        fails: ['p1'],
+      });
+      await gateway.run({ accountId: 'acc', task: 'SUMMARIZE' }, req); // p1 falla en lo interno y se pausa ahí
+      await gateway.run({ accountId: 'acc', task: 'REPLY' }, req); // en atención p1 se intenta igual
+      expect(by.p1.call).toHaveBeenCalledTimes(2);
     });
   });
 });

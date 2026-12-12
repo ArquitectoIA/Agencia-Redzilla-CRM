@@ -3,6 +3,8 @@
  * (plan agente-ia-roles-y-orden, T001 y T003): cada rol tiene su cadena, el interno sin cadena usa la de atención,
  * solo dueño y administrador, y una cuenta no toca a otra.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Test } from '@nestjs/testing';
 import { StandardSchemaValidationPipe, type INestApplication } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -83,6 +85,12 @@ describe('Cadena de proveedores por rol (HTTP)', () => {
     await prisma.aiProviderStep.create({ data: { accountId: propietario.accountId, role: 'ATENCION', position: 0, provider: 'groq', model: 'llama-3.3-70b-versatile' } });
     await expect(prisma.aiProviderStep.create({ data: { accountId: propietario.accountId, role: 'INTERNO', position: 0, provider: 'groq', model: 'llama-3.3-70b-versatile' } })).resolves.toBeDefined();
     await expect(prisma.aiProviderStep.create({ data: { accountId: propietario.accountId, role: 'INTERNO', position: 0, provider: 'gemini', model: 'gemini-2.0-flash' } })).rejects.toThrow();
+  });
+
+  it('la migración deja los pasos que ya existían como atención al cliente (el SQL fija el valor por defecto y no toca posiciones ni llaves)', () => {
+    const sql = readFileSync(join(__dirname, '../prisma/migrations/20261219090000_ia_roles_en_proveedores/migration.sql'), 'utf8');
+    expect(sql).toContain(`ADD COLUMN "role" "AiProviderRole" NOT NULL DEFAULT 'ATENCION'`);
+    expect(sql).not.toMatch(/UPDATE|DELETE|TRUNCATE/i);
   });
 
   it('un paso sin rol indicado queda como atención al cliente (lo que hacen las filas anteriores a la migración)', async () => {

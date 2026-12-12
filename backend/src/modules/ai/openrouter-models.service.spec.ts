@@ -24,6 +24,14 @@ describe('OpenRouterModelsService', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('dos consultas a la vez con la caché vacía hacen una sola llamada a OpenRouter', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respuesta({ data: [{ id: 'a/b:free', context_length: 1 }] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const svc = new OpenRouterModelsService();
+    await Promise.all([svc.freeModels(), svc.freeModels()]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('si OpenRouter falla, responde la lista de respaldo (que incluye Nemotron) y no lanza', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('sin red')));
     const lista = await new OpenRouterModelsService().freeModels();

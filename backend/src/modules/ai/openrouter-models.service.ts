@@ -22,9 +22,16 @@ const ESPERA_MS = 4_000;
 export class OpenRouterModelsService {
   private readonly logger = new Logger(OpenRouterModelsService.name);
   private cache: { at: number; models: string[] } | null = null;
+  private enCurso: Promise<string[]> | null = null;
 
   async freeModels(): Promise<string[]> {
     if (this.cache && Date.now() - this.cache.at < CACHE_MS) return this.cache.models;
+    // Varias pantallas a la vez comparten una sola consulta.
+    this.enCurso ??= this.consultar().finally(() => (this.enCurso = null));
+    return this.enCurso;
+  }
+
+  private async consultar(): Promise<string[]> {
     try {
       const res = await fetch(URL_MODELOS, { signal: AbortSignal.timeout(ESPERA_MS) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);

@@ -90,12 +90,14 @@ export class AiGatewayService {
     if (cfg.monthlyBudgetUsd && (await this.monthSpendUsd(ctx.accountId)) >= Number(cfg.monthlyBudgetUsd)) {
       throw new AiBudgetExceededError();
     }
-    const chain = await this.resolveChain(ctx.accountId, roleOfTask(ctx.task));
+    const role = roleOfTask(ctx.task);
+    const chain = await this.resolveChain(ctx.accountId, role);
     const platformUsedToday = chain.some((s) => this.usesPlatformKey(s)) ? await this.platformCallsToday(ctx.accountId) : 0;
     const dailyCap = env().AI_PLATFORM_DAILY_CAP;
     const errors: string[] = [];
     for (const [index, step] of chain.entries()) {
-      const circuitKey = `${ctx.accountId}:${step.provider}:${step.model}`;
+      // La pausa es por rol: un lote de tareas internas que falla no debe sacar de juego a la IA que atiende al cliente.
+      const circuitKey = `${ctx.accountId}:${role}:${step.provider}:${step.model}`;
       const openUntil = this.circuit.get(circuitKey);
       const isLast = index === chain.length - 1;
       // El último paso nunca se salta por pausa: es la última oportunidad de responder.

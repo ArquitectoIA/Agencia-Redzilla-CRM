@@ -2,12 +2,15 @@ import { AiProvidersService } from './ai-providers.service.js';
 
 vi.mock('../../common/context/tenant-context.js', () => ({ TenantContext: { current: () => ({ accountId: 'acc-1', role: 'OWNER' }) } }));
 
-type Row = { id: string; accountId: string; position: number; provider: string; model: string; apiKey: string | null };
+type Row = { id: string; accountId: string; position: number; provider: string; model: string; apiKey: string | null; role?: 'ATENCION' | 'INTERNO' };
 
 function setup(rows: Row[], defaults: { provider: string; model: string; key: null; isFallback: boolean }[] = []) {
   const prisma = {
     aiProviderStep: {
-      findMany: vi.fn().mockImplementation(async ({ where }: { where: { accountId: string } }) => rows.filter((r) => r.accountId === where.accountId)),
+      // Como la base: filtra por cuenta, por rol (sin rol = atención al cliente) y por ids si se piden.
+      findMany: vi.fn().mockImplementation(async ({ where }: { where: { accountId: string; role?: string; id?: { in: string[] } } }) =>
+        rows.filter((r) => r.accountId === where.accountId && (!where.role || (r.role ?? 'ATENCION') === where.role) && (!where.id || where.id.in.includes(r.id))),
+      ),
       findFirst: vi.fn().mockImplementation(async ({ where }: { where: { id: string; accountId: string } }) => rows.find((r) => r.id === where.id && r.accountId === where.accountId) ?? null),
       deleteMany: vi.fn().mockReturnValue('borrar'),
       createMany: vi.fn().mockReturnValue('crear'),
@@ -129,5 +132,16 @@ describe('AiProvidersService', () => {
   it('un modelo gratuito de OpenRouter que no está en la lista (pero termina en «:free») se acepta sin llave propia', async () => {
     const { service } = setup([]);
     await expect(service.replace('ATENCION', [{ provider: 'openrouter', model: 'nuevo/de-hoy:free' }])).resolves.toBeDefined();
+  });
+
+  it('un paso de OTRO rol no cede su llave ni su identidad: guardarlo en este rol lo trata como nuevo y exige la regla gratuita', async () => {
+    const { service } = setup([{ id: 'a', accountId: 'acc-1', position: 0, role: 'ATENCION', provider: 'anthropic', model: 'claude-opus-5-5', apiKey: 'enc(sk-ant-12345678)' }]);
+    await expect(service.replace('INTERNO', [{ id: 'a', provider: 'anthropic', model: 'claude-opus-5-5' }])).rejects.toThrow(/gratuito|llave/i);
+  });
+
+  it('el trabajo interno sin cadena propia también trae la lista viva de modelos de OpenRouter', async () => {
+    const { service } = setup([]);
+    const v = await service.view('INTERNO');
+    expect(v.catalog.find((c) => c.provider === 'openrouter')!.models).toEqual(['nvidia/nemotron-3-ultra-550b-a55b:free', 'x/vivo:free']);
   });
 });

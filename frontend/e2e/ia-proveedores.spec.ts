@@ -90,8 +90,14 @@ test.describe("Proveedores de IA (dueño)", () => {
       return route.fulfill({ json: rolDe(route.request().url()) === "INTERNO" ? { ...vista([paso(0, "gemini", "gemini-2.0-flash", { id: "z" })]), role: "INTERNO" } : vista(porDefecto()) });
     });
     await abrir(app, "/agente-ia?pestana=proveedores");
+    let aviso = "";
+    app.once("dialog", (d) => {
+      aviso = d.message();
+      void d.accept();
+    });
     await app.getByTestId("proveedores-interno").getByRole("button", { name: "Usar la cadena de atención al cliente" }).click();
     await expect.poll(() => enviado).not.toBeNull();
+    expect(aviso).toContain("llaves guardadas");
     expect(enviado!.url).toContain("role=INTERNO");
     expect(enviado!.chain).toEqual([]);
   });
