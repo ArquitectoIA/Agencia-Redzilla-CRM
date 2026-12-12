@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, expect, test } from "./fixtures";
+import { abrir, expect, irAProgramar, test } from "./fixtures";
 
 /**
  * Programar: la franja «Programar» de arriba del chat abre una ventana donde se elige qué se envía (un texto, una plantilla de
@@ -16,7 +16,7 @@ const cuando = (page: Page) => ventana(page).getByLabel("Fecha y hora de envío"
 
 async function abrirVentana(page: Page, nombre = maria) {
   await fila(page, nombre).click();
-  await page.getByRole("button", { name: "Programar", exact: true }).first().click();
+  await irAProgramar(page);
   await expect(ventana(page)).toBeVisible();
 }
 

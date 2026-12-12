@@ -19,13 +19,30 @@ const cuando = (d: Date) => format(d, "EEE d MMM, HH:mm", { locale: es });
  * Cambiar y Cancelar), la siguiente acción pendiente o el botón para programar. Todo se programa desde el mismo diálogo:
  * texto, plantilla o flujo.
  */
-export function NextMessageBar({ conversationId, channelType, nombre, window: ventana }: { conversationId: string; channelType: ChannelType; nombre: string | null; window: ConversationDetail["window"] }) {
+export function NextMessageBar({
+  conversationId,
+  channelType,
+  nombre,
+  window: ventana,
+  abierto: abiertoFuera,
+  onAbiertoChange,
+}: {
+  conversationId: string;
+  channelType: ChannelType;
+  nombre: string | null;
+  window: ConversationDetail["window"];
+  /** Si se pasa, la ventana se abre desde fuera (en el celular, «Programar» vive en el menú ⋮ del chat). */
+  abierto?: boolean;
+  onAbiertoChange?: (v: boolean) => void;
+}) {
   const { data: programado, isLoading } = useSiguienteMensaje(conversationId);
   const { data: tarea } = useNextAction(conversationId);
   const { complete } = useTaskMutations();
   const { cancelar } = useAccionesSiguienteMensaje(conversationId);
   const cerrada = useVentanaCerrada(ventana);
-  const [abierto, setAbierto] = useState(false);
+  const [abiertoPropio, setAbiertoPropio] = useState(false);
+  const abierto = abiertoFuera ?? abiertoPropio;
+  const setAbierto = onAbiertoChange ?? setAbiertoPropio;
   const [inicial, setInicial] = useState<{ texto: string; hora: Date } | null>(null);
 
   const abrir = (texto?: string, hora?: Date) => {
@@ -102,7 +119,7 @@ export function NextMessageBar({ conversationId, channelType, nombre, window: ve
       <button
         onClick={() => abrir()}
         aria-label="Programar"
-        className={cn("flex w-full items-center gap-2 border-b border-warning/30 bg-warning/10 py-2 pr-8 pl-4 text-left text-[13px] text-warning transition hover:bg-warning/15 max-sm:ml-auto max-sm:w-auto max-sm:border-b-0 max-sm:bg-transparent max-sm:py-1.5 max-sm:pl-2")}
+        className={cn("flex w-full items-center gap-2 border-b border-warning/30 bg-warning/10 py-2 pr-8 pl-4 text-left text-[13px] text-warning transition hover:bg-warning/15 max-sm:hidden")}
       >
         <CalendarClock className="size-4 shrink-0" />
         <span className="font-medium">Programar</span>
