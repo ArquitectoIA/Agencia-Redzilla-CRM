@@ -2,7 +2,7 @@
 type: spec
 author: RedzyMaster
 branch: feat/ia-proveedores-en-cadena
-status: draft
+status: approved (2026-12-11, la persona respondió «si primero los proveedores» a «¿aprobamos primero los proveedores y después lo de aprender?»; con las dos recomendaciones: llave compartida de la plataforma con tope por cuenta + llave propia opcional, y orden Groq → Gemini → OpenRouter)
 timestamp: 2026-12-11T00:00:00Z
 ---
 # IA con proveedores en cadena: gratis por defecto, de pago si la cuenta quiere
@@ -67,5 +67,6 @@ Pruebas automáticas con proveedores simulados por cada criterio de abajo, prueb
 - **pregunta abierta** — Orden por defecto de los 3 gratuitos. Propuesta: Groq → Gemini → OpenRouter (modelo gratuito).
 - **suposición tomada** — Máximo 5 pasos por cadena. *Base:* más de eso solo alarga la espera cuando todo falla. *Riesgo:* si alguien quiere más, se sube el tope.
 - **suposición tomada** — Los datos de los gratuitos pueden usarse por el proveedor; se avisa en pantalla y el aviso lo ve el dueño. *Base:* términos y comparativas de diciembre 2026; hay que reconfirmar en el panel de cada proveedor.
+- **decisión diferida** — Siguiente especificación, «que la IA aprenda de verdad»: ejemplos reales de lo que el equipo envió o corrigió dentro de cada propuesta, lecciones sugeridas que la persona acepta con un clic, y una medida visible de cómo mejora. Debe incluir que, con el entrenamiento encendido, enviar a mano **no pausa** a la IA (hoy sí: inbox.service.ts, al enviar, pasa de ATTENDING a PAUSED), porque en entrenamiento la IA no responde sola.
 - **decisión diferida** — Cobrar a la cuenta el consumo de pago.
 - **área no formulable** — Cómo medir la calidad de cada proveedor con el acierto real del entrenamiento y reordenar solo.
