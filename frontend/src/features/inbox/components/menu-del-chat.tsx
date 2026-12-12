@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { AlarmClock, Archive, ArchiveRestore, Bell, BellOff, Eraser, MailCheck, MailOpen, Pin, PinOff, ShieldBan, ShieldCheck, Star, Tag, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, Eraser, MailCheck, MailOpen, Pin, PinOff, ShieldBan, ShieldCheck, Star, Tag, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownSub, DropdownSubContent, DropdownSubTrigger, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -10,10 +10,9 @@ import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { useEstadoPersonal } from "../hooks/use-inbox";
 import type { ConversationListItem } from "../types";
 import { EtiquetasDialogo } from "./etiquetas-dialogo";
-import { RecordatorioDialogo } from "./recordatorio-dialogo";
 
 /**
- * El menú de un chat (archivar, silenciar, fijar, marcar como no leído, favoritos, etiquetas, recordatorio, bloquear,
+ * El menú de un chat (archivar, silenciar, fijar, marcar como no leído, favoritos, etiquetas, bloquear,
  * vaciar y eliminar) con las ventanas que abre. Lo usan la fila de la lista (⋯) y el encabezado del chat (⋮): así los dos
  * son siempre el mismo menú.
  *
@@ -63,7 +62,6 @@ export function MenuDelChat({
   const [horasSilencio, setHorasSilencio] = useState("");
   const horas = Number(horasSilencio);
   const horasValidas = Number.isInteger(horas) && horas >= 1 && horas <= 24 * 365;
-  const [programando, setProgramando] = useState(false);
   const [etiquetando, setEtiquetando] = useState(false);
 
   const archivarItem = sinArchivar ? null : (
@@ -138,11 +136,6 @@ export function MenuDelChat({
             </>
           ) : null}
           {celular ? <DropdownSeparator /> : null}
-          {puedeBloquear ? (
-            <DropdownItem onSelect={() => setProgramando(true)} className={celular ? "[&_svg]:text-info" : undefined}>
-              <AlarmClock /> Programar recordatorio…
-            </DropdownItem>
-          ) : null}
           {celular ? extras : null}
           {puedeBloquear ? (
             <>
@@ -171,7 +164,6 @@ export function MenuDelChat({
         </DropdownContent>
       </DropdownMenu>
       <EtiquetasDialogo persona={c.person} open={etiquetando} onOpenChange={setEtiquetando} />
-      <RecordatorioDialogo conversationId={c.id} channelType={c.channel.type} nombre={c.person.name} open={programando} onOpenChange={setProgramando} />
       <Dialog
         open={confirmandoBloqueo}
         onOpenChange={setConfirmandoBloqueo}

@@ -155,6 +155,28 @@ test.describe("Compositor como asesor", () => {
   });
 });
 
+test.describe("Nota interna en el celular", () => {
+  test("una franja lo dice y «Volver al mensaje» regresa; al guardar la nota la caja vuelve sola a «Mensaje»", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
+    await abrirChat(app);
+    await modoNota(app);
+    await expect(app.getByText("Nota interna · solo la ve el equipo")).toBeVisible();
+    // «Volver al mensaje» regresa de un toque.
+    await app.getByRole("button", { name: "Volver al mensaje" }).click();
+    await expect(app.getByText("Nota interna · solo la ve el equipo")).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Más para responder" })).toBeVisible();
+    // Escribir y guardar una nota deja la caja otra vez en «Mensaje».
+    await modoNota(app);
+    const nota = `Nota de prueba ${Date.now()}`;
+    await caja(app).fill(nota);
+    await app.getByRole("button", { name: "Enviar", exact: true }).click();
+    await expect(app.getByText(nota)).toBeVisible();
+    await expect(app.getByText("Nota interna · solo la ve el equipo")).toHaveCount(0);
+    await expect(caja(app)).toHaveAttribute("placeholder", /Escribe un mensaje/);
+    await expect(app.getByRole("button", { name: "Más para responder" })).toBeVisible();
+  });
+});
+
 test.describe("Pestañas del compositor", () => {
   test("«Mensaje» y «Nota interna» se ven como pestañas: la elegida se une al cuadro y la otra queda hundida", async ({ app }) => {
     test.skip((app.viewportSize()?.width ?? 1280) < 640, "En el celular no hay pestañas: la nota es un botón junto al cuadro");

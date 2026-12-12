@@ -184,8 +184,8 @@ export type InboxCounts = Record<InboxView, number> & { archived: number; blocke
 export interface Recordatorio {
   id: string;
   runAt: string;
-  kind: "FLOW" | "TEMPLATE";
-  /** Nombre del flujo o de la plantilla. */
+  kind: "FLOW" | "TEMPLATE" | "TEXT";
+  /** Nombre del flujo o de la plantilla (o el comienzo del texto). */
   label: string;
   status: "PENDING" | "SENDING" | "FAILED";
   /** Por qué no salió (solo si falló). */

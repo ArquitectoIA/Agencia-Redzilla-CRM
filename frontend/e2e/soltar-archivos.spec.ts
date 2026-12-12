@@ -30,7 +30,7 @@ async function abrirChat(page: Page, abierta = true) {
   await permitirEscribir(page, abierta);
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
-  await expect(page.getByRole("button", { name: "Nota interna" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Nota interna|Más para responder)$/ })).toBeVisible();
 }
 
 type Soltable = { name: string; type: string; contenido?: string };

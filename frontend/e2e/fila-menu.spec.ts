@@ -37,11 +37,11 @@ test.describe("Menú de la fila", () => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirMenu(app, laura);
     const nombres = (await app.getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
-    // En el celular (menos de 640 px) el orden es otro: silenciar, fijar, no leído, etiquetas, favoritos y archivar.
+    // En el celular (menos de 640 px) el orden es otro y sin «Etiquetas»: silenciar, fijar, no leído, favoritos y archivar.
     const celular = (app.viewportSize()?.width ?? 1280) < 640;
     const orden = celular
-      ? ["Silenciar notificaciones", "Fijar chat", "Marcar como", "Etiquetas", "favoritos", "Archivar chat", "Programar recordatorio", "Bloquear contacto", "Vaciar chat", "Eliminar chat"]
-      : ["Archivar chat", "Silenciar notificaciones", "Fijar chat", "Marcar como", "favoritos", "Etiquetas", "Programar recordatorio", "Bloquear contacto", "Vaciar chat", "Eliminar chat"];
+      ? ["Silenciar notificaciones", "Fijar chat", "Marcar como", "favoritos", "Archivar chat", "Bloquear contacto", "Vaciar chat", "Eliminar chat"]
+      : ["Archivar chat", "Silenciar notificaciones", "Fijar chat", "Marcar como", "favoritos", "Etiquetas", "Bloquear contacto", "Vaciar chat", "Eliminar chat"];
     const posiciones = orden.map((o) => nombres.findIndex((n) => n.includes(o)));
     expect(posiciones.every((p) => p >= 0)).toBe(true);
     expect([...posiciones].sort((a, b) => a - b)).toEqual(posiciones);

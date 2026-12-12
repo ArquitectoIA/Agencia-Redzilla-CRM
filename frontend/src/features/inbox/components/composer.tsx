@@ -287,8 +287,11 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
     const body = text.trim();
     if (!body || send.isPending) return;
     const clientId = crypto.randomUUID();
-    if (mode === "note") send.mutate({ type: "NOTE", body, clientId });
-    else {
+    if (mode === "note") {
+      send.mutate({ type: "NOTE", body, clientId });
+      // En el celular, al guardar la nota la caja vuelve sola a «Mensaje» (lo normal es seguir conversando).
+      if (enCelular) setMode("reply");
+    } else {
       // Si se está citando un mensaje, la respuesta lo lleva citado; después la cita se quita.
       const citaVista = cita ? { id: cita.id, preview: (cita.body ?? textoDeCita(cita)).slice(0, 120), fromContact: cita.direction === "INBOUND" } : undefined;
       send.mutate({ type: "TEXT", body, clientId, replyToMessageId: cita?.id, cita: citaVista });
@@ -654,6 +657,16 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
               <button type="button" aria-label="Quitar la cita" onClick={onQuitarCita} className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface hover:text-foreground">
                 <X className="size-4" />
               </button>
+            </div>
+          ) : null}
+          {/* Celular, en una nota: una franja lo deja claro y vuelve al mensaje de un toque. */}
+          {enCelular && mode === "note" ? (
+            <div role="status" className="mb-2 flex items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 py-1.5 pr-1.5 pl-3 text-[12.5px] text-warning">
+              <StickyNote className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1 font-medium">Nota interna · solo la ve el equipo</span>
+              <Button type="button" size="sm" variant="secondary" onClick={() => setMode("reply")}>
+                Volver al mensaje
+              </Button>
             </div>
           ) : null}
           <input

@@ -456,13 +456,14 @@ test.describe("Plantilla con archivo en la conversación", () => {
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
 
-  test("B33: un recordatorio solo ofrece las plantillas que pueden salir solas (con archivo fijo), no las que piden elegirlo", async ({ app }) => {
+  test("B33: programar una plantilla solo ofrece las plantillas que pueden salir solas (con archivo fijo), no las que piden elegirlo", async ({ app }) => {
     const sinFijo = deMeta({ id: "t_libre", name: "catalogo_del_dia", body: cuerpo.body, structure: { ...cuerpo, needsMedia: true } });
     await app.route("**/api/conversations/*/templates", (route) => route.fulfill({ json: [fija, sinFijo] }));
     await abrir(app, "/bandeja?vista=todas");
-    await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click({ button: "right" });
-    await app.getByRole("menuitem", { name: /Programar recordatorio/ }).click();
-    const opciones = app.getByRole("dialog", { name: /Programar recordatorio/ }).getByRole("combobox", { name: "Plantilla" }).getByRole("option");
+    await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
+    await app.getByRole("button", { name: "Programar", exact: true }).first().click();
+    await app.getByRole("dialog", { name: /Programar/ }).getByRole("radio", { name: /^Plantilla/ }).click();
+    const opciones = app.getByRole("dialog", { name: /Programar/ }).getByRole("combobox", { name: "Plantilla" }).getByRole("option");
     await expect(opciones).toHaveText(["Elige una plantilla…", "oferta_con_imagen (es)"]);
   });
 

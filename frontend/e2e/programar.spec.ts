@@ -2,28 +2,30 @@ import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
 
 /**
- * Programar recordatorio: «Programar recordatorio…» en el menú ⋯ del chat abre una ventana donde se elige el día y la hora
- * y qué se envía (un flujo o una plantilla de WhatsApp). La fila muestra un icono mientras el recordatorio espera y lo
- * pone en rojo si falló. Las plantillas son las reales de la demostración; los flujos (la demostración no tiene) y los
- * fallos se simulan. Se usa el clic derecho porque funciona en los cinco anchos. Cada prueba deja todo como estaba.
+ * Programar: la franja «Programar» de arriba del chat abre una ventana donde se elige qué se envía (un texto, una plantilla de
+ * WhatsApp o un flujo) y cuándo. La fila de la lista muestra un icono mientras lo programado espera y lo pone en rojo si
+ * falló. Las plantillas son las reales de la demostración; los flujos (la demostración no tiene) y los fallos se simulan.
+ * Cada prueba deja todo como estaba.
  */
 const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]').filter({ hasText: nombre });
 const maria = /María Fernanda/;
-const ventana = (page: Page) => page.getByRole("dialog", { name: /Programar recordatorio/ });
+const ventana = (page: Page) => page.getByRole("dialog", { name: /Programar/ });
 const programar = (page: Page) => ventana(page).getByRole("button", { name: "Programar", exact: true });
+const tipo = (page: Page, nombre: RegExp) => ventana(page).getByRole("radio", { name: nombre });
+const cuando = (page: Page) => ventana(page).getByLabel("Fecha y hora de envío");
 
 async function abrirVentana(page: Page, nombre = maria) {
-  await fila(page, nombre).click({ button: "right" });
-  await page.getByRole("menuitem", { name: /Programar recordatorio/ }).click();
+  await fila(page, nombre).click();
+  await page.getByRole("button", { name: "Programar", exact: true }).first().click();
   await expect(ventana(page)).toBeVisible();
 }
 
-/** Quita los recordatorios que haya en el chat (pendientes o fallidos) desde la propia ventana. */
+/** Quita lo programado que haya en el chat (pendiente o fallido) desde la propia ventana. */
 async function limpiar(page: Page, nombre = maria) {
   await abrir(page, "/bandeja?vista=todas");
   await abrirVentana(page, nombre);
-  await expect(ventana(page).getByRole("button", { name: "Programar", exact: true })).toBeVisible();
-  const quitar = ventana(page).getByRole("button", { name: /^(Cancelar el recordatorio|Descartar el aviso)/ });
+  await expect(programar(page)).toBeVisible();
+  const quitar = ventana(page).getByRole("button", { name: /^(Cancelar lo programado|Descartar el aviso)/ });
   while ((await quitar.count()) > 0) {
     const antes = await quitar.count();
     await quitar.first().click();
@@ -31,38 +33,40 @@ async function limpiar(page: Page, nombre = maria) {
   }
 }
 
-test.describe("Programar recordatorio", () => {
-  test("el menú lo ofrece y la ventana pide día, hora y qué enviar; «Programar» espera a elegir", async ({ app }) => {
+test.describe("Programar", () => {
+  test("la franja abre la ventana: pide qué enviar y cuándo, y «Programar» espera a elegir", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirVentana(app);
-    const v = ventana(app);
-    await expect(v.getByLabel("Día")).toBeVisible();
-    await expect(v.getByLabel("Hora")).toHaveValue("09:00");
-    await expect(v.getByRole("radio", { name: "Enviar flujo" })).toBeVisible();
-    await expect(v.getByRole("radio", { name: "Enviar plantilla de mensaje" })).toHaveAttribute("aria-checked", "true");
+    for (const nombre of [/^Texto/, /^Plantilla/, /^Flujo/]) await expect(tipo(app, nombre)).toBeVisible();
+    await expect(cuando(app)).toBeVisible();
+    await tipo(app, /^Plantilla/).click();
+    await expect(tipo(app, /^Plantilla/)).toHaveAttribute("aria-checked", "true");
     await expect(programar(app)).toBeDisabled();
-    await v.getByRole("combobox", { name: "Plantilla" }).selectOption({ label: "seguimiento_general (es)" });
+    await ventana(app).getByRole("combobox", { name: "Plantilla" }).selectOption({ label: "seguimiento_general (es)" });
     await expect(programar(app)).toBeEnabled();
   });
 
-  test("por defecto propone mañana, no hoy", async ({ app }) => {
+  test("los atajos ponen la hora sin escribir el día", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirVentana(app);
+    await tipo(app, /^Plantilla/).click();
+    await ventana(app).getByRole("button", { name: "Mañana 9:00" }).click();
     const manana = new Date();
     manana.setDate(manana.getDate() + 1);
-    // Año/mes/día, como se pidió: 2026/12/05.
-    const esperado = `${manana.getFullYear()}/${String(manana.getMonth() + 1).padStart(2, "0")}/${String(manana.getDate()).padStart(2, "0")}`;
-    await expect(ventana(app).getByLabel("Día")).toHaveValue(esperado);
+    const dos = (n: number) => String(n).padStart(2, "0");
+    await expect(cuando(app)).toHaveValue(`${manana.getFullYear()}-${dos(manana.getMonth() + 1)}-${dos(manana.getDate())}T09:00`);
+    await expect(ventana(app).getByRole("button", { name: "Mañana 9:00" })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("una hora que ya pasó avisa y no deja programar", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirVentana(app);
     const v = ventana(app);
+    await tipo(app, /^Plantilla/).click();
     await v.getByRole("combobox", { name: "Plantilla" }).selectOption({ label: "seguimiento_general (es)" });
     await expect(programar(app)).toBeEnabled();
-    await v.getByLabel("Día").fill("2020/01/01");
-    await expect(v.getByRole("alert")).toContainText("todavía no hayan pasado");
+    await cuando(app).fill("2020-01-01T10:00");
+    await expect(v.getByRole("alert")).toContainText("todavía no haya pasado");
     await expect(programar(app)).toBeDisabled();
   });
 
@@ -70,18 +74,22 @@ test.describe("Programar recordatorio", () => {
     await abrir(app, "/bandeja?vista=todas");
     try {
       await abrirVentana(app);
+      await tipo(app, /^Plantilla/).click();
       await ventana(app).getByRole("combobox", { name: "Plantilla" }).selectOption({ label: "seguimiento_general (es)" });
       await programar(app).click();
       await expect(app.getByText("Recordatorio programado correctamente")).toBeVisible();
       await expect(ventana(app)).toHaveCount(0);
+      // En el celular el chat ocupa toda la pantalla: se vuelve a la lista para ver el icono de la fila.
+      await abrir(app, "/bandeja?vista=todas");
       await expect(fila(app, maria).getByRole("img", { name: "Recordatorio programado" })).toBeVisible();
 
-      // Al volver a abrir, el recordatorio aparece en la lista de los ya programados y se puede cancelar.
+      // Al volver a abrir, lo programado aparece en la lista de los ya programados y se puede cancelar.
       await abrirVentana(app);
       await expect(ventana(app).getByText("Ya programados en este chat")).toBeVisible();
-      await ventana(app).getByRole("button", { name: /Cancelar el recordatorio seguimiento_general/ }).click();
+      await ventana(app).getByRole("button", { name: /Cancelar lo programado: seguimiento_general/ }).click();
       await expect(ventana(app).getByText("Ya programados en este chat")).toHaveCount(0);
       await ventana(app).getByRole("button", { name: "Cancelar", exact: true }).click();
+      await abrir(app, "/bandeja?vista=todas");
       await expect(fila(app, maria).getByRole("img", { name: "Recordatorio programado" })).toHaveCount(0);
     } finally {
       await limpiar(app);
@@ -99,10 +107,9 @@ test.describe("Programar recordatorio", () => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirVentana(app);
     const v = ventana(app);
-    await v.getByRole("radio", { name: "Enviar flujo" }).click();
+    await tipo(app, /^Flujo/).click();
     await expect(v.getByRole("option", { name: "Reactivación" })).toBeAttached();
-    await v.getByLabel("Día").fill("2030/05/06");
-    await v.getByLabel("Hora").fill("14:30");
+    await cuando(app).fill("2030-05-06T14:30");
     await v.getByRole("combobox", { name: "Flujo" }).selectOption({ label: "Reactivación" });
     await programar(app).click();
     await expect(app.getByText("Recordatorio programado correctamente")).toBeVisible();
@@ -113,7 +120,7 @@ test.describe("Programar recordatorio", () => {
     await app.route(/\/api\/reminders\/flows$/, (route) => route.fulfill({ json: [] }));
     await abrir(app, "/bandeja?vista=todas");
     await abrirVentana(app);
-    await ventana(app).getByRole("radio", { name: "Enviar flujo" }).click();
+    await tipo(app, /^Flujo/).click();
     await expect(ventana(app).getByText("No hay flujos activos")).toBeVisible();
     await expect(programar(app)).toBeDisabled();
   });
@@ -123,14 +130,14 @@ test.describe("Programar recordatorio", () => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirVentana(app);
     const v = ventana(app);
-    await v.getByRole("radio", { name: "Enviar flujo" }).click();
+    await tipo(app, /^Flujo/).click();
     await v.getByRole("combobox", { name: "Flujo" }).selectOption({ label: "Bienvenida" });
     await expect(programar(app)).toBeEnabled();
-    await v.getByRole("radio", { name: "Enviar plantilla de mensaje" }).click();
+    await tipo(app, /^Plantilla/).click();
     await expect(programar(app)).toBeDisabled();
   });
 
-  test("si un recordatorio falló, la fila lo marca en rojo y la ventana dice por qué", async ({ app }) => {
+  test("si algo programado falló, la fila lo marca en rojo y la ventana dice por qué", async ({ app }) => {
     // El servidor de la demostración no tiene un recordatorio fallido: se simula en la lista y en la ventana.
     await app.route(/\/api\/conversations\?.*$/, async (route) => {
       const res = await route.fetch();
@@ -160,8 +167,8 @@ test.describe("Programar recordatorio", () => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirVentana(app);
     const v = ventana(app);
-    await v.getByLabel("Día").fill("2031/03/04");
-    await v.getByLabel("Hora").fill("08:15");
+    await tipo(app, /^Plantilla/).click();
+    await cuando(app).fill("2031-03-04T08:15");
     await v.getByRole("combobox", { name: "Plantilla" }).selectOption({ label: "reactivacion (es)" });
     await programar(app).click();
     await expect(app.getByText("Recordatorio programado correctamente")).toBeVisible();
@@ -170,14 +177,23 @@ test.describe("Programar recordatorio", () => {
   });
 });
 
-test.describe("Programar recordatorio: quien solo puede mirar", () => {
+test.describe("Programar: quien solo puede mirar", () => {
   test.use({ rol: "observador" });
 
-  test("no ve la opción", async ({ app }) => {
+  test("no ve la opción de programar ni en el menú de la fila", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await expect(fila(app, maria)).toBeVisible();
     await fila(app, maria).click({ button: "right" });
     await expect(app.getByRole("menu")).toBeVisible();
-    await expect(app.getByRole("menuitem", { name: /Programar recordatorio/ })).toHaveCount(0);
+    await expect(app.getByRole("menuitem", { name: /Programar/ })).toHaveCount(0);
+  });
+});
+
+test.describe("Programar: ya no hay «Programar recordatorio» en los menús", () => {
+  test("el menú de la fila no lo trae", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await fila(app, maria).click({ button: "right" });
+    await expect(app.getByRole("menu")).toBeVisible();
+    await expect(app.getByRole("menuitem", { name: /recordatorio/i })).toHaveCount(0);
   });
 });

@@ -418,7 +418,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           ) : null}
           <WindowCountdown window={conversation.window} />
         </div>
-        {!readOnly ? <NextMessageBar conversationId={conversation.id} window={conversation.window} /> : null}
+        {!readOnly ? <NextMessageBar conversationId={conversation.id} channelType={conversation.channel.type} nombre={conversation.person.name} window={conversation.window} /> : null}
         </div>
 
         <div className="relative flex min-h-0 flex-1 flex-col">
