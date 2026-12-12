@@ -1,10 +1,15 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
-import type { AiAgentConfig, AiTask } from '../../generated/prisma/client.js';
+import type { AiAgentConfig, AiProviderRole, AiTask } from '../../generated/prisma/client.js';
 import { AI_PROVIDERS, AiProviderError, type AiCallInput, type AiCallResult, type AiProvider } from './providers/ai-provider.js';
 import { computeCostUsd } from './cost.js';
 import { env } from '../../config/env.js';
+
+/** Responder y sugerir hablan con el cliente (o por el asesor frente a él): atención al cliente. El resto trabaja por dentro. */
+export function roleOfTask(task: AiTask): AiProviderRole {
+  return task === 'REPLY' || task === 'SUGGEST' ? 'ATENCION' : 'INTERNO';
+}
 
 export class AiBudgetExceededError extends Error {
   constructor() {
@@ -39,7 +44,7 @@ interface ChainStep {
 export const DEFAULT_CHAIN: { provider: string; model: string }[] = [
   { provider: 'groq', model: 'llama-3.3-70b-versatile' },
   { provider: 'gemini', model: 'gemini-2.0-flash' },
-  { provider: 'openrouter', model: 'meta-llama/llama-3.3-70b-instruct:free' },
+  { provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
 ];
 
 const CIRCUIT_OPEN_MS = 3 * 60_000;
@@ -85,7 +90,7 @@ export class AiGatewayService {
     if (cfg.monthlyBudgetUsd && (await this.monthSpendUsd(ctx.accountId)) >= Number(cfg.monthlyBudgetUsd)) {
       throw new AiBudgetExceededError();
     }
-    const chain = await this.resolveChain(ctx.accountId);
+    const chain = await this.resolveChain(ctx.accountId, roleOfTask(ctx.task));
     const platformUsedToday = chain.some((s) => this.usesPlatformKey(s)) ? await this.platformCallsToday(ctx.accountId) : 0;
     const dailyCap = env().AI_PLATFORM_DAILY_CAP;
     const errors: string[] = [];
@@ -131,9 +136,12 @@ export class AiGatewayService {
     throw new AiUnavailableError(errors);
   }
 
-  /** Pasos de la cuenta por posición; sin pasos, la cadena gratuita por defecto con los proveedores que tengan llave de la plataforma. */
-  async resolveChain(accountId: string): Promise<ChainStep[]> {
-    const rows = await this.prisma.aiProviderStep.findMany({ where: { accountId, enabled: true }, orderBy: { position: 'asc' } });
+  /** Pasos de la cuenta para el rol, por posición; sin pasos, la cadena gratuita por defecto con los proveedores que tengan llave de la plataforma. */
+  async resolveChain(accountId: string, role: AiProviderRole = 'ATENCION'): Promise<ChainStep[]> {
+    const find = (r: AiProviderRole) => this.prisma.aiProviderStep.findMany({ where: { accountId, role: r, enabled: true }, orderBy: { position: 'asc' } });
+    let rows = await find(role);
+    // El trabajo interno sin cadena propia usa la de atención al cliente.
+    if (!rows.length && role === 'INTERNO') rows = await find('ATENCION');
     if (rows.length) return rows.map((r, i) => ({ provider: r.provider, model: r.model, key: r.apiKey, isFallback: i > 0 }));
     const free = DEFAULT_CHAIN.filter((d) => this.providers.get(d.provider)?.hasPlatformKey?.());
     if (!free.length) return [{ provider: 'mock', model: 'mock-small', key: null, isFallback: false }, { provider: 'mock', model: 'mock-backup', key: null, isFallback: true }];

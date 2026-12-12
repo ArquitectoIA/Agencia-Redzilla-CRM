@@ -7,6 +7,7 @@ interface Paso {
   provider: string;
   model: string;
   apiKey?: string | null;
+  role?: 'ATENCION' | 'INTERNO';
 }
 
 /** Tres proveedores con llave de la plataforma, como la cadena gratuita por defecto. */
@@ -18,7 +19,10 @@ function setup(opts: { steps?: Paso[]; fails?: string[]; budget?: number | null;
   const prisma = {
     aiAgentConfig: { upsert: vi.fn().mockResolvedValue({ accountId: 'acc', monthlyBudgetUsd: opts.budget ?? null }) },
     aiProviderStep: {
-      findMany: vi.fn().mockResolvedValue(steps.map((s, i) => ({ id: `s${i}`, position: i, apiKey: null, enabled: true, ...s }))),
+      // Como la base: solo devuelve los pasos del rol pedido (los que no dicen rol son de atención al cliente).
+      findMany: vi.fn().mockImplementation(async ({ where }: { where: { role?: string } }) =>
+        steps.map((s, i) => ({ id: `s${i}`, position: i, apiKey: null, enabled: true, role: 'ATENCION', ...s })).filter((r) => !where.role || r.role === where.role),
+      ),
     },
     aiUsage: {
       aggregate: vi.fn().mockResolvedValue({ _sum: { costUsd: opts.spent ?? 0 } }),
@@ -275,6 +279,48 @@ describe('AiGatewayService (cadena de proveedores)', () => {
       await gateway.run(ctx, req);
       await gateway.run(ctx, req);
       expect(by.p1.call).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('dos roles: atención al cliente y trabajo interno', () => {
+    const atencion: Paso[] = [{ provider: 'p1', model: 'm1', role: 'ATENCION' }];
+    const interno: Paso[] = [{ provider: 'p2', model: 'm2', role: 'INTERNO' }];
+
+    it('responder y sugerir usan la cadena de atención al cliente', async () => {
+      for (const task of ['REPLY', 'SUGGEST'] as const) {
+        const { gateway, by } = setup({ steps: [...atencion, ...interno] });
+        await gateway.run({ accountId: 'acc', task }, req);
+        expect(by.p1.call).toHaveBeenCalledTimes(1);
+        expect(by.p2.call).not.toHaveBeenCalled();
+      }
+    });
+
+    it('resumir, etiquetar, calificar y laboratorio usan la cadena de trabajo interno si la cuenta tiene una', async () => {
+      for (const task of ['SUMMARIZE', 'TAG', 'QUALIFY', 'LAB'] as const) {
+        const { gateway, by } = setup({ steps: [...atencion, ...interno] });
+        await gateway.run({ accountId: 'acc', task }, req);
+        expect(by.p2.call).toHaveBeenCalledTimes(1);
+        expect(by.p1.call).not.toHaveBeenCalled();
+      }
+    });
+
+    it('sin cadena propia, el trabajo interno usa la de atención al cliente', async () => {
+      const { gateway, by } = setup({ steps: atencion });
+      await gateway.run({ accountId: 'acc', task: 'SUMMARIZE' }, req);
+      expect(by.p1.call).toHaveBeenCalledTimes(1);
+    });
+
+    it('sin pasos de ningún rol, cada tarea cae a la cadena gratuita por defecto', async () => {
+      const { gateway, by } = setup({ steps: [] });
+      await gateway.run({ accountId: 'acc', task: 'TAG' }, req);
+      expect(by.groq.call).toHaveBeenCalledTimes(1);
+    });
+
+    it('la pausa de un paso de atención no afecta al mismo proveedor en la cadena interna de otra cuenta', async () => {
+      const { gateway, by } = setup({ steps: [{ provider: 'p1', model: 'm1', role: 'ATENCION' }, { provider: 'p2', model: 'm2', role: 'ATENCION' }], fails: ['p1'] });
+      await gateway.run({ accountId: 'acc', task: 'REPLY' }, req);
+      await gateway.run({ accountId: 'acc', task: 'REPLY' }, req);
+      expect(by.p1.call).toHaveBeenCalledTimes(1);
     });
   });
 });

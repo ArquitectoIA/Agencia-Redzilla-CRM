@@ -7,6 +7,7 @@ import { PipelineModule } from '../pipeline/pipeline.module.js';
 import { RoutingModule } from '../routing/routing.module.js';
 import { AdminAiController, AiController } from './ai.controller.js';
 import { AiProvidersService } from './ai-providers.service.js';
+import { OpenRouterModelsService } from './openrouter-models.service.js';
 import { AiGatewayService } from './ai-gateway.service.js';
 import { AiUsageService } from './ai-usage.service.js';
 import { AgentService, AI_QUEUE } from './agent.service.js';
@@ -29,6 +30,7 @@ const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouter
     AiUsageService,
     AiSuggestionsService,
     AiProvidersService,
+    OpenRouterModelsService,
     AgentService,
     AiProcessor,
   ],
