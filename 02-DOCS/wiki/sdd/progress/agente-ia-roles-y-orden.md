@@ -13,6 +13,7 @@ slug: agente-ia-roles-y-orden
 - controls: vitest backend completo 212 archivos / 2530 pruebas ✅ (antes de los arreglos); módulo ai 123 ✅; e2e con base real ia-roles 10 ✅; tsc/eslint frontend ✅; Playwright pestañas+proveedores 38 ✅ (escritorio-1440 y movil-390); next build ✅.
 - No ejecutado: Playwright completo en los 5 tamaños (por tiempo); `ia-sugerir` en celular falla en el entorno de esta rama sin tocar esa pantalla (no investigado a fondo).
 - limitación conocida: cambiar de pestaña con proveedores sin guardar los descarta; `router.replace` solo conserva `?pestana=`.
+- nit abierto: falta una prueba de pantalla que cancele el aviso al borrar la cadena interna (cancelar no envía nada; el código lo garantiza con `&&`).
 
 ## Decision queue
 - [blocking] Q1 — La migración y el cambio de motor son nivel 2: la persona responsable debe aprobar la fusión, planilla ledger, rama feat/agente-ia-roles-y-orden
