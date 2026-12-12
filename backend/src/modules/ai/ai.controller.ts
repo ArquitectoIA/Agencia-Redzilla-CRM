@@ -6,7 +6,7 @@ import { AgentService } from './agent.service.js';
 import { AiUsageService } from './ai-usage.service.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 
-const providerEnum = z.enum(['anthropic', 'openai', 'gemini', 'openrouter', 'mock']);
+const providerEnum = z.enum(['anthropic', 'openai', 'gemini', 'openrouter', 'groq', 'mock']);
 
 const configSchema = z
   .object({

@@ -13,10 +13,10 @@ import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiProcessor } from './ai.processor.js';
 import { AI_PROVIDERS } from './providers/ai-provider.js';
 import { AnthropicProvider } from './providers/anthropic.provider.js';
-import { GeminiProvider, OpenAiProvider, OpenRouterProvider } from './providers/openai-compatible.provider.js';
+import { GeminiProvider, GroqProvider, OpenAiProvider, OpenRouterProvider } from './providers/openai-compatible.provider.js';
 import { MockProvider } from './providers/mock.provider.js';
 
-const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouterProvider, MockProvider];
+const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouterProvider, GroqProvider, MockProvider];
 
 @Module({
   imports: [InboxModule, IdentityModule, TagsModule, PipelineModule, RoutingModule, BullModule.registerQueue({ name: AI_QUEUE })],

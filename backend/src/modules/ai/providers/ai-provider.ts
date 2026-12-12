@@ -28,6 +28,8 @@ export interface AiCallResult<T = unknown> {
 /** Contrato común para Anthropic, OpenAI, Gemini, OpenRouter y el simulador. */
 export interface AiProvider {
   readonly name: string;
+  /** ¿La plataforma tiene una llave propia para este proveedor? (los gratuitos por defecto solo entran si la hay) */
+  hasPlatformKey?(): boolean;
   call<T>(input: AiCallInput<T>): Promise<AiCallResult<T>>;
 }
 
@@ -47,7 +49,8 @@ export const AI_PROVIDERS = Symbol('AI_PROVIDERS');
 export const SUGGESTED_MODELS: Record<string, string[]> = {
   anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
   openai: [],
-  gemini: [],
-  openrouter: [],
+  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'],
+  gemini: ['gemini-2.0-flash', 'gemini-2.5-flash'],
+  openrouter: ['meta-llama/llama-3.3-70b-instruct:free'],
   mock: ['mock-small', 'mock-backup'],
 };

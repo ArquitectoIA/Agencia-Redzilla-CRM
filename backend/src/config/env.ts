@@ -59,6 +59,12 @@ const envSchema = z.object({
   VAPID_SUBJECT: z.string().optional().default('').transform((v) => v.trim()),
   ANTHROPIC_API_KEY: z.string().optional().default(''),
   OPENAI_API_KEY: z.string().optional().default(''),
+  /** Llaves gratuitas de la plataforma para la cadena por defecto. Sin llave, ese proveedor no entra solo en la cadena. */
+  GROQ_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  GEMINI_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  OPENROUTER_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  /** Llamadas al día que una cuenta puede gastar con la llave compartida de la plataforma. */
+  AI_PLATFORM_DAILY_CAP: z.coerce.number().int().min(0).max(1_000_000).default(300),
   /** Llave de la API de geocodificación de Google (solo ese servicio). Sin ella, «Enviar ubicación» no busca direcciones nuevas. */
   GOOGLE_MAPS_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
   AI_DEFAULT_PROVIDER: z.string().default('mock'),
