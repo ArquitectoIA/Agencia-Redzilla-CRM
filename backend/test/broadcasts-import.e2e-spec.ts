@@ -736,9 +736,16 @@ describe('Carga de contactos desde un archivo (T16, e2e)', () => {
     expect(env().BROADCASTS_CLOCK_ENABLED).toBe(false);
     await clock.purgeImportsHourly();
     expect(purge).not.toHaveBeenCalled();
-    (clock as unknown as { enabled: () => boolean }).enabled = () => true;
-    await clock.purgeImportsHourly();
-    expect(purge).toHaveBeenCalledTimes(1);
-    purge.mockRestore();
+    // Se restaura siempre: con el reloj encendido, un cambio de minuto correría la vuelta global sobre la base compartida.
+    const c = clock as unknown as { enabled: () => boolean };
+    const antes = c.enabled;
+    c.enabled = () => true;
+    try {
+      await clock.purgeImportsHourly();
+      expect(purge).toHaveBeenCalledTimes(1);
+    } finally {
+      c.enabled = antes;
+      purge.mockRestore();
+    }
   });
 });

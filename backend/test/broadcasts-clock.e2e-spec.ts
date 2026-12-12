@@ -205,7 +205,7 @@ describe('Reloj de difusiones (T11, e2e)', () => {
 
   // ───────────── Programadas ─────────────
 
-  it('M23, M26: antes de la hora no sale nada; a la hora sale con la audiencia de ESE momento y queda auditado sin teléfonos', async () => {
+  it('M23: antes de la hora no sale nada; a la hora sale con la audiencia de ESE momento y queda auditado sin teléfonos', async () => {
     const first = await people(A, 4);
     const at = FAR();
     const id = await scheduled(A, at);
@@ -260,7 +260,7 @@ describe('Reloj de difusiones (T11, e2e)', () => {
   it.each([
     ['plantilla no aprobada', { templateName: 'sinaprobar' }, 'TEMPLATE'],
     ['plantilla que ya no existe', { templateName: 'borrada' }, 'TEMPLATE'],
-  ] as const)('M29: %s → CANCELED con motivo %s, cero filas y cero mensajes, auditado', async (_n, over, reason) => {
+  ] as const)('M26: %s → CANCELED con motivo %s, cero filas y cero mensajes, auditado', async (_n, over, reason) => {
     await people(A, 3);
     const at = FAR();
     const id = await scheduled(A, at, over);
@@ -271,7 +271,7 @@ describe('Reloj de difusiones (T11, e2e)', () => {
     expect(await audits(id)).toMatchObject([{ action: 'broadcast.canceled', actorId: null, diff: { previousStatus: 'SCHEDULED', automatic: true, reason } }]);
   });
 
-  it('M29: canal desconectado → CANCELED con motivo CHANNEL; una vez cancelada no vuelve a arrancar aunque el canal se reconecte', async () => {
+  it('M26: canal desconectado → CANCELED con motivo CHANNEL; una vez cancelada no vuelve a arrancar aunque el canal se reconecte', async () => {
     await people(A, 3);
     const at = FAR();
     const id = await scheduled(A, at);
@@ -535,7 +535,7 @@ describe('Reloj de difusiones (T11, e2e)', () => {
     expect(await row(id)).toMatchObject({ status: 'SENDING', sentCount: 1, pendingCount: 1 });
   });
 
-  it('M23: fila colgada con mensaje aceptado por Meta → SENT (un solo conteo); con mensaje fallido → FAILED con motivo fijo y código; la difusión termina', async () => {
+  it('M29: fila colgada con mensaje aceptado por Meta → SENT (un solo conteo); con mensaje fallido → FAILED con motivo fijo y código; la difusión termina', async () => {
     const { ids } = await people(A, 2);
     const id = await sendingBroadcast(A, ids);
     const now = new Date(Date.now() + 60 * MIN);
@@ -593,7 +593,7 @@ describe('Reloj de difusiones (T11, e2e)', () => {
     expect(await inbox.failUnconfirmedBroadcastMessage(B.accountId, m.id, 'x')).toBe(false);
   });
 
-  it('M23, R12: fila colgada sin mensaje → vuelve a PENDING y sale UNA sola vez; los contadores no se rompen', async () => {
+  it('M29, R12: fila colgada sin mensaje → vuelve a PENDING y sale UNA sola vez; los contadores no se rompen', async () => {
     const { ids, phones } = await people(A, 3);
     const id = await sendingBroadcast(A, ids);
     const now = new Date(Date.now() + 60 * MIN);
