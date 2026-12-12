@@ -1,0 +1,61 @@
+"use client";
+
+import { Card, CardHeader, Skeleton, Switch } from "@/components/ui/primitives";
+import { useActiveAccount } from "@/features/auth/store/session.store";
+import { useSetTrainingMode, useTrainingStats } from "../hooks/use-ai-agent";
+
+/** Quién puede encender el entrenamiento mientras se definen los roles (el observador solo mira). */
+const PUEDEN_CAMBIAR = ["OWNER", "ADMIN", "MANAGER", "ADVISOR"];
+
+/**
+ * Tarjeta «Entrenamiento»: interruptor que guarda al instante y acierto de la IA. La ve y la usa cualquier cargo de la
+ * cuenta; llaves e instrucciones siguen reservadas a dueño y administrador, en otra parte de la página.
+ */
+export function EntrenamientoCard() {
+  const account = useActiveAccount();
+  const { data: training, isPending } = useTrainingStats();
+  const cambiar = useSetTrainingMode();
+  const puede = !!account && PUEDEN_CAMBIAR.includes(account.role);
+
+  if (isPending || !training) return <Skeleton className="h-48 rounded-2xl" />;
+
+  // Mientras se guarda se muestra lo pedido, para que el interruptor no «rebote».
+  const encendido = cambiar.isPending ? !!cambiar.variables : training.trainingMode;
+
+  return (
+    <Card data-testid="entrenamiento">
+      <CardHeader title="Entrenamiento" description="Con el entrenamiento activo la IA no escribe sola: deja su respuesta en el cuadro del chat y una persona la envía, la corrige o la descarta." />
+      <div className="space-y-4 p-5">
+        <label className="flex items-center justify-between gap-3 text-sm font-medium">
+          Modo entrenamiento
+          <Switch checked={encendido} onCheckedChange={(x) => cambiar.mutate(x)} disabled={!puede || cambiar.isPending} label="Modo entrenamiento" />
+        </label>
+        {!puede ? <p className="text-sm text-muted">Tu cargo solo puede mirar el entrenamiento.</p> : null}
+        {training.trainingMode && !training.enabled ? (
+          <p role="status" data-testid="agente-apagado" className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-muted">
+            El agente de IA está apagado en toda la cuenta, así que todavía no propondrá nada. Un administrador puede encenderlo en «Agente de IA».
+          </p>
+        ) : null}
+        {training.resolved > 0 && training.accuracy !== null ? (
+          <div className="space-y-2">
+            <p className="font-display text-2xl font-bold" data-testid="acierto">
+              {Math.round(training.accuracy * 100)} % de acierto
+            </p>
+            <p className="text-sm text-muted">
+              {training.hits} de las últimas {training.resolved} respuestas se enviaron igual o con un cambio pequeño.
+            </p>
+            <p className="text-sm" data-testid="recomendacion">
+              {training.ready
+                ? "Ya acierta lo suficiente: puedes apagar el entrenamiento y encender «Responde solo». Tú decides cuándo."
+                : `Todavía no es momento de dejarla sola: hacen falta al menos 30 respuestas revisadas y 90 % de acierto (van ${training.resolved}).`}
+            </p>
+          </div>
+        ) : (
+          <p className="text-sm text-muted" data-testid="sin-datos-entrenamiento">
+            Aún no hay respuestas revisadas. Enciende el entrenamiento y la IA irá dejando sus propuestas en los chats nuevos.
+          </p>
+        )}
+      </div>
+    </Card>
+  );
+}

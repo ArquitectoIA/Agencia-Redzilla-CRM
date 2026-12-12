@@ -47,7 +47,7 @@ export const SECONDARY_NAV: NavItem[] = [
   { href: "/informes", label: "Informes", icon: LineChart, roles: ["OWNER", "ADMIN", "MANAGER", "VIEWER"] },
   { href: "/automatizaciones", label: "Automatizaciones", icon: Workflow, roles: ["OWNER", "ADMIN", "MANAGER"] },
   { href: "/difusiones", label: "Difusiones", icon: Megaphone, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"], permiso: "difusiones" },
-  { href: "/agente-ia", label: "Agente de IA", icon: Bot, roles: ["OWNER", "ADMIN", "MANAGER"] },
+  { href: "/agente-ia", label: "Agente de IA", icon: Bot, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"] },
   { href: "/ajustes", label: "Ajustes", icon: Settings, roles: ["OWNER", "ADMIN"] },
 ];
 
