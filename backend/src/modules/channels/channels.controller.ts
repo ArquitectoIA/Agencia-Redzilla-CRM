@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { ChannelsService } from './channels.service.js';
+import { ajustesDeLlamadaSchema } from './llamadas-ajustes.js';
 
 /** Se muestra en pantalla a todo el equipo: solo números, para que un token pegado ahí por error no se guarde. */
 const wabaId = z.string().trim().regex(/^\d{1,32}$/, 'El ID de la cuenta de mensajes son solo números');
@@ -45,5 +46,18 @@ export class ChannelsController {
   @Patch(':id')
   update(@Param('id') id: string, @Body({ schema: updateSchema }) body: z.infer<typeof updateSchema>) {
     return this.channels.update(id, body);
+  }
+
+  /** Si el número recibe llamadas y en qué horario (lo ve y lo cambia la gerencia de esa cuenta). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get(':id/llamadas')
+  ajustesDeLlamada(@Param('id') id: string) {
+    return this.channels.ajustesDeLlamada(id);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Put(':id/llamadas')
+  guardarAjustesDeLlamada(@Param('id') id: string, @Body({ schema: ajustesDeLlamadaSchema }) body: z.infer<typeof ajustesDeLlamadaSchema>) {
+    return this.channels.guardarAjustesDeLlamada(id, body);
   }
 }

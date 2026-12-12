@@ -110,3 +110,12 @@ export function parseCalls(body: WhatsAppWebhook, resolveChannel: (phoneNumberId
   }
   return eventos;
 }
+
+export type DiaDeLlamada = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
+
+/** Si el número recibe llamadas y en qué horario (horas en HHMM, un tramo por día). */
+export interface AjustesLlamada {
+  activo: boolean;
+  zonaHoraria: string;
+  dias: { dia: DiaDeLlamada; abre: string; cierra: string }[];
+}

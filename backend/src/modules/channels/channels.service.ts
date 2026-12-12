@@ -5,6 +5,8 @@ import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import type { ChannelConnection, ChannelType, Prisma } from '../../generated/prisma/client.js';
+import type { AjustesLlamada } from './adapters/whatsapp-llamadas.js';
+import { AJUSTES_DE_LLAMADA_INICIALES } from './llamadas-ajustes.js';
 import { CHANNEL_ADAPTERS, type ChannelAdapter, type OutboundMessage, type OutboundTarget, type RemoteFile, type RemoteTemplate, type SendResult, type TemplateDefinition } from './channel-adapter.js';
 
 /** Qué plantillas puede usar un canal: las locales (simulado), las de su cuenta de WhatsApp o ninguna. */
@@ -148,6 +150,46 @@ export class ChannelsService {
     if (accion === 'accept') return adapter.confirmarLlamada(channel, callId, sdp ?? '');
     if (accion === 'reject') return adapter.rechazarLlamada(channel, callId);
     return adapter.terminarLlamada(channel, callId);
+  }
+
+  /**
+   * El horario de llamadas de un número. En un número real el horario vive en Meta (es Meta quien decide si la llamada suena),
+   * así que se lee de allá; en un canal de pruebas vive en los ajustes del propio canal.
+   */
+  async ajustesDeLlamada(channelId: string): Promise<AjustesLlamada> {
+    const channel = await this.canalDeLlamadas(channelId);
+    if (isSimulated(channel)) return (channel.settings as { llamadas?: AjustesLlamada } | null)?.llamadas ?? { ...AJUSTES_DE_LLAMADA_INICIALES, activo: false };
+    const ajustes = await this.adaptadorDeLlamadas(channel).leerAjustesLlamada(channel);
+    // Sin días guardados en Meta se ofrece el horario inicial, pero sin activarlo: eso lo decide la gerencia.
+    return ajustes.dias.length ? ajustes : { ...AJUSTES_DE_LLAMADA_INICIALES, zonaHoraria: ajustes.zonaHoraria, activo: ajustes.activo };
+  }
+
+  async guardarAjustesDeLlamada(channelId: string, ajustes: AjustesLlamada): Promise<AjustesLlamada> {
+    const channel = await this.canalDeLlamadas(channelId);
+    if (isSimulated(channel)) {
+      const settings = { ...((channel.settings as Record<string, unknown> | null) ?? {}), llamadas: ajustes };
+      await this.prisma.channelConnection.update({ where: { id: channel.id }, data: { settings: settings as unknown as Prisma.InputJsonValue } });
+    } else {
+      await this.adaptadorDeLlamadas(channel).guardarAjustesLlamada(channel, ajustes);
+    }
+    await this.audit.log('channel.calls_settings_updated', 'ChannelConnection', channel.id, { activo: ajustes.activo, dias: ajustes.dias.length, zonaHoraria: ajustes.zonaHoraria });
+    return ajustes;
+  }
+
+  /** El número, solo si es de esta cuenta y es de WhatsApp (el único canal con llamadas). */
+  private async canalDeLlamadas(channelId: string): Promise<ChannelConnection> {
+    const { accountId } = TenantContext.current();
+    const channel = await this.prisma.channelConnection.findFirst({ where: { id: channelId, accountId } });
+    if (!channel) throw new NotFoundException('Canal no encontrado');
+    if (channel.type !== 'WHATSAPP') throw new BadRequestException('Solo los números de WhatsApp reciben llamadas');
+    return channel;
+  }
+
+  private adaptadorDeLlamadas(channel: ChannelConnection) {
+    return this.adapter(channel.type) as unknown as {
+      leerAjustesLlamada(c: ChannelConnection): Promise<AjustesLlamada>;
+      guardarAjustesLlamada(c: ChannelConnection, a: AjustesLlamada): Promise<void>;
+    };
   }
 
   /** Sube un archivo al canal para poder enviarlo. Los canales de prueba no suben nada. */

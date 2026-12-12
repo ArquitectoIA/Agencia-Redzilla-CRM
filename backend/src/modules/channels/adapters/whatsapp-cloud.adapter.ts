@@ -5,7 +5,7 @@ import { env } from '../../../config/env.js';
 import { ChannelSendError, codigoDeError } from '../channel-adapter.js';
 import type { ChannelAdapter, InboundMessage, MessageStatusUpdate, OutboundMessage, OutboundTarget, RemoteFile, RemoteTemplate, SendResult, TemplateDefinition } from '../channel-adapter.js';
 import * as templateApi from './whatsapp-template-api.js';
-import { parseCalls, type CallEvent } from './whatsapp-llamadas.js';
+import { parseCalls, type AjustesLlamada, type CallEvent, type DiaDeLlamada } from './whatsapp-llamadas.js';
 
 /**
  * Lo máximo que se descarga de Meta para mostrarlo: 100 MB, que es también lo máximo que Meta entrega a una app.
@@ -197,6 +197,61 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
     const error = new Error(`WhatsApp no pudo completar la llamada (${action}).`) as Error & { llamadaTerminada?: boolean };
     if (/not found|no longer|already|ended|terminated|expired/i.test(detail)) error.llamadaTerminada = true;
     throw error;
+  }
+
+  /** El horario de llamadas que tiene el número en Meta (el horario vive allá: Meta decide si la llamada suena o no). */
+  async leerAjustesLlamada(channel: ChannelConnection): Promise<AjustesLlamada> {
+    const creds = this.credencialesDe(channel);
+    const url = new URL(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${encodeURIComponent(channel.externalId)}/settings`);
+    const res = await fetch(url, { headers: { authorization: `Bearer ${creds.accessToken}` }, signal: AbortSignal.timeout(15_000) }).catch(() => {
+      throw new Error('No se pudo contactar a WhatsApp.');
+    });
+    if (!res.ok) throw await this.errorDeAjustes(res, creds.accessToken, 'leer');
+    const data = (await res.json().catch(() => ({}))) as {
+      calling?: { status?: string; call_hours?: { timezone_id?: string; weekly_operating_hours?: { day_of_week: DiaDeLlamada; open_time: string; close_time: string }[] } };
+    };
+    const horas = data.calling?.call_hours;
+    return {
+      activo: data.calling?.status === 'ENABLED',
+      zonaHoraria: horas?.timezone_id ?? 'America/Bogota',
+      dias: (horas?.weekly_operating_hours ?? []).map((d) => ({ dia: d.day_of_week, abre: d.open_time, cierra: d.close_time })),
+    };
+  }
+
+  /** Guarda en Meta si el número recibe llamadas y en qué horario. */
+  async guardarAjustesLlamada(channel: ChannelConnection, ajustes: AjustesLlamada): Promise<void> {
+    const creds = this.credencialesDe(channel);
+    const res = await fetch(`https://graph.facebook.com/${env().META_GRAPH_VERSION}/${encodeURIComponent(channel.externalId)}/settings`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${creds.accessToken}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        calling: {
+          status: ajustes.activo ? 'ENABLED' : 'DISABLED',
+          call_hours: {
+            status: 'ENABLED',
+            timezone_id: ajustes.zonaHoraria,
+            weekly_operating_hours: ajustes.dias.map((d) => ({ day_of_week: d.dia, open_time: d.abre, close_time: d.cierra })),
+          },
+        },
+      }),
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => {
+      throw new Error('No se pudo contactar a WhatsApp.');
+    });
+    if (!res.ok) throw await this.errorDeAjustes(res, creds.accessToken, 'guardar');
+  }
+
+  private credencialesDe(channel: ChannelConnection): WhatsAppCredentials {
+    if (!channel.credentials) throw new Error('El número no tiene token de acceso configurado');
+    return JSON.parse(this.crypto.decrypt(channel.credentials)) as WhatsAppCredentials;
+  }
+
+  private async errorDeAjustes(res: Response, token: string, accion: 'leer' | 'guardar'): Promise<Error> {
+    const data = (await res.json().catch(() => ({}))) as { error?: MetaError };
+    const detail = (data.error?.error_user_msg ?? data.error?.message ?? `WhatsApp respondió ${res.status}`).replaceAll(token, '***').replace(/\s+/g, ' ').slice(0, 160);
+    this.logger.warn(`WhatsApp no dejó ${accion} los ajustes de llamada (HTTP ${res.status}, código ${data.error?.code ?? '-'}): ${detail}`);
+    if (data.error?.code === 190) return new Error('WhatsApp rechazó el token de acceso del canal.');
+    return new Error(`WhatsApp no pudo ${accion} el horario de llamadas.`);
   }
 
   /** Todas las plantillas de la cuenta de WhatsApp (WABA) del canal. Los errores salen en español y sin el token. */
