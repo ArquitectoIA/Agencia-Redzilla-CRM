@@ -14,6 +14,7 @@ import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { usePipelines } from "@/features/pipeline/hooks/use-pipeline";
 import { useChannels } from "@/features/settings/hooks/use-settings";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
+import { useVista } from "@/features/shell/store/vista.store";
 import { cn } from "@/lib/utils";
 import { useAccionesEnLote, useConversations, useInboxCounts } from "../hooks/use-inbox";
 import { useFiltrosBandeja } from "../hooks/use-filtros-bandeja";
@@ -150,7 +151,12 @@ export function ConversationList({ activeId }: { activeId?: string }) {
   }, [claveDeVista, activeId]);
 
   // Desde 1280 px los filtros van en una columna fija a la izquierda; por debajo, en el desplegable «Filtrando por».
-  const conColumna = useMediaQuery(ANCHO.columna);
+  const hayColumna = useMediaQuery(ANCHO.columna);
+  // Con un chat abierto y su ficha desplegada en pantallas que no son amplias (menos de 1536 px), la columna se esconde para que el chat no
+  // quede angosto; los filtros pasan al desplegable de la lista, como en pantallas más chicas. Al cerrar la ficha, vuelve la columna.
+  const fichaAbierta = useVista((s) => s.ficha) ?? false;
+  const pantallaAmplia = useMediaQuery("(min-width: 1536px)");
+  const conColumna = hayColumna && !(!!activeId && fichaAbierta && !pantallaAmplia);
   // «Todas» es volver al punto de partida: además de la vista, suelta asesores, etiquetas, favoritos y canales (la búsqueda se queda).
   const soltarFiltros = { assigneeId: undefined, tagId: undefined, stageId: undefined, favorite: undefined, channelId: undefined };
   const [administrandoEtiquetas, setAdministrandoEtiquetas] = useState(false);
