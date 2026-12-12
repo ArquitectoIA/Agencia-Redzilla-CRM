@@ -72,7 +72,8 @@ T1 esquema y migración → T2 gateway en cadena → T3 servicio y rutas → T4 
 | T003 |  | Servicio y rutas `GET/PUT /ai/providers` y `POST /ai/providers/test` | e2e: 403 asesor/gerente, sin llaves completas, aislamiento A/B | T001 | AC5 AC6 | 2 |
 | T004 |  | Conector Groq y llaves de plataforma en `env` y despliegue | unitaria del conector y `env` con las 3 llaves opcionales | — | AC1 | 1 |
 | T005 |  | Pantalla «Proveedores de IA» (lista ordenable, gratuito/de pago, aviso de datos, probar) | Playwright en 5 tamaños | T003 | AC7 | 1 |
-| T006 |  | Batería completa, build, `rsc risk`, panel de 3 revisores y evidencia | todo verde y panel registrado | T001–T005 | todos | 2 |
+| T007 | [P] | Enviar a mano no pausa a la IA si el entrenamiento está encendido | unitaria y e2e: con entrenamiento el chat sigue ATTENDING y sin nota; sin entrenamiento se pausa | — | AC8 | 1 |
+| T006 |  | Batería completa, build, `rsc risk`, panel de 3 revisores y evidencia | todo verde y panel registrado | T001–T005, T007 | todos | 2 |
 
 **T001 — Interfaces**
 - Produces: `AiProviderStep { id, accountId, position Int, provider String, model String, apiKey String?, enabled Boolean }` con `@@unique([accountId, position])`.

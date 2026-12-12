@@ -21,6 +21,7 @@ Cambiar solo el proveedor por defecto de «mock» a uno gratuito real y dejar 1 
 - Cada cuenta puede cambiar el orden, quitar o reemplazar cualquiera por un proveedor de pago con su propia llave.
 - La pantalla dice con claridad qué proveedores gratuitos pueden usar los mensajes para mejorar sus productos.
 - Un proveedor que falla se pausa unos minutos y la cadena sigue con el siguiente.
+- Con el entrenamiento encendido, que una persona envíe un mensaje en un chat NO pausa a la IA (ella no responde sola, solo propone). Con el entrenamiento apagado, enviar a mano sigue pausándola como hoy. Pedido por la persona el 2026-12-11 (ampliación aprobada de palabra).
 
 ## Non-goals / out of scope
 - Nemotron / NVIDIA como proveedor por defecto: sus términos de prueba dicen «no para producción»; solo se puede agregar después de que la persona lea los términos oficiales.
@@ -58,6 +59,7 @@ Pruebas automáticas con proveedores simulados por cada criterio de abajo, prueb
 - Given una cadena de 3 donde el primero y el segundo fallan, When se llama a la IA, Then responde el tercero y el registro marca los fallos.
 - Given un proveedor que falló, When se llama otra vez antes de que pase la pausa, Then se salta sin llamarlo.
 - Given una cuenta con llaves propias previas, When se aplica la migración, Then sus dos modelos quedan como los dos primeros de la cadena, en el mismo orden y con las mismas llaves.
+- Given el entrenamiento encendido y un chat que la IA atendía, When una persona envía un mensaje, Then el chat sigue con la IA activa y no aparece la nota «El bot se pausó». Given el entrenamiento apagado, Then se pausa como hoy.
 - Given un asesor o gerente, When pide la cadena, Then recibe 403; Given un dueño, Then recibe la lista sin ninguna llave completa.
 - Given una cuenta A y una cuenta B, When A cambia su cadena, Then B no cambia.
 - Given un proveedor gratuito que puede usar los datos para mejorar sus productos, Then la pantalla lo muestra con un aviso visible.
