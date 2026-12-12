@@ -22,7 +22,7 @@ export const useBarra = create<BarraState>()(
       version: 1,
       migrate: (guardado, version) => {
         const estado = guardado as { activas?: Record<string, boolean> };
-        return version < 1 ? { ...estado, activas: { ...estado.activas, compacto: true } } : estado;
+        return version < 1 ? { ...estado, activas: { notificaciones: true, ...estado.activas, compacto: true } } : estado;
       },
     },
   ),
