@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
@@ -17,6 +17,7 @@ import { AiBudgetExceededError, AiGatewayService, AiUnavailableError } from './a
 import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, type AgentTurn } from './agent.prompts.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
+import { AiLessonsService } from './ai-lessons.service.js';
 
 export const AI_QUEUE = 'ai-agent';
 const QUALIFIED_SCORE = 60;
@@ -52,6 +53,7 @@ export class AgentService {
     private readonly events: EventsService,
     @InjectQueue(AI_QUEUE) private readonly queue: Queue,
     private readonly suggestions: AiSuggestionsService,
+    private readonly lessons: AiLessonsService,
   ) {}
 
   // ───────────── Disparadores ─────────────
@@ -91,12 +93,14 @@ export class AgentService {
     const last = history.filter((m) => m.type !== 'NOTE').at(-1);
     if (!last || last.direction !== 'INBOUND') return; // nada nuevo que responder
 
-    const [cfg, account, catalog] = await Promise.all([
+    const [cfg, account, catalog, lessons] = await Promise.all([
       this.gateway.config(accountId),
       this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
       this.tags.catalog(accountId),
+      this.lessons.activeForPrompt(accountId),
     ]);
     const promptCtx = {
+      lessons,
       config: cfg,
       accountName: account.name,
       personName: conversation.person.name,
@@ -150,6 +154,54 @@ export class AgentService {
     }
   }
 
+  /** Lo que la IA necesita para escribirle al asesor: el contexto de la cuenta (con sus lecciones) y el chat. Quien pide debe poder ver el chat. */
+  private async chatForAdvisor(accountId: string, conversationId: string) {
+    // Un asesor solo ve lo suyo: esto también escribe una propuesta, así que se comprueba antes de leer nada.
+    await this.inbox.get(conversationId);
+    const conversation = await this.inbox.findForSystem(accountId, conversationId);
+    if (!conversation) throw new NotFoundException('Conversación no encontrada');
+    const history = await this.inbox.recentMessages(accountId, conversationId, 30);
+    const [cfg, account, catalog, lessons] = await Promise.all([
+      this.gateway.config(accountId),
+      this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
+      this.tags.catalog(accountId),
+      this.lessons.activeForPrompt(accountId),
+    ]);
+    const ctx = { config: cfg, accountName: account.name, personName: conversation.person.name, knownQualification: conversation.person.qualification, tagCatalog: catalog.map((t) => t.name), lessons };
+    return { ctx, messages: toChatHistory(history, buildPersonContext(ctx)) };
+  }
+
+  /** «Corregir»: la persona dice qué estuvo mal y la IA rehace la propuesta pendiente. No se envía nada al cliente. */
+  async correct(conversationId: string, feedback: string, asLesson: boolean) {
+    const { accountId, userId } = TenantContext.current();
+    const { ctx, messages } = await this.chatForAdvisor(accountId, conversationId);
+    const pending = await this.suggestions.pending(accountId, conversationId);
+    if (!pending) throw new NotFoundException('No hay una propuesta para corregir');
+    const nota = `Tu propuesta anterior fue: «${pending.text}».\nEl asesor la corrige así: «${feedback}».\nEscribe SOLO el nuevo mensaje corregido.`;
+    // Muchos proveedores no aceptan dos turnos seguidos del mismo rol: si el último ya es del cliente, se une a él.
+    const last = messages[messages.length - 1];
+    if (last?.role === 'user') last.content = `${last.content}\n\n${nota}`;
+    else messages.push({ role: 'user', content: nota });
+    let result;
+    try {
+      result = await this.gateway.run(
+        { accountId, conversationId, task: 'SUGGEST' },
+        { system: `${buildAgentSystem(ctx)}\n\nEstás ayudando a un asesor humano: escribe SOLO el texto del próximo mensaje que él enviaría.`, messages, maxTokens: 800 },
+      );
+    } catch (err) {
+      if (err instanceof AiUnavailableError || err instanceof AiBudgetExceededError) {
+        throw new ServiceUnavailableException('La IA no está disponible o se alcanzó el tope de gasto: no se pudo corregir la propuesta.');
+      }
+      throw err;
+    }
+    if (!result.text.trim()) throw new ServiceUnavailableException('La IA no devolvió una propuesta nueva; vuelve a intentarlo.');
+    // La corrección queda en la propuesta que estaba mal (la que se reemplaza), no en la nueva: ahí está el error del que se aprende.
+    await this.prisma.aiSuggestion.update({ where: { id: pending.id }, data: { correction: feedback } });
+    const saved = await this.suggestions.create(accountId, conversationId, { text: result.text, model: result.model, source: pending.source, createdById: userId });
+    const lesson = asLesson ? await this.lessons.addFromCorrection(accountId, userId, feedback, pending.id) : null;
+    return { id: saved.id, text: result.text, model: result.model, isFallback: result.isFallback, lessonCreated: !!lesson };
+  }
+
   /** Resumen, etiquetas (solo del catálogo), precalificación y puntaje en la ficha. */
   private async applyInsights(accountId: string, personId: string, conversationId: string, turn: AgentTurn) {
     const person = await this.identity.findById(accountId, personId);
@@ -179,18 +231,7 @@ export class AgentService {
   /** Sugerencia de respuesta para el asesor (no se envía sola). */
   async suggest(conversationId: string) {
     const { accountId, userId } = TenantContext.current();
-    // Quien pide la sugerencia debe poder ver el chat (un asesor solo ve lo suyo): ahora esto también escribe una propuesta.
-    await this.inbox.get(conversationId);
-    const conversation = await this.inbox.findForSystem(accountId, conversationId);
-    if (!conversation) throw new NotFoundException('Conversación no encontrada');
-    const history = await this.inbox.recentMessages(accountId, conversationId, 30);
-    const [cfg, account, catalog] = await Promise.all([
-      this.gateway.config(accountId),
-      this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
-      this.tags.catalog(accountId),
-    ]);
-    const ctx = { config: cfg, accountName: account.name, personName: conversation.person.name, knownQualification: conversation.person.qualification, tagCatalog: catalog.map((t) => t.name) };
-    const messages = toChatHistory(history, buildPersonContext(ctx));
+    const { ctx, messages } = await this.chatForAdvisor(accountId, conversationId);
     if (!messages.length) return { text: '', model: null };
     if (messages.at(-1)?.role === 'assistant') messages.push({ role: 'user', content: '(La persona aún no responde. Sugiere un mensaje de seguimiento.)' });
     const result = await this.gateway.run(
@@ -287,12 +328,13 @@ export class AgentService {
   /** Prueba rápida del agente (sin enviar mensajes reales). */
   async preview(message: string) {
     const { accountId } = TenantContext.current();
-    const [cfg, account, catalog] = await Promise.all([
+    const [cfg, account, catalog, lessons] = await Promise.all([
       this.gateway.config(accountId),
       this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { name: true } }),
       this.tags.catalog(accountId),
+      this.lessons.activeForPrompt(accountId),
     ]);
-    const ctx = { config: cfg, accountName: account.name, tagCatalog: catalog.map((t) => t.name) };
+    const ctx = { config: cfg, accountName: account.name, tagCatalog: catalog.map((t) => t.name), lessons };
     const result = await this.gateway.run(
       { accountId, task: 'LAB' },
       { system: buildAgentSystem(ctx), messages: [{ role: 'user', content: message }], schema: agentTurnSchema, maxTokens: 2000 },

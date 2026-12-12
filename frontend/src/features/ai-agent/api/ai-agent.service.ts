@@ -93,6 +93,39 @@ export interface UsageReport {
   daily: { day: string; costUsd: number; calls: number }[];
 }
 
+export interface Lesson {
+  id: string;
+  text: string;
+  /** AUTO: la propuso la IA interna; CORRECTION: salió de un «Corregir» del equipo */
+  origin: "AUTO" | "CORRECTION";
+  status: "PENDING" | "ACTIVE" | "DISABLED" | "DISCARDED";
+  createdAt: string;
+  activatedAt: string | null;
+}
+
+export interface LessonsView {
+  pending: Lesson[];
+  active: Lesson[];
+  disabled: Lesson[];
+  capacity: { used: number; max: number; chars: number; maxChars: number };
+}
+
+export type LessonAction = "approve" | "discard" | "disable";
+
+export interface AccuracyRate {
+  resolved: number;
+  hits: number;
+  accuracy: number;
+}
+
+/** Acierto antes y después de la primera lección activa; un lado en null = todavía no hay datos suficientes. */
+export interface Improvement {
+  before: AccuracyRate | null;
+  after: AccuracyRate | null;
+  needed: number;
+  activatedAt: string | null;
+}
+
 export interface TrainingStats {
   resolved: number;
   hits: number;
@@ -104,9 +137,13 @@ export interface TrainingStats {
   trainingMode: boolean;
   enabled: boolean;
   autoReply: boolean;
+  improvement?: Improvement;
 }
 
 export const aiAgentService = {
+  lessons: () => api.get<LessonsView>("/ai/lessons"),
+  proposeLessons: () => api.post<{ created: number }>("/ai/lessons/propose", {}),
+  decideLesson: (id: string, action: LessonAction, text?: string) => api.patch<Lesson>(`/ai/lessons/${id}`, text === undefined ? { action } : { action, text }),
   training: () => api.get<TrainingStats>("/ai/training"),
   setTrainingMode: (enabled: boolean) => api.put<{ trainingMode: boolean; enabled: boolean; autoReply: boolean }>("/ai/training-mode", { enabled }),
   providers: (role: AiRole) => api.get<ProvidersView>(`/ai/providers?role=${role}`),

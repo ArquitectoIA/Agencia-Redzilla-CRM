@@ -10,7 +10,7 @@ import { Tip } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import { inboxService } from "../api/inbox.service";
 import { ApiError } from "@/lib/api/client";
-import { useDescartarPropuestaIa, useEnviarArchivo, useGuardarBorrador, usePedirPropuestaIa, usePropuestaIa, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
+import { useCorregirPropuestaIa, useDescartarPropuestaIa, useEnviarArchivo, useGuardarBorrador, usePedirPropuestaIa, usePropuestaIa, useQuickReplies, useSendMessage } from "../hooks/use-inbox";
 import { useGrabadora } from "../hooks/use-grabadora";
 import { PanelDeVoz } from "./panel-de-voz";
 import { BibliotecaDeArchivos } from "./biblioteca-de-archivos";
@@ -119,6 +119,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   const { data: propuesta } = usePropuestaIa(conversation.id);
   const pedirPropuesta = usePedirPropuestaIa(conversation.id);
   const descartarPropuesta = useDescartarPropuestaIa(conversation.id);
+  const corregirPropuesta = useCorregirPropuestaIa(conversation.id);
   const [propuestaPuesta, setPropuestaPuesta] = useState<string | null>(null);
   const propuestaId = propuesta?.id;
   const propuestaTexto = propuesta?.text;
@@ -296,6 +297,24 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
     setText("");
   }
 
+  /** «Corregir»: igual que «Pedir otra», nunca pisa lo que la persona escribió. Devuelve si salió bien. */
+  async function corregir(feedback: string, asLesson: boolean) {
+    const anterior = propuestaTexto;
+    try {
+      const res = await corregirPropuesta.mutateAsync({ feedback, asLesson });
+      setPropuestaPuesta(res.id);
+      if (puedeEscribir) {
+        const nueva = res.text;
+        setTextos((t) => (!t.reply.trim() || (!!anterior && t.reply === anterior) ? { ...t, reply: nueva } : t));
+        ref.current?.focus();
+      }
+      return true;
+    } catch {
+      // El aviso de error ya lo mostró el hook; la propuesta sigue como estaba.
+      return false;
+    }
+  }
+
   /** «Sugerir» y «Pedir otra». Nunca pisa lo que la persona escribió: solo llena un cuadro vacío o con la propuesta anterior sin tocar. */
   async function suggest() {
     // Desde el menú ⋮ del celular no hay botón que se bloquee: se evita pedir dos veces a la IA.
@@ -469,6 +488,8 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
           }}
           onCopiar={copiarPropuesta}
           onOtra={suggest}
+          onCorregir={corregir}
+          corrigiendo={corregirPropuesta.isPending}
           onDescartar={() => {
             // Si la persona no la cambió, también se vacía el cuadro; si ya la editó, su texto no se toca.
             if (textos.reply === propuestaTexto) setTextos((t) => ({ ...t, reply: "" }));

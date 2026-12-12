@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Throttle } from '@nestjs/throttler';
 import { AccountScoped, PlatformAdmin } from '../../common/decorators/auth.decorators.js';
@@ -7,6 +7,8 @@ import { AgentService } from './agent.service.js';
 import { AiUsageService } from './ai-usage.service.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiProvidersService } from './ai-providers.service.js';
+import { AiLessonsService } from './ai-lessons.service.js';
+import { MAX_LESSON_LENGTH } from './lessons.js';
 import { CATALOG_PROVIDER_IDS } from './providers/ai-provider.js';
 
 const catalogEnum = z.enum(CATALOG_PROVIDER_IDS);
@@ -24,6 +26,10 @@ const chainSchema = z.object({
     // Vacía solo vale para el trabajo interno: significa «usar la cadena de atención al cliente».
     .max(5),
 });
+
+const decideSchema = z.object({ action: z.enum(['approve', 'discard', 'disable']), text: z.string().max(MAX_LESSON_LENGTH * 2).optional() });
+
+const correctSchema = z.object({ feedback: z.string().trim().min(1).max(MAX_LESSON_LENGTH), asLesson: z.boolean().default(false) });
 
 const roleQuery = z.object({ role: z.enum(['ATENCION', 'INTERNO']).default('ATENCION') });
 
@@ -60,6 +66,7 @@ export class AiController {
     private readonly usage: AiUsageService,
     private readonly suggestions: AiSuggestionsService,
     private readonly providersService: AiProvidersService,
+    private readonly lessons: AiLessonsService,
   ) {}
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
@@ -132,12 +139,45 @@ export class AiController {
     await this.suggestions.discard(id);
   }
 
+  /** «Corregir»: la persona dice qué estuvo mal y la IA rehace la propuesta pendiente (no se envía nada al cliente). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post('conversations/:id/correct')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @HttpCode(200)
+  correct(@Param('id') id: string, @Body({ schema: correctSchema }) body: { feedback: string; asLesson: boolean }) {
+    return this.agent.correct(id, body.feedback, body.asLesson);
+  }
+
+  /** Lecciones de la cuenta: por aprobar, activas y apagadas. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('lessons')
+  listLessons() {
+    return this.lessons.list();
+  }
+
+  /** Pide a la IA de trabajo interno que proponga lecciones con las correcciones nuevas. */
+  @AccountScoped('OWNER', 'ADMIN')
+  @Post('lessons/propose')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @HttpCode(200)
+  proposeLessons() {
+    return this.lessons.propose();
+  }
+
+  /** Aprobar (con el texto editado si se quiere), descartar o desactivar una lección. */
+  @AccountScoped('OWNER', 'ADMIN')
+  @Patch('lessons/:id')
+  decideLesson(@Param('id') id: string, @Body({ schema: decideSchema }) body: { action: 'approve' | 'discard' | 'disable'; text?: string }) {
+    return this.lessons.decide(id, body.action, body.text);
+  }
+
   /** Acierto de la IA sobre las últimas propuestas resueltas, para decidir cuándo pasar a modo activo. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR', 'VIEWER')
   @Get('training')
   async training() {
-    const [stats, state] = await Promise.all([this.suggestions.stats(TenantContext.current().accountId), this.agent.trainingState()]);
-    return { ...stats, ...state };
+    const accountId = TenantContext.current().accountId;
+    const [stats, state, improvement] = await Promise.all([this.suggestions.stats(accountId), this.agent.trainingState(), this.lessons.improvement(accountId)]);
+    return { ...stats, ...state, improvement };
   }
 
   /** Encender o apagar el entrenamiento: por ahora lo puede hacer cualquier cargo que atiende (no el observador). */
