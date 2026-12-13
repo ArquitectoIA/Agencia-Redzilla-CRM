@@ -236,6 +236,13 @@ La persona responsable pidió que la imagen, el video o el documento de una plan
 - **El envío programado reutiliza `sendFromUser`** con el alcance de quien lo programó (rol leído de su membresía activa), así hereda las mismas reglas de canal, ventana y efectos que una respuesta a mano, y el `clientId` `sm:<id>` evita el doble envío.
 - **Quien programó y ya no está activo:** el mensaje no sale y queda como fallido con nota (no «cancelado»); el resultado es el mismo y así se ve.
 
+## 2026-12-11 — Llamadas de WhatsApp, fase 1 (plan)
+- **El audio va en el navegador, sin servidor de medios.** Meta manda su oferta de audio, el navegador arma la respuesta y el audio va directo entre ambos; el servidor del CRM solo pasa las órdenes (contestar, rechazar, colgar). Se descartó un servidor de audio propio: más control, pero otro servicio que operar en el VPS. Costo: la grabación de la fase 2 probablemente use la que ofrece Meta.
+- **Contestar en dos pasos (`pre_accept`, luego `accept`)** con el mismo SDP, para no perder las primeras palabras, como recomienda Meta. Si en la prueba real da problemas, se contesta solo con `accept`.
+- **El horario de llamadas vive en Meta**, por cuenta; el CRM lo lee y lo escribe en los ajustes del número. Evita dos copias que se desfasen.
+- **La fila de la llamada en el chat es un `Message` de tipo `CALL`** y la tabla `Call` guarda el estado. Migración aditiva; es de nivel 2 y necesita aprobación humana.
+- **Las llamadas que entran se asumen sin costo**, según la documentación de Meta y lo dicho por la persona responsable; se revisa en la cuenta de Meta tras la primera llamada real.
+
 ## 2026-12-11 — IA que aprende de las correcciones (plan)  (feature: ia-entrenamiento)
 - **El producto es un ARM** (CRM con IA operativa bajo supervisión humana). Esta entrega es el paso 1 y 2 del orden aprobado: registro de correcciones y modo entrenamiento; la IA operativa revisora, los módulos operativos y la cadena de varios proveedores gratis (con Nemotron) son entregas aparte.
 - **La sugerencia se enlaza al envío por conversación, no por un id en el cuerpo del envío.** Hay a lo sumo una pendiente por chat (índice único parcial). El módulo de IA se entera de lo enviado escuchando `message.sent` y leyendo el texto con `InboxService.messageForSystem`. Así Inbox no conoce a la IA (regla 4) y no cambia el contrato de envío. Costo: un texto sin relación se detecta por parecido bajo (umbral 0.3).
@@ -248,3 +255,33 @@ Context   — Una prueba con la base real mostró que 3 propuestas a la vez en e
 Options    — Un reintento; hasta 4 intentos; bloqueo explícito por chat.
 Decision   — Hasta 4 intentos antes de dejar subir el error.
 Why        — Cada choque deja pasar a otra petición; es lo más simple y la prueba real lo cubre.
+
+## 2026-12-12 — Llamadas de WhatsApp, fase 1 (análisis)
+- **No hay acceso por chat en el CRM:** solo cuenta y rol. El criterio «chat sin acceso» pasó a «persona de otra cuenta»; si algún día hay acceso por chat, el reparto del aviso lo respeta.
+- **El aviso de llamada sin nadie conectado respeta «Silenciar todos los avisos»** y no tiene ajuste propio en la fase 1.
+- **3 PR en vez de 6:** núcleo y horario, pantalla y registro, cierre y prueba real; cada uno se nota al probar.
+
+## 2026-12-11 — Reparto del aviso, SDP reenviado y horario en Meta  (feature: llamadas-fase-1-entrantes, tasks: T010, T014, T018)
+Context   — Al implementar la parte 1 hubo tres puntos que el plan dejaba abiertos.
+Options    — (a) `destinatarios` devuelve un booleano de push o la lista de quién; (b) guardar el SDP de respuesta en el servidor o que el cliente lo reenvíe en `audio-conectado`; (c) guardar el horario en la base del CRM o leerlo y escribirlo en Meta.
+Decision   — (a) lista `pushA`; (b) el cliente reenvía el SDP; (c) el horario vive en Meta para números reales (en los de prueba, en `settings.llamadas`).
+Why        — (a) la parte 3 necesita saber a quién avisar; (b) no se guarda audio ni respuestas de más en el servidor; (c) Meta es quien decide si la llamada suena, una copia local podría contradecirla.
+
+## 2026-12-11 — Qué se arregla ya y qué se deja a la parte 3 tras la revisión  (feature: llamadas-fase-1-entrantes, tasks: T021)
+Context   — Los tres revisores de la parte 1 no hallaron bloqueantes pero sí defectos reales de reintentos, orden de avisos y cierres por tiempo.
+Options    — (a) arreglar todo ahora, incluido el barrido de llamadas conectadas y el push sin nadie conectado; (b) arreglar lo que rompe la parte 1 y dejar a la parte 3 lo que ya estaba planeado allí.
+Decision   — (b). Se arreglan los defectos propios de la parte 1. El barrido de 4 h, el corte por desconexión y el push sin nadie conectado siguen en T029–T031.
+Why        — Esas piezas ya tienen tarea y prueba prevista en el plan; adelantarlas mezcla partes y agranda esta PR sin hacerla más visible.
+
+## 2026-12-12 — El asesor y las llamadas: ver lo suyo, contestar como el aviso  (feature: llamadas-fase-1-entrantes, task: T021)
+Context   — El revisor de seguridad notó que un asesor podía listar las llamadas de una persona que su ficha le niega, y contestar una llamada asignada a otro.
+Options    — (a) limitar todo por asesor asignado; (b) limitar solo lo que se ve (la lista) y dejar contestar igual que el aviso (asignada si está conectada, si no todo el equipo).
+Decision   — (b). `GET /calls/persona/:id` usa la misma regla de la ficha; contestar/rechazar siguen abiertos al equipo que escribe.
+Why        — La especificación manda que, sin la persona asignada conectada, el aviso (y por tanto el poder contestar) sea de todo el equipo; limitar la API lo rompería. Mostrar historial sí debe respetar «el asesor ve solo lo suyo».
+
+## 2026-12-13 — Etapa 01, plan Básico: IA por cuenta, cobro y aprobación de Meta
+Context   — Al planear la etapa 01 (vender el plan Básico sin intervención del equipo) había que cerrar cómo arranca la IA de una cuenta nueva, cómo se cobra y qué depende de terceros. Documentos: [PRD](../producto/etapa-01-prd.md) y [Tareas](../producto/etapa-01-tareas.md).
+Options    — IA: (a) solo llave de la plataforma para todas las cuentas; (b) solo llave propia de cada cliente; (c) IA de arranque de la plataforma con tope diario más llave propia opcional. Cobro: renovación con enlace manual cada mes o cobro recurrente de Bold.
+Decision   — (c) para la IA: la cuenta nueva responde con la IA de arranque y el cliente puede conectar hasta tres llaves gratuitas propias. El plan cuesta 80.000 pesos al mes, con prueba de 5 días, cobro recurrente de Bold y bloqueo automático al vencer. La aprobación de Redzy en Meta (tarea B0, con video) se envía antes que todo lo demás.
+Why        — Una sola llave gratuita de plataforma no alcanza para cien cuentas porque el cupo se reparte; solo llave propia deja la prueba de 5 días sin IA hasta que el cliente la configure. La persona responsable confirmó que Bold permite cobro recurrente y que Meta exige el video.
+Pendiente  — La tarea B2 (coexistencia con la app del teléfono) choca con la regla 12 de la constitución («sin coexistencia»); no se programa hasta que la persona responsable decida si enmienda la regla. Si la IA incluida pasa a llave de pago se decide con el uso de las primeras 10 cuentas.
