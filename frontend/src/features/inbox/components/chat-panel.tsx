@@ -22,6 +22,7 @@ import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useGuardarStickerDeMensaje, useMessages, useReaccionar, useDestacarMensaje } from "../hooks/use-inbox";
 import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-presencia";
 import type { Message } from "../types";
+import { sigueALaRacha } from "../lib/racha";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
 import { CHANNEL_META } from "./channel-icon";
 import { ChannelIcon } from "./channel-icon";
@@ -457,7 +458,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               <div className="sticky top-0 z-10 my-3 flex justify-center">
                 <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted capitalize shadow-card backdrop-blur">{dayLabel(dia.mensajes[0].createdAt)}</span>
               </div>
-              {dia.mensajes.map((m) => (
+              {dia.mensajes.map((m, i) => (
                 <Fragment key={m.id}>
                   {divisorEn === m.id && nuevosAlAbrir.cuantos > 0 ? (
                     <div role="separator" className="my-3 flex items-center gap-3 text-[11px] font-semibold text-brand">
@@ -466,7 +467,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
                       <span className="h-px flex-1 bg-brand/30" />
                     </div>
                   ) : null}
-                  <MessageBubble m={m} contactName={conversation.person.name ?? undefined} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} seleccion={idsMarcados ? { marcado: idsMarcados.includes(m.id), onAlternar: () => alternarMarca(m.id) } : undefined} />
+                  <MessageBubble m={m} continuacion={divisorEn !== m.id && sigueALaRacha(dia.mensajes[i - 1], m)} contactName={conversation.person.name ?? undefined} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} seleccion={idsMarcados ? { marcado: idsMarcados.includes(m.id), onAlternar: () => alternarMarca(m.id) } : undefined} />
                 </Fragment>
               ))}
             </div>

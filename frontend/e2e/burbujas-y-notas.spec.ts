@@ -125,3 +125,20 @@ test.describe("Fondo del chat por defecto", () => {
     await expect(app.locator("html")).toHaveAttribute("data-fondo", "beige");
   });
 });
+
+test.describe("Punta de la burbuja", () => {
+  const msg = (id: string, minutos: number, extra: Record<string, unknown>) => ({ ...base, id, type: "TEXT", status: "SENT", createdAt: new Date(AHORA - 60_000 * minutos).toISOString(), ...extra });
+  const cliente = (id: string, minutos: number, body: string) => msg(id, minutos, { direction: "INBOUND", senderType: "CONTACT", status: "RECEIVED", body });
+  const asesor = (id: string, minutos: number, body: string) => msg(id, minutos, { direction: "OUTBOUND", senderType: "USER", senderUserId: "u1", senderName: "Laura Martínez", body });
+  const RACHAS = [cliente("p1", 9, "Cliente uno"), cliente("p2", 8, "Cliente dos"), cliente("p3", 7, "Cliente tres"), asesor("p4", 6, "Asesor uno"), asesor("p5", 5, "Asesor dos"), cliente("p6", 4, "Cliente cuatro")];
+  const tienePunta = (l: ReturnType<typeof burbuja>) => l.evaluate((el) => getComputedStyle(el, "::before").content !== "none");
+
+  test("solo el primer mensaje de una racha del mismo autor lleva punta; cuando el otro habla, vuelve a salir", async ({ app }) => {
+    await app.route(/\/api\/conversations\/[a-z0-9]+\/messages(\?.*)?$/, (route) => (route.request().method() === "GET" ? route.fulfill({ json: RACHAS }) : route.fallback()));
+    await abrir(app, "/bandeja?vista=todas");
+    await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Visitante web/ }).click();
+    await expect(app.getByText("Cliente cuatro")).toBeVisible();
+    const esperado: [string, boolean][] = [["Cliente uno", true], ["Cliente dos", false], ["Cliente tres", false], ["Asesor uno", true], ["Asesor dos", false], ["Cliente cuatro", true]];
+    for (const [texto, punta] of esperado) expect(await tienePunta(burbuja(app, texto)), texto).toBe(punta);
+  });
+});
