@@ -129,8 +129,9 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
     >
       {modo !== "columna" ? (
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-base font-bold">Ficha</h2>
-          <button type="button" onClick={onCerrar} aria-label="Cerrar ficha" className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground">
+          {/* En el celular la ficha ocupa toda la pantalla y el título sobra; queda solo para lectores de pantalla. */}
+          <h2 className={cn("font-display text-base font-bold", modo === "pantalla" && "sr-only")}>Ficha</h2>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar ficha" className="ml-auto grid size-8 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground">
             <X className="size-4" />
           </button>
         </div>

@@ -602,7 +602,7 @@ export interface SeleccionDeMensaje {
   onAlternar: () => void;
 }
 
-export function MessageBubble({ m, authorName, contactName, acciones, seleccion }: { m: Message; authorName?: string; /** Nombre del cliente: se rotula arriba de sus mensajes, igual que el del asesor en los suyos. */ contactName?: string; acciones?: AccionesDeMensaje; /** Presente solo mientras se eligen mensajes para reenviar. */ seleccion?: SeleccionDeMensaje }) {
+export function MessageBubble({ m, authorName, contactName, acciones, seleccion, continuacion = false }: { m: Message; authorName?: string; /** Sigue a otro mensaje del mismo autor: va sin punta. */ continuacion?: boolean; /** Nombre del cliente: se rotula arriba de sus mensajes, igual que el del asesor en los suyos. */ contactName?: string; acciones?: AccionesDeMensaje; /** Presente solo mientras se eligen mensajes para reenviar. */ seleccion?: SeleccionDeMensaje }) {
   const time = format(new Date(m.createdAt), "HH:mm");
 
   // Cambio de asesor: una tarjeta con color propio, más a la vista que una nota normal, para que nadie lo pase por alto.
@@ -674,11 +674,16 @@ export function MessageBubble({ m, authorName, contactName, acciones, seleccion 
       ) : null}
       <div
         className={cn(
-          "group/burbuja relative max-w-[78%] rounded-2xl px-3.5 py-2 text-[14px] leading-relaxed shadow-card before:absolute before:top-0 before:h-3 before:w-2 before:content-['']",
+          "group/burbuja relative max-w-[78%] rounded-2xl px-3.5 py-2 text-[14px] leading-relaxed shadow-card",
           // La punta de la burbuja, como en WhatsApp: a la izquierda si habla el cliente, a la derecha si habla el equipo o la IA.
+          // Solo la lleva el primer mensaje de una racha del mismo autor; los que le siguen van lisos.
+          !continuacion && "before:absolute before:top-0 before:h-3 before:w-2 before:content-['']",
           inbound
-            ? "rounded-tl-none bg-bubble-in before:-left-2 before:bg-bubble-in before:[clip-path:polygon(100%_0,100%_100%,0_0)]"
-            : cn("rounded-tr-none before:-right-2 before:[clip-path:polygon(0_0,100%_0,0_100%)]", m.senderType === "USER" ? "bg-bubble-advisor before:bg-bubble-advisor" : "bg-bubble-ai before:bg-bubble-ai"),
+            ? cn("bg-bubble-in", !continuacion && "rounded-tl-none before:-left-2 before:bg-bubble-in before:[clip-path:polygon(100%_0,100%_100%,0_0)]")
+            : cn(
+                m.senderType === "USER" ? "bg-bubble-advisor" : "bg-bubble-ai",
+                !continuacion && cn("rounded-tr-none before:-right-2 before:[clip-path:polygon(0_0,100%_0,0_100%)]", m.senderType === "USER" ? "before:bg-bubble-advisor" : "before:bg-bubble-ai"),
+              ),
           m.status === "FAILED" && "ring-1 ring-danger/40",
           m.optimistic && "opacity-80",
         )}
