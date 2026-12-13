@@ -1,6 +1,6 @@
 # Tareas · Etapa 01 · Plan Básico de Redzy
 
-Actualizado el 13 de diciembre de 2026. Versión visual, con filtros por persona y por tanda: [etapa-01/tareas.html](etapa-01/tareas.html). Qué se construye y por qué: [PRD](etapa-01-prd.md).
+Actualizado el 13 de diciembre de 2026. Versión visual, por persona: [etapa-01/tareas.html](etapa-01/tareas.html). Qué se construye y por qué: [PRD](etapa-01-prd.md).
 
 > Este archivo se genera desde `etapa-01/datos.mjs`. Para cambiarlo, editar ese archivo y correr `node 02-DOCS/wiki/producto/etapa-01/generar.mjs`.
 
@@ -46,9 +46,15 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 ## Edwin
 
-### A1 · Registro público
+**Frente:** Cuentas, administrador, asistente Redzy, auditoría y soporte dedicado
 
-**Tarea** · Plataforma · Tanda 1 · Módulo M1 · Sin dependencias
+**Módulos que toca:** M1 Registro y cuenta · M2 Prueba, suscripción y pago · M7 Contactos, embudo y seguimientos · M9 Redzy, el asistente · M12 Auditoría · M15 Administrador
+
+### Edwin · Tanda 1: Poder cobrar
+
+#### A1 · Registro público
+
+**Tarea** · Plataforma · Módulo M1 · Sin dependencias
 
 **Qué se construye**
 
@@ -64,9 +70,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **Ojo:** Toca autenticación: necesita aprobación humana antes de fusionar (regla 5 de la constitución).
 
-### A2 · Prueba de 5 días
+#### A2 · Prueba de 5 días
 
-**Tarea** · Plataforma · Tanda 1 · Módulo M2 · Depende de A1
+**Tarea** · Plataforma · Módulo M2 · Depende de A1
 
 **Qué se construye**
 
@@ -79,9 +85,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** El contador es una pastilla en el encabezado del celular y lleva al pago con un toque.
 
-### A6 · Control de cuentas y pagos
+#### A6 · Control de cuentas y pagos
 
-**Tarea** · Administrador · Tanda 1 · Módulo M15 · Depende de A3
+**Tarea** · Administrador · Módulo M15 · Depende de A3
 
 **Qué se construye**
 
@@ -95,9 +101,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Cada empresa es una tarjeta con su estado y sus tres botones; ninguna tabla ancha.
 
-### U2 · Precalificación con frases reales
+#### U2 · Precalificación con frases reales
 
-**Arreglo** · Plataforma · Tanda 1 · Módulo M7 · Sin dependencias
+**Arreglo** · Plataforma · Módulo M7 · Sin dependencias
 
 **Qué se construye**
 
@@ -109,9 +115,11 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Las citas se leen completas en la ficha del celular, sin cortarse.
 
-### D1 · Asistente Redzy, versión 1
+### Edwin · Tanda 2: El diferencial
 
-**Tarea** · Plataforma · Tanda 2 · Módulo M9 · Depende de D5
+#### D1 · Asistente Redzy, versión 1
+
+**Tarea** · Plataforma · Módulo M9 · Depende de D5
 
 **Qué se construye**
 
@@ -126,9 +134,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Redzy vive en la barra inferior; su panel sube desde abajo a pantalla completa y acepta dictado por voz.
 
-### D2 · Registro y deshacer
+#### D2 · Registro y deshacer
 
-**Tarea** · Plataforma · Tanda 2 · Módulo M9 · Depende de D1
+**Tarea** · Plataforma · Módulo M9 · Depende de D1
 
 **Qué se construye**
 
@@ -141,9 +149,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** «Deshacer» aparece como aviso inferior unos segundos tras cada acción y queda también en la lista.
 
-### G2 · Auditoría de la cuenta
+#### G2 · Auditoría de la cuenta
 
-**Tarea** · Plataforma · Tanda 2 · Módulo M12 · Depende de D2
+**Tarea** · Plataforma · Módulo M12 · Depende de D2
 
 **Qué se construye**
 
@@ -156,9 +164,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Lista de tarjetas con los filtros en una hoja inferior; carga más al bajar.
 
-### D6 · Llaves de IA de la plataforma
+#### D6 · Llaves de IA de la plataforma
 
-**Tarea** · Administrador · Tanda 2 · Módulo M15 · Depende de D5
+**Tarea** · Administrador · Módulo M15 · Depende de D5
 
 **Qué se construye**
 
@@ -174,9 +182,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **Ojo:** Toca llaves cifradas: necesita aprobación humana antes de fusionar (reglas 5 y 10).
 
-### G3 · Auditoría del administrador
+#### G3 · Auditoría del administrador
 
-**Tarea** · Administrador · Tanda 2 · Módulo M15 · Depende de A6
+**Tarea** · Administrador · Módulo M15 · Depende de A6
 
 **Qué se construye**
 
@@ -188,9 +196,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Consulta en tarjetas, igual que la auditoría de la cuenta.
 
-### A7 · Soporte dedicado
+#### A7 · Soporte dedicado
 
-**Tarea** · Administrador · Tanda 2 · Módulo M15 · Depende de A3, C6
+**Tarea** · Administrador · Módulo M15 · Depende de A3, C6
 
 **Qué se construye**
 
@@ -204,9 +212,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** El pendiente llega como aviso al celular del equipo y se resuelve pegando el enlace.
 
-### U8 · Administrador en celular
+#### U8 · Administrador en celular
 
-**Arreglo** · Administrador · Tanda 2 · Módulo M15 · Sin dependencias
+**Arreglo** · Administrador · Módulo M15 · Sin dependencias
 
 **Qué se construye**
 
@@ -219,9 +227,15 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 ## Juan Pablo
 
-### A3 · Cobro con Bold
+**Frente:** Cobro, bloqueo, límites, IA de cada cuenta, informes y capacitación
 
-**Tarea** · Plataforma · Tanda 1 · Módulo M2 · Depende de A1, A2
+**Módulos que toca:** M2 Prueba, suscripción y pago · M3 Cuenta bloqueada · M10 IA de la cuenta · M11 Informes · M13 Ayuda y soporte · M14 Ajustes y crecimiento
+
+### Juan Pablo · Tanda 1: Poder cobrar
+
+#### A3 · Cobro con Bold
+
+**Tarea** · Plataforma · Módulo M2 · Depende de A1, A2
 
 **Qué se construye**
 
@@ -238,9 +252,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **Ojo:** Toca pagos y verificación de avisos externos: necesita aprobación humana antes de fusionar (reglas 5 y 9).
 
-### A4 · Bloqueo automático
+#### A4 · Bloqueo automático
 
-**Tarea** · Plataforma · Tanda 1 · Módulo M3 · Depende de A3
+**Tarea** · Plataforma · Módulo M3 · Depende de A3
 
 **Qué se construye**
 
@@ -253,9 +267,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** La pantalla de bloqueo cabe en una vista sin desplazarse, con «Pagar» como botón principal.
 
-### D5 · IA de arranque
+#### D5 · IA de arranque
 
-**Tarea** · Plataforma · Tanda 1 · Módulo M10 · Sin dependencias
+**Tarea** · Plataforma · Módulo M10 · Sin dependencias
 
 **Qué se construye**
 
@@ -268,9 +282,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** El aviso de IA agotada aparece en la bandeja del celular con el botón «Conectar mi IA».
 
-### U1 · Sin IA de prueba en cuentas de clientes
+#### U1 · Sin IA de prueba en cuentas de clientes
 
-**Arreglo** · Plataforma · Tanda 1 · Módulo M10 · Depende de D5
+**Arreglo** · Plataforma · Módulo M10 · Depende de D5
 
 **Qué se construye**
 
@@ -281,9 +295,11 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** El aviso se lee completo en celular.
 
-### A5 · Límites del plan
+### Juan Pablo · Tanda 2: El diferencial
 
-**Tarea** · Plataforma · Tanda 2 · Módulo M2 · Depende de A3, A6
+#### A5 · Límites del plan
+
+**Tarea** · Plataforma · Módulo M2 · Depende de A3, A6
 
 **Qué se construye**
 
@@ -296,9 +312,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Barras de uso apiladas, legibles a 375 px.
 
-### D3 · Conecta tu IA
+#### D3 · Conecta tu IA
 
-**Tarea** · Plataforma · Tanda 2 · Módulo M10 · Depende de D5
+**Tarea** · Plataforma · Módulo M10 · Depende de D5
 
 **Qué se construye**
 
@@ -312,9 +328,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Un paso por pantalla; la llave se pega desde el portapapeles con un toque.
 
-### U6 · Pantalla de IA en lenguaje simple
+#### U6 · Pantalla de IA en lenguaje simple
 
-**Arreglo** · Plataforma · Tanda 2 · Módulo M10 · Depende de D3
+**Arreglo** · Plataforma · Módulo M10 · Depende de D3
 
 **Qué se construye**
 
@@ -326,9 +342,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** «Avanzado» se abre como sección plegable, no como otra pantalla.
 
-### C5 · Capacitación y tutorial de conexión
+#### C5 · Capacitación y tutorial de conexión
 
-**Tarea** · Plataforma · Tanda 2 · Módulo M13 · Depende de B1, A7
+**Tarea** · Plataforma · Módulo M13 · Depende de B1, A7
 
 **Qué se construye**
 
@@ -341,9 +357,11 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Los videos ocupan todo el ancho y se reproducen sin salir de la app.
 
-### D4 · Preguntas sin respuesta
+### Juan Pablo · Tanda 3: Completar el plan
 
-**Tarea** · Plataforma · Tanda 3 · Módulo M10 · Sin dependencias
+#### D4 · Preguntas sin respuesta
+
+**Tarea** · Plataforma · Módulo M10 · Sin dependencias
 
 **Qué se construye**
 
@@ -355,9 +373,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Se responde desde el celular, también con dictado.
 
-### G1 · Informes básicos
+#### G1 · Informes básicos
 
-**Tarea** · Plataforma · Tanda 3 · Módulo M11 · Depende de D2
+**Tarea** · Plataforma · Módulo M11 · Depende de D2
 
 **Qué se construye**
 
@@ -370,9 +388,11 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Tarjetas en una columna y gráficas que caben en el ancho; ninguna tabla ancha.
 
-### E4 · Botón de WhatsApp para la web
+### Juan Pablo · Tanda 4: Cierre
 
-**Tarea** · Plataforma · Tanda 4 · Módulo M14 · Depende de B1
+#### E4 · Botón de WhatsApp para la web
+
+**Tarea** · Plataforma · Módulo M14 · Depende de B1
 
 **Qué se construye**
 
@@ -386,9 +406,15 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 ## Diego
 
-### B0 · Aprobación de Redzy en Meta
+**Frente:** WhatsApp, automatización e integraciones
 
-**Tarea** · Trámite · Tanda 1 · Módulo M5 · Sin dependencias
+**Módulos que toca:** M5 Conexión de WhatsApp · M8 Plantillas, difusiones, flujos y secuencias · M14 Ajustes y crecimiento
+
+### Diego · Tanda 1: Poder cobrar
+
+#### B0 · Aprobación de Redzy en Meta
+
+**Tarea** · Trámite · Módulo M5 · Sin dependencias
 
 **Qué se construye**
 
@@ -403,9 +429,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **Ojo:** Va de primera: la respuesta depende de Meta y B1 no se puede publicar sin ella.
 
-### B1 · Conexión guiada de WhatsApp
+#### B1 · Conexión guiada de WhatsApp
 
-**Tarea** · Plataforma · Tanda 1 · Módulo M5 · Depende de B0
+**Tarea** · Plataforma · Módulo M5 · Depende de B0
 
 **Qué se construye**
 
@@ -421,9 +447,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **Ojo:** Toca tokens y verificación de webhooks: necesita aprobación humana antes de fusionar (reglas 5, 9 y 10).
 
-### U3 · Formulario técnico de canal a «Avanzado»
+#### U3 · Formulario técnico de canal a «Avanzado»
 
-**Arreglo** · Plataforma · Tanda 1 · Módulo M5 · Depende de B1
+**Arreglo** · Plataforma · Módulo M5 · Depende de B1
 
 **Qué se construye**
 
@@ -434,9 +460,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** «Avanzado» es una sección plegable al final de la pantalla.
 
-### U4 · Flujos en celular
+#### U4 · Flujos en celular
 
-**Arreglo** · Plataforma · Tanda 1 · Módulo M8 · Sin dependencias
+**Arreglo** · Plataforma · Módulo M8 · Sin dependencias
 
 **Qué se construye**
 
@@ -448,9 +474,11 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Toda la tarea es de celular.
 
-### B2 · Coexistencia real
+### Diego · Tanda 2: El diferencial
 
-**Tarea** · Plataforma · Tanda 2 · Módulo M5 · Depende de B1
+#### B2 · Coexistencia real
+
+**Tarea** · Plataforma · Módulo M5 · Depende de B1
 
 **Qué se construye**
 
@@ -464,9 +492,11 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **Ojo:** Permitido por la regla 12 de la constitución (v1.2.0): solo la coexistencia oficial de Meta.
 
-### E1 · Secuencias de seguimiento
+### Diego · Tanda 3: Completar el plan
 
-**Tarea** · Plataforma · Tanda 3 · Módulo M8 · Sin dependencias
+#### E1 · Secuencias de seguimiento
+
+**Tarea** · Plataforma · Módulo M8 · Sin dependencias
 
 **Qué se construye**
 
@@ -479,9 +509,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** La secuencia es una lista vertical de pasos que se edita en celular.
 
-### E2 · Preguntas con botones
+#### E2 · Preguntas con botones
 
-**Tarea** · Plataforma · Tanda 3 · Módulo M8 · Sin dependencias
+**Tarea** · Plataforma · Módulo M8 · Sin dependencias
 
 **Qué se construye**
 
@@ -494,9 +524,11 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** El paso se configura en la vista de lista de U4.
 
-### B3 · Comprobar recepción
+### Diego · Tanda 4: Cierre
 
-**Tarea** · Plataforma · Tanda 4 · Módulo M5 · Depende de B1
+#### B3 · Comprobar recepción
+
+**Tarea** · Plataforma · Módulo M5 · Depende de B1
 
 **Qué se construye**
 
@@ -508,9 +540,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Desde el celular el enlace abre WhatsApp con un toque.
 
-### E3 · Llaves de API y webhooks
+#### E3 · Llaves de API y webhooks
 
-**Tarea** · Plataforma · Tanda 4 · Módulo M14 · Sin dependencias
+**Tarea** · Plataforma · Módulo M14 · Sin dependencias
 
 **Qué se construye**
 
@@ -524,9 +556,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **Ojo:** Toca llaves: necesita aprobación humana antes de fusionar (reglas 5 y 10).
 
-### U12 · Nombres sin repetir en automatizaciones
+#### U12 · Nombres sin repetir en automatizaciones
 
-**Arreglo** · Plataforma · Tanda 4 · Módulo M8 · Sin dependencias
+**Arreglo** · Plataforma · Módulo M8 · Sin dependencias
 
 **Qué se construye**
 
@@ -538,9 +570,15 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 ## Fabián
 
-### C1 · Ventana de bienvenida
+**Frente:** Bienvenida, tour, asistencia, primeros pasos y celular
 
-**Tarea** · Plataforma · Tanda 1 · Módulo M4 · Depende de A1
+**Módulos que toca:** M4 Bienvenida, tour y primeros pasos · M6 Bandeja de chats · M7 Contactos, embudo y seguimientos · M9 Redzy, el asistente · M13 Ayuda y soporte · M16 Celular
+
+### Fabián · Tanda 1: Poder cobrar
+
+#### C1 · Ventana de bienvenida
+
+**Tarea** · Plataforma · Módulo M4 · Depende de A1
 
 **Qué se construye**
 
@@ -553,9 +591,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Hoja a pantalla completa con Redzy arriba y tres botones grandes, uno debajo del otro.
 
-### C2 · Primeros pasos
+#### C2 · Primeros pasos
 
-**Tarea** · Plataforma · Tanda 1 · Módulo M4 · Depende de B1
+**Tarea** · Plataforma · Módulo M4 · Depende de B1
 
 **Qué se construye**
 
@@ -568,9 +606,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Un paso por fila con su botón; el avance se ve sin desplazarse.
 
-### C6 · WhatsApp de asistencia
+#### C6 · WhatsApp de asistencia
 
-**Tarea** · Plataforma · Tanda 1 · Módulo M13 · Sin dependencias
+**Tarea** · Plataforma · Módulo M13 · Sin dependencias
 
 **Qué se construye**
 
@@ -584,9 +622,11 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Botón flotante que no tapa la barra inferior ni la barra de escribir del chat.
 
-### C4 · Tour de bienvenida con Redzy
+### Fabián · Tanda 2: El diferencial
 
-**Tarea** · Plataforma · Tanda 2 · Módulo M4 · Depende de C1
+#### C4 · Tour de bienvenida con Redzy
+
+**Tarea** · Plataforma · Módulo M4 · Depende de C1
 
 **Qué se construye**
 
@@ -600,9 +640,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Los pasos señalan la barra inferior y caben a 375 px; se avanza con un toque o deslizando.
 
-### U5 · Aviso de instalar la app
+#### U5 · Aviso de instalar la app
 
-**Arreglo** · Plataforma · Tanda 2 · Módulo M4 · Depende de C1
+**Arreglo** · Plataforma · Módulo M4 · Depende de C1
 
 **Qué se construye**
 
@@ -613,9 +653,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Toda la tarea es de celular.
 
-### U7 · Un solo nombre para la IA
+#### U7 · Un solo nombre para la IA
 
-**Arreglo** · Plataforma · Tanda 2 · Módulo M6 · Sin dependencias
+**Arreglo** · Plataforma · Módulo M6 · Sin dependencias
 
 **Qué se construye**
 
@@ -625,9 +665,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Los rótulos nuevos caben en las pastillas del celular.
 
-### U9 · Barra inferior del celular
+#### U9 · Barra inferior del celular
 
-**Arreglo** · Plataforma · Tanda 2 · Módulo M9 · Depende de D1
+**Arreglo** · Plataforma · Módulo M9 · Depende de D1
 
 **Qué se construye**
 
@@ -638,9 +678,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Toda la tarea es de celular.
 
-### U10 · Inicio de la cuenta vacía
+#### U10 · Inicio de la cuenta vacía
 
-**Arreglo** · Plataforma · Tanda 2 · Módulo M4 · Depende de C2
+**Arreglo** · Plataforma · Módulo M4 · Depende de C2
 
 **Qué se construye**
 
@@ -650,9 +690,11 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Los primeros pasos ocupan la primera vista del celular.
 
-### F1 · Revisión completa en celular
+### Fabián · Tanda 3: Completar el plan
 
-**Tarea** · Plataforma · Tanda 3 · Módulo M16 · Sin dependencias
+#### F1 · Revisión completa en celular
+
+**Tarea** · Plataforma · Módulo M16 · Sin dependencias
 
 **Qué se construye**
 
@@ -665,9 +707,11 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Toda la tarea es de celular.
 
-### C3 · Aviso de primer contacto
+### Fabián · Tanda 4: Cierre
 
-**Tarea** · Plataforma · Tanda 4 · Módulo M6 · Sin dependencias
+#### C3 · Aviso de primer contacto
+
+**Tarea** · Plataforma · Módulo M6 · Sin dependencias
 
 **Qué se construye**
 
@@ -678,9 +722,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** El botón de plantilla va a todo el ancho, encima de la barra de escribir.
 
-### U11 · Etapas en la ficha del celular
+#### U11 · Etapas en la ficha del celular
 
-**Arreglo** · Plataforma · Tanda 4 · Módulo M7 · Sin dependencias
+**Arreglo** · Plataforma · Módulo M7 · Sin dependencias
 
 **Qué se construye**
 

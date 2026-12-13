@@ -258,7 +258,7 @@ export const MODULOS = [
     ok: ["Toda cuenta nueva arranca con 5 días y muestra cuánto le queda.", "Un pago de 80.000 pesos activa la cuenta por un mes sin intervención del equipo.", "La renovación se cobra sola cada mes.", "El sistema impide pasar de los topes y avisa al 80 %."],
     tareas: ["A2", "A3", "A5"] },
 
-  { id: "M3", n: "Cuenta bloqueada", estado: "Se construye", pose: "soporte",
+  { id: "M3", n: "Cuenta bloqueada", estado: "Se construye", pose: "atiende",
     obj: "Que una cuenta vencida se bloquee sola y que al cliente le quede claro cómo volver.",
     hoy: "La suspensión la hace el superadmin a mano.",
     ve: ["Una sola pantalla con Redzy y tres acciones: «Pagar», «Desconectar mi WhatsApp» y «Escribir a asistencia»."],
@@ -294,7 +294,7 @@ export const MODULOS = [
     ok: ["El cliente conecta su número sin pegar ningún dato.", "Un mensaje enviado desde el teléfono aparece en la bandeja y pausa la IA.", "Puede comprobar que su número recibe."],
     tareas: ["B0", "B1", "B2", "B3", "U3"] },
 
-  { id: "M6", n: "Bandeja de chats", estado: "Ya existe", pose: "soporte",
+  { id: "M6", n: "Bandeja de chats", estado: "Ya existe", pose: "atiende",
     obj: "Atender todos los chats en un solo lugar, con la IA respondiendo y la persona supervisando.",
     hoy: "Completa: reparto a asesores, etiquetas (también puestas por la IA), filtros, vistas guardadas, notas, respuestas rápidas, adjuntos, reenviar, ubicación y mensajes programados. Con la ventana de 24 horas cerrada ya avisa y ofrece «Elegir plantilla».",
     ve: ["Lista de conversaciones con etiquetas y quién atiende.", "Chat con burbujas distintas para cliente, asesor e IA.", "Notas del sistema que explican por qué la IA se pausó o entregó el chat.", "Ficha lateral del contacto."],
@@ -330,7 +330,7 @@ export const MODULOS = [
     ok: ["Una secuencia con esperas por días se detiene si el contacto responde.", "Un flujo pregunta con botones y guarda la respuesta.", "Los flujos se pueden ver y ajustar en celular."],
     tareas: ["E1", "E2", "U4", "U12"] },
 
-  { id: "M9", n: "Redzy, el asistente", estado: "Se construye", pose: "saluda",
+  { id: "M9", n: "Redzy, el asistente", estado: "Se construye", pose: "trabaja",
     obj: "Que el cliente le pida a Redzy, en una frase, las tareas manuales de la plataforma, y Redzy las haga por él.",
     hoy: "La IA atiende chats, sugiere, resume, etiqueta y aprende. No ejecuta tareas del sistema por la persona. La mascota ya está en la app, pero solo como imagen.",
     ve: ["Botón de Redzy fijo en toda la app.", "Panel de conversación con Redzy.", "Vista previa de lo que va a hacer, con «Sí, hazlo» y «Cancelar».", "Lista «Lo que hizo Redzy» con «Deshacer»."],
@@ -366,7 +366,7 @@ export const MODULOS = [
     ok: ["Un solo tablero muestra lo esencial y lo que hicieron la IA y Redzy.", "Los costos se leen en pesos o porcentaje.", "Se lee completo en celular."],
     tareas: ["G1"] },
 
-  { id: "M12", n: "Auditoría", estado: "Se construye", pose: "soporte",
+  { id: "M12", n: "Auditoría", estado: "Se construye", pose: "trabaja",
     obj: "Que el dueño pueda ver quién hizo qué y cuándo en su cuenta, sea una persona, la IA o Redzy.",
     hoy: "El registro de quién cambió qué ya se guarda por dentro, pero solo se ve dentro de la ficha de cada persona. No hay pantalla de auditoría.",
     ve: ["Pantalla «Auditoría» en Ajustes.", "Lista con fecha, quién, qué hizo y sobre qué.", "Filtros por persona, fecha y tipo de acción."],
@@ -378,7 +378,7 @@ export const MODULOS = [
     ok: ["El dueño ve y filtra quién hizo qué.", "Las acciones de la IA y de Redzy aparecen con quién las aprobó."],
     tareas: ["G2"] },
 
-  { id: "M13", n: "Ayuda y soporte", estado: "Se construye", pose: "soporte",
+  { id: "M13", n: "Ayuda y soporte", estado: "Se construye", pose: "atiende",
     obj: "Que el cliente nunca quede solo: aprende con videos dentro de la app y tiene al equipo a un toque por WhatsApp.",
     hoy: "No hay sección de ayuda. El botón «Pagar» abre el WhatsApp de soporte, y es el único contacto.",
     ve: ["Botón de ayuda fijo en toda la app.", "Sección «Aprende» con videos cortos por tema.", "Tutorial dentro de «Conectar WhatsApp».", "Botón «Escribir a asistencia» que abre el WhatsApp del equipo.", "Aviso: «Al pagar tendrás un grupo de soporte dedicado». Después del pago, el enlace al grupo."],
@@ -402,7 +402,7 @@ export const MODULOS = [
     ok: ["El cliente crea y revoca llaves y webhooks.", "Copia el código de su botón y descarga su QR."],
     tareas: ["E3", "E4"] },
 
-  { id: "M15", n: "Administrador", estado: "Existe y se amplía", pose: "soporte", admin: true,
+  { id: "M15", n: "Administrador", estado: "Existe y se amplía", pose: "atiende", admin: true,
     obj: "Que el equipo de Redzy cree, vea y controle todas las cuentas desde un panel, sin tocar el servidor.",
     hoy: "Ya tiene «Empresas» (agencias, empresas, plan, periodo, renovación, suspender) y «Consumo IA». En celular no aparecen en el menú y la tabla se corta.",
     ve: ["«Empresas»: estado, días restantes, pagos y acciones por cuenta.", "«Soporte»: pendientes de crear grupo, número de asistencia y videos.", "«IA de la plataforma»: llaves, topes y qué cuentas usan cada vía.", "«Auditoría»: lo que el equipo hizo sobre cada cuenta."],
@@ -454,7 +454,8 @@ export const POSES_NUEVAS = [
   { k: "saluda", n: "Saluda", uso: "Bienvenida, registro y botón del asistente." },
   { k: "guia", n: "Guía", uso: "Tour: señala la zona de la que habla." },
   { k: "ensena", n: "Enseña", uso: "Videos de capacitación y tutorial de conexión." },
-  { k: "soporte", n: "Atiende", uso: "Ayuda, WhatsApp de asistencia y cuenta bloqueada." },
+  { k: "atiende", n: "Atiende", uso: "Ayuda, WhatsApp de asistencia y cuenta bloqueada." },
+  { k: "trabaja", n: "Trabaja", uso: "Asistente Redzy: tareas hechas y auditoría." },
   { k: "celebra", n: "Celebra", uso: "Pago recibido, primeros pasos completos e IA suelta." },
 ];
 export const POSES_EXISTENTES = [
@@ -486,6 +487,26 @@ export const PENDIENTE = [
   "Qué pasa con los mensajes que llegan a una cuenta bloqueada y cuánto tiempo se guardan sus datos.",
   "Quién atiende la llamada gratis y el WhatsApp de asistencia, con qué número y en qué horario.",
   "Quién graba el video para Meta, los videos de capacitación y el tutorial de conexión.",
-  "Quién produce las poses finales de Redzy a partir de los bocetos de este documento.",
+  "Si las seis poses nuevas de Redzy de este documento pasan tal cual a la app o las retoca quien lleva la marca.",
   "Fecha objetivo de la etapa 01, y si Camilo entra en el reparto.",
 ];
+
+// Casos de uso por módulo: quién, qué quiere y para qué.
+export const CASOS = {
+  M1: ["Como dueña de una tienda, quiero crear mi cuenta yo misma un domingo por la noche, para empezar sin esperar a que alguien me atienda.", "Como persona que olvidó su contraseña, quiero recuperarla desde el celular, para no perder el acceso a mis chats."],
+  M2: ["Como dueño, quiero ver cuántos días de prueba me quedan, para decidir a tiempo si pago.", "Como dueño, quiero pagar desde el celular y que se renueve solo, para no quedarme sin servicio por un olvido."],
+  M3: ["Como dueño con la cuenta vencida, quiero entender qué pasó y pagar en un toque, para volver a atender ese mismo día.", "Como dueño que ya no va a seguir, quiero desconectar mi WhatsApp, para usar mi número en otra parte."],
+  M4: ["Como cliente nuevo, quiero que alguien me muestre lo principal en dos minutos, para no perderme entre pantallas.", "Como cliente con afán, quiero saltarme el tour y ver solo lo que me falta configurar."],
+  M5: ["Como dueña sin conocimientos técnicos, quiero conectar mi WhatsApp siguiendo pasos claros, para no pedirle ayuda a un ingeniero.", "Como vendedor que contesta desde su teléfono, quiero seguir usando la app de WhatsApp Business y ver esos mensajes en Redzy."],
+  M6: ["Como asesora, quiero que la IA responda lo repetido y me pase solo lo importante, para atender más clientes.", "Como asesor, quiero saber por qué la IA me entregó un chat, para retomarlo sin releer todo."],
+  M7: ["Como dueño, quiero ver en qué va cada venta, para saber a quién escribirle hoy.", "Como asesora, quiero que la ficha me diga qué pidió el cliente con sus propias palabras."],
+  M8: ["Como dueña, quiero avisar una promoción a todos mis clientes y ver cuántos respondieron.", "Como vendedor, quiero que a quien no respondió le llegue un recordatorio a los tres días, sin acordarme yo."],
+  M9: ["Como dueño, quiero decirle a Redzy «etiqueta como interesados a los que preguntaron por precio» y que lo haga, para no ir chat por chat.", "Como asesora, quiero pedirle a Redzy el resumen del día al llegar, para saber por dónde empezar."],
+  M10: ["Como cliente nuevo, quiero que la IA funcione desde el primer chat sin configurar nada.", "Como dueño que ya creció, quiero conectar mi propia IA gratis con una guía, para no depender del tope."],
+  M11: ["Como dueña, quiero ver en una pantalla cuánto vendí y cuántos chats atendió la IA, para saber si Redzy me está sirviendo.", "Como dueño, quiero saber en qué etapa se me caen las ventas."],
+  M12: ["Como dueño, quiero saber quién cambió una etiqueta o movió una venta, para aclarar un malentendido con el equipo.", "Como dueña, quiero ver todo lo que Redzy hizo por mí y quién lo aprobó."],
+  M13: ["Como cliente en prueba, quiero escribirle a alguien por WhatsApp cuando me trabo conectando mi número.", "Como asesora nueva, quiero ver un video corto de cómo usar la bandeja."],
+  M14: ["Como dueña, quiero un botón de WhatsApp en mi página web, para que me escriban desde ahí.", "Como dueño con otra herramienta, quiero conectar Redzy con ella sin pedirle nada al equipo."],
+  M15: ["Como equipo de Redzy, queremos ver qué cuentas están por vencer, para acompañarlas a tiempo.", "Como equipo de Redzy, queremos saber cuándo una cuenta pagó, para crearle su grupo de soporte ese mismo día."],
+  M16: ["Como asesora que trabaja desde el celular, quiero hacer todo con una mano, para atender mientras despacho.", "Como dueño, quiero pagar y revisar mis cifras desde el celular."],
+};
