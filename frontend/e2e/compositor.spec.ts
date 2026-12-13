@@ -90,6 +90,8 @@ test.describe("Compositor", () => {
 
   test("las categorías se llaman por su nombre y cambian los emojis que se ven", async ({ app }) => {
     await abrirChat(app);
+    // El chat guarda su borrador en el servidor: si otra prueba dejó texto, se vacía para no depender de él.
+    await caja(app).fill("");
     await app.getByRole("button", { name: "Emojis" }).click();
     for (const nombre of ["Caras", "Gestos", "Fiesta", "Trabajo", "Comida"]) await expect(app.getByRole("tab", { name: nombre })).toBeVisible();
     await expect(app.getByRole("option", { name: "👍" })).toHaveCount(0);
