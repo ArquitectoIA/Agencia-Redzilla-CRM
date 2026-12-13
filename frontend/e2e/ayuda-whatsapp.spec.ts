@@ -4,7 +4,7 @@ import { abrir, desplazamientoHorizontal, expect, test } from "./fixtures";
 
 /** C6 · WhatsApp de asistencia: botón de ayuda fijo en toda la app (M13). */
 /** Número falso con el que se levanta la web de pruebas (`playwright.config.ts`): sin un número exigido, un enlace sin destinatario pasaría. */
-const NUMERO = (process.env.NEXT_PUBLIC_SOPORTE_WHATSAPP ?? "573000000000").replace(/\D/g, "");
+const NUMERO = (process.env.NEXT_PUBLIC_SOPORTE_WHATSAPP || "573000000000").replace(/\D/g, "");
 const boton = (page: Page) => page.getByRole("button", { name: "Ayuda", exact: true });
 const panel = (page: Page) => page.getByRole("dialog", { name: "Ayuda" });
 const escribir = (page: Page) => panel(page).getByRole("link", { name: "Escribir por WhatsApp" });
@@ -126,6 +126,14 @@ test.describe("Ayuda por WhatsApp", () => {
     await expect(boton(app)).toBeVisible();
   });
 
+  test("al elegir varios chats el botón se aparta de la barra de acciones", async ({ app }) => {
+    await abrir(app, "/bandeja?vista=todas");
+    await app.getByRole("button", { name: "Elegir varios chats" }).click();
+    await app.getByRole("checkbox", { name: /Elegir Carlos Andrés Pérez/ }).click();
+    await expect(app.getByRole("toolbar", { name: "Acciones sobre los chats elegidos" })).toBeVisible();
+    await expect(boton(app)).toBeHidden();
+  });
+
   test("al salir de la conversación el botón vuelve a su sitio", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     const sitio = (await boton(app).boundingBox())!.y;
@@ -166,7 +174,11 @@ test.describe("Ayuda por WhatsApp", () => {
     await app.getByRole("button", { name: /copiar teléfono/i }).first().click();
     const aviso = app.locator("[data-sonner-toast]").first();
     await expect(aviso).toBeVisible();
-    await expect.poll(() => seCruzan(boton(app), aviso)).toBe(false);
+    // Entero por encima del botón: con el aviso en su sitio de fábrica (abajo del todo) tampoco se cruzaban, y no probaba nada.
+    await expect.poll(async () => {
+      const a = (await aviso.boundingBox())!;
+      return a.y + a.height - (await boton(app).boundingBox())!.y;
+    }).toBeLessThanOrEqual(0);
   });
 });
 

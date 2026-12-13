@@ -564,7 +564,7 @@ html.tema-cambiando *::after {
 html:has(.boton-ayuda) {
   --pie-avisos: calc(var(--pie-escribir, calc(4rem + env(safe-area-inset-bottom) + 0.75rem)) + 3.5rem);
 }
-/* Lo que se abre sobre la barra de escribir (respuestas rápidas) usa ese mismo lugar: mientras está, el botón se aparta. */
+/* Lo que se abre sobre la barra de escribir (respuestas rápidas, acciones de varios chats) usa ese mismo lugar: mientras está, el botón se aparta. */
 html:has([data-tapa-ayuda]) .boton-ayuda {
   visibility: hidden;
 }
