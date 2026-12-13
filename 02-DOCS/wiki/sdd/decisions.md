@@ -278,3 +278,11 @@ Context   — El revisor de seguridad notó que un asesor podía listar las llam
 Options    — (a) limitar todo por asesor asignado; (b) limitar solo lo que se ve (la lista) y dejar contestar igual que el aviso (asignada si está conectada, si no todo el equipo).
 Decision   — (b). `GET /calls/persona/:id` usa la misma regla de la ficha; contestar/rechazar siguen abiertos al equipo que escribe.
 Why        — La especificación manda que, sin la persona asignada conectada, el aviso (y por tanto el poder contestar) sea de todo el equipo; limitar la API lo rompería. Mostrar historial sí debe respetar «el asesor ve solo lo suyo».
+
+## 2026-12-13 — Etapa 01, plan Básico: IA por cuenta, cobro y aprobación de Meta
+Context   — Al planear la etapa 01 (vender el plan Básico sin intervención del equipo) había que cerrar cómo arranca la IA de una cuenta nueva, cómo se cobra y qué depende de terceros. Documentos: [PRD](../producto/etapa-01-prd.md) y [Tareas](../producto/etapa-01-tareas.md).
+Options    — IA: (a) solo llave de la plataforma para todas las cuentas; (b) solo llave propia de cada cliente; (c) IA de arranque de la plataforma con tope diario más llave propia opcional. Cobro: renovación con enlace manual cada mes o cobro recurrente de Bold.
+Decision   — (c) para la IA: la cuenta nueva responde con la IA de arranque y el cliente puede conectar hasta tres llaves gratuitas propias. El plan cuesta 80.000 pesos al mes, con prueba de 5 días, cobro recurrente de Bold y bloqueo automático al vencer. La aprobación de Redzy en Meta (tarea B0, con video) se envía antes que todo lo demás.
+Why        — Una sola llave gratuita de plataforma no alcanza para cien cuentas porque el cupo se reparte; solo llave propia deja la prueba de 5 días sin IA hasta que el cliente la configure. La persona responsable confirmó que Bold permite cobro recurrente y que Meta exige el video.
+Coexistencia — La tarea B2 (coexistencia con la app del teléfono) chocaba con la regla 12 de la constitución («sin coexistencia»). La persona responsable aprobó permitirla el 2026-12-13 y la regla se enmendó (v1.2.0): solo la coexistencia oficial de Meta, nunca Baileys ni WhatsApp Web.
+Pendiente  — Si la IA incluida pasa a llave de pago se decide con el uso de las primeras 10 cuentas.

@@ -5,9 +5,9 @@ description: Reglas no negociables del proyecto (Proyecto Pingüino / Redzy). Ra
 tags: [sdd, constitution]
 timestamp: 2026-12-01T22:00:00Z
 topic: sdd
-version: v1.1.0
+version: v1.2.0
 ratified: 2026-12-01
-last_amended: 2026-12-01
+last_amended: 2026-12-13
 ---
 
 # Redzilla CRM — Constitution v1.1.0
@@ -39,7 +39,7 @@ Meta del proyecto: lanzar Proyecto Pingüino (CRM omnicanal marca blanca con tra
 9. Nada entra sin verificar su origen: un webhook sin firma válida se rechaza, y si falta el secreto de firma el sistema no arranca en producción (falla cerrado). *Se comprueba:* prueba que falla con firma mala y pasa con firma buena.
 10. Los tokens y llaves se guardan cifrados (AES-256-GCM), nunca se suben a git ni aparecen en registros. *Se comprueba:* escaneo de secretos y revisión.
 11. Cada webhook se procesa una sola vez, aunque Meta lo reenvíe (idempotencia por id externo). *Se comprueba:* prueba de reenvío.
-12. WhatsApp se usa solo por la API oficial (Cloud API, sin coexistencia). Nunca Baileys ni WhatsApp Web. *Se comprueba:* revisión.
+12. WhatsApp se usa solo por la API oficial (Cloud API). Se permite la coexistencia oficial de Meta con la app WhatsApp Business del teléfono. Nunca Baileys ni WhatsApp Web. *Se comprueba:* revisión.
 
 ## 6. UX / accessibility floor
 
@@ -69,3 +69,4 @@ Un cambio está terminado cuando:
 | 2026-12-01 | draft | Borrador generado por `rsc onboard`. | El piso SDD necesita una constitución. |
 | 2026-12-01 | v1.0.0 | Ratificada: 15 reglas y Definition of Done. | La persona responsable las aprobó antes de la primera spec (Entrega A del canal WhatsApp). |
 | 2026-12-01 | v1.1.0 | Reglas 1 y 2: las pruebas de la interfaz se hacen con Playwright (`pnpm test:e2e` en `frontend/`). | `analyze` halló que el frontend no tenía herramienta de pruebas; la persona responsable eligió Playwright. MINOR: endurece la regla 2. |
+| 2026-12-13 | v1.2.0 | Regla 12: se permite la coexistencia oficial de Meta con la app WhatsApp Business del teléfono; se mantiene la prohibición de Baileys y WhatsApp Web. | La persona responsable lo aprobó al planear la etapa 01: el cliente del plan Básico conserva la app de su teléfono (tarea B2). MINOR: amplía la regla 12 sin salir de la API oficial. |
