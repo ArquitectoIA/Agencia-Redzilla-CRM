@@ -283,6 +283,19 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const canAssignOthers = account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
   // «WhatsApp · WhatsApp Ventas» repite la plataforma: si el nombre de la cuenta ya la dice, no se repite.
   const plataforma = CHANNEL_META[conversation.channel.type].label;
+  // Plazo, IA y ventana: bajo el encabezado en pantalla grande; en el celular, pegados a la barra de mensaje.
+  const insignias = (
+    <div className={cn("flex flex-wrap items-center gap-2 bg-surface px-4 py-1.5 empty:hidden", enCelular ? "border-t border-border px-3" : "border-b border-border")}>
+      <InsigniasDePlazo conversation={conversation} />
+      {/* En el celular el interruptor del encabezado ya dice si la IA atiende: aquí sobra y quita sitio a la ventana. */}
+      {botAtiende(conversation) && !enCelular ? (
+        <Badge tone="info">
+          <Bot /> IA atendiendo
+        </Badge>
+      ) : null}
+      <WindowCountdown window={conversation.window} />
+    </div>
+  );
   const cuenta = conversation.channel.name.toLowerCase().startsWith(plataforma.toLowerCase()) ? conversation.channel.name : `${plataforma} · ${conversation.channel.name}`;
 
   return (
@@ -354,6 +367,12 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             </div>
             <DatosDelCliente identificadores={conversation.person.identifiers} canal={conversation.channel.type} soloTelefono={enCelular} />
           </div>
+          {/* Celular: «Etiquetas» es solo el icono, a la izquierda del interruptor de la IA. */}
+          {!readOnly && enCelular ? (
+            <Button size="icon-sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" title="Etiquetas de esta conversación" className="shrink-0 text-muted">
+              <Tag />
+            </Button>
+          ) : null}
           {/* El agente de IA se enciende o se pausa aquí, a un toque, sin abrir la ficha. */}
           {!readOnly ? (
             <button
@@ -408,23 +427,9 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
 
         {/* El estado (plazo, IA, ventana) va siempre en su propia franja bajo el encabezado: así la fila de arriba no se amontona. */}
         {/* En el celular la franja de estado y «Programa el siguiente mensaje» comparten renglón: ventana a la izquierda, mensaje a la derecha. */}
-        <div className="max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:border-b max-sm:border-border max-sm:bg-surface">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-1.5 empty:hidden max-sm:max-w-full max-sm:flex-none max-sm:border-b-0">
-          <InsigniasDePlazo conversation={conversation} />
-          {/* En el celular el interruptor del encabezado ya dice si la IA atiende: aquí sobra y quita sitio a la ventana. */}
-          {botAtiende(conversation) && !enCelular ? (
-            <Badge tone="info">
-              <Bot /> IA atendiendo
-            </Badge>
-          ) : null}
-          <WindowCountdown window={conversation.window} />
-        </div>
-        {/* Celular: «Etiquetas» ocupa el lugar que tenía «Programar» (que ahora vive en el menú ⋮), a la derecha de la ventana. */}
-        {!readOnly && enCelular ? (
-          <Button size="sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" className="mr-9 ml-auto text-muted">
-            <Tag /> Etiquetas
-          </Button>
-        ) : null}
+        <div className="max-sm:bg-surface">
+        {/* En el celular el plazo y la ventana bajan junto a la barra de mensaje: arriba estorbaban y se perdían. */}
+        {enCelular ? null : insignias}
         {!readOnly ? (
           <NextMessageBar conversationId={conversation.id} channelType={conversation.channel.type} nombre={conversation.person.name} window={conversation.window} abierto={programando} onAbiertoChange={setProgramando} />
         ) : null}
@@ -493,6 +498,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             </Button>
           </div>
         ) : null}
+        {enCelular && !idsMarcados ? insignias : null}
         <div hidden={!!idsMarcados}>
           <Composer key={conversation.id} manejoRef={composer} conversation={conversation} readOnly={readOnly} cita={citado} onQuitarCita={() => setCitaElegida(null)} />
         </div>

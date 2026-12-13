@@ -41,9 +41,11 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
     await abrirChat(app);
     const cab = encabezado(app);
-    await expect(cab.getByRole("button", { name: "Etiquetas" })).toBeHidden();
+    // «Etiquetas» es solo el icono, a la izquierda del interruptor de la IA.
+    await expect(cab.getByRole("button", { name: "Etiquetas" })).toBeVisible();
+    expect(((await cab.getByRole("button", { name: "Etiquetas" }).innerText()) ?? "").trim()).toBe("");
     await expect(cab.getByRole("button", { name: /^(Archivar|Desarchivar)$/ })).toBeHidden();
-    // «Etiquetas» ocupa en la franja del chat el lugar que tenía «Programar».
+    // «Etiquetas» está en el encabezado, no en la franja.
     await expect(app.getByRole("button", { name: "Etiquetas", exact: true })).toBeVisible();
     await mas(app).click();
     const nombres = await itemsDelMenu(app);
