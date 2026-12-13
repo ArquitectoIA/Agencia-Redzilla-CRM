@@ -27,7 +27,7 @@ test.describe("Compositor", () => {
     await caja(app).fill("");
   });
 
-  test("en el celular la carita, el clip, el «+» y el micrófono quedan centrados a la misma altura y la franja de Etiquetas no se corta por la derecha", async ({ app }) => {
+  test("en el celular la carita, el clip, el «+» y el micrófono quedan centrados a la misma altura, «Etiquetas» es un icono junto a la IA y la ventana va sobre la barra de mensaje", async ({ app }) => {
     test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
     await abrirChat(app);
     const centro = async (l: Locator) => {
@@ -40,9 +40,16 @@ test.describe("Compositor", () => {
     const carita = await centro(app.getByRole("button", { name: /^Emojis/ }));
     const texto = await centro(caja(app));
     for (const otro of [mic, clip, carita, texto]) expect(Math.abs(otro - mas)).toBeLessThanOrEqual(1);
-    // «Etiquetas» queda a la vista, sin pegarse al borde derecho (ahí está la pestaña roja).
+    // «Etiquetas» (solo el icono) queda en el encabezado, a la izquierda del interruptor de la IA y sin pegarse al borde derecho.
     const et = (await app.getByRole("button", { name: "Etiquetas", exact: true }).boundingBox())!;
-    expect(et.x + et.width).toBeLessThanOrEqual((app.viewportSize()?.width ?? 0) - 24);
+    const ia = (await app.getByRole("switch", { name: "Agente de IA en esta conversación" }).boundingBox())!;
+    expect(et.x + et.width).toBeLessThanOrEqual(ia.x);
+    expect(et.y).toBeLessThan(80);
+    // La ventana de 24 h va pegada arriba de la barra de mensaje, no bajo el encabezado.
+    const ventana = (await app.getByText(/Ventana ·|Ventana cerrada/).first().boundingBox())!;
+    const campo = (await caja(app).boundingBox())!;
+    expect(ventana.y).toBeGreaterThan(campo.y - 120);
+    expect(ventana.y + ventana.height).toBeLessThanOrEqual(campo.y);
   });
 
   test("en el celular la barra queda limpia: el «+» trae plantilla, sugerir, respuestas rápidas y nota interna, y no hay rayo suelto", async ({ app }) => {
