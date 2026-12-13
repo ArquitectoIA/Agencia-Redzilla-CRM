@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Locator } from "@playwright/test";
 import { abrir, abrirRapidas, expect, modoMensaje, modoNota, test } from "./fixtures";
 
 /** P1-3 (parte): emojis, botón de respuestas rápidas con crear/editar/borrar y borradores separados por modo. */
@@ -25,6 +25,24 @@ test.describe("Compositor", () => {
     const enviar = (await app.getByRole("button", { name: "Enviar", exact: true }).boundingBox())!;
     expect(enviar.x).toBeGreaterThanOrEqual(campo.x + campo.width);
     await caja(app).fill("");
+  });
+
+  test("en el celular la carita, el clip, el «+» y el micrófono quedan centrados a la misma altura y la franja de Etiquetas no se corta por la derecha", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
+    await abrirChat(app);
+    const centro = async (l: Locator) => {
+      const b = (await l.boundingBox())!;
+      return b.y + b.height / 2;
+    };
+    const mas = await centro(app.getByRole("button", { name: "Más para responder" }));
+    const mic = await centro(app.getByRole("button", { name: "Grabar una nota de voz" }));
+    const clip = await centro(app.getByRole("button", { name: "Adjuntar un archivo" }));
+    const carita = await centro(app.getByRole("button", { name: /^Emojis/ }));
+    const texto = await centro(caja(app));
+    for (const otro of [mic, clip, carita, texto]) expect(Math.abs(otro - mas)).toBeLessThanOrEqual(1);
+    // «Etiquetas» queda a la vista, sin pegarse al borde derecho (ahí está la pestaña roja).
+    const et = (await app.getByRole("button", { name: "Etiquetas", exact: true }).boundingBox())!;
+    expect(et.x + et.width).toBeLessThanOrEqual((app.viewportSize()?.width ?? 0) - 24);
   });
 
   test("en el celular la barra queda limpia: el «+» trae plantilla, sugerir, respuestas rápidas y nota interna, y no hay rayo suelto", async ({ app }) => {
