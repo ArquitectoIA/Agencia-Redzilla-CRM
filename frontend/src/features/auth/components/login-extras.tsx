@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { enlaceDeSoporte } from "@/features/shell/soporte";
 import { IconoWhatsApp } from "./canal-icons";
 
 /** Reloj que avisa cada minuto: sirve para que el fondo y las fechas se actualicen solos. */
@@ -45,9 +46,7 @@ export function FondoDiaNoche() {
 
 /* ───────── [E-18] Botón flotante de ayuda que abre WhatsApp de soporte ───────── */
 export function AyudaFlotante() {
-  const numero = (process.env.NEXT_PUBLIC_SOPORTE_WHATSAPP ?? "").replace(/\D/g, "");
-  const texto = encodeURIComponent("Hola, necesito ayuda para ingresar a Redzilla CRM.");
-  const href = numero ? `https://wa.me/${numero}?text=${texto}` : `https://wa.me/?text=${texto}`;
+  const href = enlaceDeSoporte("Hola, necesito ayuda para ingresar a Redzilla CRM.");
   return (
     <a
       href={href}

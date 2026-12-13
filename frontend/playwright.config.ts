@@ -48,6 +48,8 @@ export default defineConfig({
     command: "pnpm dev",
     url: BASE_URL,
     reuseExistingServer: true,
+    // Número falso de asistencia: las pruebas de ayuda exigen que llegue a los enlaces.
+    env: { NEXT_PUBLIC_SOPORTE_WHATSAPP: process.env.NEXT_PUBLIC_SOPORTE_WHATSAPP ?? "573000000000" },
     timeout: 120_000,
   },
 });
