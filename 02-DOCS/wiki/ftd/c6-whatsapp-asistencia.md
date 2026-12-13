@@ -22,16 +22,18 @@ Entra:
 No entra: guardar o editar el enlace del grupo y el número desde el administrador (A7), ni los videos (C5).
 
 ## Checklist
-- [ ] Pruebas de Playwright escritas y vistas fallar por el motivo correcto
-- [ ] Botón, cuadrito y textos: pruebas en 1440, 1366, 1024, 390, 375 y 360 px
-- [ ] Enlace dentro de «Conectar un canal»
-- [ ] Sin tapar barra inferior, barra de escribir ni avisos (medido en las pruebas)
-- [ ] El número se incrusta al compilar (compilación con un número falso)
-- [ ] Controles de la constitución y revisión según `rsc risk`
-- [ ] Capturas a 375 y 1366 px
+- [x] Pruebas de Playwright escritas y vistas fallar por el motivo correcto
+- [x] Botón, cuadrito y textos en 1440, 1366, 1024, 390, 375 y 360 px
+- [x] Enlace dentro de «Conectar un canal»
+- [x] Sin tapar barra inferior, barra de escribir, avisos, respuestas rápidas ni paginación
+- [x] El número se incrusta al compilar
+- [ ] Controles de la constitución: falta la batería completa de pantallas (ver acta)
+- [x] Tres revisores (`rsc risk` nivel 2) y sus arreglos
+- [x] Capturas a 375 y 1366 px (`c6-capturas/`)
 - [ ] PR con base `desarrollo`
 
 ## Evidence
+`../sdd/verifications/c6-whatsapp-asistencia-2026-12-13.md`
 
 ## Next
-Escribir las pruebas.
+La persona responsable revisa el PR, aprueba la spec, define `NEXT_PUBLIC_SOPORTE_WHATSAPP` en Dokploy y hace Redeploy.
