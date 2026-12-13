@@ -1,6 +1,6 @@
 # PRD · Etapa 01 · Plan Básico de Redzy
 
-Actualizado el 13 de diciembre de 2026. Versión visual, con maquetas y bocetos de la mascota: [etapa-01/prd.html](etapa-01/prd.html). Reparto del trabajo: [Tareas](etapa-01-tareas.md).
+Actualizado el 13 de diciembre de 2026. Versión visual, con las propuestas de pantalla: [etapa-01/prd.html](etapa-01/prd.html). Reparto del trabajo: [Tareas](etapa-01-tareas.md).
 
 > Este archivo se genera desde `etapa-01/datos.mjs`. Para cambiarlo, editar ese archivo y correr `node 02-DOCS/wiki/producto/etapa-01/generar.mjs`.
 
@@ -78,6 +78,11 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Cómo está hoy.** Las cuentas las crea el superadmin a mano. La página de ingreso tiene correo, contraseña y «¿Olvidaste tu contraseña?», pero no tiene «Crear cuenta».
 
+**Casos de uso**
+
+- Como dueña de una tienda, quiero crear mi cuenta yo misma un domingo por la noche, para empezar sin esperar a que alguien me atienda.
+- Como persona que olvidó su contraseña, quiero recuperarla desde el celular, para no perder el acceso a mis chats.
+
 **Qué ve el cliente**
 
 - Página de ingreso con el botón «Crear cuenta».
@@ -128,6 +133,13 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **Objetivo.** Que el cliente pruebe 5 días, vea cuánto le queda y pague 80.000 pesos al mes desde el celular, sin hablar con nadie.
 
 **Cómo está hoy.** Existe una demo de 3 días y una pantalla de Suscripción que dice «Precio por definir»; el botón «Pagar» abre el WhatsApp de soporte.
+
+![Pantalla actual: suscripcion](etapa-01/crm/suscripcion.jpg)
+
+**Casos de uso**
+
+- Como dueño, quiero ver cuántos días de prueba me quedan, para decidir a tiempo si pago.
+- Como dueño, quiero pagar desde el celular y que se renueve solo, para no quedarme sin servicio por un olvido.
 
 **Qué ve el cliente**
 
@@ -186,6 +198,11 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Cómo está hoy.** La suspensión la hace el superadmin a mano.
 
+**Casos de uso**
+
+- Como dueño con la cuenta vencida, quiero entender qué pasó y pagar en un toque, para volver a atender ese mismo día.
+- Como dueño que ya no va a seguir, quiero desconectar mi WhatsApp, para usar mi número en otra parte.
+
 **Qué ve el cliente**
 
 - Una sola pantalla con Redzy y tres acciones: «Pagar», «Desconectar mi WhatsApp» y «Escribir a asistencia».
@@ -232,6 +249,13 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **Objetivo.** Que el cliente nuevo sepa qué hacer en su primer minuto, guiado por Redzy.
 
 **Cómo está hoy.** El inicio es un tablero con cifras; una cuenta vacía no sabe por dónde empezar. Al entrar en celular, el aviso de instalar la app tapa toda la pantalla.
+
+![Pantalla actual: inicio](etapa-01/crm/inicio.jpg)
+
+**Casos de uso**
+
+- Como cliente nuevo, quiero que alguien me muestre lo principal en dos minutos, para no perderme entre pantallas.
+- Como cliente con afán, quiero saltarme el tour y ver solo lo que me falta configurar.
 
 **Qué ve el cliente**
 
@@ -284,6 +308,11 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **Objetivo.** Que el cliente conecte su número en minutos, sin pegar datos técnicos y sin perder la app de su teléfono.
 
 **Cómo está hoy.** Conectar un canal pide a mano el ID del número, el ID de la cuenta y un token de Meta. La coexistencia es solo una marca: no trae los mensajes enviados desde el teléfono.
+
+**Casos de uso**
+
+- Como dueña sin conocimientos técnicos, quiero conectar mi WhatsApp siguiendo pasos claros, para no pedirle ayuda a un ingeniero.
+- Como vendedor que contesta desde su teléfono, quiero seguir usando la app de WhatsApp Business y ver esos mensajes en Redzy.
 
 **Qué ve el cliente**
 
@@ -339,6 +368,13 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Cómo está hoy.** Completa: reparto a asesores, etiquetas (también puestas por la IA), filtros, vistas guardadas, notas, respuestas rápidas, adjuntos, reenviar, ubicación y mensajes programados. Con la ventana de 24 horas cerrada ya avisa y ofrece «Elegir plantilla».
 
+![Pantalla actual: bandeja](etapa-01/crm/bandeja.jpg)
+
+**Casos de uso**
+
+- Como asesora, quiero que la IA responda lo repetido y me pase solo lo importante, para atender más clientes.
+- Como asesor, quiero saber por qué la IA me entregó un chat, para retomarlo sin releer todo.
+
 **Qué ve el cliente**
 
 - Lista de conversaciones con etiquetas y quién atiende.
@@ -387,6 +423,15 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Cómo está hoy.** Contactos con importación de CSV y Excel, Google Sheets como fuente y exportación. Varios embudos con etapas, oportunidades y motivos de pérdida. Seguimientos con fecha. La precalificación muestra un texto interno como si fuera frase del cliente.
 
+![Pantalla actual: contactos](etapa-01/crm/contactos.jpg)
+
+![Pantalla actual: embudo](etapa-01/crm/embudo.jpg)
+
+**Casos de uso**
+
+- Como dueño, quiero ver en qué va cada venta, para saber a quién escribirle hoy.
+- Como asesora, quiero que la ficha me diga qué pidió el cliente con sus propias palabras.
+
 **Qué ve el cliente**
 
 - Lista de contactos con filtros y segmentos.
@@ -432,6 +477,15 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **Objetivo.** Enviar mensajes a muchos y automatizar lo repetido, sin saber de tecnología.
 
 **Cómo está hoy.** Plantillas que se crean y sincronizan con Meta. Difusiones inmediatas o programadas con resultado por destinatario. Flujos con editor visual, disparadores, condiciones, esperas y 9 acciones. No hay secuencias ni preguntas con botones, y el editor de flujos no se puede usar en celular.
+
+![Pantalla actual: flujos](etapa-01/crm/flujos.jpg)
+
+![Pantalla actual: difusiones](etapa-01/crm/difusiones.jpg)
+
+**Casos de uso**
+
+- Como dueña, quiero avisar una promoción a todos mis clientes y ver cuántos respondieron.
+- Como vendedor, quiero que a quien no respondió le llegue un recordatorio a los tres días, sin acordarme yo.
 
 **Qué ve el cliente**
 
@@ -483,6 +537,13 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **Objetivo.** Que el cliente le pida a Redzy, en una frase, las tareas manuales de la plataforma, y Redzy las haga por él.
 
 **Cómo está hoy.** La IA atiende chats, sugiere, resume, etiqueta y aprende. No ejecuta tareas del sistema por la persona. La mascota ya está en la app, pero solo como imagen.
+
+![Pantalla actual: bandeja](etapa-01/crm/bandeja.jpg)
+
+**Casos de uso**
+
+- Como dueño, quiero decirle a Redzy «etiqueta como interesados a los que preguntaron por precio» y que lo haga, para no ir chat por chat.
+- Como asesora, quiero pedirle a Redzy el resumen del día al llegar, para saber por dónde empezar.
 
 **Qué ve el cliente**
 
@@ -539,6 +600,13 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Cómo está hoy.** Cada cuenta ya puede tener su propia cadena de proveedores y su tope. Si no configura nada usa la IA de la plataforma; en el servidor publicado esa llave no está puesta y por eso responde una IA de prueba que acierta 10 %. La pantalla habla de tokens, modelos y dólares.
 
+![Pantalla actual: agente-ia](etapa-01/crm/agente-ia.jpg)
+
+**Casos de uso**
+
+- Como cliente nuevo, quiero que la IA funcione desde el primer chat sin configurar nada.
+- Como dueño que ya creció, quiero conectar mi propia IA gratis con una guía, para no depender del tope.
+
 **Qué ve el cliente**
 
 - Pantalla simple: «IA incluida» o «Mi propia IA».
@@ -594,6 +662,13 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Cómo está hoy.** Ya responde: dónde se pierde la venta, qué fuente trae conversaciones, quién atiende bien, volumen diario y un bloque del agente de IA con costos en dólares. No muestra lo que hace Redzy.
 
+![Pantalla actual: informes](etapa-01/crm/informes.jpg)
+
+**Casos de uso**
+
+- Como dueña, quiero ver en una pantalla cuánto vendí y cuántos chats atendió la IA, para saber si Redzy me está sirviendo.
+- Como dueño, quiero saber en qué etapa se me caen las ventas.
+
 **Qué ve el cliente**
 
 - Tablero con cuatro cifras arriba: chats atendidos, ventas, tiempo de respuesta y resueltos por la IA.
@@ -644,6 +719,11 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Cómo está hoy.** El registro de quién cambió qué ya se guarda por dentro, pero solo se ve dentro de la ficha de cada persona. No hay pantalla de auditoría.
 
+**Casos de uso**
+
+- Como dueño, quiero saber quién cambió una etiqueta o movió una venta, para aclarar un malentendido con el equipo.
+- Como dueña, quiero ver todo lo que Redzy hizo por mí y quién lo aprobó.
+
 **Qué ve el cliente**
 
 - Pantalla «Auditoría» en Ajustes.
@@ -689,6 +769,11 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **Objetivo.** Que el cliente nunca quede solo: aprende con videos dentro de la app y tiene al equipo a un toque por WhatsApp.
 
 **Cómo está hoy.** No hay sección de ayuda. El botón «Pagar» abre el WhatsApp de soporte, y es el único contacto.
+
+**Casos de uso**
+
+- Como cliente en prueba, quiero escribirle a alguien por WhatsApp cuando me trabo conectando mi número.
+- Como asesora nueva, quiero ver un video corto de cómo usar la bandeja.
 
 **Qué ve el cliente**
 
@@ -740,6 +825,11 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Cómo está hoy.** Ajustes tiene cinco pestañas: cuenta y marca, equipo, canales, etiquetas y embudo. La API y los webhooks funcionan por dentro, pero no hay pantalla para crear llaves ni webhooks.
 
+**Casos de uso**
+
+- Como dueña, quiero un botón de WhatsApp en mi página web, para que me escriban desde ahí.
+- Como dueño con otra herramienta, quiero conectar Redzy con ella sin pedirle nada al equipo.
+
 **Qué ve el cliente**
 
 - Pestañas de Ajustes ya existentes.
@@ -784,6 +874,13 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **Objetivo.** Que el equipo de Redzy cree, vea y controle todas las cuentas desde un panel, sin tocar el servidor.
 
 **Cómo está hoy.** Ya tiene «Empresas» (agencias, empresas, plan, periodo, renovación, suspender) y «Consumo IA». En celular no aparecen en el menú y la tabla se corta.
+
+![Pantalla actual: empresas](etapa-01/crm/empresas.jpg)
+
+**Casos de uso**
+
+- Como equipo de Redzy, queremos ver qué cuentas están por vencer, para acompañarlas a tiempo.
+- Como equipo de Redzy, queremos saber cuándo una cuenta pagó, para crearle su grupo de soporte ese mismo día.
 
 **Qué ve el equipo**
 
@@ -834,6 +931,11 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Cómo está hoy.** Redzy ya tiene barra inferior, app instalable y avisos al teléfono. El editor de flujos no sirve en celular, la ficha monta las etapas y el administrador no aparece en el menú.
 
+**Casos de uso**
+
+- Como asesora que trabaja desde el celular, quiero hacer todo con una mano, para atender mientras despacho.
+- Como dueño, quiero pagar y revisar mis cifras desde el celular.
+
 **Qué ve el cliente**
 
 - Barra inferior: Resumen, Bandeja, Contactos, Redzy y «Más».
@@ -866,17 +968,18 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 - El recorrido del registro al pago se completa en un celular sin pantallas cortadas.
 
-## 5. Redzy: poses nuevas
+## 5. Redzy: seis poses nuevas
 
-La app ya usa seis imágenes de Redzy (Orden, Trabajando, Renovación, Éxito, Ups, Personaje). La etapa necesita cinco poses más; los bocetos están en la versión visual y el arte final lo produce quien lleva la marca.
+Generadas a partir de las imágenes oficiales de la mascota, con fondo transparente. Están en `etapa-01/redzy/`.
 
-| Pose | Dónde se usa |
-| --- | --- |
-| Saluda | Bienvenida, registro y botón del asistente. |
-| Guía | Tour: señala la zona de la que habla. |
-| Enseña | Videos de capacitación y tutorial de conexión. |
-| Atiende | Ayuda, WhatsApp de asistencia y cuenta bloqueada. |
-| Celebra | Pago recibido, primeros pasos completos e IA suelta. |
+| Pose | Dónde se usa | Imagen |
+| --- | --- | --- |
+| Saluda | Bienvenida, registro y botón del asistente. | ![Redzy saluda](etapa-01/redzy/saluda.webp) |
+| Guía | Tour: señala la zona de la que habla. | ![Redzy guia](etapa-01/redzy/guia.webp) |
+| Enseña | Videos de capacitación y tutorial de conexión. | ![Redzy ensena](etapa-01/redzy/ensena.webp) |
+| Atiende | Ayuda, WhatsApp de asistencia y cuenta bloqueada. | ![Redzy atiende](etapa-01/redzy/atiende.webp) |
+| Trabaja | Asistente Redzy: tareas hechas y auditoría. | ![Redzy trabaja](etapa-01/redzy/trabaja.webp) |
+| Celebra | Pago recibido, primeros pasos completos e IA suelta. | ![Redzy celebra](etapa-01/redzy/celebra.webp) |
 
 ## 6. Estándar de celular
 
@@ -925,5 +1028,5 @@ Nada de lo ya construido se borra: lo que queda fuera del Básico se oculta o se
 - [ ] Qué pasa con los mensajes que llegan a una cuenta bloqueada y cuánto tiempo se guardan sus datos.
 - [ ] Quién atiende la llamada gratis y el WhatsApp de asistencia, con qué número y en qué horario.
 - [ ] Quién graba el video para Meta, los videos de capacitación y el tutorial de conexión.
-- [ ] Quién produce las poses finales de Redzy a partir de los bocetos de este documento.
+- [ ] Si las seis poses nuevas de Redzy de este documento pasan tal cual a la app o las retoca quien lleva la marca.
 - [ ] Fecha objetivo de la etapa 01, y si Camilo entra en el reparto.
