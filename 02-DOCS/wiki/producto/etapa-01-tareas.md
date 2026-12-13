@@ -4,18 +4,18 @@ Actualizado el 13 de diciembre de 2026. Versión visual, por persona: [etapa-01/
 
 > Este archivo se genera desde `etapa-01/datos.mjs`. Para cambiarlo, editar ese archivo y correr `node 02-DOCS/wiki/producto/etapa-01/generar.mjs`.
 
-Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por hecha solo cuando cumple su criterio, probada en computador y en celular.
+Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por hecha solo cuando cumple su criterio, probada en computador y en celular.
 
 ## Orden
 
 | Tanda | Qué deja funcionando | Tareas |
 | --- | --- | --- |
 | 1. Poder cobrar | Registro, prueba, pago, bloqueo, conexión guiada, bienvenida, WhatsApp de asistencia e IA real. | A1, A2, A6, U2, A3, A4, D5, U1, B0, B1, U3, U4, C1, C2, C6 |
-| 2. El diferencial | Asistente Redzy, auditoría, tour, capacitación, soporte dedicado, IA propia del cliente, límites y coexistencia. | D1, D2, G2, D6, G3, A7, U8, A5, D3, U6, C5, B2, C4, U5, U7, U9, U10 |
+| 2. El diferencial | Ingreso con Google y Facebook, asistente Redzy, auditoría, tour, capacitación, soporte dedicado, IA propia del cliente, límites y coexistencia. | A8, A9, D1, D2, G2, D6, G3, A7, U8, A5, D3, U6, C5, B2, C4, U5, U7, U9, U10 |
 | 3. Completar el plan | Secuencias, preguntas con botones, lecciones, informes y revisión completa en celular. | D4, G1, E1, E2, F1 |
 | 4. Cierre | Lo que puede esperar sin frenar la venta. | E4, B3, E3, U12, C3, U11 |
 
-- B0 se envía primero: la respuesta depende de Meta y B1 no se puede publicar sin ella.
+- B0 se envía primero: la respuesta depende de Meta, y sin ella no se publican ni B1 ni A9.
 - A3 necesita A1 y A2; A4 y A6 necesitan A3.
 - C2 necesita B1 para marcar «conecta tu WhatsApp».
 - D2 va junto con D1; G2 necesita D2.
@@ -26,10 +26,10 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 | Persona | Frente | Tareas | Arreglos | Total |
 | --- | --- | --- | --- | --- |
-| Edwin | Cuentas, administrador, asistente Redzy, auditoría y soporte dedicado | 9 | 2 | 11 |
-| Juan Pablo | Cobro, bloqueo, límites, IA de cada cuenta, informes y capacitación | 9 | 2 | 11 |
-| Diego | WhatsApp, automatización e integraciones | 7 | 3 | 10 |
-| Fabián | Bienvenida, tour, asistencia, primeros pasos y celular | 6 | 5 | 11 |
+| Edwin | Cuentas e ingreso (correo, Google y Facebook), todo lo de Meta y la conexión de WhatsApp, control de cuentas y asistente Redzy | 9 | 2 | 11 |
+| Juan Pablo | Cobro, bloqueo, límites, IA de cada cuenta y de la plataforma, informes y capacitación | 9 | 2 | 11 |
+| Diego | Coexistencia, automatización, integraciones, auditoría y administrador en celular | 8 | 3 | 11 |
+| Fabián | Bienvenida, tour, asistencia y soporte dedicado, primeros pasos y celular | 7 | 5 | 12 |
 
 ## Estándar de celular que cumple cada tarea
 
@@ -46,9 +46,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 ## Edwin
 
-**Frente:** Cuentas, administrador, asistente Redzy, auditoría y soporte dedicado
+**Frente:** Cuentas e ingreso (correo, Google y Facebook), todo lo de Meta y la conexión de WhatsApp, control de cuentas y asistente Redzy
 
-**Módulos que toca:** M1 Registro y cuenta · M2 Prueba, suscripción y pago · M7 Contactos, embudo y seguimientos · M9 Redzy, el asistente · M12 Auditoría · M15 Administrador
+**Módulos que toca:** M1 Registro y cuenta · M2 Prueba, suscripción y pago · M5 Conexión de WhatsApp · M7 Contactos, embudo y seguimientos · M9 Redzy, el asistente · M15 Administrador
 
 ### Edwin · Tanda 1: Poder cobrar
 
@@ -115,7 +115,91 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Las citas se leen completas en la ficha del celular, sin cortarse.
 
+#### B0 · Aprobación de Redzy en Meta
+
+**Tarea** · Trámite · Módulo M5 · Sin dependencias
+
+**Qué se construye**
+
+- Reunir lo que pide Meta para aprobar la app.
+- Grabar el video de demostración del flujo de conexión.
+- Enviar la solicitud.
+- Responder las observaciones hasta quedar aprobados.
+
+**Se da por hecha cuando:** La solicitud se envió con el video y lo demás que pida Meta, y Redzy quedó aprobado para ofrecer la conexión guiada.
+
+**En celular:** No aplica: es un trámite. El video conviene grabarlo mostrando también el celular.
+
+**Ojo:** Va de primera: la respuesta depende de Meta y B1 no se puede publicar sin ella.
+
+#### B1 · Conexión guiada de WhatsApp
+
+**Tarea** · Plataforma · Módulo M5 · Depende de B0
+
+**Qué se construye**
+
+- Botón «Conectar WhatsApp» que abre el asistente oficial de Meta.
+- El cliente inicia sesión, elige o crea su cuenta de WhatsApp y su número.
+- Redzy guarda la conexión sin que el cliente vea identificadores ni tokens.
+- Tutorial y WhatsApp de asistencia a la vista durante todo el proceso.
+- Al terminar: estado «Conectado» con el número y el nombre.
+
+**Se da por hecha cuando:** El cliente conecta su número con el asistente de Meta sin pegar ningún dato.
+
+**En celular:** Si Meta lo permite, todo el flujo en celular; si no, aviso claro de que ese paso va en computador y opción de enviarse el enlace.
+
+**Ojo:** Toca tokens y verificación de webhooks: necesita aprobación humana antes de fusionar (reglas 5, 9 y 10).
+
+#### U3 · Formulario técnico de canal a «Avanzado»
+
+**Arreglo** · Plataforma · Módulo M5 · Depende de B1
+
+**Qué se construye**
+
+- El formulario que pide ID y token deja de ser el camino principal.
+- Queda como opción «Avanzado», detrás de la conexión guiada.
+
+**Se da por hecha cuando:** El formulario técnico queda como opción avanzada.
+
+**En celular:** «Avanzado» es una sección plegable al final de la pantalla.
+
 ### Edwin · Tanda 2: El diferencial
+
+#### A8 · Ingresar con Google
+
+**Tarea** · Plataforma · Módulo M1 · Depende de A1
+
+**Qué se construye**
+
+- El botón «Continuar con Google» de la página de ingreso, que hoy no hace nada, queda conectado.
+- Sirve para crear la cuenta y para entrar después.
+- Si ese correo ya tiene cuenta en Redzy, entra a esa cuenta; no crea otra.
+- La cuenta creada con Google queda verificada sin correo de confirmación.
+- Quien entró con Google puede ponerse una contraseña después, si quiere.
+
+**Se da por hecha cuando:** Una persona crea su cuenta o entra con su cuenta de Google en dos toques, sin escribir contraseña.
+
+**En celular:** En celular abre el selector de cuentas de Google del teléfono y vuelve a Redzy ya dentro.
+
+**Ojo:** Toca autenticación: necesita aprobación humana antes de fusionar (regla 5 de la constitución).
+
+#### A9 · Ingresar con Facebook
+
+**Tarea** · Plataforma · Módulo M1 · Depende de A1, B0
+
+**Qué se construye**
+
+- El botón «Continuar con Facebook» de la página de ingreso, que hoy no hace nada, queda conectado.
+- Sirve para crear la cuenta y para entrar después.
+- Si ese correo ya tiene cuenta en Redzy, entra a esa cuenta; no crea otra.
+- Si Facebook no entrega un correo, Redzy lo pide antes de crear la cuenta.
+- Usa la misma aplicación de Meta que la conexión de WhatsApp, para que el cliente dé permiso una sola vez.
+
+**Se da por hecha cuando:** Una persona crea su cuenta o entra con su cuenta de Facebook, sin escribir contraseña.
+
+**En celular:** En celular abre la app de Facebook o su página de permiso y vuelve a Redzy ya dentro.
+
+**Ojo:** Toca autenticación y depende de que Meta apruebe la aplicación (B0): necesita aprobación humana antes de fusionar.
 
 #### D1 · Asistente Redzy, versión 1
 
@@ -149,87 +233,11 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** «Deshacer» aparece como aviso inferior unos segundos tras cada acción y queda también en la lista.
 
-#### G2 · Auditoría de la cuenta
-
-**Tarea** · Plataforma · Módulo M12 · Depende de D2
-
-**Qué se construye**
-
-- Pantalla «Auditoría» en Ajustes, visible para el dueño de la cuenta.
-- Lista de quién hizo qué y cuándo: una persona, la IA o Redzy.
-- Filtros por persona, fecha y tipo de acción.
-- Usa el registro que ya se guarda por dentro y le suma las acciones de la IA y de Redzy.
-
-**Se da por hecha cuando:** El dueño ve quién hizo qué y cuándo, sea una persona, la IA o Redzy, y lo filtra por persona, fecha y tipo de acción.
-
-**En celular:** Lista de tarjetas con los filtros en una hoja inferior; carga más al bajar.
-
-#### D6 · Llaves de IA de la plataforma
-
-**Tarea** · Administrador · Módulo M15 · Depende de D5
-
-**Qué se construye**
-
-- Pantalla «IA de la plataforma» en el administrador.
-- Poner, probar y cambiar la llave de cada proveedor sin tocar el servidor.
-- Llave principal y llave de respaldo por proveedor.
-- Tope diario de IA de arranque por plan.
-- Lista de cuentas: usa IA de arranque o propia, y su consumo del día.
-
-**Se da por hecha cuando:** El equipo pone, prueba y cambia las llaves de la IA de arranque desde el panel y ve qué cuentas usan cada vía.
-
-**En celular:** Probar y cambiar una llave se puede hacer desde el celular; las llaves nunca se muestran completas.
-
-**Ojo:** Toca llaves cifradas: necesita aprobación humana antes de fusionar (reglas 5 y 10).
-
-#### G3 · Auditoría del administrador
-
-**Tarea** · Administrador · Módulo M15 · Depende de A6
-
-**Qué se construye**
-
-- Registro de lo que el equipo de Redzy hace sobre cada cuenta: crear, extender prueba, suspender, cambiar llaves, entrar a verla.
-- Consulta por cuenta y por persona del equipo.
-- Entrar a ver una cuenta pide el motivo y queda anotado.
-
-**Se da por hecha cuando:** Queda registro de lo que el equipo de Redzy hace sobre cada cuenta y se consulta desde el panel.
-
-**En celular:** Consulta en tarjetas, igual que la auditoría de la cuenta.
-
-#### A7 · Soporte dedicado
-
-**Tarea** · Administrador · Módulo M15 · Depende de A3, C6
-
-**Qué se construye**
-
-- Al confirmarse el primer pago aparece el pendiente «Crear grupo de soporte» de esa cuenta.
-- Campo para pegar el enlace del grupo y marcarlo como creado.
-- El cliente ve ese enlace en su Ayuda.
-- Ajuste del número de WhatsApp de asistencia.
-- Lista de videos de capacitación: título, tema y enlace.
-
-**Se da por hecha cuando:** Al primer pago el panel avisa que hay que crear el grupo de WhatsApp de esa cuenta y guarda su enlace; desde aquí también se cambian el número de asistencia y los videos.
-
-**En celular:** El pendiente llega como aviso al celular del equipo y se resuelve pegando el enlace.
-
-#### U8 · Administrador en celular
-
-**Arreglo** · Administrador · Módulo M15 · Sin dependencias
-
-**Qué se construye**
-
-- «Empresas» y «Consumo IA» entran al menú móvil del administrador.
-- Cada empresa se ve como tarjeta, no como fila de tabla.
-
-**Se da por hecha cuando:** «Empresas» y «Consumo IA» aparecen en el menú móvil y cada empresa se ve como tarjeta.
-
-**En celular:** Toda la tarea es de celular.
-
 ## Juan Pablo
 
-**Frente:** Cobro, bloqueo, límites, IA de cada cuenta, informes y capacitación
+**Frente:** Cobro, bloqueo, límites, IA de cada cuenta y de la plataforma, informes y capacitación
 
-**Módulos que toca:** M2 Prueba, suscripción y pago · M3 Cuenta bloqueada · M10 IA de la cuenta · M11 Informes · M13 Ayuda y soporte · M14 Ajustes y crecimiento
+**Módulos que toca:** M2 Prueba, suscripción y pago · M3 Cuenta bloqueada · M10 IA de la cuenta · M11 Informes · M13 Ayuda y soporte · M15 Administrador
 
 ### Juan Pablo · Tanda 1: Poder cobrar
 
@@ -296,6 +304,24 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 **En celular:** El aviso se lee completo en celular.
 
 ### Juan Pablo · Tanda 2: El diferencial
+
+#### D6 · Llaves de IA de la plataforma
+
+**Tarea** · Administrador · Módulo M15 · Depende de D5
+
+**Qué se construye**
+
+- Pantalla «IA de la plataforma» en el administrador.
+- Poner, probar y cambiar la llave de cada proveedor sin tocar el servidor.
+- Llave principal y llave de respaldo por proveedor.
+- Tope diario de IA de arranque por plan.
+- Lista de cuentas: usa IA de arranque o propia, y su consumo del día.
+
+**Se da por hecha cuando:** El equipo pone, prueba y cambia las llaves de la IA de arranque desde el panel y ve qué cuentas usan cada vía.
+
+**En celular:** Probar y cambiar una llave se puede hacer desde el celular; las llaves nunca se muestran completas.
+
+**Ojo:** Toca llaves cifradas: necesita aprobación humana antes de fusionar (reglas 5 y 10).
 
 #### A5 · Límites del plan
 
@@ -388,77 +414,13 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **En celular:** Tarjetas en una columna y gráficas que caben en el ancho; ninguna tabla ancha.
 
-### Juan Pablo · Tanda 4: Cierre
-
-#### E4 · Botón de WhatsApp para la web
-
-**Tarea** · Plataforma · Módulo M14 · Depende de B1
-
-**Qué se construye**
-
-- Generador del botón con el número de la cuenta y un mensaje inicial.
-- Código para copiar y pegar en el sitio.
-- Código QR para descargar o imprimir.
-
-**Se da por hecha cuando:** El cliente copia un código para su sitio y descarga un QR.
-
-**En celular:** El código se copia con un toque y el QR se guarda en las fotos.
-
 ## Diego
 
-**Frente:** WhatsApp, automatización e integraciones
+**Frente:** Coexistencia, automatización, integraciones, auditoría y administrador en celular
 
-**Módulos que toca:** M5 Conexión de WhatsApp · M8 Plantillas, difusiones, flujos y secuencias · M14 Ajustes y crecimiento
+**Módulos que toca:** M5 Conexión de WhatsApp · M8 Plantillas, difusiones, flujos y secuencias · M12 Auditoría · M14 Ajustes y crecimiento · M15 Administrador
 
 ### Diego · Tanda 1: Poder cobrar
-
-#### B0 · Aprobación de Redzy en Meta
-
-**Tarea** · Trámite · Módulo M5 · Sin dependencias
-
-**Qué se construye**
-
-- Reunir lo que pide Meta para aprobar la app.
-- Grabar el video de demostración del flujo de conexión.
-- Enviar la solicitud.
-- Responder las observaciones hasta quedar aprobados.
-
-**Se da por hecha cuando:** La solicitud se envió con el video y lo demás que pida Meta, y Redzy quedó aprobado para ofrecer la conexión guiada.
-
-**En celular:** No aplica: es un trámite. El video conviene grabarlo mostrando también el celular.
-
-**Ojo:** Va de primera: la respuesta depende de Meta y B1 no se puede publicar sin ella.
-
-#### B1 · Conexión guiada de WhatsApp
-
-**Tarea** · Plataforma · Módulo M5 · Depende de B0
-
-**Qué se construye**
-
-- Botón «Conectar WhatsApp» que abre el asistente oficial de Meta.
-- El cliente inicia sesión, elige o crea su cuenta de WhatsApp y su número.
-- Redzy guarda la conexión sin que el cliente vea identificadores ni tokens.
-- Tutorial y WhatsApp de asistencia a la vista durante todo el proceso.
-- Al terminar: estado «Conectado» con el número y el nombre.
-
-**Se da por hecha cuando:** El cliente conecta su número con el asistente de Meta sin pegar ningún dato.
-
-**En celular:** Si Meta lo permite, todo el flujo en celular; si no, aviso claro de que ese paso va en computador y opción de enviarse el enlace.
-
-**Ojo:** Toca tokens y verificación de webhooks: necesita aprobación humana antes de fusionar (reglas 5, 9 y 10).
-
-#### U3 · Formulario técnico de canal a «Avanzado»
-
-**Arreglo** · Plataforma · Módulo M5 · Depende de B1
-
-**Qué se construye**
-
-- El formulario que pide ID y token deja de ser el camino principal.
-- Queda como opción «Avanzado», detrás de la conexión guiada.
-
-**Se da por hecha cuando:** El formulario técnico queda como opción avanzada.
-
-**En celular:** «Avanzado» es una sección plegable al final de la pantalla.
 
 #### U4 · Flujos en celular
 
@@ -475,6 +437,48 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 **En celular:** Toda la tarea es de celular.
 
 ### Diego · Tanda 2: El diferencial
+
+#### G2 · Auditoría de la cuenta
+
+**Tarea** · Plataforma · Módulo M12 · Depende de D2
+
+**Qué se construye**
+
+- Pantalla «Auditoría» en Ajustes, visible para el dueño de la cuenta.
+- Lista de quién hizo qué y cuándo: una persona, la IA o Redzy.
+- Filtros por persona, fecha y tipo de acción.
+- Usa el registro que ya se guarda por dentro y le suma las acciones de la IA y de Redzy.
+
+**Se da por hecha cuando:** El dueño ve quién hizo qué y cuándo, sea una persona, la IA o Redzy, y lo filtra por persona, fecha y tipo de acción.
+
+**En celular:** Lista de tarjetas con los filtros en una hoja inferior; carga más al bajar.
+
+#### G3 · Auditoría del administrador
+
+**Tarea** · Administrador · Módulo M15 · Depende de A6
+
+**Qué se construye**
+
+- Registro de lo que el equipo de Redzy hace sobre cada cuenta: crear, extender prueba, suspender, cambiar llaves, entrar a verla.
+- Consulta por cuenta y por persona del equipo.
+- Entrar a ver una cuenta pide el motivo y queda anotado.
+
+**Se da por hecha cuando:** Queda registro de lo que el equipo de Redzy hace sobre cada cuenta y se consulta desde el panel.
+
+**En celular:** Consulta en tarjetas, igual que la auditoría de la cuenta.
+
+#### U8 · Administrador en celular
+
+**Arreglo** · Administrador · Módulo M15 · Sin dependencias
+
+**Qué se construye**
+
+- «Empresas» y «Consumo IA» entran al menú móvil del administrador.
+- Cada empresa se ve como tarjeta, no como fila de tabla.
+
+**Se da por hecha cuando:** «Empresas» y «Consumo IA» aparecen en el menú móvil y cada empresa se ve como tarjeta.
+
+**En celular:** Toda la tarea es de celular.
 
 #### B2 · Coexistencia real
 
@@ -526,6 +530,20 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 ### Diego · Tanda 4: Cierre
 
+#### E4 · Botón de WhatsApp para la web
+
+**Tarea** · Plataforma · Módulo M14 · Depende de B1
+
+**Qué se construye**
+
+- Generador del botón con el número de la cuenta y un mensaje inicial.
+- Código para copiar y pegar en el sitio.
+- Código QR para descargar o imprimir.
+
+**Se da por hecha cuando:** El cliente copia un código para su sitio y descarga un QR.
+
+**En celular:** El código se copia con un toque y el QR se guarda en las fotos.
+
 #### B3 · Comprobar recepción
 
 **Tarea** · Plataforma · Módulo M5 · Depende de B1
@@ -570,9 +588,9 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 ## Fabián
 
-**Frente:** Bienvenida, tour, asistencia, primeros pasos y celular
+**Frente:** Bienvenida, tour, asistencia y soporte dedicado, primeros pasos y celular
 
-**Módulos que toca:** M4 Bienvenida, tour y primeros pasos · M6 Bandeja de chats · M7 Contactos, embudo y seguimientos · M9 Redzy, el asistente · M13 Ayuda y soporte · M16 Celular
+**Módulos que toca:** M4 Bienvenida, tour y primeros pasos · M6 Bandeja de chats · M7 Contactos, embudo y seguimientos · M9 Redzy, el asistente · M13 Ayuda y soporte · M15 Administrador · M16 Celular
 
 ### Fabián · Tanda 1: Poder cobrar
 
@@ -623,6 +641,22 @@ Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 **En celular:** Botón flotante que no tapa la barra inferior ni la barra de escribir del chat.
 
 ### Fabián · Tanda 2: El diferencial
+
+#### A7 · Soporte dedicado
+
+**Tarea** · Administrador · Módulo M15 · Depende de A3, C6
+
+**Qué se construye**
+
+- Al confirmarse el primer pago aparece el pendiente «Crear grupo de soporte» de esa cuenta.
+- Campo para pegar el enlace del grupo y marcarlo como creado.
+- El cliente ve ese enlace en su Ayuda.
+- Ajuste del número de WhatsApp de asistencia.
+- Lista de videos de capacitación: título, tema y enlace.
+
+**Se da por hecha cuando:** Al primer pago el panel avisa que hay que crear el grupo de WhatsApp de esa cuenta y guarda su enlace; desde aquí también se cambian el número de asistencia y los videos.
+
+**En celular:** El pendiente llega como aviso al celular del equipo y se resuelve pegando el enlace.
 
 #### C4 · Tour de bienvenida con Redzy
 

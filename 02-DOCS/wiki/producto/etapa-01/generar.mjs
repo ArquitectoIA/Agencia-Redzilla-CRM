@@ -45,7 +45,7 @@ const kc = (h, c = "") => `<div class="kc ${c}">${h}</div>`;
 const krow = (a, b, c = "") => `<div class="kr">${a}<span class="kp ${c}">${e(b)}</span></div>`;
 
 const PROPUESTA = {
-  M1: () => libre(`<div class="dos-col"><div>${kc(`<b class="kt">Crea tu cuenta</b><small>5 días gratis. Sin tarjeta.</small><label class="kf">Nombre del negocio</label><label class="kf">Correo</label><label class="kf">Contraseña</label>${kb("Crear cuenta")}<small class="c">¿Ya tienes cuenta? Ingresa</small>`)}</div><div class="c">${redzy("saluda", 150)}</div></div>`, true),
+  M1: () => libre(`<div class="dos-col"><div>${kc(`<b class="kt">Crea tu cuenta</b><small>5 días gratis. Sin tarjeta.</small><label class="kf">Nombre del negocio</label><label class="kf">Correo</label><label class="kf">Contraseña</label>${kb("Crear cuenta")}<div class="kg">${kb("Google", "g")}${kb("Facebook", "g")}</div><small class="c">¿Ya tienes cuenta? Ingresa</small>`)}</div><div class="c">${redzy("saluda", 150)}</div></div>`, true),
   M2: () => crm("Suscripción", kc(`<div class="kr"><div><small>Plan</small><b class="kt">Básico</b></div><span class="kp av">En prueba · quedan 2 días</span></div><div class="kg"><div><small>Precio mensual</small><b>$ 80.000</b></div><div><small>Renovación</small><b>Automática con Bold</b></div></div>${kbar("Personas", "2 de 3", 66)}${kbar("Contactos activos", "1.240 de 5.000", 25)}${kbar("IA de hoy", "28 %", 28)}${kb("Pagar con Bold")}<small>Al pagar, el equipo crea tu grupo de soporte dedicado.</small>`)),
   M3: () => libre(`<div class="dos-col"><div class="c">${redzy("atiende", 140)}</div><div>${kc(`<b class="kt">Tu cuenta está en pausa</b><small>Tu prueba terminó. Paga y todo vuelve como estaba: chats, contactos y la IA.</small>${kb("Pagar $ 80.000")}${kb("Desconectar mi WhatsApp", "g")}${kb("Escribir a asistencia", "v")}`)}</div></div>`),
   M4: () => crm("Resumen", kc(`<div class="kr"><b class="kt">Primeros pasos</b><span class="kp">2 de 5</span></div><div class="kbar"><i><u style="width:40%"></u></i></div>${krow("<span>Crear tu cuenta</span>", "Listo", "ok")}${krow("<span>Conocer a Redzy</span>", "Listo", "ok")}${krow("<span>Conectar tu WhatsApp</span>", "Conectar", "r")}${krow("<span>Revisar la IA</span>", "Pendiente")}${krow("<span>Invitar a tu equipo</span>", "Pendiente")}`),
@@ -63,7 +63,7 @@ const HOY = { M2: ["suscripcion"], M4: ["inicio"], M6: ["bandeja"], M7: ["contac
 const foto = (k) => `<div class="foto"><img src="${captura(k)}" alt="Pantalla actual de Redzy: ${e(k)}" loading="lazy"></div>`;
 
 const MOVIL = {
-  registro: () => tel("Crear cuenta", `<div class="c">${redzy("saluda", 70)}</div><label class="kf">Nombre del negocio</label><label class="kf">Correo</label><label class="kf">Contraseña</label>${kb("Crear cuenta")}<small class="c">5 días gratis</small>`, { barra: false }),
+  registro: () => tel("Crear cuenta", `<div class="c">${redzy("saluda", 70)}</div>${kb("Continuar con Google", "g")}${kb("Continuar con Facebook", "g")}<label class="kf">Correo</label>${kb("Crear cuenta")}<small class="c">5 días gratis</small>`, { barra: false }),
   bienvenida: () => tel("Bienvenida", `<div class="c">${redzy("saluda", 96)}</div><b class="kt c">Hola, soy Redzy</b><small class="c">Te ayudo a dejar todo listo.</small>${kb("Hacer el tour")}${kb("Agendar llamada gratis", "g")}${kb("Explorar por mi cuenta", "t")}`, { barra: false }),
   pasos: () => tel("Resumen", `<b class="kt">Primeros pasos</b><div class="kbar"><i><u style="width:40%"></u></i></div>${krow("<span>Crear tu cuenta</span>", "Listo", "ok")}${krow("<span>Conocer a Redzy</span>", "Listo", "ok")}${krow("<span>Conectar WhatsApp</span>", "Conectar", "r")}${krow("<span>Revisar la IA</span>", "Pendiente")}`),
   conectar: () => tel("Canales", `<div class="c">${redzy("ensena", 78)}</div><b class="kt">Conecta tu WhatsApp</b>${kb("Conectar con Meta")}<div class="kpasos"><span><i>1</i>Inicia sesión</span><span><i>2</i>Elige tu número</span><span><i>3</i>Listo</span></div>${kb("Escribir a asistencia", "v")}`),
@@ -296,7 +296,7 @@ ${D.TANDAS.map((td) => { const l = mias.filter((t) => t.n === td.n); return l.le
 <section id="orden"><div class="intro"><div class="ceja">El orden</div><h2>Cuatro tandas</h2><p>La primera deja a Redzy cobrando solo y con IA real. Dentro de cada tanda, cada persona avanza su frente sin pisar el de otra.</p></div>
 <div class="tandas">${D.TANDAS.map((t) => `<div class="tar tanda"><div class="n">${t.n}</div><h3>${e(t.nombre)}</h3><p>${e(t.deja)}</p><p style="color:var(--mudo);font-size:.9rem">${D.TAREAS.filter((x) => x.n === t.n).map((x) => x.id).join(" · ")}</p></div>`).join("")}</div>
 <div class="rej">${Object.keys(D.PERSONAS).map((p) => { const m = D.TAREAS.filter((t) => t.p === p); return `<a class="tar" href="#${ancla(p)}" style="text-decoration:none;color:inherit;justify-items:center;text-align:center">${redzy(POSE_PERSONA[p], 120)}<h3>${e(p)}</h3><p>${e(D.PERSONAS[p])}</p><span class="pil c">${m.length} entregas</span></a>`; }).join("")}</div>
-<div class="tar"><h3>Dependencias que mandan</h3><ul><li>B0 se envía primero: la respuesta depende de Meta y B1 no se puede publicar sin ella.</li><li>A3 necesita A1 y A2; A4 y A6 necesitan A3.</li><li>C2 necesita B1 para marcar «conecta tu WhatsApp».</li><li>D2 va junto con D1; G2 necesita D2.</li><li>D5 queda lista antes de abrir el registro.</li><li>C5 necesita B1 para el tutorial y A7 para cargar los videos.</li></ul></div>
+<div class="tar"><h3>Dependencias que mandan</h3><ul><li>B0 se envía primero: la respuesta depende de Meta, y sin ella no se publican ni B1 ni A9.</li><li>A3 necesita A1 y A2; A4 y A6 necesitan A3.</li><li>C2 necesita B1 para marcar «conecta tu WhatsApp».</li><li>D2 va junto con D1; G2 necesita D2.</li><li>D5 queda lista antes de abrir el registro.</li><li>C5 necesita B1 para el tutorial y A7 para cargar los videos.</li></ul></div>
 <div class="filtros" role="group" aria-label="Ver solo una tanda"><button type="button" data-v="" aria-pressed="true">Todas las tandas</button>${D.TANDAS.map((t) => `<button type="button" data-v="${t.n}" aria-pressed="false">Solo tanda ${t.n}</button>`).join("")}</div></section>
 ${Object.keys(D.PERSONAS).map(persona).join("")}
 <section id="celular"><div class="intro"><div class="ceja">Celular</div><h2>Estándar que cumple cada tarea</h2><p>Además de su punto propio de «En celular», toda tarea cumple esta lista. Va en la descripción del PR con sus capturas a 375 px y a 1366 px.</p></div>
@@ -406,7 +406,7 @@ Son ${TAREAS_SOLO.length} tareas y ${ARREGLOS.length} arreglos. Cada una es un P
 | --- | --- | --- |
 ${D.TANDAS.map((x) => `| ${x.n}. ${x.nombre} | ${x.deja} | ${D.TAREAS.filter((y) => y.n === x.n).map((y) => y.id).join(", ")} |`).join("\n")}
 
-- B0 se envía primero: la respuesta depende de Meta y B1 no se puede publicar sin ella.
+- B0 se envía primero: la respuesta depende de Meta, y sin ella no se publican ni B1 ni A9.
 - A3 necesita A1 y A2; A4 y A6 necesitan A3.
 - C2 necesita B1 para marcar «conecta tu WhatsApp».
 - D2 va junto con D1; G2 necesita D2.
