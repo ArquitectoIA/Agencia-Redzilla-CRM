@@ -297,3 +297,9 @@ Fuente     — Los dos documentos y sus páginas se generan desde `02-DOCS/wiki/
 Context   — La página de ingreso ya muestra los botones de Google y Facebook, pero no están conectados (el propio código lo anota como «aún sin conexión»). La persona responsable pidió que funcionen y que todo lo de Meta lo lleve una sola persona.
 Decision   — Tareas nuevas A8 (ingresar con Google) y A9 (ingresar con Facebook), en la tanda 2. Edwin lleva todo lo de Meta: aprobación de la aplicación (B0), conexión guiada de WhatsApp (B1) e ingreso con Facebook (A9). Para emparejar la carga, la auditoría (G2, G3), el administrador en celular (U8) y el botón web (E4) pasan a Diego; las llaves de IA de la plataforma (D6) a Juan Pablo; el soporte dedicado (A7) a Fabián.
 Why        — El ingreso con Facebook y la conexión de WhatsApp usan la misma aplicación de Meta y la misma aprobación: repartirlos entre dos personas duplicaría el trámite.
+
+## 2026-12-13 — U11: etapas de la ficha en celular  (feature: u11-etapas-ficha-celular)
+Context   — En celular las etapas con nombre no caben en una fila y los textos se montan. La tarea pide ver «la etapa actual y el número de las demás».
+Options    — (a) círculos numerados sin nombre; (b) un contador «+N». En el panel del Embudo en computador (angosto): solo círculos, o conservar los nombres.
+Decision   — (a), elegido por la persona. En computador el panel conserva los nombres mientras quepan sin montarse (variante `con-nombres`); la persona dejó esa parte a criterio («como quede mejor»).
+Why        — Con círculos se puede seguir moviendo de etapa de un toque. Como el número no dice el nombre, al mover sale un aviso con la etapa y en computador el nombre aparece al pasar el mouse.

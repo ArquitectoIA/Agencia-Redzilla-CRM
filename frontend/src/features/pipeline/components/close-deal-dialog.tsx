@@ -39,6 +39,8 @@ export function CloseDealDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
+      // En celular sube desde abajo y todo lo que se toca mide 44 px.
+      className="max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:animate-slide-up max-sm:[&_button]:inline-flex max-sm:[&_button]:items-center max-sm:[&_button]:justify-center max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11 max-sm:[&_select]:min-h-11 max-sm:[&_input]:min-h-11"
       title={kind === "WON" ? "🎉 ¡Venta ganada!" : "Marcar como perdida"}
       description={kind === "WON" ? "Confirma el valor de la venta. Se reportará a los anuncios cuando el pago quede confirmado." : "El motivo ayuda a entender dónde se pierde la venta."}
       footer={
