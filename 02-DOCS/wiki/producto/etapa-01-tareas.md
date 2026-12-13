@@ -1,88 +1,691 @@
 # Tareas · Etapa 01 · Plan Básico de Redzy
 
-Actualizado el 13 de diciembre de 2026.
+Actualizado el 13 de diciembre de 2026. Versión visual, con filtros por persona y por tanda: [etapa-01/tareas.html](etapa-01/tareas.html). Qué se construye y por qué: [PRD](etapa-01-prd.md).
 
-La etapa 01 son 27 tareas y 12 arreglos repartidos entre Edwin, Juan Pablo, Diego y Fabián. Cada tarea es un PR hacia `desarrollo` y se da por hecha solo cuando cumple su criterio, probada también en celular. Qué se construye y por qué está en el [PRD · Etapa 01 · Plan Básico de Redzy](etapa-01-prd.md).
+> Este archivo se genera desde `etapa-01/datos.mjs`. Para cambiarlo, editar ese archivo y correr `node 02-DOCS/wiki/producto/etapa-01/generar.mjs`.
 
-## Orden y dependencias
+Son 31 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por hecha solo cuando cumple su criterio, probada en computador y en celular.
 
-La etapa sale en cuatro tandas; la primera deja a Redzy cobrando solo y con IA real.
+## Orden
 
 | Tanda | Qué deja funcionando | Tareas |
 | --- | --- | --- |
-| 1. Poder cobrar | Registro, prueba, pago, bloqueo, conexión guiada, bienvenida e IA real | B0, A1, A2, A3, A4, A6, B1, C1, C2, D5, U1, U2, U3, U4 |
-| 2. El diferencial | Asistente Redzy, auditoría, IA propia del cliente, límites y coexistencia | D1, D2, D3, D6, G2, G3, A5, B2, U5, U6, U7, U8, U9, U10 |
-| 3. Completar el plan | Secuencias, preguntas con botones, lecciones, informes y revisión móvil | E1, E2, D4, G1, F1 |
-| 4. Cierre | Lo que puede esperar sin frenar la venta | B3, C3, E3, E4, U11, U12 |
+| 1. Poder cobrar | Registro, prueba, pago, bloqueo, conexión guiada, bienvenida, WhatsApp de asistencia e IA real. | A1, A2, A6, U2, A3, A4, D5, U1, B0, B1, U3, U4, C1, C2, C6 |
+| 2. El diferencial | Asistente Redzy, auditoría, tour, capacitación, soporte dedicado, IA propia del cliente, límites y coexistencia. | D1, D2, G2, D6, G3, A7, U8, A5, D3, U6, C5, B2, C4, U5, U7, U9, U10 |
+| 3. Completar el plan | Secuencias, preguntas con botones, lecciones, informes y revisión completa en celular. | D4, G1, E1, E2, F1 |
+| 4. Cierre | Lo que puede esperar sin frenar la venta. | E4, B3, E3, U12, C3, U11 |
 
 - B0 se envía primero: la respuesta depende de Meta y B1 no se puede publicar sin ella.
 - A3 necesita A1 y A2; A4 y A6 necesitan A3.
 - C2 necesita B1 para marcar «conecta tu WhatsApp».
-- D2 va junto con D1.
+- D2 va junto con D1; G2 necesita D2.
 - D5 queda lista antes de abrir el registro.
+- C5 necesita B1 para el tutorial y A7 para cargar los videos.
+
+## Quién lleva qué
 
 | Persona | Frente | Tareas | Arreglos | Total |
 | --- | --- | --- | --- | --- |
-| Edwin | Cuentas, administrador, asistente Redzy y auditoría | 8 | 2 | 10 |
-| Juan Pablo | Cobro, bloqueo, límites, IA de cada cuenta e informes | 7 | 2 | 9 |
+| Edwin | Cuentas, administrador, asistente Redzy, auditoría y soporte dedicado | 9 | 2 | 11 |
+| Juan Pablo | Cobro, bloqueo, límites, IA de cada cuenta, informes y capacitación | 9 | 2 | 11 |
 | Diego | WhatsApp, automatización e integraciones | 7 | 3 | 10 |
-| Fabián | Bienvenida, primeros pasos y celular | 5 | 5 | 10 |
+| Fabián | Bienvenida, tour, asistencia, primeros pasos y celular | 6 | 5 | 11 |
 
-## Edwin: cuentas, administrador, asistente Redzy y auditoría
+## Estándar de celular que cumple cada tarea
 
-| Tarea | Qué es | Se da por hecha cuando | Dónde | Tanda |
-| --- | --- | --- | --- | --- |
-| A1 | Registro público | Una persona crea su cuenta desde la página de ingreso, verifica el correo y puede recuperar la contraseña, sin ayuda del equipo | Plataforma | 1 |
-| A2 | Prueba de 5 días | Toda cuenta nueva arranca con 5 días y muestra cuánto le queda | Plataforma | 1 |
-| A6 | Control de cuentas y pagos | El equipo ve de cada cuenta el estado (en prueba, activa, bloqueada), los días que le quedan y sus pagos de Bold, y puede extender la prueba, activar y suspender | Administrador | 1 |
-| U2 | Precalificación con frases reales | La ficha del contacto muestra solo frases del cliente, nunca el texto interno del sistema | Plataforma | 1 |
-| D1 | Asistente Redzy, versión 1 | Desde cualquier pantalla se le pide a la mascota Redzy una tarea en una frase, por texto o por voz; muestra lo que hará y la ejecuta tras el «sí», usando solo funciones que ya existen | Plataforma | 2 |
-| D2 | Registro y deshacer | Cada acción de Redzy queda anotada con quién la aprobó y las reversibles tienen botón de deshacer | Plataforma | 2 |
-| G2 | Auditoría de la cuenta | El dueño ve una lista de quién hizo qué y cuándo, sea una persona, la IA o Redzy, y la filtra por persona, fecha y tipo de acción | Plataforma | 2 |
-| D6 | Llaves de IA de la plataforma | El equipo pone, prueba y cambia las llaves de la IA de arranque desde el panel, sin tocar el servidor, y ve qué cuentas usan la IA de arranque o la propia | Administrador | 2 |
-| G3 | Auditoría del administrador | Queda registro de lo que el equipo de Redzy hace sobre cada cuenta (crear, extender prueba, suspender, cambiar llaves, entrar a verla) y se consulta desde el panel | Administrador | 2 |
-| U8 | Administrador en celular | «Empresas» y «Consumo IA» aparecen en el menú móvil y cada empresa se ve como tarjeta | Administrador | 2 |
+- Se prueba a 375 px de ancho (celular) y a 1366 px (computador) antes de cerrar el PR.
+- Nada se desplaza de lado: tablas anchas pasan a tarjetas o a una lista.
+- Todo botón o enlace táctil mide al menos 44 px de alto.
+- El botón principal queda visible aunque el teclado esté abierto.
+- Los formularios van en una columna y cada campo abre el teclado correcto (correo, número, texto).
+- Las ventanas emergentes en celular suben desde abajo y se cierran deslizando o con un botón claro.
+- Nada tapa la barra inferior ni la barra de escribir del chat.
+- Los textos no se cortan ni se montan; si no caben, bajan de línea.
+- Contraste AA y respuesta visible en menos de 400 ms (reglas 13 y 14 de la constitución).
+- Cada pantalla trae su prueba de Playwright en tamaño de celular además de la de escritorio.
 
-## Juan Pablo: cobro, bloqueo, límites, IA de cada cuenta e informes
+## Edwin
 
-| Tarea | Qué es | Se da por hecha cuando | Dónde | Tanda |
-| --- | --- | --- | --- | --- |
-| A3 | Cobro con Bold | El pago de 80.000 pesos se confirma solo, activa la cuenta por un mes y se renueva con el cobro recurrente de Bold | Plataforma | 1 |
-| A4 | Bloqueo automático | Al vencer sin pago, la cuenta solo deja pagar y desconectar el WhatsApp; la IA y los envíos se detienen; al pagar vuelve todo | Plataforma | 1 |
-| D5 | IA de arranque | Una cuenta recién creada responde con IA real sin configurar nada; al agotar el tope el chat pasa a la persona con un aviso | Plataforma | 1 |
-| U1 | Sin IA de prueba en cuentas de clientes | Ninguna cuenta de cliente responde con la IA de prueba; queda solo para el equipo interno | Plataforma | 1 |
-| A5 | Límites del plan | El sistema impide pasar de los topes de números, personas, contactos e IA, y avisa al llegar al 80 % | Plataforma | 2 |
-| D3 | Conecta tu IA | Un cliente no técnico pega hasta tres llaves gratuitas siguiendo la guía, las prueba con un botón y ve su consumo sin términos técnicos | Plataforma | 2 |
-| U6 | Pantalla de IA en lenguaje simple | La pantalla dice «IA incluida» o «Mi propia IA» y muestra el consumo en porcentaje del plan; lo técnico queda en «avanzado» | Plataforma | 2 |
-| D4 | Preguntas sin respuesta | Lo que la IA no supo responder aparece como lección por aprobar | Plataforma | 3 |
-| G1 | Informes básicos | Un solo tablero muestra chats atendidos, ventas, dónde se pierde la venta, quién atiende bien y lo que hicieron la IA y Redzy; los costos salen en pesos o en porcentaje del plan, y se lee bien en celular | Plataforma | 3 |
+### A1 · Registro público
 
-## Diego: WhatsApp, automatización e integraciones
+**Tarea** · Plataforma · Tanda 1 · Módulo M1 · Sin dependencias
 
-| Tarea | Qué es | Se da por hecha cuando | Dónde | Tanda |
-| --- | --- | --- | --- | --- |
-| B0 | Aprobación de Redzy en Meta | La solicitud se envió con el video de demostración y lo demás que pida Meta, y Redzy quedó aprobado para ofrecer la conexión guiada | Trámite | 1, lo primero |
-| B1 | Conexión guiada de WhatsApp | El cliente conecta su número con el asistente de Meta sin pegar ningún dato | Plataforma | 1 |
-| U3 | Formulario técnico de canal a «avanzado» | El formulario que pide ID y token queda como opción avanzada, detrás de la conexión guiada | Plataforma | 1 |
-| U4 | Flujos en celular | En celular el flujo se ve como lista de pasos, o avisa con claridad que se edita en computador | Plataforma | 1 |
-| B2 | Coexistencia real | Un mensaje enviado desde la app del teléfono aparece en la bandeja y pausa la IA en ese chat. Exige cambiar antes la regla 12 de la constitución, que hoy dice «sin coexistencia» | Plataforma | 2 |
-| E1 | Secuencias de seguimiento | Se programa una serie de mensajes con esperas por días y se detiene sola si el contacto responde | Plataforma | 3 |
-| E2 | Preguntas con botones | Un flujo pregunta, espera la respuesta y la guarda en el contacto | Plataforma | 3 |
-| B3 | Comprobar recepción | El cliente confirma con un mensaje de prueba que su número recibe, y obtiene enlace y código QR para compartir | Plataforma | 4 |
-| E3 | Llaves de API y webhooks | El cliente crea y revoca llaves y da de alta webhooks desde Ajustes | Plataforma | 4 |
-| U12 | Nombres sin repetir en automatizaciones | Al crear desde plantilla, la automatización recibe un nombre distinto o lo pide | Plataforma | 4 |
+**Qué se construye**
 
-## Fabián: bienvenida, primeros pasos y celular
+- Botón «Crear cuenta» en la página de ingreso.
+- Formulario con nombre del negocio, correo y contraseña.
+- Correo de verificación con enlace; sin verificar no se entra.
+- «¿Olvidaste tu contraseña?» funcionando de punta a punta.
+- Al verificar se crea la cuenta con su dueño y entra directo a la bienvenida.
 
-| Tarea | Qué es | Se da por hecha cuando | Dónde | Tanda |
-| --- | --- | --- | --- | --- |
-| C1 | Ventana de bienvenida | En el primer ingreso ofrece agendar la llamada gratis o explorar; sale antes que el aviso de instalar la app | Plataforma | 1 |
-| C2 | Primeros pasos | La lista del inicio se marca sola al cumplir cada paso y desaparece al completarse | Plataforma | 1 |
-| U5 | Aviso de instalar la app | Se muestra como franja y no en el primer ingreso | Plataforma | 2 |
-| U7 | Un solo nombre para la IA | La IA se llama Redzy en la bandeja, el menú y la pantalla de IA | Plataforma | 2 |
-| U9 | Barra inferior del celular | «Perfil» pasa a llamarse «Más» y Redzy tiene un sitio fijo en la barra | Plataforma | 2 |
-| U10 | Inicio de la cuenta vacía | Mientras la cuenta esté incompleta, los primeros pasos van arriba del resumen | Plataforma | 2 |
-| F1 | Revisión móvil completa | El recorrido del cliente, del registro al pago, se completa en un celular sin pantallas cortadas | Plataforma | 3 |
-| C3 | Aviso de primer contacto | El chat distingue «aún no te ha escrito» de «ventana cerrada» y permite iniciar con plantilla o flujo | Plataforma | 4 |
-| E4 | Botón de WhatsApp para la web | El cliente copia un código para su sitio y descarga un QR | Plataforma | 4 |
-| U11 | Etapas en la ficha del celular | La ficha muestra solo la etapa actual y el número de las demás, sin textos montados | Plataforma | 4 |
+**Se da por hecha cuando:** Una persona crea su cuenta desde la página de ingreso, verifica el correo y puede recuperar la contraseña, sin ayuda del equipo.
+
+**En celular:** Formulario en una columna; el campo de correo abre el teclado de correo; «Crear cuenta» queda visible sobre el teclado.
+
+**Ojo:** Toca autenticación: necesita aprobación humana antes de fusionar (regla 5 de la constitución).
+
+### A2 · Prueba de 5 días
+
+**Tarea** · Plataforma · Tanda 1 · Módulo M2 · Depende de A1
+
+**Qué se construye**
+
+- Toda cuenta nueva nace «en prueba» con 5 días (hoy la demo es de 3).
+- Contador «Te quedan N días» en el encabezado de todas las pantallas.
+- Avisos el día 4 y el día 5, dentro de la app y al celular.
+- Al llegar a cero la cuenta pasa a «vencida» y dispara el bloqueo (A4).
+
+**Se da por hecha cuando:** Toda cuenta nueva arranca con 5 días y muestra cuánto le queda.
+
+**En celular:** El contador es una pastilla en el encabezado del celular y lleva al pago con un toque.
+
+### A6 · Control de cuentas y pagos
+
+**Tarea** · Administrador · Tanda 1 · Módulo M15 · Depende de A3
+
+**Qué se construye**
+
+- En «Empresas», estado de cada cuenta: en prueba, activa, vencida o bloqueada.
+- Días que le quedan y fecha de renovación.
+- Historial de pagos de Bold por cuenta.
+- Botones para extender la prueba, activar y suspender, pidiendo el motivo.
+- Precio y límites de cada plan editables desde aquí.
+
+**Se da por hecha cuando:** El equipo ve de cada cuenta el estado, los días que le quedan y sus pagos, y puede extender la prueba, activar y suspender.
+
+**En celular:** Cada empresa es una tarjeta con su estado y sus tres botones; ninguna tabla ancha.
+
+### U2 · Precalificación con frases reales
+
+**Arreglo** · Plataforma · Tanda 1 · Módulo M7 · Sin dependencias
+
+**Qué se construye**
+
+- La ficha muestra solo frases que dijo el cliente.
+- El texto interno («[Contexto del CRM]…») nunca se muestra.
+- Si no hay frase real, el dato sale sin cita.
+
+**Se da por hecha cuando:** La ficha del contacto muestra solo frases del cliente, nunca el texto interno del sistema.
+
+**En celular:** Las citas se leen completas en la ficha del celular, sin cortarse.
+
+### D1 · Asistente Redzy, versión 1
+
+**Tarea** · Plataforma · Tanda 2 · Módulo M9 · Depende de D5
+
+**Qué se construye**
+
+- Botón de Redzy, la mascota, fijo en toda la app.
+- Panel donde se escribe o se dicta la tarea en una frase.
+- Redzy la convierte en acciones que la plataforma ya tiene: etiquetar, mover de etapa, programar un mensaje o un seguimiento, dejar una difusión en borrador, armar un flujo, resumir el día, sugerir plantilla.
+- Vista previa: a cuántos afecta y un ejemplo del resultado.
+- Botones «Sí, hazlo» y «Cancelar».
+- Actúa con los permisos de quien se lo pide; lo que esa persona no puede hacer, Redzy tampoco.
+
+**Se da por hecha cuando:** Desde cualquier pantalla se le pide a Redzy una tarea por texto o por voz; muestra lo que hará y la ejecuta tras el «sí», usando solo funciones que ya existen.
+
+**En celular:** Redzy vive en la barra inferior; su panel sube desde abajo a pantalla completa y acepta dictado por voz.
+
+### D2 · Registro y deshacer
+
+**Tarea** · Plataforma · Tanda 2 · Módulo M9 · Depende de D1
+
+**Qué se construye**
+
+- Cada acción de Redzy se guarda con fecha, qué hizo, a cuántos afectó y quién la aprobó.
+- Lista «Lo que hizo Redzy» dentro de su panel.
+- Botón «Deshacer» en etiquetas, etapas, programaciones y borradores.
+- Lo que no se puede deshacer (un mensaje ya enviado) lo avisa antes de ejecutar.
+
+**Se da por hecha cuando:** Cada acción de Redzy queda anotada con quién la aprobó y las reversibles tienen botón de deshacer.
+
+**En celular:** «Deshacer» aparece como aviso inferior unos segundos tras cada acción y queda también en la lista.
+
+### G2 · Auditoría de la cuenta
+
+**Tarea** · Plataforma · Tanda 2 · Módulo M12 · Depende de D2
+
+**Qué se construye**
+
+- Pantalla «Auditoría» en Ajustes, visible para el dueño de la cuenta.
+- Lista de quién hizo qué y cuándo: una persona, la IA o Redzy.
+- Filtros por persona, fecha y tipo de acción.
+- Usa el registro que ya se guarda por dentro y le suma las acciones de la IA y de Redzy.
+
+**Se da por hecha cuando:** El dueño ve quién hizo qué y cuándo, sea una persona, la IA o Redzy, y lo filtra por persona, fecha y tipo de acción.
+
+**En celular:** Lista de tarjetas con los filtros en una hoja inferior; carga más al bajar.
+
+### D6 · Llaves de IA de la plataforma
+
+**Tarea** · Administrador · Tanda 2 · Módulo M15 · Depende de D5
+
+**Qué se construye**
+
+- Pantalla «IA de la plataforma» en el administrador.
+- Poner, probar y cambiar la llave de cada proveedor sin tocar el servidor.
+- Llave principal y llave de respaldo por proveedor.
+- Tope diario de IA de arranque por plan.
+- Lista de cuentas: usa IA de arranque o propia, y su consumo del día.
+
+**Se da por hecha cuando:** El equipo pone, prueba y cambia las llaves de la IA de arranque desde el panel y ve qué cuentas usan cada vía.
+
+**En celular:** Probar y cambiar una llave se puede hacer desde el celular; las llaves nunca se muestran completas.
+
+**Ojo:** Toca llaves cifradas: necesita aprobación humana antes de fusionar (reglas 5 y 10).
+
+### G3 · Auditoría del administrador
+
+**Tarea** · Administrador · Tanda 2 · Módulo M15 · Depende de A6
+
+**Qué se construye**
+
+- Registro de lo que el equipo de Redzy hace sobre cada cuenta: crear, extender prueba, suspender, cambiar llaves, entrar a verla.
+- Consulta por cuenta y por persona del equipo.
+- Entrar a ver una cuenta pide el motivo y queda anotado.
+
+**Se da por hecha cuando:** Queda registro de lo que el equipo de Redzy hace sobre cada cuenta y se consulta desde el panel.
+
+**En celular:** Consulta en tarjetas, igual que la auditoría de la cuenta.
+
+### A7 · Soporte dedicado
+
+**Tarea** · Administrador · Tanda 2 · Módulo M15 · Depende de A3, C6
+
+**Qué se construye**
+
+- Al confirmarse el primer pago aparece el pendiente «Crear grupo de soporte» de esa cuenta.
+- Campo para pegar el enlace del grupo y marcarlo como creado.
+- El cliente ve ese enlace en su Ayuda.
+- Ajuste del número de WhatsApp de asistencia.
+- Lista de videos de capacitación: título, tema y enlace.
+
+**Se da por hecha cuando:** Al primer pago el panel avisa que hay que crear el grupo de WhatsApp de esa cuenta y guarda su enlace; desde aquí también se cambian el número de asistencia y los videos.
+
+**En celular:** El pendiente llega como aviso al celular del equipo y se resuelve pegando el enlace.
+
+### U8 · Administrador en celular
+
+**Arreglo** · Administrador · Tanda 2 · Módulo M15 · Sin dependencias
+
+**Qué se construye**
+
+- «Empresas» y «Consumo IA» entran al menú móvil del administrador.
+- Cada empresa se ve como tarjeta, no como fila de tabla.
+
+**Se da por hecha cuando:** «Empresas» y «Consumo IA» aparecen en el menú móvil y cada empresa se ve como tarjeta.
+
+**En celular:** Toda la tarea es de celular.
+
+## Juan Pablo
+
+### A3 · Cobro con Bold
+
+**Tarea** · Plataforma · Tanda 1 · Módulo M2 · Depende de A1, A2
+
+**Qué se construye**
+
+- Pantalla «Suscripción» con el precio real: 80.000 pesos al mes.
+- Botón «Pagar» que abre el pago de Bold.
+- El pago se confirma solo, verificando la firma del aviso de Bold.
+- Cobro recurrente mensual.
+- Comprobante visible en la app y recibo por correo.
+- Si un cobro falla: aviso al cliente y reintento.
+
+**Se da por hecha cuando:** El pago de 80.000 pesos se confirma solo, activa la cuenta por un mes y se renueva con el cobro recurrente de Bold.
+
+**En celular:** Todo el pago se completa en el celular; al volver de Bold la app muestra «Pago recibido».
+
+**Ojo:** Toca pagos y verificación de avisos externos: necesita aprobación humana antes de fusionar (reglas 5 y 9).
+
+### A4 · Bloqueo automático
+
+**Tarea** · Plataforma · Tanda 1 · Módulo M3 · Depende de A3
+
+**Qué se construye**
+
+- Al vencer sin pago la cuenta pasa a «bloqueada» sin intervención del equipo.
+- Pantalla única con Redzy: pagar, desconectar el WhatsApp o escribir a asistencia.
+- La IA, los flujos y las difusiones se detienen.
+- Al pagar se reactiva sola y todo queda como estaba.
+
+**Se da por hecha cuando:** Al vencer sin pago la cuenta solo deja pagar y desconectar el WhatsApp; la IA y los envíos se detienen; al pagar vuelve todo.
+
+**En celular:** La pantalla de bloqueo cabe en una vista sin desplazarse, con «Pagar» como botón principal.
+
+### D5 · IA de arranque
+
+**Tarea** · Plataforma · Tanda 1 · Módulo M10 · Sin dependencias
+
+**Qué se construye**
+
+- Toda cuenta nueva responde con IA real usando las llaves de la plataforma.
+- Tope diario por cuenta según el plan.
+- Al agotarse: el chat pasa a la persona con un aviso y se ofrece conectar la IA propia.
+- La IA de prueba queda solo para cuentas internas del equipo.
+
+**Se da por hecha cuando:** Una cuenta recién creada responde con IA real sin configurar nada; al agotar el tope el chat pasa a la persona con un aviso.
+
+**En celular:** El aviso de IA agotada aparece en la bandeja del celular con el botón «Conectar mi IA».
+
+### U1 · Sin IA de prueba en cuentas de clientes
+
+**Arreglo** · Plataforma · Tanda 1 · Módulo M10 · Depende de D5
+
+**Qué se construye**
+
+- Ninguna cuenta de cliente responde con la IA de prueba.
+- Si no hay IA disponible, la app lo dice con claridad en vez de responder mal.
+
+**Se da por hecha cuando:** Ninguna cuenta de cliente responde con la IA de prueba; queda solo para el equipo interno.
+
+**En celular:** El aviso se lee completo en celular.
+
+### A5 · Límites del plan
+
+**Tarea** · Plataforma · Tanda 2 · Módulo M2 · Depende de A3, A6
+
+**Qué se construye**
+
+- Topes por plan: números, personas, contactos activos e IA.
+- Barras de uso en «Suscripción».
+- Aviso al llegar al 80 %.
+- Al llegar al tope: mensaje claro de qué se alcanzó y cómo seguir.
+
+**Se da por hecha cuando:** El sistema impide pasar de los topes del plan y avisa al llegar al 80 %.
+
+**En celular:** Barras de uso apiladas, legibles a 375 px.
+
+### D3 · Conecta tu IA
+
+**Tarea** · Plataforma · Tanda 2 · Módulo M10 · Depende de D5
+
+**Qué se construye**
+
+- Guía de tres pasos con Redzy: elegir proveedor, sacar la llave (con enlace y capturas) y pegarla.
+- Botón «Probar» que confirma que la llave responde.
+- Hasta tres llaves en cadena: si una se agota responde la siguiente.
+- Aviso de privacidad cuando la llave es gratuita.
+- Vista simple: «IA incluida» o «Mi propia IA».
+
+**Se da por hecha cuando:** Un cliente no técnico pega hasta tres llaves gratuitas siguiendo la guía, las prueba con un botón y ve su consumo sin términos técnicos.
+
+**En celular:** Un paso por pantalla; la llave se pega desde el portapapeles con un toque.
+
+### U6 · Pantalla de IA en lenguaje simple
+
+**Arreglo** · Plataforma · Tanda 2 · Módulo M10 · Depende de D3
+
+**Qué se construye**
+
+- La pantalla dice «IA incluida» o «Mi propia IA».
+- El consumo se muestra en porcentaje del plan, no en dólares ni en tokens.
+- Lo técnico (proveedores, modelos) queda en «Avanzado».
+
+**Se da por hecha cuando:** La pantalla de IA habla en lenguaje simple y lo técnico queda en «Avanzado».
+
+**En celular:** «Avanzado» se abre como sección plegable, no como otra pantalla.
+
+### C5 · Capacitación y tutorial de conexión
+
+**Tarea** · Plataforma · Tanda 2 · Módulo M13 · Depende de B1, A7
+
+**Qué se construye**
+
+- Sección «Aprende» dentro de Ayuda, con videos cortos por tema.
+- Tutorial paso a paso dentro de la pantalla «Conectar WhatsApp».
+- Los videos se cargan desde el administrador (A7), sin programar.
+- Cada video se puede marcar como visto.
+
+**Se da por hecha cuando:** Hay una sección de videos de capacitación por tema, y la pantalla de conectar WhatsApp muestra su tutorial sin salir de ella.
+
+**En celular:** Los videos ocupan todo el ancho y se reproducen sin salir de la app.
+
+### D4 · Preguntas sin respuesta
+
+**Tarea** · Plataforma · Tanda 3 · Módulo M10 · Sin dependencias
+
+**Qué se construye**
+
+- Cuando la IA no sabe responder, guarda la pregunta.
+- Lista «Preguntas sin respuesta».
+- Al escribir la respuesta se crea una lección por aprobar.
+
+**Se da por hecha cuando:** Lo que la IA no supo responder aparece como lección por aprobar.
+
+**En celular:** Se responde desde el celular, también con dictado.
+
+### G1 · Informes básicos
+
+**Tarea** · Plataforma · Tanda 3 · Módulo M11 · Depende de D2
+
+**Qué se construye**
+
+- Un solo tablero: chats atendidos, ventas, dónde se pierde la venta y quién atiende bien.
+- Bloque «Lo que hicieron la IA y Redzy»: chats resueltos sin humano y tareas hechas por Redzy.
+- Costos en pesos o en porcentaje del plan.
+- Selector de periodo: hoy, 7 días, 30 días.
+
+**Se da por hecha cuando:** Un solo tablero muestra lo básico y relevante, incluido lo que hicieron la IA y Redzy, con costos en pesos o porcentaje.
+
+**En celular:** Tarjetas en una columna y gráficas que caben en el ancho; ninguna tabla ancha.
+
+### E4 · Botón de WhatsApp para la web
+
+**Tarea** · Plataforma · Tanda 4 · Módulo M14 · Depende de B1
+
+**Qué se construye**
+
+- Generador del botón con el número de la cuenta y un mensaje inicial.
+- Código para copiar y pegar en el sitio.
+- Código QR para descargar o imprimir.
+
+**Se da por hecha cuando:** El cliente copia un código para su sitio y descarga un QR.
+
+**En celular:** El código se copia con un toque y el QR se guarda en las fotos.
+
+## Diego
+
+### B0 · Aprobación de Redzy en Meta
+
+**Tarea** · Trámite · Tanda 1 · Módulo M5 · Sin dependencias
+
+**Qué se construye**
+
+- Reunir lo que pide Meta para aprobar la app.
+- Grabar el video de demostración del flujo de conexión.
+- Enviar la solicitud.
+- Responder las observaciones hasta quedar aprobados.
+
+**Se da por hecha cuando:** La solicitud se envió con el video y lo demás que pida Meta, y Redzy quedó aprobado para ofrecer la conexión guiada.
+
+**En celular:** No aplica: es un trámite. El video conviene grabarlo mostrando también el celular.
+
+**Ojo:** Va de primera: la respuesta depende de Meta y B1 no se puede publicar sin ella.
+
+### B1 · Conexión guiada de WhatsApp
+
+**Tarea** · Plataforma · Tanda 1 · Módulo M5 · Depende de B0
+
+**Qué se construye**
+
+- Botón «Conectar WhatsApp» que abre el asistente oficial de Meta.
+- El cliente inicia sesión, elige o crea su cuenta de WhatsApp y su número.
+- Redzy guarda la conexión sin que el cliente vea identificadores ni tokens.
+- Tutorial y WhatsApp de asistencia a la vista durante todo el proceso.
+- Al terminar: estado «Conectado» con el número y el nombre.
+
+**Se da por hecha cuando:** El cliente conecta su número con el asistente de Meta sin pegar ningún dato.
+
+**En celular:** Si Meta lo permite, todo el flujo en celular; si no, aviso claro de que ese paso va en computador y opción de enviarse el enlace.
+
+**Ojo:** Toca tokens y verificación de webhooks: necesita aprobación humana antes de fusionar (reglas 5, 9 y 10).
+
+### U3 · Formulario técnico de canal a «Avanzado»
+
+**Arreglo** · Plataforma · Tanda 1 · Módulo M5 · Depende de B1
+
+**Qué se construye**
+
+- El formulario que pide ID y token deja de ser el camino principal.
+- Queda como opción «Avanzado», detrás de la conexión guiada.
+
+**Se da por hecha cuando:** El formulario técnico queda como opción avanzada.
+
+**En celular:** «Avanzado» es una sección plegable al final de la pantalla.
+
+### U4 · Flujos en celular
+
+**Arreglo** · Plataforma · Tanda 1 · Módulo M8 · Sin dependencias
+
+**Qué se construye**
+
+- En celular el flujo se muestra como lista vertical de pasos.
+- Cada paso se abre y se edita en una hoja inferior.
+- Si algo solo se puede hacer en computador, lo dice.
+
+**Se da por hecha cuando:** En celular el flujo se ve como lista de pasos, o avisa con claridad que se edita en computador.
+
+**En celular:** Toda la tarea es de celular.
+
+### B2 · Coexistencia real
+
+**Tarea** · Plataforma · Tanda 2 · Módulo M5 · Depende de B1
+
+**Qué se construye**
+
+- Conexión que conserva la app WhatsApp Business del teléfono.
+- Los mensajes enviados desde el teléfono aparecen en la bandeja, marcados «desde el teléfono».
+- Esos mensajes pausan la IA en ese chat.
+
+**Se da por hecha cuando:** Un mensaje enviado desde la app del teléfono aparece en la bandeja y pausa la IA en ese chat.
+
+**En celular:** La marca «desde el teléfono» se distingue bien en la burbuja del celular.
+
+**Ojo:** Permitido por la regla 12 de la constitución (v1.2.0): solo la coexistencia oficial de Meta.
+
+### E1 · Secuencias de seguimiento
+
+**Tarea** · Plataforma · Tanda 3 · Módulo M8 · Sin dependencias
+
+**Qué se construye**
+
+- Nuevo tipo «Secuencia»: mensajes con esperas por días.
+- Un contacto entra a mano, por etiqueta o desde un flujo.
+- Se detiene sola si el contacto responde.
+- Fuera de la ventana de 24 horas usa plantillas aprobadas.
+
+**Se da por hecha cuando:** Se programa una serie de mensajes con esperas por días y se detiene sola si el contacto responde.
+
+**En celular:** La secuencia es una lista vertical de pasos que se edita en celular.
+
+### E2 · Preguntas con botones
+
+**Tarea** · Plataforma · Tanda 3 · Módulo M8 · Sin dependencias
+
+**Qué se construye**
+
+- Paso «Preguntar» en los flujos, con botones de respuesta.
+- Espera la respuesta con un tiempo límite.
+- Guarda la respuesta en un campo del contacto.
+- El flujo sigue por un camino distinto según la respuesta.
+
+**Se da por hecha cuando:** Un flujo pregunta, espera la respuesta y la guarda en el contacto.
+
+**En celular:** El paso se configura en la vista de lista de U4.
+
+### B3 · Comprobar recepción
+
+**Tarea** · Plataforma · Tanda 4 · Módulo M5 · Depende de B1
+
+**Qué se construye**
+
+- Botón «Probar mi número»: Redzy pide escribir «hola» al número y confirma que llegó.
+- Enlace de chat para compartir.
+- Código QR del número.
+
+**Se da por hecha cuando:** El cliente confirma con un mensaje de prueba que su número recibe, y obtiene enlace y QR para compartir.
+
+**En celular:** Desde el celular el enlace abre WhatsApp con un toque.
+
+### E3 · Llaves de API y webhooks
+
+**Tarea** · Plataforma · Tanda 4 · Módulo M14 · Sin dependencias
+
+**Qué se construye**
+
+- Pantalla en Ajustes para crear una llave (se muestra una sola vez) y revocarla.
+- Alta de webhooks eligiendo eventos, con botón de prueba.
+- Registro de entregas de cada webhook.
+
+**Se da por hecha cuando:** El cliente crea y revoca llaves y da de alta webhooks desde Ajustes.
+
+**En celular:** La llave se copia con un toque; en celular la pantalla es sobre todo de consulta.
+
+**Ojo:** Toca llaves: necesita aprobación humana antes de fusionar (reglas 5 y 10).
+
+### U12 · Nombres sin repetir en automatizaciones
+
+**Arreglo** · Plataforma · Tanda 4 · Módulo M8 · Sin dependencias
+
+**Qué se construye**
+
+- Al crear desde plantilla, la automatización recibe un nombre distinto o lo pide.
+
+**Se da por hecha cuando:** Las automatizaciones creadas desde plantilla no repiten nombre.
+
+**En celular:** El nombre se pide en una hoja inferior.
+
+## Fabián
+
+### C1 · Ventana de bienvenida
+
+**Tarea** · Plataforma · Tanda 1 · Módulo M4 · Depende de A1
+
+**Qué se construye**
+
+- En el primer ingreso Redzy saluda por el nombre.
+- Tres opciones: «Hacer el tour», «Agendar llamada gratis» y «Explorar por mi cuenta».
+- Se muestra antes que el aviso de instalar la app.
+- Se puede reabrir desde Ayuda.
+
+**Se da por hecha cuando:** En el primer ingreso Redzy da la bienvenida y ofrece el tour, la llamada gratis o explorar; sale antes que el aviso de instalar la app.
+
+**En celular:** Hoja a pantalla completa con Redzy arriba y tres botones grandes, uno debajo del otro.
+
+### C2 · Primeros pasos
+
+**Tarea** · Plataforma · Tanda 1 · Módulo M4 · Depende de B1
+
+**Qué se construye**
+
+- Lista en el Resumen: conectar WhatsApp, revisar la IA, invitar al equipo, enviar el primer mensaje y conocer a Redzy.
+- Cada paso se marca solo al cumplirse.
+- Barra de avance.
+- La lista desaparece al completarse.
+
+**Se da por hecha cuando:** La lista del inicio se marca sola al cumplir cada paso y desaparece al completarse.
+
+**En celular:** Un paso por fila con su botón; el avance se ve sin desplazarse.
+
+### C6 · WhatsApp de asistencia
+
+**Tarea** · Plataforma · Tanda 1 · Módulo M13 · Sin dependencias
+
+**Qué se construye**
+
+- Botón de ayuda fijo en toda la app.
+- Abre el WhatsApp del equipo con un mensaje que ya trae el nombre de la cuenta.
+- Visible también en la conexión, en el pago y con la cuenta bloqueada.
+- Texto «Al pagar tendrás un grupo de soporte dedicado».
+- Después del pago muestra el enlace al grupo.
+
+**Se da por hecha cuando:** Un botón de ayuda siempre visible abre el WhatsApp del equipo de Redzy, también en la conexión, en el pago y con la cuenta bloqueada.
+
+**En celular:** Botón flotante que no tapa la barra inferior ni la barra de escribir del chat.
+
+### C4 · Tour de bienvenida con Redzy
+
+**Tarea** · Plataforma · Tanda 2 · Módulo M4 · Depende de C1
+
+**Qué se construye**
+
+- Recorrido de 5 a 7 pasos: Bandeja, Contactos, Embudo, Redzy y Ayuda.
+- Redzy señala cada zona con una frase corta.
+- «Saltar» siempre visible.
+- «Repetir tour» en Ayuda.
+- Recuerda si la persona ya lo hizo.
+
+**Se da por hecha cuando:** Redzy recorre las pantallas principales en pocos pasos; el tour es opcional, se puede saltar y repetir desde la ayuda.
+
+**En celular:** Los pasos señalan la barra inferior y caben a 375 px; se avanza con un toque o deslizando.
+
+### U5 · Aviso de instalar la app
+
+**Arreglo** · Plataforma · Tanda 2 · Módulo M4 · Depende de C1
+
+**Qué se construye**
+
+- El aviso pasa de ventana que tapa todo a una franja.
+- No aparece en el primer ingreso.
+
+**Se da por hecha cuando:** El aviso de instalar se muestra como franja y no en el primer ingreso.
+
+**En celular:** Toda la tarea es de celular.
+
+### U7 · Un solo nombre para la IA
+
+**Arreglo** · Plataforma · Tanda 2 · Módulo M6 · Sin dependencias
+
+**Qué se construye**
+
+- Bot, IA, Agente y Redzy pasan a llamarse Redzy en bandeja, menú y pantalla de IA.
+
+**Se da por hecha cuando:** La IA se llama Redzy en todo el producto.
+
+**En celular:** Los rótulos nuevos caben en las pastillas del celular.
+
+### U9 · Barra inferior del celular
+
+**Arreglo** · Plataforma · Tanda 2 · Módulo M9 · Depende de D1
+
+**Qué se construye**
+
+- «Perfil» pasa a llamarse «Más».
+- Redzy tiene un sitio fijo en la barra.
+
+**Se da por hecha cuando:** «Perfil» se llama «Más» y Redzy tiene sitio fijo en la barra.
+
+**En celular:** Toda la tarea es de celular.
+
+### U10 · Inicio de la cuenta vacía
+
+**Arreglo** · Plataforma · Tanda 2 · Módulo M4 · Depende de C2
+
+**Qué se construye**
+
+- Mientras la cuenta esté incompleta, los primeros pasos van arriba del Resumen.
+
+**Se da por hecha cuando:** El inicio de una cuenta vacía muestra los primeros pasos.
+
+**En celular:** Los primeros pasos ocupan la primera vista del celular.
+
+### F1 · Revisión completa en celular
+
+**Tarea** · Plataforma · Tanda 3 · Módulo M16 · Sin dependencias
+
+**Qué se construye**
+
+- Recorrer en un celular real y a 375 px: registro, bienvenida, tour, conexión, bandeja, Redzy, pago, bloqueo y ayuda.
+- Lista de hallazgos con captura.
+- Corregir cortes, montajes y botones tapados.
+- Prueba automática del recorrido en tamaño de celular.
+
+**Se da por hecha cuando:** El recorrido del cliente, del registro al pago, se completa en un celular sin pantallas cortadas.
+
+**En celular:** Toda la tarea es de celular.
+
+### C3 · Aviso de primer contacto
+
+**Tarea** · Plataforma · Tanda 4 · Módulo M6 · Sin dependencias
+
+**Qué se construye**
+
+- El chat distingue «aún no te ha escrito» de «ventana cerrada».
+- En el primer caso ofrece iniciar con plantilla o con un flujo.
+
+**Se da por hecha cuando:** El chat distingue «aún no te ha escrito» de «ventana cerrada» y permite iniciar con plantilla o flujo.
+
+**En celular:** El botón de plantilla va a todo el ancho, encima de la barra de escribir.
+
+### U11 · Etapas en la ficha del celular
+
+**Arreglo** · Plataforma · Tanda 4 · Módulo M7 · Sin dependencias
+
+**Qué se construye**
+
+- La ficha muestra la etapa actual y el número de las demás.
+
+**Se da por hecha cuando:** La ficha en celular muestra solo la etapa actual, sin textos montados.
+
+**En celular:** Toda la tarea es de celular.
