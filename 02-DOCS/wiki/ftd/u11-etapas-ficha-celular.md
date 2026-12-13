@@ -18,7 +18,7 @@ Debe verse escrita solo la etapa actual, y las demás como círculos numerados.
 - [x] Prueba a 375 px y 1366 px, vista fallar antes del cambio.
 - [x] Vista angosta: solo el nombre de la etapa actual; botones de 44 px; sin desplazamiento de lado; Perdido y varios embudos contemplados.
 - [x] Controles de la constitución (con las salvedades anotadas abajo).
-- [ ] Capturas a 375 px y 1366 px y PR a `desarrollo`.
+- [x] Capturas a 375 px y 1366 px y PR a `desarrollo` (PR 273).
 
 ## Evidence
 - Antes del cambio las pruebas nuevas fallaban: nombres visibles en celular, sin aviso al mover y ventana centrada.
@@ -30,4 +30,4 @@ Debe verse escrita solo la etapa actual, y las demás como círculos numerados.
 - No verificado: el teclado de iPhone sobre la ventana que sube desde abajo, en un aparato real.
 
 ## Next
-Abrir el PR a `desarrollo`; lo fusiona la persona.
+La persona revisa y fusiona el PR 273.
