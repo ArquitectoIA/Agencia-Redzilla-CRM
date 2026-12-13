@@ -134,6 +134,34 @@ test.describe("Ayuda por WhatsApp", () => {
     await expect(boton(app)).toBeHidden();
   });
 
+  // Celular y tableta vertical: en los dos la lista ocupa todo el ancho y el botón flota sobre su esquina.
+  for (const [w, h] of [[390, 420], [820, 420]] as const) {
+    test(`a ${w} px, con la lista de chats al final el botón no tapa el último`, async ({ app }) => {
+      await app.setViewportSize({ width: w, height: h });
+      await abrir(app, "/bandeja?vista=todas");
+      const ultimo = app.locator('a[href^="/bandeja/"]:visible').filter({ hasText: /\S/ }).last();
+      await expect(ultimo).toBeVisible();
+      await ultimo.evaluate((el) => {
+        for (let p = el.parentElement; p; p = p.parentElement) p.scrollTop = p.scrollHeight;
+      });
+      await expect.poll(() => seCruzan(boton(app), ultimo)).toBe(false);
+    });
+  }
+
+  test.describe("en Nueva difusión", () => {
+    test.use({ rol: "propietario" });
+
+    test("el botón no tapa «Siguiente» con la página al final", async ({ app }) => {
+      await app.setViewportSize({ width: 390, height: 600 });
+      await abrir(app, "/difusiones/nueva");
+      const siguiente = app.getByRole("button", { name: "Siguiente", exact: true });
+      await siguiente.evaluate((el) => {
+        for (let p = el.parentElement; p; p = p.parentElement) p.scrollTop = p.scrollHeight;
+      });
+      await expect.poll(() => seCruzan(boton(app), siguiente)).toBe(false);
+    });
+  });
+
   test("al salir de la conversación el botón vuelve a su sitio", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     const sitio = (await boton(app).boundingBox())!.y;

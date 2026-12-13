@@ -6,13 +6,16 @@ tags: [sdd, verification]
 timestamp: 2026-12-13T23:00:00Z
 topic: sdd
 slug: c6-whatsapp-asistencia
-source_state: eb69144 (clean)
+source_state: commit que corrige la lista en tableta (el código verificado es el que entra con él)
 ---
 
 # Verification — c6-whatsapp-asistencia — 2026-12-13
 
 ## Controles
-- backend `lint` → salida 0 (solo avisos) · `test` → 2758 aprobadas en 233 archivos · `build` → salida 0.
+- Sobre la versión final: `tsc --noEmit` → salida 0 · eslint → 0 errores, 4 avisos · `build` → ok · `ayuda-whatsapp.spec.ts` en los seis anchos → 107 aprobadas, 8 saltadas. El servidor no cambió desde su corrida.
+- Las pruebas de la lista (390 y 820 px) y de «Siguiente» en Nueva difusión se vieron fallar sin su arreglo.
+- Las líneas siguientes son de rondas anteriores, con su commit indicado.
+- Sobre `c5165ae`: backend `lint` → salida 0 (solo avisos) · `test` → 2758 aprobadas en 233 archivos · `build` → salida 0.
 - frontend `lint` → 0 errores, 4 avisos · `tsc --noEmit` → sin errores · `build` → salida 0.
 - El número de prueba aparece en `.next/static` después de compilar.
 - `ayuda-whatsapp.spec.ts`, seis anchos → 87 aprobadas, 8 saltadas (sobre `c5165ae`).
@@ -32,6 +35,8 @@ source_state: eb69144 (clean)
 - Corregido: el botón tapaba la lista de respuestas rápidas y «Página siguiente» en Contactos.
 - Corregido: huecos de las pruebas (número exigido, avisos en celular, enlace de grupo falso, plan Básico, vuelta desde el chat).
 - Corregido en la segunda ronda: el botón tapaba las acciones de varios chats, el final de la lista y el pie de Nueva difusión; la prueba de avisos no podía fallar.
+- Corregido en la ronda final: en tableta vertical el botón tapaba el último chat de la lista.
+- Aceptado: mientras hay respuestas rápidas o chats elegidos, el botón se esconde también en computador.
 - Aceptado: la barra de acciones de Contactos tapa el botón mientras hay contactos marcados; con la ficha superpuesta en tableta, el botón flota sobre ella.
 - Para A7: decidir en el servidor quién recibe el enlace del grupo y validarlo al guardarlo.
 
@@ -41,4 +46,4 @@ source_state: eb69144 (clean)
 ## Capas no ejecutadas
 - **SUSTITUIDA** — `pnpm test:e2e` completo (4825 casos): se cortó por duración. Corrieron la prueba nueva y 10 archivos vecinos. No detecta una regresión en las demás pantallas.
 
-## Verdict: FAIL — la batería completa de pantallas no se ejecutó, y 22 pruebas vecinas ya fallan en `desarrollo`. La spec sigue pendiente de aprobación.
+## Verdict: FAIL — la batería completa de pantallas no se ejecutó, y hay 42 pruebas que ya fallan en `desarrollo` (22 vecinas y 20 de difusiones). La spec sigue pendiente de aprobación.
