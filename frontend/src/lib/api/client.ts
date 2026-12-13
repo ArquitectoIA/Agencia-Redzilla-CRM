@@ -28,20 +28,39 @@ interface RequestOptions {
 
 let refreshing: Promise<boolean> | null = null;
 
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Pide la renovación; si la red falla o el servidor responde 5xx, reintenta dos veces antes de rendirse. */
+async function renovar(): Promise<Response> {
+  let ultimo: Response | undefined;
+  for (let intento = 0; intento < 3; intento++) {
+    if (intento) await esperar(1_000 * intento);
+    try {
+      const res = await fetch("/api/auth/refresh", { method: "POST", credentials: "include" });
+      if (res.status < 500) return res;
+      ultimo = res;
+    } catch (e) {
+      if (intento === 2) throw e;
+    }
+  }
+  return ultimo!;
+}
+
 /** Renueva el access token con la cookie httpOnly. Una sola renovación a la vez. */
 export function refreshSession(): Promise<boolean> {
   refreshing ??= (async () => {
     try {
-      const res = await fetch("/api/auth/refresh", { method: "POST", credentials: "include" });
-      if (!res.ok) {
+      const res = await renovar();
+      // Solo una respuesta de «sesión inválida» cierra la sesión. Un corte de red o un error del servidor no: la cookie sigue vigente.
+      if (res.status === 401 || res.status === 403) {
         useSession.getState().clear();
         return false;
       }
+      if (!res.ok) return false;
       const data = (await res.json()) as AuthResponse;
       useSession.getState().setSession(data.accessToken, data.user);
       return true;
     } catch {
-      useSession.getState().clear();
       return false;
     } finally {
       setTimeout(() => (refreshing = null), 0);

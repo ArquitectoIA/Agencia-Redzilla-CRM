@@ -10,6 +10,8 @@ import type { AcceptInvitationInput, LoginInput } from './auth.schemas.js';
 
 const ACCESS_TTL_SECONDS = 15 * 60;
 export const REFRESH_TTL_DAYS = 30;
+/** Una llave recién gastada se acepta un minuto más: el celular pudo perder la respuesta de la renovación y reintenta con la vieja. */
+const REFRESH_GRACE_MS = 60_000;
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_MINUTES = 15;
 
@@ -65,6 +67,8 @@ export class AuthService {
     const tokenHash = this.crypto.sha256(rawToken);
     const stored = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
     if (!stored) throw new UnauthorizedException('Inicia sesión de nuevo');
+    // Reintento legítimo (respuesta perdida, dos pestañas a la vez): se renueva sin cerrar nada. Una llave vieja de verdad sí cierra todo.
+    if (stored.revokedAt && Date.now() - stored.revokedAt.getTime() < REFRESH_GRACE_MS) return this.issueTokens(stored.userId);
     if (stored.revokedAt) {
       await this.prisma.refreshToken.updateMany({
         where: { userId: stored.userId, revokedAt: null },
@@ -86,7 +90,8 @@ export class AuthService {
     if (!rawToken) return;
     await this.prisma.refreshToken.updateMany({
       where: { tokenHash: this.crypto.sha256(rawToken), revokedAt: null },
-      data: { revokedAt: new Date() },
+      // Se marca como revocada «hace rato» para que no valga el margen de gracia de la renovación.
+      data: { revokedAt: new Date(Date.now() - REFRESH_GRACE_MS) },
     });
   }
 

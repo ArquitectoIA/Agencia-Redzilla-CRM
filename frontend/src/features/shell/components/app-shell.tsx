@@ -53,6 +53,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (soloSuscripcion) router.replace("/suscripcion");
   }, [soloSuscripcion, router]);
 
+  // Sin red al abrir la app la sesión no se pierde: se queda cargando y se reintenta al volver la señal o la pestaña.
+  useEffect(() => {
+    if (status !== "loading") return;
+    const reintentar = () => void refreshSession();
+    const cada = setInterval(reintentar, 8_000);
+    window.addEventListener("online", reintentar);
+    document.addEventListener("visibilitychange", reintentar);
+    return () => {
+      clearInterval(cada);
+      window.removeEventListener("online", reintentar);
+      document.removeEventListener("visibilitychange", reintentar);
+    };
+  }, [status]);
+
   useEffect(() => {
     if (status === "loading") void refreshSession();
     if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname)}`);
