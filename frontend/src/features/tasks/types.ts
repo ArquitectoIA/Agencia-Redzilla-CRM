@@ -15,7 +15,20 @@ export interface TaskCumplimiento {
   completedAt: string | null;
 }
 
+export interface TaskCambio {
+  en: string;
+  por: string | null;
+  accion: string;
+  detalle: string | null;
+}
+
 export interface Task {
+  outcome?: string | null;
+  discardReason?: string | null;
+  /** El asesor pidió descartarla y falta la aprobación. */
+  discardRequestedAt?: string | null;
+  pinned?: boolean;
+  history?: TaskCambio[] | null;
   notes?: string | null;
   priority?: TaskPriority | null;
   repeat?: TaskRepeat | null;
@@ -37,6 +50,7 @@ export interface Task {
   /** Solo avisa si el cliente no ha escrito desde que se creó. */
   onlyIfNoReply?: boolean;
   completedAt: string | null;
+  createdAt?: string;
   person?: { id: string; name: string | null; avatarUrl?: string | null; canal?: ChannelType | null } | null;
 }
 

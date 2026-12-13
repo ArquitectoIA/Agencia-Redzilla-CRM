@@ -41,6 +41,34 @@ export function siguienteFecha(desde: Date, repeat: string, ahora: Date): Date {
   }
 }
 
+/** Cuántos cambios guarda cada tarea; los más viejos se van. */
+const HISTORIAL_MAXIMO = 50;
+
+/** El historial de la tarea con un cambio más al final. */
+function conCambio(historial: unknown, accion: string, por?: string | null, detalle?: string | null): Prisma.InputJsonValue {
+  const antes = Array.isArray(historial) ? historial : [];
+  return [...antes, { en: new Date().toISOString(), por: por ?? null, accion, detalle: detalle ?? null }].slice(-HISTORIAL_MAXIMO);
+}
+
+type Cambios = { title?: string; dueAt?: string; assigneeId?: string; kind?: string; team?: string | null; notes?: string | null; priority?: string | null; repeat?: string | null; pinned?: boolean; outcome?: string | null };
+
+const NOMBRES: Record<string, string> = { title: 'título', dueAt: 'fecha', assigneeId: 'responsable', kind: 'tipo', team: 'equipo', notes: 'nota', priority: 'prioridad', repeat: 'repetición' };
+
+/** Lo que vale un campo sin llenar. */
+const VACIOS: Record<string, string> = { kind: 'SEGUIMIENTO', team: 'OTROS', priority: 'MEDIA' };
+
+/** Qué quedó distinto, en palabras, para el historial. */
+function resumenDeCambios(tarea: Record<string, unknown>, data: Cambios) {
+  // La pantalla guarda la hora sin segundos y rellena lo vacío: nada de eso es un cambio.
+  const minuto = (d: Date) => Math.floor(d.getTime() / 60_000);
+  const texto = (campo: string, v: unknown) => (v instanceof Date ? minuto(v) : campo === 'dueAt' && typeof v === 'string' ? minuto(new Date(v)) : (v ?? VACIOS[campo] ?? null));
+  const partes = Object.entries(NOMBRES).flatMap(([campo, nombre]) => {
+    const nuevo = data[campo as keyof Cambios];
+    return nuevo !== undefined && texto(campo, nuevo) !== texto(campo, tarea[campo]) ? [nombre] : [];
+  });
+  return partes.join(', ');
+}
+
 /** Seguimientos y «siguiente acción» de cada conversación (inspirado en Pipedrive). */
 @Injectable()
 export class TasksService {
@@ -148,6 +176,7 @@ export class TasksService {
         assigneeId: input.assigneeId,
         createdById,
         isNextAction: input.isNextAction ?? false,
+        history: conCambio(null, 'creada', createdById),
         suggestedByAi: input.suggestedByAi ?? false,
         reason: input.reason,
         isReminder: input.isReminder ?? false,
@@ -176,34 +205,79 @@ export class TasksService {
     this.avisarCambio(accountId, closed.id);
   }
 
-  async complete(taskId: string, status: 'DONE' | 'DISMISSED' = 'DONE') {
+  async complete(taskId: string, status: 'DONE' | 'DISMISSED' = 'DONE', motivo?: string) {
     const scope = TenantContext.current();
     const task = await this.ensure(taskId);
     if (isAdvisorScoped(scope) && task.assigneeId !== scope.userId) throw new ForbiddenException('No es tu seguimiento');
+    // El asesor no descarta por su cuenta: queda pedido y lo decide el gerente.
+    if (status === 'DISMISSED' && isAdvisorScoped(scope) && task.status === 'OPEN') {
+      const pedida = await this.prisma.task.update({ where: { id: taskId }, data: { discardRequestedAt: new Date(), discardReason: motivo ?? null, history: conCambio(task.history, 'pidio-descartar', scope.userId, motivo) } });
+      this.avisarCambio(scope.accountId, taskId);
+      return pedida;
+    }
     const completedAt = new Date();
+    const cierre = {
+      discardRequestedAt: null,
+      discardReason: status === 'DISMISSED' ? (motivo ?? task.discardReason) : null,
+      history: conCambio(task.history, status === 'DONE' ? 'hecha' : 'descartada', scope.userId, status === 'DISMISSED' ? (motivo ?? task.discardReason) : null),
+    };
     if (status === 'DONE' && task.repeat && task.status === 'OPEN') {
       // Se toma la tarea antes de crear la siguiente: con dos clics a la vez solo nace una.
-      const tomada = await this.prisma.task.updateMany({ where: { id: taskId, status: 'OPEN' }, data: { status, completedAt } });
+      const tomada = await this.prisma.task.updateMany({ where: { id: taskId, status: 'OPEN' }, data: { status, completedAt, ...cierre } });
       if (tomada.count) await this.repetir(task, completedAt);
       this.avisarCambio(scope.accountId, taskId);
       return { ...task, status, completedAt };
     }
-    const updated = await this.prisma.task.update({ where: { id: taskId }, data: { status, completedAt } });
+    const updated = await this.prisma.task.update({ where: { id: taskId }, data: { status, completedAt, ...cierre } });
     this.avisarCambio(scope.accountId, updated.id);
     return updated;
   }
 
-  async update(taskId: string, data: { title?: string; dueAt?: string; assigneeId?: string; kind?: string; team?: string | null; notes?: string | null; priority?: string | null; repeat?: string | null }) {
+  /** El gerente no aprueba el descarte: la tarea sigue pendiente. */
+  async rechazarDescarte(taskId: string) {
+    const scope = TenantContext.current();
+    const task = await this.ensure(taskId);
+    if (!task.discardRequestedAt) return task;
+    const updated = await this.prisma.task.update({ where: { id: taskId }, data: { discardRequestedAt: null, discardReason: null, history: conCambio(task.history, 'descarte-rechazado', scope.userId) } });
+    this.avisarCambio(scope.accountId, updated.id);
+    return updated;
+  }
+
+  /** Devuelve a pendientes una tarea cerrada o descartada por error. */
+  async reopen(taskId: string) {
+    const scope = TenantContext.current();
+    const task = await this.ensure(taskId);
+    if (isAdvisorScoped(scope) && task.assigneeId !== scope.userId) throw new ForbiddenException('No es tu seguimiento');
+    if (task.status === 'OPEN') return task;
+    // Si mientras tanto la conversación recibió otra siguiente acción, esta vuelve como tarea normal.
+    const reemplazada =
+      task.isNextAction && task.conversationId
+        ? (await this.prisma.task.count({ where: { accountId: scope.accountId, conversationId: task.conversationId, isNextAction: true, status: 'OPEN' } })) > 0
+        : false;
+    const updated = await this.prisma.task.update({
+      where: { id: taskId },
+      // Hecha y repetida: la siguiente ya nació, así que esta vuelve sin repetición para no duplicar la serie.
+      data: { status: 'OPEN', completedAt: null, outcome: null, discardReason: null, history: conCambio(task.history, 'recuperada', scope.userId), repeat: task.status === 'DONE' && task.repeat ? null : undefined, isNextAction: reemplazada ? false : undefined },
+    });
+    this.avisarCambio(scope.accountId, updated.id);
+    return updated;
+  }
+
+  async update(taskId: string, data: Cambios) {
     const scope = TenantContext.current();
     const { accountId } = scope;
     const task = await this.ensure(taskId);
     if (isAdvisorScoped(scope) && task.assigneeId !== scope.userId) throw new ForbiddenException('No es tu seguimiento');
     if (data.assigneeId && data.assigneeId !== task.assigneeId) await this.validarResponsable(accountId, data.assigneeId);
     const dueAt = data.dueAt ? new Date(data.dueAt) : undefined;
+    const cambios = resumenDeCambios(task, data);
+    let history = cambios ? conCambio(task.history, 'cambio', scope.userId, cambios) : undefined;
+    if (data.outcome && data.outcome !== task.outcome) history = conCambio(history ?? task.history, 'resultado', scope.userId, data.outcome);
+    if (data.pinned !== undefined && data.pinned !== task.pinned) history = conCambio(history ?? task.history, data.pinned ? 'fijada' : 'soltada', scope.userId);
     const updated = await this.prisma.task.update({
       where: { id: taskId },
       // Con fecha nueva, un recordatorio que ya avisó vuelve a avisar a su hora.
-      data: { ...data, dueAt, remindedAt: dueAt && dueAt.getTime() !== task.dueAt?.getTime() ? null : undefined },
+      data: { ...data, dueAt, history, remindedAt: dueAt && dueAt.getTime() !== task.dueAt?.getTime() ? null : undefined },
     });
     this.avisarCambio(accountId, updated.id);
     return updated;

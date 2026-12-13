@@ -278,3 +278,9 @@ Context   — El revisor de seguridad notó que un asesor podía listar las llam
 Options    — (a) limitar todo por asesor asignado; (b) limitar solo lo que se ve (la lista) y dejar contestar igual que el aviso (asignada si está conectada, si no todo el equipo).
 Decision   — (b). `GET /calls/persona/:id` usa la misma regla de la ficha; contestar/rechazar siguen abiertos al equipo que escribe.
 Why        — La especificación manda que, sin la persona asignada conectada, el aviso (y por tanto el poder contestar) sea de todo el equipo; limitar la API lo rompería. Mostrar historial sí debe respetar «el asesor ve solo lo suyo».
+
+## 2026-12-13 — Seguimientos: descarte con aprobación, historial y festivos
+Context   — La responsable pidió motivo y aprobación al descartar, historial de cambios, avisos de festivos y horario, y tarea fijada.
+Options    — (a) historial en una tabla aparte o en la misma tarea; (b) aprobación para todos o solo para el asesor; (c) horario configurable por empresa o fijo por ahora.
+Decision   — (a) columna `history` en la tarea, con los últimos 50 cambios; (b) solo el asesor pide aprobación: gerencia y administración descartan directo; (c) festivos de Colombia y horario fijo (lunes a viernes 8–18, sábado 8–13), que avisa pero no impide agendar. La tarea fijada es igual para todo el equipo.
+Why        — Es lo más simple que cumple lo pedido; `businessHours` de la cuenta aún no tiene pantalla donde llenarse.

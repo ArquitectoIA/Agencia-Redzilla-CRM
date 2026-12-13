@@ -1,4 +1,4 @@
-import { addDays, format, isSameDay, startOfDay } from "date-fns";
+import { addDays, endOfMonth, endOfWeek, endOfYear, format, isSameDay, startOfDay, startOfMonth, startOfWeek, startOfYear } from "date-fns";
 import { es } from "date-fns/locale";
 import { CalendarHeart, CheckSquare, PhoneCall, Repeat, type LucideIcon } from "lucide-react";
 import type { Task, TaskCumplimiento, TaskKind, TaskPriority, TaskRepeat, TaskTeam } from "./types";
@@ -16,11 +16,54 @@ export const EQUIPOS: Record<TaskTeam, string> = { VENTAS: "Ventas", SOPORTE: "S
 export const PRIORIDADES: Record<TaskPriority, string> = { ALTA: "Alta", MEDIA: "Media", BAJA: "Baja" };
 export const REPETICIONES: Record<TaskRepeat, string> = { SEMANAL: "Cada semana", MENSUAL: "Cada mes" };
 
+/** El color de cada equipo: solo borde y letra, para no pelear con el color del tipo en la tarjeta. */
+export const COLOR_EQUIPO: Record<TaskTeam, string> = { VENTAS: "var(--info)", SOPORTE: "#8b5cf6", OTROS: "var(--muted)" };
+
+export type Estado = "HECHO" | "PENDIENTE" | "ATRASADO" | "DESCARTADA";
+/** El estado sale solo de la tarea: hecha, por hacer, o pasada de su fecha y hora. */
+export const ESTADOS: Record<Estado, { texto: string; color: string }> = {
+  HECHO: { texto: "Hecho", color: "var(--success)" },
+  PENDIENTE: { texto: "Pendiente", color: "#eab308" },
+  ATRASADO: { texto: "Vencida", color: "var(--danger)" },
+  DESCARTADA: { texto: "Descartada", color: "var(--muted)" },
+};
+export function estadoDe(t: Task, ahora: Date): Estado {
+  if (t.status === "DONE") return "HECHO";
+  if (t.status === "DISMISSED") return "DESCARTADA";
+  return new Date(t.dueAt) < ahora ? "ATRASADO" : "PENDIENTE";
+}
+export const COLOR_PRIORIDAD: Record<TaskPriority, string> = { ALTA: "var(--danger)", MEDIA: "#ea580c", BAJA: "var(--muted)" };
+
+/** Las columnas de una tarjeta cuando hay ancho: las usan la tarjeta y la fila de rótulos, para que queden alineadas. */
+export const COLUMNAS = "@[46rem]:grid @[46rem]:grid-cols-[1.5rem_minmax(0,1fr)_5.75rem_5rem_5.5rem_4.5rem_7.25rem] @[46rem]:items-center @[46rem]:gap-3";
+
 /** Una tarea antigua sin clase es un seguimiento; sin equipo cae en «Otros». */
 export const tipoDe = (t: Task): TaskKind => t.kind ?? "SEGUIMIENTO";
 export const equipoDe = (t: Task): TaskTeam => t.team ?? "OTROS";
 
-export type Vista = "hoy" | "atrasadas" | "proximas" | "hechas" | "dia";
+export type Vista = "pendientes" | "vencidas" | "finalizadas" | "descartadas" | "dia";
+
+/** El tramo que abarca el tablero. */
+export type Periodo = "semana" | "mes" | "anio";
+export const PERIODOS: Record<Periodo, string> = { semana: "Semana", mes: "Mes", anio: "Año" };
+const TRAMOS: Record<Periodo, [(d: Date) => Date, (d: Date) => Date]> = {
+  semana: [(d) => startOfWeek(d, { weekStartsOn: 1 }), (d) => endOfWeek(d, { weekStartsOn: 1 })],
+  mes: [startOfMonth, endOfMonth],
+  anio: [startOfYear, endOfYear],
+};
+
+/** Lo que entra al tablero: lo abierto que vence hasta que acabe el tramo (con lo arrastrado) y lo hecho dentro de él. Lo descartado no va. */
+export function delPeriodo(periodo: Periodo, abiertas: Task[], cerradas: Task[], ahora: Date): Task[] {
+  const [inicio, fin] = TRAMOS[periodo];
+  const desde = inicio(ahora);
+  const hasta = fin(ahora);
+  const terminadas = cerradas.filter((t) => {
+    if (t.status !== "DONE") return false;
+    const d = new Date(t.completedAt ?? t.dueAt);
+    return d >= desde && d <= hasta;
+  });
+  return [...abiertas.filter((t) => fecha(t) <= hasta), ...terminadas].sort(fijadasYHora);
+}
 
 /** El color pastel de un tipo sobre el fondo de la tarjeta (sirve igual en tema claro y oscuro). */
 export const tinte = (color: string, porcentaje: number) => `color-mix(in oklab, ${color} ${porcentaje}%, var(--surface))`;
@@ -28,12 +71,16 @@ export const tinte = (color: string, porcentaje: number) => `color-mix(in oklab,
 export interface Grupo {
   titulo: string;
   tareas: Task[];
+  /** Se separa solo con una línea, sin rótulo a la vista (el nombre queda para lector de pantalla). */
+  sinTitulo?: boolean;
   /** El grupo de lo que se pasó de fecha se pinta en rojo. */
   alerta?: boolean;
 }
 
 const fecha = (t: Task) => new Date(t.dueAt);
 const porHora = (a: Task, b: Task) => fecha(a).getTime() - fecha(b).getTime();
+/** Lo fijado va primero; lo demás, por hora. */
+const fijadasYHora = (a: Task, b: Task) => Number(!!b.pinned) - Number(!!a.pinned) || porHora(a, b);
 
 export function nombreDelDia(d: Date, hoy: Date) {
   if (isSameDay(d, hoy)) return "Hoy";
@@ -57,43 +104,57 @@ function porDia(tareas: Task[], hoy: Date, alerta?: boolean): Grupo[] {
 /** Lo que se cerró ese día, aunque su fecha fuera otra: completar algo atrasado también cuenta como avance. */
 export const cerradasElDia = (cerradas: Task[], d: Date) => cerradas.filter((t) => isSameDay(new Date(t.completedAt ?? t.dueAt), d));
 
-/** Los números de las cuatro pestañas. «Atrasadas» es lo que ya pasó de su hora; «Hoy», lo pendiente con fecha de hoy. */
-export function resumir(abiertas: Task[], ahora: Date) {
-  const manana = startOfDay(addDays(ahora, 1));
-  return {
-    hoy: abiertas.filter((t) => isSameDay(fecha(t), ahora)).length,
-    atrasadas: abiertas.filter((t) => fecha(t) < ahora).length,
-    proximas: abiertas.filter((t) => fecha(t) >= manana).length,
-  };
+/** El avance de la semana: lo hecho contra eso más lo que todavía se debe hasta el domingo (incluido lo arrastrado). Vacío si no toca nada. */
+export function avanceSemana(abiertas: Task[], cerradas: Task[], ahora: Date): { hechas: number; total: number; porcentaje: number | null } {
+  const desde = startOfWeek(ahora, { weekStartsOn: 1 });
+  const hasta = endOfWeek(ahora, { weekStartsOn: 1 });
+  const hechas = cerradas.filter((t) => t.status === "DONE" && new Date(t.completedAt ?? t.dueAt) >= desde).length;
+  const total = hechas + abiertas.filter((t) => fecha(t) <= hasta).length;
+  return { hechas, total, porcentaje: total ? Math.round((hechas / total) * 100) : null };
 }
 
-/** Qué se muestra en la tabla según la tarjeta o el día del calendario elegido. */
+/** Los números de las pestañas: lo que aún no llega a su hora y lo que ya se pasó. */
+export function resumir(abiertas: Task[], ahora: Date) {
+  const vencidas = abiertas.filter((t) => fecha(t) < ahora).length;
+  return { pendientes: abiertas.length - vencidas, vencidas };
+}
+
+/** Qué se muestra en la lista según la pestaña o el día del calendario elegido. */
 export function agrupar(vista: Vista, abiertas: Task[], cerradas: Task[], dia: Date, ahora: Date): Grupo[] {
-  const manana = startOfDay(addDays(ahora, 1));
   const orden = [...abiertas].sort(porHora);
+  // Lo descartado vive solo en su pestaña.
+  const hechas = cerradas.filter((t) => t.status === "DONE");
   const delDia = (lista: Task[], d: Date) => lista.filter((t) => isSameDay(fecha(t), d));
   let grupos: Grupo[];
   switch (vista) {
-    case "atrasadas":
+    case "vencidas":
       grupos = porDia(orden.filter((t) => fecha(t) < ahora), ahora, true);
       break;
-    case "proximas":
-      grupos = porDia(orden.filter((t) => fecha(t) >= manana), ahora);
+    case "finalizadas":
+      grupos = porDia([...hechas].sort(porHora), ahora);
       break;
-    case "hechas":
-      grupos = porDia([...cerradas].sort((a, b) => porHora(b, a)), ahora);
+    case "descartadas":
+      grupos = porDia(cerradas.filter((t) => t.status === "DISMISSED").sort(porHora), ahora);
       break;
     case "dia":
-      grupos = [{ titulo: "Agendadas", tareas: delDia(orden, dia) }, { titulo: "Cerradas", tareas: delDia(cerradas, dia).sort(porHora) }];
+      // En el día de hoy no hace falta rótulo: la pestaña ya lo dice.
+      grupos = [{ titulo: "Agendadas", sinTitulo: isSameDay(dia, ahora), tareas: delDia(orden, dia) }, { titulo: "Finalizadas", sinTitulo: true, tareas: delDia(hechas, dia).sort(porHora) }];
       break;
     default:
-      grupos = [
-        { titulo: "Atrasadas de días anteriores", tareas: orden.filter((t) => fecha(t) < startOfDay(ahora)), alerta: true },
-        { titulo: "Para hoy", tareas: delDia(orden, ahora) },
-        { titulo: "Cerradas hoy", tareas: cerradasElDia(cerradas, ahora).sort(porHora) },
-      ];
+      grupos = porDia(orden.filter((t) => fecha(t) >= ahora), ahora);
   }
-  return grupos.filter((g) => g.tareas.length);
+  return grupos.filter((g) => g.tareas.length).map((g) => ({ ...g, tareas: [...g.tareas].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned)) }));
+}
+
+/** Lo encontrado al buscar: lo abierto primero y después lo cerrado, cada uno por día. */
+export function encontradas(abiertas: Task[], cerradas: Task[], ahora: Date): Grupo[] {
+  return porDia([...[...abiertas].sort(porHora), ...[...cerradas].sort(porHora)], ahora);
+}
+
+/** Si el texto aparece en el título, la nota, el resultado o el nombre del contacto (sin fijarse en tildes ni mayúsculas). */
+export function coincideTexto(t: Task, busqueda: string) {
+  const plano = (v: string) => v.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  return plano([t.title, t.notes, t.outcome, t.person?.name].filter(Boolean).join(" ")).includes(plano(busqueda.trim()));
 }
 
 export interface Cumplimiento {

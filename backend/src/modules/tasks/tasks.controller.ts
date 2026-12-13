@@ -69,13 +69,25 @@ export class TasksController {
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Post(':id/complete')
-  complete(@Param('id') id: string, @Body({ schema: z.object({ status: z.enum(['DONE', 'DISMISSED']).default('DONE') }) }) body: { status: 'DONE' | 'DISMISSED' }) {
-    return this.tasks.complete(id, body.status);
+  complete(@Param('id') id: string, @Body({ schema: z.object({ status: z.enum(['DONE', 'DISMISSED']).default('DONE'), reason: z.string().trim().max(300).optional() }) }) body: { status: 'DONE' | 'DISMISSED'; reason?: string }) {
+    return this.tasks.complete(id, body.status, body.reason);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post(':id/keep')
+  keep(@Param('id') id: string) {
+    return this.tasks.rechazarDescarte(id);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
+  @Post(':id/reopen')
+  reopen(@Param('id') id: string) {
+    return this.tasks.reopen(id);
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR')
   @Patch(':id')
-  update(@Param('id') id: string, @Body({ schema: createSchema.pick({ title: true, dueAt: true, assigneeId: true, kind: true, team: true, notes: true, priority: true, repeat: true }).partial() }) body: { title?: string; dueAt?: string; assigneeId?: string; kind?: string; team?: string | null; notes?: string | null; priority?: string | null; repeat?: string | null }) {
+  update(@Param('id') id: string, @Body({ schema: createSchema.pick({ title: true, dueAt: true, assigneeId: true, kind: true, team: true, notes: true, priority: true, repeat: true }).extend({ pinned: z.boolean(), outcome: z.string().trim().max(500).nullable() }).partial() }) body: Parameters<TasksService['update']>[1]) {
     return this.tasks.update(id, body);
   }
 }
