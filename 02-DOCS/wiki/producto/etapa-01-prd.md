@@ -86,7 +86,7 @@ La plataforma es la app que usa el cliente. Necesita 23 desarrollos y 11 arreglo
 | Tarea | Desarrollo | Se da por hecho cuando |
 | --- | --- | --- |
 | B1 | Conexión guiada | El cliente conecta su número con el asistente de Meta sin pegar ningún dato; el formulario manual queda como opción avanzada |
-| B2 | Coexistencia real | Un mensaje enviado desde la app del teléfono aparece en la bandeja y pausa la IA en ese chat. Exige cambiar antes la regla 12 de la constitución, que hoy dice «sin coexistencia» |
+| B2 | Coexistencia real | Un mensaje enviado desde la app del teléfono aparece en la bandeja y pausa la IA en ese chat |
 | B3 | Comprobar recepción | El cliente confirma con un mensaje de prueba que su número recibe, y obtiene enlace y código QR para compartir |
 
 ### Bienvenida
@@ -167,7 +167,7 @@ El reparto por persona, el orden y las dependencias están en el documento [Tare
 
 ## Decisiones pendientes
 
-Estas decisiones cambian lo que se construye y las toma la persona responsable del producto. Ya está decidido que la cuenta arranca con la IA de arranque de Redzy más la opción de llave propia, y que el cobro mensual usa el recurrente de Bold.
+Estas decisiones cambian lo que se construye y las toma la persona responsable del producto. Ya está decidido que la cuenta arranca con la IA de arranque de Redzy más la opción de llave propia, que el cobro mensual usa el recurrente de Bold, y que se permite la coexistencia con la app del teléfono (regla 12 de la constitución, versión 1.2.0).
 
 - [ ] Límites finales del Básico: personas, contactos activos y tope diario de IA de arranque.
 - [ ] Si más adelante la IA incluida pasa a llave de pago dentro de los 80.000 o se vende aparte.
@@ -178,4 +178,3 @@ Estas decisiones cambian lo que se construye y las toma la persona responsable d
 - [ ] Quién atiende la llamada gratis de bienvenida y con qué agenda.
 - [ ] Quién graba el video para Meta.
 - [ ] Fecha objetivo de la etapa 01, y si Camilo entra en el reparto.
-- [ ] Si se cambia la regla 12 de la constitución del proyecto para permitir la coexistencia con la app del teléfono (tarea B2); hoy la regla dice «sin coexistencia».

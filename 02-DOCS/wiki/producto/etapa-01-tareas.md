@@ -65,7 +65,7 @@ La etapa sale en cuatro tandas; la primera deja a Redzy cobrando solo y con IA r
 | B1 | Conexión guiada de WhatsApp | El cliente conecta su número con el asistente de Meta sin pegar ningún dato | Plataforma | 1 |
 | U3 | Formulario técnico de canal a «avanzado» | El formulario que pide ID y token queda como opción avanzada, detrás de la conexión guiada | Plataforma | 1 |
 | U4 | Flujos en celular | En celular el flujo se ve como lista de pasos, o avisa con claridad que se edita en computador | Plataforma | 1 |
-| B2 | Coexistencia real | Un mensaje enviado desde la app del teléfono aparece en la bandeja y pausa la IA en ese chat. Exige cambiar antes la regla 12 de la constitución, que hoy dice «sin coexistencia» | Plataforma | 2 |
+| B2 | Coexistencia real | Un mensaje enviado desde la app del teléfono aparece en la bandeja y pausa la IA en ese chat | Plataforma | 2 |
 | E1 | Secuencias de seguimiento | Se programa una serie de mensajes con esperas por días y se detiene sola si el contacto responde | Plataforma | 3 |
 | E2 | Preguntas con botones | Un flujo pregunta, espera la respuesta y la guarda en el contacto | Plataforma | 3 |
 | B3 | Comprobar recepción | El cliente confirma con un mensaje de prueba que su número recibe, y obtiene enlace y código QR para compartir | Plataforma | 4 |
