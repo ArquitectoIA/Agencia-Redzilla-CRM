@@ -286,3 +286,14 @@ Decision   — (c) para la IA: la cuenta nueva responde con la IA de arranque y 
 Why        — Una sola llave gratuita de plataforma no alcanza para cien cuentas porque el cupo se reparte; solo llave propia deja la prueba de 5 días sin IA hasta que el cliente la configure. La persona responsable confirmó que Bold permite cobro recurrente y que Meta exige el video.
 Coexistencia — La tarea B2 (coexistencia con la app del teléfono) chocaba con la regla 12 de la constitución («sin coexistencia»). La persona responsable aprobó permitirla el 2026-12-13 y la regla se enmendó (v1.2.0): solo la coexistencia oficial de Meta, nunca Baileys ni WhatsApp Web.
 Pendiente  — Si la IA incluida pasa a llave de pago se decide con el uso de las primeras 10 cuentas.
+
+## 2026-12-13 — Etapa 01: acompañamiento, soporte y documentos por módulos
+Context   — La persona responsable pidió que el cliente nunca quede solo y que los documentos de la etapa fueran largos, didácticos y por módulos. Documentos: [PRD](../producto/etapa-01-prd.md) y [Tareas](../producto/etapa-01-tareas.md).
+Decision   — Redzy, la mascota, da un tour de bienvenida opcional; hay videos de capacitación y un tutorial dentro de «Conectar WhatsApp»; un WhatsApp de asistencia del equipo está siempre a la vista, y al pagar el equipo crea un grupo de WhatsApp de soporte dedicado. Tareas nuevas: C4, C5, C6 y A7. Redzy asistente ejecuta solo lo que la plataforma ya permite hacer a mano. Cada tarea lleva su criterio de celular y toda pantalla cumple un estándar común (375 px y 1366 px).
+Why        — El plan se vende sin intervención del equipo, así que la guía y el soporte tienen que estar dentro del producto. El grupo de soporte se crea a mano porque no se ha comprobado que WhatsApp permita crearlo de forma automática.
+Fuente     — Los dos documentos y sus páginas se generan desde `02-DOCS/wiki/producto/etapa-01/datos.mjs` con `generar.mjs`; se edita ese archivo, no los generados.
+
+## 2026-12-13 — Etapa 01: ingreso con Google y Facebook, y Meta en un solo frente
+Context   — La página de ingreso ya muestra los botones de Google y Facebook, pero no están conectados (el propio código lo anota como «aún sin conexión»). La persona responsable pidió que funcionen y que todo lo de Meta lo lleve una sola persona.
+Decision   — Tareas nuevas A8 (ingresar con Google) y A9 (ingresar con Facebook), en la tanda 2. Edwin lleva todo lo de Meta: aprobación de la aplicación (B0), conexión guiada de WhatsApp (B1) e ingreso con Facebook (A9). Para emparejar la carga, la auditoría (G2, G3), el administrador en celular (U8) y el botón web (E4) pasan a Diego; las llaves de IA de la plataforma (D6) a Juan Pablo; el soporte dedicado (A7) a Fabián.
+Why        — El ingreso con Facebook y la conexión de WhatsApp usan la misma aplicación de Meta y la misma aprobación: repartirlos entre dos personas duplicaría el trámite.
