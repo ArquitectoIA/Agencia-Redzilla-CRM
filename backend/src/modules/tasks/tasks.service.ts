@@ -17,10 +17,28 @@ export interface CreateTaskInput {
   assigneeId?: string;
   kind?: string;
   team?: string | null;
+  notes?: string | null;
+  priority?: string | null;
+  repeat?: string | null;
   isNextAction?: boolean;
   reason?: string;
   isReminder?: boolean;
   onlyIfNoReply?: boolean;
+}
+
+/** La fecha que sigue en una tarea repetida. Si quedó muy atrás, salta a la primera que aún no ha pasado. */
+export function siguienteFecha(desde: Date, repeat: string, ahora: Date): Date {
+  for (let vuelta = 1; ; vuelta++) {
+    const d = new Date(desde);
+    if (repeat === 'SEMANAL') d.setUTCDate(d.getUTCDate() + 7 * vuelta);
+    else {
+      // Un 31 en un mes más corto cae en su último día.
+      d.setUTCDate(1);
+      d.setUTCMonth(d.getUTCMonth() + vuelta);
+      d.setUTCDate(Math.min(desde.getUTCDate(), new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
+    }
+    if (d > ahora) return d;
+  }
 }
 
 /** Seguimientos y «siguiente acción» de cada conversación (inspirado en Pipedrive). */
@@ -62,11 +80,24 @@ export class TasksService {
       default:
         if (params.from || params.to) where.dueAt = { gte: params.from ? new Date(params.from) : undefined, lt: params.to ? new Date(params.to) : undefined };
     }
-    return this.prisma.task.findMany({
+    const tareas = await this.prisma.task.findMany({
       where,
       orderBy: { dueAt: params.bucket === 'done' ? 'desc' : 'asc' },
       take: params.bucket === 'open' ? 500 : 200,
       include: { person: { select: { id: true, name: true } } },
+    });
+    // La foto y el canal del contacto son cosa de identidad: se le piden a su servicio.
+    const ids = [...new Set(tareas.flatMap((t) => (t.personId ? [t.personId] : [])))];
+    const fichas = new Map((ids.length ? await this.identity.fichasBreves(scope.accountId, ids) : []).map((f) => [f.id, f]));
+    return tareas.map((t) => ({ ...t, person: t.person ? { ...t.person, avatarUrl: fichas.get(t.person.id)?.avatarUrl ?? null, canal: fichas.get(t.person.id)?.canal ?? null } : null }));
+  }
+
+  /** Lo que tenía fecha en ese periodo, con lo justo para medir el cumplimiento. Las descartadas no cuentan. */
+  compliance(from: string, to: string) {
+    return this.prisma.task.findMany({
+      where: { accountId: TenantContext.current().accountId, status: { not: 'DISMISSED' }, dueAt: { gte: new Date(from), lt: new Date(to) } },
+      select: { assigneeId: true, team: true, status: true, dueAt: true, completedAt: true },
+      take: 5000,
     });
   }
 
@@ -108,6 +139,9 @@ export class TasksService {
         dueAt: new Date(input.dueAt),
         kind: input.kind,
         team: input.team,
+        notes: input.notes,
+        priority: input.priority,
+        repeat: input.repeat,
         personId: input.personId,
         conversationId: input.conversationId,
         opportunityId: input.opportunityId,
@@ -146,12 +180,20 @@ export class TasksService {
     const scope = TenantContext.current();
     const task = await this.ensure(taskId);
     if (isAdvisorScoped(scope) && task.assigneeId !== scope.userId) throw new ForbiddenException('No es tu seguimiento');
-    const updated = await this.prisma.task.update({ where: { id: taskId }, data: { status, completedAt: new Date() } });
+    const completedAt = new Date();
+    if (status === 'DONE' && task.repeat && task.status === 'OPEN') {
+      // Se toma la tarea antes de crear la siguiente: con dos clics a la vez solo nace una.
+      const tomada = await this.prisma.task.updateMany({ where: { id: taskId, status: 'OPEN' }, data: { status, completedAt } });
+      if (tomada.count) await this.repetir(task, completedAt);
+      this.avisarCambio(scope.accountId, taskId);
+      return { ...task, status, completedAt };
+    }
+    const updated = await this.prisma.task.update({ where: { id: taskId }, data: { status, completedAt } });
     this.avisarCambio(scope.accountId, updated.id);
     return updated;
   }
 
-  async update(taskId: string, data: { title?: string; dueAt?: string; assigneeId?: string; kind?: string; team?: string | null }) {
+  async update(taskId: string, data: { title?: string; dueAt?: string; assigneeId?: string; kind?: string; team?: string | null; notes?: string | null; priority?: string | null; repeat?: string | null }) {
     const scope = TenantContext.current();
     const { accountId } = scope;
     const task = await this.ensure(taskId);
@@ -184,6 +226,25 @@ export class TasksService {
 
   forPerson(accountId: string, personId: string) {
     return this.prisma.task.findMany({ where: { accountId, personId }, orderBy: { dueAt: 'desc' }, take: 50 });
+  }
+
+  /** La siguiente vuelta de una tarea repetida: la misma, con la fecha corrida. */
+  private repetir(t: Awaited<ReturnType<TasksService['ensure']>>, ahora: Date) {
+    return this.createForSystem(t.accountId, {
+      title: t.title,
+      dueAt: siguienteFecha(t.dueAt, t.repeat!, ahora),
+      assigneeId: t.assigneeId,
+      kind: t.kind ?? undefined,
+      team: t.team,
+      notes: t.notes,
+      priority: t.priority,
+      repeat: t.repeat,
+      personId: t.personId ?? undefined,
+      conversationId: t.conversationId ?? undefined,
+      opportunityId: t.opportunityId ?? undefined,
+      isReminder: t.isReminder,
+      onlyIfNoReply: t.onlyIfNoReply,
+    }, t.createdById ?? undefined);
   }
 
   /** El aviso llega a toda la cuenta, así que solo lleva el identificador: cada pantalla vuelve a pedir lo que puede ver. */

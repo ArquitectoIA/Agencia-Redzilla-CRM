@@ -112,6 +112,12 @@ model Task {
   kind           String?
   /// Equipo al que pertenece: VENTAS, SOPORTE u OTROS (vacío = otros)
   team           String?
+  /// Detalle libre de la tarea
+  notes          String?
+  /// ALTA, MEDIA o BAJA (vacío = media)
+  priority       String?
+  /// SEMANAL o MENSUAL: al marcarla como hecha nace la siguiente (vacío = no se repite)
+  repeat         String?
   status         TaskStatus @default(OPEN)
   /// Es la «siguiente acción» de la conversación
   isNextAction   Boolean    @default(false)

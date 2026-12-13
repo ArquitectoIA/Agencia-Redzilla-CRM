@@ -4,16 +4,16 @@ import { useState } from "react";
 import { addDays, format, set } from "date-fns";
 import { CalendarClock, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Field, Input, Select } from "@/components/ui/primitives";
+import { Field, Input, Select, Textarea } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
 import { useSession } from "@/features/auth/store/session.store";
 import { SelectorDeContactos } from "@/features/inbox/components/selector-de-contactos";
 import { useMembers } from "@/features/team";
 import { cn } from "@/lib/utils";
-import { EQUIPOS, TIPOS } from "../agenda";
+import { EQUIPOS, PRIORIDADES, REPETICIONES, TIPOS } from "../agenda";
 import { useTaskMutations } from "../hooks/use-tasks";
 import { FECHAS_RAPIDAS } from "../fechas-rapidas";
-import type { Task, TaskKind, TaskTeam } from "../types";
+import type { Task, TaskKind, TaskPriority, TaskRepeat, TaskTeam } from "../types";
 
 const paraCampo = (d: Date) => format(d, "yyyy-MM-dd'T'HH:mm");
 
@@ -34,14 +34,18 @@ export function SeguimientoDialog({ tarea, diaInicial, esAsesor, onClose }: { ta
   const [grupo, setGrupo] = useState<TaskTeam>(tarea?.team ?? "VENTAS");
   const [cuando, setCuando] = useState(() => paraCampo(tarea ? new Date(tarea.dueAt) : fechaNueva(diaInicial)));
   const [responsable, setResponsable] = useState(tarea?.assigneeId ?? "");
+  const [nota, setNota] = useState(tarea?.notes ?? "");
+  const [prioridad, setPrioridad] = useState<TaskPriority>(tarea?.priority ?? "MEDIA");
+  const [repite, setRepite] = useState<TaskRepeat | "">(tarea?.repeat ?? "");
   const [contacto, setContacto] = useState<Map<string, string>>(new Map());
 
   const listo = !!titulo.trim() && !!cuando;
 
   function guardar() {
     const dueAt = new Date(cuando).toISOString();
-    if (tarea) update.mutate({ id: tarea.id, title: titulo.trim(), dueAt, kind: tipo, team: grupo, assigneeId: responsable || undefined }, { onSuccess: onClose });
-    else create.mutate({ title: titulo.trim(), dueAt, kind: tipo, team: grupo, assigneeId: responsable || undefined, personId: [...contacto.keys()][0] }, { onSuccess: onClose });
+    const extras = { notes: nota.trim() || null, priority: prioridad, repeat: repite || null };
+    if (tarea) update.mutate({ id: tarea.id, ...extras, title: titulo.trim(), dueAt, kind: tipo, team: grupo, assigneeId: responsable || undefined }, { onSuccess: onClose });
+    else create.mutate({ ...extras, title: titulo.trim(), dueAt, kind: tipo, team: grupo, assigneeId: responsable || undefined, personId: [...contacto.keys()][0] }, { onSuccess: onClose });
   }
 
   return (
@@ -84,6 +88,30 @@ export function SeguimientoDialog({ tarea, diaInicial, esAsesor, onClose }: { ta
             ))}
           </div>
         </Field>
+        <Field label="Nota (opcional)">
+          <Textarea value={nota} onChange={(e) => setNota(e.target.value)} aria-label="Nota" placeholder="Lo que conviene recordar" maxLength={2000} />
+        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Prioridad">
+            <Select value={prioridad} onChange={(e) => setPrioridad(e.target.value as TaskPriority)} aria-label="Prioridad">
+              {Object.entries(PRIORIDADES).map(([valor, texto]) => (
+                <option key={valor} value={valor}>
+                  {texto}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Se repite">
+            <Select value={repite} onChange={(e) => setRepite(e.target.value as TaskRepeat | "")} aria-label="Se repite">
+              <option value="">No se repite</option>
+              {Object.entries(REPETICIONES).map(([valor, texto]) => (
+                <option key={valor} value={valor}>
+                  {texto}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
         <div className={cn("grid gap-3", !esAsesor && "sm:grid-cols-2")}>
           <Field label="Equipo">
             <Select value={grupo} onChange={(e) => setGrupo(e.target.value as TaskTeam)}>

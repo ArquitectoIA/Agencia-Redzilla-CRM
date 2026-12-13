@@ -20,6 +20,13 @@ export function useTasks(q: { bucket?: TaskBucket; mine?: boolean; personId?: st
 }
 
 
+export function useCompliance(desde: string, hasta: string) {
+  const acc = useSession((s) => s.activeAccountId);
+  // La llave cuelga de la de las tareas: al cerrar una, el informe se vuelve a pedir.
+  return useQuery({ queryKey: [...taskKeys.all(acc), "compliance", desde, hasta], queryFn: () => tasksService.compliance(desde, hasta), enabled: !!acc });
+}
+
+
 export function useTaskCounts() {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: taskKeys.counts(acc), queryFn: tasksService.counts, enabled: !!acc, refetchInterval: 60_000 });

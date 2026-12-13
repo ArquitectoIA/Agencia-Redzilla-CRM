@@ -1,7 +1,24 @@
+import type { ChannelType } from "@/features/inbox/types";
+
 export type TaskKind = "CONTACTAR" | "CITA" | "SEGUIMIENTO" | "TAREA";
 export type TaskTeam = "VENTAS" | "SOPORTE" | "OTROS";
 
+export type TaskPriority = "ALTA" | "MEDIA" | "BAJA";
+export type TaskRepeat = "SEMANAL" | "MENSUAL";
+
+/** Lo justo de una tarea para medir el cumplimiento. */
+export interface TaskCumplimiento {
+  assigneeId: string;
+  team: TaskTeam | null;
+  status: "OPEN" | "DONE" | "DISMISSED";
+  dueAt: string;
+  completedAt: string | null;
+}
+
 export interface Task {
+  notes?: string | null;
+  priority?: TaskPriority | null;
+  repeat?: TaskRepeat | null;
   kind?: TaskKind | null;
   team?: TaskTeam | null;
   id: string;
@@ -20,7 +37,7 @@ export interface Task {
   /** Solo avisa si el cliente no ha escrito desde que se creó. */
   onlyIfNoReply?: boolean;
   completedAt: string | null;
-  person?: { id: string; name: string | null } | null;
+  person?: { id: string; name: string | null; avatarUrl?: string | null; canal?: ChannelType | null } | null;
 }
 
 
@@ -36,6 +53,9 @@ export interface CreateTaskInput {
   assigneeId?: string;
   kind?: TaskKind;
   team?: TaskTeam | null;
+  notes?: string | null;
+  priority?: TaskPriority | null;
+  repeat?: TaskRepeat | null;
   isNextAction?: boolean;
   reason?: string;
   isReminder?: boolean;
