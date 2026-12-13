@@ -11,6 +11,20 @@ async function abrirChat(page: Page) {
 }
 
 test.describe("Compositor", () => {
+  test("en todas las pantallas el micrófono es un botón redondo y rojo, aparte y a la derecha del campo, centrado con él", async ({ app }) => {
+    await abrirChat(app);
+    const mic = app.getByRole("button", { name: "Grabar una nota de voz" });
+    const m = (await mic.boundingBox())!;
+    const campo = (await caja(app).boundingBox())!;
+    expect(m.x).toBeGreaterThanOrEqual(campo.x + campo.width);
+    expect(Math.round(m.width)).toBe(Math.round(m.height));
+    // Rojo (el color de la marca): bastante más rojo que verde o azul, y con fondo propio.
+    const [r, g, b] = (await mic.evaluate((el) => getComputedStyle(el).backgroundColor)).match(/[0-9.]+/g)!.map(Number);
+    expect(r! > g! + 80 && r! > b! + 80).toBe(true);
+    // Centrado con el campo de texto.
+    expect(Math.abs(m.y + m.height / 2 - (campo.y + campo.height / 2))).toBeLessThanOrEqual(8);
+  });
+
   test("en el celular el micrófono es un botón redondo aparte, a la derecha del campo (como WhatsApp), y se vuelve «Enviar» al escribir", async ({ app }) => {
     test.skip((app.viewportSize()?.width ?? 1280) >= 640, "Solo en el celular");
     await abrirChat(app);
