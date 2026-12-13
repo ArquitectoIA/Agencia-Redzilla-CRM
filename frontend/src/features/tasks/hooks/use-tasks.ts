@@ -20,6 +20,13 @@ export function useTasks(q: { bucket?: TaskBucket; mine?: boolean; personId?: st
 }
 
 
+export function useCompliance(desde: string, hasta: string) {
+  const acc = useSession((s) => s.activeAccountId);
+  // La llave cuelga de la de las tareas: al cerrar una, el informe se vuelve a pedir.
+  return useQuery({ queryKey: [...taskKeys.all(acc), "compliance", desde, hasta], queryFn: () => tasksService.compliance(desde, hasta), enabled: !!acc });
+}
+
+
 export function useTaskCounts() {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: taskKeys.counts(acc), queryFn: tasksService.counts, enabled: !!acc, refetchInterval: 60_000 });
@@ -36,7 +43,24 @@ export function useTaskMutations() {
   const qc = useQueryClient();
   const acc = useSession((s) => s.activeAccountId);
   const refresh = () => qc.invalidateQueries({ queryKey: taskKeys.all(acc) });
+  const reopen = useMutation({
+    mutationFn: (id: string) => tasksService.reopen(id),
+    onSuccess: () => {
+      refresh();
+      toast.success("Tarea recuperada");
+    },
+    onError: (e) => toast.error(e.message),
+  });
   return {
+    reopen,
+    keep: useMutation({
+      mutationFn: (id: string) => tasksService.keep(id),
+      onSuccess: () => {
+        refresh();
+        toast.success("La tarea sigue pendiente");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
     create: useMutation({
       mutationFn: tasksService.create,
       onSuccess: () => {
@@ -46,16 +70,22 @@ export function useTaskMutations() {
       onError: (e) => toast.error(e.message),
     }),
     complete: useMutation({
-      mutationFn: (v: { id: string; status?: "DONE" | "DISMISSED" }) => tasksService.complete(v.id, v.status),
-      onSuccess: (_d, v) => {
+      mutationFn: (v: { id: string; status?: "DONE" | "DISMISSED"; reason?: string }) => tasksService.complete(v.id, v.status, v.reason),
+      onSuccess: (d, v) => {
         refresh();
-        toast.success(v.status === "DISMISSED" ? "Seguimiento descartado" : "¡Hecho! ✅");
+        // Al asesor el descarte le queda pendiente de aprobación.
+        if (v.status === "DISMISSED" && d.status === "OPEN") return void toast.success("Enviado al gerente para que lo apruebe");
+        // Si fue sin querer, se recupera desde el mismo aviso.
+        toast.success(v.status === "DISMISSED" ? "Seguimiento descartado" : "¡Hecho! ✅", { action: { label: "Deshacer", onClick: () => reopen.mutate(v.id) } });
       },
       onError: (e) => toast.error(e.message),
     }),
     update: useMutation({
-      mutationFn: (v: { id: string; title?: string; dueAt?: string }) => tasksService.update(v.id, v),
-      onSuccess: refresh,
+      mutationFn: ({ id, ...data }: { id: string } & Parameters<typeof tasksService.update>[1]) => tasksService.update(id, data),
+      onSuccess: () => {
+        refresh();
+        toast.success("Seguimiento actualizado");
+      },
       onError: (e) => toast.error(e.message),
     }),
   };
