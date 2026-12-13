@@ -53,7 +53,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 | Módulo | Estado | Tareas |
 | --- | --- | --- |
-| M1 · Registro y cuenta | Se construye | A1 |
+| M1 · Registro y cuenta | Se construye | A1, A8, A9 |
 | M2 · Prueba, suscripción y pago | Se construye | A2, A3, A5 |
 | M3 · Cuenta bloqueada | Se construye | A4 |
 | M4 · Bienvenida, tour y primeros pasos | Se construye | C1, C2, C4, U5, U10 |
@@ -72,20 +72,22 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M1 · Registro y cuenta
 
-**Estado:** Se construye · **Tareas:** A1
+**Estado:** Se construye · **Tareas:** A1, A8, A9
 
 **Objetivo.** Que cualquier negocio cree su cuenta solo, sin que el equipo de Redzy intervenga.
 
-**Cómo está hoy.** Las cuentas las crea el superadmin a mano. La página de ingreso tiene correo, contraseña y «¿Olvidaste tu contraseña?», pero no tiene «Crear cuenta».
+**Cómo está hoy.** Las cuentas las crea el superadmin a mano. La página de ingreso tiene correo, contraseña y «¿Olvidaste tu contraseña?», pero no tiene «Crear cuenta». Los botones de Google y Facebook ya se ven, pero todavía no están conectados: no hacen nada.
 
 **Casos de uso**
 
+- Como dueño con afán, quiero entrar con mi cuenta de Google o de Facebook, para no inventarme otra contraseña.
 - Como dueña de una tienda, quiero crear mi cuenta yo misma un domingo por la noche, para empezar sin esperar a que alguien me atienda.
 - Como persona que olvidó su contraseña, quiero recuperarla desde el celular, para no perder el acceso a mis chats.
 
 **Qué ve el cliente**
 
 - Página de ingreso con el botón «Crear cuenta».
+- Botones «Continuar con Google» y «Continuar con Facebook», ya funcionando.
 - Formulario corto: nombre del negocio, correo y contraseña.
 - Pantalla «Revisa tu correo» con opción de reenviar.
 - Pantalla para crear una contraseña nueva cuando la olvida.
@@ -93,13 +95,16 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **Paso a paso**
 
 1. Abre la página de ingreso y toca «Crear cuenta».
-2. Escribe el nombre del negocio, su correo y una contraseña.
-3. Recibe un correo y toca el enlace de verificación.
-4. Entra a su cuenta nueva, ya en prueba, y Redzy le da la bienvenida.
+2. Elige: con Google, con Facebook o con correo y contraseña.
+3. Con correo: escribe el nombre del negocio, su correo y una contraseña.
+4. Recibe un correo y toca el enlace de verificación.
+5. Entra a su cuenta nueva, ya en prueba, y Redzy le da la bienvenida.
 
 **Reglas**
 
 - Un correo solo puede ser dueño de una cuenta nueva a la vez durante la prueba.
+- Entrar con Google o con Facebook lleva a la cuenta que ya tenga ese correo; nunca crea una duplicada.
+- El ingreso con Facebook usa la misma aplicación de Meta que la conexión de WhatsApp.
 - Sin verificar el correo no se entra a la app.
 - La persona que registra queda como dueña de la cuenta.
 - Cada cuenta ve solo sus datos (regla 7 de la constitución).
@@ -107,6 +112,8 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **Casos especiales**
 
 - Correo ya registrado: se le ofrece entrar o recuperar la contraseña.
+- Niega el permiso en Google o en Facebook: vuelve al ingreso con un mensaje claro y puede intentar con correo.
+- Facebook no entrega correo: Redzy lo pide antes de crear la cuenta.
 - Enlace de verificación vencido: se puede pedir otro.
 - Muchos intentos seguidos: se frena por un rato.
 
@@ -123,6 +130,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **Se da por terminado cuando**
 
 - Una persona crea su cuenta, verifica el correo y entra, sin ayuda del equipo.
+- Puede crear su cuenta o entrar con Google o con Facebook.
 - Puede recuperar su contraseña de punta a punta.
 - Otra cuenta no puede ver nada de la cuenta nueva.
 
@@ -1017,6 +1025,7 @@ Nada de lo ya construido se borra: lo que queda fuera del Básico se oculta o se
 - Se permite la coexistencia oficial de Meta con la app del teléfono (regla 12, v1.2.0).
 - Redzy, la mascota, es el asistente: hace lo que la plataforma ya permite, no funciones nuevas.
 - Soporte: WhatsApp de asistencia desde la prueba y grupo dedicado al pagar.
+- El ingreso con Google y con Facebook se conecta en esta etapa; todo lo de Meta lo lleva Edwin.
 
 **Pendiente**
 
