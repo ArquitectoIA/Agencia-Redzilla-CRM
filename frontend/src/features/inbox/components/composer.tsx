@@ -363,11 +363,12 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
 
   // Sin pestañas en el celular, la nota interna es este botón: enciende o apaga el modo nota.
   // Como en WhatsApp: sin nada escrito (ni archivo elegido) el botón de la derecha es el micrófono; al escribir se cambia por «Enviar».
-  const redondo = enCelular ? "size-11 shrink-0 rounded-full" : undefined;
+  // Redondo y rojo en todas las pantallas; en las anchas se sube 3 px para quedar centrado con el campo (que es algo más alto que el botón).
+  const redondo = cn("size-11 shrink-0 rounded-full", !enCelular && "mb-[3px]");
   const botonVozOEnviar =
     mode === "reply" && !text.trim() && !adjunto ? (
       <Tip content="Grabar una nota de voz">
-        <Button size="icon-sm" variant={enCelular ? "primary" : "ghost"} className={redondo} onClick={() => void grabadora.empezar()} disabled={grabadora.estado !== "inactiva"} aria-label="Grabar una nota de voz">
+        <Button size="icon-sm" variant="primary" className={redondo} onClick={() => void grabadora.empezar()} disabled={grabadora.estado !== "inactiva"} aria-label="Grabar una nota de voz">
           <Mic />
         </Button>
       </Tip>
@@ -686,9 +687,9 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
           {mode === "reply" && grabadora.estado !== "inactiva" ? (
             <PanelDeVoz conversationId={conversation.id} grabadora={grabadora} onEnviada={() => onQuitarCita?.()} />
           ) : (
-          <div className={cn(enCelular && "flex items-end gap-2")}>
+          <div className="flex items-end gap-2">
           {enCelular && mode === "reply" ? menuMas : null}
-          <div className={cn("flex items-end border transition focus-within:ring-4", enCelular ? "min-w-0 flex-1 gap-1 rounded-3xl px-2 py-[5px]" : "gap-2 rounded-xl px-3 py-2", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>
+          <div className={cn("flex items-end border transition focus-within:ring-4", "min-w-0 flex-1", enCelular ? "gap-1 rounded-3xl px-2 py-[5px]" : "gap-2 rounded-xl px-3 py-2", mode === "note" ? "border-note-border bg-note/50 focus-within:ring-warning/15" : "border-border bg-surface-2/60 focus-within:border-brand/40 focus-within:ring-ring/25")}>
             {mode === "reply" ? (
               <div className="flex shrink-0 items-center">
                 <EmojiPicker alElegir={insertar} ranura={ranuraDelPanel} stickers={{ conversationId: conversation.id, puedeEnviar: conversation.send.canSend && !windowClosed }} />
@@ -735,10 +736,9 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
             {enCelular && mode === "reply" ? menuAdjuntar : null}
             {/* La nota interna se elige desde el «+»; mientras está activa, este botón (encendido) sirve para volver al mensaje. */}
             {enCelular && mode === "note" ? botonNota : null}
-            {enCelular ? null : botonVozOEnviar}
           </div>
-          {/* En el celular, como en WhatsApp: el micrófono (o «Enviar») es un botón redondo aparte, a la derecha del campo. */}
-          {enCelular ? botonVozOEnviar : null}
+          {/* Como en WhatsApp, en todas las pantallas: el micrófono (o «Enviar») es un botón redondo y rojo aparte, a la derecha del campo. */}
+          {botonVozOEnviar}
           </div>
           )}
           <p className="mt-1.5 px-1 text-[11px] text-muted max-sm:hidden">Enter para enviar · Shift + Enter para nueva línea</p>
