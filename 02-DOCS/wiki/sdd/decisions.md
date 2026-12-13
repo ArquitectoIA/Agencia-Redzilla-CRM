@@ -286,3 +286,9 @@ Decision   — (c) para la IA: la cuenta nueva responde con la IA de arranque y 
 Why        — Una sola llave gratuita de plataforma no alcanza para cien cuentas porque el cupo se reparte; solo llave propia deja la prueba de 5 días sin IA hasta que el cliente la configure. La persona responsable confirmó que Bold permite cobro recurrente y que Meta exige el video.
 Coexistencia — La tarea B2 (coexistencia con la app del teléfono) chocaba con la regla 12 de la constitución («sin coexistencia»). La persona responsable aprobó permitirla el 2026-12-13 y la regla se enmendó (v1.2.0): solo la coexistencia oficial de Meta, nunca Baileys ni WhatsApp Web.
 Pendiente  — Si la IA incluida pasa a llave de pago se decide con el uso de las primeras 10 cuentas.
+
+## 2026-12-13 — Etapa 01: acompañamiento, soporte y documentos por módulos
+Context   — La persona responsable pidió que el cliente nunca quede solo y que los documentos de la etapa fueran largos, didácticos y por módulos. Documentos: [PRD](../producto/etapa-01-prd.md) y [Tareas](../producto/etapa-01-tareas.md).
+Decision   — Redzy, la mascota, da un tour de bienvenida opcional; hay videos de capacitación y un tutorial dentro de «Conectar WhatsApp»; un WhatsApp de asistencia del equipo está siempre a la vista, y al pagar el equipo crea un grupo de WhatsApp de soporte dedicado. Tareas nuevas: C4, C5, C6 y A7. Redzy asistente ejecuta solo lo que la plataforma ya permite hacer a mano. Cada tarea lleva su criterio de celular y toda pantalla cumple un estándar común (375 px y 1366 px).
+Why        — El plan se vende sin intervención del equipo, así que la guía y el soporte tienen que estar dentro del producto. El grupo de soporte se crea a mano porque no se ha comprobado que WhatsApp permita crearlo de forma automática.
+Fuente     — Los dos documentos y sus páginas se generan desde `02-DOCS/wiki/producto/etapa-01/datos.mjs` con `generar.mjs`; se edita ese archivo, no los generados.
