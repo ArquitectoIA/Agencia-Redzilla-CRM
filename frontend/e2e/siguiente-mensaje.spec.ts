@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, expect, test } from "./fixtures";
+import { abrir, expect, irAProgramar, test } from "./fixtures";
 
 /**
  * Siguiente mensaje: la franja de arriba del chat deja programar un texto que sale solo al cliente. Con ventana de 24 h, la
@@ -58,23 +58,35 @@ async function abrirChat(page: Page) {
   await page.locator('a[href^="/bandeja/"]').filter({ hasText: maria }).click();
 }
 
-const invitacion = (page: Page) => page.getByRole("button", { name: /Programa el siguiente mensaje/ });
+const celular = (page: Page) => (page.viewportSize()?.width ?? 1280) < 640;
+/** La invitación a programar: la franja amarilla en el escritorio; en el celular, la opción resaltada del menú ⋮. */
+async function invitacionVisible(page: Page) {
+  if (celular(page)) {
+    await page.getByRole("button", { name: "Más opciones del chat" }).click();
+    await expect(page.getByRole("menuitem", { name: "Programar", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+  } else await expect(page.getByRole("button", { name: "Programar", exact: true })).toBeVisible();
+}
+async function sinInvitacion(page: Page) {
+  if (celular(page)) await expect(page.getByRole("button", { name: "Más opciones del chat" })).toHaveCount(0);
+  else await expect(page.getByRole("button", { name: "Programar", exact: true })).toHaveCount(0);
+}
 const mensaje = (page: Page) => page.getByRole("textbox", { name: "Mensaje para el cliente" });
 const hora = (page: Page) => page.getByLabel("Fecha y hora de envío");
-const programar = (page: Page) => page.getByRole("button", { name: "Programar", exact: true });
+const programar = (page: Page) => page.getByRole("dialog").getByRole("button", { name: "Programar", exact: true });
 
 test.describe("Siguiente mensaje programado", () => {
-  test("sin nada programado, la franja amarilla invita a programar el siguiente mensaje", async ({ app }) => {
+  test("sin nada programado, la franja amarilla invita a programar", async ({ app }) => {
     await simular(app, abierta(10));
     await abrirChat(app);
-    await expect(invitacion(app)).toBeVisible();
+    await invitacionVisible(app);
     await expect(app.getByText("Programe la siguiente acción")).toHaveCount(0);
   });
 
-  test("el formulario pide el texto y la hora, y «Programar» espera a que haya texto", async ({ app }) => {
+  test("la ventana pide el texto y la hora, y «Programar» espera a que haya texto", async ({ app }) => {
     await simular(app, abierta(10));
     await abrirChat(app);
-    await invitacion(app).click();
+    await irAProgramar(app);
     await expect(mensaje(app)).toBeVisible();
     await expect(hora(app)).toBeVisible();
     await expect(programar(app)).toBeDisabled();
@@ -86,7 +98,7 @@ test.describe("Siguiente mensaje programado", () => {
     const ventana = abierta(10);
     await simular(app, ventana);
     await abrirChat(app);
-    await invitacion(app).click();
+    await irAProgramar(app);
     const tope = new Date(new Date(ventana.expiresAt!).getTime() - MARGEN);
     await expect(hora(app)).toHaveAttribute("max", localBogota(tope));
     await expect(app.getByText(/La ventana de 24 h cierra a las/)).toBeVisible();
@@ -95,7 +107,7 @@ test.describe("Siguiente mensaje programado", () => {
   test("una hora después del cierre avisa y no deja programar", async ({ app }) => {
     await simular(app, abierta(5));
     await abrirChat(app);
-    await invitacion(app).click();
+    await irAProgramar(app);
     await mensaje(app).fill("Hola");
     await expect(programar(app)).toBeEnabled();
     await hora(app).fill(localBogota(new Date(Date.now() + 6 * HORA)));
@@ -106,7 +118,7 @@ test.describe("Siguiente mensaje programado", () => {
   test("una hora que ya pasó avisa y no deja programar", async ({ app }) => {
     await simular(app, abierta(5));
     await abrirChat(app);
-    await invitacion(app).click();
+    await irAProgramar(app);
     await mensaje(app).fill("Hola");
     await hora(app).fill(localBogota(new Date(Date.now() - HORA)));
     await expect(app.getByText("Elige una hora que todavía no haya pasado")).toBeVisible();
@@ -117,7 +129,7 @@ test.describe("Siguiente mensaje programado", () => {
     const ventana = abierta(10);
     const estado = await simular(app, ventana);
     await abrirChat(app);
-    await invitacion(app).click();
+    await irAProgramar(app);
     await mensaje(app).fill("  Hola, ¿pudo revisar la propuesta?  ");
     await programar(app).click();
     await expect(app.getByRole("status").filter({ hasText: "Mensaje programado" })).toBeVisible();
@@ -145,23 +157,23 @@ test.describe("Siguiente mensaje programado", () => {
     const estado = await simular(app, abierta(10), { pendiente: { id: "sm1", runAt: new Date(Date.now() + 2 * HORA).toISOString(), body: "Primer texto", status: "PENDING" } });
     await abrirChat(app);
     await app.getByRole("button", { name: "Cancelar el mensaje programado" }).click();
-    await expect(invitacion(app)).toBeVisible();
+    await invitacionVisible(app);
     expect(estado.deletes).toBe(1);
   });
 
-  test("con la ventana cerrada no se puede programar texto libre y se explica por qué", async ({ app }) => {
+  test("con la ventana cerrada no se puede programar texto libre: la ventana lo explica y ofrece plantilla o flujo", async ({ app }) => {
     await simular(app, { applies: true, isOpen: false, expiresAt: new Date(Date.now() - 3 * HORA).toISOString() });
     await abrirChat(app);
-    // En el celular la franja larga se oculta (el pie del chat ya lo dice, más corto); en pantallas anchas se ve la franja.
-    const angosto = (app.viewportSize()?.width ?? 1280) < 640;
-    await expect(app.getByText(angosto ? /Solo puedes escribirle con una plantilla aprobada/ : /ya no se puede programar un texto libre/)).toBeVisible();
-    await expect(invitacion(app)).toHaveCount(0);
+    await irAProgramar(app);
+    await expect(app.getByRole("radio", { name: /^Texto/ })).toBeDisabled();
+    await expect(app.getByRole("radio", { name: /^Plantilla/ })).toHaveAttribute("aria-checked", "true");
+    await expect(app.getByText(/con texto libre ya no da tiempo/)).toBeVisible();
   });
 
   test("en un canal sin ventana de 24 h no hay hora tope", async ({ app }) => {
     await simular(app, { applies: false, isOpen: true, expiresAt: null });
     await abrirChat(app);
-    await invitacion(app).click();
+    await irAProgramar(app);
     await expect(hora(app)).not.toHaveAttribute("max", /.+/);
     await expect(app.getByText(/La ventana de 24 h cierra a las/)).toHaveCount(0);
   });
@@ -171,7 +183,7 @@ test.describe("Siguiente mensaje programado", () => {
     await abrirChat(app);
     await expect(app.getByText("Dar seguimiento")).toBeVisible();
     await expect(app.getByRole("button", { name: "Hecha" })).toBeVisible();
-    await app.getByRole("button", { name: "Escribir el mensaje" }).click();
+    await irAProgramar(app);
     await expect(mensaje(app)).toBeVisible();
   });
 
@@ -184,7 +196,7 @@ test.describe("Siguiente mensaje programado", () => {
       await app.waitForLoadState("networkidle");
       await app.waitForTimeout(1_500);
       await expect(app.getByRole("button", { name: "Ver ficha" }).first()).toBeVisible();
-      await expect(invitacion(app)).toHaveCount(0);
+      await sinInvitacion(app);
     });
   });
 });

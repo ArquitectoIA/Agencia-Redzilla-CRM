@@ -1,7 +1,9 @@
 "use client";
 
-import { Copy, RefreshCw, Sparkles } from "lucide-react";
+import { useState } from "react";
+import { Copy, Pencil, RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/primitives";
 
 /**
  * La respuesta que propone la IA (por el modo entrenamiento o por «Sugerir»), siempre a la vista: se lee entera aunque
@@ -17,6 +19,8 @@ export function PropuestaIa({
   onUsar,
   onCopiar,
   onOtra,
+  onCorregir,
+  corrigiendo,
   onDescartar,
 }: {
   texto: string;
@@ -29,8 +33,22 @@ export function PropuestaIa({
   onUsar: () => void;
   onCopiar: () => void;
   onOtra: () => void;
+  /** «Corregir»: la persona dice qué estuvo mal y la IA rehace la propuesta. Resuelve cuando termina. */
+  onCorregir: (frase: string, comoLeccion: boolean) => Promise<boolean>;
+  corrigiendo: boolean;
   onDescartar: () => void;
 }) {
+  const [corrigiendoAbierto, setAbierto] = useState(false);
+  const [frase, setFrase] = useState("");
+  const [comoLeccion, setComoLeccion] = useState(false);
+  const rehacer = async () => {
+    if (!frase.trim()) return;
+    if (await onCorregir(frase.trim(), comoLeccion)) {
+      setAbierto(false);
+      setFrase("");
+      setComoLeccion(false);
+    }
+  };
   return (
     <div data-testid="propuesta-ia" className="space-y-2 border-b border-border bg-brand/5 px-3 py-2.5">
       <div className="flex items-center gap-2 text-[12px] font-medium text-brand">
@@ -60,10 +78,30 @@ export function PropuestaIa({
             <span className="min-w-0 flex-1 text-[12px] text-muted">{motivoSinCaja}</span>
           </>
         )}
-        <Button size="sm" variant="ghost" onClick={onOtra} loading={pensando} className="ml-auto">
+        <Button size="sm" variant="ghost" onClick={() => setAbierto((a) => !a)} className="ml-auto">
+          <Pencil /> Corregir
+        </Button>
+        <Button size="sm" variant="ghost" onClick={onOtra} loading={pensando}>
           {!pensando ? <RefreshCw /> : null} Pedir otra
         </Button>
       </div>
+      {corrigiendoAbierto ? (
+        <div className="space-y-2 rounded-lg border border-border bg-surface px-3 py-2">
+          <Input value={frase} onChange={(e) => setFrase(e.target.value)} placeholder="¿Qué estuvo mal?" maxLength={300} aria-label="¿Qué estuvo mal?" />
+          <label className="flex items-center gap-2 text-[12px] text-muted">
+            <input type="checkbox" checked={comoLeccion} onChange={(e) => setComoLeccion(e.target.checked)} />
+            Sugerir como lección
+          </label>
+          <div className="flex gap-2">
+            <Button size="sm" variant="primary" onClick={rehacer} loading={corrigiendo} disabled={!frase.trim()}>
+              Rehacer
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setAbierto(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

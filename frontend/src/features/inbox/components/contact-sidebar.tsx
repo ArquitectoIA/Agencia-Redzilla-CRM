@@ -129,8 +129,9 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
     >
       {modo !== "columna" ? (
         <div className="flex items-center justify-between">
-          <h2 className="font-display text-base font-bold">Ficha</h2>
-          <button type="button" onClick={onCerrar} aria-label="Cerrar ficha" className="grid size-8 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground">
+          {/* En el celular la ficha ocupa toda la pantalla y el título sobra; queda solo para lectores de pantalla. */}
+          <h2 className={cn("font-display text-base font-bold", modo === "pantalla" && "sr-only")}>Ficha</h2>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar ficha" className="ml-auto grid size-8 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-foreground">
             <X className="size-4" />
           </button>
         </div>
@@ -168,9 +169,14 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
           {/* En el celular el encabezado del chat solo trae el nombre y el teléfono: aquí van siempre a la vista el teléfono, el ID y el usuario. */}
           {enCelular ? <DatosDelCliente identificadores={person?.identifiers ?? []} canal={conversation.channel.type} envuelve /> : null}
           <div className="flex items-center justify-between gap-2">
-            <button onClick={() => setShowIds((v) => !v)} className="text-[12px] font-medium text-brand hover:underline">
-              {showIds ? "Ocultar identificadores" : "Ver identificadores"}
-            </button>
+            {/* En el celular los identificadores ya están a la vista arriba: el botón sobra. */}
+            {enCelular ? (
+              <span />
+            ) : (
+              <button onClick={() => setShowIds((v) => !v)} className="text-[12px] font-medium text-brand hover:underline">
+                {showIds ? "Ocultar identificadores" : "Ver identificadores"}
+              </button>
+            )}
             <Link href={`/contactos/${conversation.personId}${volverAqui}`} className="flex items-center gap-1 text-[12px] font-medium text-foreground/80 hover:text-brand">
               Abrir hoja de vida <ExternalLink className="size-3" />
             </Link>

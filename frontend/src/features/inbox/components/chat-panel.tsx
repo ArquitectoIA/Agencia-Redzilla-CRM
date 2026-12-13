@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type RefObject } from "react";
-import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, BellOff, Bot, BotOff, ChevronLeft, EyeOff, FileText, Sparkles, ChevronRight, Clock, Forward, Loader2, MoreVertical, Paperclip, Star, Tag, X } from "lucide-react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { ArrowDown, ArrowLeft, Archive, ArchiveRestore, BellOff, Bot, BotOff, ChevronDown, ChevronLeft, Eye, EyeOff, ChevronRight, Clock, Forward, Loader2, MoreVertical, Paperclip, Star, Tag, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, Badge, Skeleton } from "@/components/ui/primitives";
 import { DropdownItem } from "@/components/ui/overlays";
@@ -21,7 +21,8 @@ import { dayLabel } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { useCargarAnteriores, useConversation, useConversationActions, useEstadoPersonal, useGuardarStickerDeMensaje, useMessages, useReaccionar, useDestacarMensaje } from "../hooks/use-inbox";
 import { textoDePresencia, usePresenciaDeConversacion } from "../hooks/use-presencia";
-import type { ConversationDetail, Message } from "../types";
+import type { Message } from "../types";
+import { sigueALaRacha } from "../lib/racha";
 import { estaAlFinal, etiquetaDeNuevos, inicioDeNuevos, PAGINA_DE_MENSAJES } from "../lib/historial";
 import { CHANNEL_META } from "./channel-icon";
 import { ChannelIcon } from "./channel-icon";
@@ -34,7 +35,7 @@ import { MessageBubble, type AccionesDeMensaje } from "./message-bubble";
 import { MAX_MENSAJES_REENVIO } from "../lib/reenviar";
 import { NextMessageBar } from "./next-message-bar";
 import { ReenviarDialogo } from "./reenviar-dialogo";
-import { useVentanaCerrada, WindowCountdown } from "./window-countdown";
+import { WindowCountdown } from "./window-countdown";
 
 /** Los plazos que corren en el chat, cada uno con su nombre (primera respuesta, siguiente respuesta, resolución). */
 function InsigniasDePlazo({ conversation }: { conversation: Parameters<typeof plazosDelChat>[0] }) {
@@ -60,29 +61,33 @@ const esArrastreDeArchivos = (e: DragEvent<HTMLElement>) => e.currentTarget.cont
  * Lo que en el escritorio vive en la barra de la caja de respuesta (plantillas, sugerencia de la IA, ocultar notas) y en el celular
  * pasa al menú ⋮ del encabezado, para que la caja de texto quede limpia como la de WhatsApp.
  */
-function OpcionesDeCaja({ conversation, composer }: { conversation: ConversationDetail; composer: RefObject<ManejoDeComposer | null> }) {
-  const ventanaCerrada = useVentanaCerrada(conversation.window);
+function OpcionesDeCaja() {
   const verNotas = useVista((s) => s.verNotas);
   const verSistema = useVista((s) => s.verNotasDelSistema);
   const setVerNotas = useVista((s) => s.setVerNotas);
   const setVerSistema = useVista((s) => s.setVerNotasDelSistema);
-  const puedeEscribir = conversation.send.canSend;
+  const [notasAbiertas, setNotasAbiertas] = useState(false);
+  const notasVisibles = verNotas || verSistema;
   return (
     <>
-      {conversation.window.applies && !ventanaCerrada && puedeEscribir ? (
-        <DropdownItem onSelect={() => composer.current?.abrirPlantillas()}>
-          <FileText /> Enviar una plantilla
-        </DropdownItem>
+      {/* Las dos opciones de notas se juntan en una: al tocarla se despliegan, sin cerrar el menú. */}
+      <DropdownItem
+        onSelect={(e) => {
+          e.preventDefault();
+          setNotasAbiertas((a) => !a);
+        }}
+        aria-expanded={notasAbiertas}
+      >
+        {notasVisibles ? <Eye /> : <EyeOff />} Notas
+        <span className="ml-auto text-xs text-muted">{notasVisibles ? "Visibles" : "Ocultas"}</span>
+        <ChevronDown className={cn("transition-transform", notasAbiertas && "rotate-180")} />
+      </DropdownItem>
+      {notasAbiertas ? (
+        <div className="ml-4 border-l border-border pl-1">
+          <DropdownItem onSelect={(e) => (e.preventDefault(), setVerNotas(!verNotas))}>{verNotas ? "Ocultar notas de asesores" : "Mostrar notas de asesores"}</DropdownItem>
+          <DropdownItem onSelect={(e) => (e.preventDefault(), setVerSistema(!verSistema))}>{verSistema ? "Ocultar notas del sistema" : "Mostrar notas del sistema"}</DropdownItem>
+        </div>
       ) : null}
-      <DropdownItem onSelect={() => composer.current?.sugerir()}>
-        <Sparkles /> Sugerir respuesta con IA
-      </DropdownItem>
-      <DropdownItem onSelect={() => setVerNotas(!verNotas)}>
-        <EyeOff /> {verNotas ? "Ocultar notas de asesores" : "Mostrar notas de asesores"}
-      </DropdownItem>
-      <DropdownItem onSelect={() => setVerSistema(!verSistema)}>
-        <EyeOff /> {verSistema ? "Ocultar notas del sistema" : "Mostrar notas del sistema"}
-      </DropdownItem>
     </>
   );
 }
@@ -100,6 +105,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const personal = useEstadoPersonal(conversationId);
   const router = useRouter();
   const [etiquetando, setEtiquetando] = useState(false);
+  const [programando, setProgramando] = useState(false);
   const account = useActiveAccount();
   const me = useSession((s) => s.user);
   const members = useMemberMap();
@@ -278,6 +284,19 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const canAssignOthers = account && ["OWNER", "ADMIN", "MANAGER"].includes(account.role);
   // «WhatsApp · WhatsApp Ventas» repite la plataforma: si el nombre de la cuenta ya la dice, no se repite.
   const plataforma = CHANNEL_META[conversation.channel.type].label;
+  // Plazo, IA y ventana: bajo el encabezado en pantalla grande; en el celular, pegados a la barra de mensaje.
+  const insignias = (
+    <div className={cn("flex flex-wrap items-center gap-2 bg-surface px-4 py-1.5 empty:hidden", enCelular ? "border-t border-border px-3" : "border-b border-border")}>
+      <InsigniasDePlazo conversation={conversation} />
+      {/* En el celular el interruptor del encabezado ya dice si la IA atiende: aquí sobra y quita sitio a la ventana. */}
+      {botAtiende(conversation) && !enCelular ? (
+        <Badge tone="info">
+          <Bot /> IA atendiendo
+        </Badge>
+      ) : null}
+      <WindowCountdown window={conversation.window} />
+    </div>
+  );
   const cuenta = conversation.channel.name.toLowerCase().startsWith(plataforma.toLowerCase()) ? conversation.channel.name : `${plataforma} · ${conversation.channel.name}`;
 
   return (
@@ -349,6 +368,12 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             </div>
             <DatosDelCliente identificadores={conversation.person.identifiers} canal={conversation.channel.type} soloTelefono={enCelular} />
           </div>
+          {/* Celular: «Etiquetas» es solo el icono, a la izquierda del interruptor de la IA. */}
+          {!readOnly && enCelular ? (
+            <Button size="icon-sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" title="Etiquetas de esta conversación" className="shrink-0 text-muted">
+              <Tag />
+            </Button>
+          ) : null}
           {/* El agente de IA se enciende o se pausa aquí, a un toque, sin abrir la ficha. */}
           {!readOnly ? (
             <button
@@ -391,7 +416,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           ) : null}
           {/* El mismo menú que el ⋯ de la fila de la lista; sin «Archivar chat» porque el botón de arriba ya lo hace. */}
           {!readOnly ? (
-            <MenuDelChat c={conversation} active archivada={archivada} sinArchivar={!enCelular} extras={<OpcionesDeCaja conversation={conversation} composer={composer} />}>
+            <MenuDelChat c={conversation} active archivada={archivada} sinArchivar={!enCelular} extras={<OpcionesDeCaja />} onProgramar={() => setProgramando(true)}>
               <Button size="icon-sm" variant="ghost" aria-label="Más opciones del chat" title="Más opciones">
                 <MoreVertical />
               </Button>
@@ -403,18 +428,12 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
 
         {/* El estado (plazo, IA, ventana) va siempre en su propia franja bajo el encabezado: así la fila de arriba no se amontona. */}
         {/* En el celular la franja de estado y «Programa el siguiente mensaje» comparten renglón: ventana a la izquierda, mensaje a la derecha. */}
-        <div className="max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:border-b max-sm:border-border max-sm:bg-surface">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-1.5 empty:hidden max-sm:flex-none max-sm:border-b-0">
-          <InsigniasDePlazo conversation={conversation} />
-          {/* En el celular el interruptor del encabezado ya dice si la IA atiende: aquí sobra y quita sitio a la ventana. */}
-          {botAtiende(conversation) && !enCelular ? (
-            <Badge tone="info">
-              <Bot /> IA atendiendo
-            </Badge>
-          ) : null}
-          <WindowCountdown window={conversation.window} />
-        </div>
-        {!readOnly ? <NextMessageBar conversationId={conversation.id} window={conversation.window} /> : null}
+        <div className="max-sm:bg-surface">
+        {/* En el celular el plazo y la ventana bajan junto a la barra de mensaje: arriba estorbaban y se perdían. */}
+        {enCelular ? null : insignias}
+        {!readOnly ? (
+          <NextMessageBar conversationId={conversation.id} channelType={conversation.channel.type} nombre={conversation.person.name} window={conversation.window} abierto={programando} onAbiertoChange={setProgramando} />
+        ) : null}
         </div>
 
         <div className="relative flex min-h-0 flex-1 flex-col">
@@ -439,7 +458,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               <div className="sticky top-0 z-10 my-3 flex justify-center">
                 <span className="rounded-full bg-surface/90 px-3 py-1 text-[11px] font-medium text-muted capitalize shadow-card backdrop-blur">{dayLabel(dia.mensajes[0].createdAt)}</span>
               </div>
-              {dia.mensajes.map((m) => (
+              {dia.mensajes.map((m, i) => (
                 <Fragment key={m.id}>
                   {divisorEn === m.id && nuevosAlAbrir.cuantos > 0 ? (
                     <div role="separator" className="my-3 flex items-center gap-3 text-[11px] font-semibold text-brand">
@@ -448,7 +467,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
                       <span className="h-px flex-1 bg-brand/30" />
                     </div>
                   ) : null}
-                  <MessageBubble m={m} contactName={conversation.person.name ?? undefined} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} seleccion={idsMarcados ? { marcado: idsMarcados.includes(m.id), onAlternar: () => alternarMarca(m.id) } : undefined} />
+                  <MessageBubble m={m} continuacion={divisorEn !== m.id && sigueALaRacha(dia.mensajes[i - 1], m)} contactName={conversation.person.name ?? undefined} authorName={m.senderName ?? (m.senderUserId ? (m.senderUserId === me?.id ? me.name : members.get(m.senderUserId)?.name) : undefined)} acciones={m.type === "NOTE" ? undefined : acciones} seleccion={idsMarcados ? { marcado: idsMarcados.includes(m.id), onAlternar: () => alternarMarca(m.id) } : undefined} />
                 </Fragment>
               ))}
             </div>
@@ -480,6 +499,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             </Button>
           </div>
         ) : null}
+        {enCelular && !idsMarcados ? insignias : null}
         <div hidden={!!idsMarcados}>
           <Composer key={conversation.id} manejoRef={composer} conversation={conversation} readOnly={readOnly} cita={citado} onQuitarCita={() => setCitaElegida(null)} />
         </div>

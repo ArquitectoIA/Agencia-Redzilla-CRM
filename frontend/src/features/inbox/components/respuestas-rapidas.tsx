@@ -41,7 +41,7 @@ export function RespuestasRapidas({ alElegir, nombre, disabled, abierto: abierto
       className="w-[340px]"
       trigger={
         ancla ? (
-          // En el celular se abre desde el clip: este punto invisible solo le da al panel dónde apoyarse.
+          // En el celular se abre desde el «+» de la caja: este punto invisible solo le da al panel dónde apoyarse.
           <button type="button" tabIndex={-1} aria-hidden className="pointer-events-none size-px opacity-0" />
         ) : (
           <Button type="button" size="icon-sm" variant="ghost" aria-label="Respuestas rápidas" title="Respuestas rápidas" disabled={disabled}>

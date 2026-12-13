@@ -25,6 +25,8 @@ async function prepararChat(page: Page, estado: { propuesta: boolean; descartes:
       // La página se cerró con una petición en vuelo.
     }
   });
+  // La app guarda en el servidor lo que se escribe (borrador): se simula para no dejar texto en los chats reales.
+  await page.route(/\/api\/conversations\/[a-z0-9]+\/draft$/, (route) => route.fulfill({ status: 204 }));
   await page.route(/\/api\/ai\/conversations\/[a-z0-9]+\/suggestion$/, async (route) => {
     const metodo = route.request().method();
     if (metodo === "DELETE") {

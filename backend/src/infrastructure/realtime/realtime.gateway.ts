@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 import {
   OnGatewayConnection,
@@ -14,6 +15,9 @@ import { Public } from '../../common/decorators/auth.decorators.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RealtimeService } from './realtime.service.js';
 import { ConversationPresence } from './conversation-presence.js';
+
+/** Evento interno: se cerró un socket de una persona en una cuenta (puede tener otros abiertos). */
+export const USUARIO_DESCONECTADO = 'realtime.usuario-desconectado';
 
 /**
  * Socket.IO autenticado con el access token. Cada socket entra a la sala de su
@@ -31,6 +35,7 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     private readonly jwt: JwtService,
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeService,
+    private readonly emitter: EventEmitter2,
   ) {}
 
   afterInit(server: Server) {
@@ -79,6 +84,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
   async handleDisconnect(client: Socket) {
     const { userId, accountId } = client.data ?? {};
     if (!userId || !accountId) return;
+    // Cada cierre se avisa dentro del servidor (p. ej. llamadas): quien escucha decide si la persona de verdad se fue de esta cuenta.
+    this.emitter.emit(USUARIO_DESCONECTADO, { accountId, userId });
     const sockets = await client.nsp.in(`user:${userId}`).fetchSockets();
     if (sockets.length > 0) return;
     this.publishPresence(accountId, this.presence.leave(accountId, userId));

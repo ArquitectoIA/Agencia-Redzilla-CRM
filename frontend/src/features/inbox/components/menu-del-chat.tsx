@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { AlarmClock, Archive, ArchiveRestore, Bell, BellOff, Eraser, MailCheck, MailOpen, Pin, PinOff, ShieldBan, ShieldCheck, Star, Tag, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, CalendarClock, Eraser, MailCheck, MailOpen, Pin, PinOff, ShieldBan, ShieldCheck, Star, Tag, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownSub, DropdownSubContent, DropdownSubTrigger, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -10,10 +10,9 @@ import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { useEstadoPersonal } from "../hooks/use-inbox";
 import type { ConversationListItem } from "../types";
 import { EtiquetasDialogo } from "./etiquetas-dialogo";
-import { RecordatorioDialogo } from "./recordatorio-dialogo";
 
 /**
- * El menú de un chat (archivar, silenciar, fijar, marcar como no leído, favoritos, etiquetas, recordatorio, bloquear,
+ * El menú de un chat (archivar, silenciar, fijar, marcar como no leído, favoritos, etiquetas, bloquear,
  * vaciar y eliminar) con las ventanas que abre. Lo usan la fila de la lista (⋯) y el encabezado del chat (⋮): así los dos
  * son siempre el mismo menú.
  *
@@ -28,6 +27,7 @@ export function MenuDelChat({
   abierto,
   onAbiertoChange,
   extras,
+  onProgramar,
   children,
 }: {
   c: ConversationListItem;
@@ -39,6 +39,8 @@ export function MenuDelChat({
   onAbiertoChange?: (v: boolean) => void;
   /** Opciones de más para el celular (el encabezado del chat las pasa aquí en vez de dejarlas en la caja de respuesta). */
   extras?: ReactNode;
+  /** Solo el encabezado del chat: en el celular «Programar» va en este menú, resaltado y arriba de todo. */
+  onProgramar?: () => void;
   children: ReactNode;
 }) {
   const personal = useEstadoPersonal(c.id);
@@ -63,7 +65,6 @@ export function MenuDelChat({
   const [horasSilencio, setHorasSilencio] = useState("");
   const horas = Number(horasSilencio);
   const horasValidas = Number.isInteger(horas) && horas >= 1 && horas <= 24 * 365;
-  const [programando, setProgramando] = useState(false);
   const [etiquetando, setEtiquetando] = useState(false);
 
   const archivarItem = sinArchivar ? null : (
@@ -73,7 +74,7 @@ export function MenuDelChat({
     </DropdownItem>
   );
   const favoritoItem = puedeBloquear ? (
-    <DropdownItem onSelect={() => personal.favorito.mutate(!c.favorite)}>
+    <DropdownItem onSelect={() => personal.favorito.mutate(!c.favorite)} className={celular ? "[&_svg]:text-warning" : undefined}>
       <Star /> {c.favorite ? "Quitar de favoritos" : "Agregar a favoritos"}
     </DropdownItem>
   ) : null;
@@ -88,6 +89,14 @@ export function MenuDelChat({
       <DropdownMenu open={menuAbierto} onOpenChange={setMenuAbierto}>
         <DropdownTrigger asChild>{children}</DropdownTrigger>
         <DropdownContent align="end">
+          {celular && onProgramar ? (
+            <>
+              <DropdownItem onSelect={onProgramar} className="font-semibold text-warning data-[highlighted]:bg-warning/10 [&_svg]:text-warning">
+                <CalendarClock /> Programar
+              </DropdownItem>
+              <DropdownSeparator />
+            </>
+          ) : null}
           {celular ? null : archivarItem}
           {puedeBloquear ? (
             c.muted ? (
@@ -129,19 +138,17 @@ export function MenuDelChat({
           )}
           {celular ? null : favoritoItem}
           {celular ? null : etiquetasItem}
+          {/* Celular, por grupos: lo del chat (arriba), favoritos y archivar, y las herramientas al final. «Etiquetas» ya está en la franja del chat, así que solo se repite en el menú de la fila. */}
           {celular ? (
             <>
-              {etiquetasItem}
+              <DropdownSeparator />
+              {onProgramar ? null : etiquetasItem}
               {favoritoItem}
               {archivarItem}
             </>
           ) : null}
+          {celular ? <DropdownSeparator /> : null}
           {celular ? extras : null}
-          {puedeBloquear ? (
-            <DropdownItem onSelect={() => setProgramando(true)}>
-              <AlarmClock /> Programar recordatorio…
-            </DropdownItem>
-          ) : null}
           {puedeBloquear ? (
             <>
               <DropdownSeparator />
@@ -169,7 +176,6 @@ export function MenuDelChat({
         </DropdownContent>
       </DropdownMenu>
       <EtiquetasDialogo persona={c.person} open={etiquetando} onOpenChange={setEtiquetando} />
-      <RecordatorioDialogo conversationId={c.id} channelType={c.channel.type} nombre={c.person.name} open={programando} onOpenChange={setProgramando} />
       <Dialog
         open={confirmandoBloqueo}
         onOpenChange={setConfirmandoBloqueo}

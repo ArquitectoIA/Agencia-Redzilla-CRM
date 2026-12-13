@@ -1,5 +1,5 @@
 import type { Page, Request } from "@playwright/test";
-import { abrir, expect, test } from "./fixtures";
+import { abrir, expect, modoNota, test } from "./fixtures";
 
 /**
  * P1-6 etapa 1 (adjuntar archivos) en pantalla: elegir un archivo, ver su vista previa, enviarlo con su texto y poder
@@ -185,7 +185,7 @@ test.describe("Adjuntar un archivo", () => {
   test("en una nota interna no hay clip: las notas no llevan archivos", async ({ app }) => {
     await abrirChat(app);
     await expect(clip(app)).toBeVisible();
-    await app.getByRole("button", { name: "Nota interna" }).click();
+    await modoNota(app);
     await expect(clip(app)).toHaveCount(0);
   });
 });

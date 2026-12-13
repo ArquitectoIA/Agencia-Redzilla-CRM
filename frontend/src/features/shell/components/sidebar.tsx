@@ -17,7 +17,6 @@ import { formatPhone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { cambiarTema } from "../cambiar-tema";
 import { marcarEntradaSinChat } from "../entrada";
-import { useBarra } from "../store/barra.store";
 import { colorDeCuenta } from "../color-de-cuenta";
 import { usePantallaAncha } from "../hooks/use-pantalla-ancha";
 import { useMenu } from "../hooks/use-menu";
@@ -118,18 +117,17 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const pathname = usePathname();
   const qc = useQueryClient();
 
-  // Menú de solo íconos: en la Bandeja va SIEMPRE así (da espacio a los filtros y a la lista); en el resto, lo que la persona eligió.
+  // Menú de solo íconos: en la Bandeja entra SIEMPRE contraído (da espacio a los filtros y a la lista), sin importar el «Modo compacto»; en el
+  // resto, lo que la persona eligió (el «Modo compacto» sí cuenta ahí).
   const preferido = useVista((s) => s.menuCompacto);
   const setMenuCompacto = useVista((s) => s.setMenuCompacto);
   const enBandeja = pathname.startsWith("/bandeja");
-  // En la Bandeja arranca como dice el «Modo compacto» de la barra de arriba (encendido: contraído; apagado: abierto); el botón lo
-  // cambia solo mientras la persona sigue ahí (no se guarda).
-  const modoCompacto = useBarra((s) => s.activas.compacto ?? false);
-  const [expandidoAqui, setExpandidoAqui] = useState(!modoCompacto);
-  const [visto, setVisto] = useState({ enBandeja, modoCompacto });
-  if (visto.enBandeja !== enBandeja || visto.modoCompacto !== modoCompacto) {
-    setVisto({ enBandeja, modoCompacto });
-    setExpandidoAqui(!modoCompacto);
+  // En la Bandeja arranca contraído cada vez que se entra; el botón de abajo lo abre solo mientras la persona sigue ahí (no se guarda).
+  const [expandidoAqui, setExpandidoAqui] = useState(false);
+  const [vistoEnBandeja, setVistoEnBandeja] = useState(enBandeja);
+  if (vistoEnBandeja !== enBandeja) {
+    setVistoEnBandeja(enBandeja);
+    setExpandidoAqui(false);
   }
   // Sin elección guardada, en tabletas (menos de 1024 px) el menú arranca contraído para dejar sitio al contenido.
   const ancha = usePantallaAncha();

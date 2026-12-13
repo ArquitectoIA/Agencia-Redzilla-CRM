@@ -1,5 +1,5 @@
 import type { Page, Request } from "@playwright/test";
-import { abrir, expect, test } from "./fixtures";
+import { abrir, expect, modoNota, test } from "./fixtures";
 
 /**
  * P1-6 etapa 2 en pantalla: grabar con el micrófono, escuchar y enviar como nota de voz. El micrófono es el falso de
@@ -200,7 +200,7 @@ test.describe("Grabar una nota de voz", () => {
   test("en una nota interna no hay micrófono", async ({ app }) => {
     await abrirChat(app);
     await expect(microfono(app)).toBeVisible();
-    await app.getByRole("button", { name: "Nota interna" }).click();
+    await modoNota(app);
     await expect(microfono(app)).toHaveCount(0);
   });
 

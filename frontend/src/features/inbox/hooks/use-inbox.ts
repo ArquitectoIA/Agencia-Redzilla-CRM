@@ -481,6 +481,8 @@ export function useAccionesSiguienteMensaje(conversationId: string) {
   const qc = useQueryClient();
   const refrescar = () => {
     qc.invalidateQueries({ queryKey: ["inbox", acc, "siguiente-mensaje", conversationId] });
+    qc.invalidateQueries({ queryKey: ["inbox", acc, "recordatorios", conversationId] });
+    qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
     qc.invalidateQueries({ queryKey: ["tasks", acc] });
   };
   return {
@@ -800,6 +802,23 @@ export function usePedirPropuestaIa(conversationId: string) {
     onSuccess: (res) => {
       if (res.id && res.text) qc.setQueryData(["inbox", acc, "propuesta-ia", conversationId], { id: res.id, text: res.text, model: res.model ?? undefined, source: "BUTTON" as const });
       else toast("La IA no tiene una sugerencia todavía");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
+/** «Corregir»: la persona dice qué estuvo mal y la IA rehace la propuesta. La nueva queda a la vista al instante. */
+export function useCorregirPropuestaIa(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { feedback: string; asLesson: boolean }) => inboxService.correct(conversationId, v.feedback, v.asLesson),
+    onSuccess: (res, v) => {
+      qc.setQueryData(["inbox", acc, "propuesta-ia", conversationId], { id: res.id, text: res.text, model: res.model ?? undefined, source: "BUTTON" as const });
+      if (v.asLesson) {
+        if (res.lessonCreated) toast.success("Propuesta corregida. La lección quedó por aprobar en «Agente IA».");
+        else toast("Propuesta corregida. Esa lección ya existía, no se creó otra.");
+      }
     },
     onError: (e) => toast.error(e.message),
   });

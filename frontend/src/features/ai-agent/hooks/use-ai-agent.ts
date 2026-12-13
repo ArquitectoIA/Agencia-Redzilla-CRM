@@ -3,11 +3,44 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
-import { aiAgentService, type AiRole, type ChainStepInput } from "../api/ai-agent.service";
+import { aiAgentService, type AiRole, type ChainStepInput, type LessonAction } from "../api/ai-agent.service";
 
 export function useAgentConfig() {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: ["ai", acc, "config"], queryFn: aiAgentService.config, enabled: !!acc });
+}
+
+export function useLessons() {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["ai", acc, "lessons"], queryFn: aiAgentService.lessons, enabled: !!acc });
+}
+
+export function useProposeLessons() {
+  const acc = useSession((s) => s.activeAccountId);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: aiAgentService.proposeLessons,
+    onSuccess: ({ created }) => {
+      void qc.invalidateQueries({ queryKey: ["ai", acc, "lessons"] });
+      toast(created ? `Se propusieron ${created} ${created === 1 ? "lección nueva" : "lecciones nuevas"}` : "No hay correcciones nuevas de las que aprender");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
+/** Aprobar, descartar o desactivar; al terminar se vuelven a leer las lecciones y el acierto (la mejora depende de ellas). */
+export function useDecideLesson() {
+  const acc = useSession((s) => s.activeAccountId);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; action: LessonAction; text?: string }) => aiAgentService.decideLesson(v.id, v.action, v.text),
+    onSuccess: (_d, v) => {
+      void qc.invalidateQueries({ queryKey: ["ai", acc, "lessons"] });
+      void qc.invalidateQueries({ queryKey: ["ai", acc, "training"] });
+      toast.success(v.action === "approve" ? "Lección aprobada: la IA ya la usa" : v.action === "discard" ? "Lección descartada" : "Lección desactivada");
+    },
+    onError: (e) => toast.error(e.message),
+  });
 }
 
 export function useProviders(role: AiRole, enabled = true) {

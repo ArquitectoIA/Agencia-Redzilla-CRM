@@ -7,6 +7,8 @@ enum AiTask {
   TAG
   QUALIFY
   LAB
+  /// Proponer lecciones a partir de las correcciones (papel INTERNO)
+  LESSONS
 }
 
 model AiAgentConfig {
@@ -65,6 +67,10 @@ model AiSuggestion {
   similarity     Float?
   model          String
   messageId      String?
+  /// Lo que la persona dijo con «Corregir» para que la IA lo rehiciera
+  correction     String?
+  /// Cuándo se le mostró este caso a la IA que propone lecciones (haya dado lección o no): no se vuelve a enviar
+  lessonReviewedAt DateTime?
   /// Quien pidió «Sugerir» (vacío en entrenamiento)
   createdById    String?
   resolvedById   String?
@@ -76,6 +82,41 @@ model AiSuggestion {
 
   @@index([accountId, status, resolvedAt])
   @@index([accountId, conversationId, createdAt])
+}
+
+enum AiLessonStatus {
+  PENDING
+  ACTIVE
+  DISABLED
+  DISCARDED
+}
+
+enum AiLessonOrigin {
+  AUTO
+  CORRECTION
+}
+
+/// Lo que la cuenta le enseñó a la IA de atención. Solo las ACTIVE influyen en sus respuestas; las aprueba una persona.
+model AiLesson {
+  id                  String         @id @default(cuid())
+  accountId           String
+  text                String
+  /// Texto normalizado para no repetir lecciones iguales
+  textKey             String
+  status              AiLessonStatus @default(PENDING)
+  origin              AiLessonOrigin
+  /// Sugerencias (correcciones) de las que salió
+  sourceSuggestionIds String[]
+  createdById         String?
+  decidedById         String?
+  decidedAt           DateTime?
+  activatedAt         DateTime?
+  createdAt           DateTime       @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, textKey])
+  @@index([accountId, status, activatedAt])
 }
 
 /// Quién usa la cadena: ATENCION = la IA que habla con el cliente (responder, sugerir); INTERNO = la que trabaja por dentro (resumir, etiquetar, calificar).

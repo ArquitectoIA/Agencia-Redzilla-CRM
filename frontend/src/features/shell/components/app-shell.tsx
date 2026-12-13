@@ -10,6 +10,7 @@ import { Sidebar } from "./sidebar";
 import { cn } from "@/lib/utils";
 import { MobileNav, estaEnUnChat } from "./mobile-nav";
 import { RealtimeBridge } from "./realtime-bridge";
+import { AvisoDeLlamada } from "@/features/calls";
 import { VistaSync } from "./vista-sync";
 import { CommandPalette } from "./command-palette";
 import { BarraSuperior } from "./barra-superior";
@@ -52,6 +53,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (soloSuscripcion) router.replace("/suscripcion");
   }, [soloSuscripcion, router]);
 
+  // Sin red al abrir la app la sesión no se pierde: se queda cargando y se reintenta al volver la señal o la pestaña.
+  useEffect(() => {
+    if (status !== "loading") return;
+    const reintentar = () => void refreshSession();
+    const cada = setInterval(reintentar, 8_000);
+    window.addEventListener("online", reintentar);
+    document.addEventListener("visibilitychange", reintentar);
+    return () => {
+      clearInterval(cada);
+      window.removeEventListener("online", reintentar);
+      document.removeEventListener("visibilitychange", reintentar);
+    };
+  }, [status]);
+
   useEffect(() => {
     if (status === "loading") void refreshSession();
     if (status === "anonymous") router.replace(`/login?next=${encodeURIComponent(pathname)}`);
@@ -81,6 +96,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className={cn("flex h-dvh overflow-hidden", entrada && "entrada-opacidad")}>
       <BrandingStyle />
       <RealtimeBridge />
+      <AvisoDeLlamada />
       <PushBootstrap />
       <VistaSync />
       <Sidebar onOpenPalette={() => setPaletteOpen(true)} />

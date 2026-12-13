@@ -9,6 +9,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from '../src/app.module.js';
+import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
 
 const PASSWORD = 'Redzy2026!';
 
@@ -61,11 +62,16 @@ describe('Redzy API (e2e)', () => {
     await request(app.getHttpServer()).get('/api/conversations').expect(401);
   });
 
-  it('rota el refresh token y detecta su reutilización', async () => {
+  it('rota el refresh token, tolera un reintento inmediato y cierra la sesión si reusan una llave vieja', async () => {
     const { cookie } = await login('gerente@redzilla.co', true);
     const first = await request(app.getHttpServer()).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
     expect(first.body.accessToken).toBeTruthy();
-    // Reusar el mismo refresh token ya gastado revoca la sesión.
+    // Reintento dentro del margen (respuesta perdida): se renueva y no se cierra nada.
+    const retry = await request(app.getHttpServer()).post('/api/auth/refresh').set('Cookie', cookie).expect(200);
+    expect(retry.body.accessToken).toBeTruthy();
+    // Pasado el margen, reusar la llave gastada es posible robo: se revoca todo.
+    const prisma = app.get(PrismaService);
+    await prisma.refreshToken.updateMany({ where: { revokedAt: { not: null } }, data: { revokedAt: new Date(Date.now() - 10 * 60_000) } });
     await request(app.getHttpServer()).post('/api/auth/refresh').set('Cookie', cookie).expect(401);
   });
 
