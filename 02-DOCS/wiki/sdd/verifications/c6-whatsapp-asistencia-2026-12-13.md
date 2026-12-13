@@ -6,7 +6,7 @@ tags: [sdd, verification]
 timestamp: 2026-12-13T23:00:00Z
 topic: sdd
 slug: c6-whatsapp-asistencia
-source_state: f96291c (dirty, antes del commit)
+source_state: eb69144 (clean)
 ---
 
 # Verification — c6-whatsapp-asistencia — 2026-12-13
@@ -15,8 +15,10 @@ source_state: f96291c (dirty, antes del commit)
 - backend `lint` → salida 0 (solo avisos) · `test` → 2758 aprobadas en 233 archivos · `build` → salida 0.
 - frontend `lint` → 0 errores, 4 avisos · `tsc --noEmit` → sin errores · `build` → salida 0.
 - El número de prueba aparece en `.next/static` después de compilar.
-- `ayuda-whatsapp.spec.ts`, seis anchos → 87 aprobadas, 8 saltadas (casos de un solo ancho).
-- Pruebas vecinas (10 archivos, 1366 y 390 px) → 140 aprobadas, 22 fallas, 14 saltadas. Las mismas 22 fallan en `origin/desarrollo` sin este cambio (140 / 22 / 14).
+- `ayuda-whatsapp.spec.ts`, seis anchos → 87 aprobadas, 8 saltadas (sobre `c5165ae`).
+- Sobre `eb69144`: `ayuda-whatsapp`, `lote-pantalla` y `difusiones-enviar` en 1366 y 390 px → 170 aprobadas, 20 fallas, 2 saltadas. Las 20 son de `difusiones-enviar` en 1366 px (desplazamiento −15) y son las mismas con la web de `origin/desarrollo`.
+- Las pruebas de avisos y de selección múltiple se vieron fallar al quitar su arreglo.
+- Sobre `c5165ae`, pruebas vecinas (compositor, contactos-paginas, canales, historial, burbujas-y-notas, humo, apertura, menu-del-encabezado, archivar, difusiones-menu-celular; 1366 y 390 px) → 140 aprobadas, 22 fallas, 14 saltadas. Las mismas 22 fallan en `origin/desarrollo` sin este cambio (140 / 22 / 14).
 
 ## Criterios de la spec
 - [x] «Ayuda» en cualquier pantalla con el nombre de la cuenta — 5 rutas.
@@ -29,7 +31,8 @@ source_state: f96291c (dirty, antes del commit)
 ## Revisión (nivel 2, tres revisores)
 - Corregido: el botón tapaba la lista de respuestas rápidas y «Página siguiente» en Contactos.
 - Corregido: huecos de las pruebas (número exigido, avisos en celular, enlace de grupo falso, plan Básico, vuelta desde el chat).
-- Aceptado: la barra de acciones de Contactos tapa el botón mientras hay contactos marcados.
+- Corregido en la segunda ronda: el botón tapaba las acciones de varios chats, el final de la lista y el pie de Nueva difusión; la prueba de avisos no podía fallar.
+- Aceptado: la barra de acciones de Contactos tapa el botón mientras hay contactos marcados; con la ficha superpuesta en tableta, el botón flota sobre ella.
 - Para A7: decidir en el servidor quién recibe el enlace del grupo y validarlo al guardarlo.
 
 ## Rollback plan
