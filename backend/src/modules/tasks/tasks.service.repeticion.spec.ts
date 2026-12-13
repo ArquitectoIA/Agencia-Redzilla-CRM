@@ -155,3 +155,12 @@ describe('otra cuenta no toca estas tareas', () => {
     expect(update).not.toHaveBeenCalled();
   });
 });
+
+describe('la lista de lo cerrado', () => {
+  it('trae las últimas en cerrarse, no las de fecha más lejana', async () => {
+    const findMany = vi.fn(async () => []);
+    const service = new TasksService({ task: { findMany } } as never, {} as never, {} as never, {} as never, {} as never);
+    await como(() => service.list({ bucket: 'done' }));
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: { completedAt: 'desc' }, take: 200 }));
+  });
+});

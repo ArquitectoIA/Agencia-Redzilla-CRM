@@ -9,6 +9,7 @@ import { Card, Input, Segmented, Select, Skeleton } from "@/components/ui/primit
 import { PageContainer } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/brand/brand";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
+import { useBarra } from "@/features/shell/store/barra.store";
 import { useMemberMap } from "@/features/team";
 import { cn } from "@/lib/utils";
 import { COLUMNAS, EQUIPOS, PERIODOS, agrupar, cerradasElDia, coincideTexto, delPeriodo, encontradas, equipoDe, nombreDelDia, resumir, tipoDe, type Periodo, type Vista } from "../agenda";
@@ -74,7 +75,11 @@ export function TasksPage() {
   const [dia, setDia] = useState(() => new Date());
   const [equipo, setEquipo] = useState<TaskTeam | "TODOS">("TODOS");
   const [soloMias, setSoloMias] = useState(false);
-  const [conPanel, setConPanel] = useState(true);
+  // El «Modo Compacto» de arriba también pliega este panel; el botón de la agenda lo puede volver a abrir.
+  const compacto = useBarra((s) => s.activas.compacto);
+  const [panel, setPanel] = useState({ compacto, visible: !compacto });
+  if (panel.compacto !== compacto) setPanel({ compacto, visible: !compacto });
+  const conPanel = panel.visible;
   const [tipo, setTipo] = useState<TaskKind | null>(null);
   /** `"nueva"` para crear; una tarea para editarla; vacío = cerrado. */
   const [dialogo, setDialogo] = useState<Task | "nueva" | null>(null);
@@ -257,7 +262,7 @@ export function TasksPage() {
                 </button>
               ) : null}
               <Segmented value={forma} onChange={setForma} deslizante options={[{ value: "lista", label: "Lista" }, { value: "tablero", label: "Tablero" }]} />
-              <button type="button" onClick={() => setConPanel((v) => !v)} aria-pressed={!conPanel} aria-label={conPanel ? "Ocultar el panel" : "Mostrar el panel"} title={conPanel ? "Ocultar el panel" : "Mostrar el panel"} className={cn("hidden size-[2.125rem] place-items-center rounded-lg border transition hover:border-brand hover:bg-brand hover:text-white lg:grid", conPanel ? "border-border-input bg-transparent text-muted" : "border-brand bg-brand text-white")}>
+              <button type="button" onClick={() => setPanel((p) => ({ ...p, visible: !p.visible }))} aria-pressed={!conPanel} aria-label={conPanel ? "Ocultar el panel" : "Mostrar el panel"} title={conPanel ? "Ocultar el panel" : "Mostrar el panel"} className={cn("hidden size-[2.125rem] place-items-center rounded-lg border transition hover:border-brand hover:bg-brand hover:text-white lg:grid", conPanel ? "border-border-input bg-transparent text-muted" : "border-brand bg-brand text-white")}>
                 {conPanel ? <PanelRightClose className="size-4" aria-hidden /> : <PanelRightOpen className="size-4" aria-hidden />}
               </button>
             </div>
@@ -270,7 +275,7 @@ export function TasksPage() {
                 <button key={p.id} type="button" role="tab" aria-selected={p.activa} onClick={() => {
                   limpiarBusqueda();
                   p.elegir();
-                }} className={cn("flex shrink-0 flex-col items-center gap-0.5 px-1 py-2 text-[12px] font-medium transition-colors @[40rem]:flex-row @[40rem]:gap-2 @[40rem]:px-2.5 @[40rem]:py-2.5 @[40rem]:text-[13.5px]", p.activa ? "text-foreground" : "text-muted hover:text-foreground")}>
+                }} className={cn("flex shrink-0 flex-col items-center gap-0.5 px-0.5 py-2 text-[11.5px] font-medium transition-colors @[40rem]:flex-row @[40rem]:gap-2 @[40rem]:px-2.5 @[40rem]:py-2.5 @[40rem]:text-[13.5px]", p.activa ? "text-foreground" : "text-muted hover:text-foreground")}>
                   {p.texto}
                   <span className={cn("inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] sm:h-[22px] sm:min-w-[22px] sm:px-1.5 sm:text-[11.5px] leading-none font-semibold tabular-nums", p.activa ? "bg-brand text-white" : p.rojo ? "bg-danger text-white" : "border border-border bg-surface text-muted")}>{p.numero}</span>
                 </button>

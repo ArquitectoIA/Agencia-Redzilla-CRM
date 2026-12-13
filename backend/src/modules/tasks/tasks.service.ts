@@ -110,7 +110,8 @@ export class TasksService {
     }
     const tareas = await this.prisma.task.findMany({
       where,
-      orderBy: { dueAt: params.bucket === 'done' ? 'desc' : 'asc' },
+      // De lo cerrado solo se traen 200: las últimas en cerrarse, para que lo recién hecho siempre aparezca.
+      orderBy: params.bucket === 'done' ? { completedAt: 'desc' } : { dueAt: 'asc' },
       take: params.bucket === 'open' ? 500 : 200,
       include: { person: { select: { id: true, name: true } } },
     });

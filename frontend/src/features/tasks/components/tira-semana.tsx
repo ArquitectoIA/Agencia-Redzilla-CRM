@@ -73,11 +73,10 @@ export function TiraSemana({ dia, tareas, onElegir }: { dia: Date; tareas: Task[
                 aria-pressed={elegido}
                 aria-label={`${format(d, "EEEE d 'de' MMMM", { locale: es })}: ${suyas.length} pendientes${fiesta ? `, festivo: ${fiesta}` : ""}`}
                 title={fiesta ? `Festivo: ${fiesta}` : undefined}
-                className={cn("relative flex h-[3.75rem] flex-col items-center justify-center gap-0.5 rounded-2xl border transition", elegido ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface hover:border-brand/40", isSameDay(d, hoy) && !elegido && "border-brand/50")}
+                className={cn("flex h-[3.75rem] flex-col items-center justify-center gap-0.5 rounded-xl border transition", elegido ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface hover:border-brand/40", isSameDay(d, hoy) && !elegido && "border-brand/50")}
               >
                 <span className={cn("text-[11px] leading-none font-medium capitalize", !elegido && "text-muted")}>{format(d, "EEE", { locale: es }).replace(".", "")}</span>
                 <span className="font-display text-lg leading-none font-bold tabular-nums">{format(d, "d")}</span>
-                {fiesta ? <span className={cn("absolute top-1 right-1 size-2 rounded-full", elegido ? "bg-white" : "bg-warning")} aria-hidden /> : null}
                 <span className={cn("flex gap-0.5", !suyas.length && "hidden")} aria-hidden>
                   {suyas.slice(0, 4).map((t) => (
                     <span key={t.id} className="size-1.5 rounded-full" style={{ background: elegido ? "currentColor" : TIPOS[tipoDe(t)].color }} />

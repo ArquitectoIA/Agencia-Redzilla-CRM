@@ -52,8 +52,12 @@ async function limpiar(request: APIRequestContext, sello: string) {
 
 test.describe("Seguimientos", () => {
   let sello = "";
-  test.beforeEach(() => {
+  test.beforeEach(async ({ app }) => {
     sello = marca();
+    // El «Modo Compacto» viene encendido y pliega el panel derecho: las pruebas miran el panel, así que entran con él apagado.
+    await app.addInitScript(() => {
+      localStorage.setItem("redzy.barra", JSON.stringify({ state: { activas: { notificaciones: true, compacto: false } }, version: 1 }));
+    });
   });
   test.afterEach(async ({ request }) => {
     await limpiar(request, sello);
@@ -492,6 +496,22 @@ test.describe("Seguimientos", () => {
       await expect(pestanas.getByRole("tab", { name: /^Descartadas/ })).toBeVisible();
       await expect.poll(() => pestanas.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     }
+  });
+
+  test("el «Modo Compacto» pliega el panel derecho y el botón de la agenda lo vuelve a abrir", async ({ app }) => {
+    test.skip((app.viewportSize()?.width ?? 0) < 1024, "El panel solo va al lado en pantallas anchas");
+    await abrir(app, "/seguimientos");
+    const interruptor = app.getByRole("switch", { name: "Modo Compacto" });
+    await expect(app.getByText("Clasificación Tareas")).toBeVisible();
+    await interruptor.click();
+    await expect(app.getByText("Clasificación Tareas")).toBeHidden();
+    await app.getByRole("button", { name: "Mostrar el panel" }).click();
+    await expect(app.getByText("Clasificación Tareas")).toBeVisible();
+    await interruptor.click();
+    await interruptor.click();
+    await expect(app.getByText("Clasificación Tareas")).toBeHidden();
+    await interruptor.click();
+    await expect(app.getByText("Clasificación Tareas")).toBeVisible();
   });
 
   test.describe("el asesor", () => {
