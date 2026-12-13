@@ -92,6 +92,13 @@ describe('asignada, respuesta vencida y la IA te pasó', () => {
     expect(off.push.sendToUser).not.toHaveBeenCalled();
   });
 
+  it('llamada sin atender: avisa a quien se calculó, salvo silencio general o del chat', async () => {
+    const { listener, push } = build({ members: [{ userId: 'm1', role: 'MANAGER' }, { userId: 'u1', role: 'ADVISOR' }, { userId: 'u2', role: 'ADVISOR' }], values: { silencio: { u2: 'ON' } }, silenced: ['m1'] });
+    await listener.onCallUnattended(envelope('call.unattended', { callId: 'k1', conversationId: 'c1', userIds: ['m1', 'u1', 'u2'] }));
+    expect(sentTo(push)).toEqual(['u1']);
+    expect(push.sendToUser).toHaveBeenCalledWith('a1', 'u1', expect.objectContaining({ title: 'Llamada sin atender', url: '/bandeja/c1', tag: 'call-c1' }));
+  });
+
   it('la IA te pasó: avisa a quien recibe la conversación, si lo tiene activado', async () => {
     const on = build({ fallback: { handoff: 'ON' } });
     await on.listener.onHandoff(envelope('conversation.handoff', { conversationId: 'c1', assigneeId: 'u1' }));

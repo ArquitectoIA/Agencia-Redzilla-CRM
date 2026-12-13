@@ -1,11 +1,15 @@
 import { BadGatewayException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
+import { OnEvent } from '@nestjs/event-emitter';
+import { Cron } from '@nestjs/schedule';
 import type { Queue } from 'bullmq';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
+import { USUARIO_DESCONECTADO } from '../../infrastructure/realtime/realtime.gateway.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { MANAGE_ROLES, WRITE_ROLES, type TenantScope } from '../../common/context/tenant-context.js';
 import type { Call } from '../../generated/prisma/client.js';
 import { ChannelsService } from '../channels/channels.service.js';
+import { EventsService } from '../events/events.service.js';
 import type { CallEvent } from '../channels/adapters/whatsapp-llamadas.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { sourceOfInbound } from '../identity/person-source.js';
@@ -13,7 +17,7 @@ import { InboxService } from '../inbox/inbox.service.js';
 import { UsersService } from '../users/users.service.js';
 import { destinatarios } from './calls.destinatarios.js';
 import { desenlaceDeTerminate, esFinal, estadosPrevios, type EstadoLlamada } from './calls.estados.js';
-import { CALLS_QUEUE, ESPERA_DE_AUDIO_MS, ESPERA_DE_LLAMADA_MS, RECIERRE_TRAS_FALLO_MIN_MS, type CallJob } from './calls.types.js';
+import { CALLS_QUEUE, ESPERA_DE_AUDIO_MS, ESPERA_DE_LLAMADA_MS, ESPERA_DE_RECONEXION_MS, RECIERRE_TRAS_FALLO_MIN_MS, VIDA_MAXIMA_CONECTADA_MS, type CallJob } from './calls.types.js';
 
 type Conecta = Extract<CallEvent, { tipo: 'connect' }>;
 type Termina = Extract<CallEvent, { tipo: 'terminate' }>;
@@ -42,6 +46,7 @@ export class CallsService {
     private readonly channels: ChannelsService,
     private readonly realtime: RealtimeService,
     @InjectQueue(CALLS_QUEUE) private readonly queue: Queue<CallJob>,
+    private readonly events: EventsService,
   ) {}
 
   /** Meta avisa de una llamada que entra. Devuelve `null` si el aviso ya estaba registrado (Meta repite avisos). */
@@ -102,15 +107,22 @@ export class CallsService {
     const miembros = await this.users.miembrosActivos(ev.accountId);
     // Conectado EN ESTA cuenta: una pestaña abierta en otra cuenta no cuenta (el aviso no le llegaría).
     const conEstado = await Promise.all(miembros.map(async (m) => ({ userId: m.userId, rol: m.role, conectado: await this.realtime.estaConectado(m.userId, ev.accountId) })));
-    const { aviso } = destinatarios({ asignadaId: asignada, miembros: conEstado });
+    const { aviso, pushA } = destinatarios({ asignadaId: asignada, miembros: conEstado });
     const nombre = ev.from.name ?? ev.from.identifiers.find((i) => i.type === 'PHONE')?.value ?? 'WhatsApp';
+    if (aviso.length === 0) return this.sinNadieConectado(call, pushA);
     for (const userId of aviso) {
       await this.realtime.toUserEnCuenta(userId, ev.accountId, 'call.incoming', { callId: call.id, conversationId: call.conversationId, personId: call.personId, nombre, desde: ev.timestamp });
     }
   }
 
+  /** Nadie puede contestar ahora: queda no atendida y se avisa por el dispositivo (una sola vez; un reintento no la repite). */
+  private async sinNadieConectado(call: Call, userIds: string[]): Promise<void> {
+    if (!(await this.finalizar(call, { estado: 'MISSED', motivo: 'Nadie estaba conectado' }, ['RINGING']))) return;
+    await this.events.publish(call.accountId, 'call.unattended', { callId: call.id, conversationId: call.conversationId, userIds }).catch((e: Error) => this.logger.warn(`No se pudo avisar de una llamada sin atender (${e.message})`));
+  }
+
   /** Programa un cierre por tiempo. Si no se puede programar, solo se anota: no debe tumbar la acción de la persona. */
-  private async programarCierre(call: Call, fase: 'sonando' | 'contestando', delay: number, jobId: string): Promise<void> {
+  private async programarCierre(call: Call, fase: 'sonando' | 'contestando' | 'desconexion', delay: number, jobId: string): Promise<void> {
     await this.queue.add('vence', { vence: { accountId: call.accountId, callId: call.id, fase } }, { delay, jobId, removeOnComplete: true, removeOnFail: 100 }).catch((e: Error) => this.logger.warn(`No se pudo programar el cierre de una llamada (${e.message})`));
   }
 
@@ -221,9 +233,10 @@ export class CallsService {
    * Cierre por tiempo. Fase «sonando» (75 s): si nadie la tomó, queda no atendida. Fase «contestando» (60 s tras tomarla):
    * si el audio nunca se conectó, se corta en Meta y queda no atendida. Cada fase solo toca llamadas en su estado.
    */
-  async vence(accountId: string, callId: string, fase: 'sonando' | 'contestando' = 'sonando'): Promise<void> {
+  async vence(accountId: string, callId: string, fase: 'sonando' | 'contestando' | 'desconexion' = 'sonando'): Promise<void> {
     const call = await this.prisma.call.findFirst({ where: { id: callId, accountId } });
     if (!call) return;
+    if (fase === 'desconexion') return this.cortarPorDesconexion(call);
     if (fase === 'sonando') {
       if (call.status !== 'RINGING') return;
       // Solo desde «sonando»: si alguien la tomó justo ahora, no se le quita.
@@ -233,6 +246,46 @@ export class CallsService {
     if (call.status !== 'ANSWERING') return;
     if (!(await this.finalizar(call, { estado: 'MISSED', motivo: 'El audio no llegó a conectarse' }, ['ANSWERING']))) return;
     await this.canalDe(call).then((canal) => this.channels.accionDeLlamada(canal, 'terminate', call.externalId)).catch((e: Error) => this.logger.warn(`No se pudo cortar en WhatsApp una llamada sin audio (${e.message})`));
+  }
+
+  /** Se cerró la última conexión de una persona en esta cuenta: si tenía una llamada tomada, se revisa a los 10 s si volvió. */
+  @OnEvent(USUARIO_DESCONECTADO)
+  async alDesconectarse({ accountId, userId }: { accountId: string; userId: string }): Promise<void> {
+    // Un fallo aquí no debe afectar al cierre del socket: la llamada igual se cierra sola por tiempo.
+    await this.programarDesconexiones(accountId, userId).catch((e: Error) => this.logger.warn(`No se pudo vigilar la desconexión (${e.message})`));
+  }
+
+  async programarDesconexiones(accountId: string, userId: string): Promise<void> {
+    const tomadas = await this.prisma.call.findMany({ where: { accountId, answeredById: userId, status: { in: ['ANSWERING', 'ACCEPTED'] } } });
+    for (const call of tomadas) await this.programarCierre(call, 'desconexion', ESPERA_DE_RECONEXION_MS, `vence_d_${call.id}`);
+  }
+
+  /** Pasaron 10 s: si quien contestó no volvió, se corta la llamada (queda con la duración hasta ese momento). */
+  private async cortarPorDesconexion(call: Call): Promise<void> {
+    if (call.status !== 'ANSWERING' && call.status !== 'ACCEPTED') return;
+    if (call.answeredById && (await this.realtime.estaConectado(call.answeredById, call.accountId))) return;
+    const conectada = call.status === 'ACCEPTED' && call.answeredAt;
+    const desenlace = conectada ? { estado: 'ENDED' as const, duracionSeg: Math.max(1, Math.round((Date.now() - call.answeredAt!.getTime()) / 1000)) } : { estado: 'MISSED' as const, motivo: 'Se cayó la conexión de quien contestó' };
+    if (!(await this.finalizar(call, desenlace, [call.status]))) return;
+    await this.cortarEnMeta(call);
+  }
+
+  private async cortarEnMeta(call: Call): Promise<void> {
+    await this.canalDe(call).then((canal) => this.channels.accionDeLlamada(canal, 'terminate', call.externalId)).catch((e: Error) => this.logger.warn(`No se pudo cortar en WhatsApp una llamada (${e.message})`));
+  }
+
+  /** Cada 15 minutos: las llamadas conectadas hace más de 4 horas, de las que Meta nunca avisó que terminaron, se dan por colgadas. */
+  @Cron('*/15 * * * *')
+  async barrerColgadas(): Promise<number> {
+    const ahora = Date.now();
+    const viejas = await this.prisma.call.findMany({ where: { status: 'ACCEPTED', answeredAt: { lt: new Date(ahora - VIDA_MAXIMA_CONECTADA_MS) } }, take: 50 });
+    let cerradas = 0;
+    for (const call of viejas) {
+      if (!(await this.finalizar(call, { estado: 'ENDED', duracionSeg: Math.max(1, Math.round((ahora - call.answeredAt!.getTime()) / 1000)) }, ['ACCEPTED']))) continue;
+      cerradas++;
+      await this.cortarEnMeta(call);
+    }
+    return cerradas;
   }
 
   /** Las llamadas de una persona (para la ficha), de la más nueva a la más vieja y sin la oferta de audio. */
@@ -250,7 +303,8 @@ export class CallsService {
       data: { status: desenlace.estado, endedAt: new Date(), durationSec: desenlace.duracionSeg ?? null, endReason: desenlace.motivo ?? null, sdpOffer: null },
     });
     if (count === 0) return false;
-    await this.avisarCambio(call, desenlace.estado, desenlace.duracionSeg);
+    // El estado ya quedó guardado: si avisar a las pantallas o al chat falla, no se deshace ni se repite el cierre (un reintento ya no podría hacerlo).
+    await this.avisarCambio(call, desenlace.estado, desenlace.duracionSeg).catch((e: Error) => this.logger.warn(`No se pudo avisar el cambio de una llamada (${e.message})`));
     return true;
   }
 

@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { assignedNotice, contactNotice, handoffNotice, messageNotice, slaNotice } from './notices.js';
+import { assignedNotice, contactNotice, handoffNotice, messageNotice, slaNotice, callMissedNotice } from './notices.js';
 
 const LABEL = 'María López · +57 300 123 4567';
 
 describe('avisos que abren una conversación', () => {
+  it('llamada sin atender: abre el chat y se agrupa por conversación', () => {
+    expect(callMissedNotice('c1', LABEL)).toMatchObject({ title: 'Llamada sin atender', url: '/bandeja/c1', tag: 'call-c1', conversationId: 'c1', body: `${LABEL} llamó por WhatsApp y no había nadie conectado.` });
+  });
+
   it('asignada: dice de quién se trata y abre esa conversación', () => {
     expect(assignedNotice('c1', LABEL)).toEqual({
       title: 'Nueva conversación asignada',

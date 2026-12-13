@@ -6,7 +6,7 @@ import { InboxService } from '../inbox/inbox.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { PreferenceKey } from './notification-catalog.js';
 import { cleanText, contactLabel, previewOf } from './notice-text.js';
-import { assignedNotice, contactNotice, handoffNotice, messageNotice, slaNotice } from './notices.js';
+import { assignedNotice, callMissedNotice, contactNotice, handoffNotice, messageNotice, slaNotice } from './notices.js';
 import { PreferencesService } from './preferences.service.js';
 import { PushService } from './push.service.js';
 import type { PushPayload } from './web-push.client.js';
@@ -106,6 +106,16 @@ export class PushListener {
       const general = await this.preferences.valuesFor(event.accountId, members, 'silencio');
       if (general.get(userId) === 'ON') return;
       await this.push.sendToUser(event.accountId, userId, { title: 'Recordatorio', body: cleanText(title, 140), url: personId ? `/contactos?c=${encodeURIComponent(personId)}` : '/seguimientos', tag: `reminder-${taskId}` });
+    });
+  }
+
+  /** Entró una llamada de WhatsApp y nadie estaba conectado: avisa por el dispositivo a quien se le calculó (respeta el silencio general y el del chat). */
+  @OnEvent(onDomain('call.unattended'))
+  async onCallUnattended(event: DomainEventEnvelope<{ conversationId: string; userIds: string[] }>) {
+    const { conversationId, userIds } = event.payload;
+    await this.safely('call', event, async () => {
+      const label = await this.labelOf(event.accountId, conversationId);
+      await this.deliver(event.accountId, conversationId, userIds, callMissedNotice(conversationId, label));
     });
   }
 

@@ -19,6 +19,16 @@ export function assignedNotice(conversationId: string, label: string): PushPaylo
   };
 }
 
+export function callMissedNotice(conversationId: string, label: string): PushPayload {
+  return {
+    title: 'Llamada sin atender',
+    body: `${label} llamó por WhatsApp y no había nadie conectado.`,
+    url: url(conversationId),
+    tag: `call-${conversationId}`,
+    conversationId,
+  };
+}
+
 export function slaNotice(conversationId: string, label: string): PushPayload {
   return {
     title: 'Respuesta vencida',
