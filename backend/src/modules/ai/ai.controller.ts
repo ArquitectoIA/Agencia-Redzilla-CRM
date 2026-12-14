@@ -8,6 +8,8 @@ import { AiUsageService } from './ai-usage.service.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiProvidersService } from './ai-providers.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
+import { PlatformAiKeysService } from './platform-ai-keys.service.js';
+import { CurrentUser, type AuthUser } from '../../common/decorators/auth.decorators.js';
 import { MAX_LESSON_LENGTH } from './lessons.js';
 import { CATALOG_PROVIDER_IDS } from './providers/ai-provider.js';
 
@@ -220,5 +222,55 @@ export class AdminAiController {
   @Post('prices')
   setPrice(@Body({ schema: priceSchema }) body: z.infer<typeof priceSchema>) {
     return this.usage.setPrice(body);
+  }
+}
+
+const keyBody = z.object({ key: z.string().trim().min(8).max(300) });
+const capBody = z.object({ dailyCap: z.coerce.number().int().min(0).max(1_000_000) });
+
+/**
+ * D6 · «IA de la plataforma»: llaves de la IA de arranque, topes por plan y qué cuentas usan cada vía.
+ * Solo el equipo de la plataforma; las llaves nunca salen completas.
+ */
+@PlatformAdmin()
+@Controller('admin/ai/platform')
+export class AdminPlatformAiController {
+  constructor(private readonly keys: PlatformAiKeysService) {}
+
+  @Get('keys')
+  overview() {
+    return this.keys.overview();
+  }
+
+  @Put('keys/:provider/:slot')
+  setKey(@Param() params: Record<string, string>, @Body({ schema: keyBody }) body: z.infer<typeof keyBody>, @CurrentUser() user: AuthUser) {
+    return this.keys.setKey(params.provider, params.slot, body.key, user.id);
+  }
+
+  @Delete('keys/:provider/:slot')
+  removeKey(@Param() params: Record<string, string>, @CurrentUser() user: AuthUser) {
+    return this.keys.removeKey(params.provider, params.slot, user.id);
+  }
+
+  @Post('keys/:provider/:slot/test')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @HttpCode(200)
+  testKey(@Param() params: Record<string, string>, @CurrentUser() user: AuthUser) {
+    return this.keys.testKey(params.provider, params.slot, user.id);
+  }
+
+  @Get('plan-caps')
+  planCaps() {
+    return this.keys.planCaps();
+  }
+
+  @Put('plan-caps/:plan')
+  setPlanCap(@Param('plan') plan: string, @Body({ schema: capBody }) body: z.infer<typeof capBody>) {
+    return this.keys.setPlanCap(plan, body.dailyCap);
+  }
+
+  @Get('accounts')
+  accounts() {
+    return this.keys.accounts();
   }
 }

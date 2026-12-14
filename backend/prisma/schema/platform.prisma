@@ -274,3 +274,30 @@ model AuditLog {
   @@index([accountId, createdAt])
   @@index([entityId], type: Hash)
 }
+
+/// D6 · Llave de IA de la plataforma, una por proveedor y puesto (PRIMARY o BACKUP). Va cifrada; solo se guarda a la vista el final.
+model PlatformAiKey {
+  provider    String
+  slot        String
+  keyEnc      String
+  last4       String
+  updatedById String?
+  updatedAt   DateTime  @updatedAt
+  lastTestOk  Boolean?
+  lastTestAt  DateTime?
+
+  @@id([provider, slot])
+}
+
+/// D6 · Quién puso, quitó o probó cada llave y cuándo (nunca guarda la llave).
+model PlatformAiKeyChange {
+  id        String   @id @default(cuid())
+  provider  String
+  slot      String
+  action    String
+  ok        Boolean?
+  userId    String?
+  createdAt DateTime @default(now())
+
+  @@index([provider, createdAt])
+}
