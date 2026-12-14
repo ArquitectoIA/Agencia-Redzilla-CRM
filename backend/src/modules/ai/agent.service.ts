@@ -13,7 +13,7 @@ import { EventsService } from '../events/events.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { AiBudgetExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
+import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
 import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, type AgentTurn } from './agent.prompts.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
@@ -113,7 +113,7 @@ export class AgentService {
     let model: string;
     try {
       const result = await this.gateway.run(
-        { accountId, conversationId, task: mode === 'reply' ? 'REPLY' : 'TAG' },
+        { accountId, conversationId, task: mode === 'reply' ? 'REPLY' : 'TAG', humanAttended: atendidoPorPersona(conversation) },
         {
           system: buildAgentSystem(promptCtx),
           messages: toChatHistory(history, buildPersonContext(promptCtx)),
@@ -127,7 +127,12 @@ export class AgentService {
       if (mode === 'reply' && (err instanceof AiUnavailableError || err instanceof AiBudgetExceededError)) {
         // Cero conversaciones sin respuesta: si la IA no puede, pasa a un humano.
         await this.routing.handoff(accountId, conversationId, {
-          reason: err instanceof AiBudgetExceededError ? 'Tope de gasto de IA alcanzado' : 'La IA no está disponible',
+          reason:
+            err instanceof AiDailyCapExceededError
+              ? 'La IA de arranque agotó su tope de hoy'
+              : err instanceof AiBudgetExceededError
+                ? 'Tope de gasto de IA alcanzado'
+                : 'La IA no está disponible',
         });
         return;
       }
@@ -228,19 +233,39 @@ export class AgentService {
 
   // ───────────── Acciones a pedido del asesor ─────────────
 
+  /** Una acción a pedido de la persona: si no hay IA, se le dice con claridad qué pasó y qué hacer, no un error genérico. */
+  private async conMensajeClaro<T>(accion: string, llamar: () => Promise<T>): Promise<T> {
+    try {
+      return await llamar();
+    } catch (err) {
+      if (err instanceof AiDailyCapExceededError) {
+        throw new ServiceUnavailableException(`No se pudo ${accion}: tu cuenta agotó la IA de arranque de hoy. Conecta tu propia IA o vuelve mañana.`);
+      }
+      if (err instanceof AiBudgetExceededError) {
+        throw new ServiceUnavailableException(`No se pudo ${accion}: se alcanzó el tope mensual de gasto en IA.`);
+      }
+      if (err instanceof AiUnavailableError) {
+        throw new ServiceUnavailableException(`No se pudo ${accion}: esta cuenta no tiene IA disponible. Conecta tu propia IA en Agente IA → Proveedores.`);
+      }
+      throw err;
+    }
+  }
+
   /** Sugerencia de respuesta para el asesor (no se envía sola). */
   async suggest(conversationId: string) {
     const { accountId, userId } = TenantContext.current();
     const { ctx, messages } = await this.chatForAdvisor(accountId, conversationId);
     if (!messages.length) return { text: '', model: null };
     if (messages.at(-1)?.role === 'assistant') messages.push({ role: 'user', content: '(La persona aún no responde. Sugiere un mensaje de seguimiento.)' });
-    const result = await this.gateway.run(
-      { accountId, conversationId, task: 'SUGGEST' },
-      {
-        system: `${buildAgentSystem(ctx)}\n\nEstás ayudando a un asesor humano: escribe SOLO el texto del próximo mensaje que él enviaría.`,
-        messages,
-        maxTokens: 800,
-      },
+    const result = await this.conMensajeClaro('sugerir una respuesta', () =>
+      this.gateway.run(
+        { accountId, conversationId, task: 'SUGGEST' },
+        {
+          system: `${buildAgentSystem(ctx)}\n\nEstás ayudando a un asesor humano: escribe SOLO el texto del próximo mensaje que él enviaría.`,
+          messages,
+          maxTokens: 800,
+        },
+      ),
     );
     // Se guarda para medir qué hizo la persona con ella; sin texto no hay nada que medir.
     const saved = result.text.trim() ? await this.suggestions.create(accountId, conversationId, { text: result.text, model: result.model, source: 'BUTTON', createdById: userId }) : null;
@@ -256,13 +281,15 @@ export class AgentService {
       .filter((m) => m.body)
       .map((m) => `${m.type === 'NOTE' ? 'NOTA' : m.direction === 'INBOUND' ? 'Cliente' : m.senderType === 'AI' ? 'Agente IA' : 'Asesor'}: ${m.body}`)
       .join('\n');
-    const result = await this.gateway.run(
-      { accountId, conversationId, task: 'SUMMARIZE' },
-      {
-        system: 'Resume conversaciones de venta para un asesor. En 3-5 líneas: quién es, qué necesita, qué datos dio, objeciones y siguiente paso sugerido.',
-        messages: [{ role: 'user', content: transcript || '(sin mensajes)' }],
-        maxTokens: 600,
-      },
+    const result = await this.conMensajeClaro('resumir la conversación', () =>
+      this.gateway.run(
+        { accountId, conversationId, task: 'SUMMARIZE', humanAttended: atendidoPorPersona(conversation) },
+        {
+          system: 'Resume conversaciones de venta para un asesor. En 3-5 líneas: quién es, qué necesita, qué datos dio, objeciones y siguiente paso sugerido.',
+          messages: [{ role: 'user', content: transcript || '(sin mensajes)' }],
+          maxTokens: 600,
+        },
+      ),
     );
     await this.inbox.updateForSystem(accountId, conversationId, { summary: result.text });
     return { summary: result.text, model: result.model };
@@ -335,10 +362,17 @@ export class AgentService {
       this.lessons.activeForPrompt(accountId),
     ]);
     const ctx = { config: cfg, accountName: account.name, tagCatalog: catalog.map((t) => t.name), lessons };
-    const result = await this.gateway.run(
-      { accountId, task: 'LAB' },
-      { system: buildAgentSystem(ctx), messages: [{ role: 'user', content: message }], schema: agentTurnSchema, maxTokens: 2000 },
+    const result = await this.conMensajeClaro('probar el agente', () =>
+      this.gateway.run(
+        { accountId, task: 'LAB' },
+        { system: buildAgentSystem(ctx), messages: [{ role: 'user', content: message }], schema: agentTurnSchema, maxTokens: 2000 },
+      ),
     );
     return { ...result.data, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
   }
+}
+
+/** La IA no atiende este chat: lo lleva una persona (o la IA está en pausa o ya lo entregó). */
+function atendidoPorPersona(c: { status: string; aiEnabled: boolean; aiState: string }) {
+  return c.status !== 'BOT' || !c.aiEnabled || c.aiState !== 'ATTENDING';
 }

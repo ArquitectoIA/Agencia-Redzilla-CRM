@@ -52,6 +52,8 @@ export async function bootstrapAccountDefaults(prisma: PrismaClient, accountId: 
       await tx.aiAgentConfig.create({
         data: {
           accountId,
+          // La cuenta nace en entrenamiento: la IA propone y una persona revisa antes de que nada llegue al cliente.
+          trainingMode: true,
           instructions:
             'Eres el asistente de ventas de la empresa. Responde con amabilidad y brevedad, solo sobre el negocio. ' +
             'Averigua qué necesita la persona, precalifica con los criterios y pasa a un asesor cuando esté lista para comprar o lo pida.',

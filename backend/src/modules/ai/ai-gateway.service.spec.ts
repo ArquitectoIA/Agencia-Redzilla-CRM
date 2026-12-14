@@ -1,4 +1,4 @@
-import { AiBudgetExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
+import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError, startOfDayInZone } from './ai-gateway.service.js';
 import { AiProviderError, type AiProvider } from './providers/ai-provider.js';
 
 vi.mock('../../config/env.js', () => ({ env: () => ({ AI_PLATFORM_DAILY_CAP: 3 }) }));
@@ -13,8 +13,8 @@ interface Paso {
 /** Tres proveedores con llave de la plataforma, como la cadena gratuita por defecto. */
 const POR_DEFECTO = ['groq', 'gemini', 'openrouter'];
 
-function setup(opts: { steps?: Paso[]; fails?: string[]; budget?: number | null; spent?: number; platformUsedToday?: number; withoutPlatformKey?: string[] } = {}) {
-  const usage: { provider: string; model: string; isFallback: boolean; success: boolean; usesPlatformKey: boolean }[] = [];
+function setup(opts: { steps?: Paso[]; fails?: string[]; budget?: number | null; spent?: number; platformUsedToday?: number; withoutPlatformKey?: string[]; internal?: boolean; planCap?: number | null; timezone?: string } = {}) {
+  const usage: { provider: string; model: string; isFallback: boolean; success: boolean; usesPlatformKey: boolean; countsForCap: boolean }[] = [];
   const steps = opts.steps ?? [];
   const prisma = {
     aiAgentConfig: { upsert: vi.fn().mockResolvedValue({ accountId: 'acc', monthlyBudgetUsd: opts.budget ?? null }) },
@@ -29,6 +29,8 @@ function setup(opts: { steps?: Paso[]; fails?: string[]; budget?: number | null;
       count: vi.fn().mockResolvedValue(opts.platformUsedToday ?? 0),
       create: vi.fn().mockImplementation(({ data }) => (usage.push(data), Promise.resolve(data))),
     },
+    account: { findUnique: vi.fn().mockResolvedValue({ plan: 'Básico', timezone: opts.timezone ?? 'America/Bogota', internalTeam: opts.internal ?? false }) },
+    planAiCap: { findUnique: vi.fn().mockResolvedValue(opts.planCap == null ? null : { plan: 'Básico', dailyCap: opts.planCap }) },
     aiModelPrice: { findFirst: vi.fn().mockResolvedValue({ inputPerMTok: 1, outputPerMTok: 1, cachedPerMTok: 0 }) },
   };
   const make = (name: string): AiProvider => ({
@@ -83,7 +85,7 @@ describe('AiGatewayService (cadena de proveedores)', () => {
   });
 
   it('el último paso nunca se salta por pausa: es la última oportunidad', async () => {
-    const { gateway, by } = setup({ steps: cadena3, fails: ['p1', 'p2', 'p3'] });
+    const { gateway, by } = setup({ steps: cadena3, fails: ['p1', 'p2', 'p3'], withoutPlatformKey: POR_DEFECTO });
     await expect(gateway.run(ctx, req)).rejects.toBeInstanceOf(AiUnavailableError);
     await expect(gateway.run(ctx, req)).rejects.toBeInstanceOf(AiUnavailableError);
     expect(by.p3.call).toHaveBeenCalledTimes(2);
@@ -122,8 +124,8 @@ describe('AiGatewayService (cadena de proveedores)', () => {
     expect(by.groq.call).not.toHaveBeenCalled();
   });
 
-  it('sin ninguna llave de la plataforma queda el proveedor de prueba (desarrollo)', async () => {
-    const { gateway } = setup({ withoutPlatformKey: POR_DEFECTO });
+  it('sin ninguna llave de la plataforma, una cuenta interna queda con el proveedor de prueba (desarrollo)', async () => {
+    const { gateway } = setup({ withoutPlatformKey: POR_DEFECTO, internal: true });
     const r = await gateway.run(ctx, req);
     expect(r.provider).toBe('mock');
   });
@@ -161,13 +163,25 @@ describe('AiGatewayService (cadena de proveedores)', () => {
     expect(by.p1.call).not.toHaveBeenCalled();
   });
 
+  it('si todos los pasos se saltaron por el tope diario, lanza el error propio del tope (distinto de una caída)', async () => {
+    const { gateway } = setup({ steps: cadena3, platformUsedToday: 3 });
+    await expect(gateway.run(ctx, req)).rejects.toBeInstanceOf(AiDailyCapExceededError);
+  });
+
+  it('si un paso falló de verdad, no se confunde con el tope diario', async () => {
+    const { gateway } = setup({ steps: cadena3, fails: ['p1', 'p2', 'p3'], platformUsedToday: 0, withoutPlatformKey: POR_DEFECTO });
+    const err = await gateway.run(ctx, req).catch((e) => e);
+    expect(err).toBeInstanceOf(AiUnavailableError);
+    expect(err).not.toBeInstanceOf(AiDailyCapExceededError);
+  });
+
   it('respeta el tope mensual de gasto', async () => {
     const { gateway } = setup({ steps: cadena3, budget: 10, spent: 10 });
     await expect(gateway.run(ctx, req)).rejects.toBeInstanceOf(AiBudgetExceededError);
   });
 
   it('si ningún modelo responde, avisa con el detalle de cada intento', async () => {
-    const { gateway } = setup({ steps: cadena3, fails: ['p1', 'p2', 'p3'] });
+    const { gateway } = setup({ steps: cadena3, fails: ['p1', 'p2', 'p3'], withoutPlatformKey: POR_DEFECTO });
     await expect(gateway.run(ctx, req)).rejects.toThrow(/p1\/m1.*p2\/m2.*p3\/m3/);
   });
 
@@ -239,7 +253,7 @@ describe('AiGatewayService (cadena de proveedores)', () => {
     });
 
     it('probar con el proveedor de prueba (mock) no cuenta para el tope ni se registra', async () => {
-      const m = setup({ steps: [], platformUsedToday: 3 });
+      const m = setup({ steps: [], platformUsedToday: 3, internal: true });
       expect(await m.gateway.probe('mock', 'mock-small', undefined, 'acc')).toMatchObject({ ok: true });
       expect(m.usage).toEqual([]);
     });
@@ -330,5 +344,87 @@ describe('AiGatewayService (cadena de proveedores)', () => {
       await gateway.run({ accountId: 'acc', task: 'REPLY' }, req); // en atención p1 se intenta igual
       expect(by.p1.call).toHaveBeenCalledTimes(2);
     });
+  });
+});
+describe('D5 · IA de arranque', () => {
+  it('el tope sale de la fila del plan de la cuenta, no de la variable única', async () => {
+    const dentro = setup({ steps: cadena3, planCap: 5, platformUsedToday: 4 });
+    await expect(dentro.gateway.run(ctx, req)).resolves.toMatchObject({ provider: 'p1' });
+    const lleno = setup({ steps: cadena3, planCap: 5, platformUsedToday: 5 });
+    await expect(lleno.gateway.run(ctx, req)).rejects.toBeInstanceOf(AiDailyCapExceededError);
+  });
+
+  it('un plan sin fila usa AI_PLATFORM_DAILY_CAP', async () => {
+    const lleno = setup({ steps: cadena3, planCap: null, platformUsedToday: 3 });
+    await expect(lleno.gateway.run(ctx, req)).rejects.toBeInstanceOf(AiDailyCapExceededError);
+  });
+
+  it('el día se cuenta con la hora de la cuenta: medianoche de Bogotá = 05:00 UTC', () => {
+    const ahora = new Date('2026-12-14T03:30:00Z'); // en Bogotá aún es 13 de diciembre, 22:30
+    expect(startOfDayInZone('America/Bogota', ahora).toISOString()).toBe('2026-12-13T05:00:00.000Z');
+    expect(startOfDayInZone('Zona/Inventada', ahora).toISOString()).toBe('2026-12-13T05:00:00.000Z');
+  });
+
+  it('una cuenta de cliente sin llaves en el servidor NO responde con la IA de prueba', async () => {
+    const { gateway, by } = setup({ withoutPlatformKey: POR_DEFECTO, internal: false });
+    await expect(gateway.run(ctx, req)).rejects.toBeInstanceOf(AiUnavailableError);
+    expect(by.mock.call).not.toHaveBeenCalled();
+  });
+
+  it('una cuenta de cliente sin llaves recibe la cadena vacía, no la IA de prueba', async () => {
+    const { gateway } = setup({ withoutPlatformKey: POR_DEFECTO, internal: false });
+    expect(await gateway.resolveChain('acc')).toEqual([]);
+  });
+
+  it('probar la IA de prueba desde una cuenta de cliente se rechaza; desde una interna se permite', async () => {
+    const cliente = setup({ steps: [], internal: false });
+    expect(await cliente.gateway.probe('mock', 'mock-small', undefined, 'acc')).toMatchObject({ ok: false, error: expect.stringContaining('equipo interno') });
+    const interna = setup({ steps: [], internal: true });
+    expect(await interna.gateway.probe('mock', 'mock-small', undefined, 'acc')).toMatchObject({ ok: true });
+  });
+
+  it('una cuenta interna del equipo sin llaves sí usa la IA de prueba', async () => {
+    const { gateway } = setup({ withoutPlatformKey: POR_DEFECTO, internal: true });
+    await expect(gateway.run(ctx, req)).resolves.toMatchObject({ provider: 'mock' });
+  });
+
+  it('si fallan los pasos propios, responde la IA de arranque (marcada como respaldo)', async () => {
+    const { gateway, by } = setup({ steps: [{ provider: 'p1', model: 'm1', apiKey: 'k' }], fails: ['p1'] });
+    const r = await gateway.run(ctx, req);
+    expect(r).toMatchObject({ provider: 'groq', isFallback: true });
+    expect(by.groq.call).toHaveBeenCalled();
+  });
+});
+
+describe('D5 · etiquetar y resumir en chats atendidos por una persona no gastan tope', () => {
+  it('con el tope agotado, etiquetar un chat atendido por una persona sigue funcionando y no cuenta para el tope', async () => {
+    const { gateway, usage } = setup({ steps: cadena3, planCap: 5, platformUsedToday: 5 });
+    const r = await gateway.run({ accountId: 'acc', task: 'TAG', humanAttended: true }, req);
+    expect(r.provider).toBe('p1');
+    expect(usage[0]).toMatchObject({ usesPlatformKey: true, countsForCap: false });
+  });
+
+  it('resumir un chat atendido por una persona tampoco gasta tope', async () => {
+    const { gateway, usage } = setup({ steps: cadena3, planCap: 5, platformUsedToday: 5 });
+    await gateway.run({ accountId: 'acc', task: 'SUMMARIZE', humanAttended: true }, req);
+    expect(usage[0].countsForCap).toBe(false);
+  });
+
+  it('etiquetar un chat que atiende la IA sí gasta tope (y se bloquea al agotarse)', async () => {
+    const { gateway } = setup({ steps: cadena3, planCap: 5, platformUsedToday: 5 });
+    await expect(gateway.run({ accountId: 'acc', task: 'TAG', humanAttended: false }, req)).rejects.toBeInstanceOf(AiDailyCapExceededError);
+  });
+
+  it('responder y sugerir siguen gastando tope aunque atienda una persona', async () => {
+    for (const task of ['REPLY', 'SUGGEST'] as const) {
+      const { gateway } = setup({ steps: cadena3, planCap: 5, platformUsedToday: 5 });
+      await expect(gateway.run({ accountId: 'acc', task, humanAttended: true }, req)).rejects.toBeInstanceOf(AiDailyCapExceededError);
+    }
+  });
+
+  it('el conteo del día solo suma las llamadas que cuentan para el tope', async () => {
+    const { gateway, prisma } = setup({ steps: cadena3, platformUsedToday: 0 });
+    await gateway.run(ctx, req);
+    expect(prisma.aiUsage.count).toHaveBeenCalledWith({ where: expect.objectContaining({ countsForCap: true, usesPlatformKey: true, success: true }) });
   });
 });

@@ -59,9 +59,10 @@ describe('Esquema de las sugerencias de la IA (T001)', () => {
     creadas.push((await sugerencia(conversationId)).id);
   });
 
-  it('el modo entrenamiento nace apagado en la configuración del agente', async () => {
-    const config = await prisma.aiAgentConfig.upsert({ where: { accountId }, create: { accountId }, update: {} });
-    expect(config.trainingMode).toBe(false);
+  it('la columna del modo entrenamiento es false por defecto; la cuenta nueva lo enciende al crearse (D5)', async () => {
+    const filas = await prisma.$queryRaw<{ column_default: string }[]>`
+      SELECT column_default FROM information_schema.columns WHERE table_name = 'AiAgentConfig' AND column_name = 'trainingMode'`;
+    expect(filas[0]?.column_default).toBe('false');
   });
 
   it('al borrar la cuenta o la conversación se borran sus propuestas (llaves foráneas en cascada)', async () => {

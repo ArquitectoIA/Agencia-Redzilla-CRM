@@ -315,3 +315,15 @@ Context   — La ficha pide un botón fijo que abra WhatsApp y además un texto 
 Options    — (a) el botón salta directo a WhatsApp y el texto va en otra pantalla; (b) el botón abre un cuadrito con el enlace y el texto.
 Decision   — (b). En celular sube desde abajo. El número se incrusta al compilar (`NEXT_PUBLIC_SOPORTE_WHATSAPP`) hasta que A7 lo deje cambiar desde el administrador.
 Why        — El texto y el enlace del grupo quedan donde la persona pide ayuda, con un toque más.
+
+## 2026-12-13 — U11: etapas de la ficha en celular  (feature: u11-etapas-ficha-celular)
+Context   — En celular las etapas con nombre no caben en una fila y los textos se montan. La tarea pide ver «la etapa actual y el número de las demás».
+Options    — (a) círculos numerados sin nombre; (b) un contador «+N». En el panel del Embudo en computador (angosto): solo círculos, o conservar los nombres.
+Decision   — (a), elegido por la persona. En computador el panel conserva los nombres mientras quepan sin montarse (variante `con-nombres`); la persona dejó esa parte a criterio («como quede mejor»).
+Why        — Con círculos se puede seguir moviendo de etapa de un toque. Como el número no dice el nombre, al mover sale un aviso con la etapa y en computador el nombre aparece al pasar el mouse.
+
+## 2026-12-14 — D5: IA de arranque (tope por plan, cuenta interna, entrenamiento)
+Context   — La IA de arranque usaba un tope único para todas las cuentas, caía a la IA de prueba si faltaban llaves en el servidor, no distinguía «tope agotado» de «IA caída» y la cuenta nueva nacía respondiendo sola.
+Decision   — (1) La cuenta nueva nace en modo entrenamiento: la IA propone y una persona envía. (2) Tabla `PlanAiCap` (plan → tope diario) con un tope por plan; un plan sin fila usa `AI_PLATFORM_DAILY_CAP`. Plan Básico: 400 llamadas al día (decidido por la persona responsable; cálculo: máx. 50 chats al día, unas 6 a 8 respuestas por chat más etiquetas y resúmenes; se revisa con las primeras 10 cuentas). (3) Campo `Account.internalTeam`: solo esas cuentas pueden responder con la IA de prueba; a un cliente sin IA disponible se le avisa. (4) Si fallan los pasos propios de una cuenta, responde la IA de arranque. (5) El día del tope se cuenta con la zona horaria de la cuenta. (6) Al agotarse el tope el chat pasa a una persona con un aviso y el botón «Conectar mi IA». (7) Etiquetar y resumir un chat que atiende una persona no gasta tope (`AiUsage.countsForCap`); responder y sugerir sí.
+Why        — El PRD (M10) pide IA real desde el primer chat, tope diario por plan, respaldo con la de arranque y que la IA de prueba nunca responda a un cliente real.
+Pendiente  — Acordar con Edwin (A6) que `PlanAiCap` sea la tabla única que él hará editable; falta que el cliente vea y acepte que Gemini y OpenRouter gratis pueden usar sus conversaciones.

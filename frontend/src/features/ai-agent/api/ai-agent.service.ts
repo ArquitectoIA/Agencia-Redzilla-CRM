@@ -34,6 +34,7 @@ export interface ProvidersView {
   usesAttentionChain: boolean;
   isDefault: boolean;
   usingTestAi: boolean;
+  noAiAvailable: boolean;
   chain: ChainStepView[];
   catalog: ProviderCatalogEntry[];
 }
