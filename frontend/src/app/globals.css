@@ -7,6 +7,17 @@
  */
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Etapas de la ficha: se escriben con su nombre si el contenedor es ancho, o si es un computador y el panel da para que no se monten. */
+@custom-variant con-nombres {
+  @container (width >= 28rem) {
+    @slot;
+  }
+  @media (width >= 64rem) {
+    @container (width >= 22rem) {
+      @slot;
+    }
+  }
+}
 
 :root {
   --brand: #e52228;
