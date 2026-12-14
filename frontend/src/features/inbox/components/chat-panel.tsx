@@ -34,6 +34,8 @@ import { ContactSidebar, type ModoFicha } from "./contact-sidebar";
 import { MessageBubble, type AccionesDeMensaje } from "./message-bubble";
 import { MAX_MENSAJES_REENVIO } from "../lib/reenviar";
 import { NextMessageBar } from "./next-message-bar";
+import { AvisoIaAgotada } from "./aviso-ia-agotada";
+import { iaAgotadaEnChat } from "../lib/ia-agotada";
 import { ReenviarDialogo } from "./reenviar-dialogo";
 import { WindowCountdown } from "./window-countdown";
 
@@ -500,6 +502,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
           </div>
         ) : null}
         {enCelular && !idsMarcados ? insignias : null}
+        {!idsMarcados && iaAgotadaEnChat(conversation.aiState, messages) ? <AvisoIaAgotada /> : null}
         <div hidden={!!idsMarcados}>
           <Composer key={conversation.id} manejoRef={composer} conversation={conversation} readOnly={readOnly} cita={citado} onQuitarCita={() => setCitaElegida(null)} />
         </div>
