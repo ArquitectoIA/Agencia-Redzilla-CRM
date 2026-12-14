@@ -1,9 +1,8 @@
 "use client";
 
-import { Check } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { useContactMutations } from "../hooks/use-contacts";
 import { STATUS_LABEL, type Person, type PersonStatus } from "../types";
+import { PasoAPaso } from "./paso-a-paso";
 
 const ETAPAS: PersonStatus[] = ["NEW", "INTERESTED", "CUSTOMER"];
 
@@ -33,29 +32,15 @@ export function ProgresoCliente({ person, puedeEditar, ahora }: { person: Person
 
   return (
     <div className="mt-5 border-t border-border pt-4">
-      <ol className="flex items-start" aria-label="Etapa del cliente">
-        {ETAPAS.map((e, i) => {
-          const hecha = !perdido && i < actual;
-          const esActual = !perdido && i === actual;
-          return (
-            <li key={e} className="relative flex flex-1 flex-col items-center text-center">
-              {i > 0 ? <span className={cn("absolute top-3.5 right-1/2 h-0.5 w-full -translate-y-1/2", !perdido && i <= actual ? "bg-brand" : "bg-border")} aria-hidden /> : null}
-              <button
-                type="button"
-                disabled={!puedeEditar || m.update.isPending || e === person.status}
-                onClick={() => m.update.mutate({ status: e })}
-                aria-current={esActual ? "step" : undefined}
-                aria-label={`${STATUS_LABEL[e]}${esActual ? " (etapa actual)" : ""}`}
-                className={cn("relative z-10 grid size-7 place-items-center rounded-full border-2 text-[11px] font-bold transition", hecha || esActual ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface text-muted", esActual && "ring-4 ring-brand/20", puedeEditar && !esActual && "hover:border-brand/60")}
-              >
-                {hecha ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
-              </button>
-              <span className={cn("mt-1.5 text-[12.5px]", esActual ? "font-semibold text-foreground" : "text-muted")}>{STATUS_LABEL[e]}</span>
-              {esActual ? <span className="text-[11.5px] text-muted">Lleva {llevaTiempo(desde, ahora)}</span> : null}
-            </li>
-          );
-        })}
-      </ol>
+      <PasoAPaso
+        etiqueta="Etapa del cliente"
+        pasos={ETAPAS.map((e, i) => ({ id: e, nombre: STATUS_LABEL[e], hecha: !perdido && i < actual, actual: !perdido && i === actual, lineaLlena: !perdido && i <= actual }))}
+        lleva={llevaTiempo(desde, ahora)}
+        onElegir={(id) => m.update.mutate({ status: id as PersonStatus })}
+        deshabilitado={!puedeEditar}
+        ocupado={m.update.isPending}
+        moviendo={m.update.isPending ? m.update.variables?.status : undefined}
+      />
       {perdido ? (
         <p className="mt-3 rounded-lg bg-red-500/8 px-3 py-1.5 text-center text-[12.5px] font-medium text-red-600">
           Cliente perdido · hace {llevaTiempo(desde, ahora)}. Toca una etapa para recuperarlo.

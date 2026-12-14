@@ -2,15 +2,14 @@
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
 import { CloseDealDialog } from "@/features/pipeline/components/close-deal-dialog";
 import { pipelineKeys, usePipelines } from "@/features/pipeline/hooks/use-pipeline";
 import { pipelineService } from "@/features/pipeline/api/pipeline.service";
 import type { MoveInput, Opportunity, Stage } from "@/features/pipeline/types";
-import { cn } from "@/lib/utils";
 import { contactKeys } from "../hooks/use-contacts";
+import { PasoAPaso } from "./paso-a-paso";
 import { ProgresoCliente, llevaTiempo } from "./progreso-cliente";
 import type { Person } from "../types";
 
@@ -26,7 +25,10 @@ export function EmbudoContacto({ person, oportunidades, puedeEditar, ahora }: { 
   const [cierre, setCierre] = useState<{ opp: Opportunity; stage: Stage } | null>(null);
   const mover = useMutation({
     mutationFn: (v: { id: string } & MoveInput) => pipelineService.move(v.id, v),
-    onSuccess: () => {
+    onSuccess: (_, v) => {
+      const destino = embudos?.flatMap((p) => p.stages).find((s) => s.id === v.stageId);
+      // Arriba, para no tapar la barra inferior del celular; el círculo no lleva nombre y así se confirma a dónde fue.
+      if (destino) toast.success(`Movido a ${destino.name}`, { position: "top-center" });
       qc.invalidateQueries({ queryKey: contactKeys.all(acc) });
       qc.invalidateQueries({ queryKey: pipelineKeys.all(acc) });
       setCierre(null);
@@ -54,29 +56,17 @@ export function EmbudoContacto({ person, oportunidades, puedeEditar, ahora }: { 
             };
             return (
               <div key={o.id}>
-                <ol className="scroll-brand flex items-start overflow-x-auto px-1 pt-1.5 pb-1" aria-label={`Etapas de ${embudo?.name ?? "el embudo"}`}>
-                  {recorrido.map((s, i) => {
-                    const hecha = !enPerdida && i < actual;
-                    const esActual = !enPerdida && i === actual;
-                    return (
-                      <li key={s.id} className="relative flex min-w-[3.1rem] flex-1 flex-col items-center text-center @md:min-w-[5rem]">
-                        {i > 0 ? <span className={cn("absolute top-3.5 right-1/2 h-0.5 w-full -translate-y-1/2", !enPerdida && i <= actual ? "linea-llena bg-brand" : "bg-border")} style={!enPerdida && i <= actual ? { animationDelay: `${(i - 1) * 160}ms` } : undefined} aria-hidden /> : null}
-                        <button
-                          type="button"
-                          disabled={!puedeEditar || mover.isPending || esActual}
-                          onClick={() => elegir(s)}
-                          aria-current={esActual ? "step" : undefined}
-                          aria-label={`${s.name}${esActual ? " (etapa actual)" : ""}`}
-                          className={cn("relative z-10 grid size-7 place-items-center rounded-full border-2 text-[11px] font-bold transition", hecha || esActual ? "border-brand bg-brand text-brand-foreground" : "border-border bg-surface text-muted", esActual && "etapa-late ring-4 ring-brand/20", puedeEditar && !esActual && "cursor-pointer hover:border-brand/60")}
-                        >
-                          {hecha ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
-                        </button>
-                        <span className={cn("mt-1.5 px-0.5 text-[11.5px] leading-tight break-words @md:px-1 @md:text-[12.5px]", esActual ? "font-semibold text-foreground" : "text-muted")}>{s.name}</span>
-                        {esActual ? <span className="text-[11.5px] text-muted">Lleva {llevaTiempo(o.stageEnteredAt, ahora)}</span> : null}
-                      </li>
-                    );
-                  })}
-                </ol>
+                {oportunidades.length > 1 && embudo ? <p className="mb-1 text-center text-[12px] font-semibold text-muted con-nombres:hidden">{embudo.name}</p> : null}
+                <PasoAPaso
+                  etiqueta={`Etapas de ${embudo?.name ?? "el embudo"}`}
+                  pasos={recorrido.map((s, i) => ({ id: s.id, nombre: s.name, hecha: !enPerdida && i < actual, actual: !enPerdida && i === actual, lineaLlena: !enPerdida && i <= actual }))}
+                  lleva={llevaTiempo(o.stageEnteredAt, ahora)}
+                  onElegir={(id) => elegir(recorrido.find((s) => s.id === id)!)}
+                  deshabilitado={!puedeEditar}
+                  ocupado={mover.isPending}
+                  moviendo={mover.isPending && mover.variables?.id === o.id ? mover.variables.stageId : undefined}
+                  animado
+                />
                 {enPerdida ? (
                   <p className="mt-3 rounded-lg bg-red-500/8 px-3 py-1.5 text-center text-[12.5px] font-medium text-red-600">
                     Cliente perdido · hace {llevaTiempo(o.stageEnteredAt, ahora)}
