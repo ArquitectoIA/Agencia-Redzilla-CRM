@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { abrir, expect, modoNota, test } from "./fixtures";
+import { abrir, expect, modoNota, test, simularVentana } from "./fixtures";
 
 /**
  * Soltar archivos sobre el chat para adjuntarlos. Un formato que WhatsApp no admite (por ejemplo un video MOV) se rechaza con
@@ -96,9 +96,9 @@ test.describe("Soltar archivos sobre el chat", () => {
   });
 
   test("con la ventana de 24 h cerrada no se adjunta y se avisa; un formato inválido igual se explica", async ({ app }) => {
-    await permitirEscribir(app, false);
+    await simularVentana(app, false);
     await abrir(app, "/bandeja?vista=todas");
-    await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Jorge Ramírez/ }).click();
+    await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
     const aviso = app.getByText("La ventana de 24 horas está cerrada");
     await expect(aviso).toBeVisible();
     await soltar(app, aviso, [{ name: "a.pdf", type: "application/pdf", contenido: "%PDF-1.7\n" }]);

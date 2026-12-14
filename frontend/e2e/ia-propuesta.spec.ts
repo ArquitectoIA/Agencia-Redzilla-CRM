@@ -11,6 +11,8 @@ const carlos = /Carlos Andrés Pérez/;
 const PROPUESTA = "Hola Carlos, con gusto te ayudo con tu pedido.";
 
 async function prepararChat(page: Page, estado: { propuesta: boolean; descartes: number; envios: number }) {
+  // El borrador simulado se devuelve al recargar, como haría el servidor.
+  let borrador: string | null = null;
   await page.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
     if (route.request().method() !== "GET") return route.fallback();
     try {
@@ -19,6 +21,7 @@ async function prepararChat(page: Page, estado: { propuesta: boolean; descartes:
       if (json?.send) {
         json.send = { canSend: true, reason: null };
         json.window = { applies: true, expiresAt: null, isOpen: true };
+        json.draft = borrador;
       }
       await route.fulfill({ response: res, json });
     } catch {
@@ -26,7 +29,10 @@ async function prepararChat(page: Page, estado: { propuesta: boolean; descartes:
     }
   });
   // La app guarda en el servidor lo que se escribe (borrador): se simula para no dejar texto en los chats reales.
-  await page.route(/\/api\/conversations\/[a-z0-9]+\/draft$/, (route) => route.fulfill({ status: 204 }));
+  await page.route(/\/api\/conversations\/[a-z0-9]+\/draft$/, async (route) => {
+    borrador = (route.request().postDataJSON() as { text?: string } | null)?.text || null;
+    await route.fulfill({ status: 204 });
+  });
   await page.route(/\/api\/ai\/conversations\/[a-z0-9]+\/suggestion$/, async (route) => {
     const metodo = route.request().method();
     if (metodo === "DELETE") {

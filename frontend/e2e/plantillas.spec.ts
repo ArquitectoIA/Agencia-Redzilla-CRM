@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, test } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, test, abrirSelectorDePlantillas, simularVentana } from "./fixtures";
 
 /** Plantillas de Meta, parte 1 (spec plantillas-meta): elegir, ver, llenar y enviar. */
 async function abrirChat(page: Page, nombre: RegExp, vista = "todas") {
@@ -67,7 +67,7 @@ test.describe("Plantillas en la conversación", () => {
   test("A5 y A9: con la ventana abierta se ve la vista previa, llega con el nombre y exige todos los datos", async ({ app }) => {
     await ventanaAbierta(app);
     await abrirChat(app, /Carlos Andrés Pérez/);
-    await app.getByRole("button", { name: "Plantillas" }).click();
+    await abrirSelectorDePlantillas(app);
     await selector(app).getByRole("button", { name: /seguimiento_general/ }).click();
     const dato = selector(app).getByRole("textbox", { name: "Dato 1" });
     await expect(dato).toHaveValue("Carlos");
@@ -83,7 +83,7 @@ test.describe("Plantillas en la conversación", () => {
     await app.route("**/api/conversations/*/templates", (route) => route.fulfill({ json: [completa] }));
     await ventanaAbierta(app);
     await abrirChat(app, /Carlos Andrés Pérez/);
-    await app.getByRole("button", { name: "Plantillas" }).click();
+    await abrirSelectorDePlantillas(app);
     await selector(app).getByRole("button", { name: /pedido_listo/ }).click();
     const vista = selector(app).getByRole("group", { name: "Vista previa" });
     for (const texto of ["Pedido Encabezado · dato 1", "Hola Carlos, sale el Dato 2.", "Equipo Redzilla", "Confirmar", "Cambiar fecha"]) await expect(vista).toContainText(texto);
@@ -101,7 +101,7 @@ test.describe("Plantillas en la conversación", () => {
   test("A23: las promociones llevan su etiqueta", async ({ app }) => {
     await ventanaAbierta(app);
     await abrirChat(app, /Carlos Andrés Pérez/);
-    await app.getByRole("button", { name: "Plantillas" }).click();
+    await abrirSelectorDePlantillas(app);
     await expect(selector(app).getByRole("button", { name: /reactivacion/ })).toContainText("Promoción");
     await expect(selector(app).getByRole("button", { name: /seguimiento_general/ })).not.toContainText("Promoción");
   });
@@ -113,7 +113,7 @@ test.describe("Plantillas en la conversación", () => {
       await route.fulfill({ response: respuesta, json: { ...conversacion, person: { ...conversacion.person, name: null }, send: { canSend: true, reason: null }, window: { applies: true, expiresAt: null, isOpen: true } } });
     });
     await abrirChat(app, /Carlos Andrés Pérez/);
-    await app.getByRole("button", { name: "Plantillas" }).click();
+    await abrirSelectorDePlantillas(app);
     await selector(app).getByRole("button", { name: /seguimiento_general/ }).click();
     await expect(selector(app).getByRole("textbox", { name: "Dato 1" })).toHaveValue("");
     await expect(enviar(app)).toBeDisabled();
@@ -123,7 +123,7 @@ test.describe("Plantillas en la conversación", () => {
     const enviados = await interceptarEnvio(app);
     await ventanaAbierta(app);
     await abrirChat(app, /Carlos Andrés Pérez/);
-    await app.getByRole("button", { name: "Plantillas" }).click();
+    await abrirSelectorDePlantillas(app);
     await selector(app).getByRole("button", { name: /aviso_horario/ }).click();
     await expect(selector(app).getByRole("textbox")).toHaveCount(0);
     await enviar(app).click();
@@ -133,8 +133,8 @@ test.describe("Plantillas en la conversación", () => {
 
   test("A13 y A16: con la ventana cerrada se elige, se llena y se envía, sin desplazamiento horizontal", async ({ app }) => {
     const enviados = await interceptarEnvio(app);
-    // La conversación de Jorge tiene su último mensaje de hace tres días.
-    await abrirChat(app, /Jorge Ramírez/);
+    await simularVentana(app, false);
+    await abrirChat(app, /Carlos Andrés Pérez/);
     await expect(app.getByRole("button", { name: "Elegir plantilla" })).toBeVisible();
     await expect(app.getByPlaceholder(/Escribe un mensaje/)).toHaveCount(0);
     await app.getByRole("button", { name: "Elegir plantilla" }).click();
