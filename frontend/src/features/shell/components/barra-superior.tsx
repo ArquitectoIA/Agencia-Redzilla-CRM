@@ -18,6 +18,7 @@ import { aplicarModoCompacto } from "../modo-compacto";
 import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import { TEXTO_DEL_PLAN } from "./plan-estado";
 import { useBarra, type FuncionDeBarra } from "../store/barra.store";
+import { BotonAyuda, IconoDeAyuda, VERDE_DE_AYUDA } from "./boton-ayuda";
 
 /** Funciones de la derecha. «Notificaciones» hace algo real (el tono de mensaje nuevo); aquí se sumarán las que se decidan. */
 const FUNCIONES: { id: FuncionDeBarra; label: string; icon: LucideIcon }[] = [
@@ -110,6 +111,11 @@ export function BarraSuperior() {
           </button>
         ) : null}
         <div className="ml-auto flex shrink-0 items-center gap-5 pl-4 text-white">
+          {/* Ayuda, resaltada. En tableta (se toca con el dedo) mide 44 px; en computador, algo menos. */}
+          <BotonAyuda className={cn("inline-flex h-11 items-center gap-2 rounded-lg px-3.5 font-bold transition hover:brightness-110 lg:h-9", VERDE_DE_AYUDA)}>
+            <IconoDeAyuda />
+            Ayuda
+          </BotonAyuda>
           {FUNCIONES.map(({ id, label, icon: Icono }) => (
             <label key={id} className={cn("flex cursor-pointer items-center gap-2 transition-opacity duration-500", !activas[id] && "opacity-55")}>
               <Icono className="size-4" aria-hidden />

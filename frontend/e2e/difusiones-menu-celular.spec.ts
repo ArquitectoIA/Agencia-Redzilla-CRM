@@ -14,7 +14,7 @@ test.describe("Difusiones en el menú del celular", () => {
 
     test("el menú Perfil ofrece Difusiones y lleva a la lista", async ({ app }, info) => {
       await abrir(app, "/inicio");
-      await app.getByRole("button", { name: "Mi perfil" }).click();
+      await app.getByRole("button", { name: "Perfil y más secciones" }).click();
       const entrada = app.getByRole("menuitem", { name: "Difusiones" });
       await expect(entrada).toBeVisible();
       await app.screenshot({ path: `e2e/capturas/difusiones-lista/${info.project.name}-menu-perfil.png` });
@@ -29,7 +29,7 @@ test.describe("Difusiones en el menú del celular", () => {
 
     test("el menú Perfil no ofrece Difusiones", async ({ app }) => {
       await abrir(app, "/inicio");
-      await app.getByRole("button", { name: "Mi perfil" }).click();
+      await app.getByRole("button", { name: "Perfil y más secciones" }).click();
       await expect(app.getByRole("menuitem", { name: "Cerrar sesión" })).toBeVisible();
       await expect(app.getByRole("menuitem", { name: "Difusiones" })).toHaveCount(0);
     });

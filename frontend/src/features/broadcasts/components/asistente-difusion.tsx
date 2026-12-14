@@ -231,8 +231,7 @@ function Asistente() {
         ) : null}
       </Card>
 
-      {/* El margen extra deja libre el botón de ayuda, que flota en esa esquina. */}
-      <div className="flex flex-wrap items-center justify-between gap-3 max-md:pb-16 md:pr-16">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Button type="button" variant="ghost" onClick={salir} disabled={crear.isPending}>
           Cancelar
         </Button>
