@@ -10,6 +10,8 @@ import type { AiRole, ChainStepInput, ChainStepView, Provider, ProviderTestResul
 const MAX_PASOS = 5;
 
 /** El proveedor de mentira se llama «mock» por dentro; en pantalla es la IA de prueba. */
+/** En celular todo botón mide al menos 44 px (estándar táctil); en computador conserva su tamaño. */
+const TACTIL = "max-md:min-h-11 max-md:min-w-11";
 const nombreDe = (p: string) => (p === "mock" ? "IA de prueba" : p);
 
 /** Los dos roles de la IA, con la explicación de una línea que ve quien configura. */
@@ -102,7 +104,7 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
           <p data-testid="usa-cadena-de-atencion" className="text-sm text-muted">
             Usa la misma cadena de proveedores que la atención al cliente. Crea una propia si quieres otro orden, otros modelos o tu propia llave.
           </p>
-          <Button size="sm" onClick={crearPropia}>
+          <Button className={TACTIL} size="sm" onClick={crearPropia}>
             <Plus /> Crear una cadena propia
           </Button>
         </div>
@@ -118,11 +120,11 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
         action={
           <div className="flex flex-wrap justify-end gap-2">
             {role === "INTERNO" ? (
-              <Button size="sm" variant="ghost" onClick={() => window.confirm("Se borrará la cadena propia del trabajo interno y las llaves guardadas en ella. ¿Seguir?") && guardar.mutate([])} loading={guardar.isPending} disabled={creando}>
+              <Button className={TACTIL} size="sm" variant="ghost" onClick={() => window.confirm("Se borrará la cadena propia del trabajo interno y las llaves guardadas en ella. ¿Seguir?") && guardar.mutate([])} loading={guardar.isPending} disabled={creando}>
                 Usar la cadena de atención al cliente
               </Button>
             ) : null}
-            <Button variant="primary" size="sm" data-testid="guardar-proveedores" onClick={enviar} disabled={!sucio || filas.some((f) => !f.model.trim())} loading={guardar.isPending}>
+            <Button className={TACTIL} variant="primary" size="sm" data-testid="guardar-proveedores" onClick={enviar} disabled={!sucio || filas.some((f) => !f.model.trim())} loading={guardar.isPending}>
               Guardar proveedores
             </Button>
           </div>
@@ -130,14 +132,14 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
       />
       <div className="space-y-3 p-5">
         {data.noAiAvailable ? (
-          <p data-testid="sin-ia-disponible" role="alert" className="flex items-start gap-2 break-words rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">
-            <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+          <p data-testid="sin-ia-disponible" role="alert" className="flex items-start gap-2 break-words rounded-lg bg-warning/10 px-3 py-2 text-sm text-foreground">
+            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" />
             <span className="min-w-0">No hay IA disponible en esta cuenta. Mientras no conectes una, los chats pasan a una persona del equipo. Agrega un proveedor con tu propia llave para que la IA responda.</span>
           </p>
         ) : null}
         {data.usingTestAi ? (
-          <p data-testid="ia-de-prueba" className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">
-            <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+          <p data-testid="ia-de-prueba" className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm text-foreground">
+            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" />
             Esta cuenta usa una IA de prueba: responde con frases simples y no entiende de verdad. Agrega un proveedor real para que la IA sirva.
           </p>
         ) : null}
@@ -154,13 +156,13 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
                 <span className="text-sm text-muted">{entrada?.label ?? nombreDe(f.provider)}</span>
                 {gratuito ? <Badge tone="success">Gratuito</Badge> : f.hasOwnKey || f.nuevaLlave ? <Badge tone="brand">Llave propia</Badge> : null}
                 <div className="ml-auto flex items-center gap-1">
-                  <Button size="icon" variant="ghost" aria-label="Subir" disabled={i === 0} onClick={() => mover(i, -1)}>
+                  <Button className={TACTIL} size="icon" variant="ghost" aria-label="Subir" disabled={i === 0} onClick={() => mover(i, -1)}>
                     <ArrowUp />
                   </Button>
-                  <Button size="icon" variant="ghost" aria-label="Bajar" disabled={i === filas.length - 1} onClick={() => mover(i, 1)}>
+                  <Button className={TACTIL} size="icon" variant="ghost" aria-label="Bajar" disabled={i === filas.length - 1} onClick={() => mover(i, 1)}>
                     <ArrowDown />
                   </Button>
-                  <Button size="icon" variant="ghost" aria-label="Quitar" disabled={filas.length <= 1} onClick={() => setFilas((fs) => fs.filter((x) => x.clave !== f.clave))}>
+                  <Button className={TACTIL} size="icon" variant="ghost" aria-label="Quitar" disabled={filas.length <= 1} onClick={() => setFilas((fs) => fs.filter((x) => x.clave !== f.clave))}>
                     <Trash2 />
                   </Button>
                 </div>
@@ -199,7 +201,7 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
                       <Input type="password" aria-label="Llave propia" value={f.nuevaLlave} onChange={(e) => cambia(f.clave, { nuevaLlave: e.target.value })} placeholder={f.hasOwnKey ? "Pega una nueva para reemplazarla" : "Pega tu llave (opcional)"} className="pl-9" />
                     </div>
                     {f.hasOwnKey && !f.quitarLlave ? (
-                      <Button size="sm" variant="ghost" onClick={() => cambia(f.clave, { quitarLlave: true, nuevaLlave: "" })}>
+                      <Button className={TACTIL} size="sm" variant="ghost" onClick={() => cambia(f.clave, { quitarLlave: true, nuevaLlave: "" })}>
                         Quitar llave
                       </Button>
                     ) : null}
@@ -208,12 +210,12 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
               ) : null}
               {usaDatos ? (
                 <p data-testid="aviso-datos" className="flex items-start gap-2 text-[13px] text-warning">
-                  <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+                  <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" />
                   El plan gratuito de este proveedor puede usar los mensajes que le enviamos para mejorar sus productos. Para datos sensibles, pon una llave propia de pago.
                 </p>
               ) : null}
               <div className="flex flex-wrap items-center gap-3">
-                <Button size="sm" variant="secondary" onClick={() => probarFila(i, f)} loading={probar.isPending && probar.variables?.model === f.model && probar.variables?.provider === f.provider}>
+                <Button className={TACTIL} size="sm" variant="secondary" onClick={() => probarFila(i, f)} loading={probar.isPending && probar.variables?.model === f.model && probar.variables?.provider === f.provider}>
                   <Zap /> Probar
                 </Button>
                 {resultado ? (
@@ -225,7 +227,7 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
             </div>
           );
         })}
-        <Button
+        <Button className={TACTIL}
           size="sm"
           variant="ghost"
           disabled={filas.length >= MAX_PASOS}

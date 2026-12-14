@@ -136,6 +136,11 @@ export class AgentService {
         });
         return;
       }
+      // El análisis en segundo plano sin IA no es un fallo del trabajo: no hay nada que analizar y nadie espera respuesta.
+      if (err instanceof AiUnavailableError || err instanceof AiBudgetExceededError) {
+        this.logger.debug(`Análisis omitido en la cuenta ${accountId}: la IA no está disponible`);
+        return;
+      }
       throw err;
     }
 

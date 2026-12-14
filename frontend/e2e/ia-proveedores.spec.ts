@@ -119,6 +119,10 @@ test.describe("Proveedores de IA (dueño)", () => {
       await expect(aviso).toBeVisible();
       expect(await app.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
+    // En celular todo botón de la tarjeta mide al menos 44 px (estándar táctil).
+    await app.setViewportSize({ width: 375, height: 812 });
+    const chicos = await app.getByTestId("proveedores-atencion").locator("button, a").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent && (e.getBoundingClientRect().height < 44 || e.getBoundingClientRect().width < 44)).map((e) => e.textContent?.trim() || e.getAttribute("aria-label")));
+    expect(chicos).toEqual([]);
   });
 
   test("subir un paso cambia el orden y «Guardar» envía la cadena de atención en ese orden, sin llaves que no se tocaron", async ({ app }) => {
