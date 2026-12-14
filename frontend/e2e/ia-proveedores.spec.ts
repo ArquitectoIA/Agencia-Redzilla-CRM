@@ -18,8 +18,8 @@ const paso = (position: number, provider: string, model: string, extra: Partial<
   return { id: null, position, provider, model, hasOwnKey: false, keyMask: null, free: info?.free ?? false, mayUseData: info?.mayUseData ?? false, ...extra };
 };
 const porDefecto = () => [paso(0, "groq", "llama-3.3-70b-versatile"), paso(1, "gemini", "gemini-2.0-flash"), paso(2, "openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free")];
-const vista = (chain: Paso[], extra: Record<string, unknown> = {}) => ({ role: "ATENCION", usesAttentionChain: false, isDefault: chain.every((c) => c.id === null), usingTestAi: false, chain, catalog: catalogo, ...extra });
-const internaUsaAtencion = () => ({ role: "INTERNO", usesAttentionChain: true, isDefault: false, usingTestAi: false, chain: [], catalog: catalogo });
+const vista = (chain: Paso[], extra: Record<string, unknown> = {}) => ({ role: "ATENCION", usesAttentionChain: false, isDefault: chain.every((c) => c.id === null), usingTestAi: false, noAiAvailable: false, chain, catalog: catalogo, ...extra });
+const internaUsaAtencion = () => ({ role: "INTERNO", usesAttentionChain: true, isDefault: false, usingTestAi: false, noAiAvailable: false, chain: [], catalog: catalogo });
 
 const RUTA = /\/api\/ai\/providers(\?.*)?$/;
 const rolDe = (url: string) => new URL(url).searchParams.get("role") ?? "ATENCION";
@@ -106,6 +106,19 @@ test.describe("Proveedores de IA (dueño)", () => {
     await app.route(RUTA, (r) => r.fulfill({ json: rolDe(r.request().url()) === "INTERNO" ? { ...internaUsaAtencion(), usingTestAi: true } : vista([paso(0, "mock", "mock-small", { free: false })], { usingTestAi: true }) }));
     await abrir(app, "/agente-ia?pestana=proveedores");
     await expect(app.getByTestId("proveedores-atencion").getByTestId("ia-de-prueba")).toContainText("IA de prueba");
+  });
+
+  test("sin IA disponible la cuenta lo dice completo, también en celular", async ({ app }) => {
+    await app.route(RUTA, (r) => r.fulfill({ json: rolDe(r.request().url()) === "INTERNO" ? { ...internaUsaAtencion(), noAiAvailable: true } : vista([], { noAiAvailable: true, isDefault: true }) }));
+    await abrir(app, "/agente-ia?pestana=proveedores");
+    const aviso = app.getByTestId("proveedores-atencion").getByTestId("sin-ia-disponible");
+    await expect(aviso).toContainText("No hay IA disponible");
+    await expect(app.getByTestId("proveedores-atencion").getByTestId("ia-de-prueba")).toHaveCount(0);
+    for (const [width, height] of [[375, 812], [1366, 768]]) {
+      await app.setViewportSize({ width, height });
+      await expect(aviso).toBeVisible();
+      expect(await app.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }
   });
 
   test("subir un paso cambia el orden y «Guardar» envía la cadena de atención en ese orden, sin llaves que no se tocaron", async ({ app }) => {

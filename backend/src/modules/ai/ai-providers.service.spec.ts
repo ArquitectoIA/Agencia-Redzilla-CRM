@@ -18,7 +18,7 @@ function setup(rows: Row[], defaults: { provider: string; model: string; key: nu
     $transaction: vi.fn().mockResolvedValue([]),
   };
   const crypto = { encrypt: (s: string) => `enc(${s})`, decrypt: (s: string) => s.replace(/^enc\((.*)\)$/, '$1'), mask: (s: string | null) => (s ? `••••${s.slice(-4)}` : null) };
-  const gateway = { resolveChain: vi.fn().mockResolvedValue(defaults), probe: vi.fn().mockResolvedValue({ ok: true, ms: 5 }) };
+  const gateway = { isInternalAccount: vi.fn().mockResolvedValue(false), resolveChain: vi.fn().mockResolvedValue(defaults), probe: vi.fn().mockResolvedValue({ ok: true, ms: 5 }) };
   const openrouter = { freeModels: vi.fn().mockResolvedValue(['nvidia/nemotron-3-ultra-550b-a55b:free', 'x/vivo:free']) };
   return { service: new AiProvidersService(prisma as never, crypto as never, gateway as never, openrouter as never), prisma, gateway, openrouter };
 }
@@ -43,6 +43,17 @@ describe('AiProvidersService', () => {
   it('sin pasos guardados muestra la cadena por defecto como tal', async () => {
     const { service } = setup([], [{ provider: 'groq', model: 'llama-3.3-70b-versatile', key: null, isFallback: false }]);
     expect(await service.view()).toMatchObject({ isDefault: true, usingTestAi: false });
+  });
+
+  it('sin IA disponible (cadena vacía) la vista lo dice y no habla de IA de prueba', async () => {
+    const { service } = setup([], []);
+    expect(await service.view()).toMatchObject({ noAiAvailable: true, usingTestAi: false });
+  });
+
+  it('una cuenta de cliente no puede guardar la IA de prueba como proveedor', async () => {
+    const { service, prisma } = setup([]);
+    await expect(service.replace('ATENCION', [{ provider: 'mock', model: 'mock-small', apiKey: 'una-llave-cualquiera' }] as never)).rejects.toThrow('equipo interno');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('probar con un stepId busca el paso solo en la cuenta de quien pide', async () => {

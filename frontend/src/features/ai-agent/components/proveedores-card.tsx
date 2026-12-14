@@ -129,6 +129,12 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
         }
       />
       <div className="space-y-3 p-5">
+        {data.noAiAvailable ? (
+          <p data-testid="sin-ia-disponible" role="alert" className="flex items-start gap-2 break-words rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">
+            <ShieldAlert className="mt-0.5 size-4 shrink-0" />
+            <span className="min-w-0">No hay IA disponible en esta cuenta. Mientras no conectes una, los chats pasan a una persona del equipo. Agrega un proveedor con tu propia llave para que la IA responda.</span>
+          </p>
+        ) : null}
         {data.usingTestAi ? (
           <p data-testid="ia-de-prueba" className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning">
             <ShieldAlert className="mt-0.5 size-4 shrink-0" />

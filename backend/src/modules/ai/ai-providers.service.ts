@@ -37,7 +37,7 @@ export class AiProvidersService {
     // El trabajo interno sin pasos propios usa la cadena de atención al cliente.
     if (role === 'INTERNO' && rows.length === 0) {
       const efectiva = await this.gateway.resolveChain(accountId, 'INTERNO');
-      return { role, usesAttentionChain: true, isDefault: false, usingTestAi: efectiva.every((s) => s.provider === 'mock'), chain: [], catalog: await this.catalog() };
+      return { role, usesAttentionChain: true, isDefault: false, usingTestAi: efectiva.length > 0 && efectiva.every((s) => s.provider === 'mock'), noAiAvailable: efectiva.length === 0, chain: [], catalog: await this.catalog() };
     }
     const isDefault = rows.length === 0;
     const steps = isDefault
@@ -57,12 +57,15 @@ export class AiProvidersService {
         mayUseData: !!info?.mayUseData && !hasOwnKey,
       };
     });
-    return { role, usesAttentionChain: false, isDefault, usingTestAi: chain.length > 0 && chain.every((c) => c.provider === 'mock'), chain, catalog: await this.catalog() };
+    return { role, usesAttentionChain: false, isDefault, usingTestAi: chain.length > 0 && chain.every((c) => c.provider === 'mock'), noAiAvailable: chain.length === 0, chain, catalog: await this.catalog() };
   }
 
   async replace(role: AiProviderRole, input: ChainStepInput[]) {
     const { accountId } = TenantContext.current();
     if (input.length === 0 && role === 'ATENCION') throw new BadRequestException('La atención al cliente necesita al menos un proveedor.');
+    if (input.some((s) => s.provider === 'mock') && !(await this.gateway.isInternalAccount(accountId))) {
+      throw new BadRequestException('La IA de prueba es solo para el equipo interno: elige un proveedor real.');
+    }
     const ids = input.map((s) => s.id).filter((x): x is string => !!x);
     // Solo se conserva la llave de pasos de ESTA cuenta.
     const mine = new Map((await this.prisma.aiProviderStep.findMany({ where: { accountId, role, id: { in: ids } } })).map((r) => [r.id, r]));

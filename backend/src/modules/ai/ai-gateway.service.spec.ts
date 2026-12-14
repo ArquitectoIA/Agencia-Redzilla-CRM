@@ -253,7 +253,7 @@ describe('AiGatewayService (cadena de proveedores)', () => {
     });
 
     it('probar con el proveedor de prueba (mock) no cuenta para el tope ni se registra', async () => {
-      const m = setup({ steps: [], platformUsedToday: 3 });
+      const m = setup({ steps: [], platformUsedToday: 3, internal: true });
       expect(await m.gateway.probe('mock', 'mock-small', undefined, 'acc')).toMatchObject({ ok: true });
       expect(m.usage).toEqual([]);
     });
@@ -369,6 +369,18 @@ describe('D5 · IA de arranque', () => {
     const { gateway, by } = setup({ withoutPlatformKey: POR_DEFECTO, internal: false });
     await expect(gateway.run(ctx, req)).rejects.toBeInstanceOf(AiUnavailableError);
     expect(by.mock.call).not.toHaveBeenCalled();
+  });
+
+  it('una cuenta de cliente sin llaves recibe la cadena vacía, no la IA de prueba', async () => {
+    const { gateway } = setup({ withoutPlatformKey: POR_DEFECTO, internal: false });
+    expect(await gateway.resolveChain('acc')).toEqual([]);
+  });
+
+  it('probar la IA de prueba desde una cuenta de cliente se rechaza; desde una interna se permite', async () => {
+    const cliente = setup({ steps: [], internal: false });
+    expect(await cliente.gateway.probe('mock', 'mock-small', undefined, 'acc')).toMatchObject({ ok: false, error: expect.stringContaining('equipo interno') });
+    const interna = setup({ steps: [], internal: true });
+    expect(await interna.gateway.probe('mock', 'mock-small', undefined, 'acc')).toMatchObject({ ok: true });
   });
 
   it('una cuenta interna del equipo sin llaves sí usa la IA de prueba', async () => {
