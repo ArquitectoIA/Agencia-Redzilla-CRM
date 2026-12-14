@@ -60,7 +60,7 @@ test.describe("Compositor", () => {
     expect(et.x + et.width).toBeLessThanOrEqual(ia.x);
     expect(et.y).toBeLessThan(80);
     // La ventana de 24 h va pegada arriba de la barra de mensaje, no bajo el encabezado.
-    const ventana = (await app.getByText(/Ventana ·|Ventana cerrada/).first().boundingBox())!;
+    const ventana = (await app.getByText(/Ventana ·|Ventana cerrada|Aún no te ha escrito/).first().boundingBox())!;
     const campo = (await caja(app).boundingBox())!;
     expect(ventana.y).toBeGreaterThan(campo.y - 120);
     expect(ventana.y + ventana.height).toBeLessThanOrEqual(campo.y);

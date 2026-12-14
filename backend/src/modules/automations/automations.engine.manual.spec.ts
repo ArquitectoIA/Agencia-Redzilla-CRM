@@ -43,3 +43,25 @@ describe('Ejecutar un flujo a mano', () => {
     expect(await setup({ runStatus: 'WAITING' }).engine.runManually('acc-1', 'a1', 'c1')).toEqual({ ok: true });
   });
 });
+
+describe('Ejecutar un flujo de primer contacto', () => {
+  it('sale bien cuando la plantilla se envió, aunque el flujo quede en espera', async () => {
+    expect(await setup({ log: [{ node: 'n1', result: 'plantilla enviada' }] }).engine.runFirstContact('acc-1', 'a1', 'c1')).toEqual({ ok: true });
+    expect(await setup({ runStatus: 'WAITING', log: [{ node: 'n1', result: 'plantilla enviada' }] }).engine.runFirstContact('acc-1', 'a1', 'c1')).toEqual({ ok: true });
+  });
+
+  it('si la plantilla salió y un paso posterior falló, no es un fallo: lo devuelve como aviso', async () => {
+    const { engine } = setup({ runStatus: 'FAILED', log: [{ node: 'n1', result: 'plantilla enviada' }, { node: 'n2', result: 'error: sin conexión' }] });
+    expect(await engine.runFirstContact('acc-1', 'a1', 'c1')).toEqual({ ok: true, aviso: 'El flujo se detuvo: sin conexión' });
+  });
+
+  it('una plantilla que no salió es un fallo, aunque el flujo siga', async () => {
+    const { engine } = setup({ log: [{ node: 'n1', result: 'plantilla no enviada: no está aprobada' }] });
+    expect(await engine.runFirstContact('acc-1', 'a1', 'c1')).toEqual({ ok: false, reason: 'no está aprobada' });
+  });
+
+  it('si terminó sin enviar ninguna plantilla, lo dice', async () => {
+    const { engine } = setup({ log: [{ node: 'n1', result: 'nota creada' }] });
+    expect(await engine.runFirstContact('acc-1', 'a1', 'c1')).toEqual({ ok: false, reason: 'El flujo terminó sin enviar ninguna plantilla' });
+  });
+});

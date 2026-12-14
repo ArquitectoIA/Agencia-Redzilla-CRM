@@ -101,6 +101,25 @@ export class AutomationsEngine {
    * los activos. Devuelve si salió bien o por qué no.
    */
   async runManually(accountId: string, automationId: string, conversationId: string): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const res = await this.lanzar(accountId, automationId, conversationId);
+    return res.ok ? { ok: true } : { ok: false, reason: res.reason };
+  }
+
+  /**
+   * Como `runManually`, para escribirle primero a quien nunca escribió: lo que manda es si la plantilla salió. Si salió y
+   * un paso posterior falló, se devuelve como aviso (repetir el flujo la mandaría dos veces). Si no salió, o el flujo
+   * terminó sin enviar ninguna, es un fallo aunque los demás pasos hayan corrido.
+   */
+  async runFirstContact(accountId: string, automationId: string, conversationId: string): Promise<{ ok: true; aviso?: string } | { ok: false; reason: string }> {
+    const res = await this.lanzar(accountId, automationId, conversationId);
+    const log = res.log ?? [];
+    if (log.some((l) => l.result === 'plantilla enviada')) return res.ok ? { ok: true } : { ok: true, aviso: res.reason };
+    if (!res.ok) return { ok: false, reason: res.reason };
+    const rechazo = log.find((l) => l.result.startsWith('plantilla no enviada: '));
+    return { ok: false, reason: rechazo?.result.replace('plantilla no enviada: ', '') ?? 'El flujo terminó sin enviar ninguna plantilla' };
+  }
+
+  private async lanzar(accountId: string, automationId: string, conversationId: string): Promise<{ ok: true; log: { result: string }[] } | { ok: false; reason: string; log?: { result: string }[] }> {
     const automation = await this.prisma.automation.findFirst({ where: { id: automationId, accountId } });
     if (!automation) return { ok: false, reason: 'El flujo ya no existe' };
     if (!automation.isActive) return { ok: false, reason: 'El flujo está desactivado' };
@@ -113,9 +132,10 @@ export class AutomationsEngine {
     await this.prisma.automation.update({ where: { id: automationId }, data: { runCount: { increment: 1 }, lastRunAt: new Date() } });
     await this.continueRun(run.id, this.next(graph, start.id), { accountId, conversationId, personId: conversation.personId });
     const after = await this.prisma.automationRun.findUniqueOrThrow({ where: { id: run.id } });
-    if (after.status !== 'FAILED') return { ok: true };
-    const last = ((after.log as { result: string }[] | null) ?? []).at(-1)?.result ?? 'falló un paso';
-    return { ok: false, reason: `El flujo se detuvo: ${last.replace(/^error: /, '')}` };
+    const log = (after.log as { result: string }[] | null) ?? [];
+    if (after.status !== 'FAILED') return { ok: true, log };
+    const last = log.at(-1)?.result ?? 'falló un paso';
+    return { ok: false, reason: `El flujo se detuvo: ${last.replace(/^error: /, '')}`, log };
   }
 
   // ───────────── Ejecución ─────────────

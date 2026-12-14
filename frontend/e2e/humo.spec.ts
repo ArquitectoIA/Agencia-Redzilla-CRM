@@ -19,7 +19,7 @@ test.describe("Bandeja: humo", () => {
     await app.locator('a[href^="/bandeja/"]').first().click();
     await expect(app).toHaveURL(/\/bandeja\/[a-z0-9]+/);
     // El chat de arriba puede tener la ventana de 24 h cerrada: entonces en vez de la caja de escribir sale su aviso.
-    await expect(app.getByPlaceholder(/Escribe un mensaje/).or(app.getByText(/ventana de 24 horas está cerrada/))).toBeVisible();
+    await expect(app.getByPlaceholder(/Escribe un mensaje/).or(app.getByText(/ventana de 24 horas está cerrada|Aún no te ha escrito\./))).toBeVisible();
   });
 
   test("la página no tiene desplazamiento horizontal", async ({ app }) => {

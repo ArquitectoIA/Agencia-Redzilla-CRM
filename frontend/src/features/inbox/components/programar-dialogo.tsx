@@ -10,7 +10,7 @@ import { Input, Label, Select, Skeleton, Textarea } from "@/components/ui/primit
 import { cn } from "@/lib/utils";
 import { useAccionesRecordatorio, useAccionesSiguienteMensaje, useConversationTemplates, useFlujosActivos, useRecordatorios } from "../hooks/use-inbox";
 import type { ChannelType, ConversationDetail } from "../types";
-import { useVentanaCerrada } from "./window-countdown";
+import { aunNoTeEscribio, useVentanaCerrada } from "./window-countdown";
 
 type Tipo = "TEXT" | "TEMPLATE" | "FLOW";
 
@@ -194,7 +194,7 @@ function Contenido({ conversationId, channelType, window: ventana, inicial, onLi
         </div>
         {!textoDisponible && !inicial ? (
           <p className="flex items-start gap-1.5 text-xs text-muted">
-            <Timer className="mt-0.5 size-3.5 shrink-0" /> La ventana de 24 h {cerrada ? "cerró" : "está por cerrar"}: con texto libre ya no da tiempo. Elige una plantilla o un flujo.
+            <Timer className="mt-0.5 size-3.5 shrink-0" /> {aunNoTeEscribio(ventana) ? "Aún no te ha escrito: no se le puede programar un texto libre." : `La ventana de 24 h ${cerrada ? "cerró" : "está por cerrar"}: con texto libre ya no da tiempo.`} Elige una plantilla o un flujo.
           </p>
         ) : null}
       </section>

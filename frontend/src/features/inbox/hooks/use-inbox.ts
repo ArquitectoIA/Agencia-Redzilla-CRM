@@ -514,6 +514,28 @@ export function useFlujosActivos(enabled: boolean) {
   return useQuery({ queryKey: ["inbox", acc, "flujos-activos"], queryFn: inboxService.reminderFlows, enabled: !!acc && enabled, staleTime: 0, gcTime: 0 });
 }
 
+/** Flujos con los que se le puede escribir primero a quien aún no ha escrito en este chat. */
+export function useFlujosDePrimerContacto(conversationId: string) {
+  const acc = useAcc();
+  return useQuery({ queryKey: ["inbox", acc, "primer-contacto", conversationId], queryFn: () => inboxService.firstContactFlows(conversationId), enabled: !!acc, staleTime: 0, gcTime: 0 });
+}
+
+/** Lanza al momento un flujo de primer contacto. La plantilla que envía entra al chat: se vuelve a leer. */
+export function useIniciarFlujo(conversationId: string) {
+  const acc = useAcc();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (flowId: string) => inboxService.startFirstContactFlow(conversationId, flowId),
+    onError: (e) => toast.error(e.message),
+    // También si falló: el flujo puede haber dejado algo en el chat (una nota, un mensaje no entregado).
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["inbox", acc, "list"] });
+      qc.invalidateQueries({ queryKey: inboxKeys.messages(acc, conversationId) });
+      qc.invalidateQueries({ queryKey: inboxKeys.detail(acc, conversationId) });
+    },
+  });
+}
+
 /** Programar y cancelar recordatorios de un chat. Al terminar refresca la lista (el icono de la fila) y el detalle. */
 export function useAccionesRecordatorio(conversationId: string) {
   const acc = useAcc();
