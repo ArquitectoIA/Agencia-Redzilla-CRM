@@ -26,8 +26,10 @@ test.describe("Sin «Resolver»", () => {
     await expect(fila(app, carlos)).toBeVisible();
     await expect(app.getByRole("button", { name: /^Resueltas/ })).toHaveCount(0);
     await fila(app, carlos).click();
-    await expect(await botonDeArchivo(app, "Archivar")).toBeVisible();
+    // Antes de abrir el ⋮: con el menú abierto, los botones de detrás no se ven y la comprobación no diría nada.
     await expect(app.getByRole("button", { name: /^(Resolver|Reabrir)/ })).toHaveCount(0);
+    await expect(await botonDeArchivo(app, "Archivar")).toBeVisible();
+    await expect(app.getByRole("menuitem", { name: /^(Resolver|Reabrir)/ })).toHaveCount(0);
   });
 
   test("«Archivar» arriba del chat lo manda a «Archivadas»", async ({ app }) => {
