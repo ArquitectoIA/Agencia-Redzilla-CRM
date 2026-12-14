@@ -1,6 +1,6 @@
 # Tareas · Etapa 01 · Plan Básico de Redzy
 
-Actualizado el 13 de diciembre de 2026. Versión visual, por persona: [etapa-01/tareas.html](etapa-01/tareas.html). Qué se construye y por qué: [PRD](etapa-01-prd.md).
+Actualizado el 14 de diciembre de 2026. Versión visual, por persona: [etapa-01/tareas.html](etapa-01/tareas.html). Qué se construye y por qué: [PRD](etapa-01-prd.md).
 
 > Este archivo se genera desde `etapa-01/datos.mjs`. Para cambiarlo, editar ese archivo y correr `node 02-DOCS/wiki/producto/etapa-01/generar.mjs`.
 
@@ -95,7 +95,7 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 - Días que le quedan y fecha de renovación.
 - Historial de pagos de Bold por cuenta.
 - Botones para extender la prueba, activar y suspender, pidiendo el motivo.
-- Precio y límites de cada plan editables desde aquí.
+- Precio y límites de cada plan editables desde aquí, incluido el tope diario de IA.
 
 **Se da por hecha cuando:** El equipo ve de cada cuenta el estado, los días que le quedan y sus pagos, y puede extender la prueba, activar y suspender.
 
@@ -216,7 +216,7 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **Se da por hecha cuando:** Desde cualquier pantalla se le pide a Redzy una tarea por texto o por voz; muestra lo que hará y la ejecuta tras el «sí», usando solo funciones que ya existen.
 
-**En celular:** Redzy vive en la barra inferior; su panel sube desde abajo a pantalla completa y acepta dictado por voz.
+**En celular:** Redzy tiene su puesto en la barra inferior y Resumen se abre desde «Más»; su panel sube desde abajo a pantalla completa y acepta dictado por voz.
 
 #### D2 · Registro y deshacer
 
@@ -277,7 +277,7 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 #### D5 · IA de arranque
 
-**Tarea** · Plataforma · Módulo M10 · Sin dependencias
+**✔ Terminada** · **Tarea** · Plataforma · Módulo M10 · Sin dependencias
 
 **Qué se construye**
 
@@ -292,7 +292,7 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 #### U1 · Sin IA de prueba en cuentas de clientes
 
-**Arreglo** · Plataforma · Módulo M10 · Depende de D5
+**✔ Terminada** · **Arreglo** · Plataforma · Módulo M10 · Depende de D5
 
 **Qué se construye**
 
@@ -314,8 +314,8 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 - Pantalla «IA de la plataforma» en el administrador.
 - Poner, probar y cambiar la llave de cada proveedor sin tocar el servidor.
 - Llave principal y llave de respaldo por proveedor.
-- Tope diario de IA de arranque por plan.
-- Lista de cuentas: usa IA de arranque o propia, y su consumo del día.
+- Muestra el tope diario de IA incluida de cada plan (se edita en A6).
+- Lista de cuentas: usa IA incluida o propia, y su consumo del día.
 
 **Se da por hecha cuando:** El equipo pone, prueba y cambia las llaves de la IA de arranque desde el panel y ve qué cuentas usan cada vía.
 
@@ -329,7 +329,7 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **Qué se construye**
 
-- Topes por plan: números, personas, contactos activos e IA.
+- Topes por plan: números, personas y contactos activos, además del tope diario de IA, que ya se aplica.
 - Barras de uso en «Suscripción».
 - Aviso al llegar al 80 %.
 - Al llegar al tope: mensaje claro de qué se alcanzó y cómo seguir.
@@ -347,7 +347,7 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 - Guía de tres pasos con Redzy: elegir proveedor, sacar la llave (con enlace y capturas) y pegarla.
 - Botón «Probar» que confirma que la llave responde.
 - Hasta tres llaves en cadena: si una se agota responde la siguiente.
-- Aviso de privacidad cuando la llave es gratuita.
+- El cliente ve y acepta que las IA gratuitas (Gemini y OpenRouter) pueden usar sus conversaciones, con llave propia o con la IA incluida.
 - Vista simple: «IA incluida» o «Mi propia IA».
 
 **Se da por hecha cuando:** Un cliente no técnico pega hasta tres llaves gratuitas siguiendo la guía, las prueba con un botón y ve su consumo sin términos técnicos.
@@ -603,7 +603,8 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 - En el primer ingreso Redzy saluda por el nombre.
 - Tres opciones: «Hacer el tour», «Agendar llamada gratis» y «Explorar por mi cuenta».
 - Se muestra antes que el aviso de instalar la app.
-- Se puede reabrir desde Ayuda.
+- Crea la sección «Ayuda», en computador y celular; el botón «Ayuda» de las barras lleva a ella.
+- La bienvenida se puede reabrir desde Ayuda.
 
 **Se da por hecha cuando:** En el primer ingreso Redzy da la bienvenida y ofrece el tour, la llamada gratis o explorar; sale antes que el aviso de instalar la app.
 
@@ -626,19 +627,19 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 #### C6 · WhatsApp de asistencia
 
-**Tarea** · Plataforma · Módulo M13 · Sin dependencias
+**✔ Terminada** · **Tarea** · Plataforma · Módulo M13 · Sin dependencias
 
 **Qué se construye**
 
-- Botón de ayuda fijo en toda la app.
-- Abre el WhatsApp del equipo con un mensaje que ya trae el nombre de la cuenta.
-- Visible también en la conexión, en el pago y con la cuenta bloqueada.
+- Botón «Ayuda» siempre a la vista: en la barra de arriba en computador y tableta, y en la barra de abajo en celular.
+- Abre una ventana con el WhatsApp del equipo; el mensaje ya trae el nombre de la cuenta. La sección Ayuda (C1) se abre desde este mismo botón.
+- Visible también en el pago y con la cuenta bloqueada; la ventana de conexión tiene su propio enlace de ayuda.
 - Texto «Al pagar tendrás un grupo de soporte dedicado».
-- Después del pago muestra el enlace al grupo.
+- La ventana muestra el enlace al grupo cuando la cuenta lo tiene (A7 lo guarda).
 
-**Se da por hecha cuando:** Un botón de ayuda siempre visible abre el WhatsApp del equipo de Redzy, también en la conexión, en el pago y con la cuenta bloqueada.
+**Se da por hecha cuando:** El botón «Ayuda» de las barras da acceso al WhatsApp del equipo de Redzy, también en el pago y con la cuenta bloqueada; la ventana de conexión tiene su propio enlace.
 
-**En celular:** Botón flotante que no tapa la barra inferior ni la barra de escribir del chat.
+**En celular:** «Ayuda» ocupa un puesto de la barra de abajo y su ventana sube desde abajo. Dentro de un chat la barra no se muestra.
 
 ### Fabián · Tanda 2: El diferencial
 
@@ -672,7 +673,7 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **Se da por hecha cuando:** Redzy recorre las pantallas principales en pocos pasos; el tour es opcional, se puede saltar y repetir desde la ayuda.
 
-**En celular:** Los pasos señalan la barra inferior y caben a 375 px; se avanza con un toque o deslizando.
+**En celular:** Los pasos señalan la barra inferior (el Embudo, dentro de «Más») y caben a 375 px; se avanza con un toque o deslizando.
 
 #### U5 · Aviso de instalar la app
 
@@ -694,8 +695,10 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 **Qué se construye**
 
 - Bot, IA, Agente y Redzy pasan a llamarse Redzy en bandeja, menú y pantalla de IA.
+- «IA incluida» y «Mi propia IA» solo se usan al elegir el motor.
+- Se respeta el nombre que cada cuenta puso a su agente.
 
-**Se da por hecha cuando:** La IA se llama Redzy en todo el producto.
+**Se da por hecha cuando:** La IA se llama Redzy en todo el producto, salvo cuando la cuenta le puso un nombre propio a su agente.
 
 **En celular:** Los rótulos nuevos caben en las pastillas del celular.
 
@@ -706,9 +709,10 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 **Qué se construye**
 
 - «Perfil» pasa a llamarse «Más».
-- Redzy tiene un sitio fijo en la barra.
+- La barra queda: Bandeja, Contactos, Redzy, Ayuda y «Más».
+- Resumen se abre desde «Más».
 
-**Se da por hecha cuando:** «Perfil» se llama «Más» y Redzy tiene sitio fijo en la barra.
+**Se da por hecha cuando:** La barra del celular muestra Bandeja, Contactos, Redzy, Ayuda y «Más», y Resumen se abre desde «Más».
 
 **En celular:** Toda la tarea es de celular.
 
@@ -758,7 +762,7 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 #### U11 · Etapas en la ficha del celular
 
-**Arreglo** · Plataforma · Módulo M7 · Sin dependencias
+**✔ Terminada** · **Arreglo** · Plataforma · Módulo M7 · Sin dependencias
 
 **Qué se construye**
 
