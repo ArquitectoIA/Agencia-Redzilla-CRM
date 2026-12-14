@@ -49,6 +49,9 @@ escrito» y dejar iniciar con una plantilla o con un flujo (ficha C3, módulo M6
 
 - Tras unir `desarrollo` (con Seguimientos): `vitest` 237 archivos, 2808 pruebas en verde; builds correctos; 95 pruebas de pantalla del chat en verde y 5 e2e de primer contacto.
 
+- 2026-12-14: se arreglaron las pruebas que seguían rojas (solo `frontend/e2e/`). `plantillas`, `ia-sugerir`, `ia-propuesta`, `soltar-archivos` y `stickers` a 1366 y 390: 181 en verde; los 3 fallos de esa corrida: dos corregidos (51 en verde al repetir `ia-sugerir` y `stickers`) y C33 inestable (3 de 3 al repetirlo).
+- Pendiente de decidir: en celular, con la ventana cerrada, no hay botón para pedir la sugerencia de la IA (una prueba se omite ahí).
+
 ## Next
 
 PR a `desarrollo`; la persona la fusiona. Aparte queda arreglar las pruebas de pantalla que ya fallaban.
