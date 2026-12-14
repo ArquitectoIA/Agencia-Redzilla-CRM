@@ -1,5 +1,6 @@
 import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError, startOfDayInZone } from './ai-gateway.service.js';
 import { AiProviderError, type AiProvider } from './providers/ai-provider.js';
+import { platformKeyStore } from './providers/platform-key-store.js';
 
 vi.mock('../../config/env.js', () => ({ env: () => ({ AI_PLATFORM_DAILY_CAP: 3 }) }));
 
@@ -426,5 +427,63 @@ describe('D5 · etiquetar y resumir en chats atendidos por una persona no gastan
     const { gateway, prisma } = setup({ steps: cadena3, platformUsedToday: 0 });
     await gateway.run(ctx, req);
     expect(prisma.aiUsage.count).toHaveBeenCalledWith({ where: expect.objectContaining({ countsForCap: true, usesPlatformKey: true, success: true }) });
+  });
+});
+
+describe('AiGatewayService (llaves de la plataforma del panel, D6)', () => {
+  afterEach(() => platformKeyStore.replaceAll([]));
+
+  it('si la llave principal falla, responde la de respaldo del mismo proveedor y no pasa al siguiente', async () => {
+    platformKeyStore.replaceAll([
+      { provider: 'groq', slot: 'PRIMARY', key: 'llave-principal' },
+      { provider: 'groq', slot: 'BACKUP', key: 'llave-respaldo' },
+    ]);
+    const { gateway, by } = setup();
+    (by.groq.call as ReturnType<typeof vi.fn>).mockImplementation(async (i: { apiKey?: string }) => {
+      if (i.apiKey === 'llave-principal') throw new AiProviderError('Llave de groq inválida', 'groq');
+      return { text: 'ok', inputTokens: 1, outputTokens: 1, cachedTokens: 0 };
+    });
+    const r = await gateway.run(ctx, req);
+    expect(r.provider).toBe('groq');
+    expect(by.groq.call).toHaveBeenCalledTimes(2);
+    expect(by.gemini.call).not.toHaveBeenCalled();
+  });
+
+  it('la pausa distingue llaves: la principal caída no deja en pausa a la de respaldo', async () => {
+    platformKeyStore.replaceAll([
+      { provider: 'groq', slot: 'PRIMARY', key: 'llave-principal' },
+      { provider: 'groq', slot: 'BACKUP', key: 'llave-respaldo' },
+    ]);
+    const { gateway, by } = setup();
+    (by.groq.call as ReturnType<typeof vi.fn>).mockImplementation(async (i: { apiKey?: string }) => {
+      if (i.apiKey === 'llave-principal') throw new AiProviderError('caída', 'groq');
+      return { text: 'ok', inputTokens: 1, outputTokens: 1, cachedTokens: 0 };
+    });
+    await gateway.run(ctx, req);
+    (by.groq.call as ReturnType<typeof vi.fn>).mockClear();
+    await gateway.run(ctx, req);
+    // La segunda vez la principal sigue en pausa y solo se llama a la de respaldo.
+    expect(by.groq.call).toHaveBeenCalledTimes(1);
+    expect((by.groq.call as ReturnType<typeof vi.fn>).mock.calls[0][0].apiKey).toBe('llave-respaldo');
+  });
+
+  it('con las dos llaves del panel caídas se usa la del servidor al final', async () => {
+    platformKeyStore.replaceAll([{ provider: 'groq', slot: 'PRIMARY', key: 'llave-principal' }]);
+    const { gateway, by } = setup();
+    (by.groq as { serverKey?: () => string }).serverKey = () => 'llave-servidor';
+    (by.groq.call as ReturnType<typeof vi.fn>).mockImplementation(async (i: { apiKey?: string }) => {
+      if (i.apiKey !== 'llave-servidor') throw new AiProviderError('caída', 'groq');
+      return { text: 'ok', inputTokens: 1, outputTokens: 1, cachedTokens: 0 };
+    });
+    const r = await gateway.run(ctx, req);
+    expect(r.provider).toBe('groq');
+    expect(by.groq.call).toHaveBeenCalledTimes(2);
+  });
+
+  it('el mensaje de error nunca trae la llave', async () => {
+    platformKeyStore.replaceAll([{ provider: 'groq', slot: 'PRIMARY', key: 'llave-secreta-9999' }]);
+    const { gateway } = setup({ fails: ['groq', 'gemini', 'openrouter'] });
+    const err = await gateway.run(ctx, req).catch((e: Error) => e);
+    expect(String((err as Error).message)).not.toContain('llave-secreta-9999');
   });
 });

@@ -328,3 +328,10 @@ Options    — (a) borrar la IA de prueba; (b) limitarla a cuentas internas y a 
 Decision   — (b). La IA de prueba (`mock`) existe solo para cuentas internas: `probe()` y guardar pasos la rechazan en cuentas de cliente. Sin IA, la vista trae `noAiAvailable` y la pantalla dice «No hay IA disponible en esta cuenta»; las tres acciones del asesor responden 503 con un mensaje claro; el chat pasa a una persona y el análisis en segundo plano se omite sin fallar.
 Why        — El PRD (M10) pide que la IA de prueba nunca responda a un cliente real y que, si no hay IA, la app lo diga con claridad en vez de responder mal.
 Pendiente  — Acordar con Edwin (U2, D1) que ninguno de los dos borre `mock`: solo se limita a cuentas internas.
+
+## 2026-12-14 — D6: llaves de IA de la plataforma desde el panel  (feature: d6-llaves-plataforma)
+Context   — Las llaves de la IA de arranque solo se leían de variables del servidor; cambiarlas exigía tocar el servidor. Los proveedores preguntan por la llave sin esperar (`hasPlatformKey`).
+Options    — (a) leer la base en cada llamada; (b) guardar en la base y mantener una copia descifrada en memoria; (c) dejar solo las variables del servidor.
+Decision   — (b). Tabla `PlatformAiKey` (una fila por proveedor y puesto: principal o respaldo; cifrada AES-256-GCM; solo se guarda a la vista el final) y `PlatformAiKeyChange` (quién puso, quitó o probó cada llave; nunca guarda la llave). Orden de uso decidido por la persona responsable: llave principal del panel, respaldo del panel y, al final, la del servidor. La pausa por fallo ahora distingue la llave. Los topes por plan siguen en `PlanAiCap` (D5); D6 los edita desde `admin/ai/platform/plan-caps`.
+Why        — El PRD (M15) pide que el equipo ponga, pruebe y cambie las llaves sin tocar el servidor, y que nunca se muestren completas (reglas 7 y 10).
+Pendiente  — Acordar con Fabián (A7) que no cree otra tabla de ajustes de plataforma; con Edwin (A6) que los topes sigan en `PlanAiCap`; con Diego (U8, G3) la entrada en el menú del celular y el uso de `PlatformAiKeyChange` en la auditoría.

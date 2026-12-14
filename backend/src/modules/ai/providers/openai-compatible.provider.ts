@@ -3,6 +3,7 @@ import OpenAI from 'openai';
 import { z } from 'zod';
 import { env } from '../../../config/env.js';
 import { AiProviderError, type AiCallInput, type AiCallResult, type AiProvider } from './ai-provider.js';
+import { platformKeyStore } from './platform-key-store.js';
 
 /**
  * OpenAI y proveedores con API compatible (Groq, Gemini, OpenRouter), usando el SDK de OpenAI.
@@ -11,8 +12,16 @@ import { AiProviderError, type AiCallInput, type AiCallResult, type AiProvider }
 abstract class OpenAiCompatibleProvider implements AiProvider {
   abstract readonly name: string;
   protected abstract readonly baseURL?: string;
-  protected platformKey(): string | undefined {
+  /** Llave de las variables del servidor (la última en el orden de uso). */
+  protected serverEnvKey(): string | undefined {
     return undefined;
+  }
+  serverKey() {
+    return this.serverEnvKey();
+  }
+  /** Llave de la plataforma: la del panel (principal, luego respaldo) y, si no hay, la del servidor. */
+  protected platformKey(): string | undefined {
+    return platformKeyStore.first(this.name) ?? this.serverEnvKey();
   }
   hasPlatformKey() {
     return !!this.platformKey();
@@ -65,7 +74,7 @@ abstract class OpenAiCompatibleProvider implements AiProvider {
 export class OpenAiProvider extends OpenAiCompatibleProvider {
   readonly name = 'openai';
   protected readonly baseURL = undefined;
-  protected platformKey() {
+  protected serverEnvKey() {
     return env().OPENAI_API_KEY || undefined;
   }
 }
@@ -74,7 +83,7 @@ export class OpenAiProvider extends OpenAiCompatibleProvider {
 export class GeminiProvider extends OpenAiCompatibleProvider {
   readonly name = 'gemini';
   protected readonly baseURL = 'https://generativelanguage.googleapis.com/v1beta/openai/';
-  protected platformKey() {
+  protected serverEnvKey() {
     return env().GEMINI_API_KEY || undefined;
   }
 }
@@ -83,7 +92,7 @@ export class GeminiProvider extends OpenAiCompatibleProvider {
 export class OpenRouterProvider extends OpenAiCompatibleProvider {
   readonly name = 'openrouter';
   protected readonly baseURL = 'https://openrouter.ai/api/v1';
-  protected platformKey() {
+  protected serverEnvKey() {
     return env().OPENROUTER_API_KEY || undefined;
   }
 }
@@ -92,7 +101,7 @@ export class OpenRouterProvider extends OpenAiCompatibleProvider {
 export class GroqProvider extends OpenAiCompatibleProvider {
   readonly name = 'groq';
   protected readonly baseURL = 'https://api.groq.com/openai/v1';
-  protected platformKey() {
+  protected serverEnvKey() {
     return env().GROQ_API_KEY || undefined;
   }
 }

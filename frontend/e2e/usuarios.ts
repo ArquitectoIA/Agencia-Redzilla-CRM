@@ -6,6 +6,8 @@ export const USUARIOS = {
   asesor2: "asesor2@redzilla.co",
   observador: "observador@redzilla.co",
   otraEmpresa: "dueno@sonrisa.co",
+  /** Equipo de la plataforma: entra al administrador. */
+  operador: "operador@redzy.app",
 } as const;
 
 export type Rol = keyof typeof USUARIOS;

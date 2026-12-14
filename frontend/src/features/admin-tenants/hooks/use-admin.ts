@@ -21,6 +21,18 @@ export function useModelPrices() {
   return useQuery({ queryKey: ["admin", "prices"], queryFn: adminService.prices });
 }
 
+export function usePlatformKeys() {
+  return useQuery({ queryKey: ["admin", "platform-keys"], queryFn: adminService.platformKeys });
+}
+
+export function usePlanCaps() {
+  return useQuery({ queryKey: ["admin", "plan-caps"], queryFn: adminService.planCaps });
+}
+
+export function usePlatformAiAccounts() {
+  return useQuery({ queryKey: ["admin", "platform-ai-accounts"], queryFn: adminService.platformAccounts });
+}
+
 export function useAdminMutations() {
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin"] });
