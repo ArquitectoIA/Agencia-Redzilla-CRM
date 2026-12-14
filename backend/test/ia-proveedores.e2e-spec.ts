@@ -126,10 +126,10 @@ describe('Cadena de proveedores de IA (HTTP)', () => {
       expect(crypto.decrypt((await pasos(otraEmpresa.accountId))[0].apiKey as string)).toBe('llave-ajena-zzzzzzzz');
     });
 
-    it('pide entre 1 y 5 pasos y solo proveedores del catálogo (400)', async () => {
+    it('pide entre 1 y 3 pasos y solo proveedores del catálogo (400)', async () => {
       await guardar(propietario, []).expect(400);
-      const seis = Array.from({ length: 6 }, () => ({ provider: 'groq', model: 'm' }));
-      await guardar(propietario, seis).expect(400);
+      const cuatro = Array.from({ length: 4 }, () => ({ provider: 'groq', model: 'm' }));
+      await guardar(propietario, cuatro).expect(400);
       await guardar(propietario, [{ provider: 'mock', model: 'mock-small' }]).expect(400);
       await guardar(propietario, [{ provider: 'inventado', model: 'm' }]).expect(400);
       await guardar(propietario, [{ provider: 'groq', model: '' }]).expect(400);

@@ -7,7 +7,7 @@ import { Badge, Card, CardHeader, Field, Input, Select, Skeleton } from "@/compo
 import { useProviders, useSaveProviders, useTestProvider } from "../hooks/use-ai-agent";
 import type { AiRole, ChainStepInput, ChainStepView, Provider, ProviderTestResult, ProvidersView } from "../api/ai-agent.service";
 
-const MAX_PASOS = 5;
+import { MAX_LLAVES as MAX_PASOS, mensajeDePrueba } from "./guia-cadena";
 
 /** El proveedor de mentira se llama «mock» por dentro; en pantalla es la IA de prueba. */
 /** En celular todo botón mide al menos 44 px (estándar táctil); en computador conserva su tamaño. */
@@ -37,7 +37,7 @@ interface Fila {
 const desdeVista = (c: ChainStepView): Fila => ({ clave: c.id ?? `n-${c.position}`, id: c.id, provider: c.provider, model: c.model, hasOwnKey: c.hasOwnKey, keyMask: c.keyMask, nuevaLlave: "", quitarLlave: false });
 
 /**
- * «Proveedores de IA»: la cadena de modelos de la cuenta (de 1 a 5), probados en orden hasta que uno responde. Por defecto
+ * «Proveedores de IA»: la cadena de modelos de la cuenta (de 1 a 3), probados en orden hasta que uno responde. Por defecto
  * son gratuitos; cada cuenta puede cambiar el orden o poner su propia llave. Las llaves guardadas nunca se ven completas.
  */
 export function ProveedoresCard({ role }: { role: AiRole }) {
@@ -83,7 +83,7 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
   function probarFila(i: number, f: Fila) {
     probar.mutate(
       { provider: f.provider, model: f.model, ...(f.nuevaLlave ? { apiKey: f.nuevaLlave } : {}), ...(f.id ? { stepId: f.id } : {}) },
-      { onSuccess: (r) => setResultados((x) => ({ ...x, [i]: r })), onError: (e) => setResultados((x) => ({ ...x, [i]: { ok: false, ms: 0, error: e.message } })) },
+      { onSuccess: (r) => setResultados((x) => ({ ...x, [i]: r })), onError: (e) => setResultados((x) => ({ ...x, [i]: { ok: false, ms: 0, error: mensajeDePrueba(e) } })) },
     );
   }
 
@@ -124,7 +124,7 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
                 Usar la cadena de atención al cliente
               </Button>
             ) : null}
-            <Button className={TACTIL} variant="primary" size="sm" data-testid="guardar-proveedores" onClick={enviar} disabled={!sucio || filas.some((f) => !f.model.trim())} loading={guardar.isPending}>
+            <Button className={TACTIL} variant="primary" size="sm" data-testid="guardar-proveedores" onClick={enviar} disabled={!sucio || filas.length > MAX_PASOS || filas.some((f) => !f.model.trim())} loading={guardar.isPending}>
               Guardar proveedores
             </Button>
           </div>
@@ -146,7 +146,8 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
         {filas.map((f, i) => {
           const entrada = info(f.provider);
           const gratuito = !f.hasOwnKey && !f.nuevaLlave && !!entrada?.free;
-          const usaDatos = !f.hasOwnKey && !f.nuevaLlave && !!entrada?.mayUseData;
+          const usaDatos = !!entrada?.mayUseData;
+          const conLlavePropia = f.hasOwnKey || !!f.nuevaLlave;
           const resultado = resultados[i];
           return (
             <div key={f.clave} data-testid={`paso-proveedor-${i}`} className="space-y-3 rounded-xl border border-border p-4">
@@ -211,7 +212,7 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
               {usaDatos ? (
                 <p data-testid="aviso-datos" className="flex items-start gap-2 text-[13px] text-warning">
                   <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" />
-                  El plan gratuito de este proveedor puede usar los mensajes que le enviamos para mejorar sus productos. Para datos sensibles, pon una llave propia de pago.
+                  {conLlavePropia ? "Si tu llave es del plan gratuito, este proveedor puede usar los mensajes que le enviamos para mejorar sus productos. Con un plan de pago, no." : "El plan gratuito de este proveedor puede usar los mensajes que le enviamos para mejorar sus productos. Para datos sensibles, pon una llave propia de pago."}
                 </p>
               ) : null}
               <div className="flex flex-wrap items-center gap-3">
@@ -239,7 +240,7 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
         >
           <Plus /> Agregar proveedor
         </Button>
-        {filas.length >= MAX_PASOS ? <p className="text-[13px] text-muted">Máximo {MAX_PASOS} proveedores.</p> : null}
+        {filas.length >= MAX_PASOS ? <p data-testid="maximo-proveedores" className="text-[13px] text-muted">{filas.length > MAX_PASOS ? `Máximo ${MAX_PASOS} proveedores: quita ${filas.length - MAX_PASOS} para guardar.` : `Máximo ${MAX_PASOS} proveedores.`}</p> : null}
       </div>
     </Card>
   );
