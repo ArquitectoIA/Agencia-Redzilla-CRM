@@ -29,5 +29,7 @@ Debe verse escrita solo la etapa actual, y las demás como círculos numerados.
 - La suite completa de Playwright (4780 pruebas, una a la vez) **no se corrió entera**. En el tramo corrido fallaron 3 de archivar chats (`archivar-y-eliminar.spec.ts:25` y `:50`, `archivar.spec.ts:19`), que también fallan sin este cambio.
 - No verificado: el teclado de iPhone sobre la ventana que sube desde abajo, en un aparato real.
 
+- 2026-12-14: se resolvió dos veces un conflicto en `decisions.md` al juntar `desarrollo`. Después: `tsc` y `next build` correctos; ficha en 375 y 1366, 17 de 17 cada una. `ficha-y-menu.spec.ts:109` falló en una base de pruebas reutilizada y pasa en una base limpia (14 de 14 en 1366 y 1440).
+
 ## Next
 La persona revisa y fusiona el PR 273.
