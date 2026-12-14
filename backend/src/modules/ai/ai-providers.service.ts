@@ -7,6 +7,9 @@ import { AiGatewayService } from './ai-gateway.service.js';
 import { PROVIDER_CATALOG } from './providers/ai-provider.js';
 import { OpenRouterModelsService } from './openrouter-models.service.js';
 
+/** Cuántos proveedores puede encadenar una cuenta: si uno se agota, responde el siguiente. */
+export const MAX_PASOS_CADENA = 3;
+
 export interface ChainStepInput {
   id?: string;
   provider: string;
@@ -54,7 +57,8 @@ export class AiProvidersService {
         hasOwnKey,
         keyMask: hasOwnKey ? this.crypto.mask(this.crypto.decrypt(s.apiKey as string)) : null,
         free: !hasOwnKey && !!info?.free,
-        mayUseData: !!info?.mayUseData && !hasOwnKey,
+        // También con llave propia: el plan gratuito de esos proveedores puede usar los mensajes y no sabemos si la llave es gratuita.
+        mayUseData: !!info?.mayUseData,
       };
     });
     return { role, usesAttentionChain: false, isDefault, usingTestAi: chain.length > 0 && chain.every((c) => c.provider === 'mock'), noAiAvailable: chain.length === 0, chain, catalog: await this.catalog() };
@@ -62,6 +66,7 @@ export class AiProvidersService {
 
   async replace(role: AiProviderRole, input: ChainStepInput[]) {
     const { accountId } = TenantContext.current();
+    if (input.length > MAX_PASOS_CADENA) throw new BadRequestException(`Puedes encadenar hasta ${MAX_PASOS_CADENA} proveedores.`);
     if (input.length === 0 && role === 'ATENCION') throw new BadRequestException('La atención al cliente necesita al menos un proveedor.');
     if (input.some((s) => s.provider === 'mock') && !(await this.gateway.isInternalAccount(accountId))) {
       throw new BadRequestException('La IA de prueba es solo para el equipo interno: elige un proveedor real.');

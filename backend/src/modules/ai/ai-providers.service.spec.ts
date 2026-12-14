@@ -24,17 +24,18 @@ function setup(rows: Row[], defaults: { provider: string; model: string; key: nu
 }
 
 describe('AiProvidersService', () => {
-  it('cada paso trae si es gratuito y si el proveedor puede usar los datos; con llave propia ya no', async () => {
+  it('cada paso trae si es gratuito y si el proveedor puede usar los datos; con llave propia deja de ser «gratuito de la plataforma» pero el aviso de datos se mantiene', async () => {
     const { service } = setup([
       { id: 'a', accountId: 'acc-1', position: 0, provider: 'groq', model: 'llama-3.3-70b-versatile', apiKey: null },
       { id: 'b', accountId: 'acc-1', position: 1, provider: 'gemini', model: 'gemini-2.0-flash', apiKey: null },
       { id: 'c', accountId: 'acc-1', position: 2, provider: 'gemini', model: 'gemini-2.0-flash', apiKey: 'enc(AIza-1234567890)' },
     ]);
     const v = await service.view();
+    // Una llave propia de un proveedor con plan gratuito también avisa: no sabemos si la llave es gratuita, la persona sí.
     expect(v.chain.map((c) => [c.free, c.mayUseData, c.hasOwnKey])).toEqual([
       [true, false, false],
       [true, true, false],
-      [false, false, true],
+      [false, true, true],
     ]);
     expect(v.chain[2].keyMask).toBe('••••7890');
     expect(JSON.stringify(v)).not.toContain('AIza-1234567890');
@@ -154,5 +155,29 @@ describe('AiProvidersService', () => {
     const { service } = setup([]);
     const v = await service.view('INTERNO');
     expect(v.catalog.find((c) => c.provider === 'openrouter')!.models).toEqual(['nvidia/nemotron-3-ultra-550b-a55b:free', 'x/vivo:free']);
+  });
+
+  it('una llave propia de Groq, que no usa los datos, no avisa; la de pago de OpenAI tampoco', async () => {
+    const { service } = setup([
+      { id: 'a', accountId: 'acc-1', position: 0, provider: 'groq', model: 'llama-3.3-70b-versatile', apiKey: 'enc(gsk_1234567890)' },
+      { id: 'b', accountId: 'acc-1', position: 1, provider: 'openai', model: 'gpt-x', apiKey: 'enc(sk-1234567890)' },
+    ]);
+    const v = await service.view();
+    expect(v.chain.map((c) => c.mayUseData)).toEqual([false, false]);
+  });
+
+  it('la cadena tiene como máximo tres pasos: con cuatro no guarda nada', async () => {
+    const { service, prisma } = setup([]);
+    const paso = (provider: string, model: string) => ({ provider, model });
+    const cuatro = [paso('groq', 'llama-3.3-70b-versatile'), paso('gemini', 'gemini-2.0-flash'), paso('openrouter', 'a/b:free'), paso('openrouter', 'c/d:free')];
+    await expect(service.replace('ATENCION', cuatro)).rejects.toThrow(/hasta 3/);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    await expect(service.replace('ATENCION', cuatro.slice(0, 3))).resolves.toBeDefined();
+  });
+
+  it('el límite de tres pasos también vale para el trabajo interno', async () => {
+    const { service } = setup([]);
+    const p = { provider: 'groq', model: 'llama-3.3-70b-versatile' };
+    await expect(service.replace('INTERNO', [p, p, p, p])).rejects.toThrow(/hasta 3/);
   });
 });

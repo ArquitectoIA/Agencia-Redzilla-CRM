@@ -77,7 +77,7 @@ const CIRCUIT_OPEN_MS = 3 * 60_000;
 
 /**
  * Puerta única a los modelos de IA:
- * - Cadena de modelos por cuenta (1 a 5 pasos): se prueban en orden y responde el primero que funcione.
+ * - Cadena de modelos por cuenta (1 a 3 pasos): se prueban en orden y responde el primero que funcione.
  * - Interruptor: un paso que falla se salta unos minutos (menos el último) y luego se reintenta.
  * - Tope diario por cuenta sobre la llave de la plataforma, para que una cuenta no agote el límite de todas.
  * - Registro por llamada (cuenta, conversación, tarea, modelo, tokens y costo) y tope mensual.
