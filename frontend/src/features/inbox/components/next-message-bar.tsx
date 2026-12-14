@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { useAccionesSiguienteMensaje, useSiguienteMensaje } from "../hooks/use-inbox";
 import type { ChannelType, ConversationDetail } from "../types";
 import { ProgramarDialogo } from "./programar-dialogo";
-import { useVentanaCerrada } from "./window-countdown";
+import { aunNoTeEscribio, useVentanaCerrada } from "./window-countdown";
 
 const cuando = (d: Date) => format(d, "EEE d MMM, HH:mm", { locale: es });
 
@@ -124,7 +124,9 @@ export function NextMessageBar({
         <CalendarClock className="size-4 shrink-0" />
         <span className="font-medium">Programar</span>
         <span className="text-warning/80 max-sm:hidden">
-          {cerrada ? (
+          {aunNoTeEscribio(ventana) ? (
+            "· Aún no te ha escrito: programa una plantilla o un flujo."
+          ) : cerrada ? (
             <>
               <Timer className="mr-1 inline size-3.5 align-text-bottom" />· La ventana de 24 h cerró: programa una plantilla o un flujo.
             </>

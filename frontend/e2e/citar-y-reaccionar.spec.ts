@@ -35,7 +35,7 @@ async function abrirChat(page: Page, ventanaAbierta = true) {
       if (json?.send) {
         json.channel = { ...json.channel, type: "WHATSAPP" };
         json.send = { canSend: true, reason: null };
-        json.window = { applies: true, expiresAt: null, isOpen: ventanaAbierta };
+        json.window = { applies: true, expiresAt: ventanaAbierta ? null : new Date(Date.now() - 3_600_000).toISOString(), isOpen: ventanaAbierta };
       }
       await route.fulfill({ response: res, json });
     } catch {

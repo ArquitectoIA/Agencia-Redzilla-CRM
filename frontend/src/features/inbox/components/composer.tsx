@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import { Clock, FileText, Film, FolderOpen, Zap, Image as ImageIcon, Lock, MapPin, Mic, Music, Paperclip, Plus, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
+import { Clock, FileText, MessageCircleDashed, Workflow, Film, FolderOpen, Zap, Image as ImageIcon, Lock, MapPin, Mic, Music, Paperclip, Plus, SendHorizontal, Sparkles, StickyNote, X } from "lucide-react";
 import { toast } from "sonner";
 import { ChannelIcon } from "./channel-icon";
 import { OcultarNotas } from "./filtro-de-notas";
@@ -24,7 +24,8 @@ import { RespuestasRapidas } from "./respuestas-rapidas";
 import { EnviarUbicacion } from "./enviar-ubicacion";
 import { SelectorPlantillas } from "./selector-plantillas";
 import { PropuestaIa } from "./propuesta-ia";
-import { useVentanaCerrada } from "./window-countdown";
+import { aunNoTeEscribio, useVentanaCerrada } from "./window-countdown";
+import { IniciarFlujo } from "./iniciar-flujo";
 import { useMediaQuery } from "@/lib/use-media";
 
 type Mode = "reply" | "note";
@@ -111,6 +112,8 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   // Donde, en el celular, se abre el panel de emojis y stickers: debajo de la caja de texto, como en WhatsApp (el chat se encoge, la caja sigue a la vista).
   const [ranuraDelPanel, setRanuraDelPanel] = useState<HTMLDivElement | null>(null);
   const windowClosed = useVentanaCerrada(conversation.window);
+  const nuncaEscribio = aunNoTeEscribio(conversation.window);
+  const [flujo, setFlujo] = useState(false);
   const firstName = conversation.person.name?.split(" ")[0] ?? "";
 
   // La propuesta de la IA (modo entrenamiento o «Sugerir»). Si hay cuadro de texto y está vacío, se pone una sola vez;
@@ -242,6 +245,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
     if (readOnly) return void toast.error("Tienes acceso de solo lectura: no puedes enviar archivos.");
     if (mode !== "reply") return void toast.error("Las notas internas no llevan archivos. Cambia a «Mensaje» para enviarlos.");
     if (!conversation.send.canSend) return void toast.error("Ahora no se puede enviar nada a este chat.");
+    if (nuncaEscribio) return void toast.error("Aún no te ha escrito", { description: "Primero envíale una plantilla aprobada." });
     if (windowClosed) return void toast.error("La ventana de 24 h cerró", { description: "Envía una plantilla aprobada para retomar la conversación." });
     if (adjunto?.enviando) return void toast.error("Espera a que termine el envío del archivo anterior.");
     if (archivos.length > 1) toast.info(`Solo se adjunta un archivo a la vez: se adjuntó «${file.name}». Para enviar varios, usa la biblioteca de archivos.`);
@@ -554,7 +558,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
         <PropuestaIa
           texto={propuestaTexto}
           puedeEscribir={puedeEscribir}
-          motivoSinCaja={windowClosed ? "La ventana de 24 h está cerrada: no se puede escribir texto libre. Copia la idea y envía una plantilla." : "En este chat no se puede escribir ahora. Si te sirve, copia la idea."}
+          motivoSinCaja={nuncaEscribio ? "Aún no te ha escrito: no se puede escribir texto libre. Copia la idea o envía una plantilla." : windowClosed ? "La ventana de 24 h está cerrada: no se puede escribir texto libre. Copia la idea y envía una plantilla." : "En este chat no se puede escribir ahora. Si te sirve, copia la idea."}
           enLaCaja={textos.reply === propuestaTexto}
           pensando={pedirPropuesta.isPending}
           onUsar={() => {
@@ -585,6 +589,29 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
           </div>
           {enCelular ? <div className="mt-2 flex justify-end">{botonNota}</div> : null}
         </div>
+      ) : mode === "reply" && nuncaEscribio ? (
+        <div className="p-3">
+          <div role="status" className="mb-2.5 flex items-start gap-3 rounded-xl border border-border bg-surface-2 px-3.5 py-3 text-[13px] leading-snug max-sm:mb-2 max-sm:gap-2.5 max-sm:py-2.5">
+            <MessageCircleDashed className="mt-0.5 size-5 shrink-0 text-info" />
+            <p className="min-w-0">
+              <strong className="block text-[14px] font-semibold">Aún no te ha escrito.</strong>
+              <span className="sm:hidden">Empieza con una plantilla o un flujo.</span>
+              <span className="max-sm:hidden">En este chat todavía no hay mensajes suyos. WhatsApp solo permite escribirle primero con una plantilla aprobada: envíala tú o inicia un flujo que la envíe.</span>
+            </p>
+          </div>
+          <div className="flex gap-2 max-sm:flex-col">
+            <Button size="sm" variant="primary" className="max-sm:h-11 max-sm:w-full" onClick={() => setPlantillas(true)}>
+              <span aria-hidden className="grid size-5 place-items-center rounded-full bg-white">
+                <ChannelIcon type="WHATSAPP" className="size-3.5" />
+              </span>
+              Elegir plantilla
+            </Button>
+            <Button size="sm" variant="secondary" className="max-sm:h-11 max-sm:w-full" onClick={() => setFlujo(true)}>
+              <Workflow /> Iniciar con un flujo
+            </Button>
+          </div>
+          {enCelular ? <div className="mt-2 flex justify-end [&_button]:size-11">{botonNota}</div> : null}
+        </div>
       ) : mode === "reply" && windowClosed ? (
         <div className="p-3">
           <div role="status" className="mb-2.5 flex items-start gap-3 rounded-xl border border-amber-300/70 bg-amber-50 px-3.5 py-3 max-sm:mb-2 max-sm:gap-2.5 max-sm:py-2.5 text-[13px] leading-snug text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
@@ -595,13 +622,13 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
               <span className="max-sm:hidden">WhatsApp solo permite texto libre dentro de las 24 horas siguientes al último mensaje del cliente. Para retomar la conversación, espera a que el cliente responda o envía una plantilla aprobada.</span>
             </p>
           </div>
-          <Button size="sm" variant="primary" className="max-sm:w-full" onClick={() => setPlantillas(true)}>
+          <Button size="sm" variant="primary" className="max-sm:h-11 max-sm:w-full" onClick={() => setPlantillas(true)}>
             <span aria-hidden className="grid size-5 place-items-center rounded-full bg-white">
               <ChannelIcon type="WHATSAPP" className="size-3.5" />
             </span>
             Elegir plantilla
           </Button>
-          {enCelular ? <div className="mt-2 flex justify-end">{botonNota}</div> : null}
+          {enCelular ? <div className="mt-2 flex justify-end [&_button]:size-11">{botonNota}</div> : null}
         </div>
       ) : (
         <div className="relative p-3 pt-2">
@@ -757,6 +784,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       />
       <EnviarUbicacion conversationId={conversation.id} open={ubicacion} onOpenChange={setUbicacion} puedeEnviar={conversation.send.canSend && !windowClosed} />
       <SelectorPlantillas conversationId={conversation.id} firstName={firstName} open={plantillas} onOpenChange={setPlantillas} />
+      <IniciarFlujo conversationId={conversation.id} open={flujo} onOpenChange={setFlujo} />
       <div ref={setRanuraDelPanel} />
     </div>
   );

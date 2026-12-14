@@ -8,11 +8,13 @@ import { AutomationsController } from './automations.controller.js';
 import { AutomationsProcessor, AutomationsService } from './automations.service.js';
 import { AutomationsEngine } from './automations.engine.js';
 import { AUTOMATIONS_QUEUE } from './automation.types.js';
+import { PrimerContactoController } from './primer-contacto.controller.js';
+import { PrimerContactoService } from './primer-contacto.service.js';
 
 @Module({
   imports: [InboxModule, TagsModule, PipelineModule, RoutingModule, BullModule.registerQueue({ name: AUTOMATIONS_QUEUE })],
-  controllers: [AutomationsController],
-  providers: [AutomationsService, AutomationsEngine, AutomationsProcessor],
+  controllers: [AutomationsController, PrimerContactoController],
+  providers: [AutomationsService, AutomationsEngine, AutomationsProcessor, PrimerContactoService],
   exports: [AutomationsEngine],
 })
 export class AutomationsModule {}

@@ -92,6 +92,8 @@ export const inboxService = {
   setBlocked: (id: string, blocked: boolean) => api.put<ResultadoBloqueo>(`/conversations/${id}/block`, { blocked }),
   /** Flujos activos que se pueden elegir en un recordatorio. */
   reminderFlows: () => api.get<FlujoElegible[]>("/reminders/flows"),
+  firstContactFlows: (id: string) => api.get<FlujoElegible[]>(`/conversations/${id}/first-contact/flows`),
+  startFirstContactFlow: (id: string, flowId: string) => api.post<{ ok: true }>(`/conversations/${id}/first-contact/flows/${flowId}`),
   reminders: (id: string) => api.get<Recordatorio[]>(`/conversations/${id}/reminders`),
   createReminder: (id: string, input: { runAt: string } & ({ kind: "FLOW"; automationId: string } | { kind: "TEMPLATE"; templateId: string })) => api.post<Recordatorio>(`/conversations/${id}/reminders`, input),
   cancelReminder: (id: string, reminderId: string) => api.delete<void>(`/conversations/${id}/reminders/${reminderId}`),

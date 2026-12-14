@@ -135,3 +135,44 @@ export async function abrirBiblioteca(page: Page) {
   await page.getByRole("button", { name: "Adjuntar un archivo" }).click();
   await page.getByRole("menuitem", { name: /Biblioteca de archivos/ }).click();
 }
+
+/** Abre el selector de plantillas: con la ventana abierta, en el celular está en el «+» de la caja; en el escritorio tiene su botón. */
+export async function abrirSelectorDePlantillas(page: Page) {
+  const boton = page.getByRole("button", { name: "Plantillas", exact: true });
+  const mas = page.getByRole("button", { name: "Más para responder" });
+  await expect(boton.or(mas).first()).toBeVisible();
+  if (await boton.count()) return void (await boton.click());
+  await mas.click();
+  await page.getByRole("menuitem", { name: /Enviar una plantilla/ }).click();
+}
+
+/** Pide la sugerencia de la IA: en el celular está en el «+» de la caja; en el escritorio tiene su botón. */
+export async function pedirSugerencia(page: Page) {
+  const boton = page.getByRole("button", { name: "Sugerir", exact: true });
+  const mas = page.getByRole("button", { name: "Más para responder" });
+  await expect(boton.or(mas).first()).toBeVisible();
+  if (await boton.count()) return void (await boton.click());
+  await mas.click();
+  await page.getByRole("menuitem", { name: /Sugerir respuesta con IA/ }).click();
+}
+
+/**
+ * Deja la ventana de 24 h del chat abierta o cerrada, sin depender de la edad de los datos de demostración.
+ * «Cerrada» es la de quien ya escribió (con fecha pasada); quien nunca escribió no tiene fecha.
+ */
+export async function simularVentana(page: Page, abierta: boolean) {
+  await page.route(/\/api\/conversations\/(?!counts)[a-z0-9]+$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    try {
+      const res = await route.fetch();
+      const json = await res.json();
+      if (json?.send) {
+        json.send = { canSend: true, reason: null };
+        json.window = { applies: true, isOpen: abierta, expiresAt: new Date(Date.now() + (abierta ? 20 : -3) * 3_600_000).toISOString() };
+      }
+      await route.fulfill({ response: res, json });
+    } catch {
+      // La página se cerró con una petición en vuelo (fin de la prueba).
+    }
+  });
+}

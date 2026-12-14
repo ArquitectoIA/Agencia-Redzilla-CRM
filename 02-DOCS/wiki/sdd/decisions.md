@@ -304,6 +304,12 @@ Context   — La página de ingreso ya muestra los botones de Google y Facebook,
 Decision   — Tareas nuevas A8 (ingresar con Google) y A9 (ingresar con Facebook), en la tanda 2. Edwin lleva todo lo de Meta: aprobación de la aplicación (B0), conexión guiada de WhatsApp (B1) e ingreso con Facebook (A9). Para emparejar la carga, la auditoría (G2, G3), el administrador en celular (U8) y el botón web (E4) pasan a Diego; las llaves de IA de la plataforma (D6) a Juan Pablo; el soporte dedicado (A7) a Fabián.
 Why        — El ingreso con Facebook y la conexión de WhatsApp usan la misma aplicación de Meta y la misma aprobación: repartirlos entre dos personas duplicaría el trámite.
 
+## 2026-12-13 — C3: el flujo de primer contacto se lanza al momento
+Context   — A quien nunca escribió solo se le puede escribir con una plantilla; un flujo con texto libre fallaría. Hasta ahora los flujos solo se podían programar desde el chat.
+Options   — Lanzar al momento, ofreciendo solo flujos que empiezan con plantilla; o reutilizar «Programar».
+Decision   — La persona responsable eligió «Lanzar ya». Solo se ofrecen flujos en los que todos los caminos llegan a una plantilla (que se pueda enviar sola por ese canal) sin texto libre ni esperas antes. Si la plantilla sale y un paso posterior falla, cuenta como iniciado y se avisa en el chat.
+Why        — «Iniciar» significa ahora, y así no se ofrece un flujo que WhatsApp vaya a rechazar.
+
 ## 2026-12-13 — C6: cómo se muestra la ayuda por WhatsApp  (feature: c6-whatsapp-asistencia)
 Context   — La ficha pide un botón fijo que abra WhatsApp y además un texto sobre el grupo de soporte.
 Options    — (a) el botón salta directo a WhatsApp y el texto va en otra pantalla; (b) el botón abre un cuadrito con el enlace y el texto.
