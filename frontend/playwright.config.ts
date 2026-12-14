@@ -42,6 +42,7 @@ export default defineConfig({
     { name: "escritorio-1366", use: escritorio(1366, 768) },
     { name: "escritorio-1024", use: escritorio(1024, 768) },
     { name: "movil-390", use: movil(390, 844) },
+    { name: "movil-375", use: movil(375, 812) },
     { name: "movil-360", use: movil(360, 740) },
   ],
   webServer: {

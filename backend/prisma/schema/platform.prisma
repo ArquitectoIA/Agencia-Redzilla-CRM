@@ -159,6 +159,8 @@ model AiUsage {
   isFallback      Boolean  @default(false)
   /// true: se usó la llave de la plataforma (cuenta contra el tope diario por cuenta)
   usesPlatformKey Boolean  @default(false)
+  /// false: etiquetar o resumir un chat que atiende una persona; usa la llave de la plataforma pero no gasta el tope diario
+  countsForCap    Boolean  @default(true)
   success         Boolean  @default(true)
   latencyMs       Int      @default(0)
   error           String?
@@ -182,6 +184,14 @@ model AiModelPrice {
   effectiveFrom DateTime
 
   @@unique([provider, model, effectiveFrom])
+}
+
+/// Tope diario de llamadas a la IA de arranque (llave de la plataforma) por nombre de plan. Catálogo de plataforma, sin accountId.
+/// Lo editarán desde el panel (tarea A6); D5, A5 y D6 solo lo leen. Un plan sin fila usa AI_PLATFORM_DAILY_CAP.
+model PlanAiCap {
+  plan      String   @id
+  dailyCap  Int
+  updatedAt DateTime @updatedAt
 }
 
 model Automation {
