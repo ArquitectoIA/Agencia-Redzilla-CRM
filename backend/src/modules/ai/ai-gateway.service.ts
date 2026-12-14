@@ -5,6 +5,7 @@ import type { AiAgentConfig, AiProviderRole, AiTask } from '../../generated/pris
 import { AI_PROVIDERS, AiProviderError, type AiCallInput, type AiCallResult, type AiProvider } from './providers/ai-provider.js';
 import { computeCostUsd } from './cost.js';
 import { env } from '../../config/env.js';
+import { platformKeyStore } from './providers/platform-key-store.js';
 
 /** Responder y sugerir hablan con el cliente (o por el asesor frente a él): atención al cliente. El resto trabaja por dentro. */
 export function roleOfTask(task: AiTask): AiProviderRole {
@@ -76,7 +77,7 @@ const CIRCUIT_OPEN_MS = 3 * 60_000;
 
 /**
  * Puerta única a los modelos de IA:
- * - Cadena de modelos por cuenta (1 a 5 pasos): se prueban en orden y responde el primero que funcione.
+ * - Cadena de modelos por cuenta (1 a 3 pasos): se prueban en orden y responde el primero que funcione.
  * - Interruptor: un paso que falla se salta unos minutos (menos el último) y luego se reintenta.
  * - Tope diario por cuenta sobre la llave de la plataforma, para que una cuenta no agote el límite de todas.
  * - Registro por llamada (cuenta, conversación, tarea, modelo, tokens y costo) y tope mensual.
@@ -124,15 +125,6 @@ export class AiGatewayService {
     const errors: string[] = [];
     let skippedByCap = 0;
     for (const [index, step] of chain.entries()) {
-      // La pausa es por rol: un lote de tareas internas que falla no debe sacar de juego a la IA que atiende al cliente.
-      const circuitKey = `${ctx.accountId}:${role}:${step.provider}:${step.model}`;
-      const openUntil = this.circuit.get(circuitKey);
-      const isLast = index === chain.length - 1;
-      // El último paso nunca se salta por pausa: es la última oportunidad de responder.
-      if (!isLast && openUntil && openUntil > Date.now()) {
-        errors.push(`${step.provider}/${step.model}: en pausa tras fallar`);
-        continue;
-      }
       const provider = this.providers.get(step.provider);
       if (!provider) {
         errors.push(`${step.provider}: proveedor desconocido`);
@@ -144,24 +136,33 @@ export class AiGatewayService {
         skippedByCap++;
         continue;
       }
-      const started = Date.now();
-      try {
-        const result = await provider.call<T>({
-          ...req,
-          task: ctx.task,
-          model: step.model,
-          apiKey: step.key ? this.crypto.decrypt(step.key) : undefined,
-        });
-        this.circuit.delete(circuitKey);
-        const costUsd = await this.record(ctx, step, result, Date.now() - started);
-        return { ...result, provider: step.provider, model: step.model, isFallback: step.isFallback, costUsd, chainPosition: index };
-      } catch (err) {
-        const message = (err as Error).message;
-        errors.push(`${step.provider}/${step.model}: ${message}`);
-        // Un error que no se arregla reintentando (petición inválida) no debe dejar sano al paso fuera de juego.
-        if (!(err instanceof AiProviderError) || err.retryable) this.circuit.set(circuitKey, Date.now() + CIRCUIT_OPEN_MS);
-        await this.record(ctx, step, null, Date.now() - started, message);
-        this.logger.warn(`IA ${step.provider}/${step.model} falló (${ctx.task}): ${message}`);
+      const candidates = this.keyCandidates(step, provider);
+      for (const [keyIndex, cand] of candidates.entries()) {
+        // La pausa es por rol y por llave: un lote de tareas internas que falla no saca de juego a la IA que atiende al cliente,
+        // y una llave principal caída no deja en pausa a la de respaldo.
+        const circuitKey = `${ctx.accountId}:${role}:${step.provider}:${step.model}:${cand.slot}`;
+        const openUntil = this.circuit.get(circuitKey);
+        const isLast = index === chain.length - 1 && keyIndex === candidates.length - 1;
+        const label = `${step.provider}/${step.model}${cand.label}`;
+        // La última opción nunca se salta por pausa: es la última oportunidad de responder.
+        if (!isLast && openUntil && openUntil > Date.now()) {
+          errors.push(`${label}: en pausa tras fallar`);
+          continue;
+        }
+        const started = Date.now();
+        try {
+          const result = await provider.call<T>({ ...req, task: ctx.task, model: step.model, apiKey: cand.key() });
+          this.circuit.delete(circuitKey);
+          const costUsd = await this.record(ctx, step, result, Date.now() - started);
+          return { ...result, provider: step.provider, model: step.model, isFallback: step.isFallback, costUsd, chainPosition: index };
+        } catch (err) {
+          const message = (err as Error).message;
+          errors.push(`${label}: ${message}`);
+          // Un error que no se arregla reintentando (petición inválida) no debe dejar sano al paso fuera de juego.
+          if (!(err instanceof AiProviderError) || err.retryable) this.circuit.set(circuitKey, Date.now() + CIRCUIT_OPEN_MS);
+          await this.record(ctx, step, null, Date.now() - started, message);
+          this.logger.warn(`IA ${label} falló (${ctx.task}): ${message}`);
+        }
       }
     }
     // Si todo lo que se intentó se saltó por el tope diario, no es una caída: la persona debe poder ofrecer «Conectar mi IA».
@@ -225,6 +226,22 @@ export class AiGatewayService {
       if (delPlataforma) await this.record({ accountId: accountId!, task: 'LAB' }, step, null, Date.now() - started, (err as Error).message);
       return { ok: false, ms: Date.now() - started, error: (err as Error).message.slice(0, 200) };
     }
+  }
+
+  /**
+   * Llaves que se prueban en un paso, en orden. Con llave propia, solo esa. Con la de la plataforma (D6):
+   * principal del panel, respaldo del panel y, al final, la del servidor. Nunca se devuelven ni se registran las llaves.
+   */
+  private keyCandidates(step: ChainStep, provider: AiProvider): { slot: string; label: string; key: () => string | undefined }[] {
+    if (!this.usesPlatformKey(step)) return [{ slot: 'OWN', label: '', key: () => (step.key ? this.crypto.decrypt(step.key) : undefined) }];
+    const out: { slot: string; label: string; key: () => string | undefined }[] = [];
+    const principal = platformKeyStore.get(step.provider, 'PRIMARY');
+    const respaldo = platformKeyStore.get(step.provider, 'BACKUP');
+    if (principal) out.push({ slot: 'PRIMARY', label: ' (llave principal)', key: () => principal });
+    if (respaldo) out.push({ slot: 'BACKUP', label: ' (llave de respaldo)', key: () => respaldo });
+    const delServidor = provider.serverKey?.();
+    if (delServidor || !out.length) out.push({ slot: 'SERVER', label: '', key: () => delServidor });
+    return out;
   }
 
   /** Un paso usa la llave de la plataforma si no trae una propia y el proveedor no es el de prueba. */

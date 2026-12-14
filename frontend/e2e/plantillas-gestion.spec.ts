@@ -1,5 +1,5 @@
 import type { Page, Request } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, irAProgramar, test, USUARIOS } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, irAProgramar, test, USUARIOS, abrirSelectorDePlantillas } from "./fixtures";
 
 /**
  * Plantillas, parte 2 (spec plantillas-gestion): crear, editar, borrar, subir el archivo y dar el permiso.
@@ -434,7 +434,7 @@ test.describe("Plantilla con archivo en la conversación", () => {
     });
     await abrir(app, "/bandeja?vista=todas");
     await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
-    await app.getByRole("button", { name: "Plantillas" }).click();
+    await abrirSelectorDePlantillas(app);
     const selector = app.getByRole("dialog", { name: "Plantillas" });
     await selector.getByRole("button", { name: /oferta_con_imagen/ }).click();
     return { selector, sinArchivo, conArchivo };

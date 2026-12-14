@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="Ilustración de la página de Groq Console · API Keys: el botón Create API Key está marcado con el número 1 y la llave nueva con el número 2.">
+<rect width="640" height="360" rx="14" fill="#f4f5f7"/>
+<rect x="0" y="0" width="640" height="40" rx="14" fill="#e3e6ea"/><rect x="0" y="24" width="640" height="16" fill="#e3e6ea"/>
+<circle cx="22" cy="20" r="6" fill="#c9ced6"/><circle cx="42" cy="20" r="6" fill="#c9ced6"/><circle cx="62" cy="20" r="6" fill="#c9ced6"/>
+<rect x="90" y="9" width="400" height="22" rx="11" fill="#fff"/><text x="106" y="25" font-family="Arial,sans-serif" font-size="12" fill="#4b5563">Groq Console · API Keys</text>
+<text x="40" y="92" font-family="Arial,sans-serif" font-size="20" font-weight="700" fill="#111827">API Keys</text>
+<rect x="420" y="66" width="180" height="40" rx="8" fill="#111827"/><text x="510" y="91" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#fff">Create API Key</text>
+<rect x="414" y="60" width="192" height="52" rx="12" fill="none" stroke="#c8102e" stroke-width="3"/>
+<circle cx="414" cy="60" r="14" fill="#c8102e"/><text x="414" y="65" text-anchor="middle" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#fff">1</text>
+<rect x="40" y="140" width="560" height="56" rx="8" fill="#fff" stroke="#d6dae0"/><text x="60" y="173" font-family="Arial,sans-serif" font-size="14" fill="#6b7280">Redzy · creada hoy</text>
+<rect x="40" y="212" width="560" height="56" rx="8" fill="#fff" stroke="#d6dae0"/>
+<rect x="56" y="228" width="420" height="24" rx="6" fill="#eef0f3"/><text x="68" y="245" font-family="monospace" font-size="13" fill="#111827">gsk_••••••••••••••••••••••••</text>
+<rect x="490" y="226" width="96" height="28" rx="6" fill="#fff" stroke="#9ca3af"/><text x="538" y="245" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" fill="#111827">Copiar</text>
+<rect x="484" y="220" width="108" height="40" rx="10" fill="none" stroke="#c8102e" stroke-width="3"/>
+<circle cx="484" cy="220" r="14" fill="#c8102e"/><text x="484" y="225" text-anchor="middle" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#fff">2</text>
+<text x="320" y="326" text-anchor="middle" font-family="Arial,sans-serif" font-size="12" fill="#6b7280">Ilustración de referencia: la página real puede verse un poco distinta.</text>
+</svg>

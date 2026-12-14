@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, test } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, test, abrirSelectorDePlantillas, simularVentana } from "./fixtures";
 
 /** Elegir y enviar una plantilla, más fácil (spec plantillas-canales-ux, entrega 1: C1–C13). */
 async function abrirChat(page: Page, nombre: RegExp) {
@@ -51,7 +51,7 @@ async function ventanaAbierta(page: Page) {
 async function abrirSelector(page: Page) {
   await ventanaAbierta(page);
   await abrirChat(page, /Carlos Andrés Pérez/);
-  await page.getByRole("button", { name: "Plantillas" }).click();
+  await abrirSelectorDePlantillas(page);
 }
 
 test.describe("Elegir una plantilla", () => {
@@ -216,8 +216,8 @@ test.describe("Llenar y enviar una plantilla", () => {
 
 test.describe("Ventana de 24 h", () => {
   test("C11: cerrada, el aviso explica por qué y qué hacer", async ({ app }) => {
-    // La conversación de Jorge tiene su último mensaje de hace tres días.
-    await abrirChat(app, /Jorge Ramírez/);
+    await simularVentana(app, false);
+    await abrirChat(app, /Carlos Andrés Pérez/);
     const aviso = app.getByRole("status").filter({ hasText: "La ventana de 24 horas está cerrada" });
     await expect(aviso).toContainText("WhatsApp solo permite texto libre dentro de las 24 horas siguientes al último mensaje del cliente");
     await expect(aviso).toContainText("espera a que el cliente responda o envía una plantilla aprobada");

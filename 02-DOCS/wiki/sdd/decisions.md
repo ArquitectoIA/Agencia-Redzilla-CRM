@@ -304,6 +304,12 @@ Context   — La página de ingreso ya muestra los botones de Google y Facebook,
 Decision   — Tareas nuevas A8 (ingresar con Google) y A9 (ingresar con Facebook), en la tanda 2. Edwin lleva todo lo de Meta: aprobación de la aplicación (B0), conexión guiada de WhatsApp (B1) e ingreso con Facebook (A9). Para emparejar la carga, la auditoría (G2, G3), el administrador en celular (U8) y el botón web (E4) pasan a Diego; las llaves de IA de la plataforma (D6) a Juan Pablo; el soporte dedicado (A7) a Fabián.
 Why        — El ingreso con Facebook y la conexión de WhatsApp usan la misma aplicación de Meta y la misma aprobación: repartirlos entre dos personas duplicaría el trámite.
 
+## 2026-12-13 — C3: el flujo de primer contacto se lanza al momento
+Context   — A quien nunca escribió solo se le puede escribir con una plantilla; un flujo con texto libre fallaría. Hasta ahora los flujos solo se podían programar desde el chat.
+Options   — Lanzar al momento, ofreciendo solo flujos que empiezan con plantilla; o reutilizar «Programar».
+Decision   — La persona responsable eligió «Lanzar ya». Solo se ofrecen flujos en los que todos los caminos llegan a una plantilla (que se pueda enviar sola por ese canal) sin texto libre ni esperas antes. Si la plantilla sale y un paso posterior falla, cuenta como iniciado y se avisa en el chat.
+Why        — «Iniciar» significa ahora, y así no se ofrece un flujo que WhatsApp vaya a rechazar.
+
 ## 2026-12-13 — C6: cómo se muestra la ayuda por WhatsApp  (feature: c6-whatsapp-asistencia)
 Context   — La ficha pide un botón fijo que abra WhatsApp y además un texto sobre el grupo de soporte.
 Options    — (a) el botón salta directo a WhatsApp y el texto va en otra pantalla; (b) el botón abre un cuadrito con el enlace y el texto.
@@ -328,6 +334,20 @@ Options    — (a) borrar la IA de prueba; (b) limitarla a cuentas internas y a 
 Decision   — (b). La IA de prueba (`mock`) existe solo para cuentas internas: `probe()` y guardar pasos la rechazan en cuentas de cliente. Sin IA, la vista trae `noAiAvailable` y la pantalla dice «No hay IA disponible en esta cuenta»; las tres acciones del asesor responden 503 con un mensaje claro; el chat pasa a una persona y el análisis en segundo plano se omite sin fallar.
 Why        — El PRD (M10) pide que la IA de prueba nunca responda a un cliente real y que, si no hay IA, la app lo diga con claridad en vez de responder mal.
 Pendiente  — Acordar con Edwin (U2, D1) que ninguno de los dos borre `mock`: solo se limita a cuentas internas.
+
+## 2026-12-14 — D6: llaves de IA de la plataforma desde el panel  (feature: d6-llaves-plataforma)
+Context   — Las llaves de la IA de arranque solo se leían de variables del servidor; cambiarlas exigía tocar el servidor. Los proveedores preguntan por la llave sin esperar (`hasPlatformKey`).
+Options    — (a) leer la base en cada llamada; (b) guardar en la base y mantener una copia descifrada en memoria; (c) dejar solo las variables del servidor.
+Decision   — (b). Tabla `PlatformAiKey` (una fila por proveedor y puesto: principal o respaldo; cifrada AES-256-GCM; solo se guarda a la vista el final) y `PlatformAiKeyChange` (quién puso, quitó o probó cada llave; nunca guarda la llave). Orden de uso decidido por la persona responsable: llave principal del panel, respaldo del panel y, al final, la del servidor. La pausa por fallo ahora distingue la llave. Los topes por plan siguen en `PlanAiCap` (D5); D6 los edita desde `admin/ai/platform/plan-caps`.
+Why        — El PRD (M15) pide que el equipo ponga, pruebe y cambie las llaves sin tocar el servidor, y que nunca se muestren completas (reglas 7 y 10).
+Pendiente  — Acordar con Fabián (A7) que no cree otra tabla de ajustes de plataforma; con Edwin (A6) que los topes sigan en `PlanAiCap`; con Diego (U8, G3) la entrada en el menú del celular y el uso de `PlatformAiKeyChange` en la auditoría.
+
+## 2026-12-14 — D3: Conecta tu IA (guía de tres pasos, hasta tres llaves)  (feature: d3-conecta-tu-ia)
+Context   — La pantalla de proveedores ya permitía elegir, pegar y probar llaves y encadenar hasta 5 pasos, pero una persona no técnica no sabía de dónde sacar la llave, el aviso de datos desaparecía al pegar una llave propia y la pantalla hablaba de modelos.
+Options    — La guía cubre (a) solo los tres proveedores gratuitos (Groq, Gemini, OpenRouter) o (b) también OpenAI y Claude de pago.
+Decision   — (a), elegido por la persona responsable; OpenAI y Claude siguen disponibles en la pantalla técnica, sin guía. La cadena pasa de 5 a 3 pasos (servidor y pantalla). La guía solo configura la cadena de atención al cliente: pone las llaves propias primero (con su id, para que el servidor conserve las ya guardadas), deja la gratuita de la plataforma de respaldo y nunca pasa de tres; la cadena de trabajo interno no se toca. Una llave propia de Gemini u OpenRouter también muestra el aviso de privacidad (no se sabe si la llave es gratuita) y la guía pide aceptarlo antes de guardar. «Volver a la IA incluida» deja la cadena gratuita de la plataforma. Sin migración ni cambio de cifrado.
+Why        — El PRD (M10) pide que un cliente no técnico conecte hasta tres llaves gratuitas con una guía, las pruebe y vea su consumo sin términos técnicos; la regla 10 se mantiene (llaves cifradas y con máscara).
+Pendiente  — Cambiar las ilustraciones de `frontend/public/guia-ia/` por capturas reales de cada proveedor; U6 pliega lo técnico en «Avanzado» y pasa el consumo a porcentaje del plan; las cuentas con más de 3 pasos guardados deben quitar los que sobran para volver a guardar.
 
 ## 2026-12-14 — Etapa 01: Ayuda, nombre del asistente y barra del celular
 Context   — Tres puntos que comparten varias tareas: dónde vive la ayuda (C1, C4, C5, C6, A7), cómo se llama la IA (U7, D3, U6) y qué hay en la barra del celular (D1, U9). Documento: [Tareas](../producto/etapa-01-tareas.md).

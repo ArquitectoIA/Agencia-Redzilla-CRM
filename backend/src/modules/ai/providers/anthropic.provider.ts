@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { env } from '../../../config/env.js';
 import { AiProviderError, type AiCallInput, type AiCallResult, type AiProvider } from './ai-provider.js';
+import { platformKeyStore } from './platform-key-store.js';
 
 /** Claude con el SDK oficial de Anthropic. */
 @Injectable()
@@ -10,12 +11,16 @@ export class AnthropicProvider implements AiProvider {
   readonly name = 'anthropic';
   private readonly clients = new Map<string, Anthropic>();
 
+  serverKey() {
+    return env().ANTHROPIC_API_KEY || undefined;
+  }
+
   hasPlatformKey() {
-    return !!env().ANTHROPIC_API_KEY;
+    return !!(platformKeyStore.first(this.name) ?? this.serverKey());
   }
 
   private client(apiKey?: string) {
-    const key = apiKey || env().ANTHROPIC_API_KEY;
+    const key = apiKey || platformKeyStore.first(this.name) || this.serverKey();
     if (!key) throw new AiProviderError('No hay llave de Anthropic configurada', this.name, false);
     let c = this.clients.get(key);
     if (!c) {

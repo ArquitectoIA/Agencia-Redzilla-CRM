@@ -30,6 +30,8 @@ export interface AiProvider {
   readonly name: string;
   /** ¿La plataforma tiene una llave propia para este proveedor? (los gratuitos por defecto solo entran si la hay) */
   hasPlatformKey?(): boolean;
+  /** Llave de las variables del servidor, la última opción detrás de las del panel (D6). */
+  serverKey?(): string | undefined;
   call<T>(input: AiCallInput<T>): Promise<AiCallResult<T>>;
 }
 

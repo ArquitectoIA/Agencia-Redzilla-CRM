@@ -3,6 +3,7 @@ import {
   Building2,
   CalendarCheck,
   Coins,
+  KeyRound,
   Contact,
   Gauge,
   Inbox,
@@ -98,6 +99,7 @@ export function contadoresDelMenu(role: AccountRole | undefined, inbox?: { mine:
 export const PLATFORM_NAV: NavItem[] = [
   { href: "/admin/empresas", label: "Empresas", icon: Building2 },
   { href: "/admin/consumo-ia", label: "Consumo IA", icon: Coins },
+  { href: "/admin/ia-plataforma", label: "IA de la plataforma", icon: KeyRound },
 ];
 
 /** Nombre de la sección donde está la persona (para la barra de arriba); `undefined` si la ruta no es del menú. */
