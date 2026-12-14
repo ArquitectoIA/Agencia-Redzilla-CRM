@@ -309,3 +309,9 @@ Context   — A quien nunca escribió solo se le puede escribir con una plantill
 Options   — Lanzar al momento, ofreciendo solo flujos que empiezan con plantilla; o reutilizar «Programar».
 Decision   — La persona responsable eligió «Lanzar ya». Solo se ofrecen flujos en los que todos los caminos llegan a una plantilla (que se pueda enviar sola por ese canal) sin texto libre ni esperas antes. Si la plantilla sale y un paso posterior falla, cuenta como iniciado y se avisa en el chat.
 Why        — «Iniciar» significa ahora, y así no se ofrece un flujo que WhatsApp vaya a rechazar.
+
+## 2026-12-13 — C6: cómo se muestra la ayuda por WhatsApp  (feature: c6-whatsapp-asistencia)
+Context   — La ficha pide un botón fijo que abra WhatsApp y además un texto sobre el grupo de soporte.
+Options    — (a) el botón salta directo a WhatsApp y el texto va en otra pantalla; (b) el botón abre un cuadrito con el enlace y el texto.
+Decision   — (b). En celular sube desde abajo. El número se incrusta al compilar (`NEXT_PUBLIC_SOPORTE_WHATSAPP`) hasta que A7 lo deje cambiar desde el administrador.
+Why        — El texto y el enlace del grupo quedan donde la persona pide ayuda, con un toque más.

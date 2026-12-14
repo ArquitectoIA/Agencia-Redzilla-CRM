@@ -9,7 +9,7 @@ pnpm install
 pnpm dev      # http://localhost:3000 (la API debe correr en :4000)
 ```
 
-Variables opcionales: `API_URL` (proxy de /api, por defecto http://localhost:4000) y `NEXT_PUBLIC_SOCKET_URL`.
+Variables opcionales: `API_URL` (proxy de /api, por defecto http://localhost:4000) `NEXT_PUBLIC_SOCKET_URL` y `NEXT_PUBLIC_SOPORTE_WHATSAPP` (número del botón de ayuda).
 
 > El frontend usa **pnpm 12.21.0** (campo `packageManager`). Con una versión anterior, `pnpm install` falla con «lockfile is broken». Se activa con `corepack enable` o `npx pnpm@12.21.0 install`.
 

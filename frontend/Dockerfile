@@ -15,7 +15,9 @@ COPY --chown=node:node . .
 # Destino interno del rewrite /api/* (red de Docker) y origen público del socket (https://dominio).
 ARG API_URL=http://backend:4000
 ARG NEXT_PUBLIC_SOCKET_URL
-ENV API_URL=$API_URL NEXT_PUBLIC_SOCKET_URL=$NEXT_PUBLIC_SOCKET_URL
+# WhatsApp de asistencia (con indicativo, ej. 573001234567). Sin él, los enlaces de ayuda no llevan número.
+ARG NEXT_PUBLIC_SOPORTE_WHATSAPP
+ENV API_URL=$API_URL NEXT_PUBLIC_SOCKET_URL=$NEXT_PUBLIC_SOCKET_URL NEXT_PUBLIC_SOPORTE_WHATSAPP=$NEXT_PUBLIC_SOPORTE_WHATSAPP
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build
 

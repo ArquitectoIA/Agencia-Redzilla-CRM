@@ -4,3 +4,8 @@ export function enlaceDeSoporte(mensaje = "Hola, necesito ayuda con Redzilla CRM
   const texto = encodeURIComponent(mensaje);
   return numero ? `https://wa.me/${numero}?text=${texto}` : `https://wa.me/?text=${texto}`;
 }
+
+/** El de los botones de ayuda dentro de la app: el equipo sabe de qué cuenta le escriben. */
+export function enlaceDeAyuda(cuenta: string | undefined) {
+  return enlaceDeSoporte(cuenta ? `Hola, necesito ayuda con Redzilla CRM. Mi cuenta es «${cuenta}».` : undefined);
+}
