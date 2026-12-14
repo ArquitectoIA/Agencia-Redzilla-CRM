@@ -1,7 +1,7 @@
 import { abrir, expect, test } from "./fixtures";
 
 /**
- * En el celular no hay barra lateral: la barra de abajo solo tiene las cinco secciones principales. Difusiones se
+ * En el celular no hay barra lateral: la barra de abajo solo tiene las secciones principales y «Ayuda». Difusiones se
  * alcanza desde el menú «Perfil», y solo la ve quien tiene permiso (M1, M2).
  */
 test.describe("Difusiones en el menú del celular", () => {

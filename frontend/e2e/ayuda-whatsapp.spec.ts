@@ -63,6 +63,26 @@ test.describe("Ayuda por WhatsApp", () => {
     });
   }
 
+  test.describe("en tableta", () => {
+    test.use({ rol: "propietario" });
+
+    // Con «Ayuda» la barra de arriba dejó de caber: «Configuración» quedaba fuera y no está en el menú lateral.
+    for (const [w, h] of [[768, 1024], [1024, 768]] as const) {
+      test(`a ${w} px todo lo de la barra de arriba cabe en la pantalla`, async ({ app }, info) => {
+        test.skip(info.project.name !== "escritorio-1366", "El ancho se fija aquí: basta en un proyecto");
+        await app.setViewportSize({ width: w, height: h });
+        for (const ruta of ["/bandeja", "/seguimientos"]) {
+          await abrir(app, ruta);
+          const barra = app.locator("header").filter({ has: boton(app) });
+          const ultimo = barra.getByRole("link", { name: "Configuración" });
+          await expect(ultimo).toBeVisible();
+          await expect.poll(async () => Math.round((await ultimo.boundingBox())!.x + (await ultimo.boundingBox())!.width)).toBeLessThanOrEqual(w);
+          await expect(barra.getByRole("switch", { name: "Modo Compacto" })).toBeInViewport({ ratio: 1 });
+        }
+      });
+    }
+  });
+
   test("con la cuenta bloqueada solo queda Suscripción y el botón sigue ahí", async ({ app }) => {
     const cuenta = await conCuenta(app, { plan: "DEMO", planVenceEl: "2020-01-01T00:00:00.000Z" });
     await abrir(app, "/bandeja");

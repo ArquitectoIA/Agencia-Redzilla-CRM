@@ -96,6 +96,7 @@ export function BarraSuperior() {
     <header className="hidden h-[50px] shrink-0 overflow-y-hidden bg-sidebar text-[13px] font-medium [scrollbar-gutter:stable] md:block">
       {/* Mismo ancho y márgenes que el contenido de las páginas (banners, tarjetas y botones), para que los bordes queden alineados. */}
       <div className="mx-auto flex h-full w-full max-w-7xl items-center px-8">
+        {/* Lo de la izquierda cede primero (el número se esconde en tableta vertical) para que lo de la derecha nunca se corte. */}
         {titulo ? <p className="shrink-0 text-brand uppercase">{titulo}</p> : null}
         {/* [Visual 6] Puntico con el color propio de la cuenta: hace de separador tras la sección. */}
         {titulo && cuenta ? <span aria-hidden className="mx-3 size-2 shrink-0 rounded-full" style={{ background: colorDeCuenta(cuenta) }} /> : null}
@@ -104,13 +105,13 @@ export function BarraSuperior() {
             {cuenta.plan} - {cuenta.name}
           </p>
         ) : null}
-        {cuenta && celular ? <Separador /> : null}
+        {cuenta && celular ? <Separador className="max-lg:hidden" /> : null}
         {celular ? (
-          <button type="button" onClick={copiarNumero} title="Copiar número" className={cn("shrink-0 cursor-pointer rounded tabular transition hover:opacity-70", colorDelPlan)}>
+          <button type="button" onClick={copiarNumero} title="Copiar número" className={cn("shrink-0 cursor-pointer rounded tabular transition hover:opacity-70 max-lg:hidden", colorDelPlan)}>
             {copiado ? "Copiado ✓" : celular}
           </button>
         ) : null}
-        <div className="ml-auto flex shrink-0 items-center gap-5 pl-4 text-white">
+        <div className="ml-auto flex shrink-0 items-center gap-3 pl-4 text-white xl:gap-5">
           {/* Ayuda, resaltada. En tableta (se toca con el dedo) mide 44 px; en computador, algo menos. */}
           <BotonAyuda className={cn("inline-flex h-11 items-center gap-2 rounded-lg px-3.5 font-bold transition hover:brightness-110 lg:h-9", VERDE_DE_AYUDA)}>
             <IconoDeAyuda />
@@ -119,7 +120,8 @@ export function BarraSuperior() {
           {FUNCIONES.map(({ id, label, icon: Icono }) => (
             <label key={id} className={cn("flex cursor-pointer items-center gap-2 transition-opacity duration-500", !activas[id] && "opacity-55")}>
               <Icono className="size-4" aria-hidden />
-              {label}
+              {/* Por debajo de 1280 px no caben los nombres: quedan el ícono y el interruptor. */}
+              <span className="max-xl:sr-only">{label}</span>
               <Interruptor activo={activas[id]} onChange={(v) => alCambiar(id, v)} label={label} icon={Icono} />
             </label>
           ))}
@@ -138,7 +140,7 @@ export function BarraSuperior() {
                 )}
               >
                 <Settings className="size-4" aria-hidden />
-                {ajustes.label}
+                <span className="max-xl:sr-only">{ajustes.label}</span>
               </Link>
             </>
           ) : null}
