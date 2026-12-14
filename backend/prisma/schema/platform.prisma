@@ -159,6 +159,8 @@ model AiUsage {
   isFallback      Boolean  @default(false)
   /// true: se usó la llave de la plataforma (cuenta contra el tope diario por cuenta)
   usesPlatformKey Boolean  @default(false)
+  /// false: etiquetar o resumir un chat que atiende una persona; usa la llave de la plataforma pero no gasta el tope diario
+  countsForCap    Boolean  @default(true)
   success         Boolean  @default(true)
   latencyMs       Int      @default(0)
   error           String?

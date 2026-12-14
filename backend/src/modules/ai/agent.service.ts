@@ -113,7 +113,7 @@ export class AgentService {
     let model: string;
     try {
       const result = await this.gateway.run(
-        { accountId, conversationId, task: mode === 'reply' ? 'REPLY' : 'TAG' },
+        { accountId, conversationId, task: mode === 'reply' ? 'REPLY' : 'TAG', humanAttended: atendidoPorPersona(conversation) },
         {
           system: buildAgentSystem(promptCtx),
           messages: toChatHistory(history, buildPersonContext(promptCtx)),
@@ -262,7 +262,7 @@ export class AgentService {
       .map((m) => `${m.type === 'NOTE' ? 'NOTA' : m.direction === 'INBOUND' ? 'Cliente' : m.senderType === 'AI' ? 'Agente IA' : 'Asesor'}: ${m.body}`)
       .join('\n');
     const result = await this.gateway.run(
-      { accountId, conversationId, task: 'SUMMARIZE' },
+      { accountId, conversationId, task: 'SUMMARIZE', humanAttended: atendidoPorPersona(conversation) },
       {
         system: 'Resume conversaciones de venta para un asesor. En 3-5 líneas: quién es, qué necesita, qué datos dio, objeciones y siguiente paso sugerido.',
         messages: [{ role: 'user', content: transcript || '(sin mensajes)' }],
@@ -346,4 +346,9 @@ export class AgentService {
     );
     return { ...result.data, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
   }
+}
+
+/** La IA no atiende este chat: lo lleva una persona (o la IA está en pausa o ya lo entregó). */
+function atendidoPorPersona(c: { status: string; aiEnabled: boolean; aiState: string }) {
+  return c.status !== 'BOT' || !c.aiEnabled || c.aiState !== 'ATTENDING';
 }

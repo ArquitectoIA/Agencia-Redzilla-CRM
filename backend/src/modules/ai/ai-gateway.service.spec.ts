@@ -14,7 +14,7 @@ interface Paso {
 const POR_DEFECTO = ['groq', 'gemini', 'openrouter'];
 
 function setup(opts: { steps?: Paso[]; fails?: string[]; budget?: number | null; spent?: number; platformUsedToday?: number; withoutPlatformKey?: string[]; internal?: boolean; planCap?: number | null; timezone?: string } = {}) {
-  const usage: { provider: string; model: string; isFallback: boolean; success: boolean; usesPlatformKey: boolean }[] = [];
+  const usage: { provider: string; model: string; isFallback: boolean; success: boolean; usesPlatformKey: boolean; countsForCap: boolean }[] = [];
   const steps = opts.steps ?? [];
   const prisma = {
     aiAgentConfig: { upsert: vi.fn().mockResolvedValue({ accountId: 'acc', monthlyBudgetUsd: opts.budget ?? null }) },
@@ -381,5 +381,38 @@ describe('D5 · IA de arranque', () => {
     const r = await gateway.run(ctx, req);
     expect(r).toMatchObject({ provider: 'groq', isFallback: true });
     expect(by.groq.call).toHaveBeenCalled();
+  });
+});
+
+describe('D5 · etiquetar y resumir en chats atendidos por una persona no gastan tope', () => {
+  it('con el tope agotado, etiquetar un chat atendido por una persona sigue funcionando y no cuenta para el tope', async () => {
+    const { gateway, usage } = setup({ steps: cadena3, planCap: 5, platformUsedToday: 5 });
+    const r = await gateway.run({ accountId: 'acc', task: 'TAG', humanAttended: true }, req);
+    expect(r.provider).toBe('p1');
+    expect(usage[0]).toMatchObject({ usesPlatformKey: true, countsForCap: false });
+  });
+
+  it('resumir un chat atendido por una persona tampoco gasta tope', async () => {
+    const { gateway, usage } = setup({ steps: cadena3, planCap: 5, platformUsedToday: 5 });
+    await gateway.run({ accountId: 'acc', task: 'SUMMARIZE', humanAttended: true }, req);
+    expect(usage[0].countsForCap).toBe(false);
+  });
+
+  it('etiquetar un chat que atiende la IA sí gasta tope (y se bloquea al agotarse)', async () => {
+    const { gateway } = setup({ steps: cadena3, planCap: 5, platformUsedToday: 5 });
+    await expect(gateway.run({ accountId: 'acc', task: 'TAG', humanAttended: false }, req)).rejects.toBeInstanceOf(AiDailyCapExceededError);
+  });
+
+  it('responder y sugerir siguen gastando tope aunque atienda una persona', async () => {
+    for (const task of ['REPLY', 'SUGGEST'] as const) {
+      const { gateway } = setup({ steps: cadena3, planCap: 5, platformUsedToday: 5 });
+      await expect(gateway.run({ accountId: 'acc', task, humanAttended: true }, req)).rejects.toBeInstanceOf(AiDailyCapExceededError);
+    }
+  });
+
+  it('el conteo del día solo suma las llamadas que cuentan para el tope', async () => {
+    const { gateway, prisma } = setup({ steps: cadena3, platformUsedToday: 0 });
+    await gateway.run(ctx, req);
+    expect(prisma.aiUsage.count).toHaveBeenCalledWith({ where: expect.objectContaining({ countsForCap: true, usesPlatformKey: true, success: true }) });
   });
 });

@@ -9,5 +9,8 @@ CREATE TABLE "PlanAiCap" (
     CONSTRAINT "PlanAiCap_pkey" PRIMARY KEY ("plan")
 );
 
--- Valor provisional del plan Básico: el mismo 300 que hoy da AI_PLATFORM_DAILY_CAP. PENDIENTE de confirmar por la persona responsable.
-INSERT INTO "PlanAiCap" ("plan", "dailyCap", "updatedAt") VALUES ('Básico', 300, CURRENT_TIMESTAMP);
+-- Plan Básico: 400 llamadas al día (decidido por la persona responsable el 2026-12-14; se revisa con las primeras 10 cuentas).
+INSERT INTO "PlanAiCap" ("plan", "dailyCap", "updatedAt") VALUES ('Básico', 400, CURRENT_TIMESTAMP);
+
+-- Etiquetar o resumir un chat que atiende una persona no gasta el tope diario.
+ALTER TABLE "AiUsage" ADD COLUMN "countsForCap" BOOLEAN NOT NULL DEFAULT true;

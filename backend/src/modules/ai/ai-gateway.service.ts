@@ -108,7 +108,7 @@ export class AiGatewayService {
   }
 
   async run<T>(
-    ctx: { accountId: string; conversationId?: string; task: AiTask },
+    ctx: { accountId: string; conversationId?: string; task: AiTask; humanAttended?: boolean },
     req: Omit<AiCallInput<T>, 'model' | 'apiKey' | 'task'>,
   ): Promise<GatewayResult<T>> {
     const cfg = await this.config(ctx.accountId);
@@ -139,7 +139,7 @@ export class AiGatewayService {
         continue;
       }
       const platform = this.usesPlatformKey(step);
-      if (platform && platformUsedToday >= dailyCap) {
+      if (platform && !exemptFromCap(ctx) && platformUsedToday >= dailyCap) {
         errors.push(`${step.provider}/${step.model}: la cuenta llegó al tope diario de la llave compartida`);
         skippedByCap++;
         continue;
@@ -228,11 +228,11 @@ export class AiGatewayService {
 
   private async platformCallsToday(accountId: string, timezone: string) {
     const since = startOfDayInZone(timezone);
-    return this.prisma.aiUsage.count({ where: { accountId, usesPlatformKey: true, success: true, createdAt: { gte: since } } });
+    return this.prisma.aiUsage.count({ where: { accountId, usesPlatformKey: true, countsForCap: true, success: true, createdAt: { gte: since } } });
   }
 
   private async record(
-    ctx: { accountId: string; conversationId?: string; task: AiTask },
+    ctx: { accountId: string; conversationId?: string; task: AiTask; humanAttended?: boolean },
     step: ChainStep,
     result: AiCallResult<unknown> | null,
     latencyMs: number,
@@ -260,6 +260,7 @@ export class AiGatewayService {
         costUsd,
         isFallback: step.isFallback,
         usesPlatformKey: this.usesPlatformKey(step),
+        countsForCap: !exemptFromCap(ctx),
         success: !error,
         latencyMs,
         error: error?.slice(0, 500),
@@ -267,4 +268,9 @@ export class AiGatewayService {
     });
     return costUsd;
   }
+}
+
+/** Etiquetar y resumir un chat que atiende una persona usa la llave de la plataforma pero no gasta el tope diario de la cuenta. */
+function exemptFromCap(ctx: { task: AiTask; humanAttended?: boolean }) {
+  return !!ctx.humanAttended && (ctx.task === 'TAG' || ctx.task === 'SUMMARIZE');
 }
