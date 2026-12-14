@@ -304,6 +304,12 @@ Context   — La página de ingreso ya muestra los botones de Google y Facebook,
 Decision   — Tareas nuevas A8 (ingresar con Google) y A9 (ingresar con Facebook), en la tanda 2. Edwin lleva todo lo de Meta: aprobación de la aplicación (B0), conexión guiada de WhatsApp (B1) e ingreso con Facebook (A9). Para emparejar la carga, la auditoría (G2, G3), el administrador en celular (U8) y el botón web (E4) pasan a Diego; las llaves de IA de la plataforma (D6) a Juan Pablo; el soporte dedicado (A7) a Fabián.
 Why        — El ingreso con Facebook y la conexión de WhatsApp usan la misma aplicación de Meta y la misma aprobación: repartirlos entre dos personas duplicaría el trámite.
 
+## 2026-12-13 — C6: cómo se muestra la ayuda por WhatsApp  (feature: c6-whatsapp-asistencia)
+Context   — La ficha pide un botón fijo que abra WhatsApp y además un texto sobre el grupo de soporte.
+Options    — (a) el botón salta directo a WhatsApp y el texto va en otra pantalla; (b) el botón abre un cuadrito con el enlace y el texto.
+Decision   — (b). En celular sube desde abajo. El número se incrusta al compilar (`NEXT_PUBLIC_SOPORTE_WHATSAPP`) hasta que A7 lo deje cambiar desde el administrador.
+Why        — El texto y el enlace del grupo quedan donde la persona pide ayuda, con un toque más.
+
 ## 2026-12-14 — D5: IA de arranque (tope por plan, cuenta interna, entrenamiento)
 Context   — La IA de arranque usaba un tope único para todas las cuentas, caía a la IA de prueba si faltaban llaves en el servidor, no distinguía «tope agotado» de «IA caída» y la cuenta nueva nacía respondiendo sola.
 Decision   — (1) La cuenta nueva nace en modo entrenamiento: la IA propone y una persona envía. (2) Tabla `PlanAiCap` (plan → tope diario) con un tope por plan; un plan sin fila usa `AI_PLATFORM_DAILY_CAP`. Plan Básico: 400 llamadas al día (decidido por la persona responsable; cálculo: máx. 50 chats al día, unas 6 a 8 respuestas por chat más etiquetas y resúmenes; se revisa con las primeras 10 cuentas). (3) Campo `Account.internalTeam`: solo esas cuentas pueden responder con la IA de prueba; a un cliente sin IA disponible se le avisa. (4) Si fallan los pasos propios de una cuenta, responde la IA de arranque. (5) El día del tope se cuenta con la zona horaria de la cuenta. (6) Al agotarse el tope el chat pasa a una persona con un aviso y el botón «Conectar mi IA». (7) Etiquetar y resumir un chat que atiende una persona no gasta tope (`AiUsage.countsForCap`); responder y sugerir sí.

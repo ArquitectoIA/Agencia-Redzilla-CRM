@@ -4,7 +4,9 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { Aviso, Field, Input, Select, Switch } from "@/components/ui/primitives";
+import { useActiveAccount } from "@/features/auth/store/session.store";
 import type { ChannelType } from "@/features/inbox/types";
+import { enlaceDeAyuda } from "@/features/shell/soporte";
 import { useSettingsMutations } from "../hooks/use-settings";
 import { AYUDA_CUENTA_MENSAJES } from "./editar-canal";
 
@@ -20,6 +22,7 @@ export function ConectarCanal({ open, onClose }: { open: boolean; onClose: () =>
 
 function Formulario({ onClose }: { onClose: () => void }) {
   const { createChannel } = useSettingsMutations();
+  const cuenta = useActiveAccount();
   const [form, setForm] = useState({ type: "WHATSAPP" as ChannelType, name: "", externalId: "", wabaId: "", displayIdentifier: "", accessToken: "", simulated: false });
   // Los avisos de cada campo salen después del primer intento: antes sería regañar por no haber terminado.
   const [intentado, setIntentado] = useState(false);
@@ -55,6 +58,10 @@ function Formulario({ onClose }: { onClose: () => void }) {
         );
       }}
     >
+      {/* Esta ventana tapa las barras donde está «Ayuda»: el enlace va también aquí. */}
+      <a href={enlaceDeAyuda(cuenta?.name)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center text-[13px] font-medium text-brand underline-offset-4 hover:underline">
+        ¿Necesitas ayuda para conectar?
+      </a>
       <Field label="Tipo de canal">
         <Select aria-label="Tipo de canal" value={form.type} onChange={(e) => cambiar({ type: e.target.value as ChannelType })}>
           <option value="WHATSAPP">WhatsApp</option>

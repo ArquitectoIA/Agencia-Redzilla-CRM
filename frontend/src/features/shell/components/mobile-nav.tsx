@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { useMenu } from "../hooks/use-menu";
 import type { GrupoMenu, NavItem } from "../navigation";
 import { UserMenu } from "./user-menu";
+import { BotonAyuda, IconoDeAyuda, VERDE_DE_AYUDA } from "./boton-ayuda";
 
 /** ¿La ruta es una conversación abierta (`/bandeja/<id>`)? */
 export const estaEnUnChat = (pathname: string) => /^\/bandeja\/[^/]+/.test(pathname);
@@ -19,7 +20,7 @@ const celda = "relative flex h-16 flex-col items-center justify-center gap-0.5";
 /**
  * Barra de abajo del celular (PWA): fija, pegada al borde inferior, recta y con las esquinas de arriba apenas redondeadas.
  * En el centro va siempre la Bandeja, en un círculo del color de la marca; a la izquierda, Perfil y Resumen; a la derecha,
- * Contactos y Difusiones (si el cargo no tiene Difusiones, Embudo). Todo lo demás está dentro de Perfil.
+ * Contactos y Ayuda, resaltada. Todo lo demás (Difusiones, Embudo…) está dentro de Perfil.
  */
 export function MobileNav() {
   const pathname = usePathname();
@@ -28,18 +29,17 @@ export function MobileNav() {
   // Con el menú de Perfil abierto, Perfil queda activo (isotipo rojo y nombre en negrita) y las demás opciones se desactivan.
   const [perfilAbierto, setPerfilAbierto] = useState(false);
 
-  const { resumen, bandeja, contactos, derecha, grupos } = useMemo(() => {
+  const { resumen, bandeja, contactos, grupos } = useMemo(() => {
     const todos = visibles.flatMap((g) => g.items);
     const buscar = (href: string) => todos.find((i) => i.href === href);
     const resumen = buscar("/inicio");
     const bandeja = buscar("/bandeja");
     const contactos = buscar("/contactos");
-    const derecha = buscar("/difusiones") ?? buscar("/pipeline");
-    const enBarra = new Set([resumen, bandeja, contactos, derecha].filter(Boolean).map((i) => (i as NavItem).href));
-    // Lo que no cabe en la barra (Embudo, Seguimientos, Flujos, Agente IA, Informes…) y Configuración, dentro del menú de Perfil.
+    const enBarra = new Set([resumen, bandeja, contactos].filter(Boolean).map((i) => (i as NavItem).href));
+    // Lo que no cabe en la barra (Difusiones, Embudo, Seguimientos, Flujos, Agente IA, Informes…) y Configuración, dentro del menú de Perfil.
     const grupos: GrupoMenu[] = visibles.map((g) => ({ ...g, items: g.items.filter((i) => !enBarra.has(i.href)) })).filter((g) => g.items.length > 0);
     if (ajustes) grupos.push({ id: "ajustes", titulo: "Configuración", items: [ajustes] });
-    return { resumen, bandeja, contactos, derecha, grupos };
+    return { resumen, bandeja, contactos, grupos };
   }, [visibles, ajustes]);
 
   // Dentro de una conversación la barra inferior le quita espacio a la escritura; se vuelve con «Volver».
@@ -107,7 +107,12 @@ export function MobileNav() {
         )}
 
         {enlace(contactos)}
-        {enlace(derecha)}
+        <BotonAyuda className={cn(celda, "text-foreground")}>
+          <span className={cn("grid h-7 w-12 place-items-center rounded-full", VERDE_DE_AYUDA)}>
+            <IconoDeAyuda className="size-[18px]" />
+          </span>
+          <span className={cn(etiqueta, "font-bold")}>Ayuda</span>
+        </BotonAyuda>
       </div>
     </nav>
   );

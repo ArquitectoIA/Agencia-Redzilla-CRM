@@ -8,6 +8,8 @@ async function abrirChat(page: Page) {
   await abrir(page, "/bandeja?vista=todas");
   await page.locator('a[href^="/bandeja/"]').filter({ hasText: /Carlos Andrés Pérez/ }).click();
   await expect(caja(page)).toBeVisible();
+  // El borrador se guarda en el servidor: lo que dejó otra prueba (u otro ancho) se vacía, o el micrófono ya es «Enviar».
+  await caja(page).fill("");
 }
 
 test.describe("Compositor", () => {
