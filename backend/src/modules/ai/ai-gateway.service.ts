@@ -191,6 +191,11 @@ export class AiGatewayService {
     return [{ provider: 'mock', model: 'mock-small', key: null, isFallback: false }, { provider: 'mock', model: 'mock-backup', key: null, isFallback: true }];
   }
 
+  /** La IA de prueba es solo del equipo interno: una cuenta de cliente no puede elegirla ni probarla. */
+  async isInternalAccount(accountId: string) {
+    return (await this.accountAiContext(accountId)).internal;
+  }
+
   /** Lo que el gateway necesita de la cuenta: si es interna, su zona horaria y su tope diario según el plan (sin fila de plan, la variable de entorno). */
   private async accountAiContext(accountId: string) {
     const acc = await this.prisma.account.findUnique({ where: { id: accountId }, select: { plan: true, timezone: true, internalTeam: true } });
@@ -203,6 +208,7 @@ export class AiGatewayService {
   async probe(providerName: string, model: string, apiKey?: string, accountId?: string): Promise<{ ok: boolean; ms: number; error?: string }> {
     const provider = this.providers.get(providerName);
     if (!provider) return { ok: false, ms: 0, error: 'Proveedor desconocido' };
+    if (providerName === 'mock' && !(accountId && (await this.isInternalAccount(accountId)))) return { ok: false, ms: 0, error: 'La IA de prueba es solo para el equipo interno' };
     if (!apiKey && !provider.hasPlatformKey?.()) return { ok: false, ms: 0, error: 'No hay llave: pega una o pide que se configure la de la plataforma' };
     const delPlataforma = !apiKey && providerName !== 'mock' && !!accountId;
     const acct = delPlataforma ? await this.accountAiContext(accountId!) : null;
