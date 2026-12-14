@@ -1,11 +1,14 @@
 import { readFileSync } from "node:fs";
 import { expect, test as base, type Page } from "@playwright/test";
-import { ARCHIVO_SESIONES } from "./global-setup";
+import iniciarSesiones, { ARCHIVO_SESIONES } from "./global-setup";
 import type { Rol } from "./usuarios";
 
 export { USUARIOS, type Rol } from "./usuarios";
 
-/** Sesión de un rol, la que dejó `global-setup.ts` al comienzo de la corrida. */
+/** El token de acceso dura 15 minutos: antes de que caduque se vuelve a iniciar sesión, con margen para la prueba en curso. */
+const VIDA_DE_LA_SESION_MS = 10 * 60 * 1000;
+
+/** Sesión de un rol, la que dejó `global-setup.ts` (al comienzo de la corrida o en la última renovación). */
 export function sesionDe(rol: Rol): string {
   let guardadas: { sesiones: Partial<Record<Rol, string>> };
   try {
@@ -23,12 +26,20 @@ interface Opciones {
   rol: Rol;
 }
 
-export const test = base.extend<Opciones & { app: Page }>({
+export const test = base.extend<Opciones & { app: Page; sesionVigente: void }>({
   rol: ["gerente", { option: true }],
+  /** Sin esto, toda corrida de más de 15 minutos falla desde ahí: la sesión del comienzo ya no sirve. */
+  sesionVigente: [
+    async ({}, usar, info) => {
+      const { creadas } = JSON.parse(readFileSync(ARCHIVO_SESIONES, "utf8")) as { creadas: number };
+      if (Date.now() - creadas > VIDA_DE_LA_SESION_MS) await iniciarSesiones(info.config);
+      await usar();
+    },
+    { auto: true, timeout: 120_000 },
+  ],
   /**
    * Página ya autenticada. La web arranca por su flujo normal (pide renovar la sesión al abrir) y aquí se le
    * contesta esa petición con la sesión real del rol. No se rota ninguna cookie ni se toca el código de la aplicación.
-   * El token de acceso dura 15 minutos: una corrida completa tarda menos.
    */
   app: async ({ page, rol }, usar) => {
     const sesion = sesionDe(rol);
@@ -67,9 +78,17 @@ export async function abrir(page: Page, ruta: string) {
   await expect(page.locator("main").first()).toBeVisible();
 }
 
-/** Píxeles de desplazamiento horizontal de la página. En móvil y escritorio deberían ser 0. */
+/**
+ * Píxeles de desplazamiento horizontal de la página. En móvil y escritorio deberían ser 0.
+ * La app reserva el hueco de la barra vertical (`scrollbar-gutter: stable`) y con él la resta daba -15: además de fallar,
+ * escondía un desborde de hasta 15 px. Se quita la reserva antes de medir.
+ */
 export async function desplazamientoHorizontal(page: Page) {
-  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  return page.evaluate(() => {
+    const raiz = document.documentElement;
+    raiz.style.scrollbarGutter = "auto";
+    return raiz.scrollWidth - raiz.clientWidth;
+  });
 }
 
 /** Pone la caja en «Nota interna». En el celular se elige desde el «+» de la caja; en el escritorio, una pestaña. */

@@ -108,12 +108,32 @@ model Task {
   createdById    String?
   title          String
   dueAt          DateTime
+  /// Clase de tarea de la agenda: CONTACTAR, CITA, SEGUIMIENTO o TAREA (vacío = seguimiento)
+  kind           String?
+  /// Equipo al que pertenece: VENTAS, SOPORTE u OTROS (vacío = otros)
+  team           String?
+  /// Detalle libre de la tarea
+  notes          String?
+  /// ALTA, MEDIA o BAJA (vacío = media)
+  priority       String?
+  /// SEMANAL o MENSUAL: al marcarla como hecha nace la siguiente (vacío = no se repite)
+  repeat         String?
   status         TaskStatus @default(OPEN)
   /// Es la «siguiente acción» de la conversación
   isNextAction   Boolean    @default(false)
   suggestedByAi  Boolean    @default(false)
   reason         String?
   completedAt    DateTime?
+  /// Cómo terminó: lo que se anota al darla por hecha
+  outcome        String?
+  /// Por qué se descartó (o por qué se pide descartarla)
+  discardReason  String?
+  /// El asesor pidió descartarla y falta que el gerente lo apruebe
+  discardRequestedAt DateTime?
+  /// Fijada arriba de la agenda
+  pinned         Boolean    @default(false)
+  /// Los últimos cambios: [{ en, por, accion, detalle }]
+  history        Json?
   /// Recordatorio personal: a su hora avisa a quien lo creó
   isReminder     Boolean    @default(false)
   /// Solo avisa si el cliente no ha escrito desde que se creó

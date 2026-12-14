@@ -109,6 +109,7 @@ services:
       args:
         API_URL: http://redzilla-backend:4000
         NEXT_PUBLIC_SOCKET_URL: https://${DOMAIN:?define DOMAIN}
+        NEXT_PUBLIC_SOPORTE_WHATSAPP: ${NEXT_PUBLIC_SOPORTE_WHATSAPP:-}
     restart: unless-stopped
     depends_on:
       - redzilla-backend

@@ -67,6 +67,20 @@ test.describe("Historial del chat", () => {
     await expect(app.getByRole("button", { name: "Ir al último mensaje" })).toHaveCount(0);
   });
 
+  // Las franjas de aviso llegan después de los mensajes y encogen la zona; aquí se encoge a propósito.
+  test("si la zona de mensajes se encoge, sigue en el último; quien lee arriba no se mueve", async ({ app }) => {
+    await historialLargo(app);
+    await abrirChat(app);
+    const { width, height } = app.viewportSize()!;
+    await app.setViewportSize({ width, height: height - 200 });
+    await expect.poll(() => alFinal(app)).toBeLessThanOrEqual(2);
+    await zona(app).evaluate((el) => (el.scrollTop = 0));
+    await expect(app.getByRole("button", { name: "Ir al último mensaje" })).toBeVisible();
+    await app.setViewportSize({ width, height: height - 260 });
+    await app.waitForTimeout(300);
+    expect(await zona(app).evaluate((el) => el.scrollTop)).toBe(0);
+  });
+
   test("al leer más arriba aparece «Ir al último» y lleva al final", async ({ app }) => {
     await historialLargo(app);
     await abrirChat(app);

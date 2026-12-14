@@ -73,6 +73,12 @@ export interface IdentityMergingEvent {
   absorbedId: string;
 }
 
+export type CanalDeContacto = 'WHATSAPP' | 'INSTAGRAM' | 'MESSENGER' | 'TIKTOK' | 'TELEGRAM' | 'WEBCHAT';
+
+/** De lo más propio a lo más general: un teléfono solo dice WhatsApp si no llegó por una red. */
+const CANALES: [string, CanalDeContacto][] = [['IGSID', 'INSTAGRAM'], ['PSID', 'MESSENGER'], ['TIKTOK_ID', 'TIKTOK'], ['TELEGRAM_ID', 'TELEGRAM'], ['BSUID', 'WHATSAPP'], ['PHONE', 'WHATSAPP'], ['VISIT_ID', 'WEBCHAT']];
+const canalDe = (tipos: string[]) => CANALES.find(([tipo]) => tipos.includes(tipo))?.[1] ?? null;
+
 @Injectable()
 export class IdentityService {
   constructor(
@@ -760,6 +766,15 @@ export class IdentityService {
   }
 
   // ───────────── API para otros módulos (sin contexto HTTP) ─────────────
+
+  /** Foto y canal de cada contacto, para listas como la agenda. El canal sale de con qué se le reconoce. */
+  async fichasBreves(accountId: string, personIds: string[]): Promise<{ id: string; avatarUrl: string | null; canal: CanalDeContacto | null }[]> {
+    const rows = await this.prisma.person.findMany({
+      where: { accountId, id: { in: personIds } },
+      select: { id: true, avatarUrl: true, identifiers: { where: { retiredAt: null }, select: { type: true } } },
+    });
+    return rows.map((r) => ({ id: r.id, avatarUrl: r.avatarUrl, canal: canalDe(r.identifiers.map((i) => i.type)) }));
+  }
 
   findById(accountId: string, personId: string) {
     return this.prisma.person.findFirst({

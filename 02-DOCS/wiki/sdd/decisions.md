@@ -279,6 +279,12 @@ Options    — (a) limitar todo por asesor asignado; (b) limitar solo lo que se 
 Decision   — (b). `GET /calls/persona/:id` usa la misma regla de la ficha; contestar/rechazar siguen abiertos al equipo que escribe.
 Why        — La especificación manda que, sin la persona asignada conectada, el aviso (y por tanto el poder contestar) sea de todo el equipo; limitar la API lo rompería. Mostrar historial sí debe respetar «el asesor ve solo lo suyo».
 
+## 2026-12-13 — Seguimientos: descarte con aprobación, historial y festivos
+Context   — La responsable pidió motivo y aprobación al descartar, historial de cambios, avisos de festivos y horario, y tarea fijada.
+Options    — (a) historial en una tabla aparte o en la misma tarea; (b) aprobación para todos o solo para el asesor; (c) horario configurable por empresa o fijo por ahora.
+Decision   — (a) columna `history` en la tarea, con los últimos 50 cambios; (b) solo el asesor pide aprobación: gerencia y administración descartan directo; (c) festivos de Colombia y horario fijo (lunes a viernes 8–18, sábado 8–13), que avisa pero no impide agendar. La tarea fijada es igual para todo el equipo.
+Why        — Es lo más simple que cumple lo pedido; `businessHours` de la cuenta aún no tiene pantalla donde llenarse.
+
 ## 2026-12-13 — Etapa 01, plan Básico: IA por cuenta, cobro y aprobación de Meta
 Context   — Al planear la etapa 01 (vender el plan Básico sin intervención del equipo) había que cerrar cómo arranca la IA de una cuenta nueva, cómo se cobra y qué depende de terceros. Documentos: [PRD](../producto/etapa-01-prd.md) y [Tareas](../producto/etapa-01-tareas.md).
 Options    — IA: (a) solo llave de la plataforma para todas las cuentas; (b) solo llave propia de cada cliente; (c) IA de arranque de la plataforma con tope diario más llave propia opcional. Cobro: renovación con enlace manual cada mes o cobro recurrente de Bold.
@@ -297,6 +303,12 @@ Fuente     — Los dos documentos y sus páginas se generan desde `02-DOCS/wiki/
 Context   — La página de ingreso ya muestra los botones de Google y Facebook, pero no están conectados (el propio código lo anota como «aún sin conexión»). La persona responsable pidió que funcionen y que todo lo de Meta lo lleve una sola persona.
 Decision   — Tareas nuevas A8 (ingresar con Google) y A9 (ingresar con Facebook), en la tanda 2. Edwin lleva todo lo de Meta: aprobación de la aplicación (B0), conexión guiada de WhatsApp (B1) e ingreso con Facebook (A9). Para emparejar la carga, la auditoría (G2, G3), el administrador en celular (U8) y el botón web (E4) pasan a Diego; las llaves de IA de la plataforma (D6) a Juan Pablo; el soporte dedicado (A7) a Fabián.
 Why        — El ingreso con Facebook y la conexión de WhatsApp usan la misma aplicación de Meta y la misma aprobación: repartirlos entre dos personas duplicaría el trámite.
+
+## 2026-12-13 — C6: cómo se muestra la ayuda por WhatsApp  (feature: c6-whatsapp-asistencia)
+Context   — La ficha pide un botón fijo que abra WhatsApp y además un texto sobre el grupo de soporte.
+Options    — (a) el botón salta directo a WhatsApp y el texto va en otra pantalla; (b) el botón abre un cuadrito con el enlace y el texto.
+Decision   — (b). En celular sube desde abajo. El número se incrusta al compilar (`NEXT_PUBLIC_SOPORTE_WHATSAPP`) hasta que A7 lo deje cambiar desde el administrador.
+Why        — El texto y el enlace del grupo quedan donde la persona pide ayuda, con un toque más.
 
 ## 2026-12-13 — U11: etapas de la ficha en celular  (feature: u11-etapas-ficha-celular)
 Context   — En celular las etapas con nombre no caben en una fila y los textos se montan. La tarea pide ver «la etapa actual y el número de las demás».

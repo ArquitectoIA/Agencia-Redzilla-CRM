@@ -80,3 +80,15 @@ export async function esperarLista(page: Page, texto: string) {
     await expect(botonDeFiltros(page)).toContainText(texto);
   }
 }
+
+/** Sale de Archivadas o Bloqueados: con columna se elige la vista; sin ella está el botón de volver. */
+export async function volverALaBandeja(page: Page) {
+  if (enColumna(page)) await elegirVista(page, /^Todas/);
+  else await page.getByRole("button", { name: /Volver a la bandeja/ }).click();
+}
+
+/** La lista que se está viendo es la aparte: con columna la marca su fila; sin ella, el botón de volver. */
+export async function esperarListaAparte(page: Page, nombre: "Archivadas" | "Bloqueados") {
+  if (enColumna(page)) await expect(columnaDeFiltros(page).getByRole("button", { name: new RegExp(`^${nombre}`) })).toHaveAttribute("aria-pressed", "true");
+  else await expect(page.getByRole("button", { name: /Volver a la bandeja/ })).toBeVisible();
+}
