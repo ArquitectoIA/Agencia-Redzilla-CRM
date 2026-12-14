@@ -47,6 +47,8 @@ escrito» y dejar iniciar con una plantilla o con un flujo (ficha C3, módulo M6
 
 - Auditoría de dependencias: no ejecutada (el cambio no añade ni actualiza paquetes).
 
+- Tras unir `desarrollo` (con Seguimientos): `vitest` 237 archivos, 2808 pruebas en verde; builds correctos; 95 pruebas de pantalla del chat en verde y 5 e2e de primer contacto.
+
 ## Next
 
 PR a `desarrollo`; la persona la fusiona. Aparte queda arreglar las pruebas de pantalla que ya fallaban.
