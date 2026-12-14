@@ -194,6 +194,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const [sinVer, setSinVer] = useState(0);
   const listo = !!conversation;
   const alFinalRef = useRef(true);
+  const altoZonaRef = useRef(0);
   const previo = useRef<{ id: string; largo: number; primero?: string; ultimo?: string; altura: number }>({ id: "", largo: 0, altura: 0 });
   // Lo que estaba sin leer al abrir (antes de que se marque como leído): fija dónde va el divisor.
   const [nuevosAlAbrir, setNuevosAlAbrir] = useState<{ id: string; cuantos: number; desde: string | null | undefined }>({ id: "", cuantos: 0, desde: undefined });
@@ -239,7 +240,9 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
+    altoZonaRef.current = el.clientHeight;
     const observador = new ResizeObserver(() => {
+      altoZonaRef.current = el.clientHeight;
       if (alFinalRef.current) el.scrollTop = el.scrollHeight;
     });
     observador.observe(el);
@@ -249,6 +252,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const alDesplazar = () => {
     const el = scrollRef.current;
     if (!el) return;
+    // Un desplazamiento pendiente puede llegar con la zona ya encogida y antes que el observador: no es que se haya subido.
+    if (alFinalRef.current && el.clientHeight < altoZonaRef.current) return;
     const final = estaAlFinal(el);
     alFinalRef.current = final;
     setAlFinal((v) => (v === final ? v : final));
