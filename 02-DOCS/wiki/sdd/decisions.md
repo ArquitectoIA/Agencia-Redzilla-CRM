@@ -279,6 +279,12 @@ Options    — (a) limitar todo por asesor asignado; (b) limitar solo lo que se 
 Decision   — (b). `GET /calls/persona/:id` usa la misma regla de la ficha; contestar/rechazar siguen abiertos al equipo que escribe.
 Why        — La especificación manda que, sin la persona asignada conectada, el aviso (y por tanto el poder contestar) sea de todo el equipo; limitar la API lo rompería. Mostrar historial sí debe respetar «el asesor ve solo lo suyo».
 
+## 2026-12-13 — Seguimientos: descarte con aprobación, historial y festivos
+Context   — La responsable pidió motivo y aprobación al descartar, historial de cambios, avisos de festivos y horario, y tarea fijada.
+Options    — (a) historial en una tabla aparte o en la misma tarea; (b) aprobación para todos o solo para el asesor; (c) horario configurable por empresa o fijo por ahora.
+Decision   — (a) columna `history` en la tarea, con los últimos 50 cambios; (b) solo el asesor pide aprobación: gerencia y administración descartan directo; (c) festivos de Colombia y horario fijo (lunes a viernes 8–18, sábado 8–13), que avisa pero no impide agendar. La tarea fijada es igual para todo el equipo.
+Why        — Es lo más simple que cumple lo pedido; `businessHours` de la cuenta aún no tiene pantalla donde llenarse.
+
 ## 2026-12-13 — Etapa 01, plan Básico: IA por cuenta, cobro y aprobación de Meta
 Context   — Al planear la etapa 01 (vender el plan Básico sin intervención del equipo) había que cerrar cómo arranca la IA de una cuenta nueva, cómo se cobra y qué depende de terceros. Documentos: [PRD](../producto/etapa-01-prd.md) y [Tareas](../producto/etapa-01-tareas.md).
 Options    — IA: (a) solo llave de la plataforma para todas las cuentas; (b) solo llave propia de cada cliente; (c) IA de arranque de la plataforma con tope diario más llave propia opcional. Cobro: renovación con enlace manual cada mes o cobro recurrente de Bold.
@@ -303,3 +309,21 @@ Context   — La ficha pide un botón fijo que abra WhatsApp y además un texto 
 Options    — (a) el botón salta directo a WhatsApp y el texto va en otra pantalla; (b) el botón abre un cuadrito con el enlace y el texto.
 Decision   — (b). En celular sube desde abajo. El número se incrusta al compilar (`NEXT_PUBLIC_SOPORTE_WHATSAPP`) hasta que A7 lo deje cambiar desde el administrador.
 Why        — El texto y el enlace del grupo quedan donde la persona pide ayuda, con un toque más.
+
+## 2026-12-13 — U11: etapas de la ficha en celular  (feature: u11-etapas-ficha-celular)
+Context   — En celular las etapas con nombre no caben en una fila y los textos se montan. La tarea pide ver «la etapa actual y el número de las demás».
+Options    — (a) círculos numerados sin nombre; (b) un contador «+N». En el panel del Embudo en computador (angosto): solo círculos, o conservar los nombres.
+Decision   — (a), elegido por la persona. En computador el panel conserva los nombres mientras quepan sin montarse (variante `con-nombres`); la persona dejó esa parte a criterio («como quede mejor»).
+Why        — Con círculos se puede seguir moviendo de etapa de un toque. Como el número no dice el nombre, al mover sale un aviso con la etapa y en computador el nombre aparece al pasar el mouse.
+
+## 2026-12-14 — D5: IA de arranque (tope por plan, cuenta interna, entrenamiento)
+Context   — La IA de arranque usaba un tope único para todas las cuentas, caía a la IA de prueba si faltaban llaves en el servidor, no distinguía «tope agotado» de «IA caída» y la cuenta nueva nacía respondiendo sola.
+Decision   — (1) La cuenta nueva nace en modo entrenamiento: la IA propone y una persona envía. (2) Tabla `PlanAiCap` (plan → tope diario) con un tope por plan; un plan sin fila usa `AI_PLATFORM_DAILY_CAP`. Plan Básico: 400 llamadas al día (decidido por la persona responsable; cálculo: máx. 50 chats al día, unas 6 a 8 respuestas por chat más etiquetas y resúmenes; se revisa con las primeras 10 cuentas). (3) Campo `Account.internalTeam`: solo esas cuentas pueden responder con la IA de prueba; a un cliente sin IA disponible se le avisa. (4) Si fallan los pasos propios de una cuenta, responde la IA de arranque. (5) El día del tope se cuenta con la zona horaria de la cuenta. (6) Al agotarse el tope el chat pasa a una persona con un aviso y el botón «Conectar mi IA». (7) Etiquetar y resumir un chat que atiende una persona no gasta tope (`AiUsage.countsForCap`); responder y sugerir sí.
+Why        — El PRD (M10) pide IA real desde el primer chat, tope diario por plan, respaldo con la de arranque y que la IA de prueba nunca responda a un cliente real.
+Pendiente  — Acordar con Edwin (A6) que `PlanAiCap` sea la tabla única que él hará editable; falta que el cliente vea y acepte que Gemini y OpenRouter gratis pueden usar sus conversaciones.
+
+## 2026-12-14 — Etapa 01: Ayuda, nombre del asistente y barra del celular
+Context   — Tres puntos que comparten varias tareas: dónde vive la ayuda (C1, C4, C5, C6, A7), cómo se llama la IA (U7, D3, U6) y qué hay en la barra del celular (D1, U9). Documento: [Tareas](../producto/etapa-01-tareas.md).
+Decision   — Ayuda es una sección de la app, la crea C1, y el botón «Ayuda» de las barras es el acceso rápido que lleva a ella. En la app el asistente se llama «Redzy»; «IA incluida» y «Mi propia IA» solo se usan al elegir el motor. La barra del celular queda: Bandeja, Contactos, Redzy, Ayuda y Más. D1 pone el botón de Redzy en el puesto de Resumen, que se abre desde «Más»; U9 cambia «Perfil» por «Más».
+Why        — Una sola sección de ayuda para todo lo que la llena, un nombre estable para el asistente, y la ayuda siempre a la vista en el celular.
+Detalle    — No se borra el nombre que cada cuenta puso a su agente. Si las fichas de Tareas o el PRD dicen otra cosa, vale esta entrada.
