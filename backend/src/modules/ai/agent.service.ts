@@ -13,7 +13,7 @@ import { EventsService } from '../events/events.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { AiBudgetExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
+import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
 import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, type AgentTurn } from './agent.prompts.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
@@ -113,7 +113,7 @@ export class AgentService {
     let model: string;
     try {
       const result = await this.gateway.run(
-        { accountId, conversationId, task: mode === 'reply' ? 'REPLY' : 'TAG' },
+        { accountId, conversationId, task: mode === 'reply' ? 'REPLY' : 'TAG', humanAttended: atendidoPorPersona(conversation) },
         {
           system: buildAgentSystem(promptCtx),
           messages: toChatHistory(history, buildPersonContext(promptCtx)),
@@ -127,7 +127,12 @@ export class AgentService {
       if (mode === 'reply' && (err instanceof AiUnavailableError || err instanceof AiBudgetExceededError)) {
         // Cero conversaciones sin respuesta: si la IA no puede, pasa a un humano.
         await this.routing.handoff(accountId, conversationId, {
-          reason: err instanceof AiBudgetExceededError ? 'Tope de gasto de IA alcanzado' : 'La IA no está disponible',
+          reason:
+            err instanceof AiDailyCapExceededError
+              ? 'La IA de arranque agotó su tope de hoy'
+              : err instanceof AiBudgetExceededError
+                ? 'Tope de gasto de IA alcanzado'
+                : 'La IA no está disponible',
         });
         return;
       }
@@ -257,7 +262,7 @@ export class AgentService {
       .map((m) => `${m.type === 'NOTE' ? 'NOTA' : m.direction === 'INBOUND' ? 'Cliente' : m.senderType === 'AI' ? 'Agente IA' : 'Asesor'}: ${m.body}`)
       .join('\n');
     const result = await this.gateway.run(
-      { accountId, conversationId, task: 'SUMMARIZE' },
+      { accountId, conversationId, task: 'SUMMARIZE', humanAttended: atendidoPorPersona(conversation) },
       {
         system: 'Resume conversaciones de venta para un asesor. En 3-5 líneas: quién es, qué necesita, qué datos dio, objeciones y siguiente paso sugerido.',
         messages: [{ role: 'user', content: transcript || '(sin mensajes)' }],
@@ -341,4 +346,9 @@ export class AgentService {
     );
     return { ...result.data, model: result.model, isFallback: result.isFallback, costUsd: result.costUsd };
   }
+}
+
+/** La IA no atiende este chat: lo lleva una persona (o la IA está en pausa o ya lo entregó). */
+function atendidoPorPersona(c: { status: string; aiEnabled: boolean; aiState: string }) {
+  return c.status !== 'BOT' || !c.aiEnabled || c.aiState !== 'ATTENDING';
 }
