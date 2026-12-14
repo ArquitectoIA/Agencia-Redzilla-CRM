@@ -6,7 +6,8 @@ tags: [sdd, spec, soporte]
 timestamp: 2026-12-13T21:00:00Z
 topic: sdd
 slug: c6-whatsapp-asistencia
-status: draft
+status: approved
+approved: 2026-12-14 (persona responsable, en el chat)
 branch: feat/c6-whatsapp-asistencia
 ---
 
