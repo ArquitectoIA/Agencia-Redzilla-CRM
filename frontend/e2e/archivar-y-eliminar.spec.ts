@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
-import { abrirFiltros } from "./ayudas-filtros";
+import { abrirFiltros, esperarListaAparte } from "./ayudas-filtros";
 
 /**
  * Ya no existe «Resolver»: el botón de arriba del chat es «Archivar» (manda el chat a «Archivadas», que es personal) y
@@ -12,13 +12,21 @@ const fila = (page: Page, nombre: RegExp) => page.locator('a[href^="/bandeja/"]'
 const carlos = /Carlos Andrés/;
 const laura = /Laura Gómez/;
 
+const enCelular = (page: Page) => (page.viewportSize()?.width ?? 1280) < 640;
+/** «Archivar» o «Desarchivar» del chat abierto: en el celular vive dentro del ⋮; en pantallas anchas es un botón del encabezado. */
+async function botonDeArchivo(page: Page, accion: "Archivar" | "Desarchivar") {
+  if (!enCelular(page)) return page.getByRole("button", { name: accion, exact: true });
+  await page.getByRole("button", { name: "Más opciones del chat" }).click();
+  return page.getByRole("menuitem", { name: `${accion} chat` });
+}
+
 test.describe("Sin «Resolver»", () => {
   test("no hay vista «Resueltas» ni botón «Resolver» y el chat trae «Archivar»", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await expect(fila(app, carlos)).toBeVisible();
     await expect(app.getByRole("button", { name: /^Resueltas/ })).toHaveCount(0);
     await fila(app, carlos).click();
-    await expect(app.getByRole("button", { name: "Archivar" })).toBeVisible();
+    await expect(await botonDeArchivo(app, "Archivar")).toBeVisible();
     await expect(app.getByRole("button", { name: /^(Resolver|Reabrir)/ })).toHaveCount(0);
   });
 
@@ -26,8 +34,14 @@ test.describe("Sin «Resolver»", () => {
     await abrir(app, "/bandeja?vista=todas");
     await fila(app, laura).click();
     try {
-      await app.getByRole("button", { name: "Archivar" }).click();
-      await expect(app).toHaveURL(/\/bandeja(\?|$)/);
+      const boton = await botonDeArchivo(app, "Archivar");
+      const guardado = app.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/archive"));
+      await boton.click();
+      // El botón del encabezado devuelve a la lista; desde el ⋮ del celular el chat sigue abierto y se sale a mano.
+      if (enCelular(app)) {
+        await guardado;
+        await abrir(app, "/bandeja?vista=todas");
+      } else await expect(app).toHaveURL(/\/bandeja(\?|$)/);
       await expect(fila(app, laura)).toHaveCount(0);
       await abrirFiltros(app);
       await app.getByRole("button", { name: "Archivadas" }).click();
@@ -35,7 +49,7 @@ test.describe("Sin «Resolver»", () => {
     } finally {
       await abrir(app, "/bandeja?vista=todas&archivadas=1");
       // Se espera a que la lista termine de cargar antes de mirar si Laura sigue archivada.
-      await expect(app.getByRole("button", { name: /Volver a la bandeja/ })).toBeVisible();
+      await esperarListaAparte(app, "Archivadas");
       await app.waitForLoadState("networkidle");
       if ((await fila(app, laura).count()) > 0) {
         await fila(app, laura).click({ button: "right" });
@@ -57,16 +71,16 @@ test.describe("Archivar y desarchivar desde el chat", () => {
       await app.getByRole("button", { name: "Archivadas" }).click();
       await expect(fila(app, laura)).toBeVisible();
       await fila(app, laura).click();
-      const desarchivar = app.getByRole("button", { name: "Desarchivar" });
+      const desarchivar = await botonDeArchivo(app, "Desarchivar");
       await expect(desarchivar).toBeVisible();
-      await expect(app.getByRole("button", { name: "Archivar", exact: true })).toHaveCount(0);
+      await expect(app.getByRole(enCelular(app) ? "menuitem" : "button", { name: enCelular(app) ? "Archivar chat" : "Archivar", exact: true })).toHaveCount(0);
       await desarchivar.click();
       await expect(app.getByText("Chat devuelto a la bandeja")).toBeVisible();
       await abrir(app, "/bandeja?vista=todas");
       await expect(fila(app, laura)).toBeVisible();
     } finally {
       await abrir(app, "/bandeja?vista=todas&archivadas=1");
-      await expect(app.getByRole("button", { name: /Volver a la bandeja/ })).toBeVisible();
+      await esperarListaAparte(app, "Archivadas");
       await app.waitForLoadState("networkidle");
       if ((await fila(app, laura).count()) > 0) {
         await fila(app, laura).click({ button: "right" });

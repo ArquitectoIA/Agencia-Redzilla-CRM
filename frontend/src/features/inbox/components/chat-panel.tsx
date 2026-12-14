@@ -234,6 +234,18 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
     // `listo`: la zona de mensajes solo existe cuando ya cargó la conversación (puede ser después de los mensajes).
   }, [messages, conversationId, me?.id, listo]);
 
+  // Las franjas de arriba y abajo (propuesta, insignias) llegan después de los mensajes y encogen la zona: si se estaba al
+  // final, se vuelve a él para que el último mensaje no quede tapado.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const observador = new ResizeObserver(() => {
+      if (alFinalRef.current) el.scrollTop = el.scrollHeight;
+    });
+    observador.observe(el);
+    return () => observador.disconnect();
+  }, [conversationId, listo]);
+
   const alDesplazar = () => {
     const el = scrollRef.current;
     if (!el) return;
