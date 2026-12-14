@@ -3,7 +3,7 @@ import { TasksService } from './tasks.service.js';
 /** Cerrar la «siguiente acción» al programar un mensaje: solo esa tarea, solo de esa conversación y solo si sigue abierta. */
 function setup(count = 1) {
   const updateMany = vi.fn(async (_a: Record<string, any>) => ({ count }));
-  const service = new TasksService({ task: { updateMany } } as never, {} as never, {} as never);
+  const service = new TasksService({ task: { updateMany } } as never, {} as never, {} as never, {} as never, {} as never);
   return { service, updateMany };
 }
 
