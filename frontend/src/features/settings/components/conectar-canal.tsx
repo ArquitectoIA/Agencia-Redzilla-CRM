@@ -58,7 +58,7 @@ function Formulario({ onClose }: { onClose: () => void }) {
         );
       }}
     >
-      {/* Esta ventana tapa el botón flotante de ayuda: el enlace va también aquí. */}
+      {/* Esta ventana tapa las barras donde está «Ayuda»: el enlace va también aquí. */}
       <a href={enlaceDeAyuda(cuenta?.name)} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center text-[13px] font-medium text-brand underline-offset-4 hover:underline">
         ¿Necesitas ayuda para conectar?
       </a>

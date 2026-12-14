@@ -12,7 +12,6 @@ import { botAtiende } from "../lib/resumen";
 import { porDia } from "../lib/dias";
 import { plazosDelChat } from "../lib/plazos";
 import { useVista } from "@/features/shell/store/vista.store";
-import { useReservarPie } from "@/features/shell/hooks/use-reservar-pie";
 import { cn } from "@/lib/utils";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useCloseConversationNotices } from "@/features/push";
@@ -118,7 +117,6 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
   const reaccionar = useReaccionar(conversationId);
   const destacar = useDestacarMensaje(conversationId);
   const composer = useRef<ManejoDeComposer>(null);
-  const barraDeEscribir = useReservarPie();
   const [arrastrando, setArrastrando] = useState(false);
   const guardarSticker = useGuardarStickerDeMensaje();
   // Reenviar: los mensajes que se van marcando (solo valen en el chat donde se eligieron) y, al pulsar «Reenviar», los que van al diálogo de destinos.
@@ -504,7 +502,6 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         ) : null}
         </div>
 
-        <div ref={barraDeEscribir} data-testid="barra-de-escribir">
         {/* Al elegir mensajes, la barra de «Reenviar» ocupa el lugar del campo de escribir (como en WhatsApp). El campo sigue montado, solo oculto, para no perder lo escrito. */}
         {idsMarcados ? (
           <div role="toolbar" aria-label="Reenviar mensajes" className="flex items-center gap-2 border-t border-border bg-brand-soft px-4 py-3">
@@ -522,7 +519,6 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
         {enCelular && !idsMarcados ? insignias : null}
         <div hidden={!!idsMarcados}>
           <Composer key={conversation.id} manejoRef={composer} conversation={conversation} readOnly={readOnly} cita={citado} onQuitarCita={() => setCitaElegida(null)} />
-        </div>
         </div>
       </div>
       {fichaAbierta ? (

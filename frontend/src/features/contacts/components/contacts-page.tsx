@@ -243,9 +243,8 @@ export function ContactsPage() {
             </tbody>
           </table>
         )}
-        {/* El margen extra (abajo en el celular, a la derecha en el computador) deja libre el botón de ayuda, que flota en esa esquina. */}
         {items.length > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 max-md:pb-16 md:pr-20 text-[12.5px] text-muted">
+          <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-[12.5px] text-muted">
             <span>
               Mostrando {paginaActual * POR_PAGINA + 1} - {paginaActual * POR_PAGINA + items.length}
               {total != null ? ` de ${new Intl.NumberFormat("es-CO").format(total)}` : ""}
