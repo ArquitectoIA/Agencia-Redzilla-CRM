@@ -13,7 +13,7 @@ import { EventsService } from '../events/events.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { AiBudgetExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
+import { AiBudgetExceededError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from './ai-gateway.service.js';
 import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, type AgentTurn } from './agent.prompts.js';
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
@@ -127,7 +127,12 @@ export class AgentService {
       if (mode === 'reply' && (err instanceof AiUnavailableError || err instanceof AiBudgetExceededError)) {
         // Cero conversaciones sin respuesta: si la IA no puede, pasa a un humano.
         await this.routing.handoff(accountId, conversationId, {
-          reason: err instanceof AiBudgetExceededError ? 'Tope de gasto de IA alcanzado' : 'La IA no está disponible',
+          reason:
+            err instanceof AiDailyCapExceededError
+              ? 'La IA de arranque agotó su tope de hoy'
+              : err instanceof AiBudgetExceededError
+                ? 'Tope de gasto de IA alcanzado'
+                : 'La IA no está disponible',
         });
         return;
       }

@@ -23,6 +23,14 @@ export class AiUnavailableError extends Error {
   }
 }
 
+/** Todos los pasos se saltaron porque la cuenta agotó su tope diario de la IA de arranque (no es una caída). Sigue siendo «IA no disponible» para quien ya la atrapaba. */
+export class AiDailyCapExceededError extends AiUnavailableError {
+  constructor(attempts: string[]) {
+    super(attempts);
+    this.message = `La cuenta agotó su tope diario de IA de arranque: ${attempts.join(' | ')}`;
+  }
+}
+
 export interface GatewayResult<T> extends AiCallResult<T> {
   provider: string;
   model: string;
@@ -46,6 +54,23 @@ export const DEFAULT_CHAIN: { provider: string; model: string }[] = [
   { provider: 'gemini', model: 'gemini-2.0-flash' },
   { provider: 'openrouter', model: 'nvidia/nemotron-3-ultra-550b-a55b:free' },
 ];
+
+/** Medianoche de hoy en la zona horaria de la cuenta (no la del servidor). Una zona inválida cae a Bogotá. */
+export function startOfDayInZone(timeZone: string, now = new Date()): Date {
+  const parts = (tz: string) =>
+    Object.fromEntries(
+      new Intl.DateTimeFormat('en-CA', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+        .formatToParts(now)
+        .map((p) => [p.type, p.value]),
+    );
+  let p: Record<string, string>;
+  try {
+    p = parts(timeZone);
+  } catch {
+    p = parts('America/Bogota');
+  }
+  return new Date(now.getTime() - (((+p.hour * 60 + +p.minute) * 60 + +p.second) * 1000 + now.getMilliseconds()));
+}
 
 const CIRCUIT_OPEN_MS = 3 * 60_000;
 
@@ -91,10 +116,13 @@ export class AiGatewayService {
       throw new AiBudgetExceededError();
     }
     const role = roleOfTask(ctx.task);
-    const chain = await this.resolveChain(ctx.accountId, role);
-    const platformUsedToday = chain.some((s) => this.usesPlatformKey(s)) ? await this.platformCallsToday(ctx.accountId) : 0;
-    const dailyCap = env().AI_PLATFORM_DAILY_CAP;
+    const acct = await this.accountAiContext(ctx.accountId);
+    const chain = await this.resolveChain(ctx.accountId, role, acct.internal);
+    if (!chain.length) throw new AiUnavailableError(['la IA de arranque no está configurada en el servidor']);
+    const platformUsedToday = chain.some((s) => this.usesPlatformKey(s)) ? await this.platformCallsToday(ctx.accountId, acct.timezone) : 0;
+    const dailyCap = acct.dailyCap;
     const errors: string[] = [];
+    let skippedByCap = 0;
     for (const [index, step] of chain.entries()) {
       // La pausa es por rol: un lote de tareas internas que falla no debe sacar de juego a la IA que atiende al cliente.
       const circuitKey = `${ctx.accountId}:${role}:${step.provider}:${step.model}`;
@@ -113,6 +141,7 @@ export class AiGatewayService {
       const platform = this.usesPlatformKey(step);
       if (platform && platformUsedToday >= dailyCap) {
         errors.push(`${step.provider}/${step.model}: la cuenta llegó al tope diario de la llave compartida`);
+        skippedByCap++;
         continue;
       }
       const started = Date.now();
@@ -135,19 +164,38 @@ export class AiGatewayService {
         this.logger.warn(`IA ${step.provider}/${step.model} falló (${ctx.task}): ${message}`);
       }
     }
+    // Si todo lo que se intentó se saltó por el tope diario, no es una caída: la persona debe poder ofrecer «Conectar mi IA».
+    if (skippedByCap > 0 && skippedByCap === errors.length) throw new AiDailyCapExceededError(errors);
     throw new AiUnavailableError(errors);
   }
 
   /** Pasos de la cuenta para el rol, por posición; sin pasos, la cadena gratuita por defecto con los proveedores que tengan llave de la plataforma. */
-  async resolveChain(accountId: string, role: AiProviderRole = 'ATENCION'): Promise<ChainStep[]> {
+  async resolveChain(accountId: string, role: AiProviderRole = 'ATENCION', internal?: boolean): Promise<ChainStep[]> {
     const find = (r: AiProviderRole) => this.prisma.aiProviderStep.findMany({ where: { accountId, role: r, enabled: true }, orderBy: { position: 'asc' } });
     let rows = await find(role);
     // El trabajo interno sin cadena propia usa la de atención al cliente.
     if (!rows.length && role === 'INTERNO') rows = await find('ATENCION');
-    if (rows.length) return rows.map((r, i) => ({ provider: r.provider, model: r.model, key: r.apiKey, isFallback: i > 0 }));
     const free = DEFAULT_CHAIN.filter((d) => this.providers.get(d.provider)?.hasPlatformKey?.());
-    if (!free.length) return [{ provider: 'mock', model: 'mock-small', key: null, isFallback: false }, { provider: 'mock', model: 'mock-backup', key: null, isFallback: true }];
-    return free.map((d, i) => ({ ...d, key: null, isFallback: i > 0 }));
+    if (rows.length) {
+      const own: ChainStep[] = rows.map((r, i) => ({ provider: r.provider, model: r.model, key: r.apiKey, isFallback: i > 0 }));
+      // Si fallan los pasos propios, responde la IA de arranque (sujeta al tope diario de la cuenta).
+      const respaldo = free
+        .filter((d) => !own.some((o) => !o.key && o.provider === d.provider && o.model === d.model))
+        .map((d) => ({ ...d, key: null, isFallback: true }));
+      return [...own, ...respaldo];
+    }
+    if (free.length) return free.map((d, i) => ({ ...d, key: null, isFallback: i > 0 }));
+    // Sin llaves en el servidor, la IA de prueba solo atiende a cuentas internas del equipo; a un cliente nunca.
+    const esInterna = internal ?? (await this.accountAiContext(accountId)).internal;
+    if (!esInterna) return [];
+    return [{ provider: 'mock', model: 'mock-small', key: null, isFallback: false }, { provider: 'mock', model: 'mock-backup', key: null, isFallback: true }];
+  }
+
+  /** Lo que el gateway necesita de la cuenta: si es interna, su zona horaria y su tope diario según el plan (sin fila de plan, la variable de entorno). */
+  private async accountAiContext(accountId: string) {
+    const acc = await this.prisma.account.findUnique({ where: { id: accountId }, select: { plan: true, timezone: true, internalTeam: true } });
+    const row = acc ? await this.prisma.planAiCap.findUnique({ where: { plan: acc.plan } }) : null;
+    return { internal: acc?.internalTeam ?? false, timezone: acc?.timezone ?? 'America/Bogota', dailyCap: row?.dailyCap ?? env().AI_PLATFORM_DAILY_CAP };
   }
 
   /** Una llamada mínima para comprobar que un proveedor, modelo y llave responden. No se registra como consumo de la cuenta. */
@@ -157,7 +205,8 @@ export class AiGatewayService {
     if (!provider) return { ok: false, ms: 0, error: 'Proveedor desconocido' };
     if (!apiKey && !provider.hasPlatformKey?.()) return { ok: false, ms: 0, error: 'No hay llave: pega una o pide que se configure la de la plataforma' };
     const delPlataforma = !apiKey && providerName !== 'mock' && !!accountId;
-    if (delPlataforma && (await this.platformCallsToday(accountId!)) >= env().AI_PLATFORM_DAILY_CAP) {
+    const acct = delPlataforma ? await this.accountAiContext(accountId!) : null;
+    if (acct && (await this.platformCallsToday(accountId!, acct.timezone)) >= acct.dailyCap) {
       return { ok: false, ms: 0, error: 'Esta cuenta ya usó su tope diario de la llave gratuita de la plataforma' };
     }
     const started = Date.now();
@@ -177,9 +226,8 @@ export class AiGatewayService {
     return !step.key && step.provider !== 'mock';
   }
 
-  private async platformCallsToday(accountId: string) {
-    const since = new Date();
-    since.setHours(0, 0, 0, 0);
+  private async platformCallsToday(accountId: string, timezone: string) {
+    const since = startOfDayInZone(timezone);
     return this.prisma.aiUsage.count({ where: { accountId, usesPlatformKey: true, success: true, createdAt: { gte: since } } });
   }
 
