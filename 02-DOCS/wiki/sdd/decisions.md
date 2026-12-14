@@ -328,3 +328,9 @@ Options    — (a) borrar la IA de prueba; (b) limitarla a cuentas internas y a 
 Decision   — (b). La IA de prueba (`mock`) existe solo para cuentas internas: `probe()` y guardar pasos la rechazan en cuentas de cliente. Sin IA, la vista trae `noAiAvailable` y la pantalla dice «No hay IA disponible en esta cuenta»; las tres acciones del asesor responden 503 con un mensaje claro; el chat pasa a una persona y el análisis en segundo plano se omite sin fallar.
 Why        — El PRD (M10) pide que la IA de prueba nunca responda a un cliente real y que, si no hay IA, la app lo diga con claridad en vez de responder mal.
 Pendiente  — Acordar con Edwin (U2, D1) que ninguno de los dos borre `mock`: solo se limita a cuentas internas.
+
+## 2026-12-14 — Etapa 01: Ayuda, nombre del asistente y barra del celular
+Context   — Tres puntos que comparten varias tareas: dónde vive la ayuda (C1, C4, C5, C6, A7), cómo se llama la IA (U7, D3, U6) y qué hay en la barra del celular (D1, U9). Documento: [Tareas](../producto/etapa-01-tareas.md).
+Decision   — Ayuda es una sección de la app, la crea C1, y el botón «Ayuda» de las barras es el acceso rápido que lleva a ella. En la app el asistente se llama «Redzy»; «IA incluida» y «Mi propia IA» solo se usan al elegir el motor. La barra del celular queda: Bandeja, Contactos, Redzy, Ayuda y Más. D1 pone el botón de Redzy en el puesto de Resumen, que se abre desde «Más»; U9 cambia «Perfil» por «Más».
+Why        — Una sola sección de ayuda para todo lo que la llena, un nombre estable para el asistente, y la ayuda siempre a la vista en el celular.
+Detalle    — No se borra el nombre que cada cuenta puso a su agente. Si las fichas de Tareas o el PRD dicen otra cosa, vale esta entrada.
