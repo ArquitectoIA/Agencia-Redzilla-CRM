@@ -33,7 +33,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
       <QueryClientProvider client={getQueryClient()}>
         <Tooltip.Provider delayDuration={300}>
           {children}
-          <Toaster position="bottom-right" richColors closeButton toastOptions={{ className: "font-sans" }} />
+          <Toaster position="bottom-right" offset={{ bottom: "var(--pie-avisos, 24px)" }} mobileOffset={{ bottom: "var(--pie-avisos, 16px)" }} richColors closeButton toastOptions={{ className: "font-sans" }} />
         </Tooltip.Provider>
       </QueryClientProvider>
     </ThemeProvider>

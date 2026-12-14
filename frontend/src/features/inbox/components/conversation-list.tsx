@@ -379,6 +379,8 @@ export function ConversationList({ activeId }: { activeId?: string }) {
                 seleccion={seleccionando ? { marcada: elegidos.has(c.id), alternar: () => alternarChat(c.id) } : undefined}
               />
             ))}
+            {/* Hueco al final en celular y tableta vertical: el botón de ayuda flota ahí y taparía la hora del último chat. */}
+            <div aria-hidden className="h-16 shrink-0 lg:hidden" />
             {query.hasNextPage ? (
               <div className="p-3 text-center">
                 <Button variant="ghost" size="sm" onClick={() => query.fetchNextPage()} loading={query.isFetchingNextPage}>

@@ -303,3 +303,9 @@ Fuente     — Los dos documentos y sus páginas se generan desde `02-DOCS/wiki/
 Context   — La página de ingreso ya muestra los botones de Google y Facebook, pero no están conectados (el propio código lo anota como «aún sin conexión»). La persona responsable pidió que funcionen y que todo lo de Meta lo lleve una sola persona.
 Decision   — Tareas nuevas A8 (ingresar con Google) y A9 (ingresar con Facebook), en la tanda 2. Edwin lleva todo lo de Meta: aprobación de la aplicación (B0), conexión guiada de WhatsApp (B1) e ingreso con Facebook (A9). Para emparejar la carga, la auditoría (G2, G3), el administrador en celular (U8) y el botón web (E4) pasan a Diego; las llaves de IA de la plataforma (D6) a Juan Pablo; el soporte dedicado (A7) a Fabián.
 Why        — El ingreso con Facebook y la conexión de WhatsApp usan la misma aplicación de Meta y la misma aprobación: repartirlos entre dos personas duplicaría el trámite.
+
+## 2026-12-13 — C6: cómo se muestra la ayuda por WhatsApp  (feature: c6-whatsapp-asistencia)
+Context   — La ficha pide un botón fijo que abra WhatsApp y además un texto sobre el grupo de soporte.
+Options    — (a) el botón salta directo a WhatsApp y el texto va en otra pantalla; (b) el botón abre un cuadrito con el enlace y el texto.
+Decision   — (b). En celular sube desde abajo. El número se incrusta al compilar (`NEXT_PUBLIC_SOPORTE_WHATSAPP`) hasta que A7 lo deje cambiar desde el administrador.
+Why        — El texto y el enlace del grupo quedan donde la persona pide ayuda, con un toque más.

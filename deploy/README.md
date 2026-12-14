@@ -34,6 +34,7 @@ Los avisos exigen HTTPS (lo da Traefik) y, en iPhone, la app instalada en la pan
 Desde el VPS: `docker exec <contenedor-redzilla-db> pg_dump -U redzy redzy | gzip > redzy-AAAA-MM-DD.sql.gz` (el contenedor es el del servicio `redzilla-db`; el nombre exacto se ve en Dokploy o con `docker ps`; no uses el de otro proyecto). Programarlo y guardar copias fuera del VPS.
 
 ## Notas
+- `NEXT_PUBLIC_SOPORTE_WHATSAPP` (número de asistencia, con indicativo) se define en **Environment** y también se incrusta al compilar: tras cambiarlo, **Redeploy**.
 - `NEXT_PUBLIC_SOCKET_URL` y `API_URL` se incrustan al compilar la web: si cambia el dominio hay que reconstruir.
 - Swagger de la API interna (`/api/docs`) no se sirve en producción: debe responder 404. Es una de las comprobaciones tras desplegar.
 - La documentación de la **API pública** (solo las rutas `/v1`) sí se publica en producción, a propósito, para los integradores: la página en `/api/v1/docs` y el contrato en `/api/v1/openapi.json`, sin autenticación. Tras desplegar, ambas deben responder 200 y `/api/docs` seguir en 404. Para apagarla, `PUBLIC_API_DOCS=false` en Dokploy.

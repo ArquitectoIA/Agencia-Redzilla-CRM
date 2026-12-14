@@ -606,7 +606,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
       ) : (
         <div className="relative p-3 pt-2">
           {matches.length ? (
-            <div className="absolute right-3 bottom-full left-3 mb-1 overflow-hidden rounded-xl border border-border bg-surface shadow-pop">
+            <div data-testid="lista-de-rapidas" data-tapa-ayuda className="absolute right-3 bottom-full left-3 mb-1 overflow-hidden rounded-xl border border-border bg-surface shadow-pop">
               {matches.map((q, i) => (
                 <button
                   key={q.id}

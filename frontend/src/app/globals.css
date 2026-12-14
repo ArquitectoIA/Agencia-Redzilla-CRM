@@ -557,3 +557,24 @@ html.tema-cambiando *::after {
     stroke 0.35s ease,
     box-shadow 0.35s ease !important;
 }
+
+/* Botón de ayuda (C6): encima de la barra del celular o, en una conversación, de la barra de escribir (`--pie-escribir`).
+   Los avisos emergentes salen encima de él; sin botón (pantalla de ingreso) no cambian. */
+.boton-ayuda {
+  bottom: var(--pie-escribir, calc(4rem + env(safe-area-inset-bottom) + 0.75rem));
+}
+html:has(.boton-ayuda) {
+  --pie-avisos: calc(var(--pie-escribir, calc(4rem + env(safe-area-inset-bottom) + 0.75rem)) + 3.5rem);
+}
+/* Lo que se abre sobre la barra de escribir (respuestas rápidas, acciones de varios chats) usa ese mismo lugar: mientras está, el botón se aparta. */
+html:has([data-tapa-ayuda]) .boton-ayuda {
+  visibility: hidden;
+}
+@media (min-width: 48rem) {
+  .boton-ayuda {
+    bottom: var(--pie-escribir, 1rem);
+  }
+  html:has(.boton-ayuda) {
+    --pie-avisos: calc(var(--pie-escribir, 1rem) + 3.5rem);
+  }
+}

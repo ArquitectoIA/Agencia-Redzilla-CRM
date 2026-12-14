@@ -19,6 +19,8 @@ export interface SessionAccount {
   planVenceEl: string | null;
   /** Cada cuánto se renueva: MENSUAL, TRIMESTRAL, SEMESTRAL o ANUAL. */
   planPeriodo: string;
+  /** Enlace al grupo de WhatsApp de soporte de la cuenta. Todavía no lo envía el servidor: lo crea A7. */
+  grupoSoporteUrl?: string | null;
   /** Primer número de WhatsApp conectado (para el selector de cuenta); `null` si no hay. */
   phone: string | null;
   currency: string;
