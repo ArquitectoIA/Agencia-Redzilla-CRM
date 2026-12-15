@@ -95,7 +95,7 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 - Días que le quedan y fecha de renovación.
 - Historial de pagos de Bold por cuenta.
 - Botones para extender la prueba, activar y suspender, pidiendo el motivo.
-- Precio y límites de cada plan editables desde aquí, incluido el tope diario de IA.
+- Precio y límites de cada plan editables desde aquí; el tope diario de IA se edita en «IA de la plataforma».
 
 **Se da por hecha cuando:** El equipo ve de cada cuenta el estado, los días que le quedan y sus pagos, y puede extender la prueba, activar y suspender.
 
@@ -307,14 +307,14 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 #### D6 · Llaves de IA de la plataforma
 
-**Tarea** · Administrador · Módulo M15 · Depende de D5
+**✔ Terminada** · **Tarea** · Administrador · Módulo M15 · Depende de D5
 
 **Qué se construye**
 
 - Pantalla «IA de la plataforma» en el administrador.
 - Poner, probar y cambiar la llave de cada proveedor sin tocar el servidor.
 - Llave principal y llave de respaldo por proveedor.
-- Muestra el tope diario de IA incluida de cada plan (se edita en A6).
+- El tope diario de IA incluida de cada plan se ve y se edita aquí.
 - Lista de cuentas: usa IA incluida o propia, y su consumo del día.
 
 **Se da por hecha cuando:** El equipo pone, prueba y cambia las llaves de la IA de arranque desde el panel y ve qué cuentas usan cada vía.
@@ -340,7 +340,7 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 #### D3 · Conecta tu IA
 
-**Tarea** · Plataforma · Módulo M10 · Depende de D5
+**✔ Terminada** · **Tarea** · Plataforma · Módulo M10 · Depende de D5
 
 **Qué se construye**
 
@@ -473,10 +473,10 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **Qué se construye**
 
-- «Empresas» y «Consumo IA» entran al menú móvil del administrador.
+- «Empresas», «Consumo IA» e «IA de la plataforma» entran al menú móvil del administrador.
 - Cada empresa se ve como tarjeta, no como fila de tabla.
 
-**Se da por hecha cuando:** «Empresas» y «Consumo IA» aparecen en el menú móvil y cada empresa se ve como tarjeta.
+**Se da por hecha cuando:** «Empresas», «Consumo IA» e «IA de la plataforma» aparecen en el menú móvil y cada empresa se ve como tarjeta.
 
 **En celular:** Toda la tarea es de celular.
 
@@ -749,7 +749,7 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 #### C3 · Aviso de primer contacto
 
-**Tarea** · Plataforma · Módulo M6 · Sin dependencias
+**✔ Terminada** · **Tarea** · Plataforma · Módulo M6 · Sin dependencias
 
 **Qué se construye**
 
@@ -758,7 +758,7 @@ Son 33 tareas y 12 arreglos. Cada una es un PR hacia `desarrollo` y se da por he
 
 **Se da por hecha cuando:** El chat distingue «aún no te ha escrito» de «ventana cerrada» y permite iniciar con plantilla o flujo.
 
-**En celular:** El botón de plantilla va a todo el ancho, encima de la barra de escribir.
+**En celular:** Los botones «Elegir plantilla» e «Iniciar con un flujo» van a todo el ancho, en el lugar de la caja de escribir.
 
 #### U11 · Etapas en la ficha del celular
 

@@ -374,7 +374,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Objetivo.** Atender todos los chats en un solo lugar, con la IA respondiendo y la persona supervisando.
 
-**Cómo está hoy.** Completa: reparto a asesores, etiquetas (también puestas por la IA), filtros, vistas guardadas, notas, respuestas rápidas, adjuntos, reenviar, ubicación y mensajes programados. Con la ventana de 24 horas cerrada ya avisa y ofrece «Elegir plantilla».
+**Cómo está hoy.** Completa: reparto a asesores, etiquetas (también puestas por la IA), filtros, vistas guardadas, notas, respuestas rápidas, adjuntos, reenviar, ubicación y mensajes programados. Con la ventana de 24 horas cerrada avisa y ofrece «Elegir plantilla»; a quien aún no ha escrito le muestra «Aún no te ha escrito» y le ofrece iniciar con una plantilla o con un flujo.
 
 ![Pantalla actual: bandeja](etapa-01/crm/bandeja.jpg)
 
@@ -416,7 +416,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **En celular**
 
 - La bandeja en celular ya funciona bien y se conserva.
-- El botón de plantilla va a todo el ancho sobre la barra de escribir.
+- Los botones para escribir primero (plantilla o flujo) van a todo el ancho, en el lugar de la caja de escribir.
 
 **Se da por terminado cuando**
 
@@ -606,7 +606,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Objetivo.** Que toda cuenta tenga IA real desde el primer minuto y que el cliente pueda conectar la suya sin ser técnico.
 
-**Cómo está hoy.** Cada cuenta ya puede tener su propia cadena de proveedores y su tope. Si no configura nada usa la IA de la plataforma; cada plan tiene un tope diario (Básico: 400 respuestas) y, si no hay IA disponible, la app lo dice. La pantalla habla de tokens, modelos y dólares.
+**Cómo está hoy.** Cada cuenta elige «IA incluida» o «Mi propia IA» y puede conectar hasta tres llaves con una guía de tres pasos. Si no configura nada usa la IA de la plataforma; cada plan tiene un tope diario (Básico: 400 respuestas) y, si no hay IA disponible, la app lo dice. La pantalla habla de tokens, modelos y dólares.
 
 ![Pantalla actual: agente-ia](etapa-01/crm/agente-ia.jpg)
 
@@ -881,7 +881,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Objetivo.** Que el equipo de Redzy cree, vea y controle todas las cuentas desde un panel, sin tocar el servidor.
 
-**Cómo está hoy.** Ya tiene «Empresas» (agencias, empresas, plan, periodo, renovación, suspender) y «Consumo IA». En celular no aparecen en el menú y la tabla se corta.
+**Cómo está hoy.** Ya tiene «Empresas» (agencias, empresas, plan, periodo, renovación, suspender), «Consumo IA» e «IA de la plataforma» (llaves, tope diario por plan y qué cuentas usan cada vía). En celular no aparecen en el menú y la tabla se corta.
 
 ![Pantalla actual: empresas](etapa-01/crm/empresas.jpg)
 
@@ -922,7 +922,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **En celular**
 
-- «Empresas» y «Consumo IA» en el menú móvil.
+- «Empresas», «Consumo IA» e «IA de la plataforma» en el menú móvil.
 - Cada empresa como tarjeta.
 
 **Se da por terminado cuando**
