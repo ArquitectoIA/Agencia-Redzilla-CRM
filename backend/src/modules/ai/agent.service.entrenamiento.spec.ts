@@ -41,7 +41,7 @@ function setup(f: { cfg?: Record<string, unknown>; turn?: Record<string, unknown
   const identity = { findById: vi.fn(async () => null), updateFromAi: vi.fn() };
   const queue = { getJob: vi.fn(async () => null), add: vi.fn() };
   const suggestions = { create: vi.fn(async () => ({ id: 's1' })) };
-  const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, identity as never, tags as never, {} as never, routing as never, { publish: vi.fn() } as never, queue as never, suggestions as never, { activeForPrompt: async () => [] } as never);
+  const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, identity as never, tags as never, {} as never, routing as never, { publish: vi.fn() } as never, queue as never, suggestions as never, { activeForPrompt: async () => [] } as never, { record: vi.fn() } as never);
   return { agent, inbox, routing, gateway, queue, suggestions, prisma };
 }
 

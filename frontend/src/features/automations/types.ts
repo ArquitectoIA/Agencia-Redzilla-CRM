@@ -13,13 +13,14 @@ export type NodeData =
   | { kind: "wait"; minutes: number }
   | {
       kind: "action";
-      action: "send_message" | "send_template" | "add_tag" | "assign_round_robin" | "move_stage" | "webhook" | "disable_ai" | "handoff" | "internal_note";
+      action: "send_message" | "send_template" | "add_tag" | "assign_round_robin" | "move_stage" | "webhook" | "disable_ai" | "handoff" | "internal_note" | "start_sequence";
       text?: string;
       templateName?: string;
       templateLanguage?: string;
       tagName?: string;
       stageName?: string;
       url?: string;
+      sequenceId?: string;
     };
 
 export interface GraphNode {
@@ -65,6 +66,7 @@ export const ACTION_LABEL: Record<Extract<NodeData, { kind: "action" }>["action"
   disable_ai: "Pausar IA",
   handoff: "Pasar a asesor",
   internal_note: "Nota interna",
+  start_sequence: "Iniciar secuencia",
 };
 
 export const CONDITION_LABEL: Record<Extract<NodeData, { kind: "condition" }>["field"], string> = {

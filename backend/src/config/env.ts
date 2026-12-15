@@ -20,6 +20,15 @@ const envSchema = z.object({
     .default('')
     .transform((v) => v.trim()),
   META_GRAPH_VERSION: z.string().default('v23.0'),
+  /** Bold (cobro de la suscripción). Llave de identidad: la que crea el link de pago. No es la secreta. */
+  BOLD_IDENTITY_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  /** Bold: llave secreta con la que se verifica la firma de cada aviso. Obligatoria en producción (falla cerrado). */
+  BOLD_SECRET_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  /** Bold con llaves de pruebas: ahí los avisos se firman con secreto vacío. Nunca vale en producción. */
+  BOLD_SANDBOX: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
   /** Carpeta privada del servidor donde se guardan los archivos que se envían por las conversaciones. */
   MEDIA_DIR: z.string().default('./data/media'),
   /** Programa ffmpeg con el que se convierten las grabaciones del navegador en notas de voz de WhatsApp. */
@@ -47,6 +56,11 @@ const envSchema = z.object({
    * solo corre cuando la prueba llama a `runDue`. Solo vale `true` o `false`: otro texto se rechaza al arrancar.
    */
   BROADCASTS_CLOCK_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  /** Si el reloj de las secuencias (cada minuto) corre en este proceso. Las pruebas e2e lo apagan y llaman a `tick`. */
+  SEQUENCES_CLOCK_ENABLED: z
     .enum(['true', 'false'])
     .default('true')
     .transform((v) => v === 'true'),
@@ -95,6 +109,15 @@ const envSchema = z.object({
       path: ['META_APP_SECRET'],
       message: 'META_APP_SECRET es obligatorio en producción: sin él no se puede verificar la firma de los webhooks de Meta',
     });
+  }
+  // A3: un aviso de Bold sin firma verificable no puede activar una cuenta. Falla cerrado.
+  if (value.NODE_ENV === 'production') {
+    if (!value.BOLD_SECRET_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['BOLD_SECRET_KEY'], message: 'BOLD_SECRET_KEY es obligatorio en producción: sin él no se puede verificar la firma de los avisos de Bold' });
+    }
+    if (value.BOLD_SANDBOX) {
+      ctx.addIssue({ code: 'custom', path: ['BOLD_SANDBOX'], message: 'BOLD_SANDBOX no se permite en producción' });
+    }
   }
   // M31: el chat y las difusiones nunca comparten cola.
   if (value.BROADCASTS_QUEUE_NAME === 'inbound-messages') {

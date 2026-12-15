@@ -9,6 +9,7 @@ import {
   Inbox,
   KanbanSquare,
   LineChart,
+  ListOrdered,
   Megaphone,
   Settings,
   Workflow,
@@ -68,6 +69,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
     titulo: "Herramientas",
     items: [
       { href: "/automatizaciones", label: "Flujos", icon: Workflow, roles: ["OWNER", "ADMIN", "MANAGER"] },
+      { href: "/secuencias", label: "Secuencias", icon: ListOrdered, roles: ["OWNER", "ADMIN", "MANAGER"] },
       { href: "/difusiones", label: "Difusiones", icon: Megaphone, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"], permiso: "difusiones" },
       { href: "/agente-ia", label: "Agente IA", icon: Bot, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"] },
       INFORMES,
@@ -108,3 +110,6 @@ export function tituloDeRuta(pathname: string): string | undefined {
   const todas = [...PRIMARY_NAV, ...SECONDARY_NAV, ...PLATFORM_NAV];
   return todas.find((i) => pathname === i.href || pathname.startsWith(`${i.href}/`))?.label;
 }
+
+/** El bloque del administrador de la plataforma: el celular lo suma al menú «Perfil» (solo si `isPlatformAdmin`). */
+export const GRUPO_PLATAFORMA: GrupoMenu = { id: "plataforma", titulo: "Administrador", items: PLATFORM_NAV };

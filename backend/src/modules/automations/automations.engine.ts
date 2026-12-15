@@ -8,6 +8,7 @@ import { InboxService } from '../inbox/inbox.service.js';
 import { TagsService } from '../tags/tags.service.js';
 import { PipelineService } from '../pipeline/pipeline.service.js';
 import { RoutingService } from '../routing/routing.service.js';
+import { SequencesService } from '../sequences/sequences.service.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import {
@@ -34,6 +35,7 @@ export class AutomationsEngine {
     private readonly pipeline: PipelineService,
     private readonly routing: RoutingService,
     @InjectQueue(AUTOMATIONS_QUEUE) private readonly queue: Queue,
+    private readonly sequences: SequencesService,
   ) {}
 
   // ───────────── Disparadores ─────────────
@@ -249,6 +251,15 @@ export class AutomationsEngine {
         if (!conv) return 'sin conversación';
         await this.routing.handoff(ctx.accountId, conv, { reason: 'Regla de automatización' });
         return 'pasada a asesor';
+      case 'start_sequence': {
+        if (!ctx.personId || !d.sequenceId) return 'sin persona o secuencia';
+        try {
+          const r = await this.sequences.enroll(ctx.accountId, d.sequenceId, [ctx.personId], 'FLOW');
+          return r.enrolled ? 'inscrito en la secuencia' : 'no inscrito en la secuencia';
+        } catch (err) {
+          return `no inscrito en la secuencia: ${(err as Error).message}`;
+        }
+      }
       case 'webhook': {
         if (!d.url) return 'sin URL';
         const body = JSON.stringify({ event: 'automation', ...ctx, at: new Date().toISOString() });

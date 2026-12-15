@@ -94,6 +94,36 @@ enum AiLessonStatus {
 enum AiLessonOrigin {
   AUTO
   CORRECTION
+  /// Salió de responder una pregunta sin respuesta
+  QUESTION
+}
+
+enum AiQuestionStatus {
+  PENDING
+  ANSWERED
+  DISCARDED
+}
+
+/// Pregunta de un cliente que la IA no supo responder. Una persona la responde y esa respuesta queda como lección por aprobar.
+model AiUnansweredQuestion {
+  id             String           @id @default(cuid())
+  accountId      String
+  conversationId String
+  /// Lo que escribió el cliente
+  question       String
+  status         AiQuestionStatus @default(PENDING)
+  /// Respuesta que escribió la persona
+  answer         String?
+  /// Lección por aprobar que salió de la respuesta
+  lessonId       String?
+  answeredById   String?
+  createdAt      DateTime         @default(now())
+  resolvedAt     DateTime?
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, status, createdAt])
+  @@index([accountId, conversationId, status])
 }
 
 /// Lo que la cuenta le enseñó a la IA de atención. Solo las ACTIVE influyen en sus respuestas; las aprueba una persona.

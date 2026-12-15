@@ -19,7 +19,7 @@ function setup(fallo: Error) {
   const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
   const tags = { catalog: vi.fn(async () => []) };
   const lessons = { activeForPrompt: async () => [] };
-  const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, {} as never, tags as never, {} as never, {} as never, {} as never, {} as never, {} as never, lessons as never);
+  const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, {} as never, tags as never, {} as never, {} as never, {} as never, {} as never, {} as never, lessons as never, { record: vi.fn() } as never);
   vi.spyOn(agent as unknown as { chatForAdvisor: () => Promise<unknown> }, 'chatForAdvisor').mockResolvedValue({ ctx: { config: {}, accountName: 'Redzilla', tagCatalog: [], lessons: [] }, messages: [{ role: 'user', content: 'Hola' }] });
   return { agent, inbox };
 }
@@ -65,7 +65,7 @@ describe('El chat de una cuenta sin IA', () => {
     };
     const routing = { handoff: vi.fn() };
     const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
-    const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, {} as never, { catalog: vi.fn(async () => []) } as never, {} as never, routing as never, {} as never, {} as never, {} as never, { activeForPrompt: async () => [] } as never);
+    const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, {} as never, { catalog: vi.fn(async () => []) } as never, {} as never, routing as never, {} as never, {} as never, {} as never, { activeForPrompt: async () => [] } as never, { record: vi.fn() } as never);
     return { agent, inbox, routing };
   }
 

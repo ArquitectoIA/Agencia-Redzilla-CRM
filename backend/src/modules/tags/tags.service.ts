@@ -33,6 +33,11 @@ export class TagsService {
     return (await this.prisma.tag.findMany({ where: { accountId, id: { in: ids } }, select: { id: true } })).map((t) => t.id);
   }
 
+  /** Personas que recibieron la etiqueta desde esa fecha, de la más antigua a la más nueva. Sirve a las secuencias, que no ven las cargas en lote. */
+  async personIdsTaggedSince(accountId: string, tagId: string, since: Date, take: number): Promise<{ personId: string; createdAt: Date }[]> {
+    return this.prisma.personTag.findMany({ where: { accountId, tagId, createdAt: { gte: since } }, orderBy: { createdAt: 'asc' }, take, select: { personId: true, createdAt: true } });
+  }
+
   /** `system: true` crea una etiqueta del sistema propia: va al grupo «Del sistema» y la IA la ve en su catálogo. */
   async create(data: { name: string; color?: string; category?: string; system?: boolean }) {
     const { accountId } = TenantContext.current();

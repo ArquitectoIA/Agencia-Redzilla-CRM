@@ -6,7 +6,7 @@ export type PlanDePago = "Básico" | "Profesional";
  * Precio mensual de cada plan en COP. `null` = todavía sin definir (la página de Suscripción dice «Precio por definir»).
  * Cuando se definan, se escriben aquí y se ven en todas partes.
  */
-export const PRECIO_MENSUAL_COP: Record<PlanDePago, number | null> = { Básico: null, Profesional: null };
+export const PRECIO_MENSUAL_COP: Record<PlanDePago, number | null> = { Básico: 80_000, Profesional: null };
 
 /** Cada cuánto se renueva el plan, y cuántos meses cubre cada pago. */
 export const PERIODOS = [

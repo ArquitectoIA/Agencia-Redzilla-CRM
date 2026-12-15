@@ -5,7 +5,7 @@ Rama `feat/a1-registro-publico` (worktree `.worktrees/a1`). Spec: `wiki/sdd/spec
 ## Qué se hizo
 - Crear cuenta desde el ingreso, verificación por correo y recuperación de contraseña.
 - `MailService` (SMTP de Google Workspace; fuera de producción y sin credenciales escribe a `backend/data/mail`).
-- Migración `20261225090000_registro_publico`: solo agrega `PendingSignup` y `PasswordReset`.
+- Migración `20261229090000_registro_publico`: solo agrega `PendingSignup` y `PasswordReset`.
 
 ## Lo que encontró la revisión
 - Con el registro abierto, invitar un correo existente y aceptar la invitación daba la sesión de esa persona. Ahora pide su contraseña.

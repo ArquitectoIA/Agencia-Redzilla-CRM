@@ -487,3 +487,30 @@ describe('AiGatewayService (llaves de la plataforma del panel, D6)', () => {
     expect(String((err as Error).message)).not.toContain('llave-secreta-9999');
   });
 });
+
+describe('AiGatewayService.dailyUse (porcentaje del día)', () => {
+  it('da las llamadas de hoy, el tope del plan y el porcentaje', async () => {
+    const { gateway } = setup({ platformUsedToday: 1, planCap: 4 });
+    expect(await gateway.dailyUse('acc')).toEqual({ callsToday: 1, dailyCap: 4, percent: 25, ownKeys: false });
+  });
+
+  it('sin fila de plan usa el tope de arranque del servidor', async () => {
+    const { gateway } = setup({ platformUsedToday: 3 });
+    expect(await gateway.dailyUse('acc')).toEqual({ callsToday: 3, dailyCap: 3, percent: 100, ownKeys: false });
+  });
+
+  it('nunca pasa de 100 % y un tope de 0 cuenta como agotado', async () => {
+    expect((await setup({ platformUsedToday: 9, planCap: 4 }).gateway.dailyUse('acc')).percent).toBe(100);
+    expect((await setup({ platformUsedToday: 0, planCap: 0 }).gateway.dailyUse('acc')).percent).toBe(100);
+  });
+
+  it('avisa si la cuenta tiene llave propia', async () => {
+    const { gateway } = setup({ steps: [{ provider: 'gemini', model: 'm', apiKey: 'cifrada' }] });
+    expect((await gateway.dailyUse('acc')).ownKeys).toBe(true);
+  });
+
+  it('no depende de dólares: con tope mensual vacío y gasto 0 igual da el porcentaje', async () => {
+    const { gateway } = setup({ platformUsedToday: 2, planCap: 4, budget: null, spent: 0 });
+    expect((await gateway.dailyUse('acc')).percent).toBe(50);
+  });
+});

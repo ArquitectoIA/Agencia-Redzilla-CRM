@@ -68,6 +68,7 @@ model Account {
   aiProviderSteps         AiProviderStep[]
   aiSuggestions           AiSuggestion[]
   aiLessons               AiLesson[]
+  aiUnansweredQuestions   AiUnansweredQuestion[]
   automations             Automation[]
   pushSubscriptions       PushSubscription[]
   notificationPreferences NotificationPreference[]
@@ -78,6 +79,7 @@ model Account {
   savedPlaces             SavedPlace[]
   broadcasts              Broadcast[]
   contactImports          ContactImport[]
+  subscriptionPayments    SubscriptionPayment[]
 
   @@index([agencyId])
 }

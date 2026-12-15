@@ -21,12 +21,14 @@ import { TagsModule } from './modules/tags/tags.module.js';
 import { ChannelsModule } from './modules/channels/channels.module.js';
 import { InboxModule } from './modules/inbox/inbox.module.js';
 import { WebhooksModule } from './modules/webhooks/webhooks.module.js';
+import { BillingModule } from './modules/billing/billing.module.js';
 import { CallsModule } from './modules/calls/calls.module.js';
 import { PipelineModule } from './modules/pipeline/pipeline.module.js';
 import { TasksModule } from './modules/tasks/tasks.module.js';
 import { RoutingModule } from './modules/routing/routing.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
 import { AutomationsModule } from './modules/automations/automations.module.js';
+import { SequencesModule } from './modules/sequences/sequences.module.js';
 import { RemindersModule } from './modules/reminders/reminders.module.js';
 import { ContactsModule } from './modules/contacts/contacts.controller.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
@@ -57,12 +59,14 @@ import { BroadcastsModule } from './modules/broadcasts/broadcasts.module.js';
     ChannelsModule,
     InboxModule,
     WebhooksModule,
+    BillingModule,
     CallsModule,
     PipelineModule,
     TasksModule,
     RoutingModule,
     AiModule,
     AutomationsModule,
+    SequencesModule,
     RemindersModule,
     ContactsModule,
     AnalyticsModule,

@@ -1,12 +1,15 @@
 import { z } from 'zod';
 import type { AiAgentConfig, Message } from '../../generated/prisma/client.js';
 import type { AiChatMessage } from './providers/ai-provider.js';
+import { CRM_CONTEXT_CLOSE, CRM_CONTEXT_OPEN } from './agent.quotes.js';
 
 /** Salida estructurada de un turno del agente: responde, etiqueta, precalifica y decide si pasa a humano. */
 export const agentTurnSchema = z.object({
   reply: z.string().describe('Respuesta para la persona, breve y en su idioma. Vacía si pasas a humano sin decir nada.'),
   handoff: z.boolean().describe('true si la persona está lista para comprar, pide un asesor, se queja o no estás seguro'),
   handoffReason: z.string().nullable(),
+  /** Aparte de handoff (que también salta por compra o queja): true solo si la pregunta del cliente no se puede responder con lo que sabes. Opcional para que los modelos gratis no fallen. */
+  notSure: z.boolean().optional().describe('true solo si no sabes responder lo que preguntó la persona con la información que tienes'),
   tags: z.array(z.string()).describe('Solo nombres del catálogo de etiquetas'),
   qualification: z.array(z.object({ key: z.string(), answer: z.string(), quote: z.string() })),
   score: z.number().int().min(0).max(100).describe('Intención de compra de 0 a 100'),
@@ -54,6 +57,7 @@ export function buildAgentSystem(ctx: PromptContext): string {
     '',
     '## Paso a humano',
     'Pon handoff=true si la persona está lista para comprar o pagar, pide hablar con una persona, se queja, o no estás seguro de la respuesta.',
+    'Pon notSure=true (aparte de handoff) solo cuando la pregunta de la persona no se puede responder con tu base de conocimiento ni con las lecciones; no lo pongas por una compra, una queja o un pedido de asesor.',
   ]
     .filter((l) => l !== undefined)
     .join('\n');
@@ -78,6 +82,6 @@ export function toChatHistory(messages: Message[], personContext: string): AiCha
     else out.push({ role, content: m.body });
   }
   while (out.length && out[0].role !== 'user') out.shift();
-  if (out.length) out[0] = { role: 'user', content: `[Contexto del CRM]\n${personContext}\n[Fin del contexto]\n\n${out[0].content}` };
+  if (out.length) out[0] = { role: 'user', content: `${CRM_CONTEXT_OPEN}\n${personContext}\n${CRM_CONTEXT_CLOSE}\n\n${out[0].content}` };
   return out;
 }

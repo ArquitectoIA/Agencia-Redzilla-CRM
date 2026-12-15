@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { abrir, expect, test } from "./fixtures";
 
 /**
@@ -21,6 +22,9 @@ const porDefecto = () => [paso(0, "groq", "llama-3.3-70b-versatile"), paso(1, "g
 const vista = (chain: Paso[], extra: Record<string, unknown> = {}) => ({ role: "ATENCION", usesAttentionChain: false, isDefault: chain.every((c) => c.id === null), usingTestAi: false, noAiAvailable: false, chain, catalog: catalogo, ...extra });
 const internaUsaAtencion = () => ({ role: "INTERNO", usesAttentionChain: true, isDefault: false, usingTestAi: false, noAiAvailable: false, chain: [], catalog: catalogo });
 
+/** «Avanzado» llega cerrado: la cadena técnica se ve al abrirlo. */
+const abrirAvanzado = (app: Page) => app.getByTestId("avanzado-proveedores").locator("summary").click();
+
 const RUTA = /\/api\/ai\/providers(\?.*)?$/;
 const rolDe = (url: string) => new URL(url).searchParams.get("role") ?? "ATENCION";
 
@@ -30,6 +34,7 @@ test.describe("Proveedores de IA (dueño)", () => {
   test("muestra dos secciones, una por rol, cada una con su explicación", async ({ app }) => {
     await app.route(RUTA, (r) => r.fulfill({ json: rolDe(r.request().url()) === "INTERNO" ? internaUsaAtencion() : vista(porDefecto()) }));
     await abrir(app, "/agente-ia?pestana=proveedores");
+    await abrirAvanzado(app);
     const atencion = app.getByTestId("proveedores-atencion");
     const interno = app.getByTestId("proveedores-interno");
     await expect(atencion).toContainText("Atención al cliente");
@@ -41,6 +46,7 @@ test.describe("Proveedores de IA (dueño)", () => {
   test("la cadena de atención sale en orden, con el aviso de datos solo donde corresponde", async ({ app }) => {
     await app.route(RUTA, (r) => r.fulfill({ json: rolDe(r.request().url()) === "INTERNO" ? internaUsaAtencion() : vista(porDefecto()) }));
     await abrir(app, "/agente-ia?pestana=proveedores");
+    await abrirAvanzado(app);
     const tarjeta = app.getByTestId("proveedores-atencion");
     await expect(tarjeta.getByTestId("paso-proveedor-0")).toContainText("Groq");
     await expect(tarjeta.getByTestId("paso-proveedor-1")).toContainText("Google Gemini");
@@ -54,6 +60,7 @@ test.describe("Proveedores de IA (dueño)", () => {
   test("los modelos sugeridos de OpenRouter salen de la lista viva e incluyen Nemotron", async ({ app }) => {
     await app.route(RUTA, (r) => r.fulfill({ json: rolDe(r.request().url()) === "INTERNO" ? internaUsaAtencion() : vista(porDefecto()) }));
     await abrir(app, "/agente-ia?pestana=proveedores");
+    await abrirAvanzado(app);
     await expect(app.getByTestId("proveedores-atencion").getByTestId("paso-proveedor-0")).toBeVisible();
     const opciones = await app.locator("datalist option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
     expect(opciones).toEqual(expect.arrayContaining(["nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free"]));
@@ -69,6 +76,7 @@ test.describe("Proveedores de IA (dueño)", () => {
       return route.fulfill({ json: rolDe(route.request().url()) === "INTERNO" ? internaUsaAtencion() : vista(porDefecto()) });
     });
     await abrir(app, "/agente-ia?pestana=proveedores");
+    await abrirAvanzado(app);
     const interno = app.getByTestId("proveedores-interno");
     await expect(interno.getByTestId("usa-cadena-de-atencion")).toContainText("misma cadena");
     await expect(interno.getByTestId("paso-proveedor-0")).toHaveCount(0);
@@ -90,6 +98,7 @@ test.describe("Proveedores de IA (dueño)", () => {
       return route.fulfill({ json: rolDe(route.request().url()) === "INTERNO" ? { ...vista([paso(0, "gemini", "gemini-2.0-flash", { id: "z" })]), role: "INTERNO" } : vista(porDefecto()) });
     });
     await abrir(app, "/agente-ia?pestana=proveedores");
+    await abrirAvanzado(app);
     let aviso = "";
     app.once("dialog", (d) => {
       aviso = d.message();
@@ -105,12 +114,14 @@ test.describe("Proveedores de IA (dueño)", () => {
   test("si la IA es de prueba lo dice claro", async ({ app }) => {
     await app.route(RUTA, (r) => r.fulfill({ json: rolDe(r.request().url()) === "INTERNO" ? { ...internaUsaAtencion(), usingTestAi: true } : vista([paso(0, "mock", "mock-small", { free: false })], { usingTestAi: true }) }));
     await abrir(app, "/agente-ia?pestana=proveedores");
+    await abrirAvanzado(app);
     await expect(app.getByTestId("proveedores-atencion").getByTestId("ia-de-prueba")).toContainText("IA de prueba");
   });
 
   test("sin IA disponible la cuenta lo dice completo, también en celular", async ({ app }) => {
     await app.route(RUTA, (r) => r.fulfill({ json: rolDe(r.request().url()) === "INTERNO" ? { ...internaUsaAtencion(), noAiAvailable: true } : vista([], { noAiAvailable: true, isDefault: true }) }));
     await abrir(app, "/agente-ia?pestana=proveedores");
+    await abrirAvanzado(app);
     const aviso = app.getByTestId("proveedores-atencion").getByTestId("sin-ia-disponible");
     await expect(aviso).toContainText("No hay IA disponible");
     await expect(app.getByTestId("proveedores-atencion").getByTestId("ia-de-prueba")).toHaveCount(0);
@@ -136,6 +147,7 @@ test.describe("Proveedores de IA (dueño)", () => {
       return route.fulfill({ json: vista([paso(0, "groq", "llama-3.3-70b-versatile", { id: "a" }), paso(1, "gemini", "gemini-2.0-flash", { id: "b", hasOwnKey: true, keyMask: "••••1234", free: false, mayUseData: false })]) });
     });
     await abrir(app, "/agente-ia?pestana=proveedores");
+    await abrirAvanzado(app);
     const tarjeta = app.getByTestId("proveedores-atencion");
     await tarjeta.getByTestId("paso-proveedor-1").getByRole("button", { name: "Subir" }).click();
     await expect(tarjeta.getByTestId("paso-proveedor-0")).toContainText("Google Gemini");
@@ -157,6 +169,7 @@ test.describe("Proveedores de IA (dueño)", () => {
       return route.fulfill({ json: vista([paso(0, "groq", "llama-3.3-70b-versatile", { id: "a", hasOwnKey: true, keyMask: "••••9876", free: false })]) });
     });
     await abrir(app, "/agente-ia?pestana=proveedores");
+    await abrirAvanzado(app);
     const tarjeta = app.getByTestId("proveedores-atencion");
     await expect(tarjeta.getByTestId("paso-proveedor-0")).toContainText("••••9876");
     await tarjeta.getByTestId("paso-proveedor-0").getByLabel("Llave propia").fill("gsk_nueva_llave_123456");
@@ -168,6 +181,7 @@ test.describe("Proveedores de IA (dueño)", () => {
   test("se puede agregar y quitar pasos, con un máximo de 3 y un mínimo de 1", async ({ app }) => {
     await app.route(RUTA, (r) => r.fulfill({ json: rolDe(r.request().url()) === "INTERNO" ? internaUsaAtencion() : vista(porDefecto()) }));
     await abrir(app, "/agente-ia?pestana=proveedores");
+    await abrirAvanzado(app);
     const tarjeta = app.getByTestId("proveedores-atencion");
     const agregar = tarjeta.getByRole("button", { name: "Agregar proveedor" });
     // La cadena por defecto ya tiene tres: es el máximo.
@@ -185,6 +199,7 @@ test.describe("Proveedores de IA (dueño)", () => {
     const cinco = [0, 1, 2, 3, 4].map((i) => paso(i, "groq", "llama-3.3-70b-versatile", { id: `p${i}` }));
     await app.route(RUTA, (r) => r.fulfill({ json: rolDe(r.request().url()) === "INTERNO" ? internaUsaAtencion() : vista(cinco) }));
     await abrir(app, "/agente-ia?pestana=proveedores");
+    await abrirAvanzado(app);
     const tarjeta = app.getByTestId("proveedores-atencion");
     await expect(tarjeta.getByTestId("maximo-proveedores")).toContainText("quita 2 para guardar");
     await expect(tarjeta.getByTestId("guardar-proveedores")).toBeDisabled();
@@ -198,6 +213,7 @@ test.describe("Proveedores de IA (dueño)", () => {
     let n = 0;
     await app.route("**/api/ai/providers/test", (r) => r.fulfill({ json: n++ === 0 ? { ok: true, ms: 412 } : { ok: false, ms: 80, error: "Llave inválida" } }));
     await abrir(app, "/agente-ia?pestana=proveedores");
+    await abrirAvanzado(app);
     const tarjeta = app.getByTestId("proveedores-atencion");
     await tarjeta.getByTestId("paso-proveedor-0").getByRole("button", { name: "Probar" }).click();
     await expect(tarjeta.getByTestId("resultado-prueba-0")).toContainText("Responde");
@@ -213,7 +229,7 @@ test.describe("Proveedores de IA (gerente)", () => {
   test("el gerente no ve la pestaña de proveedores ni sus llaves, aunque abra la dirección", async ({ app }) => {
     await abrir(app, "/agente-ia?pestana=proveedores");
     await expect(app.getByRole("heading", { name: "Agente de IA" })).toBeVisible();
-    await expect(app.getByRole("tab", { name: "Proveedores" })).toHaveCount(0);
+    await expect(app.getByRole("tab", { name: "Tu IA" })).toHaveCount(0);
     await expect(app.getByTestId("proveedores-atencion")).toHaveCount(0);
     await expect(app.getByRole("tab", { name: "Resumen" })).toHaveAttribute("aria-selected", "true");
   });

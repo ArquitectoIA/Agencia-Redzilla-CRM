@@ -9,6 +9,7 @@ import type { CreateAccountInput, CreateAgencyInput, UpdateAccountSettingsInput 
 import { AccountBootstrapService, createAccountDefaults } from './account-bootstrap.service.js';
 import { findUserByEmail } from '../auth/find-user-by-email.js';
 import { ChannelsService } from '../channels/channels.service.js';
+import { periodoDePago } from './suscripcion.js';
 
 /** Agencia de las cuentas que se registran solas, aparte de la del equipo: sus miembros entrarían como administradores. */
 const AGENCIA_DE_REGISTRO = { slug: 'registro-publico', name: 'Redzy · Registro público', branding: { primaryColor: '#E52228', productName: 'Redzy' } };
@@ -150,6 +151,12 @@ export class TenancyService {
     return userId;
   }
 
+  /** ¿Puede la cuenta enviar mensajes por su cuenta (secuencias)? Falso si está suspendida o ya no existe. */
+  async canSendAutomatically(accountId: string): Promise<boolean> {
+    const account = await this.prisma.account.findUnique({ where: { id: accountId }, select: { status: true } });
+    return account?.status === 'ACTIVE';
+  }
+
   async setAccountStatus(accountId: string, status: 'ACTIVE' | 'SUSPENDED') {
     const account = await this.prisma.account.update({ where: { id: accountId }, data: { status } });
     await this.audit.log(`account.${status.toLowerCase()}`, 'Account', accountId);
@@ -174,6 +181,18 @@ export class TenancyService {
     const account = await this.prisma.account.update({ where: { id: accountId }, data: { planPeriodo: periodo } });
     await this.audit.log('account.plan_period_changed', 'Account', accountId, { periodo });
     return account;
+  }
+
+  /**
+   * A3 · Un pago de suscripción confirmado: deja el plan al día por `meses` (la demo pasa a «Básico»). Lo llama el módulo de
+   * cobro solo con el aviso de Bold ya verificado. Devuelve el plan y el periodo que quedaron.
+   */
+  async extendSubscription(accountId: string, meses: number, ahora = new Date()) {
+    const cuenta = await this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { plan: true, planVenceEl: true } });
+    const periodo = periodoDePago(cuenta, meses, ahora);
+    await this.prisma.account.update({ where: { id: accountId }, data: { plan: periodo.plan, planVenceEl: periodo.hasta, planPeriodo: 'MENSUAL' } });
+    await this.audit.logFor(accountId, null, 'account.subscription_paid', 'Account', accountId, { plan: periodo.plan, hasta: periodo.hasta.toISOString(), meses });
+    return { ...periodo, eraDemo: cuenta.plan !== periodo.plan };
   }
 
   async setAgencyStatus(agencyId: string, status: 'ACTIVE' | 'SUSPENDED') {
