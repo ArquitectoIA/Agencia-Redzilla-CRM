@@ -94,6 +94,11 @@ export function useAiUsage() {
   return useQuery({ queryKey: ["ai", acc, "usage"], queryFn: aiAgentService.usage, enabled: !!acc });
 }
 
+export function useDailyUse() {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["ai", acc, "daily-use"], queryFn: aiAgentService.dailyUse, enabled: !!acc });
+}
+
 export function useAgentMutations() {
   const acc = useSession((s) => s.activeAccountId);
   const qc = useQueryClient();

@@ -249,6 +249,16 @@ export class AiGatewayService {
     return !step.key && step.provider !== 'mock';
   }
 
+  /** Cuánto de la IA incluida usó la cuenta hoy: llamadas contra el tope diario de su plan. Sin dólares: un modelo sin precio costaría 0. */
+  async dailyUse(accountId: string) {
+    const acct = await this.accountAiContext(accountId);
+    const callsToday = await this.platformCallsToday(accountId, acct.timezone);
+    const percent = acct.dailyCap <= 0 ? 100 : Math.min(100, Math.round((callsToday / acct.dailyCap) * 100));
+    // «Mi propia IA»: la cuenta guardó al menos una llave suya para atender al cliente (el gerente no puede leer los proveedores, por eso va aquí).
+    const pasos = await this.prisma.aiProviderStep.findMany({ where: { accountId, role: 'ATENCION', enabled: true } });
+    return { callsToday, dailyCap: acct.dailyCap, percent, ownKeys: pasos.some((p) => !!p.apiKey) };
+  }
+
   private async platformCallsToday(accountId: string, timezone: string) {
     const since = startOfDayInZone(timezone);
     return this.prisma.aiUsage.count({ where: { accountId, usesPlatformKey: true, countsForCap: true, success: true, createdAt: { gte: since } } });

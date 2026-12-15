@@ -197,6 +197,12 @@ export class AiController {
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('daily-use')
+  dailyUse() {
+    return this.agent.dailyUse();
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @Get('usage')
   accountUsage(@Query('from') from?: string) {
     return this.usage.forCurrentAccount(from);
