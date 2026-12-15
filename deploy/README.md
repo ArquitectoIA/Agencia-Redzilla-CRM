@@ -23,7 +23,19 @@ Redeploy desde Dokploy (o activar el auto-deploy por webhook de GitHub).
 URL: `https://<dominio>/api/webhooks/whatsapp`, con `WHATSAPP_VERIFY_TOKEN` como token de verificación. Con `NODE_ENV=production` la API exige `META_APP_SECRET` y rechaza webhooks sin firma.
 
 ## Webhook de Bold (cobro de la suscripción)
-URL: `https://<dominio>/api/webhooks/bold`. Con `NODE_ENV=production` la API exige `BOLD_SECRET_KEY` (llave secreta de Bold) y rechaza todo aviso sin firma válida. `BOLD_IDENTITY_KEY` es la llave que crea el link de pago. El modo de pruebas (`BOLD_SANDBOX`) no existe en producción.
+URL que se registra en el panel de Bold: `https://<dominio>/api/webhooks/bold`.
+
+**Qué es `BOLD_SECRET_KEY`.** Es la llave secreta que Bold da a la cuenta para firmar cada aviso de pago. Cuando un cliente paga, Bold avisa a Redzy por esa dirección pública; como cualquiera podría escribirla y mandar un aviso falso, Redzy comprueba la firma con esta llave y rechaza lo que no cuadre. Solo un aviso con firma válida activa una cuenta.
+
+- **En producción es obligatoria.** Sin ella la API no arranca (regla 9 de la constitución: sin forma de verificar el origen, no se aceptan avisos).
+- **Dónde se pone:** en las variables de entorno de Dokploy, igual que `META_APP_SECRET`. El compose de producción la reenvía al contenedor y falla si falta.
+- **De dónde sale:** del panel de Bold de la cuenta del negocio (sección de llaves de integración), junto con la llave de identidad.
+- **Mientras no exista la cuenta de Bold:** poner un valor aleatorio de relleno (`openssl rand -hex 24`). La API arranca y rechaza todo aviso, que es lo seguro. Al tener la cuenta, se cambia por la real.
+- **Es un secreto:** no se sube a git, no aparece en registros ni se comparte por chat.
+
+**Qué es `BOLD_IDENTITY_KEY`.** Es la llave de identidad que usa Redzy para pedirle a Bold el link de pago al tocar «Pagar». No es la secreta. Sin ella, «Pagar» responde que el pago en línea aún no está disponible.
+
+**Modo de pruebas (`BOLD_SANDBOX=true`).** Solo para desarrollo local con llaves de prueba, donde Bold firma con secreto vacío. Nunca vale en producción: el sistema no arranca si está activo.
 
 ## Avisos push de la PWA
 Para que los asesores reciban avisos en el celular (conversación asignada, respuesta vencida):
