@@ -114,3 +114,37 @@ export function useAgentMutations() {
     preview: useMutation({ mutationFn: aiAgentService.preview, onError: (e) => toast.error(e.message) }),
   };
 }
+
+/** Preguntas que la IA no supo responder; `enabled` es falso para quien no puede verlas. */
+export function useQuestions(enabled = true) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["ai", acc, "questions"], queryFn: aiAgentService.questions, enabled: !!acc && enabled });
+}
+
+/** Responder una pregunta crea una lección por aprobar: se vuelven a leer las dos listas. */
+export function useAnswerQuestion() {
+  const acc = useSession((s) => s.activeAccountId);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; answer: string }) => aiAgentService.answerQuestion(v.id, v.answer),
+    onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: ["ai", acc, "questions"] });
+      void qc.invalidateQueries({ queryKey: ["ai", acc, "lessons"] });
+      toast.success(r.lessonCreated ? "Listo: tu respuesta quedó como lección por aprobar" : "Listo: ya existía una lección igual");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}
+
+export function useDiscardQuestion() {
+  const acc = useSession((s) => s.activeAccountId);
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: aiAgentService.discardQuestion,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["ai", acc, "questions"] });
+      toast("Pregunta quitada de la lista");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}

@@ -18,6 +18,7 @@ import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, t
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
+import { AiQuestionsService } from './ai-questions.service.js';
 import { clientTurns, mergeQualification, withoutCrmContext, type QualificationEntry } from './agent.quotes.js';
 
 export const AI_QUEUE = 'ai-agent';
@@ -55,6 +56,7 @@ export class AgentService {
     @InjectQueue(AI_QUEUE) private readonly queue: Queue,
     private readonly suggestions: AiSuggestionsService,
     private readonly lessons: AiLessonsService,
+    private readonly questions: AiQuestionsService,
   ) {}
 
   // ───────────── Disparadores ─────────────
@@ -161,6 +163,11 @@ export class AgentService {
         // Modo entrenamiento: nada llega al cliente hasta que una persona envíe la propuesta (o la corrija).
         if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: turn.reply.trim(), model, source: 'TRAINING' });
         else await this.inbox.sendAsAi(accountId, conversationId, turn.reply.trim(), model);
+      }
+      // Solo en respuestas al cliente (aquí): en «analyze» atiende una persona y no hay nada que enseñarle a la IA.
+      if (turn.notSure) {
+        const asked = clientTurns(history).at(-1);
+        if (asked) await this.questions.record(accountId, conversationId, withoutCrmContext(asked)).catch((err) => this.logger.warn(`No se pudo guardar la pregunta sin respuesta: ${(err as Error).message}`));
       }
       if (turn.handoff) {
         await this.routing.handoff(accountId, conversationId, {
