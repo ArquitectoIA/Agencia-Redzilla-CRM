@@ -114,6 +114,12 @@ describe('Qué hace la IA cuando el cliente escribe', () => {
     expect(ninguno.queue.add.mock.calls[0][0]).toBe('analyze');
   });
 
+  it('el toque de un botón de una pregunta de un flujo no lo contesta la IA (lo atiende ese flujo)', async () => {
+    const { agent, queue } = setup({ cfg: { trainingMode: false, autoReply: true } });
+    await agent.onMessage({ ...mensaje, payload: { ...mensaje.payload, chosenId: 'rz:q:run1:q:b1' } } as never);
+    expect(queue.add).not.toHaveBeenCalled();
+  });
+
   it('con la IA apagada no agenda nada', async () => {
     const { agent, queue } = setup({ cfg: { enabled: false, trainingMode: true } });
     await agent.onMessage(mensaje as never);

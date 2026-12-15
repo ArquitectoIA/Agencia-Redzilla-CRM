@@ -644,6 +644,22 @@ export class IdentityService {
   }
 
   /**
+   * Guarda un solo dato en «Datos adicionales» sin tocar los demás (el motor de flujos no tiene contexto de cuenta, así que la
+   * cuenta va explícita). La suma es una sola instrucción en la base: dos respuestas a la vez no se pisan. Respeta el tope de 30
+   * datos de la ficha. Devuelve si quedó guardado (`false`: la persona no es de esa cuenta o la ficha ya tiene 30 datos).
+   */
+  async setCustomField(accountId: string, personId: string, key: string, value: string): Promise<boolean> {
+    const name = key.trim().slice(0, 40);
+    if (!name) return false;
+    const n = await this.prisma.$executeRaw`
+      UPDATE "Person"
+      SET "customFields" = COALESCE("customFields", '{}'::jsonb) || jsonb_build_object(${name}::text, ${value.slice(0, 500)}::text), "updatedAt" = now()
+      WHERE "id" = ${personId} AND "accountId" = ${accountId}
+        AND (COALESCE("customFields", '{}'::jsonb) ? ${name}::text OR (SELECT count(*) FROM jsonb_object_keys(COALESCE("customFields", '{}'::jsonb))) < 30)`;
+    return n === 1;
+  }
+
+  /**
    * Correo de la ficha. Reemplaza al anterior (que queda como retirado, sirve para reconocerla pero no es el vigente); un correo
    * vacío deja a la persona sin correo. Un correo que ya es de otro contacto no se puede repetir: eso es una posible unión, no un cambio.
    */

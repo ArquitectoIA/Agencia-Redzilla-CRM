@@ -11,12 +11,15 @@ import { INBOUND_QUEUE } from '../inbox/inbox.types.js';
 import type { InboundJob } from '../inbox/inbound.processor.js';
 import { CALLS_QUEUE, jobIdDeLlamada, type CallJob } from '../calls/calls.types.js';
 
-const simulateSchema = z.object({
+const simulateSchema = z
+  .object({
   channelId: z.string(),
   phone: z.string().optional(),
   bsuid: z.string().optional(),
   name: z.string().optional(),
-  text: z.string().min(1).max(2000),
+  text: z.string().min(1).max(2000).optional(),
+  /** Simula el toque de un botón de una pregunta (E2): el id es el que trae el botón del mensaje enviado. */
+  buttonReply: z.object({ id: z.string().min(1).max(256), title: z.string().min(1).max(20) }).optional(),
   /** Simula un clic en un anuncio Click-to-WhatsApp */
   fromAd: z
     .object({
@@ -26,7 +29,8 @@ const simulateSchema = z.object({
       thumbnailUrl: z.string().url().optional(),
     })
     .optional(),
-});
+  })
+  .refine((b) => Boolean(b.text) !== Boolean(b.buttonReply), 'Manda un texto o el toque de un botón, no los dos');
 
 const simulateCallSchema = z.object({
   channelId: z.string(),
@@ -77,8 +81,9 @@ export class DevSimulatorController {
           channelId: channel.id,
           externalMessageId,
           from: { identifiers, name: body.name },
-          type: 'TEXT',
-          body: body.text,
+          type: body.buttonReply ? 'INTERACTIVE' : 'TEXT',
+          body: body.buttonReply?.title ?? body.text,
+          payload: body.buttonReply ? { kind: 'reply', chosenId: body.buttonReply.id } : undefined,
           referral: body.fromAd
             ? {
                 source_type: 'ad',
