@@ -35,6 +35,25 @@ describe('Limpieza del texto interno ya guardado', () => {
     await client.end();
   });
 
+  it('quita un bloque entero y uno recortado; una mención suelta no se lleva el resto, ni toca notas de personas', async () => {
+    const clean = async (summary: string) => {
+      await prisma.person.update({ where: { id: personId }, data: { summary } });
+      const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+      await client.connect();
+      await client.query(SQL);
+      await client.end();
+      return (await prisma.person.findUniqueOrThrow({ where: { id: personId } })).summary;
+    };
+    expect(await clean(`${SUCIO}\n[Fin del contexto]\n\nQuiere 3 unidades.`)).toBe('Quiere 3 unidades.');
+    expect(await clean(`Interesada. ${SUCIO}`)).toBe('Interesada.');
+    expect(await clean('Vive en Cali (dato del [Contexto del CRM]). Quiere 3 unidades.')).toBe('Vive en Cali (dato del ). Quiere 3 unidades.');
+
+    const human = await prisma.message.create({ data: { accountId, conversationId, direction: 'OUTBOUND', senderType: 'USER', type: 'NOTE', body: SUCIO } });
+    await clean(RESUMEN);
+    expect((await prisma.message.findUniqueOrThrow({ where: { id: human.id } })).body).toBe(SUCIO);
+    await prisma.message.delete({ where: { id: human.id } });
+  });
+
   afterAll(async () => {
     await prisma.message.deleteMany({ where: { conversationId } });
     await prisma.conversation.deleteMany({ where: { id: conversationId } });

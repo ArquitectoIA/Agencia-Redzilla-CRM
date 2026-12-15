@@ -5,29 +5,48 @@
 export const CRM_CONTEXT_OPEN = '[Contexto del CRM]';
 export const CRM_CONTEXT_CLOSE = '[Fin del contexto]';
 
-/** Quita el texto interno, entero o recortado (un resumen o una cita suelen traer solo el comienzo). */
+/**
+ * Quita el texto interno, entero o recortado (un resumen o una cita suelen traer solo el comienzo). Si la marca solo se
+ * menciona a mitad de una frase, se quita la marca y nada más: lo que sigue es contenido real.
+ */
 export function withoutCrmContext(text: string): string {
-  if (!text.includes(CRM_CONTEXT_OPEN)) return text;
+  if (!text.includes(CRM_CONTEXT_OPEN) && !text.includes(CRM_CONTEXT_CLOSE)) return text;
   return text
     .replace(/\[Contexto del CRM\][\s\S]*?\[Fin del contexto\]\s*/g, '')
     .replace(/ ?Último mensaje: «\[Contexto del CRM\][^»]*»\.?/g, '')
-    .replace(/\[Contexto del CRM\][^»]*/g, '')
+    .replace(/\[Contexto del CRM\]\s*Nombre conocido:[^»]*/g, '')
+    .replace(/\[(?:Contexto del CRM|Fin del contexto)\] ?/g, '')
     .replace(/«\s*»/g, '')
     .trim();
 }
 
+const isWordChar = (c: string | undefined) => !!c && /[\p{L}\p{N}]/u.test(c);
+
+/** Recorre desde las puntas: un patrón anclado al final tarda segundos con un mensaje largo y raro, y frena a todas las cuentas. */
+function trimToWords(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && !isWordChar(String.fromCodePoint(text.codePointAt(start)!))) start++;
+  while (end > start && !isWordChar(text[end - 1])) end--;
+  return text.slice(start, end);
+}
+
+/** La cita sin las comillas que la envuelven (la ficha pone las suyas). */
+function unwrap(quote: string): string {
+  const text = quote.replace(/[«»]/g, '').trim();
+  return /^["“]([^"“”]*)["”]\.?$/.exec(text)?.[1]?.trim() ?? text;
+}
+
 /** Sin tildes, mayúsculas, comillas, puntuación de los bordes ni saltos de línea: así se compara lo que se citó. */
 function comparable(text: string): string {
-  return text
+  const plain = text
     .normalize('NFD')
     .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/[«»"“”‘’']/g, '')
-    .replace(/\s+/g, ' ')
-    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    .replace(/\s+/g, ' ');
+  return trimToWords(plain);
 }
-
-const isWordChar = (c: string | undefined) => !!c && /[\p{L}\p{N}]/u.test(c);
 
 /** Lo que dijo el cliente, uniendo los mensajes seguidos igual que se los ve la IA. */
 export function clientTurns(history: { type: string; direction: string; body?: string | null }[]): string[] {
@@ -55,7 +74,7 @@ export function realQuote(quote: string, said: string[]): string {
     }
     return false;
   });
-  return found ? withoutCrmContext(quote).replace(/^[«"“\s]+|[»"”\s]+$/g, '') : '';
+  return found ? unwrap(withoutCrmContext(quote)) : '';
 }
 
 export interface QualificationEntry {

@@ -30,7 +30,14 @@ async function seLeeCompleta(page: Page, ambito: ReturnType<Page["locator"]>) {
   const caja = (await cita.boundingBox())!;
   expect(caja.x).toBeGreaterThanOrEqual(0);
   expect(caja.x + caja.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-  expect(await cita.evaluate((e) => e.scrollWidth <= e.clientWidth + 1 || getComputedStyle(e).display === "inline")).toBe(true);
+  // Ni la caja de la cita ni las que la envuelven la recortan (a lo ancho o a lo alto).
+  const recortada = await cita.evaluate((e) => {
+    for (let n: Element | null = e; n && n.tagName !== "DL"; n = n.parentElement) {
+      if (getComputedStyle(n).display !== "inline" && (n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1)) return true;
+    }
+    return false;
+  });
+  expect(recortada).toBe(false);
 }
 
 async function sinTextoInternoNiComillasVacias(ambito: ReturnType<Page["locator"]>) {

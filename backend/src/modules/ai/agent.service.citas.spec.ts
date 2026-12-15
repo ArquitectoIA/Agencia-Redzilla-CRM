@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AgentService } from './agent.service.js';
 import { toChatHistory } from './agent.prompts.js';
+import { TenantContext } from '../../common/context/tenant-context.js';
 import { MockProvider } from './providers/mock.provider.js';
 
 /**
@@ -83,5 +84,35 @@ describe('La IA de prueba no lee el contexto como si lo dijera el cliente', () =
     const summary = await new MockProvider().call({ model: 'mock', system: 's', messages, task: 'SUMMARIZE' } as never);
     expect(summary.text).toContain('«Hola, ¿qué precio tiene?»');
     expect(summary.text).not.toMatch(/Contexto|Pasto/);
+  });
+});
+
+describe('Lo que la IA le entrega al equipo tampoco trae el texto interno', () => {
+  const sucio = `[Contexto del CRM]\n${CONTEXTO}\n[Fin del contexto]\n\n`;
+
+  function setup(turno: Record<string, unknown> = {}) {
+    const conv = { id: 'c1', personId: 'p1', status: 'BOT', aiEnabled: true, aiState: 'ATTENDING', person: { name: 'Ana', qualification: [] }, referral: null };
+    const inbox = { findForSystem: vi.fn(async () => conv), recentMessages: vi.fn(async () => [entra('Hola')]), sendAsAi: vi.fn(), updateForSystem: vi.fn(), get: vi.fn() };
+    const data = { reply: '', handoff: false, handoffReason: null, summary: 'R', score: 1, qualification: [], tags: [], ...turno };
+    const gateway = { config: vi.fn(async () => ({ autoReply: true })), run: vi.fn(async () => ({ data, model: 'mock', text: `${sucio}Claro que sí`, isFallback: false })) };
+    const suggestions = { create: vi.fn(async () => ({ id: 's1' })), pending: vi.fn(async () => ({ id: 's0', text: 'x', source: 'BUTTON' })) };
+    const routing = { handoff: vi.fn() };
+    const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) }, aiSuggestion: { update: vi.fn() } };
+    const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, { findById: vi.fn(async () => null), updateFromAi: vi.fn() } as never, { catalog: vi.fn(async () => []), tagPersonByNames: vi.fn() } as never, {} as never, routing as never, { publish: vi.fn() } as never, {} as never, suggestions as never, { activeForPrompt: async () => [] } as never);
+    const as = <T,>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'ADVISOR', isPlatformAdmin: false }, fn);
+    return { agent, as, suggestions, routing };
+  }
+
+  it('al sugerir y al corregir', async () => {
+    const { agent, as, suggestions } = setup();
+    expect((await as(() => agent.suggest('c1'))).text).toBe('Claro que sí');
+    expect((await as(() => agent.correct('c1', 'más corto', false))).text).toBe('Claro que sí');
+    expect(suggestions.create.mock.calls.map((c) => (c as unknown[])[2])).toMatchObject([{ text: 'Claro que sí' }, { text: 'Claro que sí' }]);
+  });
+
+  it('en el motivo del paso a asesor', async () => {
+    const { agent, routing } = setup({ handoff: true, handoffReason: `${sucio}Pide un asesor` });
+    await agent.runTurn('acc-1', 'c1', 'reply');
+    expect(routing.handoff.mock.calls[0]![2]).toMatchObject({ reason: 'Pide un asesor' });
   });
 });

@@ -17,14 +17,17 @@ SET "qualification" = (
 WHERE jsonb_typeof(p."qualification") = 'array'
   AND p."qualification"::text ~ '\[Contexto del CRM\]|\[Fin del contexto\]|Nombre conocido:|Precalificación ya obtenida:';
 
--- 2. Resúmenes y nota de paso a asesor: se quita el bloque entero o el pedazo «Último mensaje: «…»».
+-- 2. Resúmenes y nota de paso a asesor: se quita el bloque entero o el pedazo «Último mensaje: «…»». Si la marca solo se
+--    menciona a mitad de una frase, se quita la marca y lo demás queda.
 CREATE FUNCTION pg_temp.sin_contexto(texto text) RETURNS text LANGUAGE sql AS $$
   SELECT btrim(
     regexp_replace(
+     regexp_replace(
       regexp_replace(
         regexp_replace(texto, '\[Contexto del CRM\].*?\[Fin del contexto\]\s*', '', 'g'),
         ' ?Último mensaje: «\[Contexto del CRM\][^»]*»\.?', '', 'g'),
-      '\[Contexto del CRM\][^»]*', '', 'g'),
+      '\[Contexto del CRM\]\s*Nombre conocido:[^»]*', '', 'g'),
+     '\[(Contexto del CRM|Fin del contexto)\] ?', '', 'g'),
     E' \n')
 $$;
 

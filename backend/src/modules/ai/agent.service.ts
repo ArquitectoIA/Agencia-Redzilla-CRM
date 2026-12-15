@@ -123,7 +123,12 @@ export class AgentService {
         },
       );
       const data = result.data!;
-      turn = { ...data, reply: withoutCrmContext(data.reply), summary: withoutCrmContext(data.summary) };
+      turn = {
+        ...data,
+        reply: withoutCrmContext(data.reply),
+        summary: withoutCrmContext(data.summary),
+        handoffReason: withoutCrmContext(data.handoffReason ?? '') || null,
+      };
       model = result.model;
     } catch (err) {
       if (mode === 'reply' && (err instanceof AiUnavailableError || err instanceof AiBudgetExceededError)) {
