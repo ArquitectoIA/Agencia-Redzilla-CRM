@@ -155,7 +155,7 @@ function TeamTab() {
               </option>
             ))}
           </Select>
-          <Button variant="primary" loading={invite.isPending} disabled={!email} onClick={() => invite.mutate({ email, role }, { onSuccess: (r) => (setLink(r.inviteUrl), setEmail("")) })}>
+          <Button variant="primary" loading={invite.isPending} disabled={!email} onClick={() => invite.mutate({ email, role }, { onSuccess: (r) => (setLink(r.inviteUrl), setEmail(""), r.sentTo && toast.success(`Le enviamos la invitación a ${r.sentTo}`)) })}>
             <Plus /> Invitar
           </Button>
           {link ? (
