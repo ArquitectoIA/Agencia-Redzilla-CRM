@@ -13,6 +13,8 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { AuditModule } from './modules/audit/audit.service.js';
 import { EventsModule } from './modules/events/events.module.js';
 import { TenancyModule } from './modules/tenancy/tenancy.module.js';
+import { SignupModule } from './modules/signup/signup.module.js';
+import { PlatformMailModule } from './infrastructure/mail/mail.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { TagsModule } from './modules/tags/tags.module.js';
@@ -45,8 +47,10 @@ import { BroadcastsModule } from './modules/broadcasts/broadcasts.module.js';
     InfrastructureModule,
     AuditModule,
     EventsModule,
+    PlatformMailModule,
     AuthModule,
     TenancyModule,
+    SignupModule,
     UsersModule,
     IdentityModule,
     TagsModule,

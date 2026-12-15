@@ -30,6 +30,12 @@ Para que los asesores reciban avisos en el celular (conversación asignada, resp
 
 Los avisos exigen HTTPS (lo da Traefik) y, en iPhone, la app instalada en la pantalla de inicio (iOS 16.4 o superior). No cambies las claves cuando ya haya dispositivos suscritos: esos dispositivos dejan de recibir avisos hasta que se vuelvan a activar.
 
+## Correo saliente (registro y recuperación de contraseña)
+
+1. En la cuenta de Google Workspace que va a enviar: activar la verificación en dos pasos y crear una **contraseña de aplicación**.
+2. En **Environment** de Dokploy definir `SMTP_USER` (el correo), `SMTP_PASSWORD` (la contraseña de aplicación) y, si se quiere, `MAIL_FROM`. Sin las dos primeras, «Crear cuenta» y «¿Olvidaste tu contraseña?» responden que todavía no están disponibles.
+3. Volver a desplegar y crear una cuenta de prueba.
+
 ## Copia de seguridad de la base de datos
 Desde el VPS: `docker exec <contenedor-redzilla-db> pg_dump -U redzy redzy | gzip > redzy-AAAA-MM-DD.sql.gz` (el contenedor es el del servicio `redzilla-db`; el nombre exacto se ve en Dokploy o con `docker ps`; no uses el de otro proyecto). Programarlo y guardar copias fuera del VPS.
 

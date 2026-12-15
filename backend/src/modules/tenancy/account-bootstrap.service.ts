@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { SYSTEM_TAGS, SYSTEM_TAG_CATEGORY } from '../tags/system-tags.js';
 
 /** Valores por defecto que ya funcionan para una cuenta nueva (PDF: «valores por defecto que ya funcionan»). */
@@ -41,7 +41,11 @@ export class AccountBootstrapService {
 
 /** Crea embudo, etiquetas, agente, respuestas rápidas y plantillas por defecto. */
 export async function bootstrapAccountDefaults(prisma: PrismaClient, accountId: string) {
-    await prisma.$transaction(async (tx) => {
+  await prisma.$transaction((tx) => createAccountDefaults(tx, accountId));
+}
+
+/** Lo mismo, dentro de una transacción que ya está abierta. */
+export async function createAccountDefaults(tx: Prisma.TransactionClient, accountId: string) {
       const pipeline = await tx.pipeline.create({ data: { accountId, name: 'Ventas', isDefault: true } });
       await tx.stage.createMany({
         data: DEFAULT_STAGES.map((s, position) => ({ ...s, accountId, pipelineId: pipeline.id, position })),
@@ -78,5 +82,4 @@ export async function bootstrapAccountDefaults(prisma: PrismaClient, accountId: 
           { accountId, name: 'reactivacion', category: 'MARKETING', body: 'Hola {{1}}, tenemos novedades que te pueden interesar. ¿Te cuento?' },
         ],
       });
-    });
 }

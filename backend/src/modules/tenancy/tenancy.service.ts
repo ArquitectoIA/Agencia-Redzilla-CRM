@@ -6,8 +6,27 @@ import { AuditService } from '../audit/audit.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { CreateAccountInput, CreateAgencyInput, UpdateAccountSettingsInput } from './tenancy.schemas.js';
-import { AccountBootstrapService } from './account-bootstrap.service.js';
+import { AccountBootstrapService, createAccountDefaults } from './account-bootstrap.service.js';
+import { findUserByEmail } from '../auth/find-user-by-email.js';
 import { ChannelsService } from '../channels/channels.service.js';
+
+/** Agencia de las cuentas que se registran solas, aparte de la del equipo: sus miembros entrarían como administradores. */
+const AGENCIA_DE_REGISTRO = { slug: 'registro-publico', name: 'Redzy · Registro público', branding: { primaryColor: '#E52228', productName: 'Redzy' } };
+
+/** Días de demo de una cuenta nueva. */
+const DIAS_DE_DEMO = 3;
+
+/** «Tienda La Ñapa» → «tienda-la-napa». */
+function identificadorDe(nombre: string) {
+  const base = nombre
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32);
+  return base.length >= 3 ? base : `negocio-${base}`.replace(/-+$/, '');
+}
 
 @Injectable()
 export class TenancyService {
@@ -35,6 +54,11 @@ export class TenancyService {
     return this.prisma.agency.create({
       data: { name: input.name, slug: input.slug, branding: input.branding as Prisma.InputJsonValue },
     });
+  }
+
+  /** ¿La cuenta la creó alguien solo, desde el registro público? */
+  async isSelfService(accountId: string): Promise<boolean> {
+    return (await this.prisma.account.count({ where: { id: accountId, agency: { slug: AGENCIA_DE_REGISTRO.slug } } })) > 0;
   }
 
   async listAccounts(agencyId?: string) {
@@ -68,11 +92,11 @@ export class TenancyService {
     const result = await this.prisma.$transaction(async (tx) => {
       const account = await tx.account.create({
         // Toda cuenta nueva empieza en DEMO gratuita por 3 días; vencida, queda suspendida hasta elegir un plan y pagar.
-        data: { agencyId: input.agencyId, name: input.name, slug: input.slug, niche: input.niche, plan: 'Demo', planVenceEl: new Date(Date.now() + 3 * 86_400_000) },
+        data: { agencyId: input.agencyId, name: input.name, slug: input.slug, niche: input.niche, plan: 'Demo', planVenceEl: new Date(Date.now() + DIAS_DE_DEMO * 86_400_000) },
       });
       let invitationToken: string | undefined;
       if (input.ownerPassword) {
-        const existing = await tx.user.findUnique({ where: { email: input.ownerEmail } });
+        const existing = await findUserByEmail(tx, input.ownerEmail);
         const user =
           existing ??
           (await tx.user.create({
@@ -101,6 +125,29 @@ export class TenancyService {
     await this.bootstrap.bootstrap(result.account.id);
     await this.audit.log('account.created', 'Account', result.account.id, { name: input.name });
     return result;
+  }
+
+  /**
+   * Cuenta creada por su propio dueño (registro público; más adelante, Google y Facebook). Es el único punto de entrada
+   * de una cuenta nueva sin operador. `antes` corre en la misma transacción y puede abortarla.
+   */
+  async createSelfServiceAccount(owner: { email: string; businessName: string; passwordHash: string }, antes: (tx: Prisma.TransactionClient) => Promise<void>) {
+    const { account, userId } = await this.prisma.$transaction(async (tx) => {
+      await antes(tx);
+      const agency = await tx.agency.upsert({ where: { slug: AGENCIA_DE_REGISTRO.slug }, create: AGENCIA_DE_REGISTRO, update: {} });
+      const base = identificadorDe(owner.businessName);
+      // Siempre con sufijo: dos negocios con el mismo nombre no chocan.
+      const slug = `${base}-${this.crypto.sha256(this.crypto.randomToken()).slice(0, 6)}`;
+      const account = await tx.account.create({
+        data: { agencyId: agency.id, name: owner.businessName, slug, plan: 'Demo', planVenceEl: new Date(Date.now() + DIAS_DE_DEMO * 86_400_000) },
+      });
+      const user = await tx.user.create({ data: { email: owner.email, name: owner.businessName, passwordHash: owner.passwordHash } });
+      await tx.membership.create({ data: { accountId: account.id, userId: user.id, role: 'OWNER' } });
+      await createAccountDefaults(tx, account.id);
+      return { account, userId: user.id };
+    }, { timeout: 15_000 });
+    await this.audit.logFor(account.id, userId, 'account.self_registered', 'Account', account.id, { name: owner.businessName });
+    return userId;
   }
 
   async setAccountStatus(accountId: string, status: 'ACTIVE' | 'SUSPENDED') {

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
@@ -7,6 +7,9 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import type { AccountRole, Presence } from '../../generated/prisma/client.js';
 import { env } from '../../config/env.js';
 import { MemberChangeGuards } from './member-change-guards.js';
+import { TenancyService } from '../tenancy/tenancy.service.js';
+import { MailService } from '../../infrastructure/mail/mail.service.js';
+import { deAUno, MAX_CORREOS_POR_VENTANA, VENTANA_DE_CORREOS_MS } from '../../infrastructure/mail/con-tope.js';
 
 @Injectable()
 export class UsersService {
@@ -17,6 +20,8 @@ export class UsersService {
     private readonly audit: AuditService,
     // Con valor por defecto: las pruebas que arman el servicio a mano no necesitan pasarlo; Nest inyecta el de la app.
     private readonly guards: MemberChangeGuards = new MemberChangeGuards(),
+    private readonly tenancy?: TenancyService,
+    private readonly mail?: MailService,
   ) {}
 
   /** Cómo prefiere ver la Bandeja esta persona en esta cuenta; null = sin elegir (decide el ancho de la pantalla). */
@@ -86,23 +91,48 @@ export class UsersService {
     };
   }
 
+  /**
+   * En las cuentas del equipo quien invita recibe el enlace y lo comparte. En las registradas solas el enlace
+   * llega únicamente por correo a la persona invitada: con el registro abierto, quien invita puede ser cualquiera,
+   * y con el enlace en la mano crearía un usuario con un correo que no es suyo.
+   */
   async invite(email: string, role: AccountRole) {
     const { accountId, userId } = TenantContext.current();
     if (role === 'OWNER') throw new BadRequestException('Solo puede haber un propietario; invita como administrador');
+    const destino = email.toLowerCase();
+    const porCorreo = await this.tenancy!.isSelfService(accountId);
+    if (porCorreo) this.mail!.assertEnabled();
     const token = this.crypto.randomToken();
-    await this.prisma.invitation.create({
-      data: {
-        accountId,
-        email: email.toLowerCase(),
-        role,
-        tokenHash: this.crypto.sha256(token),
-        invitedById: userId,
-        expiresAt: new Date(Date.now() + 7 * 86_400_000),
-      },
-    });
+    const data = {
+      accountId,
+      email: destino,
+      role,
+      tokenHash: this.crypto.sha256(token),
+      invitedById: userId,
+      expiresAt: new Date(Date.now() + 7 * 86_400_000),
+    };
+    if (porCorreo) {
+      await deAUno(this.prisma, `invitacion:${destino}`, async (tx) => {
+        const recientes = await tx.invitation.count({ where: { email: destino, createdAt: { gt: new Date(Date.now() - VENTANA_DE_CORREOS_MS) } } });
+        if (recientes >= MAX_CORREOS_POR_VENTANA) throw new HttpException('Ya le enviamos varias invitaciones. Espera unos minutos.', HttpStatus.TOO_MANY_REQUESTS);
+        await tx.invitation.create({ data });
+      });
+    } else {
+      await this.prisma.invitation.create({ data });
+    }
     await this.audit.log('member.invited', 'Invitation', undefined, { email, role });
-    // Mientras no haya correo configurado, se devuelve el enlace para compartirlo.
-    return { inviteUrl: `${env().APP_URL}/invitacion/${token}` };
+    const enlace = `${env().APP_URL}/invitacion/${token}`;
+    if (!porCorreo) return { inviteUrl: enlace, sentTo: null };
+
+    const quien = await this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true } });
+    // Sin el nombre del negocio ni otro texto libre: llega a una dirección que todavía no demostró ser de nadie.
+    this.mail!.send({
+      to: destino,
+      subject: 'Te invitaron a un equipo en Redzy',
+      parrafos: [`${quien.email} te invitó a su equipo en Redzy.`, 'El enlace vence en 7 días. Si no conoces a quien te invita, ignora este correo.'],
+      enlaces: [{ texto: 'Aceptar la invitación', url: enlace }],
+    });
+    return { inviteUrl: null, sentTo: destino };
   }
 
   async updateMember(membershipId: string, input: { role?: AccountRole; isActive?: boolean; canManageTemplates?: boolean; canSendBroadcasts?: boolean }) {

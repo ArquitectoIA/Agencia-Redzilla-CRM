@@ -5,12 +5,13 @@ import { UsersModule } from '../users/users.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { PasswordService } from './password.service.js';
+import { PasswordResetService } from './password-reset.service.js';
 
 @Global()
 @Module({
   imports: [JwtModule.register({}), UsersModule, ChannelsModule],
   controllers: [AuthController],
-  providers: [AuthService, PasswordService],
-  exports: [PasswordService, JwtModule],
+  providers: [AuthService, PasswordService, PasswordResetService],
+  exports: [AuthService, PasswordService, PasswordResetService, JwtModule],
 })
 export class AuthModule {}

@@ -4,7 +4,7 @@ import { AccountScoped } from '../../common/decorators/auth.decorators.js';
 import { UsersService } from './users.service.js';
 
 const roleEnum = z.enum(['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR', 'VIEWER']);
-const inviteSchema = z.object({ email: z.string().email(), role: roleEnum });
+const inviteSchema = z.object({ email: z.string().trim().toLowerCase().email(), role: roleEnum });
 const updateMemberSchema = z.object({ role: roleEnum.optional(), isActive: z.boolean().optional(), canManageTemplates: z.boolean().optional(), canSendBroadcasts: z.boolean().optional() });
 const viewSchema = z.object({ ficha: z.boolean().nullable().optional(), menuCompacto: z.boolean().nullable().optional() });
 const presenceSchema = z.object({ presence: z.enum(['ONLINE', 'BUSY', 'OFFLINE']) });

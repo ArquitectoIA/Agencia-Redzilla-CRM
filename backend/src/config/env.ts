@@ -68,6 +68,16 @@ const envSchema = z.object({
   /** Llave de la API de geocodificación de Google (solo ese servicio). Sin ella, «Enviar ubicación» no busca direcciones nuevas. */
   GOOGLE_MAPS_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
   AI_DEFAULT_PROVIDER: z.string().default('mock'),
+  // Correo saliente (registro y contraseña). Con Google Workspace bastan usuario y «contraseña de aplicación».
+  SMTP_HOST: z.string().trim().min(1).default('smtp.gmail.com'),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(465),
+  SMTP_USER: z.string().optional().default('').transform((v) => v.trim()),
+  /** Google la muestra en grupos con espacios: se quitan. */
+  SMTP_PASSWORD: z.string().optional().default('').transform((v) => v.replace(/\s/g, '')),
+  /** Remitente, p. ej. `Redzy <no-responder@empresa.com>`. Vacío: el usuario SMTP. */
+  MAIL_FROM: z.string().optional().default('').transform((v) => v.trim()),
+  /** Fuera de producción y sin credenciales, los correos se escriben aquí en vez de enviarse. */
+  MAIL_DIR: z.string().trim().min(1).default('./data/mail'),
   ENABLE_DEV_TOOLS: z
     .string()
     .optional()
