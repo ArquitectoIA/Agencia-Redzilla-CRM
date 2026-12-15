@@ -42,6 +42,7 @@ Todo el código de negocio vive en `backend/src/modules/<módulo>`. Cada módulo
 | `tags` | Catálogo cerrado de etiquetas, manuales o de IA con confianza |
 | `ai` | Proveedores, gateway con respaldo, agente, uso y costos, precios fechados |
 | `automations` | Motor de reglas con condiciones, esperas en cola y webhooks firmados |
+| `sequences` | Secuencias de seguimiento: mensajes con esperas por días; un reloj de cada minuto envía el paso que toca y se detiene si el contacto responde |
 | `contacts` | Composición de la hoja de vida (read-model sobre otros módulos) |
 | `analytics` | Inicio, «Mi día», informes y equipo |
 | `events` | Outbox `DomainEvent` + EventEmitter + webhooks salientes con reintentos |
@@ -52,7 +53,7 @@ Todo el código de negocio vive en `backend/src/modules/<módulo>`. Cada módulo
 
 1. **Un módulo no toca las tablas de otro.** Para leer o escribir datos ajenos usa el servicio que ese módulo exporta.
 2. **Reacciones entre módulos por eventos de dominio.** Por ejemplo, `conversation.created` crea la oportunidad en `pipeline`; `message.received` dispara el agente, el SLA y las automatizaciones; `identity.merging` hace que cada módulo mueva sus filas al fusionar personas.
-3. **Dirección de dependencias** (sin ciclos): `identity`, `channels`, `tags`, `tasks`, `pipeline` → `inbox` → `routing` → `ai` → `automations`.
+3. **Dirección de dependencias** (sin ciclos): `identity`, `channels`, `tags`, `tasks`, `pipeline` → `inbox` → `routing` → `ai` → `sequences` → `automations` (`automations` inscribe en `sequences`; `sequences` usa `identity`, `channels`, `tags`, `tenancy` e `inbox`).
 4. `analytics` y `contacts` son de solo lectura: componen vistas para la UI.
 
 ### Multi-empresa y seguridad
@@ -117,7 +118,7 @@ frontend/src/
 └─ providers/              Query, tema y toasts
 ```
 
-Features: `auth`, `shell` (barra lateral, navegación móvil, paleta ⌘K y puente de tiempo real), `inbox`, `contacts`, `pipeline`, `tasks`, `team`, `dashboard`, `automations`, `ai-agent`, `settings` y `admin-tenants`.
+Features: `auth`, `shell` (barra lateral, navegación móvil, paleta ⌘K y puente de tiempo real), `inbox`, `contacts`, `pipeline`, `tasks`, `team`, `dashboard`, `automations`, `sequences`, `ai-agent`, `settings` y `admin-tenants`.
 
 **Reglas:**
 - Los componentes nunca llaman a `fetch`: usan hooks.
