@@ -48,6 +48,12 @@ describe('Limpieza del texto interno ya guardado', () => {
     expect(await clean(`Interesada. ${SUCIO}`)).toBe('Interesada.');
     expect(await clean('Vive en Cali (dato del [Contexto del CRM]). Quiere 3 unidades.')).toBe('Vive en Cali (dato del ). Quiere 3 unidades.');
 
+    const quotes = ['Nombre conocido: Ana', 'Precalificación ya obtenida: []', 'Origen [Fin del contexto]'].map((quote, i) => ({ key: `k${i}`, answer: 'x', quote, source: 'ai' }));
+    await prisma.person.update({ where: { id: personId }, data: { qualification: quotes } });
+    await clean(RESUMEN);
+    const cleaned = (await prisma.person.findUniqueOrThrow({ where: { id: personId } })).qualification as { quote: string }[];
+    expect(cleaned.map((q) => q.quote)).toEqual(['', '', '']);
+
     const human = await prisma.message.create({ data: { accountId, conversationId, direction: 'OUTBOUND', senderType: 'USER', type: 'NOTE', body: SUCIO } });
     await clean(RESUMEN);
     expect((await prisma.message.findUniqueOrThrow({ where: { id: human.id } })).body).toBe(SUCIO);

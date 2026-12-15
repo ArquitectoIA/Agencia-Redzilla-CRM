@@ -49,3 +49,25 @@ describe('Texto interno', () => {
     expect(withoutCrmContext('Listo [Fin del contexto] gracias')).toBe('Listo gracias');
   });
 });
+
+describe('Casos que no deben romperse', () => {
+  it('los números cuentan como palabra', () => {
+    expect(realQuote('tengo 200', ['tengo 2000'])).toBe('');
+    expect(realQuote('200', ['son 200'])).toBe('200');
+  });
+
+  it('la puntuación de los bordes no descarta una cita buena', () => {
+    expect(realQuote('soy de Cali.', ['soy de Cali, gracias'])).toBe('soy de Cali.');
+  });
+
+  it('una foto o un audio sin texto no rompen ni entran en los turnos', () => {
+    const turnos = clientTurns([{ type: 'IMAGE', direction: 'INBOUND', body: null }, msg('INBOUND', 'Hola'), { type: 'AUDIO', direction: 'INBOUND', body: null }]);
+    expect(turnos).toEqual(['Hola']);
+  });
+
+  it('una respuesta vacía no pisa la guardada; la misma respuesta con otra grafía conserva la cita', () => {
+    const previa = [{ key: 'ciudad', answer: 'Medellín', quote: 'vivo en Medellín' }];
+    expect(mergeQualification(previa, [{ key: 'ciudad', answer: '', quote: '' }], [])).toEqual(previa);
+    expect(mergeQualification(previa, [{ key: 'ciudad', answer: 'medellin', quote: '' }], [])[0]!.quote).toBe('vivo en Medellín');
+  });
+});

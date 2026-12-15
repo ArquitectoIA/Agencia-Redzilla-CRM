@@ -110,6 +110,12 @@ describe('Lo que la IA le entrega al equipo tampoco trae el texto interno', () =
     expect(suggestions.create.mock.calls.map((c) => (c as unknown[])[2])).toMatchObject([{ text: 'Claro que sí' }, { text: 'Claro que sí' }]);
   });
 
+  it('sin motivo, queda el motivo de siempre', async () => {
+    const { agent, routing } = setup({ handoff: true, handoffReason: null });
+    await agent.runTurn('acc-1', 'c1', 'reply');
+    expect(routing.handoff.mock.calls[0]![2]).toMatchObject({ reason: 'Listo para atención personalizada' });
+  });
+
   it('en el motivo del paso a asesor', async () => {
     const { agent, routing } = setup({ handoff: true, handoffReason: `${sucio}Pide un asesor` });
     await agent.runTurn('acc-1', 'c1', 'reply');
