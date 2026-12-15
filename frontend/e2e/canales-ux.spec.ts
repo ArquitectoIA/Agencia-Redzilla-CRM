@@ -308,6 +308,6 @@ test.describe("Canales (gerente)", () => {
     await abrir(app, "/automatizaciones/e2e-auto");
     await app.getByText("Enviar plantilla: pausada").click();
     await expect(app.getByRole("link", { name: "Ajustes → Canales" })).toHaveAttribute("href", "/ajustes?tab=canales");
-    await expect(app.getByRole("main")).not.toContainText("Ajustes → Plantillas");
+    await expect(app.locator("body")).not.toContainText("Ajustes → Plantillas");
   });
 });
