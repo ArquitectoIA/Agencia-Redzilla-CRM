@@ -180,7 +180,7 @@ export function MenuDelChat({
         open={confirmandoBloqueo}
         onOpenChange={setConfirmandoBloqueo}
         title={`¿Bloquear a ${c.person.name ?? "este contacto"}?`}
-        description="Dejará de verse en la bandeja normal (lo encuentras en «Bloqueados»), no se le podrá escribir ni responderá el bot. Además se intentará bloquearlo en el canal por donde escribió."
+        description="Dejará de verse en la bandeja normal (lo encuentras en «Bloqueados»), no se le podrá escribir ni responderá Redzy. Además se intentará bloquearlo en el canal por donde escribió."
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirmandoBloqueo(false)}>

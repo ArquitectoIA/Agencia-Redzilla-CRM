@@ -37,7 +37,7 @@ export function useDecideLesson() {
     onSuccess: (_d, v) => {
       void qc.invalidateQueries({ queryKey: ["ai", acc, "lessons"] });
       void qc.invalidateQueries({ queryKey: ["ai", acc, "training"] });
-      toast.success(v.action === "approve" ? "Lección aprobada: la IA ya la usa" : v.action === "discard" ? "Lección descartada" : "Lección desactivada");
+      toast.success(v.action === "approve" ? "Lección aprobada: Redzy ya la usa" : v.action === "discard" ? "Lección descartada" : "Lección desactivada");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -79,10 +79,10 @@ export function useSetTrainingMode() {
     onSuccess: (data) => {
       void qc.invalidateQueries({ queryKey: ["ai", acc, "training"] });
       void qc.invalidateQueries({ queryKey: ["ai", acc, "config"] });
-      if (data.trainingMode && !data.enabled) toast.warning("Entrenamiento encendido, pero el agente está apagado", { description: "Un administrador debe encender el agente para que la IA empiece a proponer respuestas." });
+      if (data.trainingMode && !data.enabled) toast.warning("Entrenamiento encendido, pero Redzy está apagado", { description: "Un administrador debe encender a Redzy para que empiece a proponer respuestas." });
       else
         toast.success(data.trainingMode ? "Entrenamiento encendido" : "Entrenamiento apagado", {
-          description: data.trainingMode ? "La IA dejará su respuesta en el chat y una persona la envía, la corrige o la descarta." : data.enabled && data.autoReply ? "La IA vuelve a responder sola." : "La IA no responderá sola a los clientes.",
+          description: data.trainingMode ? "Redzy dejará su respuesta en el chat y una persona la envía, la corrige o la descarta." : data.enabled && data.autoReply ? "Redzy vuelve a responder solo." : "Redzy no responderá solo a los clientes.",
         });
     },
     onError: (e) => toast.error(e.message),
@@ -102,7 +102,7 @@ export function useAgentMutations() {
       mutationFn: aiAgentService.update,
       onSuccess: (data) => {
         qc.setQueryData(["ai", acc, "config"], data);
-        toast.success("Agente actualizado", { description: "Los cambios aplican desde el próximo mensaje." });
+        toast.success("Redzy actualizado", { description: "Los cambios aplican desde el próximo mensaje." });
       },
       onError: (e) => toast.error(e.message),
     }),

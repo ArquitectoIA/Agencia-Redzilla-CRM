@@ -373,7 +373,7 @@ function TagsTab() {
   const [category, setCategory] = useState("intención");
   return (
     <Card>
-      <CardHeader title="Catálogo de etiquetas" description="Catálogo cerrado: el agente de IA solo usa estos nombres, así filtros, reparto y difusiones hablan el mismo idioma." />
+      <CardHeader title="Catálogo de etiquetas" description="Catálogo cerrado: Redzy solo usa estos nombres, así filtros, reparto y difusiones hablan el mismo idioma." />
       <div className="flex flex-wrap gap-2 p-5">
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre" className="max-w-56" />
         <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 w-12 rounded-lg border border-border" />

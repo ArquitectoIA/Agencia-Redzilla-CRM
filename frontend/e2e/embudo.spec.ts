@@ -63,8 +63,8 @@ test.describe("Embudo de ventas", () => {
     await abrirEmbudo(app);
     const tarjeta = conChat(app).first();
     await expect(tarjeta.getByLabel(/WhatsApp|Instagram|Messenger|Telegram|TikTok|Chat web/).first()).toBeVisible(); // el icono del canal va sobre el avatar
-    await expect(app.getByLabel(/IA atendiendo|Sin IA/)).toHaveCount(0); // ya no hay icono de IA
-    await expect(app.getByLabel(/Atención de la IA/)).toHaveCount(0); // ni filtro de IA
+    await expect(app.getByLabel(/Redzy atendiendo|Sin IA/)).toHaveCount(0); // ya no hay icono de IA
+    await expect(app.getByLabel(/Atención de (la IA|Redzy)/)).toHaveCount(0); // ni filtro de IA
     // Todas las tarjetas traen bandera (o el globo si no se sabe el país), el valor y el tiempo en la etapa.
     for (const t of await tarjetas(app).all()) {
       await expect(t.getByRole("img", { name: /^País/ })).toHaveCount(1);
@@ -377,9 +377,9 @@ test.describe("Embudo de ventas", () => {
   test("la tarjeta no muestra el último mensaje en ninguna vista; la normal trae los avisos de seguimiento", async ({ app }) => {
     await abrirEmbudo(app);
     // Ni la compacta (por defecto) ni la normal enseñan quién escribió lo último.
-    await expect(app.getByText(/Nota interna:|IA respondió|Sistema:/)).toHaveCount(0);
+    await expect(app.getByText(/Nota interna:|Redzy respondió|Sistema:/)).toHaveCount(0);
     await app.getByRole("button", { name: /vista compacta/ }).click();
-    await expect(app.getByText(/Nota interna:|IA respondió|Sistema:/)).toHaveCount(0);
+    await expect(app.getByText(/Nota interna:|Redzy respondió|Sistema:/)).toHaveCount(0);
     await expect(app.getByText(/Tarea vencida|Sin respuesta/).first()).toBeVisible();
     await app.getByRole("button", { name: /vista compacta/ }).click();
   });

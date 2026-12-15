@@ -11,7 +11,7 @@ test.describe("Agente de IA en pestañas (dueño)", () => {
 
   test("muestra las cinco pestañas en orden y abre en «Resumen»", async ({ app }) => {
     await abrir(app, "/agente-ia");
-    const pestanas = app.getByRole("tablist", { name: "Secciones del agente de IA" }).getByRole("tab");
+    const pestanas = app.getByRole("tablist", { name: "Secciones de Redzy" }).getByRole("tab");
     await expect(pestanas).toHaveText(PESTANAS);
     await expect(app.getByRole("tab", { name: "Resumen" })).toHaveAttribute("aria-selected", "true");
   });
@@ -32,7 +32,7 @@ test.describe("Agente de IA en pestañas (dueño)", () => {
     await app.getByRole("tab", { name: "Atención al cliente" }).click();
     await expect(app.getByRole("heading", { name: "Instrucciones y conocimiento" })).toBeVisible();
     await expect(app.getByRole("heading", { name: "Precalificación" })).toBeVisible();
-    await expect(app.getByRole("heading", { name: "Probar el agente" })).toBeVisible();
+    await expect(app.getByRole("heading", { name: "Probar a Redzy" })).toBeVisible();
     await expect(app.getByTestId("proveedores-atencion")).toHaveCount(0);
     await expect(app.getByTestId("entrenamiento")).toHaveCount(0);
 
@@ -78,7 +78,7 @@ test.describe("Agente de IA en pestañas (gerente y asesor)", () => {
 
     test("ve las pestañas menos «Proveedores»", async ({ app }) => {
       await abrir(app, "/agente-ia");
-      await expect(app.getByRole("tablist", { name: "Secciones del agente de IA" }).getByRole("tab")).toHaveText(PESTANAS.filter((p) => p !== "Proveedores"));
+      await expect(app.getByRole("tablist", { name: "Secciones de Redzy" }).getByRole("tab")).toHaveText(PESTANAS.filter((p) => p !== "Proveedores"));
     });
   });
 
@@ -88,7 +88,7 @@ test.describe("Agente de IA en pestañas (gerente y asesor)", () => {
     test("ve solo el entrenamiento, sin pestañas", async ({ app }) => {
       await abrir(app, "/agente-ia");
       await expect(app.getByTestId("entrenamiento")).toBeVisible();
-      await expect(app.getByRole("tablist", { name: "Secciones del agente de IA" })).toHaveCount(0);
+      await expect(app.getByRole("tablist", { name: "Secciones de Redzy" })).toHaveCount(0);
     });
   });
 });

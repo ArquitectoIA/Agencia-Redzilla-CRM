@@ -361,7 +361,7 @@ export function useConversationActions(conversationId: string) {
       mutationFn: (enabled: boolean) => inboxService.setAi(conversationId, enabled),
       onSuccess: (_d, enabled) => {
         refresh();
-        toast.success(enabled ? "El agente de IA atiende esta conversación" : "Agente de IA en pausa en esta conversación");
+        toast.success(enabled ? "Redzy atiende esta conversación" : "Redzy en pausa en esta conversación");
       },
       onError: (e) => toast.error(e.message),
     }),
@@ -823,7 +823,7 @@ export function usePedirPropuestaIa(conversationId: string) {
     mutationFn: () => inboxService.suggest(conversationId),
     onSuccess: (res) => {
       if (res.id && res.text) qc.setQueryData(["inbox", acc, "propuesta-ia", conversationId], { id: res.id, text: res.text, model: res.model ?? undefined, source: "BUTTON" as const });
-      else toast("La IA no tiene una sugerencia todavía");
+      else toast("Redzy no tiene una sugerencia todavía");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -838,7 +838,7 @@ export function useCorregirPropuestaIa(conversationId: string) {
     onSuccess: (res, v) => {
       qc.setQueryData(["inbox", acc, "propuesta-ia", conversationId], { id: res.id, text: res.text, model: res.model ?? undefined, source: "BUTTON" as const });
       if (v.asLesson) {
-        if (res.lessonCreated) toast.success("Propuesta corregida. La lección quedó por aprobar en «Agente IA».");
+        if (res.lessonCreated) toast.success("Propuesta corregida. La lección quedó por aprobar en «Redzy».");
         else toast("Propuesta corregida. Esa lección ya existía, no se creó otra.");
       }
     },

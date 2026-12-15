@@ -129,10 +129,10 @@ export class AgentService {
         await this.routing.handoff(accountId, conversationId, {
           reason:
             err instanceof AiDailyCapExceededError
-              ? 'La IA de arranque agotó su tope de hoy'
+              ? 'Redzy agotó su tope de hoy'
               : err instanceof AiBudgetExceededError
                 ? 'Tope de gasto de IA alcanzado'
-                : 'La IA no está disponible',
+                : 'Redzy no está disponible',
         });
         return;
       }
@@ -200,11 +200,11 @@ export class AgentService {
       );
     } catch (err) {
       if (err instanceof AiUnavailableError || err instanceof AiBudgetExceededError) {
-        throw new ServiceUnavailableException('La IA no está disponible o se alcanzó el tope de gasto: no se pudo corregir la propuesta.');
+        throw new ServiceUnavailableException('Redzy no está disponible o se alcanzó el tope de gasto: no se pudo corregir la propuesta.');
       }
       throw err;
     }
-    if (!result.text.trim()) throw new ServiceUnavailableException('La IA no devolvió una propuesta nueva; vuelve a intentarlo.');
+    if (!result.text.trim()) throw new ServiceUnavailableException('Redzy no devolvió una propuesta nueva; vuelve a intentarlo.');
     // La corrección queda en la propuesta que estaba mal (la que se reemplaza), no en la nueva: ahí está el error del que se aprende.
     await this.prisma.aiSuggestion.update({ where: { id: pending.id }, data: { correction: feedback } });
     const saved = await this.suggestions.create(accountId, conversationId, { text: result.text, model: result.model, source: pending.source, createdById: userId });
@@ -244,13 +244,13 @@ export class AgentService {
       return await llamar();
     } catch (err) {
       if (err instanceof AiDailyCapExceededError) {
-        throw new ServiceUnavailableException(`No se pudo ${accion}: tu cuenta agotó la IA de arranque de hoy. Conecta tu propia IA o vuelve mañana.`);
+        throw new ServiceUnavailableException(`No se pudo ${accion}: Redzy agotó su tope de hoy. Conecta tu propia IA o vuelve mañana.`);
       }
       if (err instanceof AiBudgetExceededError) {
         throw new ServiceUnavailableException(`No se pudo ${accion}: se alcanzó el tope mensual de gasto en IA.`);
       }
       if (err instanceof AiUnavailableError) {
-        throw new ServiceUnavailableException(`No se pudo ${accion}: esta cuenta no tiene IA disponible. Conecta tu propia IA en Agente IA → Proveedores.`);
+        throw new ServiceUnavailableException(`No se pudo ${accion}: esta cuenta no tiene IA disponible. Conecta tu propia IA en Redzy → Proveedores.`);
       }
       throw err;
     }
@@ -284,7 +284,7 @@ export class AgentService {
     const history = await this.inbox.recentMessages(accountId, conversationId, 60);
     const transcript = history
       .filter((m) => m.body)
-      .map((m) => `${m.type === 'NOTE' ? 'NOTA' : m.direction === 'INBOUND' ? 'Cliente' : m.senderType === 'AI' ? 'Agente IA' : 'Asesor'}: ${m.body}`)
+      .map((m) => `${m.type === 'NOTE' ? 'NOTA' : m.direction === 'INBOUND' ? 'Cliente' : m.senderType === 'AI' ? 'Redzy' : 'Asesor'}: ${m.body}`)
       .join('\n');
     const result = await this.conMensajeClaro('resumir la conversación', () =>
       this.gateway.run(
@@ -343,7 +343,7 @@ export class AgentService {
     if (!enabled && !decideElDueno) {
       const actual = await this.gateway.config(accountId);
       if (actual.trainingMode && actual.enabled && actual.autoReply) {
-        throw new ForbiddenException('Apagar el entrenamiento haría que la IA responda sola a los clientes. Eso solo lo puede decidir un dueño o administrador.');
+        throw new ForbiddenException('Apagar el entrenamiento haría que Redzy responda solo a los clientes. Eso solo lo puede decidir un dueño o administrador.');
       }
     }
     await this.prisma.aiAgentConfig.update({ where: { accountId }, data: enabled ? (decideElDueno ? { trainingMode: true, enabled: true } : { trainingMode: true }) : { trainingMode: false } });
@@ -367,7 +367,7 @@ export class AgentService {
       this.lessons.activeForPrompt(accountId),
     ]);
     const ctx = { config: cfg, accountName: account.name, tagCatalog: catalog.map((t) => t.name), lessons };
-    const result = await this.conMensajeClaro('probar el agente', () =>
+    const result = await this.conMensajeClaro('probar a Redzy', () =>
       this.gateway.run(
         { accountId, task: 'LAB' },
         { system: buildAgentSystem(ctx), messages: [{ role: 'user', content: message }], schema: agentTurnSchema, maxTokens: 2000 },

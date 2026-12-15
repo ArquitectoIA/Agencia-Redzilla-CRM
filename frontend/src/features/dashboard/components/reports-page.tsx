@@ -149,7 +149,7 @@ export function ReportsPage() {
               </div>
             </Card>
             <Card>
-              <CardHeader title="Agente de IA" description="¿Cuánto trabajo hace y qué tan bien?" />
+              <CardHeader title="Redzy" description="¿Cuánto trabajo hace y qué tan bien?" />
               <dl className="grid grid-cols-2 gap-4 px-5 py-5 text-sm">
                 <div>
                   <dt className="text-[12px] text-muted">Resueltas sin humano</dt>

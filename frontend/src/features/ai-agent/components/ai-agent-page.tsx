@@ -24,7 +24,7 @@ export function AiAgentPage() {
     // Un asesor no ve instrucciones, llaves ni consumo: solo el entrenamiento, que es lo que se abrió a todos.
     return (
       <PageContainer className="space-y-6">
-        <PageHeader title="Agente de IA" description="Entrena a la IA con tus respuestas: ella propone, tú envías, corriges o descartas." />
+        <PageHeader title="Redzy" description="Entrena a Redzy con tus respuestas: propone, y tú envías, corriges o descartas." />
         <EntrenamientoCard />
       </PageContainer>
     );
@@ -70,8 +70,8 @@ function AiAgentCompleta() {
   return (
     <PageContainer className="space-y-6">
       <PageHeader
-        title="Agente de IA"
-        description="Dos IA por cuenta: una atiende a tus clientes y otra trabaja por dentro (resume, etiqueta, califica y aprende)."
+        title="Redzy"
+        description="Redzy hace dos trabajos: atiende a tus clientes y trabaja por dentro (resume, etiqueta, califica y aprende)."
         actions={
           canEdit ? (
             <Button variant="primary" onClick={() => update.mutate(draft, { onSuccess: () => setDraft({}) })} disabled={!dirty} loading={update.isPending}>

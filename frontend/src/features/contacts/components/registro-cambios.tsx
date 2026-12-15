@@ -108,7 +108,7 @@ export function RegistroCambios({ personId, activo }: { personId: string; activo
                     <li key={c.id} className="relative">
                       <span className="absolute top-0.5 -left-[31px] grid size-6 place-items-center rounded-full border-2 border-surface bg-surface-2 text-muted">{cambio.icono}</span>
                       <p className="text-[13.5px]">
-                        <b className="font-semibold">{c.actorId ? quien(c.actorId) : "La IA o el sistema"}</b> {cambio.texto.charAt(0).toLowerCase() + cambio.texto.slice(1)}
+                        <b className="font-semibold">{c.actorId ? quien(c.actorId) : "Redzy o el sistema"}</b> {cambio.texto.charAt(0).toLowerCase() + cambio.texto.slice(1)}
                       </p>
                       <p className="flex items-center gap-1 text-[11.5px] text-muted">
                         {!c.actorId ? <Bot className="size-3" aria-hidden /> : null}

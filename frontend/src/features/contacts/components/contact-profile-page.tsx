@@ -244,7 +244,7 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
                   <div key={q.key}>
                     <dt className="text-[11px] font-semibold text-muted uppercase">{q.key}</dt>
                     <dd className="font-medium">{q.answer}</dd>
-                    <dd className="text-[12px] text-muted">«{q.quote}» · {q.source === "ai" ? "agente" : "asesor"}</dd>
+                    <dd className="text-[12px] text-muted">«{q.quote}» · {q.source === "ai" ? "Redzy" : "asesor"}</dd>
                   </div>
                 ))}
               </dl>
@@ -282,7 +282,7 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
                     </p>
                     <p className="line-clamp-2 text-[12.5px] text-muted">{c.summary ?? c.lastMessagePreview}</p>
                   </div>
-                  <Badge tone={c.status === "RESOLVED" ? "neutral" : c.status === "BOT" ? "info" : "brand"}>{c.status === "RESOLVED" ? "Resuelta" : c.status === "BOT" ? "IA" : "Abierta"}</Badge>
+                  <Badge tone={c.status === "RESOLVED" ? "neutral" : c.status === "BOT" ? "info" : "brand"}>{c.status === "RESOLVED" ? "Resuelta" : c.status === "BOT" ? "Redzy" : "Abierta"}</Badge>
                 </Link>
               ))}
             </div>

@@ -37,12 +37,12 @@ export function partirPorBusqueda(texto: string, termino?: string): { texto: str
 }
 
 /**
- * Quién habló último: «IA» si escribió el agente, «Bot» si fue un flujo o mensaje automático, el nombre de pila de la persona
+ * Quién habló último: «Redzy» si escribió la IA, «Bot» si fue un flujo o mensaje automático, el nombre de pila de la persona
  * del equipo que respondió (si no se sabe quién, por ejemplo desde la app del celular, «Tú») y nada si escribió el cliente.
  */
 export function autorDelUltimo(ultimo: ConversationListItem["lastMessage"]): string | null {
   if (!ultimo || ultimo.direction === "INBOUND") return null;
-  if (ultimo.senderType === "AI") return "IA";
+  if (ultimo.senderType === "AI") return "Redzy";
   if (ultimo.senderType === "SYSTEM") return "Bot";
   return ultimo.senderName?.trim().split(" ")[0] || "Tú";
 }

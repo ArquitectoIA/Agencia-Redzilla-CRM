@@ -102,7 +102,7 @@ describe('asignada, respuesta vencida y la IA te pasó', () => {
   it('la IA te pasó: avisa a quien recibe la conversación, si lo tiene activado', async () => {
     const on = build({ fallback: { handoff: 'ON' } });
     await on.listener.onHandoff(envelope('conversation.handoff', { conversationId: 'c1', assigneeId: 'u1' }));
-    expect(on.push.sendToUser).toHaveBeenCalledWith('a1', 'u1', expect.objectContaining({ title: 'La IA te pasó una conversación', tag: 'open-c1' }));
+    expect(on.push.sendToUser).toHaveBeenCalledWith('a1', 'u1', expect.objectContaining({ title: 'Redzy te pasó una conversación', tag: 'open-c1' }));
     const off = build({ fallback: { handoff: 'OFF' } });
     await off.listener.onHandoff(envelope('conversation.handoff', { conversationId: 'c1', assigneeId: 'u1' }));
     const nobody = build({ fallback: { handoff: 'ON' } });

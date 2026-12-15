@@ -27,7 +27,7 @@ describe('avisos que abren una conversación', () => {
   });
 
   it('la IA te pasó una conversación: dice de quién se trata', () => {
-    expect(handoffNotice('c1', LABEL)).toMatchObject({ title: 'La IA te pasó una conversación', body: `${LABEL} necesita una persona.`, url: '/bandeja/c1' });
+    expect(handoffNotice('c1', LABEL)).toMatchObject({ title: 'Redzy te pasó una conversación', body: `${LABEL} necesita una persona.`, url: '/bandeja/c1' });
   });
 
   it('contacto nuevo, asignada y la IA te pasó comparten etiqueta (A11)', () => {

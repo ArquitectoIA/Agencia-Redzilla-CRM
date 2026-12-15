@@ -50,7 +50,7 @@ test.describe("Requiere asesor", () => {
     });
     await abrir(app, "/bandeja?vista=todas");
     await fila(app, /Carlos Andrés Pérez/).click();
-    const interruptor = app.locator("header").getByRole("switch", { name: "Agente de IA en esta conversación" });
+    const interruptor = app.locator("header").getByRole("switch", { name: "Redzy en esta conversación" });
     await expect(interruptor).toHaveAttribute("aria-checked", "false");
     await expect(interruptor).toHaveAttribute("title", /Entregada a un asesor/);
     await interruptor.click();

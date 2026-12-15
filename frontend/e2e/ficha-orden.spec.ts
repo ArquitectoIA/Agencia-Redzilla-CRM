@@ -56,7 +56,7 @@ test.describe("Ficha lateral: orden y bloques", () => {
     const ficha = fichaDe(app);
     const y = async (texto: string | RegExp) => (await ficha.getByText(texto, { exact: typeof texto === "string" }).first().boundingBox())!.y;
     const identidad = (await ficha.locator("section[aria-label='Identidad']").boundingBox())!.y;
-    const ia = await y("Agente IA y resumen");
+    const ia = await y("Redzy y resumen");
     const origen = await y("Origen");
     const medios = await y("Medios y archivos");
     const etapas = await y("Etapa del pipeline");
@@ -67,11 +67,11 @@ test.describe("Ficha lateral: orden y bloques", () => {
     expect(medios).toBeLessThan(etapas);
     expect(etapas).toBeLessThan(notas);
     // El resumen ya no es una tarjeta aparte: está dentro del bloque del agente.
-    const bloqueIa = ficha.locator("section").filter({ hasText: /^Agente IA y resumen/i });
-    await expect(bloqueIa.getByText("Resumen IA", { exact: true })).toBeVisible();
+    const bloqueIa = ficha.locator("section").filter({ hasText: /^Redzy y resumen/i });
+    await expect(bloqueIa.getByText("Resumen de Redzy", { exact: true })).toBeVisible();
     // El interruptor ya no está en la ficha: está en el encabezado del chat.
     await expect(bloqueIa.getByRole("switch")).toHaveCount(0);
-    await expect(app.getByRole("switch", { name: "Agente de IA en esta conversación" })).toBeVisible();
+    await expect(app.getByRole("switch", { name: "Redzy en esta conversación" })).toBeVisible();
     // Las notas tienen su propio bloque, aparte de las etapas.
     const bloqueNotas = ficha.locator("section").filter({ has: app.getByRole("button", { name: "Notas", exact: true }) });
     await expect(bloqueNotas.getByPlaceholder("Nota fija sobre el cliente…")).toBeVisible();
@@ -162,8 +162,8 @@ test.describe("Ficha lateral: orden y bloques", () => {
     await expect(origen()).toBeVisible();
     await expect(origen().getByText(/Entró por|Click-to-WhatsApp|Anuncio/)).toHaveCount(0);
     // Cada bloque guarda lo suyo: plegar «Origen» no pliega los demás.
-    const ia = fichaDe(app).locator("section").filter({ hasText: /^Agente IA y resumen/i });
-    await expect(ia.getByText("Resumen IA", { exact: true })).toBeVisible();
+    const ia = fichaDe(app).locator("section").filter({ hasText: /^Redzy y resumen/i });
+    await expect(ia.getByText("Resumen de Redzy", { exact: true })).toBeVisible();
     await expect(fichaDe(app).locator("section").filter({ hasText: /^Medios y archivos/i }).getByRole("button", { name: /^Medios y archivos/i })).toHaveAttribute("aria-expanded", "true");
     // Y se vuelve a abrir con otro toque (deja el navegador como estaba).
     await botonOrigen().click();
@@ -175,15 +175,15 @@ test.describe("Ficha lateral: orden y bloques", () => {
     await abrir(app, "/bandeja?vista=todas");
     await abrirFicha(app);
     const errores = () => fichaDe(app).locator("section").filter({ hasText: /^Errores/i });
-    const ia = () => fichaDe(app).locator("section").filter({ hasText: /^Agente IA y resumen/i });
+    const ia = () => fichaDe(app).locator("section").filter({ hasText: /^Redzy y resumen/i });
     await errores().getByRole("button", { name: /^Errores/i }).click();
-    await ia().getByRole("button", { name: /^Agente IA y resumen/i }).click();
+    await ia().getByRole("button", { name: /^Redzy y resumen/i }).click();
     await expect(errores().getByText("Media upload error")).toHaveCount(0);
-    await expect(ia().getByText("Resumen IA", { exact: true })).toHaveCount(0);
+    await expect(ia().getByText("Resumen de Redzy", { exact: true })).toHaveCount(0);
     await app.reload();
     await abrirFicha(app);
     await expect(errores().getByText("Media upload error")).toBeVisible();
-    await expect(ia().getByText("Resumen IA", { exact: true })).toBeVisible();
+    await expect(ia().getByText("Resumen de Redzy", { exact: true })).toBeVisible();
   });
 
   test("Identidad siempre está a la vista: tiene avatar, nombre y canal, y no se pliega", async ({ app }) => {
@@ -195,7 +195,7 @@ test.describe("Ficha lateral: orden y bloques", () => {
     await expect(identidad.locator("span.rounded-full").first()).toBeVisible();
     await expect(identidad.getByRole("link", { name: /Abrir hoja de vida/ })).toBeVisible();
     // El resumen tiene cuerpo (texto del agente o el aviso de que aún no lo hay).
-    await expect(fichaDe(app).locator("section").filter({ hasText: /^Agente IA y resumen/i }).locator("p.flex-1")).toHaveCount(1);
+    await expect(fichaDe(app).locator("section").filter({ hasText: /^Redzy y resumen/i }).locator("p.flex-1")).toHaveCount(1);
   });
 
   test("si los mensajes no cargan, la ficha lo dice en «Errores» y en «Medios y archivos»", async ({ app }) => {

@@ -1,8 +1,8 @@
 import { abrir, expect, test } from "./fixtures";
 
-/** D5 · IA de arranque: al agotarse el tope diario el chat queda con una persona y se ofrece «Conectar mi IA». */
+/** D5 · IA de arranque: al agotarse el tope diario el chat queda con una persona y se ofrece «Conectar mi propia IA». */
 test.describe("Aviso de IA agotada", () => {
-  async function conChatSinIa(app: import("@playwright/test").Page, conNota: boolean) {
+  async function conChatSinIa(app: import("@playwright/test").Page, conNota: boolean, frase = "Redzy agotó su tope de hoy") {
     await abrir(app, "/bandeja?vista=todas");
     await app.route(/\/api\/conversations\/[a-z0-9]+$/, async (route) => {
       const res = await route.fetch();
@@ -20,7 +20,7 @@ test.describe("Aviso de IA agotada", () => {
         senderType: "AI",
         senderUserId: null,
         type: "NOTE",
-        body: "🤝 Paso a asesor · Motivo: La IA de arranque agotó su tope de hoy",
+        body: `🤝 Paso a asesor · Motivo: ${frase}`,
         mediaUrl: null,
         templateName: null,
         status: "SENT",
@@ -33,13 +33,13 @@ test.describe("Aviso de IA agotada", () => {
     await app.locator('a[href^="/bandeja/"]').first().click();
   }
 
-  test("muestra el aviso con «Conectar mi IA» y lleva a la pantalla de la IA", async ({ app }, testInfo) => {
+  test("muestra el aviso con «Conectar mi propia IA» y lleva a la pantalla de la IA", async ({ app }, testInfo) => {
     await conChatSinIa(app, true);
     const aviso = app.getByTestId("aviso-ia-agotada");
     await expect(aviso).toBeVisible();
     await app.screenshot({ path: testInfo.outputPath("aviso-ia-agotada.png") });
     await expect(aviso).toContainText("agotó su tope de hoy");
-    const boton = aviso.getByRole("link", { name: "Conectar mi IA" });
+    const boton = aviso.getByRole("link", { name: "Conectar mi propia IA" });
     const caja = await boton.boundingBox();
     expect(caja!.height).toBeGreaterThanOrEqual(44);
     // Nada se desplaza de lado y el aviso no se sale de la pantalla.
@@ -51,6 +51,11 @@ test.describe("Aviso de IA agotada", () => {
     await expect(app.getByPlaceholder(/Escribe un mensaje/)).toBeVisible();
     await boton.click();
     await expect(app).toHaveURL(/\/agente-ia/);
+  });
+
+  test("una nota guardada con la frase de antes sigue mostrando el aviso", async ({ app }) => {
+    await conChatSinIa(app, true, "La IA de arranque agotó su tope de hoy");
+    await expect(app.getByTestId("aviso-ia-agotada")).toContainText("Redzy agotó su tope de hoy");
   });
 
   test("sin la nota de tope agotado no aparece, aunque el chat esté con una persona", async ({ app }) => {

@@ -133,7 +133,7 @@ export function MenuDeTarjeta({ card, onInfo, sinValor }: { card: BoardCard; onI
         open={confirmando === "bloquear"}
         onOpenChange={(v) => !v && setConfirmando(null)}
         title={`¿Bloquear a ${nombre}?`}
-        description="Dejará de verse en la bandeja normal (lo encuentras en «Bloqueados»), no se le podrá escribir ni responderá el bot. Además se intentará bloquearlo en el canal por donde escribió."
+        description="Dejará de verse en la bandeja normal (lo encuentras en «Bloqueados»), no se le podrá escribir ni responderá Redzy. Además se intentará bloquearlo en el canal por donde escribió."
         footer={
           <>
             <Button variant="ghost" onClick={() => setConfirmando(null)}>

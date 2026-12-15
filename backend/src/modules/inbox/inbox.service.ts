@@ -1224,7 +1224,7 @@ export class InboxService {
     });
     this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
     if (pausaLaIa) {
-      await this.addSystemNote(scope.accountId, conversationId, `⏸️ El bot se pausó porque ${await this.actorName(scope.userId)} respondió en el chat.`);
+      await this.addSystemNote(scope.accountId, conversationId, `⏸️ Redzy se pausó porque ${await this.actorName(scope.userId)} respondió en el chat.`);
     }
     // Quien responde ya leyó la conversación (para los demás sigue como estaba).
     await this.savePersonalState(conversationId, { lastReadAt: new Date(), markedUnread: false });
@@ -1443,9 +1443,9 @@ export class InboxService {
       include: conversationInclude,
     });
     const quien = await this.actorName(scope.userId);
-    if (devolver) await this.addSystemNote(scope.accountId, conversationId, `🤖 ${quien} devolvió el chat a la IA: vuelve a atender ella.`);
+    if (devolver) await this.addSystemNote(scope.accountId, conversationId, `🤖 ${quien} devolvió el chat a Redzy: vuelve a atender.`);
     else if (current.aiEnabled !== enabled || (enabled && current.aiState !== 'ATTENDING') || (!enabled && current.aiState === 'ATTENDING')) {
-      await this.addSystemNote(scope.accountId, conversationId, enabled ? `🤖 ${quien} activó el bot en este chat.` : `⏸️ ${quien} desactivó el bot en este chat.`);
+      await this.addSystemNote(scope.accountId, conversationId, enabled ? `🤖 ${quien} activó a Redzy en este chat.` : `⏸️ ${quien} desactivó a Redzy en este chat.`);
     }
     this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
     return updated;

@@ -47,7 +47,7 @@ test.describe("Ficha del contacto", () => {
     await expect(ficha(app)).toHaveCount(0);
     await botonFicha(app).click();
     await expect(ficha(app)).toBeVisible();
-    await expect(ficha(app).getByText("Resumen IA")).toBeVisible();
+    await expect(ficha(app).getByText("Resumen de Redzy")).toBeVisible();
     await expect(ficha(app).getByText("Etiquetas", { exact: true })).toHaveCount(0);
     await cerrarFicha(app);
     await expect(ficha(app)).toHaveCount(0);

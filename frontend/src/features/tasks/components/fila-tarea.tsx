@@ -301,7 +301,7 @@ export function FilaTarea({ t, ahora, responsable, fotoResponsable, onEdit, pued
             ) : null}
             {t.suggestedByAi ? (
               <span className="inline-flex items-center gap-0.5 text-brand">
-                <Sparkles className="size-3" /> IA
+                <Sparkles className="size-3" /> Redzy
               </span>
             ) : null}
           </p>

@@ -27,7 +27,7 @@ function Pendiente({ lesson, puede }: { lesson: Lesson; puede: boolean }) {
         <p className="text-[13.5px] leading-snug">{lesson.text}</p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {lesson.origin === "CORRECTION" ? <Badge>corrección del equipo</Badge> : <Badge tone="brand">propuesta por la IA</Badge>}
+        {lesson.origin === "CORRECTION" ? <Badge>corrección del equipo</Badge> : <Badge tone="brand">propuesta por Redzy</Badge>}
         {puede ? (
           <div className="ml-auto flex flex-wrap gap-1.5">
             <Button size="sm" variant="primary" onClick={aprobar} loading={decidir.isPending} disabled={editando && !texto.trim()}>
@@ -86,7 +86,7 @@ export function LeccionesCard() {
     <Card data-testid="lecciones">
       <CardHeader
         title="Lecciones"
-        description="Reglas cortas que la IA que atiende a tus clientes usa al responder. La IA de trabajo interno las propone con las correcciones de tu equipo; solo se usan las que tú apruebas."
+        description="Reglas cortas que Redzy usa al responder a tus clientes. Las propone con las correcciones de tu equipo; solo se usan las que tú apruebas."
         action={
           puede ? (
             <Button size="sm" variant="secondary" onClick={() => proponer.mutate()} loading={proponer.isPending}>
@@ -97,7 +97,7 @@ export function LeccionesCard() {
       />
       <div className="space-y-5 p-5">
         {vacio ? (
-          <p className="text-sm text-muted">Todavía no hay lecciones. Aparecen cuando el equipo corrige respuestas de la IA: edita lo que propone, usa «Corregir» en el chat o pídelas con el botón de arriba.</p>
+          <p className="text-sm text-muted">Todavía no hay lecciones. Aparecen cuando el equipo corrige respuestas de Redzy: edita lo que propone, usa «Corregir» en el chat o pídelas con el botón de arriba.</p>
         ) : null}
 
         {data.pending.length ? (

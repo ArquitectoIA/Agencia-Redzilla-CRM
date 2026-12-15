@@ -98,7 +98,7 @@ export function TagChip({ name, color, ai, onRemove, removeOnHover }: { name: st
       className="group/chip inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs font-medium"
       style={{ background: `${c}1a`, color: `color-mix(in oklab, ${c} 72%, black)` }}
     >
-      {ai ? <span className="text-[10px] font-bold opacity-80">IA</span> : null}
+      {ai ? <span className="text-[10px] font-bold opacity-80">Redzy</span> : null}
       {name}
       {onRemove ? (
         <button

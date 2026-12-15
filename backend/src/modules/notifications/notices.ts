@@ -51,7 +51,7 @@ export function contactNotice(conversationId: string, label: string, firstMessag
 
 export function handoffNotice(conversationId: string, label: string): PushPayload {
   return {
-    title: 'La IA te pasó una conversación',
+    title: 'Redzy te pasó una conversación',
     body: `${label} necesita una persona.`,
     url: url(conversationId),
     tag: openTag(conversationId),

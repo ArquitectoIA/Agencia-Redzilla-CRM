@@ -26,14 +26,14 @@ function setup(fallo: Error) {
 
 const casos: [string, () => Error, string][] = [
   ['no hay IA en la cuenta', () => new AiUnavailableError(['sin cadena']), 'no tiene IA disponible'],
-  ['se agotó el tope diario', () => new AiDailyCapExceededError(['tope']), 'agotó la IA de arranque de hoy'],
+  ['se agotó el tope diario', () => new AiDailyCapExceededError(['tope']), 'Redzy agotó su tope de hoy'],
   ['se alcanzó el gasto mensual', () => new AiBudgetExceededError(), 'tope mensual'],
 ];
 
 describe.each([
   ['Sugerir', (a: AgentService) => a.suggest('c1'), 'sugerir una respuesta'],
   ['Resumir', (a: AgentService) => a.summarize('c1'), 'resumir la conversación'],
-  ['Probar el agente', (a: AgentService) => a.preview('Hola'), 'probar el agente'],
+  ['Probar el agente', (a: AgentService) => a.preview('Hola'), 'probar a Redzy'],
 ])('%s sin IA', (_nombre, accion, texto) => {
   it.each(casos)('cuando %s, avisa con claridad (503) y no deja un error genérico', async (_caso, error, frase) => {
     const { agent } = setup(error());
@@ -72,7 +72,7 @@ describe('El chat de una cuenta sin IA', () => {
   it('al responder sin IA pasa el chat a una persona y no manda nada al cliente', async () => {
     const { agent, inbox, routing } = chat(new AiUnavailableError(['sin cadena']));
     await agent.runTurn('acc-1', 'c1', 'reply');
-    expect(routing.handoff).toHaveBeenCalledWith('acc-1', 'c1', { reason: 'La IA no está disponible' });
+    expect(routing.handoff).toHaveBeenCalledWith('acc-1', 'c1', { reason: 'Redzy no está disponible' });
     expect(inbox.sendAsAi).not.toHaveBeenCalled();
   });
 

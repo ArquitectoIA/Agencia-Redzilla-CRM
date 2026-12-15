@@ -23,9 +23,9 @@ export interface ContextoAgente {
 
 /** Frase corta de cómo atiende hoy la IA al cliente. */
 function modoDeAtencion(v: AgentConfig) {
-  if (!v.enabled) return "Apagada en toda la cuenta.";
+  if (!v.enabled) return "Apagado en toda la cuenta.";
   if (v.trainingMode) return "En entrenamiento: propone la respuesta y una persona la envía o la corrige.";
-  return v.autoReply ? "Atiende sola y entrega a un asesor cuando hace falta." : "Solo sugiere respuestas al asesor.";
+  return v.autoReply ? "Atiende solo y entrega a un asesor cuando hace falta." : "Solo sugiere respuestas al asesor.";
 }
 
 function Barra({ cfg, v }: { cfg: AgentConfig; v: AgentConfig }) {
@@ -56,10 +56,10 @@ export function PanelResumen({ ctx, ir }: { ctx: ContextoAgente; ir: (p: Pestana
         <Mascot pose="trabajando" size={84} />
         <div className="min-w-48 flex-1">
           <p className="font-display text-lg font-bold">{v.name}</p>
-          <p className="text-sm text-muted">{v.enabled ? "Un agente por cuenta. Tú decides qué hace cada IA y con qué proveedores trabaja." : "Apagado en toda la cuenta."}</p>
+          <p className="text-sm text-muted">{v.enabled ? "Tú decides qué hace Redzy y con qué proveedores de IA trabaja." : "Apagado en toda la cuenta."}</p>
         </div>
         <label className="flex items-center gap-3 text-sm font-medium">
-          Encendido <Switch checked={v.enabled} onCheckedChange={(x) => set("enabled", x)} disabled={!canEdit} label="Agente encendido" />
+          Encendido <Switch checked={v.enabled} onCheckedChange={(x) => set("enabled", x)} disabled={!canEdit} label="Redzy encendido" />
         </label>
       </Card>
 
@@ -72,7 +72,7 @@ export function PanelResumen({ ctx, ir }: { ctx: ContextoAgente; ir: (p: Pestana
           <p className="text-sm text-muted">{ROLES.ATENCION.que}</p>
           <p className="text-sm">{modoDeAtencion(v)}</p>
           <label className="flex items-center justify-between gap-3 text-sm">
-            Responde sola <Switch checked={v.autoReply} onCheckedChange={(x) => set("autoReply", x)} disabled={!canEdit} label="Responde solo" />
+            Responde solo <Switch checked={v.autoReply} onCheckedChange={(x) => set("autoReply", x)} disabled={!canEdit} label="Responde solo" />
           </label>
           <Button size="sm" variant="ghost" className="mt-auto self-start" onClick={() => ir("atencion")}>
             Configurar la atención
@@ -105,10 +105,10 @@ export function PanelAtencion({ ctx, probar, mensaje, setMensaje }: { ctx: Conte
     <div className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
       <div className="space-y-6">
         <Card>
-          <CardHeader title="Instrucciones y conocimiento" description="El agente nunca da precios ni datos que no estén en su base (mínima sorpresa)." />
+          <CardHeader title="Instrucciones y conocimiento" description="Redzy nunca da precios ni datos que no estén en su base (mínima sorpresa)." />
           <div className="space-y-4 p-5">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Nombre del agente">
+              <Field label="Nombre con el que atiende a tus clientes">
                 <Input value={v.name} onChange={(e) => set("name", e.target.value)} disabled={!canEdit} />
               </Field>
               <Field label="Espera antes de responder" hint="Agrupa mensajes seguidos (cada respuesta de servicio se cobra)">
@@ -134,7 +134,7 @@ export function PanelAtencion({ ctx, probar, mensaje, setMensaje }: { ctx: Conte
         </Card>
 
         <Card>
-          <CardHeader title="Precalificación" description="El agente pregunta solo lo que falta, uno a la vez y sin formularios." />
+          <CardHeader title="Precalificación" description="Redzy pregunta solo lo que falta, uno a la vez y sin formularios." />
           <div className="space-y-2 p-5">
             {v.qualificationCriteria.map((c, i) => (
               <div key={i} className="flex gap-2">
@@ -162,7 +162,7 @@ export function PanelAtencion({ ctx, probar, mensaje, setMensaje }: { ctx: Conte
       </div>
 
       <Card className="h-fit">
-        <CardHeader title="Probar el agente" description="Sin enviar mensajes reales" />
+        <CardHeader title="Probar a Redzy" description="Sin enviar mensajes reales" />
         <div className="space-y-3 p-5">
           <Textarea value={mensaje} onChange={(e) => setMensaje(e.target.value)} rows={3} />
           <Button className="w-full" onClick={() => probar.mutate(mensaje)} loading={probar.isPending}>
@@ -177,7 +177,7 @@ export function PanelAtencion({ ctx, probar, mensaje, setMensaje }: { ctx: Conte
                 ))}
               </div>
               <p>
-                Puntaje <b>{probar.data.score}</b> · {probar.data.handoff ? <Badge tone="brand">Pasa a asesor: {probar.data.handoffReason}</Badge> : <Badge>Sigue la IA</Badge>}
+                Puntaje <b>{probar.data.score}</b> · {probar.data.handoff ? <Badge tone="brand">Pasa a asesor: {probar.data.handoffReason}</Badge> : <Badge>Sigue Redzy</Badge>}
               </p>
               <p className="text-muted">{probar.data.summary}</p>
               <p className="text-[11px] text-muted">
@@ -202,12 +202,12 @@ export function PanelAprendizaje() {
           <h3 className="text-[15px] font-semibold">{ROLES.INTERNO.titulo}</h3>
         </div>
         <p className="text-sm text-muted">
-          La IA interna lee todas las conversaciones para resumirlas, etiquetarlas y calificarlas, y de ahí aprende cómo atiende tu equipo. Nunca le escribe a un cliente. Lo que aprende alimenta a la IA que atiende al cliente solo cuando tú lo
+          En el trabajo interno, Redzy lee todas las conversaciones para resumirlas, etiquetarlas y calificarlas, y de ahí aprende cómo atiende tu equipo. Ahí nunca le escribe a un cliente. Lo que aprende lo usa al atender solo cuando tú lo
           apruebas.
         </p>
         <p className="flex items-start gap-2 text-sm text-muted">
           <Sparkles className="mt-0.5 size-4 shrink-0 text-brand" />
-          Con lo que lee propone lecciones: tú las apruebas con un clic y la IA que atiende a tus clientes las usa desde ese momento.
+          Con lo que lee propone lecciones: tú las apruebas con un clic y Redzy las usa con tus clientes desde ese momento.
         </p>
       </Card>
       <LeccionesCard />
@@ -271,7 +271,7 @@ export function PanelConsumo({ ctx, usage }: { ctx: ContextoAgente; usage?: Usag
 
         <Card className="flex items-start gap-3 p-4 text-[13px] text-muted">
           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
-          <p>Las llaves se guardan cifradas (AES-256-GCM) y nunca se muestran completas. El agente se limita al negocio de la cuenta, como exige la política de Meta.</p>
+          <p>Las llaves se guardan cifradas (AES-256-GCM) y nunca se muestran completas. Redzy se limita al negocio de la cuenta, como exige la política de Meta.</p>
         </Card>
       </div>
     </div>

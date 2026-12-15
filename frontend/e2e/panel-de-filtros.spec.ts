@@ -18,8 +18,8 @@ test.describe("Filtros de la bandeja (columna y desplegable)", () => {
     // «Todas» va primero y sola; después Atención y Reparto.
     const n = nombres(vistas);
     expect(n[0]).toBe("Todas");
-    const deVistas = new Set(["Todas", "Sin responder", "No leídas", "Requiere asesor", "Vencidas", "Asignadas a mí", "Sin asignar", "Con la IA"]);
-    expect(n.filter((x) => deVistas.has(x))).toEqual(["Todas", "Sin responder", "No leídas", "Requiere asesor", "Vencidas", "Asignadas a mí", "Sin asignar", "Con la IA"]);
+    const deVistas = new Set(["Todas", "Sin responder", "No leídas", "Requiere asesor", "Vencidas", "Asignadas a mí", "Sin asignar", "Con Redzy"]);
+    expect(n.filter((x) => deVistas.has(x))).toEqual(["Todas", "Sin responder", "No leídas", "Requiere asesor", "Vencidas", "Asignadas a mí", "Sin asignar", "Con Redzy"]);
   });
 
   test("el orden de arriba abajo: Todas, Canales, Asesores, Atención, Reparto, Etiquetas, Etapas, Etiquetas del sistema y Otros", async ({ app }) => {
@@ -229,7 +229,7 @@ test.describe("Filtros del asesor", () => {
     await esperarVista(app, "Asignadas a mí");
     await abrirFiltros(app);
     const vistas = await panelDeFiltros(app).getByRole("button").allInnerTexts();
-    const deVistas = new Set(["Todas", "Sin responder", "No leídas", "Requiere asesor", "Vencidas", "Asignadas a mí", "Sin asignar", "Con la IA"]);
+    const deVistas = new Set(["Todas", "Sin responder", "No leídas", "Requiere asesor", "Vencidas", "Asignadas a mí", "Sin asignar", "Con Redzy"]);
     expect(nombres(vistas).filter((x) => deVistas.has(x))).toEqual(["Sin responder", "No leídas", "Requiere asesor", "Vencidas", "Asignadas a mí"]);
     // No filtra por responsable: no ve la sección de asesores.
     await expect(app.getByRole("heading", { name: "Asesores" })).toHaveCount(0);

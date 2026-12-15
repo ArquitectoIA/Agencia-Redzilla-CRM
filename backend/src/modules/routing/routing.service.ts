@@ -141,7 +141,7 @@ export class RoutingService {
     await this.startSla(accountId, conversationId, conversation.firstResponseAt === null);
     if (assignee) {
       await this.tasks.createForSystem(accountId, {
-        title: 'Responder al cliente que pasó el agente',
+        title: 'Responder al cliente que pasó Redzy',
         dueAt: new Date(Date.now() + 5 * 60_000),
         conversationId,
         personId: conversation.personId,

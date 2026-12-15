@@ -47,7 +47,7 @@ type Confirmar = "bloquear" | "vaciar" | "eliminar";
 const TEXTO_DE_CONFIRMAR: Record<Confirmar, { titulo: (n: string) => string; detalle: string; boton: string }> = {
   bloquear: {
     titulo: (n) => `¿Bloquear a los contactos de ${n}?`,
-    detalle: "Dejarán de verse en la bandeja normal (los encuentras en «Bloqueados»), no se les podrá escribir ni responderá el bot. Además se intentará bloquearlos en el canal por donde escribieron.",
+    detalle: "Dejarán de verse en la bandeja normal (los encuentras en «Bloqueados»), no se les podrá escribir ni responderá Redzy. Además se intentará bloquearlos en el canal por donde escribieron.",
     boton: "Bloquear",
   },
   vaciar: {

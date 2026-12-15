@@ -22,7 +22,7 @@ export function pestanaValida(pedida: string | null, visibles: PestanaId[]): Pes
 export function PestanasAgente({ visibles, activa, onChange }: { visibles: PestanaId[]; activa: PestanaId; onChange: (p: PestanaId) => void }) {
   const { lista, raya } = useRaya();
   return (
-    <div ref={lista} role="tablist" aria-label="Secciones del agente de IA" className="relative flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div ref={lista} role="tablist" aria-label="Secciones de Redzy" className="relative flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {PESTANAS.filter((p) => visibles.includes(p.id)).map((p) => (
         <button
           key={p.id}

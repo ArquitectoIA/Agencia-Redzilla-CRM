@@ -164,7 +164,7 @@ test.describe("Sugerir con el cuadro de texto", () => {
     // En el celular se pide desde el «+» y no hay botón que bloquear: pedirlo otra vez solo avisa.
     if (isMobile) {
       await pedirSugerencia(app);
-      await expect(app.getByText("La IA ya está pensando una respuesta…")).toBeVisible();
+      await expect(app.getByText("Redzy ya está pensando una respuesta…")).toBeVisible();
     } else await expect(app.getByRole("button", { name: /^Pensando/ })).toBeDisabled();
     await expect(caja(app)).toHaveValue(P1, { timeout: 8000 });
     if (!isMobile) await expect(app.getByRole("button", { name: /^Sugerir/ })).toBeEnabled();
