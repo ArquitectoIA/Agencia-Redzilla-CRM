@@ -382,5 +382,5 @@ Pendiente  — Enganchar la revisión de «cuenta bloqueada» de A4 en `canSendA
 - Cada webhook recibe su propio trabajo en la cola: si uno falla se reintenta solo ese y los demás no reciben el evento repetido.
 - El secreto de firma de los webhooks nuevos se guarda cifrado (AES-256-GCM, regla 10) y se muestra una sola vez; los anteriores, que están en claro, se siguen leyendo igual y no se tocan.
 - Las direcciones de los webhooks (y la acción «webhook» de los flujos) no pueden apuntar a redes internas: se revisa al guardar y otra vez al conectar, y no se siguen redirecciones.
-- Un webhook se marca «fallando» tras 5 intentos fallidos seguidos y queda en la auditoría; no se apaga solo. Encenderlo de nuevo o cambiarle la dirección quita la marca.
+- Un webhook se marca «fallando» tras 5 intentos fallidos seguidos y queda en la auditoría; no se apaga solo. Además llega un aviso push al propietario y a los administradores (respeta su silencio general; sin ajuste propio para no ampliar el catálogo de avisos), una sola vez por marca. Encenderlo de nuevo o cambiarle la dirección quita la marca.
 - Migración nueva: tabla WebhookDelivery (registro de entregas, 30 días) y campos de salud en WebhookSubscription.

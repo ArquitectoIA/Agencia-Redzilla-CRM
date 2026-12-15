@@ -10,18 +10,19 @@ vi.mock('../../config/env.js', () => ({ env: () => ({ ENCRYPTION_KEY: Buffer.all
 
 const event: DomainEventEnvelope = { eventId: 'e1', accountId: 'acc-1', type: 'contact.created', occurredAt: '2026-12-05T10:00:00.000Z', payload: { personId: 'p1' } };
 
-function setup(consecutiveAfterUpdate = 1) {
+function setup(consecutiveAfterUpdate = 1, description: string | null = 'Mi ERP') {
   const prisma = {
     webhookDelivery: { create: vi.fn(async () => ({})), deleteMany: vi.fn(async () => ({ count: 0 })) },
     webhookSubscription: {
       updateMany: vi.fn(async () => ({ count: 1 })),
-      update: vi.fn(async ({ data }: { data: { consecutiveFailures?: unknown } }) => (data.consecutiveFailures ? { consecutiveFailures: consecutiveAfterUpdate, failingSince: null } : {})),
+      update: vi.fn(async ({ data }: { data: { consecutiveFailures?: unknown } }) => (data.consecutiveFailures ? { consecutiveFailures: consecutiveAfterUpdate, failingSince: null, description, url: 'https://hooks.ejemplo.co/ruta/con-clave' } : {})),
     },
     auditLog: { create: vi.fn(async () => ({})) },
   };
+  const events = { publish: vi.fn(async () => ({})) };
   const crypto = new CryptoService();
-  const service = new WebhookDeliveryService(prisma as never, crypto);
-  return { prisma, crypto, service };
+  const service = new WebhookDeliveryService(prisma as never, crypto, events as never);
+  return { prisma, crypto, service, events };
 }
 
 describe('WebhookDeliveryService', () => {
@@ -69,13 +70,26 @@ describe('WebhookDeliveryService', () => {
 
   it('un fallo se anota y suma; al llegar al límite se marca como fallando y se deja en la auditoría', async () => {
     status = 500;
-    const { service, prisma } = setup(FAILING_AFTER);
+    const { service, prisma, events } = setup(FAILING_AFTER);
     service.sendOptions = { allowPrivateForTests: true };
     const result = await service.deliver({ id: 'w1', accountId: 'acc-1', url, secret: 'x' }, event);
     expect(result).toMatchObject({ ok: false, statusCode: 500 });
     expect(prisma.webhookDelivery.create).toHaveBeenCalledWith({ data: expect.objectContaining({ success: false, statusCode: 500 }) });
-    expect(prisma.webhookSubscription.update).toHaveBeenCalledWith(expect.objectContaining({ data: { failingSince: expect.any(Date) } }));
+    expect(prisma.webhookSubscription.updateMany).toHaveBeenCalledWith({ where: { id: 'w1', failingSince: null }, data: { failingSince: expect.any(Date) } });
+    expect(events.publish).toHaveBeenCalledWith('acc-1', 'webhook.failing', { subscriptionId: 'w1', label: 'Mi ERP', consecutiveFailures: FAILING_AFTER });
     expect(prisma.auditLog.create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'webhook.failing', accountId: 'acc-1', entityId: 'w1' }) });
+  });
+
+  it('sin nombre, el aviso lleva solo el sitio (la ruta puede llevar claves) y no se repite si otro ya puso la marca', async () => {
+    status = 500;
+    const { service, prisma, events } = setup(FAILING_AFTER, null);
+    service.sendOptions = { allowPrivateForTests: true };
+    await service.deliver({ id: 'w1', accountId: 'acc-1', url, secret: 'x' }, event);
+    expect(events.publish).toHaveBeenCalledWith('acc-1', 'webhook.failing', expect.objectContaining({ label: 'hooks.ejemplo.co' }));
+    events.publish.mockClear();
+    prisma.webhookSubscription.updateMany.mockResolvedValueOnce({ count: 0 });
+    await service.deliver({ id: 'w1', accountId: 'acc-1', url, secret: 'x' }, event);
+    expect(events.publish).not.toHaveBeenCalled();
   });
 
   it('antes del límite solo suma, sin marcar', async () => {
