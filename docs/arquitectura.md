@@ -53,7 +53,7 @@ Todo el código de negocio vive en `backend/src/modules/<módulo>`. Cada módulo
 
 1. **Un módulo no toca las tablas de otro.** Para leer o escribir datos ajenos usa el servicio que ese módulo exporta.
 2. **Reacciones entre módulos por eventos de dominio.** Por ejemplo, `conversation.created` crea la oportunidad en `pipeline`; `message.received` dispara el agente, el SLA y las automatizaciones; `identity.merging` hace que cada módulo mueva sus filas al fusionar personas.
-3. **Dirección de dependencias** (sin ciclos): `identity`, `channels`, `tags`, `tasks`, `pipeline` → `inbox` → `routing` → `ai` → `sequences` → `automations` (`automations` inscribe en `sequences`; `sequences` usa `identity`, `channels`, `tags`, `tenancy` e `inbox`).
+3. **Dirección de dependencias** (sin ciclos): `identity`, `channels`, `tags`, `tasks`, `pipeline` → `inbox` → `routing` → `ai` → `sequences` → `automations` (`automations` inscribe en `sequences` y guarda las respuestas de sus preguntas en la ficha por `identity`; `sequences` usa `identity`, `channels`, `tags`, `tenancy` e `inbox`).
 4. `analytics` y `contacts` son de solo lectura: componen vistas para la UI.
 
 ### Multi-empresa y seguridad
