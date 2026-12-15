@@ -100,5 +100,7 @@ test.describe("Un solo nombre: Redzy", () => {
     await expect(app.getByPlaceholder(/Escribe un mensaje/)).toBeVisible();
     await sinDesbordes(app);
     await captura(app, "bandeja-chat");
+    // Puede quedar una petición interceptada a medias al cerrar: no es un fallo de la pantalla.
+    await app.unrouteAll({ behavior: "ignoreErrors" });
   });
 });

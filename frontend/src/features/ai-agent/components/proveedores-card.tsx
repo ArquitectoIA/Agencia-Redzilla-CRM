@@ -17,7 +17,7 @@ const nombreDe = (p: string) => (p === "mock" ? "IA de prueba" : p);
 /** Los dos roles de la IA, con la explicación de una línea que ve quien configura. */
 export const ROLES: Record<AiRole, { titulo: string; que: string; id: string }> = {
   ATENCION: { titulo: "Atención al cliente", que: "Redzy cuando habla con tus clientes: responde o sugiere la respuesta al asesor.", id: "atencion" },
-  INTERNO: { titulo: "Trabajo interno", que: "Redzy cuando trabaja por dentro, sin hablar con clientes: resume, etiqueta, califica y aprende de todas las conversaciones.", id: "interno" },
+  INTERNO: { titulo: "Trabajo interno", que: "Redzy por dentro, que nunca habla con clientes: resume, etiqueta, califica y aprende de todas las conversaciones.", id: "interno" },
 };
 
 interface Fila {
