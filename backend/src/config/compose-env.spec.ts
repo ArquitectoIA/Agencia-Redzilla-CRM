@@ -29,3 +29,16 @@ describe('despliegue de producción: avisos push', () => {
     expect(example).toMatch(new RegExp(`^${name}=`, 'm'));
   });
 });
+
+describe('despliegue de producción: cobro con Bold (A3)', () => {
+  it('el compose reenvía BOLD_SECRET_KEY y exige definirla (falla cerrado)', () => {
+    expect(backendService()).toMatch(/^\s+BOLD_SECRET_KEY: \$\{BOLD_SECRET_KEY:\?define BOLD_SECRET_KEY\}\s*$/m);
+  });
+  it('el compose reenvía BOLD_IDENTITY_KEY y deja el modo de pruebas apagado', () => {
+    expect(backendService()).toMatch(/^\s+BOLD_IDENTITY_KEY: \$\{BOLD_IDENTITY_KEY:-\}\s*$/m);
+    expect(backendService()).toMatch(/^\s+BOLD_SANDBOX: "false"\s*$/m);
+  });
+  it.each(['BOLD_IDENTITY_KEY', 'BOLD_SECRET_KEY'])('el ejemplo de entorno de producción documenta %s', (name) => {
+    expect(readFileSync(resolve(root, 'deploy/.env.production.example'), 'utf8')).toMatch(new RegExp(`^${name}=`, 'm'));
+  });
+});

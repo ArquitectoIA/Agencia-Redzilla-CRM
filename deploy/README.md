@@ -22,6 +22,9 @@ Redeploy desde Dokploy (o activar el auto-deploy por webhook de GitHub).
 ## Webhook de WhatsApp (Meta)
 URL: `https://<dominio>/api/webhooks/whatsapp`, con `WHATSAPP_VERIFY_TOKEN` como token de verificación. Con `NODE_ENV=production` la API exige `META_APP_SECRET` y rechaza webhooks sin firma.
 
+## Webhook de Bold (cobro de la suscripción)
+URL: `https://<dominio>/api/webhooks/bold`. Con `NODE_ENV=production` la API exige `BOLD_SECRET_KEY` (llave secreta de Bold) y rechaza todo aviso sin firma válida. `BOLD_IDENTITY_KEY` es la llave que crea el link de pago. El modo de pruebas (`BOLD_SANDBOX`) no existe en producción.
+
 ## Avisos push de la PWA
 Para que los asesores reciban avisos en el celular (conversación asignada, respuesta vencida):
 1. Generar el par de claves: `npx web-push generate-vapid-keys`.
