@@ -40,6 +40,7 @@ API 4204, web 3204. Con `desarrollo` ya unido (incluye «Conecta tu IA»):
   `etiquetas-del-sistema` 57, `fila-lista` 26 y `secciones-de-filtros` 22 (las tres a 375).
 - Repetición final de `un-solo-nombre`, `ia-agotada`, `ia-conecta-tu-ia`, `ia-agente-pestanas` e
   `ia-proveedores`: 83 pasan y 1 fallo intermitente de la prueba nueva, corregido (18 de 18 al repetirla).
+- Tras unir de nuevo `desarrollo` (U6, D4, U2, U4, U8, A3; 6 cruces, resueltos con la estructura nueva y el nombre «Redzy», más 4 textos de «Preguntas sin respuesta» y la ayuda de «Avanzado»): Vitest 248 archivos / 2942 pruebas (una, la de claves VAPID, se atrasa bajo carga y pasa sola), `oxlint`, `nest build`, `tsc`, `eslint` (0 errores) y `next build` sin errores. Playwright afectadas a 1366 y 375 (478): 416 pasan; las 14 fallas quedaron en 5 con base limpia: 4 que ya fallaban en `desarrollo` y `filtros.spec.ts:44` (a 1366), que pasa 1 de 4 veces con el mismo código y falla porque «atrás» sale a `about:blank`; no toca nombres.
 - No ejecutado: la batería completa de Playwright (todas las pantallas y los seis anchos).
 - Revisión independiente (riesgo nivel 1): sus hallazgos quedaron corregidos, salvo la descripción
   «agente de IA» de la vista previa de enlaces, que es parte de las páginas públicas.
