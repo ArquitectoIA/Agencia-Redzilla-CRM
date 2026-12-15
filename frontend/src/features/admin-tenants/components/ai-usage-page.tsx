@@ -28,7 +28,7 @@ export function AiUsagePage() {
         title="Consumo de IA"
         description="Cada llamada registra cuenta, conversación, tarea, modelo, tokens y el precio vigente. Base para cobrar a cada empresa lo que consumió."
         actions={
-          <Select value={accountId} onChange={(e) => setAccountId(e.target.value)} className="w-60">
+          <Select value={accountId} onChange={(e) => setAccountId(e.target.value)} className="h-11 w-full text-base sm:h-10 sm:w-60 sm:text-sm">
             <option value="">Todas las empresas</option>
             {accounts?.map((a) => (
               <option key={a.id} value={a.id}>
@@ -77,7 +77,7 @@ export function AiUsagePage() {
               <CardHeader title="Por empresa" />
               <ul className="p-2">
                 {u.byAccount.map((a) => (
-                  <li key={a.accountId} className="flex items-center justify-between rounded-lg px-3 py-2 text-sm hover:bg-surface-2/50">
+                  <li key={a.accountId} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg px-3 py-2 text-sm hover:bg-surface-2/50">
                     <span className="font-medium">{a.name}</span>
                     <span className="tabular">
                       <b>{formatUsd(a.costUsd)}</b> <span className="text-muted">· {a.calls} llamadas</span>
@@ -90,7 +90,7 @@ export function AiUsagePage() {
               <CardHeader title="Por modelo" />
               <ul className="p-2">
                 {u.byModel.map((m) => (
-                  <li key={`${m.provider}/${m.model}`} className="flex items-center justify-between rounded-lg px-3 py-2 text-sm hover:bg-surface-2/50">
+                  <li key={`${m.provider}/${m.model}`} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg px-3 py-2 text-sm hover:bg-surface-2/50">
                     <span>
                       <span className="font-mono text-[13px]">{m.model}</span> <Badge>{m.provider}</Badge>
                     </span>
@@ -112,7 +112,21 @@ export function AiUsagePage() {
 
           <Card>
             <CardHeader title="Conversaciones que más consumen" description="Costo de IA por conversación" />
-            <div className="overflow-x-auto p-2">
+            <ul className="divide-y divide-border/70 md:hidden" aria-label="Conversaciones que más consumen">
+              {u.byConversation.map((c) => (
+                <li key={c.conversationId} className="space-y-1 px-4 py-3 text-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="min-w-0 font-medium break-words">{c.personName}</p>
+                    <p className="shrink-0 font-semibold tabular">{formatUsd(c.costUsd, 5)}</p>
+                  </div>
+                  <p className="text-[13px] break-words text-muted">{accounts?.find((a) => a.id === c.accountId)?.name}</p>
+                  <p className="text-[13px] text-muted tabular">
+                    {c.calls} llamadas · {formatNumber(c.tokens)} tokens
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto p-2 md:block">
               <table className="w-full text-sm">
                 <thead className="text-left text-[12px] text-muted">
                   <tr>
@@ -142,17 +156,18 @@ export function AiUsagePage() {
 
       <Card>
         <CardHeader title="Precios por modelo" description="USD por millón de tokens, con fecha de vigencia (los precios cambian)" />
-        <div className="flex flex-wrap gap-2 p-5 pb-2">
-          <Select value={price.provider} onChange={(e) => setPriceForm({ ...price, provider: e.target.value })} className="w-40">
+        <div className="grid grid-cols-1 gap-2 p-5 pb-2 sm:flex sm:flex-wrap">
+          <Select value={price.provider} onChange={(e) => setPriceForm({ ...price, provider: e.target.value })} className="h-11 text-base sm:h-10 sm:w-40 sm:text-sm">
             {["anthropic", "openai", "gemini", "openrouter", "mock"].map((p) => (
               <option key={p}>{p}</option>
             ))}
           </Select>
-          <Input value={price.model} onChange={(e) => setPriceForm({ ...price, model: e.target.value })} placeholder="modelo" className="w-48" />
-          <Input value={price.input} onChange={(e) => setPriceForm({ ...price, input: e.target.value })} placeholder="entrada" className="w-28" />
-          <Input value={price.output} onChange={(e) => setPriceForm({ ...price, output: e.target.value })} placeholder="salida" className="w-28" />
-          <Input value={price.cached} onChange={(e) => setPriceForm({ ...price, cached: e.target.value })} placeholder="caché" className="w-28" />
+          <Input value={price.model} onChange={(e) => setPriceForm({ ...price, model: e.target.value })} placeholder="modelo" aria-label="Modelo" className="h-11 text-base sm:h-10 sm:w-48 sm:text-sm" />
+          <Input value={price.input} onChange={(e) => setPriceForm({ ...price, input: e.target.value })} placeholder="entrada" aria-label="Precio de entrada" inputMode="decimal" className="h-11 text-base sm:h-10 sm:w-28 sm:text-sm" />
+          <Input value={price.output} onChange={(e) => setPriceForm({ ...price, output: e.target.value })} placeholder="salida" aria-label="Precio de salida" inputMode="decimal" className="h-11 text-base sm:h-10 sm:w-28 sm:text-sm" />
+          <Input value={price.cached} onChange={(e) => setPriceForm({ ...price, cached: e.target.value })} placeholder="caché" aria-label="Precio de caché" inputMode="decimal" className="h-11 text-base sm:h-10 sm:w-28 sm:text-sm" />
           <Button
+            className="h-11 sm:h-10"
             disabled={!price.model || !price.input || !price.output}
             loading={setPrice.isPending}
             onClick={() => setPrice.mutate({ provider: price.provider, model: price.model, inputPerMTok: Number(price.input), outputPerMTok: Number(price.output), cachedPerMTok: price.cached ? Number(price.cached) : 0 })}
@@ -160,7 +175,20 @@ export function AiUsagePage() {
             <Plus /> Registrar precio
           </Button>
         </div>
-        <div className="overflow-x-auto p-2">
+        <ul className="divide-y divide-border/70 md:hidden" aria-label="Precios por modelo">
+          {prices?.map((p) => (
+            <li key={p.id} className="space-y-1 px-4 py-3 text-sm">
+              <p className="break-words">
+                <span className="font-mono text-[13px]">{p.model}</span> <Badge>{p.provider}</Badge>
+              </p>
+              <p className="text-[13px] text-muted tabular">
+                Entrada ${Number(p.inputPerMTok)} · Salida ${Number(p.outputPerMTok)} · Caché ${Number(p.cachedPerMTok)}
+              </p>
+              <p className="text-[13px] text-muted">Vigente desde {format(new Date(p.effectiveFrom), "d MMM yyyy", { locale: es })}</p>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto p-2 md:block">
           <table className="w-full text-sm">
             <thead className="text-left text-[12px] text-muted">
               <tr>

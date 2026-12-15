@@ -7,7 +7,7 @@ import { useSession } from "@/features/auth/store/session.store";
 import { Isotype } from "@/components/brand/brand";
 import { cn } from "@/lib/utils";
 import { useMenu } from "../hooks/use-menu";
-import type { GrupoMenu, NavItem } from "../navigation";
+import { GRUPO_PLATAFORMA, type GrupoMenu, type NavItem } from "../navigation";
 import { UserMenu } from "./user-menu";
 import { BotonAyuda, IconoDeAyuda, VERDE_DE_AYUDA } from "./boton-ayuda";
 
@@ -38,9 +38,11 @@ export function MobileNav() {
     const enBarra = new Set([resumen, bandeja, contactos].filter(Boolean).map((i) => (i as NavItem).href));
     // Lo que no cabe en la barra (Difusiones, Embudo, Seguimientos, Flujos, Agente IA, Informes…) y Configuración, dentro del menú de Perfil.
     const grupos: GrupoMenu[] = visibles.map((g) => ({ ...g, items: g.items.filter((i) => !enBarra.has(i.href)) })).filter((g) => g.items.length > 0);
+    // Solo el equipo de la plataforma ve Empresas, Consumo IA e IA de la plataforma.
+    if (user?.isPlatformAdmin) grupos.push(GRUPO_PLATAFORMA);
     if (ajustes) grupos.push({ id: "ajustes", titulo: "Configuración", items: [ajustes] });
     return { resumen, bandeja, contactos, grupos };
-  }, [visibles, ajustes]);
+  }, [visibles, ajustes, user?.isPlatformAdmin]);
 
   // Dentro de una conversación la barra inferior le quita espacio a la escritura; se vuelve con «Volver».
   if (estaEnUnChat(pathname)) return null;
