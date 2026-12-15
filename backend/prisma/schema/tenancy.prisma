@@ -79,6 +79,7 @@ model Account {
   savedPlaces             SavedPlace[]
   broadcasts              Broadcast[]
   contactImports          ContactImport[]
+  subscriptionPayments    SubscriptionPayment[]
 
   @@index([agencyId])
 }

@@ -59,6 +59,10 @@ services:
       WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:?define WHATSAPP_VERIFY_TOKEN}
       META_APP_SECRET: ${META_APP_SECRET:?define META_APP_SECRET}
       META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
+      # Bold (cobro de la suscripción). La llave secreta verifica la firma de cada aviso: obligatoria. El modo de pruebas nunca va en producción.
+      BOLD_IDENTITY_KEY: ${BOLD_IDENTITY_KEY:-}
+      BOLD_SECRET_KEY: ${BOLD_SECRET_KEY:?define BOLD_SECRET_KEY}
+      BOLD_SANDBOX: "false"
       # Tope de peticiones por minuto de cada llave de la API pública (1 a 100000).
       API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-120}
       # Publica la documentación OpenAPI de la API pública (/api/v1/docs y /api/v1/openapi.json). Solo «false» la apaga.
