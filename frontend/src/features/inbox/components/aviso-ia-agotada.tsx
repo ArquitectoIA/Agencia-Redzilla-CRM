@@ -10,10 +10,10 @@ export function AvisoIaAgotada() {
         <strong>Redzy agotó su tope de hoy.</strong> Este chat pasó a una persona. Mañana Redzy vuelve a atender, o conecta tu propia IA para no depender del tope.
       </p>
       <Link
-        href="/agente-ia"
+        href="/agente-ia?pestana=proveedores&guia=1"
         className="inline-flex min-h-11 items-center justify-center rounded-lg bg-amber-900 px-4 text-sm font-bold text-white hover:bg-amber-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-900"
       >
-        Conectar mi propia IA
+        Conectar mi IA
       </Link>
     </div>
   );

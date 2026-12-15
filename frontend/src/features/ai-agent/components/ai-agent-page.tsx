@@ -11,6 +11,7 @@ import type { AgentConfig, AgentConfigUpdate } from "../api/ai-agent.service";
 import { EntrenamientoCard } from "./entrenamiento-card";
 import { PanelAprendizaje, PanelAtencion, PanelConsumo, PanelResumen, type ContextoAgente } from "./paneles-agente";
 import { PESTANAS, PestanasAgente, pestanaValida, type PestanaId } from "./pestanas-agente";
+import { ConectaTuIaCard } from "./conecta-tu-ia-card";
 import { ProveedoresCard } from "./proveedores-card";
 
 /** Quienes pueden ver la configuración completa del agente; el resto, por ahora, solo ve el entrenamiento. */
@@ -89,6 +90,7 @@ function AiAgentCompleta() {
         {activa === "aprendizaje" ? <PanelAprendizaje /> : null}
         {activa === "proveedores" ? (
           <div className="space-y-6">
+            <ConectaTuIaCard />
             <ProveedoresCard role="ATENCION" />
             <ProveedoresCard role="INTERNO" />
           </div>

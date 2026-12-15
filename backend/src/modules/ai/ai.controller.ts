@@ -6,7 +6,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { AgentService } from './agent.service.js';
 import { AiUsageService } from './ai-usage.service.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
-import { AiProvidersService } from './ai-providers.service.js';
+import { AiProvidersService, MAX_PASOS_CADENA } from './ai-providers.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
 import { PlatformAiKeysService } from './platform-ai-keys.service.js';
 import { CurrentUser, type AuthUser } from '../../common/decorators/auth.decorators.js';
@@ -26,7 +26,7 @@ const chainSchema = z.object({
       }),
     )
     // Vacía solo vale para el trabajo interno: significa «usar la cadena de atención al cliente».
-    .max(5),
+    .max(MAX_PASOS_CADENA),
 });
 
 const decideSchema = z.object({ action: z.enum(['approve', 'discard', 'disable']), text: z.string().max(MAX_LESSON_LENGTH * 2).optional() });

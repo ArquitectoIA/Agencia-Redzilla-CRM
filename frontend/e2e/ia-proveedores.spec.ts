@@ -165,18 +165,32 @@ test.describe("Proveedores de IA (dueño)", () => {
     expect(enviado!.chain[0]).toMatchObject({ id: "a", provider: "groq", apiKey: "gsk_nueva_llave_123456" });
   });
 
-  test("se puede agregar y quitar pasos, con un máximo de 5 y un mínimo de 1", async ({ app }) => {
+  test("se puede agregar y quitar pasos, con un máximo de 3 y un mínimo de 1", async ({ app }) => {
     await app.route(RUTA, (r) => r.fulfill({ json: rolDe(r.request().url()) === "INTERNO" ? internaUsaAtencion() : vista(porDefecto()) }));
     await abrir(app, "/agente-ia?pestana=proveedores");
     const tarjeta = app.getByTestId("proveedores-atencion");
     const agregar = tarjeta.getByRole("button", { name: "Agregar proveedor" });
-    await agregar.click();
-    await agregar.click();
-    await expect(tarjeta.getByTestId("paso-proveedor-4")).toBeVisible();
+    // La cadena por defecto ya tiene tres: es el máximo.
+    await expect(tarjeta.getByTestId("paso-proveedor-2")).toBeVisible();
     await expect(agregar).toBeDisabled();
-    for (let i = 0; i < 4; i++) await tarjeta.getByTestId("paso-proveedor-0").getByRole("button", { name: "Quitar" }).click();
+    await expect(tarjeta.getByTestId("maximo-proveedores")).toHaveText("Máximo 3 proveedores.");
+    for (let i = 0; i < 2; i++) await tarjeta.getByTestId("paso-proveedor-0").getByRole("button", { name: "Quitar" }).click();
     await expect(tarjeta.getByTestId("paso-proveedor-1")).toHaveCount(0);
     await expect(tarjeta.getByTestId("paso-proveedor-0").getByRole("button", { name: "Quitar" })).toBeDisabled();
+    await agregar.click();
+    await expect(tarjeta.getByTestId("paso-proveedor-1")).toBeVisible();
+  });
+
+  test("una cuenta con más de tres pasos guardados lo ve y no puede guardar hasta quitar los que sobran", async ({ app }) => {
+    const cinco = [0, 1, 2, 3, 4].map((i) => paso(i, "groq", "llama-3.3-70b-versatile", { id: `p${i}` }));
+    await app.route(RUTA, (r) => r.fulfill({ json: rolDe(r.request().url()) === "INTERNO" ? internaUsaAtencion() : vista(cinco) }));
+    await abrir(app, "/agente-ia?pestana=proveedores");
+    const tarjeta = app.getByTestId("proveedores-atencion");
+    await expect(tarjeta.getByTestId("maximo-proveedores")).toContainText("quita 2 para guardar");
+    await expect(tarjeta.getByTestId("guardar-proveedores")).toBeDisabled();
+    await tarjeta.getByTestId("paso-proveedor-4").getByRole("button", { name: "Quitar" }).click();
+    await tarjeta.getByTestId("paso-proveedor-3").getByRole("button", { name: "Quitar" }).click();
+    await expect(tarjeta.getByTestId("guardar-proveedores")).toBeEnabled();
   });
 
   test("«Probar» muestra si el proveedor responde y en cuánto tiempo, o el motivo si falla", async ({ app }) => {

@@ -1,6 +1,6 @@
 import { abrir, expect, test } from "./fixtures";
 
-/** D5 · IA de arranque: al agotarse el tope diario el chat queda con una persona y se ofrece «Conectar mi propia IA». */
+/** D5 · IA de arranque: al agotarse el tope diario el chat queda con una persona y se ofrece «Conectar mi IA». */
 test.describe("Aviso de IA agotada", () => {
   async function conChatSinIa(app: import("@playwright/test").Page, conNota: boolean, frase = "Redzy agotó su tope de hoy") {
     await abrir(app, "/bandeja?vista=todas");
@@ -33,13 +33,13 @@ test.describe("Aviso de IA agotada", () => {
     await app.locator('a[href^="/bandeja/"]').first().click();
   }
 
-  test("muestra el aviso con «Conectar mi propia IA» y lleva a la pantalla de la IA", async ({ app }, testInfo) => {
+  test("muestra el aviso con «Conectar mi IA» y lleva a la pantalla de la IA", async ({ app }, testInfo) => {
     await conChatSinIa(app, true);
     const aviso = app.getByTestId("aviso-ia-agotada");
     await expect(aviso).toBeVisible();
     await app.screenshot({ path: testInfo.outputPath("aviso-ia-agotada.png") });
     await expect(aviso).toContainText("agotó su tope de hoy");
-    const boton = aviso.getByRole("link", { name: "Conectar mi propia IA" });
+    const boton = aviso.getByRole("link", { name: "Conectar mi IA" });
     const caja = await boton.boundingBox();
     expect(caja!.height).toBeGreaterThanOrEqual(44);
     // Nada se desplaza de lado y el aviso no se sale de la pantalla.
