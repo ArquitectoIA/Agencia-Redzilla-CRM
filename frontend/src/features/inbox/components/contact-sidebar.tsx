@@ -12,6 +12,7 @@ import { DatosDelCliente } from "./datos-del-cliente";
 import { Avatar, Badge, Textarea, Tip } from "@/components/ui/primitives";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useContactMutations, useContactProfile } from "@/features/contacts/hooks/use-contacts";
+import { citaDelCliente } from "@/features/contacts/cita";
 import { IDENTIFIER_LABEL } from "@/features/contacts/types";
 import { formatPhone, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -259,12 +260,13 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
             <Apartado titulo="Precalificación">
               <dl className="space-y-2 text-[13px]">
                 {person.qualification.map((q) => (
-                  <div key={q.key}>
+                  <div key={q.key} className="break-words">
                     <dt className="flex items-center gap-1 text-[11px] font-semibold text-muted uppercase">
                       <Target className="size-3" /> {q.key}
                     </dt>
                     <dd>
-                      {q.answer} <span className="text-muted">· «{q.quote}»</span>
+                      {q.answer}
+                      {citaDelCliente(q.quote) ? <span className="text-muted"> · «{citaDelCliente(q.quote)}»</span> : null}
                     </dd>
                   </div>
                 ))}

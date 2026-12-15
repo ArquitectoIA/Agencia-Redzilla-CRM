@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AiAgentConfig, Message } from '../../generated/prisma/client.js';
 import type { AiChatMessage } from './providers/ai-provider.js';
+import { CRM_CONTEXT_CLOSE, CRM_CONTEXT_OPEN } from './agent.quotes.js';
 
 /** Salida estructurada de un turno del agente: responde, etiqueta, precalifica y decide si pasa a humano. */
 export const agentTurnSchema = z.object({
@@ -78,6 +79,6 @@ export function toChatHistory(messages: Message[], personContext: string): AiCha
     else out.push({ role, content: m.body });
   }
   while (out.length && out[0].role !== 'user') out.shift();
-  if (out.length) out[0] = { role: 'user', content: `[Contexto del CRM]\n${personContext}\n[Fin del contexto]\n\n${out[0].content}` };
+  if (out.length) out[0] = { role: 'user', content: `${CRM_CONTEXT_OPEN}\n${personContext}\n${CRM_CONTEXT_CLOSE}\n\n${out[0].content}` };
   return out;
 }
