@@ -35,6 +35,30 @@ describe('Limpieza del texto interno ya guardado', () => {
     await client.end();
   });
 
+  afterAll(async () => {
+    await prisma.message.deleteMany({ where: { conversationId } });
+    await prisma.conversation.deleteMany({ where: { id: conversationId } });
+    await prisma.person.deleteMany({ where: { id: personId } });
+    await prisma.$disconnect();
+  });
+
+  it('vacía la cita sucia, conserva la respuesta, el orden y la cita buena', async () => {
+    const person = await prisma.person.findUniqueOrThrow({ where: { id: personId } });
+    expect(person.qualification).toEqual([
+      { key: 'necesidad', answer: 'Consulta de precios', quote: '', source: 'ai' },
+      { key: 'ciudad', answer: 'Cali', quote: 'soy de Cali', source: 'ai' },
+    ]);
+    expect(person.summary).toBe('Cliente pregunta por precios.');
+  });
+
+  it('limpia el resumen del chat y la nota de paso a asesor, y no toca lo que escribió el cliente', async () => {
+    const conversation = await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } });
+    expect(conversation.summary).toBe('Cliente pregunta por precios.');
+    const messages = await prisma.message.findMany({ where: { conversationId }, orderBy: { type: 'asc' } });
+    expect(messages.find((m) => m.type === 'NOTE')?.body).toBe('🤝 Paso a asesor · Motivo: Pide un asesor\n\nCliente pregunta por precios.');
+    expect(messages.find((m) => m.type === 'TEXT')?.body).toBe(SUCIO);
+  });
+
   it('quita un bloque entero y uno recortado; una mención suelta no se lleva el resto, ni toca notas de personas', async () => {
     const clean = async (summary: string) => {
       await prisma.person.update({ where: { id: personId }, data: { summary } });
@@ -58,29 +82,5 @@ describe('Limpieza del texto interno ya guardado', () => {
     await clean(RESUMEN);
     expect((await prisma.message.findUniqueOrThrow({ where: { id: human.id } })).body).toBe(SUCIO);
     await prisma.message.delete({ where: { id: human.id } });
-  });
-
-  afterAll(async () => {
-    await prisma.message.deleteMany({ where: { conversationId } });
-    await prisma.conversation.deleteMany({ where: { id: conversationId } });
-    await prisma.person.deleteMany({ where: { id: personId } });
-    await prisma.$disconnect();
-  });
-
-  it('vacía la cita sucia, conserva la respuesta, el orden y la cita buena', async () => {
-    const person = await prisma.person.findUniqueOrThrow({ where: { id: personId } });
-    expect(person.qualification).toEqual([
-      { key: 'necesidad', answer: 'Consulta de precios', quote: '', source: 'ai' },
-      { key: 'ciudad', answer: 'Cali', quote: 'soy de Cali', source: 'ai' },
-    ]);
-    expect(person.summary).toBe('Cliente pregunta por precios.');
-  });
-
-  it('limpia el resumen del chat y la nota de paso a asesor, y no toca lo que escribió el cliente', async () => {
-    const conversation = await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } });
-    expect(conversation.summary).toBe('Cliente pregunta por precios.');
-    const messages = await prisma.message.findMany({ where: { conversationId }, orderBy: { type: 'asc' } });
-    expect(messages.find((m) => m.type === 'NOTE')?.body).toBe('🤝 Paso a asesor · Motivo: Pide un asesor\n\nCliente pregunta por precios.');
-    expect(messages.find((m) => m.type === 'TEXT')?.body).toBe(SUCIO);
   });
 });
