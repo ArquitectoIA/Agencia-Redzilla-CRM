@@ -18,6 +18,8 @@ import { agentTurnSchema, buildAgentSystem, buildPersonContext, toChatHistory, t
 import { SUGGESTED_MODELS } from './providers/ai-provider.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
+import { AiQuestionsService } from './ai-questions.service.js';
+import { clientTurns, mergeQualification, withoutCrmContext, type QualificationEntry } from './agent.quotes.js';
 
 export const AI_QUEUE = 'ai-agent';
 const QUALIFIED_SCORE = 60;
@@ -54,6 +56,7 @@ export class AgentService {
     @InjectQueue(AI_QUEUE) private readonly queue: Queue,
     private readonly suggestions: AiSuggestionsService,
     private readonly lessons: AiLessonsService,
+    private readonly questions: AiQuestionsService,
   ) {}
 
   // ───────────── Disparadores ─────────────
@@ -121,7 +124,13 @@ export class AgentService {
           maxTokens: 2000,
         },
       );
-      turn = result.data!;
+      const data = result.data!;
+      turn = {
+        ...data,
+        reply: withoutCrmContext(data.reply),
+        summary: withoutCrmContext(data.summary),
+        handoffReason: withoutCrmContext(data.handoffReason ?? '') || null,
+      };
       model = result.model;
     } catch (err) {
       if (mode === 'reply' && (err instanceof AiUnavailableError || err instanceof AiBudgetExceededError)) {
@@ -144,7 +153,7 @@ export class AgentService {
       throw err;
     }
 
-    await this.applyInsights(accountId, conversation.personId, conversationId, turn);
+    await this.applyInsights(accountId, conversation.personId, conversationId, turn, clientTurns(history));
 
     if (mode === 'reply') {
       // La IA tardó en pensar: si mientras tanto una persona tomó el chat o respondió, lo que iba a decir se descarta.
@@ -154,6 +163,11 @@ export class AgentService {
         // Modo entrenamiento: nada llega al cliente hasta que una persona envíe la propuesta (o la corrija).
         if (cfg.trainingMode) await this.suggestions.create(accountId, conversationId, { text: turn.reply.trim(), model, source: 'TRAINING' });
         else await this.inbox.sendAsAi(accountId, conversationId, turn.reply.trim(), model);
+      }
+      // Solo en respuestas al cliente (aquí): en «analyze» atiende una persona y no hay nada que enseñarle a la IA.
+      if (turn.notSure) {
+        const asked = clientTurns(history).at(-1);
+        if (asked) await this.questions.record(accountId, conversationId, withoutCrmContext(asked)).catch((err) => this.logger.warn(`No se pudo guardar la pregunta sin respuesta: ${(err as Error).message}`));
       }
       if (turn.handoff) {
         await this.routing.handoff(accountId, conversationId, {
@@ -204,25 +218,20 @@ export class AgentService {
       }
       throw err;
     }
-    if (!result.text.trim()) throw new ServiceUnavailableException('La IA no devolvió una propuesta nueva; vuelve a intentarlo.');
+    const text = withoutCrmContext(result.text);
+    if (!text.trim()) throw new ServiceUnavailableException('La IA no devolvió una propuesta nueva; vuelve a intentarlo.');
     // La corrección queda en la propuesta que estaba mal (la que se reemplaza), no en la nueva: ahí está el error del que se aprende.
     await this.prisma.aiSuggestion.update({ where: { id: pending.id }, data: { correction: feedback } });
-    const saved = await this.suggestions.create(accountId, conversationId, { text: result.text, model: result.model, source: pending.source, createdById: userId });
+    const saved = await this.suggestions.create(accountId, conversationId, { text, model: result.model, source: pending.source, createdById: userId });
     const lesson = asLesson ? await this.lessons.addFromCorrection(accountId, userId, feedback, pending.id) : null;
-    return { id: saved.id, text: result.text, model: result.model, isFallback: result.isFallback, lessonCreated: !!lesson };
+    return { id: saved.id, text, model: result.model, isFallback: result.isFallback, lessonCreated: !!lesson };
   }
 
   /** Resumen, etiquetas (solo del catálogo), precalificación y puntaje en la ficha. */
-  private async applyInsights(accountId: string, personId: string, conversationId: string, turn: AgentTurn) {
+  private async applyInsights(accountId: string, personId: string, conversationId: string, turn: AgentTurn, said: string[]) {
     const person = await this.identity.findById(accountId, personId);
-    const previous = (person && Array.isArray(person.qualification) ? person.qualification : []) as { key: string; answer: string; quote: string; source?: string }[];
-    const merged = [...previous];
-    for (const q of turn.qualification) {
-      const idx = merged.findIndex((p) => p.key === q.key);
-      const entry = { ...q, source: 'ai' };
-      if (idx >= 0) merged[idx] = entry;
-      else merged.push(entry);
-    }
+    const previous = (person && Array.isArray(person.qualification) ? person.qualification : []) as unknown as QualificationEntry[];
+    const merged = mergeQualification(previous, turn.qualification, said);
     await this.identity.updateFromAi(personId, { summary: turn.summary, score: turn.score, qualification: merged });
     await this.inbox.updateForSystem(accountId, conversationId, { summary: turn.summary });
     await this.tags.tagPersonByNames(accountId, personId, turn.tags, 0.8);
@@ -273,8 +282,9 @@ export class AgentService {
       ),
     );
     // Se guarda para medir qué hizo la persona con ella; sin texto no hay nada que medir.
-    const saved = result.text.trim() ? await this.suggestions.create(accountId, conversationId, { text: result.text, model: result.model, source: 'BUTTON', createdById: userId }) : null;
-    return { id: saved?.id ?? null, text: result.text, model: result.model, isFallback: result.isFallback };
+    const text = withoutCrmContext(result.text);
+    const saved = text.trim() ? await this.suggestions.create(accountId, conversationId, { text, model: result.model, source: 'BUTTON', createdById: userId }) : null;
+    return { id: saved?.id ?? null, text, model: result.model, isFallback: result.isFallback };
   }
 
   async summarize(conversationId: string) {

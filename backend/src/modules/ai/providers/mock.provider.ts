@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { withoutCrmContext } from '../agent.quotes.js';
 import { AiProviderError, type AiCallInput, type AiCallResult, type AiProvider } from './ai-provider.js';
 
 /**
@@ -12,12 +13,16 @@ export class MockProvider implements AiProvider {
 
   async call<T>(input: AiCallInput<T>): Promise<AiCallResult<T>> {
     if (input.model === 'mock-fail') throw new AiProviderError('Fallo simulado del modelo principal', this.name);
-    const lastUser = [...input.messages].reverse().find((m) => m.role === 'user')?.content ?? '';
-    const all = input.messages.filter((m) => m.role === 'user').map((m) => m.content).join(' ');
+    // El contexto del CRM va pegado al primer mensaje: no es algo que haya dicho el cliente.
+    const said = input.messages.filter((m) => m.role === 'user').map((m) => withoutCrmContext(m.content));
+    const lastUser = said.at(-1) ?? '';
+    const all = said.join(' ');
     const lower = lastUser.toLowerCase();
     const wantsHuman = /(asesor|humano|persona|llamar|llámame|hablar con)/.test(lower);
     const ready = /(comprar|lo quiero|pagar|cómo pago|como pago|me lo llevo|reservar|agendar)/.test(lower);
     const asksPrice = /(precio|cu[aá]nto|vale|cuesta|valor|tarifa)/.test(lower);
+    // Preguntas que la IA de prueba no sabe responder (D4): no pasa a humano, solo avisa que no supo.
+    const notSure = !wantsHuman && !ready && /(garant[ií]a|devoluci[oó]n|factura electr[oó]nica|domicilio|env[ií]o internacional)/.test(lower);
     const city = all.match(/\b(bogot[aá]|medell[ií]n|cali|barranquilla|cartagena|bucaramanga|pereira)\b/i)?.[0];
 
     const tags: string[] = [];
@@ -29,11 +34,12 @@ export class MockProvider implements AiProvider {
     let reply = '¡Hola! Gracias por escribirnos 😊 ¿Qué producto o servicio estás buscando?';
     if (asksPrice) reply = 'Con gusto te comparto la información de precios. ¿Me confirmas en qué ciudad estás para darte el valor exacto?';
     if (city && !asksPrice) reply = `¡Perfecto, en ${city} tenemos cobertura! ¿Para cuándo lo necesitas?`;
+    if (notSure) reply = 'Déjame confirmarlo con el equipo y te cuento 🙏';
     if (ready || wantsHuman) reply = 'Ya te paso con un asesor para finalizar tu compra. En un momento te escribe 🙌';
 
     const qualification = [
       ...(city ? [{ key: 'ciudad', answer: city, quote: city }] : []),
-      ...(asksPrice ? [{ key: 'necesidad', answer: 'Consulta de precios', quote: lastUser.slice(0, 80) }] : []),
+      ...(asksPrice ? [{ key: 'necesidad', answer: 'Consulta de precios', quote: lastUser }] : []),
     ];
     const score = Math.min(100, 20 + tags.length * 15 + qualification.length * 15 + (ready ? 30 : 0));
     const summary = `Cliente${city ? ` de ${city}` : ''} ${asksPrice ? 'pregunta por precios' : 'muestra interés'}${ready ? ' y está listo para comprar' : ''}. Último mensaje: «${lastUser.slice(0, 90)}».`;
@@ -41,6 +47,7 @@ export class MockProvider implements AiProvider {
     const payload = {
       reply,
       handoff: ready || wantsHuman,
+      notSure,
       handoffReason: ready ? 'Listo para comprar' : wantsHuman ? 'Pide un asesor' : null,
       tags,
       qualification,
