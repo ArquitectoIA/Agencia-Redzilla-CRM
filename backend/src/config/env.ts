@@ -59,6 +59,11 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((v) => v === 'true'),
+  /** Si el reloj de las secuencias (cada minuto) corre en este proceso. Las pruebas e2e lo apagan y llaman a `tick`. */
+  SEQUENCES_CLOCK_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
   /** Tope de peticiones por minuto de cada llave de la API pública. */
   API_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(100_000).default(120),
   // Avisos push de la PWA (Web Push, VAPID). Sin las tres variables los avisos quedan apagados.

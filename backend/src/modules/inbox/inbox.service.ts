@@ -1775,6 +1775,32 @@ export class InboxService {
   }
 
   /**
+   * Chat para el envío de una secuencia: crea sin ruido el de la persona si no tiene (`ensureQuietConversation`) y dice si la
+   * ventana de 24 h está abierta. La ventana se mide con el último mensaje que la persona escribió en CUALQUIERA de sus chats
+   * de la cuenta (`lastInboundAt`), igual que en los envíos a mano. Sin `channelId`, usa el primer WhatsApp conectado.
+   */
+  async chatForSequence(accountId: string, personId: string, channelId: string | null, now = new Date()): Promise<{ conversationId: string; windowOpen: boolean; lastInboundAt: Date | null } | { error: string }> {
+    let canal = channelId;
+    if (!canal) {
+      canal = (await this.prisma.channelConnection.findFirst({ where: { accountId, type: 'WHATSAPP', status: 'CONNECTED' }, orderBy: { createdAt: 'asc' }, select: { id: true } }))?.id ?? null;
+    }
+    if (!canal) return { error: 'No hay un número de WhatsApp conectado' };
+    let conversationId: string;
+    try {
+      conversationId = await this.ensureQuietConversation(accountId, personId, canal);
+    } catch (err) {
+      return { error: err instanceof HttpException ? err.message : 'No se pudo abrir el chat del contacto' };
+    }
+    const lastInboundAt = await this.lastInboundOfPerson(accountId, personId);
+    return { conversationId, lastInboundAt, windowOpen: !!lastInboundAt && now.getTime() - lastInboundAt.getTime() < 24 * 3_600_000 };
+  }
+
+  /** Cuándo escribió por última vez la persona en cualquiera de sus chats (para saber si respondió después de entrar a una secuencia). */
+  async lastInboundOfPerson(accountId: string, personId: string): Promise<Date | null> {
+    return (await this.prisma.conversation.aggregate({ where: { accountId, personId }, _max: { lastInboundAt: true } }))._max.lastInboundAt;
+  }
+
+  /**
    * La última difusión que la persona pudo recibir (enviada, entregada o vista) en los chats que pide `conversation`, de menos
    * de 7 días (desde la creación del mensaje, medida en `now`). Exige la marca completa: un mensaje con prefijo `bc:` pero sin
    * `payload.broadcast` no cuenta ni tapa a la difusión real. Se leen unas pocas candidatas y se filtran con `broadcastMark`.
