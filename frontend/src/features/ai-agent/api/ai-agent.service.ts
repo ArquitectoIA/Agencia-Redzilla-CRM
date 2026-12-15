@@ -94,6 +94,15 @@ export interface UsageReport {
   daily: { day: string; costUsd: number; calls: number }[];
 }
 
+/** Cuánto de la IA incluida se usó hoy: llamadas contra el tope diario del plan, y el porcentaje que ya calculó el servidor. */
+export interface DailyUse {
+  callsToday: number;
+  dailyCap: number;
+  percent: number;
+  /** La cuenta guardó llaves propias: usa «Mi propia IA» y Redzy no le pone tope. */
+  ownKeys: boolean;
+}
+
 export interface Lesson {
   id: string;
   text: string;
@@ -154,4 +163,5 @@ export const aiAgentService = {
   update: (data: AgentConfigUpdate) => api.put<AgentConfig>("/ai/config", data),
   preview: (message: string) => api.post<PreviewResult>("/ai/preview", { message }),
   usage: () => api.get<UsageReport>("/ai/usage"),
+  dailyUse: () => api.get<DailyUse>("/ai/daily-use"),
 };

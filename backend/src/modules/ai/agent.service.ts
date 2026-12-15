@@ -317,6 +317,11 @@ export class AgentService {
     };
   }
 
+  /** Lo que la pantalla necesita para mostrar el consumo en porcentaje del plan (solo de la cuenta activa). */
+  dailyUse() {
+    return this.gateway.dailyUse(TenantContext.current().accountId);
+  }
+
   async updateConfig(input: UpdateAgentConfigInput) {
     const { accountId } = TenantContext.current();
     const data: Prisma.AiAgentConfigUpdateInput = {
