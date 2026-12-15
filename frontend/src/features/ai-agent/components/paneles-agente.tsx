@@ -8,6 +8,7 @@ import { formatNumber, formatUsd } from "@/lib/format";
 import type { AgentConfig, AgentConfigUpdate, UsageReport, PreviewResult } from "../api/ai-agent.service";
 import { EntrenamientoCard } from "./entrenamiento-card";
 import { LeccionesCard } from "./lecciones-card";
+import { PreguntasCard } from "./preguntas-card";
 import { Avanzado } from "./avanzado";
 import { ConsumoIa } from "./consumo-ia";
 import { ROLES } from "./proveedores-card";
@@ -214,6 +215,7 @@ export function PanelAprendizaje() {
           Con lo que lee propone lecciones: tú las apruebas con un clic y la IA que atiende a tus clientes las usa desde ese momento.
         </p>
       </Card>
+      <PreguntasCard />
       <LeccionesCard />
       <EntrenamientoCard />
     </div>

@@ -37,7 +37,7 @@ function setup(f: { lessons?: string[]; pending?: Record<string, unknown> | null
   const lessons = { activeForPrompt: vi.fn(async () => f.lessons ?? []), addFromCorrection: vi.fn(async () => (f.lessonResult === undefined ? { id: 'l1' } : f.lessonResult)) };
   const identity = { findById: vi.fn(async () => null), updateFromAi: vi.fn() };
   const routing = { handoff: vi.fn() };
-  const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, identity as never, tags as never, {} as never, routing as never, { publish: vi.fn() } as never, { getJob: vi.fn(), add: vi.fn() } as never, suggestions as never, lessons as never);
+  const agent = new AgentService(prisma as never, {} as never, gateway as never, inbox as never, identity as never, tags as never, {} as never, routing as never, { publish: vi.fn() } as never, { getJob: vi.fn(), add: vi.fn() } as never, suggestions as never, lessons as never, { record: vi.fn() } as never);
   const as = <T,>(fn: () => Promise<T>) => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role: 'ADVISOR', isPlatformAdmin: false }, fn);
   return { agent, inbox, gateway, suggestions, lessons, prisma, as };
 }
