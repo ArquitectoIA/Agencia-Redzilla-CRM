@@ -6,7 +6,7 @@ import { InboxService } from '../inbox/inbox.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { PreferenceKey } from './notification-catalog.js';
 import { cleanText, contactLabel, previewOf } from './notice-text.js';
-import { assignedNotice, callMissedNotice, contactNotice, handoffNotice, messageNotice, slaNotice } from './notices.js';
+import { assignedNotice, callMissedNotice, contactNotice, handoffNotice, messageNotice, slaNotice, webhookFailingNotice } from './notices.js';
 import { PreferencesService } from './preferences.service.js';
 import { PushService } from './push.service.js';
 import type { PushPayload } from './web-push.client.js';
@@ -127,6 +127,21 @@ export class PushListener {
       if (!(await this.wants(event.accountId, userId, 'sla'))) return;
       const label = await this.labelOf(event.accountId, conversationId);
       await this.deliver(event.accountId, conversationId, [userId], slaNotice(conversationId, label));
+    });
+  }
+
+  /** Un webhook llegó al límite de fallos seguidos: se avisa a quien administra la cuenta (propietario y administradores). */
+  @OnEvent(onDomain('webhook.failing'))
+  async onWebhookFailing(event: DomainEventEnvelope<{ subscriptionId: string; label: string; consecutiveFailures: number }>) {
+    const { subscriptionId, label, consecutiveFailures } = event.payload;
+    await this.safely('webhook', event, async () => {
+      const admins = await this.users.activeMembers(event.accountId, { roles: ['OWNER', 'ADMIN'] });
+      const silenced = await this.preferences.valuesFor(event.accountId, admins, 'silencio');
+      const notice = webhookFailingNotice(subscriptionId, label, consecutiveFailures);
+      for (const admin of admins) {
+        if (silenced.get(admin.userId) === 'ON') continue;
+        await this.push.sendToUser(event.accountId, admin.userId, notice);
+      }
     });
   }
 
