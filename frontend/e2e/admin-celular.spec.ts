@@ -83,6 +83,8 @@ test.describe("Menú del administrador en celular", () => {
     test("Consumo IA no desplaza de lado", async ({ app }, info) => {
       await abrir(app, "/admin/consumo-ia");
       await expect(app.getByRole("heading", { name: "Consumo de IA", level: 1 })).toBeVisible();
+      await expect(app.getByText("Gasto del mes")).toBeVisible();
+      await expect(app.getByRole("heading", { name: "Conversaciones que más consumen" })).toBeVisible();
       await expect(app.getByRole("heading", { name: "Precios por modelo" })).toBeVisible();
       if (esCelular(app.viewportSize()?.width)) await expect(app.locator("table:visible")).toHaveCount(0);
       expect(await desplazamientoHorizontal(app)).toBe(0);
