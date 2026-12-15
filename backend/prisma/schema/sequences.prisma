@@ -1,0 +1,90 @@
+// Módulo sequences (E1): series de mensajes con esperas por días. Las referencias a tablas de otros módulos
+// (persona, canal, etiqueta) son identificadores sin relación: este módulo no toca tablas ajenas.
+
+enum SequenceEnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  STOPPED
+  FAILED
+}
+
+enum SequenceStopReason {
+  /// El contacto respondió
+  REPLIED
+  /// Una persona lo sacó de la secuencia
+  MANUAL
+  /// El contacto pidió no recibir más mensajes
+  OPTED_OUT
+  BLOCKED
+}
+
+enum SequenceEnrollSource {
+  MANUAL
+  TAG
+  FLOW
+}
+
+model Sequence {
+  id          String    @id @default(cuid())
+  accountId   String
+  name        String
+  /// Una secuencia nace apagada: nadie recibe nada hasta que una persona la enciende
+  isActive    Boolean   @default(false)
+  /// Etiqueta que inscribe sola a quien la recibe después de encender la secuencia
+  tagId       String?
+  /// Canal desde el que sale; sin él, el primer canal de WhatsApp conectado
+  channelId   String?
+  /// Cuándo se encendió por última vez: solo entran por etiqueta quienes la recibieron después
+  activatedAt DateTime?
+  /// Hasta dónde se revisó la etiqueta: la siguiente vuelta sigue desde ahí
+  tagScanAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  steps       SequenceStep[]
+  enrollments SequenceEnrollment[]
+
+  @@index([accountId, isActive])
+}
+
+model SequenceStep {
+  id               String   @id @default(cuid())
+  accountId        String
+  sequenceId       String
+  /// Orden desde 0
+  position         Int
+  /// Días que se espera antes de este paso (desde el paso anterior o desde la inscripción)
+  waitDays         Int      @default(0)
+  /// Texto que sale si el contacto escribió hace menos de 24 horas
+  text             String
+  /// Plantilla aprobada que sale si pasaron más de 24 horas
+  templateName     String
+  templateLanguage String?
+
+  sequence Sequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+
+  @@unique([sequenceId, position])
+}
+
+model SequenceEnrollment {
+  id          String                   @id @default(cuid())
+  accountId   String
+  sequenceId  String
+  personId    String
+  status      SequenceEnrollmentStatus @default(ACTIVE)
+  source      SequenceEnrollSource
+  /// Próximo paso por enviar (posición)
+  stepIndex   Int                      @default(0)
+  nextRunAt   DateTime
+  stopReason  SequenceStopReason?
+  lastError   String?
+  startedAt   DateTime                 @default(now())
+  lastSentAt  DateTime?
+  finishedAt  DateTime?
+
+  sequence Sequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextRunAt])
+  @@index([accountId, personId])
+  @@index([sequenceId, status])
+}
