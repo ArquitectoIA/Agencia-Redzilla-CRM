@@ -4,7 +4,7 @@ import { abrir, expect, test } from "./fixtures";
  * La sección «Agente de IA» ordenada en pestañas, con los dos roles claros: la IA que atiende al cliente (chatbot) y la que
  * trabaja por dentro. Cada pestaña muestra una sola cosa. El servidor es el de pruebas; aquí se mira la organización.
  */
-const PESTANAS = ["Resumen", "Atención al cliente", "Trabajo interno y aprendizaje", "Proveedores", "Consumo y límites"];
+const PESTANAS = ["Resumen", "Atención al cliente", "Trabajo interno y aprendizaje", "Tu IA", "Consumo"];
 
 test.describe("Agente de IA en pestañas (dueño)", () => {
   test.use({ rol: "propietario" });
@@ -41,15 +41,15 @@ test.describe("Agente de IA en pestañas (dueño)", () => {
     await expect(app.getByTestId("aprendizaje-interno")).toContainText("lee todas las conversaciones");
     await expect(app.getByRole("heading", { name: "Instrucciones y conocimiento" })).toHaveCount(0);
 
-    await app.getByRole("tab", { name: "Consumo y límites" }).click();
-    await expect(app.getByRole("heading", { name: "Control de gasto" })).toBeVisible();
-    await expect(app.getByRole("heading", { name: "Consumo del mes" })).toBeVisible();
+    await app.getByRole("tab", { name: "Consumo" }).click();
+    await expect(app.getByTestId("consumo-ia")).toBeVisible();
+    await expect(app.getByRole("heading", { name: "Consumo del mes" })).toBeHidden();
     await expect(app.getByTestId("entrenamiento")).toHaveCount(0);
   });
 
   test("la pestaña queda en la dirección y abrir esa dirección la muestra directamente", async ({ app }) => {
     await abrir(app, "/agente-ia");
-    await app.getByRole("tab", { name: "Consumo y límites" }).click();
+    await app.getByRole("tab", { name: "Consumo" }).click();
     await expect(app).toHaveURL(/pestana=consumo/);
     await abrir(app, "/agente-ia?pestana=atencion");
     await expect(app.getByRole("tab", { name: "Atención al cliente" })).toHaveAttribute("aria-selected", "true");
@@ -67,7 +67,7 @@ test.describe("Agente de IA en pestañas (dueño)", () => {
     await expect(guardar).toBeDisabled();
     await app.getByPlaceholder("Cercano, profesional, tutea…").fill("Cercano y claro");
     await expect(guardar).toBeEnabled();
-    await app.getByRole("tab", { name: "Consumo y límites" }).click();
+    await app.getByRole("tab", { name: "Consumo" }).click();
     await expect(guardar).toBeEnabled();
   });
 });
@@ -78,7 +78,7 @@ test.describe("Agente de IA en pestañas (gerente y asesor)", () => {
 
     test("ve las pestañas menos «Proveedores»", async ({ app }) => {
       await abrir(app, "/agente-ia");
-      await expect(app.getByRole("tablist", { name: "Secciones de Redzy" }).getByRole("tab")).toHaveText(PESTANAS.filter((p) => p !== "Proveedores"));
+      await expect(app.getByRole("tablist", { name: "Secciones de Redzy" }).getByRole("tab")).toHaveText(PESTANAS.filter((p) => p !== "Tu IA"));
     });
   });
 

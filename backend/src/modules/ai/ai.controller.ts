@@ -8,6 +8,8 @@ import { AiUsageService } from './ai-usage.service.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiProvidersService, MAX_PASOS_CADENA } from './ai-providers.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
+import { AiQuestionsService } from './ai-questions.service.js';
+import { MAX_ANSWER_LENGTH } from './questions.js';
 import { PlatformAiKeysService } from './platform-ai-keys.service.js';
 import { CurrentUser, type AuthUser } from '../../common/decorators/auth.decorators.js';
 import { MAX_LESSON_LENGTH } from './lessons.js';
@@ -30,6 +32,8 @@ const chainSchema = z.object({
 });
 
 const decideSchema = z.object({ action: z.enum(['approve', 'discard', 'disable']), text: z.string().max(MAX_LESSON_LENGTH * 2).optional() });
+
+const answerSchema = z.object({ answer: z.string().trim().min(1).max(MAX_ANSWER_LENGTH) });
 
 const correctSchema = z.object({ feedback: z.string().trim().min(1).max(MAX_LESSON_LENGTH), asLesson: z.boolean().default(false) });
 
@@ -69,6 +73,7 @@ export class AiController {
     private readonly suggestions: AiSuggestionsService,
     private readonly providersService: AiProvidersService,
     private readonly lessons: AiLessonsService,
+    private readonly questions: AiQuestionsService,
   ) {}
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
@@ -173,6 +178,30 @@ export class AiController {
     return this.lessons.decide(id, body.action, body.text);
   }
 
+  /** Preguntas que la IA no supo responder: pendientes y las últimas resueltas. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('questions')
+  listQuestions() {
+    return this.questions.list();
+  }
+
+  /** Escribir la respuesta: queda como lección por aprobar. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post('questions/:id/answer')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @HttpCode(200)
+  answerQuestion(@Param('id') id: string, @Body({ schema: answerSchema }) body: { answer: string }) {
+    return this.questions.answer(id, body.answer);
+  }
+
+  /** Quitar una pregunta de la lista sin crear lección. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post('questions/:id/discard')
+  @HttpCode(200)
+  discardQuestion(@Param('id') id: string) {
+    return this.questions.discard(id);
+  }
+
   /** Acierto de la IA sobre las últimas propuestas resueltas, para decidir cuándo pasar a modo activo. */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER', 'ADVISOR', 'VIEWER')
   @Get('training')
@@ -194,6 +223,12 @@ export class AiController {
   @HttpCode(200)
   summarize(@Param('id') id: string) {
     return this.agent.summarize(id);
+  }
+
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('daily-use')
+  dailyUse() {
+    return this.agent.dailyUse();
   }
 
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')

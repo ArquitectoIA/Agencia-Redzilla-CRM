@@ -8,6 +8,9 @@ import { formatNumber, formatUsd } from "@/lib/format";
 import type { AgentConfig, AgentConfigUpdate, UsageReport, PreviewResult } from "../api/ai-agent.service";
 import { EntrenamientoCard } from "./entrenamiento-card";
 import { LeccionesCard } from "./lecciones-card";
+import { PreguntasCard } from "./preguntas-card";
+import { Avanzado } from "./avanzado";
+import { ConsumoIa } from "./consumo-ia";
 import { ROLES } from "./proveedores-card";
 import type { PestanaId } from "./pestanas-agente";
 
@@ -28,13 +31,14 @@ function modoDeAtencion(v: AgentConfig) {
   return v.autoReply ? "Atiende solo y entrega a un asesor cuando hace falta." : "Solo sugiere respuestas al asesor.";
 }
 
-function Barra({ cfg, v }: { cfg: AgentConfig; v: AgentConfig }) {
+/** La barra en dólares del tope mensual: solo en «Avanzado», para las cuentas que ya fijaron un tope. */
+function BarraDolares({ cfg, v }: { cfg: AgentConfig; v: AgentConfig }) {
   const pct = v.monthlyBudgetUsd ? Math.min(100, (cfg.monthSpendUsd / v.monthlyBudgetUsd) * 100) : 0;
   return (
     <div>
       <div className="mb-1.5 flex justify-between text-[13px]">
         <span className="flex items-center gap-1.5">
-          <Wallet className="size-4 text-muted" /> Este mes
+          <Wallet className="size-4 text-muted" /> Gasto del mes
         </span>
         <span className="font-semibold tabular">
           {formatUsd(cfg.monthSpendUsd, 2)} {v.monthlyBudgetUsd ? `de ${formatUsd(v.monthlyBudgetUsd, 0)}` : ""}
@@ -49,14 +53,14 @@ function Barra({ cfg, v }: { cfg: AgentConfig; v: AgentConfig }) {
 
 /** Resumen: el estado general y los dos roles de la IA, uno junto al otro, para entender de un vistazo qué hace cada una. */
 export function PanelResumen({ ctx, ir }: { ctx: ContextoAgente; ir: (p: PestanaId) => void }) {
-  const { cfg, v, set, canEdit } = ctx;
+  const { v, set, canEdit } = ctx;
   return (
     <div className="space-y-6">
       <Card className="flex flex-wrap items-center gap-5 p-5">
         <Mascot pose="trabajando" size={84} />
         <div className="min-w-48 flex-1">
           <p className="font-display text-lg font-bold">{v.name}</p>
-          <p className="text-sm text-muted">{v.enabled ? "Tú decides qué hace Redzy y con qué proveedores de IA trabaja." : "Apagado en toda la cuenta."}</p>
+          <p className="text-sm text-muted">{v.enabled ? "Un agente por cuenta. Tú decides qué hace Redzy." : "Apagado en toda la cuenta."}</p>
         </div>
         <label className="flex items-center gap-3 text-sm font-medium">
           Encendido <Switch checked={v.enabled} onCheckedChange={(x) => set("enabled", x)} disabled={!canEdit} label="Redzy encendido" />
@@ -91,9 +95,7 @@ export function PanelResumen({ ctx, ir }: { ctx: ContextoAgente; ir: (p: Pestana
         </Card>
       </div>
 
-      <Card className="p-5">
-        <Barra cfg={cfg} v={v} />
-      </Card>
+      <ConsumoIa />
     </div>
   );
 }
@@ -180,10 +182,13 @@ export function PanelAtencion({ ctx, probar, mensaje, setMensaje }: { ctx: Conte
                 Puntaje <b>{probar.data.score}</b> · {probar.data.handoff ? <Badge tone="brand">Pasa a asesor: {probar.data.handoffReason}</Badge> : <Badge>Sigue Redzy</Badge>}
               </p>
               <p className="text-muted">{probar.data.summary}</p>
-              <p className="text-[11px] text-muted">
-                {probar.data.model}
-                {probar.data.isFallback ? " (respaldo)" : ""} · {formatUsd(probar.data.costUsd, 5)}
-              </p>
+              <details data-testid="probar-avanzado" className="text-[11px] text-muted">
+                <summary className="flex min-h-11 cursor-pointer items-center">Avanzado</summary>
+                <p>
+                  {probar.data.model}
+                  {probar.data.isFallback ? " (respaldo)" : ""} · {formatUsd(probar.data.costUsd, 5)}
+                </p>
+              </details>
             </div>
           ) : null}
         </div>
@@ -210,70 +215,73 @@ export function PanelAprendizaje() {
           Con lo que lee propone lecciones: tú las apruebas con un clic y Redzy las usa con tus clientes desde ese momento.
         </p>
       </Card>
+      <PreguntasCard />
       <LeccionesCard />
       <EntrenamientoCard />
     </div>
   );
 }
 
-/** Consumo y límites: cuánto se gasta, el tope mensual y el desglose por modelo y tarea. */
+/** Consumo: el porcentaje de la IA de hoy, en simple; el tope en dólares, los modelos y los tokens quedan en «Avanzado». */
 export function PanelConsumo({ ctx, usage }: { ctx: ContextoAgente; usage?: UsageReport }) {
   const { cfg, v, set, canEdit } = ctx;
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Card className="h-fit">
-        <CardHeader title="Control de gasto" description="Cada cuenta decide cuánto gastar en IA y cuándo parar" />
-        <div className="space-y-4 p-5">
-          <Barra cfg={cfg} v={v} />
-          <Field label="Tope mensual (USD)" hint="Al llegar al tope, las conversaciones pasan a un asesor.">
-            <Input type="number" min={0} value={v.monthlyBudgetUsd ?? ""} onChange={(e) => set("monthlyBudgetUsd", e.target.value === "" ? null : Number(e.target.value))} disabled={!canEdit} placeholder="Sin tope" />
-          </Field>
-        </div>
-      </Card>
-
-      <div className="space-y-6">
-        {usage ? (
-          <Card>
-            <CardHeader title="Consumo del mes" description="Por modelo y por tarea" />
-            <div className="space-y-4 p-5 text-[13px]">
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-surface-2 p-2">
-                  <p className="text-[11px] text-muted">Llamadas</p>
-                  <p className="font-bold tabular">{formatNumber(usage.totals.calls)}</p>
-                </div>
-                <div className="rounded-xl bg-surface-2 p-2">
-                  <p className="text-[11px] text-muted">Tokens</p>
-                  <p className="font-bold tabular">{formatNumber(usage.totals.inputTokens + usage.totals.outputTokens)}</p>
-                </div>
-                <div className="rounded-xl bg-surface-2 p-2">
-                  <p className="text-[11px] text-muted">Respaldo</p>
-                  <p className="font-bold tabular">{usage.totals.fallbackCalls}</p>
-                </div>
-              </div>
-              {usage.byModel.map((m) => (
-                <div key={m.model} className="flex justify-between">
-                  <span className="font-mono text-[12px]">{m.model}</span>
-                  <span className="tabular">
-                    {formatUsd(m.costUsd)} · {m.calls}
-                  </span>
-                </div>
-              ))}
-              <div className="flex flex-wrap gap-1.5 border-t border-border pt-3">
-                {usage.byTask.map((t) => (
-                  <Badge key={t.task}>
-                    {TASK_LABEL[t.task] ?? t.task}: {formatUsd(t.costUsd, 3)}
-                  </Badge>
-                ))}
-              </div>
+    <div className="space-y-6">
+      <ConsumoIa />
+      <Avanzado testId="avanzado-consumo" ayuda="Tope en dólares y detalle por modelo">
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card className="h-fit">
+            <CardHeader title="Tope mensual en dólares" description="Para quien ya fijó un tope de gasto. Al llegar, las conversaciones pasan a un asesor." />
+            <div className="space-y-4 p-5">
+              <BarraDolares cfg={cfg} v={v} />
+              <Field label="Tope mensual (USD)" hint="Vacío: sin tope.">
+                <Input type="number" inputMode="decimal" min={0} value={v.monthlyBudgetUsd ?? ""} onChange={(e) => set("monthlyBudgetUsd", e.target.value === "" ? null : Number(e.target.value))} disabled={!canEdit} placeholder="Sin tope" />
+              </Field>
             </div>
           </Card>
-        ) : null}
+          {usage ? (
+            <Card>
+              <CardHeader title="Consumo del mes" description="Por modelo y por tarea" />
+              <div className="space-y-4 p-5 text-[13px]">
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl bg-surface-2 p-2">
+                    <p className="text-[11px] text-muted">Llamadas</p>
+                    <p className="font-bold tabular">{formatNumber(usage.totals.calls)}</p>
+                  </div>
+                  <div className="rounded-xl bg-surface-2 p-2">
+                    <p className="text-[11px] text-muted">Tokens</p>
+                    <p className="font-bold tabular">{formatNumber(usage.totals.inputTokens + usage.totals.outputTokens)}</p>
+                  </div>
+                  <div className="rounded-xl bg-surface-2 p-2">
+                    <p className="text-[11px] text-muted">Respaldo</p>
+                    <p className="font-bold tabular">{usage.totals.fallbackCalls}</p>
+                  </div>
+                </div>
+                {usage.byModel.map((m) => (
+                  <div key={m.model} className="flex justify-between gap-3">
+                    <span className="min-w-0 break-all font-mono text-[12px]">{m.model}</span>
+                    <span className="shrink-0 tabular">
+                      {formatUsd(m.costUsd)} · {m.calls}
+                    </span>
+                  </div>
+                ))}
+                <div className="flex flex-wrap gap-1.5 border-t border-border pt-3">
+                  {usage.byTask.map((t) => (
+                    <Badge key={t.task}>
+                      {TASK_LABEL[t.task] ?? t.task}: {formatUsd(t.costUsd, 3)}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            </Card>
+          ) : null}
+        </div>
+      </Avanzado>
 
-        <Card className="flex items-start gap-3 p-4 text-[13px] text-muted">
-          <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
-          <p>Las llaves se guardan cifradas (AES-256-GCM) y nunca se muestran completas. Redzy se limita al negocio de la cuenta, como exige la política de Meta.</p>
-        </Card>
-      </div>
+      <Card className="flex items-start gap-3 p-4 text-[13px] text-muted">
+        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" />
+        <p>Tus llaves se guardan cifradas y nunca se muestran completas. Redzy se limita al negocio de la cuenta, como exige la política de Meta.</p>
+      </Card>
     </div>
   );
 }

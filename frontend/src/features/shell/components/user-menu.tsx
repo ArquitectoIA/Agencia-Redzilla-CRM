@@ -59,7 +59,7 @@ export function UserMenu({
                 <div key={g.id}>
                   <DropdownLabel>{g.titulo}</DropdownLabel>
                   {g.items.map((item) => (
-                    <DropdownItem key={item.href} onSelect={() => router.push(item.href)}>
+                    <DropdownItem key={item.href} onSelect={() => router.push(item.href)} className="min-h-11">
                       <item.icon />
                       {item.label}
                     </DropdownItem>

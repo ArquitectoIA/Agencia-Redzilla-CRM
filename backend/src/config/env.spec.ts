@@ -1,5 +1,6 @@
 import { parseEnv } from './env.js';
 
+const bold = { BOLD_SECRET_KEY: 'bold-secret' };
 const base = {
   DATABASE_URL: 'postgresql://x:x@localhost:5433/x',
   JWT_ACCESS_SECRET: 'a'.repeat(32),
@@ -31,12 +32,12 @@ describe('parseEnv: secreto de firma de Meta (A4, A5)', () => {
   });
 
   it('A4: en producción con META_APP_SECRET arranca y lo guarda sin espacios sobrantes', () => {
-    const parsed = parseEnv({ ...base, NODE_ENV: 'production', META_APP_SECRET: ' s3cret ' });
+    const parsed = parseEnv({ ...base, NODE_ENV: 'production', ...bold, META_APP_SECRET: ' s3cret ' });
     expect(parsed.META_APP_SECRET).toBe('s3cret');
   });
 
   it('A4: en producción se niega a arrancar si alguien activa ALLOW_UNSIGNED_WEBHOOKS', () => {
-    expect(() => parseEnv({ ...base, NODE_ENV: 'production', META_APP_SECRET: 's3cret', ALLOW_UNSIGNED_WEBHOOKS: 'true' })).toThrow(
+    expect(() => parseEnv({ ...base, NODE_ENV: 'production', ...bold, META_APP_SECRET: 's3cret', ALLOW_UNSIGNED_WEBHOOKS: 'true' })).toThrow(
       /ALLOW_UNSIGNED_WEBHOOKS/,
     );
   });
@@ -86,12 +87,12 @@ describe('parseEnv: claves VAPID de los avisos push', () => {
   const vapid = { VAPID_PUBLIC_KEY: 'pub', VAPID_PRIVATE_KEY: 'priv', VAPID_SUBJECT: 'mailto:equipo@redzilla.co' };
 
   it('sin ninguna variable arranca y los avisos quedan apagados', () => {
-    const parsed = parseEnv({ ...base, NODE_ENV: 'production', META_APP_SECRET: 's3cret' });
+    const parsed = parseEnv({ ...base, NODE_ENV: 'production', ...bold, META_APP_SECRET: 's3cret' });
     expect(parsed.VAPID_PUBLIC_KEY).toBe('');
   });
 
   it('con las tres arranca, también en producción', () => {
-    expect(() => parseEnv({ ...base, NODE_ENV: 'production', META_APP_SECRET: 's3cret', ...vapid })).not.toThrow();
+    expect(() => parseEnv({ ...base, NODE_ENV: 'production', ...bold, META_APP_SECRET: 's3cret', ...vapid })).not.toThrow();
   });
 
   it('con un https:// como contacto también vale', () => {
@@ -115,7 +116,7 @@ describe('parseEnv: claves VAPID de los avisos push', () => {
 describe('parseEnv: publicación de la documentación de la API pública (F11, F13)', () => {
   it('por defecto la documentación de /v1 está publicada, también en producción', () => {
     expect(parseEnv({ ...base }).PUBLIC_API_DOCS).toBe(true);
-    expect(parseEnv({ ...base, NODE_ENV: 'production', META_APP_SECRET: 's3cret' }).PUBLIC_API_DOCS).toBe(true);
+    expect(parseEnv({ ...base, NODE_ENV: 'production', ...bold, META_APP_SECRET: 's3cret' }).PUBLIC_API_DOCS).toBe(true);
   });
 
   it('solo el texto «false» la apaga, sin importar mayúsculas ni espacios', () => {
@@ -149,5 +150,24 @@ describe('parseEnv: cola y conexiones del motor de difusiones (T10)', () => {
     expect(() => parseEnv({ ...base, DB_POOL_MAX: '11' })).toThrow(/DB_POOL_MAX/);
     expect(() => parseEnv({ ...base, DB_POOL_MAX: '5' })).toThrow(/DB_POOL_MAX/);
     expect(parseEnv({ ...base, DB_POOL_MAX: '12' }).DB_POOL_MAX).toBe(12);
+  });
+});
+
+describe('parseEnv: llave secreta de Bold (A3)', () => {
+  const prod = { ...base, NODE_ENV: 'production', META_APP_SECRET: 's3cret' };
+  it('en producción sin BOLD_SECRET_KEY se niega a arrancar', () => {
+    expect(() => parseEnv(prod)).toThrow(/BOLD_SECRET_KEY/);
+    expect(() => parseEnv({ ...prod, BOLD_SECRET_KEY: '   ' })).toThrow(/BOLD_SECRET_KEY/);
+  });
+  it('en producción con la llave arranca y la guarda sin espacios', () => {
+    expect(parseEnv({ ...prod, BOLD_SECRET_KEY: ' k ' }).BOLD_SECRET_KEY).toBe('k');
+  });
+  it('en producción no se permite el modo de pruebas de Bold', () => {
+    expect(() => parseEnv({ ...prod, BOLD_SECRET_KEY: 'k', BOLD_SANDBOX: 'true' })).toThrow(/BOLD_SANDBOX/);
+  });
+  it('fuera de producción las llaves de Bold son opcionales y el modo de pruebas vale', () => {
+    const p = parseEnv({ ...base, BOLD_SANDBOX: 'true' });
+    expect(p.BOLD_SANDBOX).toBe(true);
+    expect(p.BOLD_SECRET_KEY).toBe('');
   });
 });

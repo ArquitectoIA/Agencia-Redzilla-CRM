@@ -9,8 +9,8 @@ export const PESTANAS: { id: PestanaId; etiqueta: string }[] = [
   { id: "resumen", etiqueta: "Resumen" },
   { id: "atencion", etiqueta: "Atención al cliente" },
   { id: "aprendizaje", etiqueta: "Trabajo interno y aprendizaje" },
-  { id: "proveedores", etiqueta: "Proveedores" },
-  { id: "consumo", etiqueta: "Consumo y límites" },
+  { id: "proveedores", etiqueta: "Tu IA" },
+  { id: "consumo", etiqueta: "Consumo" },
 ];
 
 /** Una pestaña pedida por la dirección solo vale si existe y la persona puede verla; si no, se abre «Resumen». */

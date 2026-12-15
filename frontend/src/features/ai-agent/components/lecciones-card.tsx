@@ -27,7 +27,7 @@ function Pendiente({ lesson, puede }: { lesson: Lesson; puede: boolean }) {
         <p className="text-[13.5px] leading-snug">{lesson.text}</p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        {lesson.origin === "CORRECTION" ? <Badge>corrección del equipo</Badge> : <Badge tone="brand">propuesta por Redzy</Badge>}
+        {lesson.origin === "CORRECTION" ? <Badge>corrección del equipo</Badge> : lesson.origin === "QUESTION" ? <Badge>respuesta a una pregunta</Badge> : <Badge tone="brand">propuesta por Redzy</Badge>}
         {puede ? (
           <div className="ml-auto flex flex-wrap gap-1.5">
             <Button size="sm" variant="primary" onClick={aprobar} loading={decidir.isPending} disabled={editando && !texto.trim()}>

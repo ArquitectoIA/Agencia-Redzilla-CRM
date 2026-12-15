@@ -335,7 +335,7 @@ test.describe("Conecta tu IA (otros cargos)", () => {
     await expect(app.getByRole("heading", { name: "Redzy", exact: true, level: 1 })).toBeVisible();
     await expect(app.getByTestId("conecta-tu-ia")).toHaveCount(0);
     await expect(app.getByTestId("guia-conectar-ia")).toHaveCount(0);
-    await expect(app.getByRole("tab", { name: "Proveedores" })).toHaveCount(0);
+    await expect(app.getByRole("tab", { name: "Tu IA" })).toHaveCount(0);
   });
 });
 

@@ -109,6 +109,18 @@ export class AiLessonsService {
     }
   }
 
+  /** La respuesta a una pregunta sin respuesta: queda por aprobar. Si ya existía una igual, no se repite. */
+  async addFromQuestion(accountId: string, userId: string, text: string) {
+    const clean = normalize(text);
+    if (!clean || clean.length > MAX_LESSON_LENGTH) throw new BadRequestException(`La lección debe tener entre 1 y ${MAX_LESSON_LENGTH} caracteres`);
+    try {
+      return await this.prisma.aiLesson.create({ data: { accountId, text: clean, textKey: lessonKey(clean), origin: 'QUESTION', createdById: userId } });
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2002') return null;
+      throw err;
+    }
+  }
+
   async decide(id: string, action: LessonAction, text?: string) {
     const { accountId, userId } = TenantContext.current();
     const lesson = await this.prisma.aiLesson.findFirst({ where: { id, accountId } });

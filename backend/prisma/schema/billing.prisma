@@ -1,0 +1,31 @@
+/// A3 · Cobros de la suscripción de una cuenta con Bold (no son cobros a contactos: eso es PersonPayment).
+/// Nace PENDING al tocar «Pagar» y solo el aviso de Bold, con la firma verificada, lo pasa a APPROVED o REJECTED.
+model SubscriptionPayment {
+  id            String    @id @default(cuid())
+  accountId     String
+  /// Referencia que viaja a Bold y vuelve en su aviso: así se sabe de qué cuenta es el pago.
+  reference     String    @unique
+  /// PENDING | APPROVED | REJECTED | MISMATCH (Bold avisó otro valor: no se activa y queda a la vista para revisarlo)
+  status        String    @default("PENDING")
+  /// Valor en pesos colombianos; el aviso debe traer exactamente este total o no se activa nada.
+  amountCop     Int
+  /// Meses que cubre el pago.
+  months        Int       @default(1)
+  boldPaymentId String?
+  /// Identificador del aviso de Bold que lo resolvió: único, para que un aviso repetido no sume dos meses.
+  boldEventId   String?   @unique
+  checkoutUrl   String?
+  /// Periodo que cubre un pago aprobado.
+  periodStart   DateTime?
+  periodEnd     DateTime?
+  paidAt        DateTime?
+  failureReason String?
+  /// Cuándo se envió el recibo por correo (queda vacío mientras no haya servicio de correo).
+  receiptSentAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+}

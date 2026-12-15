@@ -108,3 +108,6 @@ export function tituloDeRuta(pathname: string): string | undefined {
   const todas = [...PRIMARY_NAV, ...SECONDARY_NAV, ...PLATFORM_NAV];
   return todas.find((i) => pathname === i.href || pathname.startsWith(`${i.href}/`))?.label;
 }
+
+/** El bloque del administrador de la plataforma: el celular lo suma al menú «Perfil» (solo si `isPlatformAdmin`). */
+export const GRUPO_PLATAFORMA: GrupoMenu = { id: "plataforma", titulo: "Administrador", items: PLATFORM_NAV };

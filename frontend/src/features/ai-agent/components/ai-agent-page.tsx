@@ -11,6 +11,7 @@ import type { AgentConfig, AgentConfigUpdate } from "../api/ai-agent.service";
 import { EntrenamientoCard } from "./entrenamiento-card";
 import { PanelAprendizaje, PanelAtencion, PanelConsumo, PanelResumen, type ContextoAgente } from "./paneles-agente";
 import { PESTANAS, PestanasAgente, pestanaValida, type PestanaId } from "./pestanas-agente";
+import { Avanzado } from "./avanzado";
 import { ConectaTuIaCard } from "./conecta-tu-ia-card";
 import { ProveedoresCard } from "./proveedores-card";
 
@@ -91,8 +92,10 @@ function AiAgentCompleta() {
         {activa === "proveedores" ? (
           <div className="space-y-6">
             <ConectaTuIaCard />
-            <ProveedoresCard role="ATENCION" />
-            <ProveedoresCard role="INTERNO" />
+            <Avanzado testId="avanzado-proveedores" ayuda="Proveedores y modelos con los que Redzy atiende y trabaja por dentro">
+              <ProveedoresCard role="ATENCION" />
+              <ProveedoresCard role="INTERNO" />
+            </Avanzado>
           </div>
         ) : null}
         {activa === "consumo" ? <PanelConsumo ctx={ctx} usage={usage} /> : null}
