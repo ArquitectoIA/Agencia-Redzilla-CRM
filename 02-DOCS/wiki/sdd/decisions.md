@@ -341,3 +341,10 @@ Options    — (a) leer la base en cada llamada; (b) guardar en la base y manten
 Decision   — (b). Tabla `PlatformAiKey` (una fila por proveedor y puesto: principal o respaldo; cifrada AES-256-GCM; solo se guarda a la vista el final) y `PlatformAiKeyChange` (quién puso, quitó o probó cada llave; nunca guarda la llave). Orden de uso decidido por la persona responsable: llave principal del panel, respaldo del panel y, al final, la del servidor. La pausa por fallo ahora distingue la llave. Los topes por plan siguen en `PlanAiCap` (D5); D6 los edita desde `admin/ai/platform/plan-caps`.
 Why        — El PRD (M15) pide que el equipo ponga, pruebe y cambie las llaves sin tocar el servidor, y que nunca se muestren completas (reglas 7 y 10).
 Pendiente  — Acordar con Fabián (A7) que no cree otra tabla de ajustes de plataforma; con Edwin (A6) que los topes sigan en `PlanAiCap`; con Diego (U8, G3) la entrada en el menú del celular y el uso de `PlatformAiKeyChange` en la auditoría.
+
+## 2026-12-14 — U7: un solo nombre, «Redzy»  (feature: u7-un-solo-nombre)
+Context    — Convivían «Bot», «IA», «Agente» y «Redzy» para lo mismo. Las agencias pueden tener marca propia y cada cuenta puede ponerle nombre a su agente.
+Options    — (a) las agencias con marca propia ven su marca; (b) todas ven «Redzy». Alcance: (c) solo bandeja, menú y pantalla de IA; (d) todo el producto.
+Decision   — (b) y (d), elegidas por la persona responsable. No cambian: el nombre que la cuenta puso a su agente, «Bot» de los flujos automáticos, «IA» como tecnología (proveedores, llaves, gasto), el panel interno ni las páginas de ingreso y privacidad. Las notas ya guardadas conservan el texto viejo.
+Why        — La tarea se da por hecha cuando la IA se llama Redzy en todo el producto.
+Pendiente  — D1 y U9 (asistente Redzy con sitio fijo) deben decidir cómo conviven con la entrada «Redzy» del menú, que hoy abre la configuración de la IA.
