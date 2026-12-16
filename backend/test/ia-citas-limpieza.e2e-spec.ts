@@ -18,7 +18,7 @@ describe('Limpieza del texto interno ya guardado', () => {
   let conversationId = '';
 
   beforeAll(async () => {
-    accountId = (await prisma.account.findFirstOrThrow()).id;
+    accountId = (await prisma.account.findFirstOrThrow({ where: { conversations: { some: {} } }, orderBy: { createdAt: 'asc' } })).id;
     const { channelId } = await prisma.conversation.findFirstOrThrow({ where: { accountId } });
     const qualification = [
       { key: 'necesidad', answer: 'Consulta de precios', quote: SUCIO, source: 'ai' },
