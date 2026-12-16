@@ -66,7 +66,7 @@ export function SeccionDeEtiquetasDelSistema({ etiquetas, elegidas, onAlternar, 
   if (!etiquetas?.length) return null;
   return (
     <Seccion id="sistema" titulo="Etiquetas del sistema" marcadas={elegidas.length} onQuitar={onQuitar}>
-      <p className="px-2.5 pb-1 text-[11.5px] leading-snug text-muted">Las pone la IA sola. Puedes cambiarles el nombre y el color.</p>
+      <p className="px-2.5 pb-1 text-[11.5px] leading-snug text-muted">Las pone Redzy automáticamente. Puedes cambiarles el nombre y el color.</p>
       {etiquetas.map((t) => (
         <button key={t.id} type="button" aria-pressed={elegidas.includes(t.id)} onClick={() => onAlternar(t.id)} className={FILA}>
           <Sparkles aria-hidden className="size-[18px] shrink-0" strokeWidth={2} style={{ color: t.color }} />

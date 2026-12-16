@@ -54,12 +54,12 @@ async function abrirChat(page: Page) {
   await expect(caja(page)).toBeVisible();
 }
 
-test.describe("Respuesta propuesta por la IA en el chat", () => {
+test.describe("Respuesta propuesta por Redzy en el chat", () => {
   test("aparece en el cuadro con su etiqueta y no se envía sola", async ({ app }) => {
     const estado = { propuesta: true, descartes: 0, envios: 0 };
     await prepararChat(app, estado);
     await abrirChat(app);
-    await expect(app.getByTestId("propuesta-ia")).toContainText("Respuesta propuesta por la IA");
+    await expect(app.getByTestId("propuesta-ia")).toContainText("Respuesta propuesta por Redzy");
     await expect(caja(app)).toHaveValue(PROPUESTA);
     expect(estado.envios).toBe(0);
   });

@@ -58,7 +58,7 @@ export function NuevaEtiqueta({ open, onOpenChange, delSistema = false }: { open
   }
 
   return (
-    <Dialog open={open} onOpenChange={cerrar} title={delSistema ? "Nueva etiqueta del sistema" : "Nueva etiqueta"} description={delSistema ? "Ponle nombre y color. La IA la podrá usar sola, y tú también a mano." : "Ponle nombre y color, y elige a quién se la pones (opcional)."} className="max-w-md">
+    <Dialog open={open} onOpenChange={cerrar} title={delSistema ? "Nueva etiqueta del sistema" : "Nueva etiqueta"} description={delSistema ? "Ponle nombre y color. Redzy la podrá usar por su cuenta, y tú también a mano." : "Ponle nombre y color, y elige a quién se la pones (opcional)."} className="max-w-md">
       <div className="space-y-4">
         <div className="space-y-2">
           <Input value={nombre} onChange={(e) => setNombre(e.target.value)} onKeyDown={(e) => e.key === "Enter" && crear()} placeholder="Ej.: 💰 Por pagar" maxLength={40} aria-label={delSistema ? "Nombre de la nueva etiqueta del sistema" : "Nombre de la nueva etiqueta"} autoFocus />

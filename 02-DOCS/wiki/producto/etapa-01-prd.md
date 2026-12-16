@@ -1,6 +1,6 @@
 # PRD · Etapa 01 · Plan Básico de Redzy
 
-Actualizado el 13 de diciembre de 2026. Versión visual, con las propuestas de pantalla: [etapa-01/prd.html](etapa-01/prd.html). Reparto del trabajo: [Tareas](etapa-01-tareas.md).
+Actualizado el 14 de diciembre de 2026. Versión visual, con las propuestas de pantalla: [etapa-01/prd.html](etapa-01/prd.html). Reparto del trabajo: [Tareas](etapa-01-tareas.md).
 
 > Este archivo se genera desde `etapa-01/datos.mjs`. Para cambiarlo, editar ese archivo y correr `node 02-DOCS/wiki/producto/etapa-01/generar.mjs`.
 
@@ -13,7 +13,7 @@ El Básico cuesta 80.000 pesos al mes, se prueba gratis 5 días y se cobra solo 
 | Números de WhatsApp | 1 | Definido |
 | Personas del equipo | 3 | Por confirmar |
 | Contactos activos al mes | 5.000 | Por confirmar |
-| IA incluida | IA de arranque con tope diario; llave propia sin tope de Redzy | Tope por confirmar |
+| IA incluida | IA de arranque con tope diario; llave propia sin tope de Redzy | 400 al día |
 
 ## 2. El recorrido del cliente
 
@@ -57,17 +57,17 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 | M2 · Prueba, suscripción y pago | Se construye | A2, A3, A5 |
 | M3 · Cuenta bloqueada | Se construye | A4 |
 | M4 · Bienvenida, tour y primeros pasos | Se construye | C1, C2, C4, U5, U10 |
-| M5 · Conexión de WhatsApp | Se construye | B0, B1, B2, B3, U3 |
-| M6 · Bandeja de chats | Ya existe | C3, U7 |
-| M7 · Contactos, embudo y seguimientos | Ya existe | U2, U11 |
-| M8 · Plantillas, difusiones, flujos y secuencias | Existe y se amplía | E1, E2, U4, U12 |
+| M5 · Conexión de WhatsApp | Se construye | B1, B2, B3, U3 |
+| M6 · Bandeja de chats | Ya existe | U7 |
+| M7 · Contactos, embudo y seguimientos | Ya existe |  |
+| M8 · Plantillas, difusiones, flujos y secuencias | Existe y se amplía | E2, U12 |
 | M9 · Redzy, el asistente | Se construye | D1, D2, U9 |
-| M10 · IA de la cuenta | Existe y se amplía | D5, D3, D4, U1, U6 |
+| M10 · IA de la cuenta | Existe y se amplía |  |
 | M11 · Informes | Existe y se amplía | G1 |
 | M12 · Auditoría | Se construye | G2 |
-| M13 · Ayuda y soporte | Se construye | C5, C6 |
-| M14 · Ajustes y crecimiento | Existe y se amplía | E3, E4 |
-| M15 · Administrador | Existe y se amplía | A6, A7, D6, G3, U8 |
+| M13 · Ayuda y soporte | Se construye | C5 |
+| M14 · Ajustes y crecimiento | Existe y se amplía | E4 |
+| M15 · Administrador | Existe y se amplía | A6, A7, G3, U8 |
 | M16 · Celular | Existe y se amplía | F1 |
 
 ### M1 · Registro y cuenta
@@ -170,7 +170,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 - Prueba: 5 días desde el registro.
 - Redzy no guarda datos de tarjetas: el pago ocurre en Bold.
 - El aviso de pago de Bold se verifica antes de activar (regla 9).
-- Límites del plan: 1 número; personas, contactos e IA por confirmar.
+- Límites del plan: 1 número y 400 respuestas de IA incluida al día; personas y contactos por confirmar.
 - Aviso al llegar al 80 % de cada límite.
 
 **Casos especiales**
@@ -300,7 +300,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **En celular**
 
 - Bienvenida a pantalla completa con tres botones grandes.
-- El tour señala la barra inferior y se avanza con un toque.
+- El tour señala la barra inferior (el Embudo, dentro de «Más») y se avanza con un toque.
 - El aviso de instalar pasa a ser una franja.
 
 **Se da por terminado cuando**
@@ -311,7 +311,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M5 · Conexión de WhatsApp
 
-**Estado:** Se construye · **Tareas:** B0, B1, B2, B3, U3
+**Estado:** Se construye · **Tareas:** B1, B2, B3, U3
 
 **Objetivo.** Que el cliente conecte su número en minutos, sin pegar datos técnicos y sin perder la app de su teléfono.
 
@@ -343,7 +343,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 - El Básico incluye 1 número.
 - Los tokens se guardan cifrados y nunca se muestran (regla 10).
 - Un mensaje enviado desde el teléfono pausa la IA en ese chat.
-- La conexión guiada exige que Meta haya aprobado a Redzy (B0).
+- La conexión guiada funciona con la aprobación de Meta ya obtenida.
 
 **Casos especiales**
 
@@ -370,11 +370,11 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M6 · Bandeja de chats
 
-**Estado:** Ya existe · **Tareas:** C3, U7
+**Estado:** Ya existe · **Tareas:** U7
 
 **Objetivo.** Atender todos los chats en un solo lugar, con la IA respondiendo y la persona supervisando.
 
-**Cómo está hoy.** Completa: reparto a asesores, etiquetas (también puestas por la IA), filtros, vistas guardadas, notas, respuestas rápidas, adjuntos, reenviar, ubicación y mensajes programados. Con la ventana de 24 horas cerrada ya avisa y ofrece «Elegir plantilla».
+**Cómo está hoy.** Completa: reparto a asesores, etiquetas (también puestas por la IA), filtros, vistas guardadas, notas, respuestas rápidas, adjuntos, reenviar, ubicación y mensajes programados. Con la ventana de 24 horas cerrada avisa y ofrece «Elegir plantilla»; a quien aún no ha escrito le muestra «Aún no te ha escrito» y le ofrece iniciar con una plantilla o con un flujo.
 
 ![Pantalla actual: bandeja](etapa-01/crm/bandeja.jpg)
 
@@ -401,11 +401,11 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 - Fuera de la ventana de 24 horas solo se escribe con plantilla aprobada.
 - Cuando una persona escribe en un chat, la IA se pausa en ese chat.
-- La IA se llama Redzy en toda la app.
+- La IA se llama Redzy en toda la app, salvo cuando la cuenta le puso un nombre propio a su agente.
 
 **Casos especiales**
 
-- El contacto aún no ha escrito: se ofrece iniciar con plantilla o flujo (C3).
+- El contacto aún no ha escrito: se ofrece iniciar con plantilla o flujo.
 - La IA agotó su tope: el chat queda para la persona con un aviso.
 
 **Qué hacen la IA y Redzy**
@@ -416,16 +416,16 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 **En celular**
 
 - La bandeja en celular ya funciona bien y se conserva.
-- El botón de plantilla va a todo el ancho sobre la barra de escribir.
+- Los botones para escribir primero (plantilla o flujo) van a todo el ancho, en el lugar de la caja de escribir.
 
 **Se da por terminado cuando**
 
 - El chat distingue «aún no te ha escrito» de «ventana cerrada».
-- Un solo nombre para la IA en todas las pantallas.
+- La IA tiene el mismo nombre en todas las pantallas: Redzy, o el que la cuenta le puso a su agente.
 
 ### M7 · Contactos, embudo y seguimientos
 
-**Estado:** Ya existe · **Tareas:** U2, U11
+**Estado:** Ya existe · **Tareas:** 
 
 **Objetivo.** Saber quién es cada cliente, en qué va su venta y qué se le prometió.
 
@@ -480,7 +480,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M8 · Plantillas, difusiones, flujos y secuencias
 
-**Estado:** Existe y se amplía · **Tareas:** E1, E2, U4, U12
+**Estado:** Existe y se amplía · **Tareas:** E2, U12
 
 **Objetivo.** Enviar mensajes a muchos y automatizar lo repetido, sin saber de tecnología.
 
@@ -602,11 +602,11 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M10 · IA de la cuenta
 
-**Estado:** Existe y se amplía · **Tareas:** D5, D3, D4, U1, U6
+**Estado:** Existe y se amplía · **Tareas:** 
 
 **Objetivo.** Que toda cuenta tenga IA real desde el primer minuto y que el cliente pueda conectar la suya sin ser técnico.
 
-**Cómo está hoy.** Cada cuenta ya puede tener su propia cadena de proveedores y su tope. Si no configura nada usa la IA de la plataforma; en el servidor publicado esa llave no está puesta y por eso responde una IA de prueba que acierta 10 %. La pantalla habla de tokens, modelos y dólares.
+**Cómo está hoy.** Cada cuenta elige «IA incluida» o «Mi propia IA» y puede conectar hasta tres llaves con una guía de tres pasos. Si no configura nada usa la IA de la plataforma; cada plan tiene un tope diario (Básico: 400 respuestas) y, si no hay IA disponible, la app lo dice. La pantalla habla de tokens, modelos y dólares.
 
 ![Pantalla actual: agente-ia](etapa-01/crm/agente-ia.jpg)
 
@@ -772,11 +772,11 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M13 · Ayuda y soporte
 
-**Estado:** Se construye · **Tareas:** C5, C6
+**Estado:** Se construye · **Tareas:** C5
 
 **Objetivo.** Que el cliente nunca quede solo: aprende con videos dentro de la app y tiene al equipo a un toque por WhatsApp.
 
-**Cómo está hoy.** No hay sección de ayuda. El botón «Pagar» abre el WhatsApp de soporte, y es el único contacto.
+**Cómo está hoy.** El botón «Ayuda» de las barras abre una ventana con el WhatsApp del equipo. Todavía no hay sección de Ayuda ni videos.
 
 **Casos de uso**
 
@@ -785,7 +785,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Qué ve el cliente**
 
-- Botón de ayuda fijo en toda la app.
+- Botón «Ayuda» siempre a la vista, que lleva a la sección Ayuda.
 - Sección «Aprende» con videos cortos por tema.
 - Tutorial dentro de «Conectar WhatsApp».
 - Botón «Escribir a asistencia» que abre el WhatsApp del equipo.
@@ -816,18 +816,18 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **En celular**
 
-- Botón flotante que no tapa la barra inferior ni la de escribir.
+- «Ayuda» tiene su puesto en la barra inferior.
 - Videos a todo el ancho, sin salir de la app.
 
 **Se da por terminado cuando**
 
-- El botón de ayuda está en todas las pantallas, también en pago y bloqueo.
+- El botón «Ayuda» está a la vista, también en pago y bloqueo.
 - Hay videos por tema y tutorial de conexión.
 - Tras pagar, el cliente ve el enlace a su grupo.
 
 ### M14 · Ajustes y crecimiento
 
-**Estado:** Existe y se amplía · **Tareas:** E3, E4
+**Estado:** Existe y se amplía · **Tareas:** E4
 
 **Objetivo.** Dar al cliente lo mínimo para crecer: su equipo, su marca, su botón de WhatsApp y la puerta para conectar otras herramientas.
 
@@ -877,11 +877,11 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M15 · Administrador
 
-**Estado:** Existe y se amplía · **Tareas:** A6, A7, D6, G3, U8
+**Estado:** Existe y se amplía · **Tareas:** A6, A7, G3, U8
 
 **Objetivo.** Que el equipo de Redzy cree, vea y controle todas las cuentas desde un panel, sin tocar el servidor.
 
-**Cómo está hoy.** Ya tiene «Empresas» (agencias, empresas, plan, periodo, renovación, suspender) y «Consumo IA». En celular no aparecen en el menú y la tabla se corta.
+**Cómo está hoy.** Ya tiene «Empresas» (agencias, empresas, plan, periodo, renovación, suspender), «Consumo IA» e «IA de la plataforma» (llaves, tope diario por plan y qué cuentas usan cada vía). En celular no aparecen en el menú y la tabla se corta.
 
 ![Pantalla actual: empresas](etapa-01/crm/empresas.jpg)
 
@@ -922,7 +922,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **En celular**
 
-- «Empresas» y «Consumo IA» en el menú móvil.
+- «Empresas», «Consumo IA» e «IA de la plataforma» en el menú móvil.
 - Cada empresa como tarjeta.
 
 **Se da por terminado cuando**
@@ -937,7 +937,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Objetivo.** Que todo lo de la etapa se vea y se use bien en un celular, porque ahí es donde el cliente del Básico atiende y paga.
 
-**Cómo está hoy.** Redzy ya tiene barra inferior, app instalable y avisos al teléfono. El editor de flujos no sirve en celular, la ficha monta las etapas y el administrador no aparece en el menú.
+**Cómo está hoy.** Redzy ya tiene barra inferior, app instalable y avisos al teléfono. El editor de flujos no sirve en celular y el administrador no aparece en el menú.
 
 **Casos de uso**
 
@@ -946,7 +946,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Qué ve el cliente**
 
-- Barra inferior: Resumen, Bandeja, Contactos, Redzy y «Más».
+- Barra inferior: Bandeja, Contactos, Redzy, Ayuda y «Más». Resumen se abre desde «Más».
 - Las mismas pantallas del computador, reacomodadas en una columna.
 
 **Paso a paso**
@@ -1026,10 +1026,14 @@ Nada de lo ya construido se borra: lo que queda fuera del Básico se oculta o se
 - Redzy, la mascota, es el asistente: hace lo que la plataforma ya permite, no funciones nuevas.
 - Soporte: WhatsApp de asistencia desde la prueba y grupo dedicado al pagar.
 - El ingreso con Google y con Facebook se conecta en esta etapa; todo lo de Meta lo lleva Edwin.
+- Ayuda es una sección de la app; el botón «Ayuda» de las barras lleva a ella.
+- El asistente se llama «Redzy»; «IA incluida» y «Mi propia IA» solo nombran el motor.
+- La barra del celular es: Bandeja, Contactos, Redzy, Ayuda y «Más».
+- El plan Básico tiene un tope de IA incluida de 400 respuestas al día.
 
 **Pendiente**
 
-- [ ] Límites finales del Básico: personas, contactos activos y tope diario de IA de arranque.
+- [ ] Límites finales del Básico: personas y contactos activos.
 - [ ] Si más adelante la IA incluida pasa a llave de pago dentro de los 80.000 o se vende aparte.
 - [ ] Si el asistente Redzy consume del mismo tope de IA que la atención de chats.
 - [ ] Si la prueba pide datos de pago al inicio o solo al terminar.

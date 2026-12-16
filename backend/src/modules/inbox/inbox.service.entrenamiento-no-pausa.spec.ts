@@ -24,7 +24,7 @@ describe('Enviar a mano y la IA', () => {
     const { registrar, update, nota } = setup({ trainingMode: false });
     await registrar();
     expect(update.mock.calls[0][0].data.aiState).toBe('PAUSED');
-    expect(nota).toHaveBeenCalledWith('acc', 'c1', expect.stringContaining('pausó'));
+    expect(nota).toHaveBeenCalledWith('acc', 'c1', expect.stringContaining('Redzy se pausó'));
   });
 
   it('con modo entrenamiento, la IA sigue activa y no se anota ninguna pausa', async () => {

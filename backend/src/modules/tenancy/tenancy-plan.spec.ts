@@ -55,11 +55,11 @@ describe('plan de suscripción de la cuenta', () => {
     );
 
     await service.setAccountPlanDue('acc1', '2027-01-15');
-    expect(update).toHaveBeenCalledWith({ where: { id: 'acc1' }, data: { planVenceEl: new Date('2027-01-15T12:00:00.000Z') } });
+    expect(update).toHaveBeenCalledWith({ where: { id: 'acc1' }, data: { planVenceEl: new Date('2027-01-15T12:00:00.000Z'), pruebaAvisoDia: 0 } });
     expect(log).toHaveBeenCalledWith('account.plan_due_changed', 'Account', 'acc1', { vence: '2027-01-15' });
 
     await service.setAccountPlanDue('acc1', null);
-    expect(update).toHaveBeenLastCalledWith({ where: { id: 'acc1' }, data: { planVenceEl: null } });
+    expect(update).toHaveBeenLastCalledWith({ where: { id: 'acc1' }, data: { planVenceEl: null, pruebaAvisoDia: 0 } });
   });
 
   it('el periodo de renovación solo admite mensual, trimestral, semestral o anual', () => {

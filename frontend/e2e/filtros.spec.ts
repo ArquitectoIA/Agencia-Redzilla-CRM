@@ -5,7 +5,7 @@ import { elegirVista, esperarVista } from "./ayudas-filtros";
 /**
  * Filtros de la Bandeja (puntos 2 y 3 del documento de mejoras; problemas E1 y E2 del plan):
  * los filtros no se pierden al abrir un chat ni al volver, no obligan a desplazarse de lado y las vistas
- * van en el orden pedido. Usa los datos de la demo: «Carlos Andrés Pérez» solo aparece en «Todas» y «Con la IA».
+ * van en el orden pedido. Usa los datos de la demo: «Carlos Andrés Pérez» solo aparece en «Todas» y «Con Redzy».
  */
 const esMovil = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
 /** Una fila de la lista (enlace a `/bandeja/<id>`); el nombre también aparece en el encabezado del chat abierto. */

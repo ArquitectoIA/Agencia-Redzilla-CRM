@@ -19,7 +19,7 @@ test("el mensaje que escribo sale con mi nombre sobre el texto", async ({ app })
   const burbuja = app.locator("div.group\\/burbuja").filter({ hasText: "Hola, te escribe el equipo" });
   await expect(burbuja).toBeVisible();
   await expect(burbuja.getByText("Laura Martínez", { exact: true })).toBeVisible();
-  await expect(burbuja.getByText("Agente de IA")).toHaveCount(0);
+  await expect(burbuja.getByText("Redzy", { exact: true })).toHaveCount(0);
   // El nombre es solo de pantalla: al servidor (y al cliente) va únicamente el texto escrito.
   await expect.poll(() => enviados.length).toBe(1);
   expect(enviados[0].body).toBe("Hola, te escribe el equipo");

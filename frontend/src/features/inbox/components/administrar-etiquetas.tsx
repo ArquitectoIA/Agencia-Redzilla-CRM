@@ -287,7 +287,7 @@ export function AdministrarEtiquetas({ open, onOpenChange }: { open: boolean; on
               {catalogo.some((t) => !!t.systemKey) ? (
                 <section aria-label="Etiquetas del sistema" className="space-y-2">
                   <p className="text-xs text-muted">
-                    <strong className="text-foreground">Del sistema.</strong> Las pone la IA sola. Puedes cambiarles el nombre y el color. Las cinco de fábrica se pueden devolver a su nombre original y no se borran; las que crees tú, sí.
+                    <strong className="text-foreground">Del sistema.</strong> Las pone Redzy automáticamente. Puedes cambiarles el nombre y el color. Las cinco de fábrica se pueden devolver a su nombre original y no se borran; las que crees tú, sí.
                   </p>
                   <ul className="space-y-2" aria-label="Del sistema">
                     {catalogo.filter((t) => !!t.systemKey).map((t) => (

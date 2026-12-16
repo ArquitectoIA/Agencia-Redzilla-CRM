@@ -342,12 +342,25 @@ Decision   — (b). Tabla `PlatformAiKey` (una fila por proveedor y puesto: prin
 Why        — El PRD (M15) pide que el equipo ponga, pruebe y cambie las llaves sin tocar el servidor, y que nunca se muestren completas (reglas 7 y 10).
 Pendiente  — Acordar con Fabián (A7) que no cree otra tabla de ajustes de plataforma; con Edwin (A6) que los topes sigan en `PlanAiCap`; con Diego (U8, G3) la entrada en el menú del celular y el uso de `PlatformAiKeyChange` en la auditoría.
 
+## 2026-12-14 — U7: un solo nombre, «Redzy»  (feature: u7-un-solo-nombre)
+Context    — Convivían «Bot», «IA», «Agente» y «Redzy» para lo mismo. Las agencias pueden tener marca propia y cada cuenta puede ponerle nombre a su agente.
+Options    — (a) las agencias con marca propia ven su marca; (b) todas ven «Redzy». Alcance: (c) solo bandeja, menú y pantalla de IA; (d) todo el producto.
+Decision   — (b) y (d), elegidas por la persona responsable. No cambian: el nombre que la cuenta puso a su agente, «Bot» de los flujos automáticos, «IA» como tecnología (proveedores, llaves, gasto), el panel interno ni las páginas de ingreso y privacidad. Las notas ya guardadas conservan el texto viejo.
+Why        — La tarea se da por hecha cuando la IA se llama Redzy en todo el producto.
+Pendiente  — D1 y U9 (asistente Redzy con sitio fijo) deben decidir cómo conviven con la entrada «Redzy» del menú, que hoy abre la configuración de la IA.
+
 ## 2026-12-14 — D3: Conecta tu IA (guía de tres pasos, hasta tres llaves)  (feature: d3-conecta-tu-ia)
 Context   — La pantalla de proveedores ya permitía elegir, pegar y probar llaves y encadenar hasta 5 pasos, pero una persona no técnica no sabía de dónde sacar la llave, el aviso de datos desaparecía al pegar una llave propia y la pantalla hablaba de modelos.
 Options    — La guía cubre (a) solo los tres proveedores gratuitos (Groq, Gemini, OpenRouter) o (b) también OpenAI y Claude de pago.
 Decision   — (a), elegido por la persona responsable; OpenAI y Claude siguen disponibles en la pantalla técnica, sin guía. La cadena pasa de 5 a 3 pasos (servidor y pantalla). La guía solo configura la cadena de atención al cliente: pone las llaves propias primero (con su id, para que el servidor conserve las ya guardadas), deja la gratuita de la plataforma de respaldo y nunca pasa de tres; la cadena de trabajo interno no se toca. Una llave propia de Gemini u OpenRouter también muestra el aviso de privacidad (no se sabe si la llave es gratuita) y la guía pide aceptarlo antes de guardar. «Volver a la IA incluida» deja la cadena gratuita de la plataforma. Sin migración ni cambio de cifrado.
 Why        — El PRD (M10) pide que un cliente no técnico conecte hasta tres llaves gratuitas con una guía, las pruebe y vea su consumo sin términos técnicos; la regla 10 se mantiene (llaves cifradas y con máscara).
 Pendiente  — Cambiar las ilustraciones de `frontend/public/guia-ia/` por capturas reales de cada proveedor; U6 pliega lo técnico en «Avanzado» y pasa el consumo a porcentaje del plan; las cuentas con más de 3 pasos guardados deben quitar los que sobran para volver a guardar.
+
+## 2026-12-14 — Etapa 01: Ayuda, nombre del asistente y barra del celular
+Context   — Tres puntos que comparten varias tareas: dónde vive la ayuda (C1, C4, C5, C6, A7), cómo se llama la IA (U7, D3, U6) y qué hay en la barra del celular (D1, U9). Documento: [Tareas](../producto/etapa-01-tareas.md).
+Decision   — Ayuda es una sección de la app, la crea C1, y el botón «Ayuda» de las barras es el acceso rápido que lleva a ella. En la app el asistente se llama «Redzy»; «IA incluida» y «Mi propia IA» solo se usan al elegir el motor. La barra del celular queda: Bandeja, Contactos, Redzy, Ayuda y Más. D1 pone el botón de Redzy en el puesto de Resumen, que se abre desde «Más»; U9 cambia «Perfil» por «Más».
+Why        — Una sola sección de ayuda para todo lo que la llena, un nombre estable para el asistente, y la ayuda siempre a la vista en el celular.
+Detalle    — No se borra el nombre que cada cuenta puso a su agente. Si las fichas de Tareas o el PRD dicen otra cosa, vale esta entrada.
 
 ## 2026-12-15 — U6: Pantalla de IA en lenguaje simple (consumo en porcentaje, lo técnico en «Avanzado»)  (feature: u6-ia-lenguaje-simple)
 Context   — La pantalla de IA mostraba dólares, tokens, modelos y «Tope mensual (USD)» en el resumen, en «Probar el agente» y en el consumo. El servidor no daba el tope diario ni las llamadas de hoy.

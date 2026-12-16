@@ -634,7 +634,7 @@ export function MessageBubble({ m, authorName, contactName, acciones, seleccion,
       >
         <div className={cn("mb-1 flex items-center gap-1.5 text-[11px] font-semibold", delSistema ? "text-note-system-text" : "text-warning")}>
           {m.senderType === "AI" ? <Bot className="size-3.5" /> : <StickyNote className="size-3.5" />}
-          {m.senderType === "AI" ? "Nota del agente de IA" : m.senderType === "SYSTEM" ? "Nota del sistema" : `Nota interna · ${authorName ?? "Equipo"}`}
+          {m.senderType === "AI" ? "Nota de Redzy" : m.senderType === "SYSTEM" ? "Nota del sistema" : `Nota interna · ${authorName ?? "Equipo"}`}
           <span className="ml-auto font-normal text-muted">{time}</span>
         </div>
         <p className="whitespace-pre-wrap text-foreground/90">{m.body}</p>
@@ -695,7 +695,7 @@ export function MessageBubble({ m, authorName, contactName, acciones, seleccion,
         ) : null}
         {!inbound && m.senderType !== "USER" ? (
           <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-name-ai">
-            <Bot className="size-3" /> {m.senderType === "AI" ? "Agente de IA" : "Automatización"}
+            <Bot className="size-3" /> {m.senderType === "AI" ? "Redzy" : "Automatización"}
           </p>
         ) : null}
         {/* Quién del equipo escribió: solo se ve aquí dentro, nunca va al cliente (igual que el rótulo del agente de IA). */}

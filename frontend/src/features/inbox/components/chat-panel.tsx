@@ -310,7 +310,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
       {/* En el celular el interruptor del encabezado ya dice si la IA atiende: aquí sobra y quita sitio a la ventana. */}
       {botAtiende(conversation) && !enCelular ? (
         <Badge tone="info">
-          <Bot /> IA atendiendo
+          <Bot /> Redzy atendiendo
         </Badge>
       ) : null}
       <WindowCountdown window={conversation.window} />
@@ -399,8 +399,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
               type="button"
               role="switch"
               aria-checked={botAtiende(conversation)}
-              aria-label="Agente de IA en esta conversación"
-              title={botAtiende(conversation) ? "IA atendiendo: pulsa para pausarla en este chat" : conversation.aiState === "HANDED_OFF" ? "Entregada a un asesor: pulsa para devolver el chat a la IA" : "IA en pausa: pulsa para activarla en este chat"}
+              aria-label="Redzy en esta conversación"
+              title={botAtiende(conversation) ? "Redzy atendiendo: pulsa para pausarlo en este chat" : conversation.aiState === "HANDED_OFF" ? "Entregada a un asesor: pulsa para devolver el chat a Redzy" : "Redzy en pausa: pulsa para activarlo en este chat"}
               disabled={actions.setAi.isPending}
               onClick={() => actions.setAi.mutate(!botAtiende(conversation))}
               className={cn(
@@ -408,7 +408,7 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
                 botAtiende(conversation) ? "bg-success/15 text-success ring-success/40" : "bg-surface-2 text-muted ring-border hover:text-foreground",
               )}
             >
-              {botAtiende(conversation) ? <Bot className="size-4" /> : <BotOff className="size-4" />} <span className="max-sm:hidden">IA</span>
+              {botAtiende(conversation) ? <Bot className="size-4" /> : <BotOff className="size-4" />} <span className="max-sm:hidden">Redzy</span>
             </button>
           ) : null}
           {!readOnly ? (

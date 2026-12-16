@@ -35,7 +35,7 @@ describe('exportar medios', () => {
     expect(partes.map((p) => p.name)).toEqual(['Ana Pérez-573001112233/mensajes.txt']);
     const texto = partes[0].data.toString('utf8');
     expect(texto).toContain('Ana Pérez (WhatsApp Ventas): Hola');
-    expect(texto).toContain('IA (WhatsApp Ventas): Claro');
+    expect(texto).toContain('Redzy (WhatsApp Ventas): Claro');
     expect(texto).toContain('[Imagen]');
     expect(texto).toContain('[Documento: Cotización.pdf]');
     expect(getMedia).not.toHaveBeenCalled();

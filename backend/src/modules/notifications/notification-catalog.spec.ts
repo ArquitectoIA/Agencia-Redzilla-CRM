@@ -11,6 +11,10 @@ describe('catálogo de avisos', () => {
     expect(defaults).toEqual({ assigned: 'ON', sla: 'ON', message: 'MINE', contact: 'OFF', handoff: 'ON', silencio: 'OFF' });
   });
 
+  it('el aviso de entrega de chat nombra a Redzy (U7)', () => {
+    expect(PREFERENCE_CATALOG.find((def) => def.key === 'handoff')!.label).toBe('Redzy me pasa una conversación');
+  });
+
   it('cada valor por defecto es una opción que el catálogo ofrece', () => {
     for (const def of PREFERENCE_CATALOG) expect(def.options.map((o) => o.value)).toContain(def.default);
   });

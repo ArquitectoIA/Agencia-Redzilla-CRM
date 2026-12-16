@@ -153,7 +153,7 @@ export async function pedirSugerencia(page: Page) {
   await expect(boton.or(mas).first()).toBeVisible();
   if (await boton.count()) return void (await boton.click());
   await mas.click();
-  await page.getByRole("menuitem", { name: /Sugerir respuesta con IA/ }).click();
+  await page.getByRole("menuitem", { name: /Sugerir respuesta con Redzy/ }).click();
 }
 
 /**

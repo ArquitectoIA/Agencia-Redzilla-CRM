@@ -43,7 +43,7 @@ test.describe("Etiquetas del sistema", () => {
     await abrirFiltros(app);
     const sistema = seccionDeFiltros(app, SISTEMA);
     await expect(sistema).toBeVisible();
-    await expect(sistema.getByText("Las pone la IA sola")).toBeVisible();
+    await expect(sistema.getByText("Las pone Redzy automáticamente")).toBeVisible();
     for (const nombre of DE_FABRICA) await expect(sistema.getByRole("button", { name: new RegExp(nombre) })).toBeVisible();
     // Cada una lleva el color de fábrica (la chispa se pinta con el color de la etiqueta).
     await expect(sistema.getByRole("button", { name: /Quiere comprar/ }).locator("svg").first()).toHaveCSS("color", "rgb(22, 163, 74)");

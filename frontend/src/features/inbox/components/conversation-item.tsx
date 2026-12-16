@@ -183,8 +183,8 @@ export function ConversationItem({
               {puedeBloquear ? (
                 <button
                   type="button"
-                  aria-label={botActivo ? "Bot activado. Pulsa para desactivarlo en este chat" : "Bot desactivado. Pulsa para activarlo en este chat"}
-                  title={botActivo ? "Bot activado: pulsa para desactivarlo en este chat" : "Bot desactivado: pulsa para activarlo en este chat"}
+                  aria-label={botActivo ? "Redzy activado. Pulsa para desactivarlo en este chat" : "Redzy desactivado. Pulsa para activarlo en este chat"}
+                  title={botActivo ? "Redzy activado: pulsa para desactivarlo en este chat" : "Redzy desactivado: pulsa para activarlo en este chat"}
                   disabled={activarBot.isPending}
                   onClick={(e) => {
                     e.preventDefault();
@@ -203,8 +203,8 @@ export function ConversationItem({
               ) : (
                 <span
                   role="img"
-                  aria-label={botActivo ? "Bot activado" : "Bot desactivado"}
-                  title={botActivo ? "Bot activado" : "Bot desactivado"}
+                  aria-label={botActivo ? "Redzy activado" : "Redzy desactivado"}
+                  title={botActivo ? "Redzy activado" : "Redzy desactivado"}
                   className={cn(
                     "grid size-6 place-items-center rounded-md ring-1 ring-inset",
                     botActivo ? "bg-success/15 text-success ring-success/40" : "bg-surface-2 text-muted ring-border",
@@ -260,7 +260,7 @@ export function ConversationItem({
             ) : null}
             {botActivo ? (
               <span className="inline-flex items-center gap-1 rounded bg-info/10 px-1.5 py-0.5 font-medium text-info">
-                <Bot className="size-3" /> IA atendiendo
+                <Bot className="size-3" /> Redzy atendiendo
               </span>
             ) : null}
             {c.person.tags.map((t) => (

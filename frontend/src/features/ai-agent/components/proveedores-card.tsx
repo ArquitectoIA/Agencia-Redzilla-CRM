@@ -16,8 +16,8 @@ const nombreDe = (p: string) => (p === "mock" ? "IA de prueba" : p);
 
 /** Los dos roles de la IA, con la explicación de una línea que ve quien configura. */
 export const ROLES: Record<AiRole, { titulo: string; que: string; id: string }> = {
-  ATENCION: { titulo: "Atención al cliente", que: "La IA que habla con tus clientes: responde o sugiere la respuesta al asesor.", id: "atencion" },
-  INTERNO: { titulo: "Trabajo interno", que: "La IA que nunca habla con clientes: resume, etiqueta, califica y aprende de todas las conversaciones.", id: "interno" },
+  ATENCION: { titulo: "Atención al cliente", que: "Redzy cuando habla con tus clientes: responde o sugiere la respuesta al asesor.", id: "atencion" },
+  INTERNO: { titulo: "Trabajo interno", que: "Redzy por dentro, que nunca habla con clientes: resume, etiqueta, califica y aprende de todas las conversaciones.", id: "interno" },
 };
 
 interface Fila {
@@ -134,13 +134,13 @@ function ProveedoresEditor({ role, data }: { role: AiRole; data: ProvidersView }
         {data.noAiAvailable ? (
           <p data-testid="sin-ia-disponible" role="alert" className="flex items-start gap-2 break-words rounded-lg bg-warning/10 px-3 py-2 text-sm text-foreground">
             <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" />
-            <span className="min-w-0">No hay IA disponible en esta cuenta. Mientras no conectes una, los chats pasan a una persona del equipo. Agrega un proveedor con tu propia llave para que la IA responda.</span>
+            <span className="min-w-0">No hay IA disponible en esta cuenta. Mientras no conectes una, los chats pasan a una persona del equipo. Agrega un proveedor con tu propia llave para que Redzy responda.</span>
           </p>
         ) : null}
         {data.usingTestAi ? (
           <p data-testid="ia-de-prueba" className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm text-foreground">
             <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" />
-            Esta cuenta usa una IA de prueba: responde con frases simples y no entiende de verdad. Agrega un proveedor real para que la IA sirva.
+            Esta cuenta usa una IA de prueba: responde con frases simples y no entiende de verdad. Agrega un proveedor real para que Redzy sirva.
           </p>
         ) : null}
         {filas.map((f, i) => {
