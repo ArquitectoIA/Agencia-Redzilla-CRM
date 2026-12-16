@@ -1,7 +1,9 @@
 import { api } from "@/lib/api/client";
 
+export type InformePeriodo = "today" | "7d" | "30d";
+
 export interface Overview {
-  period: { days: number; from: string; to: string };
+  period: { key: InformePeriodo; days: number; from: string; to: string };
   currency: string;
   kpis: {
     newContacts: { value: number; change: number };
@@ -14,7 +16,10 @@ export interface Overview {
   pipeline: { openValue: number; expectedValue: number; openCount: number };
   funnel: { stageId: string; name: string; kind: string; color: string | null; count: number; value: number }[];
   daily: { day: string; inbound: number; outbound: number }[];
-  ai: { resolvedWithoutHuman: number; handedOff: number; costUsd: number; costPerConversation: number };
+  /** Nulo para el asesor: lo de la IA es de toda la cuenta. */
+  ai: { resolvedWithoutHuman: number; handedOff: number; usage: { callsUsed: number; callsAllowed: number; percentOfPlan: number | null; ownKeys: boolean } } | null;
+  /** Tareas hechas por Redzy (registro de D2). `available: false` mientras ese registro no exista. */
+  redzy: { available: boolean; tasksDone: number } | null;
   sources: { source: string; conversations: number }[];
 }
 
@@ -41,7 +46,7 @@ export interface Attention {
 }
 
 export const analyticsService = {
-  overview: (days: number) => api.get<Overview>("/analytics/overview", { query: { days } }),
-  team: (days: number) => api.get<TeamRow[]>("/analytics/team", { query: { days } }),
+  overview: (period: InformePeriodo) => api.get<Overview>("/analytics/overview", { query: { period } }),
+  team: (period: InformePeriodo) => api.get<TeamRow[]>("/analytics/team", { query: { period } }),
   attention: () => api.get<Attention>("/analytics/attention"),
 };

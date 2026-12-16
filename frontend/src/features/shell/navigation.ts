@@ -52,7 +52,7 @@ export const PRIMARY_NAV: NavItem[] = [
   { href: "/seguimientos", label: "Seguimientos", icon: CalendarCheck, badge: "tasks" },
 ];
 
-const INFORMES: NavItem = { href: "/informes", label: "Informes", icon: LineChart, roles: ["OWNER", "ADMIN", "MANAGER", "VIEWER"] };
+const INFORMES: NavItem = { href: "/informes", label: "Informes", icon: LineChart, roles: ["OWNER", "ADMIN", "MANAGER", "VIEWER", "ADVISOR"] };
 
 /** Ajustes va aparte, anclado abajo: es configuración, no una herramienta de trabajo. */
 export const AJUSTES_NAV: NavItem = { href: "/ajustes", label: "Configuración", icon: Settings, roles: ["OWNER", "ADMIN"] };

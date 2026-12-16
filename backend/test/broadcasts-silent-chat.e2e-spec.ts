@@ -55,7 +55,7 @@ describe('Chats silenciosos fuera de informes y API pública (T12b, e2e)', () =>
     await nest.close();
   }, 60_000);
 
-  const overview = () => TenantContext.run(scope, () => analytics.overview(30));
+  const overview = () => TenantContext.run(scope, () => analytics.overview('30d'));
   const figures = async () => {
     const o = await overview();
     return { conversations: o.kpis.conversations.value, sources: o.sources, all: JSON.stringify({ ...o, period: undefined }) };
