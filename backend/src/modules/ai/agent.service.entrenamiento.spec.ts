@@ -26,6 +26,7 @@ function setup(f: { cfg?: Record<string, unknown>; turn?: Record<string, unknown
   };
   const routing = { handoff: vi.fn() };
   const gateway = {
+    bloqueada: vi.fn(async () => false),
     config: vi.fn(async () => cfg),
     run: vi.fn(async () => {
       if (f.gatewayError) throw f.gatewayError;

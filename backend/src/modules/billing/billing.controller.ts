@@ -2,7 +2,7 @@ import { Controller, Get, HttpCode, Logger, NotFoundException, Param, Post, Req,
 import type { RawBodyRequest } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Request } from 'express';
-import { AccountScoped, Public } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, PermitidoBloqueada, Public } from '../../common/decorators/auth.decorators.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { env } from '../../config/env.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
@@ -19,12 +19,14 @@ export class BillingController {
   ) {}
 
   @AccountScoped()
+  @PermitidoBloqueada()
   @Get('subscription')
   resumen() {
     return this.billing.resumen(TenantContext.current().accountId);
   }
 
   @AccountScoped()
+  @PermitidoBloqueada()
   @Get('payments/:id')
   async comprobante(@Param('id') id: string) {
     const pago = await this.billing.comprobante(TenantContext.current().accountId, id);
@@ -33,6 +35,7 @@ export class BillingController {
   }
 
   @AccountScoped('OWNER', 'ADMIN')
+  @PermitidoBloqueada()
   @Post('checkout')
   async pagar() {
     const cuenta = await this.tenancy.getCurrentAccount();

@@ -176,7 +176,7 @@ export function TenantsPage() {
                       </Select>
                     </td>
                     <td className="px-3 py-3">
-                      {/* Fecha de renovación: faltando 3 días la cuenta ve «Vence» (amarillo); 3 días después queda «Suspendido» y solo entra a Suscripción. En Demo es el último día gratis. Vacía = al día. */}
+                      {/* Fecha de renovación: faltando 3 días la cuenta ve «Vence» (amarillo); el día del vencimiento sin pago queda bloqueada y solo puede pagar, desconectar su WhatsApp o escribir a asistencia. En Demo es el último día gratis. Vacía = al día. */}
                       <Select
                         value={a.planPeriodo}
                         aria-label={`Periodo de renovación de ${a.name}`}

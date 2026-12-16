@@ -1,9 +1,10 @@
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
+import { CUENTA_BLOQUEADA, MENSAJE_CUENTA_BLOQUEADA, planVencido } from '../tenancy/cuenta-bloqueada.js';
 import type { ChannelConnection, ChannelType, Prisma } from '../../generated/prisma/client.js';
 import type { AjustesLlamada } from './adapters/whatsapp-llamadas.js';
 import { AJUSTES_DE_LLAMADA_INICIALES } from './llamadas-ajustes.js';
@@ -29,6 +30,8 @@ const isSimulated = (channel: ChannelConnection) => Boolean((channel.settings as
 @Injectable()
 export class ChannelsService {
   private readonly adapters: Map<ChannelType, ChannelAdapter>;
+  /** Cuentas que se vieron al día y hasta cuándo vale esa respuesta: una difusión de miles de envíos no pregunta a la base en cada uno. */
+  private readonly alDiaHasta = new Map<string, number>();
   private readonly logger = new Logger(ChannelsService.name);
 
   constructor(
@@ -102,7 +105,11 @@ export class ChannelsService {
     id: string,
     data: { name?: string; displayIdentifier?: string; accessToken?: string; wabaId?: string; status?: 'CONNECTED' | 'DISCONNECTED' },
   ) {
-    const { accountId } = TenantContext.current();
+    const { accountId, bloqueada } = TenantContext.current();
+    // A4 · Con la cuenta bloqueada por falta de pago solo se puede desconectar: nada más se toca.
+    if (bloqueada && (data.status !== 'DISCONNECTED' || Object.keys(data).some((k) => k !== 'status'))) {
+      throw new ForbiddenException({ message: MENSAJE_CUENTA_BLOQUEADA, code: CUENTA_BLOQUEADA });
+    }
     const ch = await this.prisma.channelConnection.findFirst({ where: { id, accountId } });
     if (!ch) throw new NotFoundException('Canal no encontrado');
     const credentials = data.accessToken || data.wabaId ? this.mergeCredentials(ch.credentials, data) : undefined;
@@ -233,7 +240,21 @@ export class ChannelsService {
     }
   }
 
+  /** A4 · Último seguro de los envíos. Lo «al día» se recuerda 10 s, nunca más allá de la fecha de vencimiento; lo bloqueado nunca se recuerda. */
+  private async exigirCuentaAlDia(accountId: string) {
+    const ahora = Date.now();
+    if ((this.alDiaHasta.get(accountId) ?? 0) > ahora) return;
+    const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { planVenceEl: true } });
+    if (planVencido(cuenta?.planVenceEl, new Date(ahora))) {
+      this.alDiaHasta.delete(accountId);
+      throw new ForbiddenException({ message: MENSAJE_CUENTA_BLOQUEADA, code: CUENTA_BLOQUEADA });
+    }
+    this.alDiaHasta.set(accountId, Math.min(ahora + 10_000, cuenta?.planVenceEl?.getTime() ?? Infinity));
+  }
+
   async send(channel: ChannelConnection, target: OutboundTarget, message: OutboundMessage): Promise<SendResult> {
+    // A4 · Último seguro: una cuenta vencida sin pago no envía nada, venga de donde venga el envío.
+    await this.exigirCuentaAlDia(channel.accountId);
     if (isSimulated(channel)) return { externalId: `sim_${randomUUID()}` };
     return this.adapter(channel.type).send(channel, target, message);
   }

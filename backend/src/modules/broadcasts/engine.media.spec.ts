@@ -30,6 +30,7 @@ function build(over: { upload?: () => Promise<unknown> } = {}) {
     broadcastRecipient: { updateMany: vi.fn(async () => { calls.push('rows'); return { count: 3 }; }) },
   };
   const prisma = {
+    account: { findUnique: vi.fn(async () => ({ planVenceEl: null })) },
     broadcast: {
       findFirst: vi.fn(async () => ({ id: 'b1', name: 'n', channelId: 'c1', templateName: 't', templateLanguage: 'es', status: 'SENDING', media: { fileId: 'f1' } })),
       count: vi.fn(async () => 0),

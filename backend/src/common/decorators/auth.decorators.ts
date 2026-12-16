@@ -5,6 +5,10 @@ import { AccountGuard } from '../guards/account.guard.js';
 export const IS_PUBLIC = 'redzy:isPublic';
 export const ROLES = 'redzy:roles';
 export const PLATFORM_ADMIN = 'redzy:platformAdmin';
+export const PERMITIDO_BLOQUEADA = 'redzy:permitidoBloqueada';
+
+/** Ruta que una cuenta bloqueada por falta de pago SÍ puede usar: ver su cuenta, pagar y desconectar el WhatsApp (A4). */
+export const PermitidoBloqueada = () => SetMetadata(PERMITIDO_BLOQUEADA, true);
 
 export interface AuthUser {
   id: string;

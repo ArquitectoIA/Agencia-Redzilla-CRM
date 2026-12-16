@@ -20,6 +20,7 @@ function setup(f: { turn?: Record<string, unknown>; conversation?: Record<string
     updateForSystem: vi.fn(),
   };
   const gateway = {
+    bloqueada: vi.fn(async () => false),
     config: vi.fn(async () => ({ enabled: true, autoReply: true, trainingMode: false, replyDelaySeconds: 8, qualificationCriteria: [] })),
     run: vi.fn(async () => ({ data: { ...TURNO, ...f.turn }, model: 'mock-small', text: 'x', isFallback: false })),
   };

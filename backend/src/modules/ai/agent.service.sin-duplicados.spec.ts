@@ -18,7 +18,7 @@ function setup(despuesDePensar: Record<string, unknown>) {
     updateForSystem: vi.fn(),
   };
   const routing = { handoff: vi.fn() };
-  const gateway = { config: vi.fn(async () => ({})), run: vi.fn(async () => ({ data: TURNO, model: 'mock' })) };
+  const gateway = { bloqueada: vi.fn(async () => false), config: vi.fn(async () => ({})), run: vi.fn(async () => ({ data: TURNO, model: 'mock' })) };
   const prisma = { account: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Redzilla' })) } };
   const tags = { catalog: vi.fn(async () => []), tagPersonByNames: vi.fn() };
   const identity = { findById: vi.fn(async () => null), updateFromAi: vi.fn() };

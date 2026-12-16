@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
-import { AccountScoped, PlatformAdmin } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, PermitidoBloqueada, PlatformAdmin } from '../../common/decorators/auth.decorators.js';
 import { TenancyService } from './tenancy.service.js';
 import {
   createAccountSchema,
@@ -72,6 +72,7 @@ export class AccountController {
   constructor(private readonly tenancy: TenancyService) {}
 
   @AccountScoped()
+  @PermitidoBloqueada()
   @Get()
   get() {
     return this.tenancy.getCurrentAccount();

@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
-import type { Job } from 'bullmq';
+import { DelayedError, type Job } from 'bullmq';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
@@ -78,6 +78,9 @@ export class AutomationsService {
   }
 }
 
+/** Cada cuánto se vuelve a mirar un paso detenido porque la cuenta está bloqueada por falta de pago (A4). */
+const PAUSA_BLOQUEADA_MS = 3_600_000;
+
 /** Retoma ejecuciones que estaban en una espera. */
 @Processor(AUTOMATIONS_QUEUE)
 export class AutomationsProcessor extends WorkerHost {
@@ -85,7 +88,13 @@ export class AutomationsProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<{ runId: string; nodeId: string; ctx?: AutomationContext }>) {
+  async process(job: Job<{ runId: string; nodeId: string; ctx?: AutomationContext }>, token?: string) {
+    // A4 · Cuenta sin pagar: el paso espera (no se pierde ni se salta) y se mira de nuevo en una hora; al pagar sigue donde iba.
+    const run = await this.engine.cuentaDelRun(job.data.runId);
+    if (run && (await this.engine.bloqueada(run.accountId))) {
+      await job.moveToDelayed(Date.now() + PAUSA_BLOQUEADA_MS, token);
+      throw new DelayedError();
+    }
     // Vence el tiempo límite de una pregunta con botones (E2).
     if (job.name === 'question-timeout') {
       await this.engine.questionTimeout(undefined, job.data.runId, job.data.nodeId);

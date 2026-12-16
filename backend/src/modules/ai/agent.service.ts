@@ -67,6 +67,7 @@ export class AgentService {
   async onMessage(e: DomainEventEnvelope<{ conversationId: string; humanHandling: boolean; chosenId?: string }>) {
     // El toque de un botón de una pregunta de un flujo lo atiende ese flujo (E2): la IA no contesta encima.
     if (e.payload.chosenId?.startsWith(FLOW_BUTTON_PREFIX)) return;
+    if (await this.gateway.bloqueada(e.accountId)) return; // A4 · cuenta sin pagar: la IA no responde ni analiza
     const cfg = await this.gateway.config(e.accountId);
     if (!cfg.enabled) return;
     const conversation = await this.inbox.findForSystem(e.accountId, e.payload.conversationId);
@@ -91,6 +92,7 @@ export class AgentService {
   // ───────────── Turno del agente ─────────────
 
   async runTurn(accountId: string, conversationId: string, mode: 'reply' | 'analyze') {
+    if (await this.gateway.bloqueada(accountId)) return; // A4 · un turno agendado antes del vencimiento tampoco corre
     const conversation = await this.inbox.findForSystem(accountId, conversationId);
     if (!conversation) return;
     if (mode === 'reply' && (conversation.status !== 'BOT' || !conversation.aiEnabled || conversation.aiState !== 'ATTENDING')) return;

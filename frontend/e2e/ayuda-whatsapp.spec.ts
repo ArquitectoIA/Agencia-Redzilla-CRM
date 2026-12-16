@@ -83,10 +83,10 @@ test.describe("Ayuda por WhatsApp", () => {
     }
   });
 
-  test("con la cuenta bloqueada solo queda Suscripción y el botón sigue ahí", async ({ app }) => {
+  test("con la cuenta bloqueada solo queda la pantalla de bloqueo y el botón sigue ahí", async ({ app }) => {
     const cuenta = await conCuenta(app, { plan: "DEMO", planVenceEl: "2020-01-01T00:00:00.000Z" });
     await abrir(app, "/bandeja");
-    await expect(app).toHaveURL(/\/suscripcion/);
+    await expect(app.getByTestId("pantalla-bloqueada")).toBeVisible();
     await estaEnSuBarra(app);
     await boton(app).click();
     await esElEnlaceDeAyuda(escribir(app), cuenta);

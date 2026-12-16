@@ -22,6 +22,7 @@ function setup(f: { lessons?: string[]; pending?: Record<string, unknown> | null
     }),
   };
   const gateway = {
+    bloqueada: vi.fn(async () => false),
     config: vi.fn(async () => cfgBase),
     run: vi.fn(async (..._a: unknown[]) => {
       if (f.gatewayError) throw f.gatewayError;

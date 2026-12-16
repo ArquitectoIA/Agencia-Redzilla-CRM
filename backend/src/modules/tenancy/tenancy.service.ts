@@ -9,6 +9,7 @@ import type { CreateAccountInput, CreateAgencyInput, UpdateAccountSettingsInput 
 import { AccountBootstrapService } from './account-bootstrap.service.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { diaDeLaPrueba, periodoDePago, vencimientoDePrueba } from './suscripcion.js';
+import { estaBloqueada, planVencido } from './cuenta-bloqueada.js';
 
 @Injectable()
 export class TenancyService {
@@ -125,10 +126,15 @@ export class TenancyService {
     return reclamados;
   }
 
-  /** ¿Puede la cuenta enviar mensajes por su cuenta (secuencias)? Falso si está suspendida o ya no existe. */
-  async canSendAutomatically(accountId: string): Promise<boolean> {
-    const account = await this.prisma.account.findUnique({ where: { id: accountId }, select: { status: true } });
-    return account?.status === 'ACTIVE';
+  /** ¿Puede la cuenta enviar o responder por su cuenta (IA, flujos, secuencias, difusiones)? Falso si está suspendida, bloqueada por falta de pago (A4) o ya no existe. */
+  async canSendAutomatically(accountId: string, ahora = new Date()): Promise<boolean> {
+    const account = await this.prisma.account.findUnique({ where: { id: accountId }, select: { status: true, planVenceEl: true } });
+    return account?.status === 'ACTIVE' && !planVencido(account.planVenceEl, ahora);
+  }
+
+  /** A4 · ¿Venció sin pago? La única respuesta del servidor: el resto de módulos pregunta aquí. */
+  async estaBloqueada(accountId: string, ahora = new Date()): Promise<boolean> {
+    return estaBloqueada(this.prisma, accountId, ahora);
   }
 
   async setAccountStatus(accountId: string, status: 'ACTIVE' | 'SUSPENDED') {
@@ -165,6 +171,8 @@ export class TenancyService {
     const cuenta = await this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { plan: true, planVenceEl: true } });
     const periodo = periodoDePago(cuenta, meses, ahora);
     await this.prisma.account.update({ where: { id: accountId }, data: { plan: periodo.plan, planVenceEl: periodo.hasta, planPeriodo: 'MENSUAL' } });
+    // A4 · Si estaba bloqueada, las difusiones que quedaron detenidas empiezan de nuevo su día de plazo: el cierre por falta de avance no las da por fallidas al pagar.
+    if (planVencido(cuenta.planVenceEl, ahora)) await this.prisma.broadcast.updateMany({ where: { accountId, status: 'SENDING' }, data: { startedAt: ahora } });
     await this.audit.logFor(accountId, null, 'account.subscription_paid', 'Account', accountId, { plan: periodo.plan, hasta: periodo.hasta.toISOString(), meses });
     return { ...periodo, eraDemo: cuenta.plan !== periodo.plan };
   }

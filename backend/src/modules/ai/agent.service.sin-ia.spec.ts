@@ -10,7 +10,7 @@ vi.mock('../../common/context/tenant-context.js', () => ({ TenantContext: { curr
  * la persona recibe un mensaje claro que dice qué pasó y qué hacer.
  */
 function setup(fallo: Error) {
-  const gateway = { config: vi.fn(async () => ({})), run: vi.fn().mockRejectedValue(fallo) };
+  const gateway = { bloqueada: vi.fn(async () => false), config: vi.fn(async () => ({})), run: vi.fn().mockRejectedValue(fallo) };
   const inbox = {
     findForSystem: vi.fn(async () => ({ id: 'c1', personId: 'p1', status: 'OPEN', aiEnabled: false, aiState: 'PAUSED' })),
     recentMessages: vi.fn(async () => [{ type: 'TEXT', direction: 'INBOUND', body: 'Hola' }]),
@@ -57,7 +57,7 @@ describe('El chat de una cuenta sin IA', () => {
   const DE_LA_IA = { id: 'c1', personId: 'p1', status: 'BOT', aiEnabled: true, aiState: 'ATTENDING', person: { name: 'Ana', qualification: [] }, referral: null };
 
   function chat(fallo: Error) {
-    const gateway = { config: vi.fn(async () => ({})), run: vi.fn().mockRejectedValue(fallo) };
+    const gateway = { bloqueada: vi.fn(async () => false), config: vi.fn(async () => ({})), run: vi.fn().mockRejectedValue(fallo) };
     const inbox = {
       findForSystem: vi.fn(async () => DE_LA_IA),
       recentMessages: vi.fn(async () => [{ type: 'TEXT', direction: 'INBOUND', body: 'Hola' }]),
