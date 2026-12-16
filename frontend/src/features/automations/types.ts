@@ -76,7 +76,7 @@ export const ACTION_LABEL: Record<Extract<NodeData, { kind: "action" }>["action"
   assign_round_robin: "Asignar por turno",
   move_stage: "Mover de etapa",
   webhook: "Llamar webhook",
-  disable_ai: "Pausar IA",
+  disable_ai: "Pausar a Redzy",
   handoff: "Pasar a asesor",
   internal_note: "Nota interna",
   start_sequence: "Iniciar secuencia",

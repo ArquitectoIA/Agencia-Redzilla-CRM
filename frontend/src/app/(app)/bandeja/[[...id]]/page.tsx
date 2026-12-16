@@ -21,7 +21,7 @@ export default function InboxPage() {
       <Mascot pose="trabajando" size={150} className="shadow-pop" />
       <div>
         <h2 className="font-display text-lg font-bold">Elige una conversación</h2>
-        <p className="mt-1 max-w-xs text-sm text-muted">El resumen y las etiquetas de la IA te dicen qué necesita cada cliente antes de leer todo el chat.</p>
+        <p className="mt-1 max-w-xs text-sm text-muted">El resumen y las etiquetas de Redzy te dicen qué necesita cada cliente antes de leer todo el chat.</p>
       </div>
       <p className="flex items-center gap-1.5 text-xs text-muted">
         <Inbox className="size-3.5" /> Busca con <Kbd>Ctrl K</Kbd>

@@ -58,7 +58,7 @@ test.describe("Compositor", () => {
     for (const otro of [mic, clip, carita, texto]) expect(Math.abs(otro - mas)).toBeLessThanOrEqual(1);
     // «Etiquetas» (solo el icono) queda en el encabezado, a la izquierda del interruptor de la IA y sin pegarse al borde derecho.
     const et = (await app.getByRole("button", { name: "Etiquetas", exact: true }).boundingBox())!;
-    const ia = (await app.getByRole("switch", { name: "Agente de IA en esta conversación" }).boundingBox())!;
+    const ia = (await app.getByRole("switch", { name: "Redzy en esta conversación" }).boundingBox())!;
     expect(et.x + et.width).toBeLessThanOrEqual(ia.x);
     expect(et.y).toBeLessThan(80);
     // La ventana de 24 h va pegada arriba de la barra de mensaje, no bajo el encabezado.
@@ -81,7 +81,7 @@ test.describe("Compositor", () => {
     const mas = (await app.getByRole("button", { name: "Más para responder" }).boundingBox())!;
     expect(mas.x + mas.width).toBeLessThanOrEqual(campo.x);
     await app.getByRole("button", { name: "Más para responder" }).click();
-    for (const n of [/Sugerir respuesta con IA/, /Respuestas rápidas/, /Nota interna/]) await expect(app.getByRole("menuitem", { name: n })).toBeVisible();
+    for (const n of [/Sugerir respuesta con Redzy/, /Respuestas rápidas/, /Nota interna/]) await expect(app.getByRole("menuitem", { name: n })).toBeVisible();
     // Respuestas rápidas se abre desde ahí.
     await app.getByRole("menuitem", { name: /Respuestas rápidas/ }).click();
     await expect(app.getByRole("button", { name: /^\/\w/ }).first()).toBeVisible();

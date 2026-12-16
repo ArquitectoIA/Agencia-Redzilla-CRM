@@ -58,7 +58,7 @@ test.describe("Encabezado del chat: botón ⋮", () => {
     expect(pos(/Archivar chat/)).toBeGreaterThan(pos(/favoritos/));
         // Plantilla y sugerir son de la caja de mensaje: viven en el «+», no en este menú.
     expect(pos(/plantilla/)).toBe(-1);
-    expect(pos(/Sugerir respuesta con IA/)).toBe(-1);
+    expect(pos(/Sugerir respuesta con Redzy/)).toBe(-1);
     expect(pos(/^Notas/)).toBeGreaterThan(pos(/Archivar chat/));
     expect(pos(/Bloquear conta/)).toBeGreaterThan(pos(/^Notas/));
     // Las dos opciones de notas no están sueltas: aparecen al tocar «Notas», y el menú sigue abierto.

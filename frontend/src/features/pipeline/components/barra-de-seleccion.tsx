@@ -95,15 +95,15 @@ export function BarraDeSeleccion({ elegidas, etapasAbiertas, onLimpiar }: { eleg
       <DropdownMenu>
         <DropdownTrigger asChild>
           <Button size="sm" variant="secondary" disabled={ocupada}>
-            <Bot /> IA
+            <Bot /> Redzy
           </Button>
         </DropdownTrigger>
         <DropdownContent align="center" side="top">
-          <DropdownItem onSelect={() => ejecutar("IA activada", conChat, (c) => inboxService.setAi(c.conversation!.id, true))}>
-            <Bot /> Activar la IA
+          <DropdownItem onSelect={() => ejecutar("Redzy activado", conChat, (c) => inboxService.setAi(c.conversation!.id, true))}>
+            <Bot /> Activar a Redzy
           </DropdownItem>
-          <DropdownItem onSelect={() => ejecutar("IA pausada", conChat, (c) => inboxService.setAi(c.conversation!.id, false))}>
-            <BotOff /> Pausar la IA
+          <DropdownItem onSelect={() => ejecutar("Redzy en pausa", conChat, (c) => inboxService.setAi(c.conversation!.id, false))}>
+            <BotOff /> Pausar a Redzy
           </DropdownItem>
         </DropdownContent>
       </DropdownMenu>

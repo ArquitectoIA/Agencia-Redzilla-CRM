@@ -89,13 +89,13 @@ export function gruposPara(permitidas: readonly InboxView[]) {
 
 /** Qué dice la lista cuando una vista está vacía, nombrando la vista. */
 export const VACIO_DE_VISTA: Record<InboxView, { titulo: string; descripcion?: string }> = {
-  unanswered: { titulo: "No hay chats sin responder", descripcion: "Respondiste a todos. El agente de IA sigue atendiendo los chats nuevos." },
+  unanswered: { titulo: "No hay chats sin responder", descripcion: "Respondiste a todos. Redzy sigue atendiendo los chats nuevos." },
   unread: { titulo: "No hay chats sin leer" },
   mine: { titulo: "No tienes chats asignados", descripcion: "Cuando te asignen o tomes uno, aparecerá aquí." },
   unassigned: { titulo: "No hay chats sin asignar" },
   overdue: { titulo: "No hay chats vencidos", descripcion: "Todos están dentro de su plazo." },
-  handoff: { titulo: "Ningún chat espera a un asesor", descripcion: "Cuando la IA le pase un chat a una persona, aparecerá aquí." },
-  bot: { titulo: "La IA no está atendiendo ningún chat" },
+  handoff: { titulo: "Ningún chat espera a un asesor", descripcion: "Cuando Redzy le pase un chat a una persona, aparecerá aquí." },
+  bot: { titulo: "Redzy no está atendiendo ningún chat" },
   all: { titulo: "Todavía no hay conversaciones", descripcion: "Cuando un cliente escriba, aparecerá aquí." },
 };
 

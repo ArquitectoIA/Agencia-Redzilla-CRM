@@ -44,12 +44,12 @@ test.describe("Notas y registro de acciones", () => {
     const ficha = await abrirChatConFicha(app);
     // El interruptor de la IA vive en el encabezado del chat, no en la ficha.
     await cerrarFicha(app);
-    const interruptor = app.getByRole("switch", { name: "Agente de IA en esta conversación" });
+    const interruptor = app.getByRole("switch", { name: "Redzy en esta conversación" });
     const antes = await interruptor.getAttribute("aria-checked");
     await interruptor.click();
-    await expect(app.getByText(/(activó|desactivó|devolvió el chat a la IA)/).last()).toBeVisible();
+    await expect(app.getByText(/(activó|desactivó|devolvió el chat a Redzy)/).last()).toBeVisible();
     if ((await interruptor.getAttribute("aria-checked")) !== antes) await interruptor.click();
-    await expect(app.getByText(/ (activó el bot|desactivó el bot|devolvió el chat a la IA)/).last()).toBeVisible();
+    await expect(app.getByText(/ (activó a Redzy|desactivó a Redzy|devolvió el chat a Redzy)/).last()).toBeVisible();
   });
 });
 

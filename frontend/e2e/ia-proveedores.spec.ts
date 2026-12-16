@@ -228,7 +228,7 @@ test.describe("Proveedores de IA (gerente)", () => {
 
   test("el gerente no ve la pestaña de proveedores ni sus llaves, aunque abra la dirección", async ({ app }) => {
     await abrir(app, "/agente-ia?pestana=proveedores");
-    await expect(app.getByRole("heading", { name: "Agente de IA" })).toBeVisible();
+    await expect(app.getByRole("heading", { name: "Redzy", exact: true })).toBeVisible();
     await expect(app.getByRole("tab", { name: "Tu IA" })).toHaveCount(0);
     await expect(app.getByTestId("proveedores-atencion")).toHaveCount(0);
     await expect(app.getByRole("tab", { name: "Resumen" })).toHaveAttribute("aria-selected", "true");

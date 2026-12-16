@@ -362,7 +362,7 @@ export class AutomationsEngine {
       case 'disable_ai':
         if (!conv) return 'sin conversación';
         await this.inbox.updateForSystem(ctx.accountId, conv, { aiState: 'PAUSED' });
-        return 'IA en pausa';
+        return 'Redzy en pausa';
       case 'handoff':
         if (!conv) return 'sin conversación';
         await this.routing.handoff(ctx.accountId, conv, { reason: 'Regla de automatización' });

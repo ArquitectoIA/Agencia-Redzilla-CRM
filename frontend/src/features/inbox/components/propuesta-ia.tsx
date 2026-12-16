@@ -53,7 +53,7 @@ export function PropuestaIa({
     <div data-testid="propuesta-ia" className="space-y-2 border-b border-border bg-brand/5 px-3 py-2.5">
       <div className="flex items-center gap-2 text-[12px] font-medium text-brand">
         <Sparkles className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">Respuesta propuesta por la IA</span>
+        <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">Respuesta propuesta por Redzy</span>
         <button type="button" className="cursor-pointer rounded-md px-2 py-1 font-medium text-muted hover:bg-surface-2 hover:text-foreground" onClick={onDescartar}>
           Descartar
         </button>

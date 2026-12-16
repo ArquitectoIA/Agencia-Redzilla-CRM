@@ -88,6 +88,6 @@ test.describe("Ficha: errores y etiquetas", () => {
     await expect(fichaDe(app).locator("section").filter({ hasText: /^Errores/i })).toHaveCount(0);
     await expect(fichaDe(app).getByText("Sin errores recientes")).toHaveCount(0);
     // La ficha sigue completa: el resto de bloques están.
-    await expect(fichaDe(app).getByText("Agente IA y resumen")).toBeVisible();
+    await expect(fichaDe(app).getByText("Redzy y resumen")).toBeVisible();
   });
 });

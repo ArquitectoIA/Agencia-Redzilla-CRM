@@ -144,7 +144,7 @@ export function HomePage() {
               <Bot className="size-5" />
             </span>
             <div className="min-w-40 flex-1">
-              <p className="font-semibold">Agente de IA</p>
+              <p className="font-semibold">Redzy</p>
               <p className="text-[13px] text-muted">Últimos 30 días</p>
             </div>
             <div>
@@ -161,7 +161,7 @@ export function HomePage() {
             </div>
             <Button size="sm" variant="ghost" asChild>
               <Link href="/agente-ia">
-                <Sparkles /> Ajustar agente
+                <Sparkles /> Ajustar a Redzy
               </Link>
             </Button>
           </Card>

@@ -50,7 +50,7 @@ export function EntrenamientoCard() {
 
   return (
     <Card data-testid="entrenamiento">
-      <CardHeader title="Entrenamiento" description="Con el entrenamiento activo la IA no escribe sola: deja su respuesta en el cuadro del chat y una persona la envía, la corrige o la descarta." />
+      <CardHeader title="Entrenamiento" description="Con el entrenamiento activo Redzy no escribe solo: deja su respuesta en el cuadro del chat y una persona la envía, la corrige o la descarta." />
       <div className="space-y-4 p-5">
         <label className="flex items-center justify-between gap-3 text-sm font-medium">
           Modo entrenamiento
@@ -59,12 +59,12 @@ export function EntrenamientoCard() {
         {!puede ? <p className="text-sm text-muted">Tu cargo solo puede mirar el entrenamiento.</p> : null}
         {puede && apagarloLaDejaSola ? (
           <p data-testid="apagar-solo-dueno" className="text-sm text-muted">
-            Para apagarlo pídeselo a un dueño o administrador: sin el entrenamiento, la IA respondería sola a los clientes.
+            Para apagarlo pídeselo a un dueño o administrador: sin el entrenamiento, Redzy respondería solo a los clientes.
           </p>
         ) : null}
         {training.trainingMode && !training.enabled ? (
           <p role="status" data-testid="agente-apagado" className="rounded-lg bg-surface-2 px-3 py-2 text-sm text-muted">
-            El agente de IA está apagado en toda la cuenta, así que todavía no propondrá nada. Un administrador puede encenderlo en «Agente de IA».
+            Redzy está apagado en toda la cuenta, así que todavía no propondrá nada. Un administrador puede encenderlo en «Redzy».
           </p>
         ) : null}
         {training.resolved > 0 && training.accuracy !== null ? (
@@ -78,12 +78,12 @@ export function EntrenamientoCard() {
             <p className="text-sm" data-testid="recomendacion">
               {training.ready
                 ? "Ya acierta lo suficiente: puedes apagar el entrenamiento y encender «Responde solo». Tú decides cuándo."
-                : `Todavía no es momento de dejarla sola: hacen falta al menos 30 respuestas revisadas y 90 % de acierto (van ${training.resolved}).`}
+                : `Todavía no es momento de dejarlo solo: hacen falta al menos 30 respuestas revisadas y 90 % de acierto (van ${training.resolved}).`}
             </p>
           </div>
         ) : (
           <p className="text-sm text-muted" data-testid="sin-datos-entrenamiento">
-            Aún no hay respuestas revisadas. Enciende el entrenamiento y la IA irá dejando sus propuestas en los chats nuevos.
+            Aún no hay respuestas revisadas. Enciende el entrenamiento y Redzy irá dejando sus propuestas en los chats nuevos.
           </p>
         )}
         {training.improvement ? <MejoraConLecciones mejora={training.improvement} /> : null}

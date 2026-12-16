@@ -342,6 +342,13 @@ Decision   — (b). Tabla `PlatformAiKey` (una fila por proveedor y puesto: prin
 Why        — El PRD (M15) pide que el equipo ponga, pruebe y cambie las llaves sin tocar el servidor, y que nunca se muestren completas (reglas 7 y 10).
 Pendiente  — Acordar con Fabián (A7) que no cree otra tabla de ajustes de plataforma; con Edwin (A6) que los topes sigan en `PlanAiCap`; con Diego (U8, G3) la entrada en el menú del celular y el uso de `PlatformAiKeyChange` en la auditoría.
 
+## 2026-12-14 — U7: un solo nombre, «Redzy»  (feature: u7-un-solo-nombre)
+Context    — Convivían «Bot», «IA», «Agente» y «Redzy» para lo mismo. Las agencias pueden tener marca propia y cada cuenta puede ponerle nombre a su agente.
+Options    — (a) las agencias con marca propia ven su marca; (b) todas ven «Redzy». Alcance: (c) solo bandeja, menú y pantalla de IA; (d) todo el producto.
+Decision   — (b) y (d), elegidas por la persona responsable. No cambian: el nombre que la cuenta puso a su agente, «Bot» de los flujos automáticos, «IA» como tecnología (proveedores, llaves, gasto), el panel interno ni las páginas de ingreso y privacidad. Las notas ya guardadas conservan el texto viejo.
+Why        — La tarea se da por hecha cuando la IA se llama Redzy en todo el producto.
+Pendiente  — D1 y U9 (asistente Redzy con sitio fijo) deben decidir cómo conviven con la entrada «Redzy» del menú, que hoy abre la configuración de la IA.
+
 ## 2026-12-14 — D3: Conecta tu IA (guía de tres pasos, hasta tres llaves)  (feature: d3-conecta-tu-ia)
 Context   — La pantalla de proveedores ya permitía elegir, pegar y probar llaves y encadenar hasta 5 pasos, pero una persona no técnica no sabía de dónde sacar la llave, el aviso de datos desaparecía al pegar una llave propia y la pantalla hablaba de modelos.
 Options    — La guía cubre (a) solo los tres proveedores gratuitos (Groq, Gemini, OpenRouter) o (b) también OpenAI y Claude de pago.
