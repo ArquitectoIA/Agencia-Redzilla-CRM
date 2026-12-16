@@ -1,11 +1,12 @@
 import { BadRequestException, Controller, Delete, Get, HttpCode, Param, Put } from '@nestjs/common';
 import { z } from 'zod';
-import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, PermitidoBloqueada } from '../../common/decorators/auth.decorators.js';
 import { VideosVistosService } from './videos-vistos.service.js';
 
 const videoIdSchema = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/);
 
-/** Ayuda: qué videos de «Aprende» vio la persona. Cualquier miembro marca los suyos. */
+/** Ayuda: qué videos de «Aprende» vio la persona. Cualquier miembro marca los suyos. Sigue abierta con la cuenta bloqueada por falta de pago (A4): la ayuda no se cierra. */
+@PermitidoBloqueada()
 @Controller('ayuda/videos-vistos')
 export class AyudaController {
   constructor(private readonly vistos: VideosVistosService) {}

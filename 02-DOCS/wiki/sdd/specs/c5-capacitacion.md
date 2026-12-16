@@ -68,6 +68,7 @@ Sin videos cargados (A7 aún no existe), «Aprende» muestra el tutorial de cinc
 - **AC6.** El video ocupa todo el ancho útil de la ventana y se ve en 16:9, sin cambiar de página.
 - **AC7.** La marca de visto aparece en menos de 400 ms y sigue después de recargar.
 - **AC8.** Sin videos se muestra el tutorial de cinco pasos.
+- **AC10.** Con la cuenta bloqueada por falta de pago (A4), los endpoints de «visto» siguen abiertos y «Aprende» se ve en la ventana «Ayuda»; el resto de la cuenta sigue cerrado. (Decidido por la persona responsable el 2026-12-16.) A7 debe marcar también `GET /ayuda/videos` con `@PermitidoBloqueada()`.
 - **AC9.** A 375 y 1366 px nada se desplaza de lado y todo botón mide al menos 44 px en celular.
 
 ## Points to clarify

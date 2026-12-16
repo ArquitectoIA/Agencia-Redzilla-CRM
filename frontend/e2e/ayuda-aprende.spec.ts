@@ -172,6 +172,21 @@ test.describe("Aprende", () => {
     await expect(panel.getByRole("alert")).toContainText("No se pudieron cargar los videos");
   });
 
+  test("con la cuenta bloqueada por falta de pago «Aprende» sigue a la vista y reproduce", async ({ app }) => {
+    const sesion = JSON.parse(sesionDe("gerente"));
+    sesion.user.isPlatformAdmin = false;
+    sesion.user.accounts = sesion.user.accounts.map((c: object) => ({ ...c, plan: "Básico", planVenceEl: new Date(Date.now() - 5 * 86_400_000).toISOString() }));
+    await app.route("**/api/auth/refresh", (route) => route.fulfill({ json: sesion }));
+    await conVideos(app);
+    await abrir(app, "/bandeja");
+    await expect(app.getByTestId("pantalla-bloqueada")).toBeVisible();
+    const panel = await abrirAyuda(app);
+    await expect(panel.getByRole("heading", { name: "Aprende" })).toBeVisible();
+    await expect(panel.getByText("0 de 3 vistos")).toBeVisible();
+    await panel.getByRole("button", { name: /Conecta tu WhatsApp/ }).click();
+    await expect(panel.locator("iframe")).toHaveCount(1);
+  });
+
   test("todo toque mide al menos 44 px, el texto largo baja de línea y nada se desplaza de lado", async ({ app }) => {
     await conVideos(app);
     await abrir(app, "/bandeja");

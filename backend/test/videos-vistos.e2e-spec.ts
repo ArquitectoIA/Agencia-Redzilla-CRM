@@ -90,6 +90,21 @@ describe('Videos vistos', () => {
     expect((await call('get', advisor).expect(200)).body).toEqual({ ids: ['v2'] });
   });
 
+  it('con la cuenta bloqueada por falta de pago «Aprende» sigue funcionando, y el resto sigue cerrado', async () => {
+    const antes = await prisma.account.findUniqueOrThrow({ where: { id: advisor.accountId }, select: { planVenceEl: true } });
+    await prisma.account.update({ where: { id: advisor.accountId }, data: { planVenceEl: new Date(Date.now() - 3 * 86_400_000) } });
+    try {
+      // El bloqueo está activo: una ruta cualquiera de la cuenta responde CUENTA_BLOQUEADA.
+      const cerrada = await request(app.getHttpServer()).get('/api/tags').set('authorization', `Bearer ${advisor.token}`).set('x-account-id', advisor.accountId).expect(403);
+      expect(cerrada.body.code).toBe('CUENTA_BLOQUEADA');
+      await call('put', advisor, '/v5').expect(200);
+      expect((await call('get', advisor).expect(200)).body.ids).toContain('v5');
+      await call('delete', advisor, '/v5').expect(200);
+    } finally {
+      await prisma.account.update({ where: { id: advisor.accountId }, data: { planVenceEl: antes.planVenceEl } });
+    }
+  });
+
   it('otra cuenta no ve lo marcado y no puede usar tu cuenta con su sesión', async () => {
     expect((await call('get', otherAccountOwner).expect(200)).body).toEqual({ ids: [] });
     await call('put', otherAccountOwner, '/v9', advisor.accountId).expect(403);

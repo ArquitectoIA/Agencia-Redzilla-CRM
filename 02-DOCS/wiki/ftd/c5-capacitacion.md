@@ -36,6 +36,7 @@ Pendiente (no se hizo a propósito):
 - [x] Solo se incrustan YouTube y Vimeo, por https; el resto se rechaza → `e2e/ayuda-enlaces.spec.ts`.
 - [x] Videos por tema, reproductor dentro de la app a todo el ancho, marca visible en menos de 400 ms y guardada → `e2e/ayuda-aprende.spec.ts` (375 y 1366 px, videos simulados).
 - [x] Sin videos: tutorial paso a paso → `e2e/ayuda-aprende.spec.ts`.
+- [x] Con la cuenta bloqueada, «Aprende» y «visto» siguen abiertos → `test/videos-vistos.e2e-spec.ts` y `e2e/ayuda-aprende.spec.ts`.
 - [ ] Tutorial dentro de «Conectar un canal» (espera a B1).
 - [ ] «Aprende» dentro de la sección Ayuda (espera a C1).
 
