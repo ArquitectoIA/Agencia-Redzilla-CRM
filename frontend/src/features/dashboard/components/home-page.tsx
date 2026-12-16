@@ -8,7 +8,7 @@ import { PageContainer } from "@/components/layout/page-header";
 import { Mascot } from "@/components/brand/brand";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useTasks } from "@/features/tasks";
-import { formatMoney, formatUsd } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { useOverview } from "../hooks/use-analytics";
 import { AttentionPanel } from "./attention-panel";
 import { FunnelBars, GoalRing, KpiCard, VolumeChart } from "./widgets";
@@ -23,7 +23,7 @@ export function HomePage() {
   const account = useActiveAccount();
   const user = useSession((s) => s.user);
   const isAdvisor = account?.role === "ADVISOR";
-  const { data: o, isPending } = useOverview(30, !isAdvisor);
+  const { data: o, isPending } = useOverview("30d", !isAdvisor);
   const { data: today } = useTasks({ bucket: "today", mine: true });
   const currency = account?.currency ?? "COP";
   const firstName = user?.name.split(" ")[0];
@@ -149,15 +149,15 @@ export function HomePage() {
             </div>
             <div>
               <p className="text-[12px] text-muted">Resueltas sin humano</p>
-              <p className="font-display text-lg font-bold">{o.ai.resolvedWithoutHuman}</p>
+              <p className="font-display text-lg font-bold">{o.ai?.resolvedWithoutHuman ?? 0}</p>
             </div>
             <div>
               <p className="text-[12px] text-muted">Pasadas a asesor</p>
-              <p className="font-display text-lg font-bold">{o.ai.handedOff}</p>
+              <p className="font-display text-lg font-bold">{o.ai?.handedOff ?? 0}</p>
             </div>
             <div>
-              <p className="text-[12px] text-muted">Costo de IA</p>
-              <p className="font-display text-lg font-bold">{formatUsd(o.ai.costUsd, 2)}</p>
+              <p className="text-[12px] text-muted">IA incluida usada</p>
+              <p className="font-display text-lg font-bold">{o.ai?.usage.percentOfPlan != null ? `${o.ai.usage.percentOfPlan} %` : "Llave propia"}</p>
             </div>
             <Button size="sm" variant="ghost" asChild>
               <Link href="/agente-ia">
