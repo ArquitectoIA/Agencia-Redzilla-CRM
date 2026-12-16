@@ -84,6 +84,8 @@ describe('A2 · aviso de la prueba', () => {
     const d5 = trialNotice(5);
     expect(d4.url).toBe('/suscripcion');
     expect(d5.url).toBe('/suscripcion');
+    expect(d4.title).toBe('Tu prueba termina en 2 días');
+    expect(d5.title).toBe('Último día de tu prueba');
     expect(d4.body).toContain('2 días');
     expect(d5.body).toContain('último día');
     expect(d4.tag).not.toBe(d5.tag);

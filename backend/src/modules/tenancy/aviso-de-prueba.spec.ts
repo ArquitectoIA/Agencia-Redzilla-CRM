@@ -78,3 +78,34 @@ describe('A2 · reclamar los avisos de la prueba (día 4 y día 5)', () => {
     expect(prisma.account.updateMany).toHaveBeenCalledWith({ where: { id: 'b', pruebaAvisoDia: { lt: 5 } }, data: { pruebaAvisoDia: 5 } });
   });
 });
+
+describe('A2 · lo que se le pide a la base y la creación de la cuenta', () => {
+  it('pide solo cuentas activas, en prueba y sin vencer: el filtro va en la consulta, no solo en el código', async () => {
+    const { service, prisma } = build([]);
+    await service.reclamarAvisosDePrueba(AHORA);
+    expect(prisma.account.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { status: 'ACTIVE', planVenceEl: { gt: AHORA }, plan: { contains: 'demo', mode: 'insensitive' } } }),
+    );
+  });
+
+  it('C1 · una cuenta nueva se crea en plan Demo y vence a los 5 días', async () => {
+    const create = vi.fn(async ({ data }: { data: object }) => ({ id: 'nueva', ...data }));
+    const tx = { account: { create }, invitation: { create: vi.fn() }, membership: { create: vi.fn() }, user: { findUnique: vi.fn(), create: vi.fn() } };
+    const prisma = { agency: { count: vi.fn() }, account: { count: vi.fn(async () => 0) }, $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)) };
+    const service = new TenancyService(
+      prisma as unknown as PrismaService,
+      { randomToken: () => 't', sha256: () => 'h' } as never,
+      {} as never,
+      { log: vi.fn() } as never,
+      { bootstrap: vi.fn() } as never,
+      {} as never,
+    );
+    const antes = Date.now();
+    await service.createAccount({ agencyId: 'ag', name: 'Nueva', slug: 'nueva', ownerEmail: 'a@b.co', ownerName: 'A' } as never);
+    const { plan, planVenceEl } = create.mock.calls[0]![0].data as { plan: string; planVenceEl: Date };
+    expect(plan).toBe('Demo');
+    const dias = (planVenceEl.getTime() - antes) / DIA;
+    expect(dias).toBeGreaterThan(4.99);
+    expect(dias).toBeLessThan(5.01);
+  });
+});

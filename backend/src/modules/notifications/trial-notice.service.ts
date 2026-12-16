@@ -47,6 +47,8 @@ export class TrialNoticeService {
   /** Una vuelta con la hora dada (las pruebas controlan el reloj pasándola). */
   async runDue(ahora: Date): Promise<void> {
     if (!enHorarioDeAviso(ahora)) return;
+    // Sin llaves de avisos en el servidor no se reclama nada: el aviso quedaría marcado como enviado sin haber salido.
+    if (!this.push.publicKey().enabled) return;
     let reclamos: { accountId: string; dia: number }[];
     try {
       reclamos = await this.tenancy.reclamarAvisosDePrueba(ahora);
@@ -61,7 +63,12 @@ export class TrialNoticeService {
         const aviso = trialNotice(dia as 4 | 5);
         for (const m of members) {
           if (silenciados.get(m.userId) === 'ON') continue;
-          await this.push.sendToUser(accountId, m.userId, aviso);
+          // Una persona a la que no se le pudo avisar no frena a las demás.
+          try {
+            await this.push.sendToUser(accountId, m.userId, aviso);
+          } catch (e) {
+            this.logger.error(`Aviso de prueba (día ${dia}) no enviado a una persona de la cuenta ${accountId}: ${(e as Error).name}`);
+          }
         }
       } catch (e) {
         // Solo la cuenta y el tipo de error: nada de datos de las personas.
