@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
 import { IconoWhatsApp } from "@/features/auth/components/canal-icons";
 import { useActiveAccount } from "@/features/auth/store/session.store";
+import { Aprende } from "@/features/ayuda/components/aprende";
 import { cn } from "@/lib/utils";
 import { esPlanDemo } from "../planes";
 import { enlaceDeAyuda } from "../soporte";
@@ -48,6 +49,8 @@ export function BotonAyuda({ className, children }: { className?: string; childr
               </a>
             </Button>
           ) : null}
+          {/* C5: «Aprende» vive aquí hasta que C1 cree la sección Ayuda; entonces se mueve. */}
+          <Aprende />
         </div>
       </Dialog>
     </>
