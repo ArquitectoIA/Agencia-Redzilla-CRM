@@ -59,7 +59,7 @@ Todo el código de negocio vive en `backend/src/modules/<módulo>`. Cada módulo
 ### Multi-empresa y seguridad
 
 - Toda tabla de negocio lleva `accountId`.
-- `TenantContextMiddleware` abre un `AsyncLocalStorage` por petición. Luego `AccountGuard` valida el encabezado `X-Account-Id` contra la membresía, o el acceso de operador o agencia, y deja el `TenantScope` (`userId`, `accountId`, `role`) para los servicios.
+- `TenantContextMiddleware` abre un `AsyncLocalStorage` por petición. Luego `AccountGuard` valida el encabezado `X-Account-Id` contra la membresía, o el acceso de operador o agencia, y deja el `TenantScope` (`userId`, `accountId`, `role`, `bloqueada`) para los servicios. **Cuenta bloqueada por falta de pago (A4):** la regla vive en un solo archivo, `modules/tenancy/cuenta-bloqueada.ts` (`planVenceEl` igual o anterior a ahora; sin fecha nunca se bloquea; el administrador de plataforma, nunca). Se calcula al momento, sin marca en la base: al pagar, la fecha nueva la levanta sola. `AccountGuard` cierra con 403 y código `CUENTA_BLOQUEADA` todo lo que no lleve `@PermitidoBloqueada()` (ver cuenta, suscripción, pagar, canales y desconectar). IA (`AiGatewayService`), flujos, secuencias, difusiones, recordatorios, la API pública y el envío (`ChannelsService.send`) preguntan a esa misma regla; nadie la copia.
 - El guard global `JwtAuthGuard` carga el usuario en cada petición (un usuario borrado pierde acceso al instante). `@Public()` abre una ruta y `@PlatformAdmin()` la cierra al operador.
 - El asesor ve solo sus conversaciones, contactos y oportunidades. El observador no escribe.
 - Las llaves de IA y los tokens de canal se cifran con AES-256-GCM (`CryptoService`).

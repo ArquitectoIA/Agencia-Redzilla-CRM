@@ -37,6 +37,18 @@ URL que se registra en el panel de Bold: `https://<dominio>/api/webhooks/bold`.
 
 **Modo de pruebas (`BOLD_SANDBOX=true`).** Solo para desarrollo local con llaves de prueba, donde Bold firma con secreto vacío. Nunca vale en producción: el sistema no arranca si está activo.
 
+## Antes de activar el bloqueo automático (A4)
+Al desplegar, el bloqueo por fecha corre solo: toda cuenta con `planVenceEl` igual o anterior a hoy queda bloqueada de golpe, y las cuentas sin fecha no se bloquean nunca. Revísalas antes con estas consultas (solo leen; no cambian nada):
+
+```sql
+-- Cuentas que quedarían bloqueadas al desplegar (cada una verá la pantalla de bloqueo).
+SELECT id, name, plan, "planVenceEl" FROM "Account" WHERE "planVenceEl" <= now() ORDER BY "planVenceEl";
+-- Cuentas sin fecha: nunca se bloquean. ¿Alguna de pago debería tener fecha?
+SELECT id, name, plan, "internalTeam" FROM "Account" WHERE "planVenceEl" IS NULL ORDER BY name;
+```
+
+Para no bloquear a un cliente que sí pagó, corrige su fecha desde el panel de plataforma antes de desplegar. Para bloquear a mano a un cliente sin fecha, ponle una fecha pasada.
+
 ## Avisos push de la PWA
 Para que los asesores reciban avisos en el celular (conversación asignada, respuesta vencida):
 1. Generar el par de claves: `npx web-push generate-vapid-keys`.
