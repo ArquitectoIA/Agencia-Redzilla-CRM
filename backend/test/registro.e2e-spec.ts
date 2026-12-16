@@ -99,7 +99,9 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
     const cuenta = await prisma.account.findUniqueOrThrow({ where: { id: user.accounts[0].id }, include: { agency: true, pipelines: true } });
     expect(cuenta.agency.slug).toBe('registro-publico');
     expect(cuenta.slug).toMatch(/^tienda-la-napa-[a-f0-9]{6}$/);
-    expect(cuenta.planVenceEl!.getTime()).toBeGreaterThan(Date.now());
+    const diasDeDemo = (cuenta.planVenceEl!.getTime() - Date.now()) / 86_400_000;
+    expect(diasDeDemo).toBeGreaterThan(2.9);
+    expect(diasDeDemo).toBeLessThanOrEqual(3);
     expect(cuenta.pipelines.length).toBeGreaterThan(0);
     expect(await prisma.pendingSignup.count({ where: { email } })).toBe(0);
     await login(email, CLAVE).expect(200);
@@ -304,7 +306,7 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ inviteUrl: null, sentTo: email });
     const [correo] = await esperarCorreos(email, 1);
-    expect(correo!.html).not.toContain('invita-nuevo negocio');
+    expect(correo!.html).not.toContain('Tienda La Ñapa');
     await post('/auth/invitations/accept', { token: llaveDeInvitacion(correo!.text!), name: 'Invitado', password: CLAVE }).expect(200);
   });
 

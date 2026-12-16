@@ -23,6 +23,13 @@ describe('MailService', () => {
     expect(service.enabled).toBe(true);
   });
 
+  it('en producción, usuario sin contraseña o contraseña sin usuario no bastan', () => {
+    Object.assign(config, { NODE_ENV: 'production', SMTP_USER: 'a@empresa.test', SMTP_PASSWORD: '' });
+    expect(service.enabled).toBe(false);
+    Object.assign(config, { SMTP_USER: '', SMTP_PASSWORD: 'x' });
+    expect(service.enabled).toBe(false);
+  });
+
   it('lo que escribe una persona entra al correo como texto, nunca como HTML', () => {
     service.send({ to: 'a@empresa.test', subject: 'Hola', parrafos: ['Cuenta de «<a href=x>Trampa</a>»'], enlaces: [{ texto: 'Entrar', url: 'https://redzy.test/login' }] });
     const correo = send.mock.lastCall![0];

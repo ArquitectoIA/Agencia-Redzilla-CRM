@@ -110,7 +110,8 @@ test("crear la cuenta, verificar el correo y recuperar la contraseña", async ({
   await page.getByLabel("Contraseña").fill("ClaveSegura-2026");
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await expect(page.getByRole("heading", { name: "Revisa tu correo" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Reenviar correo" })).toBeVisible();
+  await page.getByRole("button", { name: "Reenviar correo" }).click();
+  await expect(page.getByText("Te lo enviamos otra vez.")).toBeVisible();
   await sinDesplazamientoLateral(page);
 
   await page.goto(await enlaceDelCorreo(correo, "/registro/verificar"));
