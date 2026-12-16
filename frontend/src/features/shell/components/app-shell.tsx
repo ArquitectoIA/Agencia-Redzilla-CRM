@@ -14,6 +14,8 @@ import { AvisoDeLlamada } from "@/features/calls";
 import { VistaSync } from "./vista-sync";
 import { CommandPalette } from "./command-palette";
 import { BarraSuperior } from "./barra-superior";
+import { EncabezadoMovil } from "./contador-de-prueba";
+import { AvisoDePrueba } from "./aviso-de-prueba";
 import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import { ENTRADA_ESCALA_KEY } from "../entrada";
 import { PushBootstrap } from "@/features/push";
@@ -103,7 +105,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* El menú lateral y la barra de arriba forman un marco oscuro; el contenido se asoma con la esquina de arriba a la izquierda curva. */}
       <div className="flex min-w-0 flex-1 flex-col md:bg-sidebar">
         <BarraSuperior />
-        <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>{soloSuscripcion ? null : children}</main>
+        {estaEnUnChat(pathname) ? null : <EncabezadoMovil />}
+        <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>{soloSuscripcion ? null : (
+            <>
+              {estaEnUnChat(pathname) ? null : <AvisoDePrueba />}
+              {children}
+            </>
+          )}
+        </main>
       </div>
       <MobileNav />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />

@@ -8,7 +8,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import type { CreateAccountInput, CreateAgencyInput, UpdateAccountSettingsInput } from './tenancy.schemas.js';
 import { AccountBootstrapService } from './account-bootstrap.service.js';
 import { ChannelsService } from '../channels/channels.service.js';
-import { periodoDePago } from './suscripcion.js';
+import { periodoDePago, vencimientoDePrueba } from './suscripcion.js';
 
 @Injectable()
 export class TenancyService {
@@ -68,8 +68,8 @@ export class TenancyService {
     await this.ensureSlugFree('account', input.slug);
     const result = await this.prisma.$transaction(async (tx) => {
       const account = await tx.account.create({
-        // Toda cuenta nueva empieza en DEMO gratuita por 3 días; vencida, queda suspendida hasta elegir un plan y pagar.
-        data: { agencyId: input.agencyId, name: input.name, slug: input.slug, niche: input.niche, plan: 'Demo', planVenceEl: new Date(Date.now() + 3 * 86_400_000) },
+        // Toda cuenta nueva empieza en DEMO gratuita por 5 días (A2); vencida, queda suspendida hasta elegir un plan y pagar.
+        data: { agencyId: input.agencyId, name: input.name, slug: input.slug, niche: input.niche, plan: 'Demo', planVenceEl: vencimientoDePrueba(new Date()) },
       });
       let invitationToken: string | undefined;
       if (input.ownerPassword) {

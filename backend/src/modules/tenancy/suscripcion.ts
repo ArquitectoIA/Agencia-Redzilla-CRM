@@ -23,3 +23,23 @@ export function periodoDePago(cuenta: { plan: string; planVenceEl: Date | null }
   const desde = alDia ? cuenta.planVenceEl! : ahora;
   return { plan: esDemo ? 'Básico' : cuenta.plan, desde, hasta: sumarMeses(desde, meses) };
 }
+
+/** A2 · Toda cuenta nueva nace en prueba gratuita por esta cantidad de días. */
+export const DIAS_DE_PRUEBA = 5;
+const DIA_MS = 86_400_000;
+
+/** Cuándo vence la prueba de una cuenta que se registra en `ahora`. */
+export function vencimientoDePrueba(ahora: Date): Date {
+  return new Date(ahora.getTime() + DIAS_DE_PRUEBA * DIA_MS);
+}
+
+/**
+ * Qué día de la prueba va la cuenta (1 a 5), o null si ya venció o no tiene fecha. Es 6 menos los días que le quedan,
+ * contados igual que el contador de la pantalla («Te quedan N días»): el día 4 quedan 2 y el día 5 queda 1.
+ */
+export function diaDeLaPrueba(venceEl: Date | null, ahora: Date): number | null {
+  if (!venceEl) return null;
+  const quedan = Math.ceil((venceEl.getTime() - ahora.getTime()) / DIA_MS);
+  if (quedan < 1 || quedan > DIAS_DE_PRUEBA) return null;
+  return DIAS_DE_PRUEBA + 1 - quedan;
+}
