@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { ChannelsService } from './channels.service.js';
 
@@ -41,5 +41,40 @@ describe('canales con la cuenta bloqueada (A4)', () => {
     const { service } = montar(new Date(Date.now() - 1000));
     const canal = { id: 'c1', accountId: 'a1', type: 'WHATSAPP' } as never;
     await expect(service.send(canal, { recipient: '57300', recipientType: 'PHONE' } as never, { type: 'TEXT', text: 'hola' } as never)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('el último seguro de los envíos recuerda 10 s, nunca más allá del vencimiento (A4)', () => {
+  const canal = { id: 'c1', accountId: 'a1', type: 'WHATSAPP', settings: { simulated: true } } as never;
+  const enviar = (s: ChannelsService) => s.send(canal, { recipient: '57300', recipientType: 'PHONE' } as never, { type: 'TEXT', text: 'hola' } as never);
+  afterEach(() => vi.useRealTimers());
+
+  it('una cuenta al día se lee una sola vez para varios envíos seguidos', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T15:00:00Z') });
+    const { service, prisma } = montar(null);
+    await enviar(service);
+    await enviar(service);
+    await enviar(service);
+    expect(prisma.account.findUnique).toHaveBeenCalledOnce();
+  });
+
+  it('pasados los 10 s se vuelve a leer, y si ya venció se rechaza y no se recuerda', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T15:00:00Z') });
+    const { service, prisma } = montar(null);
+    await enviar(service);
+    vi.setSystemTime(new Date('2026-12-16T15:00:11Z'));
+    prisma.account.findUnique.mockResolvedValue({ planVenceEl: new Date('2026-12-16T15:00:05Z') });
+    await expect(enviar(service)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(enviar(service)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.account.findUnique).toHaveBeenCalledTimes(3);
+  });
+
+  it('lo recordado nunca vale más allá de la fecha de vencimiento', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T15:00:00Z') });
+    const { service, prisma } = montar(new Date('2026-12-16T15:00:02Z'));
+    await enviar(service);
+    vi.setSystemTime(new Date('2026-12-16T15:00:03Z'));
+    prisma.account.findUnique.mockResolvedValue({ planVenceEl: new Date('2026-12-16T15:00:02Z') });
+    await expect(enviar(service)).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

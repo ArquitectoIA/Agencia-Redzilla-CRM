@@ -150,6 +150,24 @@ test.describe("Cuenta bloqueada", () => {
     await expect(app.getByRole("heading", { name: "Suscripción" })).toBeVisible();
   });
 
+  test("si el servidor dice «cuenta bloqueada», la pantalla aparece aunque el reloj del aparato diga que está al día", async ({ app }) => {
+    await conCuenta(app, { plan: "Básico", planVenceEl: dentroDe(5) });
+    await simularApi(app);
+    await app.route("**/api/conversations**", (r) => r.fulfill({ status: 403, json: { message: "Tu cuenta está bloqueada por falta de pago.", code: "CUENTA_BLOQUEADA" } }));
+    await abrir(app, "/bandeja");
+    await expect(app.getByTestId("pantalla-bloqueada")).toBeVisible();
+  });
+
+  test("con la pestaña abierta, la pantalla aparece sola cuando el plan vence", async ({ app }) => {
+    await app.clock.install({ time: new Date() });
+    await conCuenta(app, { plan: "Básico", planVenceEl: new Date(Date.now() + 40_000).toISOString() });
+    await simularApi(app);
+    await abrir(app, "/suscripcion");
+    await expect(app.getByTestId("pantalla-bloqueada")).toHaveCount(0);
+    await app.clock.fastForward("01:00");
+    await expect(app.getByTestId("pantalla-bloqueada")).toBeVisible();
+  });
+
   test("al día o sin fecha no se bloquea, y el administrador de la plataforma nunca queda bloqueado", async ({ app }) => {
     await conCuenta(app, { plan: "Básico", planVenceEl: dentroDe(10) });
     await simularApi(app);

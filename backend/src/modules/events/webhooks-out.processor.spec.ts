@@ -3,7 +3,7 @@ import { WebhooksOutProcessor } from './webhooks-out.processor.js';
 const base = { eventId: 'e1', accountId: 'acc-1', type: 'contact.created', occurredAt: '2026-12-05T10:00:00.000Z', payload: {} };
 
 function setup(sub: object | null, result = { ok: true, blocked: false, statusCode: 200, error: null as string | null, durationMs: 5 }) {
-  const prisma = { webhookSubscription: { findFirst: vi.fn(async () => sub), findMany: vi.fn(async () => [{ id: 'w1' }, { id: 'w2' }]) } };
+  const prisma = { account: { findUnique: vi.fn(async () => ({ planVenceEl: null })) }, webhookSubscription: { findFirst: vi.fn(async () => sub), findMany: vi.fn(async () => [{ id: 'w1' }, { id: 'w2' }]) } };
   const delivery = { deliver: vi.fn(async () => result) };
   const queue = { addBulk: vi.fn(async () => []) };
   return { processor: new WebhooksOutProcessor(prisma as never, delivery as never, queue as never), prisma, delivery, queue };

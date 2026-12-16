@@ -10,6 +10,9 @@ interface SessionState {
   user: SessionUser | null;
   activeAccountId: string | null;
   status: "loading" | "authenticated" | "anonymous";
+  /** El servidor dijo «cuenta bloqueada» (A4): vale mientras la fecha de la cuenta siga siendo la misma; al pagar cambia y se levanta sola. */
+  bloqueoDelServidor: { cuentaId: string; planVenceEl: string | null } | null;
+  setBloqueoDelServidor: (b: { cuentaId: string; planVenceEl: string | null } | null) => void;
   setSession: (accessToken: string, user: SessionUser) => void;
   setAccessToken: (token: string) => void;
   setActiveAccount: (accountId: string) => void;
@@ -33,6 +36,8 @@ export const useSession = create<SessionState>((set, get) => ({
   user: null,
   activeAccountId: null,
   status: "loading",
+  bloqueoDelServidor: null,
+  setBloqueoDelServidor: (bloqueoDelServidor) => set({ bloqueoDelServidor }),
   setSession: (accessToken, user) => {
     const stored = readStoredAccount();
     const valid = user.accounts.find((a) => a.id === (get().activeAccountId ?? stored));

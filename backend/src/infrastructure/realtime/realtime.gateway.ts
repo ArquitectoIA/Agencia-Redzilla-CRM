@@ -12,6 +12,7 @@ import {
 import type { Server, Socket } from 'socket.io';
 import { env } from '../../config/env.js';
 import { Public } from '../../common/decorators/auth.decorators.js';
+import { estaBloqueada } from '../../modules/tenancy/cuenta-bloqueada.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RealtimeService } from './realtime.service.js';
 import { ConversationPresence } from './conversation-presence.js';
@@ -63,6 +64,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
         const member = await this.prisma.membership.findUnique({
           where: { accountId_userId: { accountId, userId: user.id } },
         });
+        // A4 · Cuenta bloqueada por falta de pago: no recibe mensajes ni presencia en vivo (el administrador de plataforma, sí).
+        if (member && !user.isPlatformAdmin && (await estaBloqueada(this.prisma, accountId))) throw new Error('cuenta bloqueada');
         if (member || user.isPlatformAdmin) {
           await client.join(`account:${accountId}`);
           client.data.accountId = accountId;

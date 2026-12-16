@@ -100,6 +100,12 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
   if (res.status === 204) return undefined as T;
   const data = await res.json().catch(() => null);
   if (!res.ok) {
+    // A4 · El servidor cerró la cuenta por falta de pago: la pantalla de bloqueo no espera a que el reloj del aparato coincida.
+    if (res.status === 403 && data?.code === "CUENTA_BLOQUEADA") {
+      const { activeAccountId: cuentaId, user, setBloqueoDelServidor } = useSession.getState();
+      const cuenta = user?.accounts.find((a) => a.id === cuentaId);
+      if (cuentaId) setBloqueoDelServidor({ cuentaId, planVenceEl: cuenta?.planVenceEl ?? null });
+    }
     const raw = data?.message;
     const message = Array.isArray(raw) ? raw.join(" · ") : (raw ?? "Algo salió mal. Intenta de nuevo.");
     throw new ApiError(message, res.status, data?.code, data);

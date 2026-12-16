@@ -29,7 +29,11 @@ export async function estaBloqueada(db: ConCuentas, accountId: string, ahora: Da
   return planVencido(cuenta?.planVenceEl, ahora);
 }
 
-/** Ids de las cuentas vencidas, para filtrar tablas que no tienen relación con la cuenta (`accountId: { notIn }`). */
-export async function cuentasBloqueadas(db: { account: { findMany(args: { where: { planVenceEl: { lte: Date } }; select: { id: true } }): PromiseLike<{ id: string }[]> } }, ahora: Date = new Date()): Promise<string[]> {
-  return (await db.account.findMany({ where: { planVenceEl: { lte: ahora } }, select: { id: true } })).map((a) => a.id);
+/**
+ * De las cuentas dadas, las que están vencidas: sirve para filtrar tablas que no tienen relación con la cuenta. Se pregunta solo por las
+ * cuentas que tienen algo pendiente, así la consulta no crece con todas las demos abandonadas.
+ */
+export async function cuentasBloqueadas(db: { account: { findMany(args: { where: { id: { in: string[] }; planVenceEl: { lte: Date } }; select: { id: true } }): PromiseLike<{ id: string }[]> } }, entre: string[], ahora: Date = new Date()): Promise<string[]> {
+  if (!entre.length) return [];
+  return (await db.account.findMany({ where: { id: { in: entre }, planVenceEl: { lte: ahora } }, select: { id: true } })).map((a) => a.id);
 }

@@ -94,9 +94,7 @@ export function SuscripcionPage() {
       : estado === "demo"
         ? `Estás en la prueba gratuita${dias !== null ? `: termina ${enDias(dias)}` : ""}. Paga antes de que termine para no perder el acceso.`
         : estado === "vence"
-          ? dias !== null && dias >= 0
-            ? `Tu plan se renueva ${enDias(dias)}. Paga a tiempo para que no se suspenda.`
-            : "Tu fecha de renovación ya pasó. Paga cuanto antes para que la cuenta no se suspenda."
+          ? `Tu plan se renueva ${enDias(dias ?? 0)}. Paga a tiempo: ese día la cuenta se bloquea si no hay pago.`
           : null;
   const comprobantes = resumen.data?.pagos ?? [];
   const ultimoFallo = comprobantes[0]?.status === "REJECTED" && !vuelta;

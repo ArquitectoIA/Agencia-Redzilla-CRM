@@ -150,6 +150,8 @@ export class TenancyService {
     const cuenta = await this.prisma.account.findUniqueOrThrow({ where: { id: accountId }, select: { plan: true, planVenceEl: true } });
     const periodo = periodoDePago(cuenta, meses, ahora);
     await this.prisma.account.update({ where: { id: accountId }, data: { plan: periodo.plan, planVenceEl: periodo.hasta, planPeriodo: 'MENSUAL' } });
+    // A4 · Si estaba bloqueada, las difusiones que quedaron detenidas empiezan de nuevo su día de plazo: el cierre por falta de avance no las da por fallidas al pagar.
+    if (planVencido(cuenta.planVenceEl, ahora)) await this.prisma.broadcast.updateMany({ where: { accountId, status: 'SENDING' }, data: { startedAt: ahora } });
     await this.audit.logFor(accountId, null, 'account.subscription_paid', 'Account', accountId, { plan: periodo.plan, hasta: periodo.hasta.toISOString(), meses });
     return { ...periodo, eraDemo: cuenta.plan !== periodo.plan };
   }

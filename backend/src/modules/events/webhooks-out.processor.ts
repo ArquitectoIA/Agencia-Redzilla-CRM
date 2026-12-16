@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import type { Job, Queue } from 'bullmq';
+import { estaBloqueada } from '../tenancy/cuenta-bloqueada.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { WEBHOOKS_OUT_QUEUE } from './events.service.js';
 import type { DomainEventEnvelope } from './domain-events.js';
@@ -33,6 +34,8 @@ export class WebhooksOutProcessor extends WorkerHost {
     }
     const sub = await this.prisma.webhookSubscription.findFirst({ where: { id: subscriptionId, accountId: event.accountId, isActive: true } });
     if (!sub) return; // se borró o se apagó mientras esperaba
+    // A4 · Cuenta sin pagar: no salen datos a terceros. El evento no se reenvía al pagar.
+    if (await estaBloqueada(this.prisma, event.accountId)) return;
     const result = await this.delivery.deliver(sub, event as DomainEventEnvelope);
     if (!result.ok && !result.blocked) {
       this.logger.warn(`Webhook ${sub.id} falló (${result.statusCode ?? 'sin respuesta'})`);

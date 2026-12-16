@@ -224,7 +224,8 @@ export class RemindersService {
     }
 
     // A4 · Cuenta sin pagar: sus recordatorios y textos programados esperan (siguen pendientes) y salen cuando pague.
-    const sinPagar = await cuentasBloqueadas(this.prisma, now);
+    const conPendientes = await this.prisma.scheduledReminder.groupBy({ by: ['accountId'], where: { status: 'PENDING', runAt: { lte: now } } });
+    const sinPagar = await cuentasBloqueadas(this.prisma, conPendientes.map((c) => c.accountId), now);
     const due = await this.prisma.scheduledReminder.findMany({ where: { status: 'PENDING', runAt: { lte: now }, accountId: { notIn: sinPagar } }, orderBy: { runAt: 'asc' }, take: POR_VUELTA });
     let tomados = 0;
     for (const r of due) {

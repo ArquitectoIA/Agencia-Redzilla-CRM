@@ -10,6 +10,7 @@ import { createHmac } from 'node:crypto';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+import { InboxService } from '../src/modules/inbox/inbox.service.js';
 import { BoldClient } from '../src/modules/billing/bold.client.js';
 
 interface Session { token: string; accountId: string }
@@ -94,6 +95,19 @@ describe('Cuenta bloqueada por falta de pago', () => {
     expect(sinTocar.status).toBe('CONNECTED');
     await as('patch', `/api/channels/${canalId}`, owner).send({ status: 'DISCONNECTED' }).expect(200);
     expect((await prisma.channelConnection.findUniqueOrThrow({ where: { id: canalId } })).status).toBe('DISCONNECTED');
+  });
+
+  it('vencida: los mensajes que llegan se guardan en la bandeja (nada se descarta)', async () => {
+    const persona = await prisma.person.findFirstOrThrow({ where: { accountId: owner.accountId } });
+    const canal = await prisma.channelConnection.findUniqueOrThrow({ where: { id: canalId } });
+    const externalMessageId = `wamid.a4-${Date.now()}`;
+    const r = await app.get(InboxService).ingestInbound(
+      { accountId: owner.accountId, channelId: canal.id, externalMessageId, from: { identifiers: [{ type: 'PHONE', value: `a4-${Date.now()}` }] }, type: 'TEXT', body: 'Hola, ¿siguen atendiendo?', timestamp: new Date().toISOString() },
+      persona.id,
+    );
+    expect(r).toBeTruthy();
+    const guardado = await prisma.message.findFirst({ where: { accountId: owner.accountId, externalId: externalMessageId } });
+    expect(guardado?.body).toBe('Hola, ¿siguen atendiendo?');
   });
 
   it('vencida: los datos no se borran', async () => {

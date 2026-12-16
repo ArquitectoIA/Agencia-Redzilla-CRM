@@ -262,7 +262,8 @@ export class BroadcastClockService {
     // un motivo fijo y se cierra. Una difusión sana que solo espera turno (otras salen antes) sigue avanzando y no se toca.
     const cutoff = new Date(now.getTime() - GIVE_UP_AFTER_MS);
     const expired = await this.prisma.broadcast.findMany({
-      // A4 · Una difusión detenida por falta de pago no se da por fallida: espera a que pague.
+      // A4 · Una difusión detenida por falta de pago no se da por fallida: ni mientras está bloqueada ni al pagar:
+      // al pagar, `extendSubscription` reinicia su reloj (`startedAt`) y tiene un día completo para avanzar antes de darla por perdida.
       where: { status: 'SENDING', startedAt: { lt: cutoff }, recipients: { some: { status: 'PENDING' }, none: progressSince(cutoff) }, account: cuentaAlDia(now), ...scope },
       select: { id: true, accountId: true },
       orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],

@@ -15,7 +15,7 @@ function setup(f: { due?: Record<string, unknown>[]; stale?: Record<string, unkn
   const update = vi.fn(async (_a: Record<string, unknown>) => ({}));
   const updateMany = vi.fn(async (_a: Record<string, any>) => ({ count: f.claim ?? 1 }));
   const findMany = vi.fn(async (args: Record<string, any>) => (args.where.status === 'SENDING' ? (f.stale ?? []) : args.where.status === 'PENDING' ? (f.due ?? [texto()]) : []));
-  const prisma = { account: { findMany: vi.fn(async () => []) }, scheduledReminder: { update, updateMany, findMany }, message: { findFirst: vi.fn(async () => null) } };
+  const prisma = { account: { findMany: vi.fn(async () => []) }, scheduledReminder: { update, updateMany, findMany, groupBy: vi.fn(async () => []) }, message: { findFirst: vi.fn(async () => null) } };
   const inbox = {
     scheduledTextWasSent: vi.fn(async (..._a: unknown[]) => false),
     sendScheduledText: vi.fn(async (..._a: unknown[]) => ({ sent: true }) as { sent: true } | { sent: false; reason: string; clienteRespondio?: true }),

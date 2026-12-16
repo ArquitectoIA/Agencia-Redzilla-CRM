@@ -434,3 +434,18 @@ describe('reloj: una vuelta a la vez por proceso', () => {
     await first;
   });
 });
+
+describe('reloj: cuenta bloqueada por falta de pago (A4)', () => {
+  it('no arranca programadas, no da por fallidas las detenidas y no reencola las de una cuenta vencida', async () => {
+    const { clock, prisma } = build();
+    await clock.runDue(NOW);
+    const wheres = (prisma.broadcast.findMany.mock.calls as unknown as { where: Record<string, any> }[][]).map((c) => c[0]!.where);
+    const programadas = wheres.find((w) => w.status === 'SCHEDULED')!;
+    const vencidas = wheres.find((w) => 'startedAt' in w)!;
+    const enviando = wheres.find((w) => !('startedAt' in w) && w.recipients && JSON.stringify(w.recipients).includes('some'))!;
+    const alDia = { OR: [{ planVenceEl: null }, { planVenceEl: { gt: NOW } }] };
+    expect(programadas.account).toEqual(alDia);
+    expect(enviando.account).toEqual(alDia);
+    expect(vencidas.account).toEqual(alDia);
+  });
+});
