@@ -17,6 +17,7 @@ import { BarraSuperior } from "./barra-superior";
 import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import { ENTRADA_ESCALA_KEY } from "../entrada";
 import { PushBootstrap } from "@/features/push";
+import { PantallaBloqueada } from "./pantalla-bloqueada";
 
 /** Aplica el color de la marca blanca de la cuenta activa (cambia color y logo, nunca la estructura). */
 function BrandingStyle() {
@@ -46,12 +47,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (entrada) window.sessionStorage.removeItem(ENTRADA_ESCALA_KEY);
   }, [entrada]);
-  // Cuenta suspendida por falta de pago: solo puede entrar a Suscripción para pagar.
+  // Cuenta bloqueada por falta de pago (A4): en cualquier ruta solo se ve la pantalla de bloqueo (pagar, desconectar, asistencia).
   const { bloqueada } = useEstadoDelPlan();
-  const soloSuscripcion = bloqueada && !pathname.startsWith("/suscripcion");
-  useEffect(() => {
-    if (soloSuscripcion) router.replace("/suscripcion");
-  }, [soloSuscripcion, router]);
 
   // Sin red al abrir la app la sesión no se pierde: se queda cargando y se reintenta al volver la señal o la pestaña.
   useEffect(() => {
@@ -95,18 +92,22 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className={cn("flex h-dvh overflow-hidden", entrada && "entrada-opacidad")}>
       <BrandingStyle />
-      <RealtimeBridge />
-      <AvisoDeLlamada />
-      <PushBootstrap />
-      <VistaSync />
+      {bloqueada ? null : (
+        <>
+          <RealtimeBridge />
+          <AvisoDeLlamada />
+          <PushBootstrap />
+          <VistaSync />
+        </>
+      )}
       <Sidebar onOpenPalette={() => setPaletteOpen(true)} />
       {/* El menú lateral y la barra de arriba forman un marco oscuro; el contenido se asoma con la esquina de arriba a la izquierda curva. */}
       <div className="flex min-w-0 flex-1 flex-col md:bg-sidebar">
         <BarraSuperior />
-        <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>{soloSuscripcion ? null : children}</main>
+        <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>{bloqueada ? <PantallaBloqueada /> : children}</main>
       </div>
       <MobileNav />
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      {bloqueada ? null : <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
     </div>
   );
 }

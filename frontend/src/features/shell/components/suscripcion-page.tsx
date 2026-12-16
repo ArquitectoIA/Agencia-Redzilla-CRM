@@ -38,7 +38,7 @@ function Comprobante({ pago }: { pago: PagoDeSuscripcion }) {
 }
 
 /** Lo que se ve al volver de Bold: «Pago recibido» solo cuando el aviso firmado ya lo confirmó. */
-function VueltaDeBold({ id }: { id: string }) {
+export function VueltaDeBold({ id }: { id: string }) {
   const { data: pago, isError } = usePagoDeVuelta(id);
   const qc = useQueryClient();
   const [tarde, setTarde] = useState(false);
