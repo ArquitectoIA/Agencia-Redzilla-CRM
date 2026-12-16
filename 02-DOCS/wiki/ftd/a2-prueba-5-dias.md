@@ -27,7 +27,7 @@ Toda cuenta nueva nace «en prueba» con 5 días, muestra cuántos le quedan y r
 - [ ] Prueba con cuenta registrada sola (espera A1).
 
 ## Evidencia
-- Backend: lint sin errores, `pnpm test` 3.001 pruebas pasan, `pnpm build` limpio. Migración aplicada en una base limpia (`redzy_e2e_a2_limpia`) y `prisma migrate diff` sin diferencias.
+- Backend: lint sin errores, `pnpm test` pasan todas las pruebas (panel de 3 revisores: seguridad sin hallazgos; corrección y pruebas atendidos, con mutantes que ahora mueren), `pnpm build` limpio. Migración aplicada en una base limpia (`redzy_e2e_a2_limpia`) y `prisma migrate diff` sin diferencias.
 - Frontend: lint sin errores, Playwright de la tarea: pastilla 57 pasan y aviso 30 pasan (celular 360/375/390 y escritorio 1024/1366/1440).
 
 - Capturas: `docs/capturas/a2-prueba-5-dias/` (375 y 1366 px, días 2, 4 y 5). Contraste de la pastilla: texto blanco sobre franja oscura.
