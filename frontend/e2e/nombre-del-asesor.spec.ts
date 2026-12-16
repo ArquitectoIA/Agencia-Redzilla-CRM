@@ -15,7 +15,7 @@ test("el mensaje que escribo sale con mi nombre sobre el texto", async ({ app })
   await abrir(app, "/bandeja?vista=todas");
   await app.locator('a[href^="/bandeja/"]').filter({ hasText: /Visitante web/ }).click();
   await caja(app).fill("Hola, te escribe el equipo");
-  await app.getByRole("button", { name: "Enviar" }).click();
+  await app.getByRole("button", { name: "Enviar", exact: true }).click();
   const burbuja = app.locator("div.group\\/burbuja").filter({ hasText: "Hola, te escribe el equipo" });
   await expect(burbuja).toBeVisible();
   await expect(burbuja.getByText("Laura Martínez", { exact: true })).toBeVisible();

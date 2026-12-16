@@ -22,13 +22,15 @@ test.describe("Secciones de los filtros", () => {
   test("se cierran y se abren, y «Todas» no tiene título que cerrar", async ({ app }) => {
     await abrir(app, "/bandeja");
     await abrirFiltros(app);
-    await expect(app.getByRole("button", { name: /^Sin responder/ })).toBeVisible();
+    // Se mira dentro de la sección Atención: en el celular «Sin responder» también está en la fila de atajos de arriba.
+    const sinResponder = seccionDeFiltros(app, "Atención").getByRole("button", { name: /^Sin responder/ });
+    await expect(sinResponder).toBeVisible();
     await tituloDeSeccion(app, "Atención").click();
     await expect(tituloDeSeccion(app, "Atención")).toHaveAttribute("aria-expanded", "false");
-    await expect(app.getByRole("button", { name: /^Sin responder/ })).toHaveCount(0);
+    await expect(sinResponder).toHaveCount(0);
     await expect(app.getByRole("button", { name: /^Todas/ }).first()).toBeVisible();
     await tituloDeSeccion(app, "Atención").click();
-    await expect(app.getByRole("button", { name: /^Sin responder/ })).toBeVisible();
+    await expect(sinResponder).toBeVisible();
   });
 
   test("los números de Atención van en rojo y los de Reparto en negro", async ({ app }) => {
