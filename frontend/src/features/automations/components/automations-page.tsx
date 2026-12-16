@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { Plus, Workflow, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, Skeleton, Switch } from "@/components/ui/primitives";
@@ -10,12 +11,14 @@ import { EmptyState } from "@/components/brand/brand";
 import { timeAgo } from "@/lib/format";
 import { useAutomationMutations, useAutomations } from "../hooks/use-automations";
 import { AUTOMATION_TEMPLATES } from "../templates";
+import { NombrePlantillaHoja } from "./nombre-plantilla-hoja";
 import { TRIGGER_LABEL } from "../types";
 
 export function AutomationsPage() {
   const router = useRouter();
   const { data, isPending } = useAutomations();
   const { create, update } = useAutomationMutations();
+  const [plantilla, setPlantilla] = useState<(typeof AUTOMATION_TEMPLATES)[number] | null>(null);
 
   return (
     <PageContainer className="space-y-6">
@@ -23,7 +26,7 @@ export function AutomationsPage() {
         title="Automatizaciones"
         description="Reglas «cuando pase esto, haz esto»: palabras clave, condiciones, esperas, acciones y webhooks."
         actions={
-          <Button variant="primary" asChild>
+          <Button variant="primary" className="max-md:h-11" asChild>
             <Link href="/automatizaciones/nueva">
               <Plus /> Nueva automatización
             </Link>
@@ -68,11 +71,8 @@ export function AutomationsPage() {
               <p className="mt-1 flex-1 text-[13px] text-muted">{t.description}</p>
               <Button
                 size="sm"
-                className="mt-3 self-start"
-                loading={create.isPending}
-                onClick={() => {
-                  create.mutate({ name: t.name, trigger: t.trigger, graph: t.graph, isActive: false }, { onSuccess: (a) => router.push(`/automatizaciones/${a.id}`) });
-                }}
+                className="mt-3 self-start max-md:h-11"
+                onClick={() => setPlantilla(t)}
               >
                 Usar plantilla
               </Button>
@@ -80,6 +80,19 @@ export function AutomationsPage() {
           ))}
         </div>
       </div>
+      <NombrePlantillaHoja
+        plantilla={plantilla?.name ?? null}
+        usados={data?.map((a) => a.name) ?? []}
+        creando={create.isPending}
+        onCerrar={() => setPlantilla(null)}
+        onCrear={(name) => {
+          if (!plantilla) return;
+          create.mutate(
+            { name, trigger: plantilla.trigger, graph: plantilla.graph, isActive: false },
+            { onSuccess: (a) => router.push(`/automatizaciones/${a.id}`) },
+          );
+        }}
+      />
     </PageContainer>
   );
 }
