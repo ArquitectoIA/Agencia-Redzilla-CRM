@@ -9,6 +9,7 @@ import {
   Inbox,
   KanbanSquare,
   LineChart,
+  ListOrdered,
   Megaphone,
   Settings,
   Workflow,
@@ -68,6 +69,7 @@ export const GRUPOS_MENU: GrupoMenu[] = [
     titulo: "Herramientas",
     items: [
       { href: "/automatizaciones", label: "Flujos", icon: Workflow, roles: ["OWNER", "ADMIN", "MANAGER"] },
+      { href: "/secuencias", label: "Secuencias", icon: ListOrdered, roles: ["OWNER", "ADMIN", "MANAGER"] },
       { href: "/difusiones", label: "Difusiones", icon: Megaphone, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"], permiso: "difusiones" },
       { href: "/agente-ia", label: "Agente IA", icon: Bot, roles: ["OWNER", "ADMIN", "MANAGER", "ADVISOR"] },
       INFORMES,

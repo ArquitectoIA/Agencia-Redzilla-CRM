@@ -25,10 +25,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { HojaInferior } from "@/components/ui/hoja-inferior";
 import { Badge, Card, Field, Input, Select, Switch, Textarea } from "@/components/ui/primitives";
+import { plantillaYaNoDisponible, plantillasAutomaticas } from "../lib/plantillas-automaticas";
+import { useSequences } from "@/features/sequences/hooks/use-sequences";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { usePipelines } from "@/features/pipeline/hooks/use-pipeline";
 import { useTemplates } from "@/features/inbox/hooks/use-inbox";
-import type { MessageTemplate } from "@/features/inbox/types";
 import { fullDate } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
@@ -37,17 +38,9 @@ import { armarLista, claveDeHueco, huecoDeClave, huecoPorDefecto, huecosPosibles
 import { ACTION_LABEL, CONDITION_LABEL, TRIGGER_LABEL, type Automation, type AutomationTrigger, type NodeData, type TriggerType } from "../types";
 
 type FlowNode = Node<NodeData & Record<string, unknown>>;
+const automatable = plantillasAutomaticas;
+const savedOnly = plantillaYaNoDisponible;
 
-/** Las que una automatización puede enviar sola: aprobadas, admitidas, con un dato como máximo y sin archivo por elegir. */
-function automatable(templates: MessageTemplate[] | undefined) {
-  const usable = (templates ?? []).filter((t) => t.status === "APPROVED" && !t.structure.unsupported && !t.structure.needsMedia && t.structure.slots.length <= 1);
-  return [...new Map(usable.map((t) => [`${t.name}|${t.language}`, t])).values()];
-}
-
-/** La plantilla guardada en el paso no está entre las que se pueden elegir. */
-function savedOnly(step: { templateName?: string; templateLanguage?: string }, templates: MessageTemplate[] | undefined) {
-  return !!step.templateName && !automatable(templates).some((t) => t.name === step.templateName && t.language === step.templateLanguage);
-}
 
 function describe(d: NodeData, trigger: AutomationTrigger): string {
   if (d.kind === "trigger") return TRIGGER_LABEL[trigger.type] + (trigger.keywords?.length ? ` · «${trigger.keywords.join("», «")}»` : trigger.tagName ? ` · ${trigger.tagName}` : trigger.stageName ? ` · ${trigger.stageName}` : "");
@@ -103,6 +96,7 @@ const PALETTE: { label: string; data: NodeData }[] = [
   { label: "Asignar por turno", data: { kind: "action", action: "assign_round_robin" } },
   { label: "Pasar a asesor", data: { kind: "action", action: "handoff" } },
   { label: "Nota interna", data: { kind: "action", action: "internal_note", text: "" } },
+  { label: "Iniciar secuencia", data: { kind: "action", action: "start_sequence" } },
   { label: "Webhook", data: { kind: "action", action: "webhook", url: "https://" } },
 ];
 
@@ -113,6 +107,7 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
   const { data: tags } = useTags();
   const { data: pipelines } = usePipelines();
   const { data: templates } = useTemplates();
+  const { data: sequences } = useSequences();
   const [name, setName] = useState(automation?.name ?? "Nueva automatización");
   const [trigger, setTrigger] = useState<AutomationTrigger>(automation?.trigger ?? { type: "MESSAGE_RECEIVED", keywords: [] });
   const [isActive, setIsActive] = useState(automation?.isActive ?? false);
@@ -285,6 +280,19 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
                         {automatable(templates).map((t) => (
                           <option key={`${t.name}|${t.language}`} value={`${t.name}|${t.language}`}>
                             {t.name} · {t.language}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                  ) : null}
+                  {selected.data.action === "start_sequence" ? (
+                    <Field label="Secuencia" hint="El contacto entra a esta secuencia (si está encendida y no pidió dejar de recibir mensajes).">
+                      <Select value={selected.data.sequenceId ?? ""} onChange={(e) => patchSelected({ sequenceId: e.target.value })}>
+                        <option value="">Elige una secuencia</option>
+                        {sequences?.map((q) => (
+                          <option key={q.id} value={q.id}>
+                            {q.name}
+                            {q.isActive ? "" : " (apagada)"}
                           </option>
                         ))}
                       </Select>

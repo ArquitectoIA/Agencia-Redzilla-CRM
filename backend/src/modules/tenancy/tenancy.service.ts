@@ -104,6 +104,12 @@ export class TenancyService {
     return result;
   }
 
+  /** ¿Puede la cuenta enviar mensajes por su cuenta (secuencias)? Falso si está suspendida o ya no existe. */
+  async canSendAutomatically(accountId: string): Promise<boolean> {
+    const account = await this.prisma.account.findUnique({ where: { id: accountId }, select: { status: true } });
+    return account?.status === 'ACTIVE';
+  }
+
   async setAccountStatus(accountId: string, status: 'ACTIVE' | 'SUSPENDED') {
     const account = await this.prisma.account.update({ where: { id: accountId }, data: { status } });
     await this.audit.log(`account.${status.toLowerCase()}`, 'Account', accountId);
