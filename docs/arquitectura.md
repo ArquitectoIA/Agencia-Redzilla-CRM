@@ -45,6 +45,7 @@ Todo el código de negocio vive en `backend/src/modules/<módulo>`. Cada módulo
 | `sequences` | Secuencias de seguimiento: mensajes con esperas por días; un reloj de cada minuto envía el paso que toca y se detiene si el contacto responde |
 | `contacts` | Composición de la hoja de vida (read-model sobre otros módulos) |
 | `analytics` | Inicio, «Mi día», informes y equipo |
+| `plan-limits` | A5 · Topes del plan (números, personas, contactos activos): cuenta el uso, impide pasarlos y avisa al 80 %. Lee `PlanLimit` (la edita A6) |
 | `events` | Outbox `DomainEvent` + EventEmitter + webhooks salientes con reintentos |
 | `audit` | Quién cambió qué y cuándo |
 | `notifications` | Dispositivos con avisos push (`PushSubscription`) y envío con Web Push (VAPID) al reaccionar a `conversation.assigned` y `sla.breached`; solo escucha eventos. Expone `GET /push/members` (cuántos dispositivos tiene cada persona) para la pestaña Equipo y `GET/PUT /push/preferences` (qué avisos quiere recibir cada persona, según un catálogo por rol) |

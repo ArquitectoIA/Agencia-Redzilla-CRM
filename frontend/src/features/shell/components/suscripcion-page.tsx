@@ -13,6 +13,7 @@ import type { PagoDeSuscripcion } from "../api/billing.service";
 import { HASTA_MS, usePagar, usePagoDeVuelta, useResumenDeCobro } from "../hooks/use-cobro";
 import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import { PRECIO_MENSUAL_COP, pesos } from "../planes";
+import { UsoDelPlan } from "./uso-del-plan";
 import { insigniaDePlan } from "./perfil-menu";
 import { ESTILO_DEL_PLAN, PALABRA_DEL_PLAN } from "./plan-estado";
 
@@ -134,6 +135,7 @@ export function SuscripcionPage() {
           <p className="text-[12px] text-muted">El pago se hace en la página segura de Bold, desde tu celular o tu computador. Al terminar, tu cuenta se activa sola por un mes{bloqueada ? " y se levanta la suspensión" : ""}. Cada mes Bold vuelve a cobrar; si un cobro falla, te avisamos aquí.</p>
         </div>
       </Card>
+      <UsoDelPlan />
       {comprobantes.length ? (
         <section className="max-w-xl space-y-2" aria-labelledby="titulo-comprobantes">
           <h2 id="titulo-comprobantes" className="text-sm font-semibold">Tus comprobantes</h2>

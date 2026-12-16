@@ -6,7 +6,8 @@ import { InboxService } from '../inbox/inbox.service.js';
 import { UsersService } from '../users/users.service.js';
 import type { PreferenceKey } from './notification-catalog.js';
 import { cleanText, contactLabel, previewOf } from './notice-text.js';
-import { assignedNotice, callMissedNotice, contactNotice, handoffNotice, messageNotice, slaNotice, webhookFailingNotice } from './notices.js';
+import { assignedNotice, callMissedNotice, contactNotice, handoffNotice, messageNotice, limitWarningNotice, slaNotice, webhookFailingNotice } from './notices.js';
+import { LIMITE_AL_80, type LimiteAl80Evento } from '../plan-limits/plan-limits.constants.js';
 import { PreferencesService } from './preferences.service.js';
 import { PushService } from './push.service.js';
 import type { PushPayload } from './web-push.client.js';
@@ -143,6 +144,22 @@ export class PushListener {
         await this.push.sendToUser(event.accountId, admin.userId, notice);
       }
     });
+  }
+
+  /** A5 · Un límite del plan llegó al 80 %: se avisa a quien administra la cuenta (propietario y administradores), una sola vez. */
+  @OnEvent(LIMITE_AL_80)
+  async onLimitWarning(event: LimiteAl80Evento) {
+    try {
+      const admins = await this.users.activeMembers(event.accountId, { roles: ['OWNER', 'ADMIN'] });
+      const silenced = await this.preferences.valuesFor(event.accountId, admins, 'silencio');
+      const notice = limitWarningNotice(event.key, event.used, event.max);
+      for (const admin of admins) {
+        if (silenced.get(admin.userId) === 'ON') continue;
+        await this.push.sendToUser(event.accountId, admin.userId, notice);
+      }
+    } catch (e) {
+      this.logger.error(`Aviso del 80 % no enviado a la cuenta ${event.accountId}: ${(e as Error).name}`);
+    }
   }
 
   @OnEvent(onDomain('conversation.handoff'))

@@ -85,6 +85,17 @@ export function webhookFailingNotice(subscriptionId: string, label: string, fail
   };
 }
 
+/** A5 · Un límite del plan llegó al 80 %. Lleva a Suscripción, donde se ven las barras de uso. */
+export function limitWarningNotice(key: 'channels' | 'users' | 'contacts', used: number, max: number): PushPayload {
+  const que = { channels: 'números de WhatsApp', users: 'personas del equipo', contacts: 'contactos activos' }[key];
+  return {
+    title: 'Vas llegando al límite de tu plan',
+    body: `Usas ${used.toLocaleString('es-CO')} de ${max.toLocaleString('es-CO')} ${que}. Mira tu uso en Suscripción.`,
+    url: '/suscripcion',
+    tag: `limite-${key}`,
+  };
+}
+
 /** A2 · Aviso de la prueba gratuita: el día 4 quedan 2 días y el día 5 es el último. Lleva a Suscripción para pagar. */
 export function trialNotice(dia: 4 | 5): PushPayload {
   return {

@@ -21,7 +21,24 @@ export interface ResumenDeCobro {
   pagos: PagoDeSuscripcion[];
 }
 
+export type ClaveDeLimite = "channels" | "users" | "contacts";
+export type NivelDeUso = "ok" | "warning" | "full";
+
+/** A5 · Uso de un límite del plan: cuánto se usa, el tope y en qué nivel está (verde, desde el 80 %, lleno). */
+export interface UsoDeLimite {
+  key: ClaveDeLimite;
+  used: number;
+  max: number;
+  percent: number;
+  level: NivelDeUso;
+}
+export interface UsoDelPlan {
+  plan: string;
+  limits: UsoDeLimite[];
+}
+
 export const billingService = {
+  limites: () => api.get<UsoDelPlan>("/billing/limits"),
   resumen: () => api.get<ResumenDeCobro>("/billing/subscription"),
   pago: (id: string) => api.get<PagoDeSuscripcion>(`/billing/payments/${id}`),
   pagar: () => api.post<{ id: string; url: string }>("/billing/checkout"),

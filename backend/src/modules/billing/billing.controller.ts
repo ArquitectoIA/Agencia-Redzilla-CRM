@@ -6,6 +6,7 @@ import { AccountScoped, PermitidoBloqueada, Public } from '../../common/decorato
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { env } from '../../config/env.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
+import { PlanLimitsService } from '../plan-limits/plan-limits.service.js';
 import { BillingService } from './billing.service.js';
 import { verifyBoldSignature } from './bold-signature.js';
 import { boldEventSchema } from './bold-event.js';
@@ -16,7 +17,16 @@ export class BillingController {
   constructor(
     private readonly billing: BillingService,
     private readonly tenancy: TenancyService,
+    private readonly limits: PlanLimitsService,
   ) {}
+
+  /** A5 · Uso de cada límite del plan (números, personas, contactos activos) de la cuenta activa, para las barras de «Suscripción». */
+  @AccountScoped()
+  @PermitidoBloqueada()
+  @Get('limits')
+  limites() {
+    return this.limits.uso(TenantContext.current().accountId);
+  }
 
   @AccountScoped()
   @PermitidoBloqueada()
