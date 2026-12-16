@@ -49,6 +49,17 @@ describe('IdentityService · tope de contactos (A5)', () => {
     expect(limits.asegurarCupo).toHaveBeenCalledWith('a1', 'contacts');
   });
 
+  it('una importación donde casi todo ya existe pide cupo solo por los nuevos', async () => {
+    const { service, limits, prisma } = montar(true);
+    // 3 teléfonos: 2 ya son contactos de la cuenta y 1 es nuevo.
+    prisma.personIdentifier.findMany.mockResolvedValue([
+      { value: '573001112233', person: { id: 'p0', ownerId: null, mergedIntoId: null } },
+      { value: '573001112244', person: { id: 'p9', ownerId: null, mergedIntoId: null } },
+    ] as never);
+    await service.importContacts('a1', [{ phone: '3001112233' }, { phone: '3001112244' }, { phone: '3001112255' }], { ownerId: null, tagId: 't1' }).catch(() => undefined);
+    expect(limits.asegurarCupo).toHaveBeenCalledWith('a1', 'contacts', 1);
+  });
+
   it('una importación que no cabe se rechaza entera, con los nuevos como cantidad pedida', async () => {
     const { service, prisma, limits } = montar(false);
     await expect(service.importContacts('a1', [{ phone: '3001112233' }, { phone: '3001112244' }], { ownerId: null, tagId: 't1' })).rejects.toBeInstanceOf(ForbiddenException);

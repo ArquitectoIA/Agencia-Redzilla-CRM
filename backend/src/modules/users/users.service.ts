@@ -101,9 +101,11 @@ export class UsersService {
   async invite(email: string, role: AccountRole) {
     const { accountId, userId } = TenantContext.current();
     if (role === 'OWNER') throw new BadRequestException('Solo puede haber un propietario; invita como administrador');
-    // A5 · Tope de personas: cuentan las activas y las invitaciones pendientes.
-    await this.limits?.asegurarCupo(accountId, 'users');
     const destino = email.toLowerCase();
+    // A5 · Tope de personas: cuentan las activas y las invitaciones pendientes. Reenviar la invitación de un correo que ya está
+    // pendiente no suma a nadie, así que no pide cupo.
+    const yaInvitado = await this.prisma.invitation.count({ where: { accountId, email: destino, acceptedAt: null, expiresAt: { gt: new Date() } } });
+    if (!yaInvitado) await this.limits?.asegurarCupo(accountId, 'users');
     const porCorreo = await this.tenancy!.isSelfService(accountId);
     if (porCorreo) this.mail!.assertEnabled();
     const token = this.crypto.randomToken();

@@ -4,13 +4,13 @@ import { LIMITE_AL_80 } from './plan-limits.constants.js';
 import { PlanLimitsService, mensajeDeTope } from './plan-limits.service.js';
 
 /** Base falsa: cuántos hay de cada cosa y qué fila de topes tiene el plan. */
-function montar(uso: { canales?: { settings: unknown }[]; miembros?: number; invitaciones?: number; contactos?: number }, topes: { maxChannels: number; maxUsers: number; maxActiveContacts: number } | null = null, alertaNueva = true) {
+function montar(uso: { canales?: { settings: unknown }[]; miembros?: number; invitaciones?: number; contactos?: number; correosMiembros?: string[]; correosInvitados?: string[] }, topes: { maxChannels: number; maxUsers: number; maxActiveContacts: number } | null = null, alertaNueva = true) {
   const prisma = {
     account: { findUnique: vi.fn(async () => ({ plan: 'Básico' })) },
     planLimit: { findUnique: vi.fn(async () => topes) },
     channelConnection: { findMany: vi.fn(async () => uso.canales ?? []) },
-    membership: { count: vi.fn(async () => uso.miembros ?? 0) },
-    invitation: { count: vi.fn(async () => uso.invitaciones ?? 0) },
+    membership: { findMany: vi.fn(async () => (uso.correosMiembros ?? Array.from({ length: uso.miembros ?? 0 }, (_, i) => `miembro${i}@x.co`)).map((email) => ({ user: { email } }))) },
+    invitation: { findMany: vi.fn(async () => (uso.correosInvitados ?? Array.from({ length: uso.invitaciones ?? 0 }, (_, i) => `invitado${i}@x.co`)).map((email) => ({ email }))) },
     person: { count: vi.fn(async () => uso.contactos ?? 0) },
     planLimitAlert: { createMany: vi.fn(async () => ({ count: alertaNueva ? 1 : 0 })), deleteMany: vi.fn(async () => ({ count: 0 })) },
   };
@@ -38,19 +38,30 @@ describe('PlanLimitsService · topes y conteo (A5)', () => {
   it('personas = activas + invitaciones pendientes y vigentes, de la cuenta', async () => {
     const { service, prisma } = montar({ miembros: 2, invitaciones: 1 });
     expect(await service.contar('a1', 'users')).toBe(3);
-    expect(prisma.membership.count).toHaveBeenCalledWith({ where: { accountId: 'a1', isActive: true } });
-    const inv = (prisma.invitation.count.mock.calls[0] as unknown as [{ where: Record<string, unknown> }])[0].where;
+    expect(prisma.membership.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { accountId: 'a1', isActive: true } }));
+    const inv = (prisma.invitation.findMany.mock.calls[0] as unknown as [{ where: { accountId: string; acceptedAt: null; expiresAt: { gt: Date } } }])[0].where;
     expect(inv).toMatchObject({ accountId: 'a1', acceptedAt: null });
-    expect(inv.expiresAt).toBeDefined();
+    // Solo las vigentes: vence en el futuro (`gt` ahora), no las ya vencidas.
+    expect(Object.keys(inv.expiresAt)).toEqual(['gt']);
+    expect(Math.abs(inv.expiresAt.gt.getTime() - Date.now())).toBeLessThan(5_000);
+  });
+
+  it('un correo invitado dos veces cuenta una, y el de alguien que ya es miembro no suma otra vez', async () => {
+    const { service } = montar({ correosMiembros: ['Ana@x.co', 'luis@x.co'], correosInvitados: ['ana@x.co', 'nuevo@x.co', 'NUEVO@x.co'] });
+    expect(await service.contar('a1', 'users')).toBe(3);
   });
 
   it('contacto activo: sin fusionar y con alta o conversación en los últimos 90 días', async () => {
     const { service, prisma } = montar({ contactos: 7 });
     expect(await service.contar('a1', 'contacts')).toBe(7);
-    const where = (prisma.person.count.mock.calls[0] as unknown as [{ where: { accountId: string; mergedIntoId: null; OR: unknown[] } }])[0].where;
+    const where = (prisma.person.count.mock.calls[0] as unknown as [{ where: { accountId: string; mergedIntoId: null; OR: [{ createdAt: { gte: Date } }, { conversations: { some: { lastMessageAt: { gte: Date } } } }] } }])[0].where;
     expect(where.accountId).toBe('a1');
     expect(where.mergedIntoId).toBeNull();
-    expect(where.OR).toHaveLength(2);
+    // Activo = alta o conversación en los últimos 90 días (ni antes, ni otro campo).
+    const hace90 = Date.now() - 90 * 86_400_000;
+    const [porAlta, porChat] = where.OR;
+    expect(Math.abs(porAlta.createdAt.gte.getTime() - hace90)).toBeLessThan(5_000);
+    expect(Math.abs(porChat.conversations.some.lastMessageAt.gte.getTime() - hace90)).toBeLessThan(5_000);
   });
 });
 
@@ -110,6 +121,25 @@ describe('PlanLimitsService · aviso del 80 %', () => {
     expect(events.emit).not.toHaveBeenCalled();
   });
 
+  it('si el uso bajó del 80 % sin que nadie abriera Suscripción y vuelve a cruzarlo, el aviso sale otra vez', async () => {
+    const { service, events, prisma } = montar({ contactos: 4000 }); // acaba de pasar de 3.999 a 4.000
+    await service.avisarSiToca('a1', 'contacts', 1);
+    expect(prisma.planLimitAlert.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'a1', limitKey: 'contacts' } });
+    expect(events.emit).toHaveBeenCalledOnce();
+  });
+
+  it('si ya estaba por encima del 80 %, no se borra el registro (no se repite)', async () => {
+    const { service, prisma } = montar({ contactos: 4500 });
+    await service.avisarSiToca('a1', 'contacts', 1);
+    expect(prisma.planLimitAlert.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('una carga grande que cruza el 80 % también reinicia el aviso', async () => {
+    const { service, prisma } = montar({ contactos: 4200 });
+    await service.avisarSiToca('a1', 'contacts', 500);
+    expect(prisma.planLimitAlert.deleteMany).toHaveBeenCalledOnce();
+  });
+
   it('con 3 personas y tope de 3 también avisa (100 % ≥ 80 %)', async () => {
     const { service, events } = montar({ miembros: 3 });
     await service.avisarSiToca('a1', 'users');
@@ -128,6 +158,13 @@ describe('PlanLimitsService · aviso del 80 %', () => {
     expect(uso.limits.find((l) => l.key === 'contacts')).toMatchObject({ level: 'full', percent: 100 });
     expect(uso.limits.find((l) => l.key === 'users')).toMatchObject({ level: 'ok', used: 1, max: 3 });
     expect(prisma.planLimitAlert.deleteMany).toHaveBeenCalledWith({ where: { accountId: 'a1', limitKey: { in: ['channels', 'users'] } } });
+  });
+});
+
+describe('nivel de uso', () => {
+  it('un tope de 0 se ve lleno, no sano', async () => {
+    const { service } = montar({}, { maxChannels: 0, maxUsers: 3, maxActiveContacts: 5000 });
+    expect((await service.uso('a1')).limits.find((l) => l.key === 'channels')).toMatchObject({ level: 'full', max: 0 });
   });
 });
 

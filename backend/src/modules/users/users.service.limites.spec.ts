@@ -6,7 +6,7 @@ import { UsersService } from './users.service.js';
 /** A5 · Tope de personas: invitar y reactivar piden cupo; con el tope lleno no se crea nada. */
 function montar(hayCupo: boolean) {
   const prisma = {
-    invitation: { create: vi.fn(async () => ({})) },
+    invitation: { create: vi.fn(async () => ({})), count: vi.fn(async () => 0) },
     membership: {
       findFirst: vi.fn(async () => ({ id: 'm1', role: 'ADVISOR', isActive: false, userId: 'u2', canManageTemplates: false, canSendBroadcasts: false })),
       update: vi.fn(async () => ({})),
@@ -35,11 +35,28 @@ describe('equipo · tope de personas (A5)', () => {
     expect(prisma.invitation.create).not.toHaveBeenCalled();
   });
 
+  it('reenviar la invitación de un correo ya pendiente no pide cupo (no suma a nadie)', async () => {
+    const { service, prisma, limits } = montar(false);
+    prisma.invitation.count.mockResolvedValue(1);
+    await TenantContext.run(ctx, () => service.invite('Ya@x.co', 'ADVISOR'));
+    expect(limits.asegurarCupo).not.toHaveBeenCalled();
+    expect(prisma.invitation.count).toHaveBeenCalledWith({ where: expect.objectContaining({ accountId: 'a1', email: 'ya@x.co', acceptedAt: null }) });
+    expect(prisma.invitation.create).toHaveBeenCalledOnce();
+  });
+
   it('con cupo crea la invitación y revisa el aviso del 80 %', async () => {
     const { service, prisma, limits } = montar(true);
     await TenantContext.run(ctx, () => service.invite('nuevo@x.co', 'ADVISOR'));
     expect(prisma.invitation.create).toHaveBeenCalledOnce();
     expect(limits.avisarSiToca).toHaveBeenCalledWith('a1', 'users');
+  });
+
+  it('PATCH isActive:true sobre alguien que ya está activo no pide cupo', async () => {
+    const { service, prisma, limits } = montar(false);
+    prisma.membership.findFirst.mockResolvedValue({ id: 'm1', role: 'ADVISOR', isActive: true, userId: 'u2', canManageTemplates: false, canSendBroadcasts: false });
+    await TenantContext.run(ctx, () => service.updateMember('m1', { isActive: true }));
+    expect(limits.asegurarCupo).not.toHaveBeenCalled();
+    expect(prisma.membership.update).toHaveBeenCalledOnce();
   });
 
   it('volver a activar a alguien con el tope lleno se rechaza; desactivar o cambiar el cargo no pide cupo', async () => {

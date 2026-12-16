@@ -441,7 +441,7 @@ export class IdentityService {
       if (raced.length) for (const [phone, person] of await this.existingByPhone(accountId, raced.map((t) => t.phone))) found.set(phone, person);
     }
     if (createdPeople.length) {
-      void this.limits?.avisarSiToca(accountId, 'contacts');
+      void this.limits?.avisarSiToca(accountId, 'contacts', createdPeople.length);
       for (const part of chunk(createdPeople, 1000)) {
         await this.events.publishMany(accountId, 'contact.created', part.map((m) => ({ personId: m.personId, identifiers: [{ type: 'PHONE', value: m.phone }] })));
       }

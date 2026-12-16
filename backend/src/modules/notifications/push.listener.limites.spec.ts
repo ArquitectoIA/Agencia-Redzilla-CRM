@@ -30,10 +30,15 @@ describe('un límite del plan al 80 % avisa a quien administra la cuenta (A5)', 
     expect((push.sendToUser.mock.calls[0] as unknown as [string, string, { body: string }])[2].body).toContain('4.000 de 5.000 contactos activos');
   });
 
-  it('respeta el silencio general y un fallo al avisar no se propaga', async () => {
+  it('respeta el silencio general de cada persona', async () => {
     const { listener, push } = build(['o1']);
+    await listener.onLimitWarning({ accountId: 'acc-1', key: 'users', used: 3, max: 3 });
+    expect(push.sendToUser.mock.calls.map((c: unknown[]) => c[1])).toEqual(['a1']);
+  });
+
+  it('un fallo al avisar no se propaga a quien publicó el evento', async () => {
+    const { listener, push } = build();
     push.sendToUser.mockRejectedValueOnce(new Error('sin red'));
     await expect(listener.onLimitWarning({ accountId: 'acc-1', key: 'users', used: 3, max: 3 })).resolves.toBeUndefined();
-    expect(push.sendToUser).toHaveBeenCalledTimes(1);
   });
 });

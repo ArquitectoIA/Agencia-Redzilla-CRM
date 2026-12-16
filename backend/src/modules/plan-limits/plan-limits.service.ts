@@ -62,12 +62,15 @@ export class PlanLimitsService {
       return rows.filter((r) => !(r.settings as { simulated?: boolean } | null)?.simulated).length;
     }
     if (key === 'users') {
-      // Personas activas más invitaciones pendientes: si no, se salta el tope invitando.
+      // Personas activas más invitaciones pendientes: si no, se salta el tope invitando. Un correo invitado dos veces cuenta una,
+      // y el de alguien que ya es miembro no suma otra vez.
       const [miembros, invitaciones] = await Promise.all([
-        this.prisma.membership.count({ where: { accountId, isActive: true } }),
-        this.prisma.invitation.count({ where: { accountId, acceptedAt: null, expiresAt: { gt: new Date() } } }),
+        this.prisma.membership.findMany({ where: { accountId, isActive: true }, select: { user: { select: { email: true } } } }),
+        this.prisma.invitation.findMany({ where: { accountId, acceptedAt: null, expiresAt: { gt: new Date() } }, select: { email: true } }),
       ]);
-      return miembros + invitaciones;
+      const correos = new Set(miembros.map((m) => m.user.email.toLowerCase()));
+      const pendientes = new Set(invitaciones.map((i) => i.email.toLowerCase()).filter((e) => !correos.has(e)));
+      return miembros.length + pendientes.size;
     }
     const desde = new Date(Date.now() - DIAS_CONTACTO_ACTIVO * 86_400_000);
     return this.prisma.person.count({
@@ -102,12 +105,20 @@ export class PlanLimitsService {
     throw new ForbiddenException({ statusCode: 403, code: 'PLAN_LIMIT', limit: key, used: usado, max: max[key], message: mensajeDeTope(key, plan, max[key], Math.max(0, max[key] - usado), cuantos) });
   }
 
-  /** Después de agregar algo: si el uso llegó al 80 %, avisa una sola vez (el registro evita repetirlo). Un fallo aquí nunca frena a quien llama. */
-  async avisarSiToca(accountId: string, key: LimitKey): Promise<void> {
+  /**
+   * Después de agregar `agregados`: si el uso llegó al 80 %, avisa una sola vez (el registro evita repetirlo). Si con esto
+   * se cruzó el 80 % viniendo de abajo, el registro viejo se borra primero: el aviso vuelve a salir aunque nadie haya abierto
+   * «Suscripción» mientras el uso bajaba. Un fallo aquí nunca frena a quien llama.
+   */
+  async avisarSiToca(accountId: string, key: LimitKey, agregados = 1): Promise<void> {
     try {
       const { max } = await this.topes(accountId);
       const used = await this.contar(accountId, key);
-      if (nivelDeUso(used, max[key]) === 'ok') return;
+      if (nivelDeUso(used, max[key]) === 'ok') {
+        await this.prisma.planLimitAlert.deleteMany({ where: { accountId, limitKey: key } });
+        return;
+      }
+      if (nivelDeUso(Math.max(0, used - agregados), max[key]) === 'ok') await this.prisma.planLimitAlert.deleteMany({ where: { accountId, limitKey: key } });
       const claimed = await this.prisma.planLimitAlert.createMany({ data: [{ accountId, limitKey: key }], skipDuplicates: true });
       if (claimed.count === 1) this.events.emit(LIMITE_AL_80, { accountId, key, used, max: max[key] } satisfies LimiteAl80Evento);
     } catch (e) {
@@ -122,6 +133,6 @@ export function mensajeDeTope(key: LimitKey, plan: string, max: number, caben = 
   const como = 'Para seguir, escribe a asistencia desde Ayuda y ampliamos tu plan.';
   if (pedidos > 1 && caben > 0) return `Esta carga trae ${pedidos.toLocaleString('es-CO')} ${ETIQUETA[key].plural} nuevos y tu plan ${plan} solo deja agregar ${caben.toLocaleString('es-CO')} más (el tope es ${max.toLocaleString('es-CO')}). Sube un archivo más corto o ${como.charAt(0).toLowerCase()}${como.slice(1)}`;
   if (key === 'channels') return `Tu plan ${plan} incluye ${max} ${que} y ya lo tienes. ${como}`;
-  if (key === 'users') return `Tu plan ${plan} incluye ${max} ${que}, contando las invitaciones pendientes. Cancela una invitación o desactiva a alguien, o ${como.charAt(0).toLowerCase()}${como.slice(1)}`;
+  if (key === 'users') return `Tu plan ${plan} incluye ${max} ${que}, contando las invitaciones pendientes (vencen a los 7 días). Desactiva a alguien del equipo o ${como.charAt(0).toLowerCase()}${como.slice(1)}`;
   return `Tu plan ${plan} incluye ${max.toLocaleString('es-CO')} ${que}. ${como}`;
 }

@@ -28,7 +28,8 @@ export const ETIQUETA: Record<LimitKey, { singular: string; plural: string }> = 
 export type NivelDeUso = 'ok' | 'warning' | 'full';
 
 export function nivelDeUso(used: number, max: number): NivelDeUso {
-  if (max > 0 && used >= max) return 'full';
-  if (max > 0 && (used * 100) / max >= PORCENTAJE_AVISO) return 'warning';
+  // Un tope de 0 no deja agregar nada: se ve lleno, no sano.
+  if (max <= 0 || used >= max) return 'full';
+  if ((used * 100) / max >= PORCENTAJE_AVISO) return 'warning';
   return 'ok';
 }
