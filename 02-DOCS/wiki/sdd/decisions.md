@@ -363,6 +363,12 @@ Decision   — (1) Correo por SMTP de Google Workspace con `@nestjs/mail`; `Mail
 Why        — Lo confirmó la persona responsable (correo, agencia aparte, migración); (4), (5) y (7) salen de la revisión de seguridad y corrección.
 Pendiente  — Los webhooks de automatizaciones aceptan cualquier dirección, también internas (ya existía; ahora lo puede configurar cualquiera). No hay tope global de correos ni de cuentas nuevas, y cada cuenta nueva puede gastar su tope diario de IA de la plataforma. El token de acceso ya emitido sigue hasta 15 minutos tras cambiar la contraseña. La cuenta nace en la prueba de 5 días de A2. C1 engancha la bienvenida en `entrarACuentaNueva`.
 
+## 2026-12-14 — Etapa 01: Ayuda, nombre del asistente y barra del celular
+Context   — Tres puntos que comparten varias tareas: dónde vive la ayuda (C1, C4, C5, C6, A7), cómo se llama la IA (U7, D3, U6) y qué hay en la barra del celular (D1, U9). Documento: [Tareas](../producto/etapa-01-tareas.md).
+Decision   — Ayuda es una sección de la app, la crea C1, y el botón «Ayuda» de las barras es el acceso rápido que lleva a ella. En la app el asistente se llama «Redzy»; «IA incluida» y «Mi propia IA» solo se usan al elegir el motor. La barra del celular queda: Bandeja, Contactos, Redzy, Ayuda y Más. D1 pone el botón de Redzy en el puesto de Resumen, que se abre desde «Más»; U9 cambia «Perfil» por «Más».
+Why        — Una sola sección de ayuda para todo lo que la llena, un nombre estable para el asistente, y la ayuda siempre a la vista en el celular.
+Detalle    — No se borra el nombre que cada cuenta puso a su agente. Si las fichas de Tareas o el PRD dicen otra cosa, vale esta entrada.
+
 ## 2026-12-15 — U6: Pantalla de IA en lenguaje simple (consumo en porcentaje, lo técnico en «Avanzado»)  (feature: u6-ia-lenguaje-simple)
 Context   — La pantalla de IA mostraba dólares, tokens, modelos y «Tope mensual (USD)» en el resumen, en «Probar el agente» y en el consumo. El servidor no daba el tope diario ni las llamadas de hoy.
 Options    — Porcentaje (a) del tope diario de la IA incluida, calculado con llamadas, o (b) del mes, o (c) calculado con dólares. Con «Mi propia IA»: (1) sin barra y solo respuestas, (2) barra solo de la respaldo, (3) texto fijo.
