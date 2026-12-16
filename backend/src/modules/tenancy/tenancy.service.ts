@@ -9,6 +9,7 @@ import type { CreateAccountInput, CreateAgencyInput, UpdateAccountSettingsInput 
 import { AccountBootstrapService } from './account-bootstrap.service.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { periodoDePago } from './suscripcion.js';
+import { estaBloqueada, planVencido } from './cuenta-bloqueada.js';
 
 @Injectable()
 export class TenancyService {
@@ -104,10 +105,15 @@ export class TenancyService {
     return result;
   }
 
-  /** ¿Puede la cuenta enviar mensajes por su cuenta (secuencias)? Falso si está suspendida o ya no existe. */
-  async canSendAutomatically(accountId: string): Promise<boolean> {
-    const account = await this.prisma.account.findUnique({ where: { id: accountId }, select: { status: true } });
-    return account?.status === 'ACTIVE';
+  /** ¿Puede la cuenta enviar o responder por su cuenta (IA, flujos, secuencias, difusiones)? Falso si está suspendida, bloqueada por falta de pago (A4) o ya no existe. */
+  async canSendAutomatically(accountId: string, ahora = new Date()): Promise<boolean> {
+    const account = await this.prisma.account.findUnique({ where: { id: accountId }, select: { status: true, planVenceEl: true } });
+    return account?.status === 'ACTIVE' && !planVencido(account.planVenceEl, ahora);
+  }
+
+  /** A4 · ¿Venció sin pago? La única respuesta del servidor: el resto de módulos pregunta aquí. */
+  async estaBloqueada(accountId: string, ahora = new Date()): Promise<boolean> {
+    return estaBloqueada(this.prisma, accountId, ahora);
   }
 
   async setAccountStatus(accountId: string, status: 'ACTIVE' | 'SUSPENDED') {

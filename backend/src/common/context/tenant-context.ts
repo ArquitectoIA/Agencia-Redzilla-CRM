@@ -7,6 +7,8 @@ export interface TenantScope {
   accountId: string;
   role: AccountRole;
   isPlatformAdmin: boolean;
+  /** La cuenta venció sin pago (A4): solo pasan las rutas marcadas con @PermitidoBloqueada. Lo llena AccountGuard. */
+  bloqueada?: boolean;
 }
 
 interface Store {

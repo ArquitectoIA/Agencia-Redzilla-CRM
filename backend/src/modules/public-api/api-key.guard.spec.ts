@@ -19,7 +19,7 @@ function setup(options: { scope?: string | undefined } = { scope: 'people:read' 
     revokedAt: null as Date | null,
     expiresAt: null as Date | null,
     lastUsedAt: null as Date | null,
-    account: { status: 'ACTIVE' as 'ACTIVE' | 'SUSPENDED' },
+    account: { status: 'ACTIVE' as 'ACTIVE' | 'SUSPENDED', planVenceEl: null as Date | null },
   };
   const prisma = {
     apiKey: {
@@ -102,6 +102,14 @@ describe('ApiKeyGuard', () => {
     const { run, generated, row } = setup();
     row.account.status = 'SUSPENDED';
     await expect(run(`Bearer ${generated.key}`)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('A4: cuenta vencida sin pago da 403 con su código, y al pagar (fecha nueva) vuelve a pasar', async () => {
+    const { run, generated, row } = setup();
+    row.account.planVenceEl = new Date(Date.now() - 1000);
+    await expect(run(`Bearer ${generated.key}`)).rejects.toMatchObject({ response: { code: 'CUENTA_BLOQUEADA' } });
+    row.account.planVenceEl = new Date(Date.now() + 86_400_000);
+    await expect(run(`Bearer ${generated.key}`)).resolves.toBeTruthy();
   });
 
   it('con llave válida llena el contexto con la cuenta de la llave y rol de solo lectura', async () => {

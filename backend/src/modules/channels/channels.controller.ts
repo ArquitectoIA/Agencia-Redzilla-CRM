@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
-import { AccountScoped } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, PermitidoBloqueada } from '../../common/decorators/auth.decorators.js';
 import { ChannelsService } from './channels.service.js';
 import { ajustesDeLlamadaSchema } from './llamadas-ajustes.js';
 
@@ -30,6 +30,7 @@ export class ChannelsController {
   constructor(private readonly channels: ChannelsService) {}
 
   @AccountScoped()
+  @PermitidoBloqueada()
   @Get()
   list() {
     return this.channels.list();
@@ -42,7 +43,9 @@ export class ChannelsController {
     return this.channels.create(body);
   }
 
+  /** Bloqueada por falta de pago, solo deja desconectar (el servicio lo vigila). */
   @AccountScoped('OWNER', 'ADMIN')
+  @PermitidoBloqueada()
   @Patch(':id')
   update(@Param('id') id: string, @Body({ schema: updateSchema }) body: z.infer<typeof updateSchema>) {
     return this.channels.update(id, body);

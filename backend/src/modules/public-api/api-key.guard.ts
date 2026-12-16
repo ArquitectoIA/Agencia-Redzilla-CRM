@@ -14,6 +14,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { ApiCallLogService } from './api-call-log.service.js';
 import { parseApiKey, verifyApiKeySecret, type ApiKeyScope } from './api-key.js';
 import { RateLimiter } from './rate-limiter.js';
+import { CUENTA_BLOQUEADA, MENSAJE_CUENTA_BLOQUEADA, planVencido } from '../tenancy/cuenta-bloqueada.js';
 
 export const REQUIRED_SCOPE = 'redzy:apiKeyScope';
 
@@ -62,7 +63,7 @@ export class ApiKeyGuard implements CanActivate {
         revokedAt: true,
         expiresAt: true,
         lastUsedAt: true,
-        account: { select: { status: true } },
+        account: { select: { status: true, planVenceEl: true } },
       },
     });
     if (!key || !verifyApiKeySecret(parsed.secret, key.keyHash)) throw new UnauthorizedException(INVALID);
@@ -73,6 +74,8 @@ export class ApiKeyGuard implements CanActivate {
     this.calls.track(req, res, { accountId: key.accountId, apiKeyId: key.id });
 
     if (key.account.status === 'SUSPENDED') throw new ForbiddenException('Esta cuenta está suspendida');
+    // A4 · Vencida sin pago: la API tampoco envía ni lee hasta que pague.
+    if (planVencido(key.account.planVenceEl)) throw new ForbiddenException({ message: MENSAJE_CUENTA_BLOQUEADA, code: CUENTA_BLOQUEADA });
 
     const required = this.reflector.getAllAndOverride<ApiKeyScope | undefined>(REQUIRED_SCOPE, [
       context.getHandler(),
