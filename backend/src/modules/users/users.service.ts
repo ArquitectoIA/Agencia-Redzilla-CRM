@@ -9,6 +9,7 @@ import { env } from '../../config/env.js';
 import { MemberChangeGuards } from './member-change-guards.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
 import { MailService } from '../../infrastructure/mail/mail.service.js';
+import { PlanLimitsService } from '../plan-limits/plan-limits.service.js';
 import { deAUno, MAX_CORREOS_POR_VENTANA, VENTANA_DE_CORREOS_MS } from '../../infrastructure/mail/con-tope.js';
 
 @Injectable()
@@ -22,6 +23,7 @@ export class UsersService {
     private readonly guards: MemberChangeGuards = new MemberChangeGuards(),
     private readonly tenancy?: TenancyService,
     private readonly mail?: MailService,
+    private readonly limits?: PlanLimitsService,
   ) {}
 
   /** Cómo prefiere ver la Bandeja esta persona en esta cuenta; null = sin elegir (decide el ancho de la pantalla). */
@@ -99,6 +101,8 @@ export class UsersService {
   async invite(email: string, role: AccountRole) {
     const { accountId, userId } = TenantContext.current();
     if (role === 'OWNER') throw new BadRequestException('Solo puede haber un propietario; invita como administrador');
+    // A5 · Tope de personas: cuentan las activas y las invitaciones pendientes.
+    await this.limits?.asegurarCupo(accountId, 'users');
     const destino = email.toLowerCase();
     const porCorreo = await this.tenancy!.isSelfService(accountId);
     if (porCorreo) this.mail!.assertEnabled();
@@ -121,6 +125,7 @@ export class UsersService {
       await this.prisma.invitation.create({ data });
     }
     await this.audit.log('member.invited', 'Invitation', undefined, { email, role });
+    await this.limits?.avisarSiToca(accountId, 'users');
     const enlace = `${env().APP_URL}/invitacion/${token}`;
     if (!porCorreo) return { inviteUrl: enlace, sentTo: null };
 
@@ -145,6 +150,8 @@ export class UsersService {
       const blocker = await this.guards.roleChangeBlocker(accountId, member.userId);
       if (blocker) throw new ConflictException(blocker);
     }
+    // A5 · Volver a activar a alguien también ocupa un lugar del equipo.
+    if (input.isActive === true && !member.isActive) await this.limits?.asegurarCupo(accountId, 'users');
     const data = { ...input };
     const role = data.role ?? member.role;
     // El permiso de plantillas es para quien atiende: el observador no escribe y el administrador ya lo tiene por su rol.

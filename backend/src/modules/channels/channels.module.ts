@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PlanLimitsModule } from '../plan-limits/plan-limits.module.js';
 import { ChannelsController } from './channels.controller.js';
 import { ChannelsService } from './channels.service.js';
 import { MessagingLimitService } from './messaging-limit.js';
@@ -9,6 +10,7 @@ import { InstagramAdapter, MessengerAdapter, TelegramAdapter, TiktokAdapter, Web
 const adapters = [WhatsAppCloudAdapter, WebchatAdapter, InstagramAdapter, MessengerAdapter, TelegramAdapter, TiktokAdapter];
 
 @Module({
+  imports: [PlanLimitsModule],
   controllers: [ChannelsController],
   providers: [
     ChannelsService,

@@ -224,6 +224,27 @@ model PlanAiCap {
   updatedAt DateTime @updatedAt
 }
 
+/// A5 · Topes del plan por nombre de plan: números de WhatsApp, personas del equipo y contactos activos. Catálogo de plataforma, sin accountId.
+/// A6 los edita desde el administrador; A5 solo los lee. Un plan sin fila usa los topes del Básico definidos en el código.
+model PlanLimit {
+  plan              String   @id
+  maxChannels       Int
+  maxUsers          Int
+  maxActiveContacts Int
+  updatedAt         DateTime @updatedAt
+}
+
+/// A5 · Aviso del 80 % ya enviado: una fila por cuenta y límite evita repetirlo. Se borra cuando el uso baja del 80 %.
+model PlanLimitAlert {
+  accountId String
+  limitKey  String
+  sentAt    DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, limitKey])
+}
+
 model Automation {
   id        String    @id @default(cuid())
   accountId String

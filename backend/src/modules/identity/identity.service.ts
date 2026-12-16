@@ -9,6 +9,7 @@ import { chunk } from '../../common/chunk.js';
 import { classifyImportedPhone, normalizePhone } from './phone.js';
 import { personWhere, type PersonFilter } from './person-filter.js';
 import { randomUUID } from 'node:crypto';
+import { PlanLimitsService } from '../plan-limits/plan-limits.service.js';
 
 export interface IdentifierInput {
   type: IdentifierType;
@@ -86,6 +87,8 @@ export class IdentityService {
     private readonly events: EventsService,
     private readonly emitter: EventEmitter2,
     private readonly audit: AuditService,
+    // A5: opcional para las pruebas que arman el servicio a mano; Nest siempre lo inyecta.
+    private readonly limits?: PlanLimitsService,
   ) {}
 
   private normalize(input: IdentifierInput): IdentifierInput | null {
@@ -101,7 +104,7 @@ export class IdentityService {
    * Regla 1 del PDF (unión automática y exacta): mismo teléfono, BSUID, IGSID, PSID…
    * Devuelve la persona existente o crea una nueva. Nunca une por nombre.
    */
-  async resolvePerson(accountId: string, rawIdentifiers: IdentifierInput[], profile: { name?: string; source?: PersonSource | null } = {}, retries = 2): Promise<ResolvedPerson> {
+  async resolvePerson(accountId: string, rawIdentifiers: IdentifierInput[], profile: { name?: string; source?: PersonSource | null; /** A5: alta pedida por una persona o la API (no un mensaje que llega): se revisa el tope de contactos solo si la persona es nueva. */ conTope?: boolean } = {}, retries = 2): Promise<ResolvedPerson> {
     const identifiers = rawIdentifiers.map((i) => this.normalize(i)).filter((i): i is IdentifierInput => !!i);
     if (!identifiers.length) throw new BadRequestException('Se necesita al menos un identificador válido');
 
@@ -115,6 +118,8 @@ export class IdentityService {
     const personIds = [...new Set(matches.map((m) => m.personId))];
 
     if (personIds.length === 0) {
+      // Un mensaje que llega siempre crea su contacto (si no, se pierde la conversación); el tope solo frena el alta a mano y la API.
+      if (profile.conTope) await this.limits?.asegurarCupo(accountId, 'contacts');
       let person;
       try {
         person = await this.prisma.person.create({
@@ -136,6 +141,7 @@ export class IdentityService {
         personId: person.id,
         identifiers: identifiers.map((i) => ({ type: i.type, value: i.value })),
       });
+      void this.limits?.avisarSiToca(accountId, 'contacts');
       return { personId: person.id, created: true };
     }
 
@@ -421,6 +427,8 @@ export class IdentityService {
     const created = new Set<string>();
     const fresh = todo.filter((t) => !found.has(t.phone));
     const createdPeople: { personId: string; phone: string }[] = [];
+    // A5 · La carga entera cabe en el tope o no entra ninguna (así nadie se queda con una carga a medias sin saber cuál).
+    if (fresh.length) await this.limits?.asegurarCupo(accountId, 'contacts', fresh.length);
     for (const group of chunk(fresh, IMPORT_CREATE_BATCH)) {
       const made = await this.createPeople(accountId, group, opts.ownerId, opts.source ?? 'IMPORT');
       for (const m of made) {
@@ -433,6 +441,7 @@ export class IdentityService {
       if (raced.length) for (const [phone, person] of await this.existingByPhone(accountId, raced.map((t) => t.phone))) found.set(phone, person);
     }
     if (createdPeople.length) {
+      void this.limits?.avisarSiToca(accountId, 'contacts');
       for (const part of chunk(createdPeople, 1000)) {
         await this.events.publishMany(accountId, 'contact.created', part.map((m) => ({ personId: m.personId, identifiers: [{ type: 'PHONE', value: m.phone }] })));
       }
@@ -600,7 +609,7 @@ export class IdentityService {
     }
     if (input.email) identifiers.push({ type: 'EMAIL', value: input.email, method: 'MANUAL' });
     if (!identifiers.length) throw new BadRequestException('Escribe un teléfono o un correo');
-    return this.resolvePerson(accountId, identifiers, { name: input.name, source: input.source ?? 'API' });
+    return this.resolvePerson(accountId, identifiers, { name: input.name, source: input.source ?? 'API', conTope: true });
   }
 
   /**

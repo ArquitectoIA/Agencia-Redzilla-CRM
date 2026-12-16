@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
@@ -8,6 +8,7 @@ import { CUENTA_BLOQUEADA, MENSAJE_CUENTA_BLOQUEADA, planVencido } from '../tena
 import type { ChannelConnection, ChannelType, Prisma } from '../../generated/prisma/client.js';
 import type { AjustesLlamada } from './adapters/whatsapp-llamadas.js';
 import { AJUSTES_DE_LLAMADA_INICIALES } from './llamadas-ajustes.js';
+import { PlanLimitsService } from '../plan-limits/plan-limits.service.js';
 import { whatsappMode, type WhatsappMode } from './whatsapp-mode.js';
 import { CHANNEL_ADAPTERS, type ChannelAdapter, type OutboundMessage, type OutboundTarget, type RemoteFile, type RemoteTemplate, type SendResult, type TemplateDefinition } from './channel-adapter.js';
 
@@ -39,6 +40,7 @@ export class ChannelsService {
     private readonly crypto: CryptoService,
     private readonly audit: AuditService,
     @Inject(CHANNEL_ADAPTERS) adapters: ChannelAdapter[],
+    @Optional() private readonly limits?: PlanLimitsService,
   ) {
     this.adapters = new Map(adapters.map((a) => [a.type, a]));
   }
@@ -84,6 +86,9 @@ export class ChannelsService {
     if (input.type === 'WHATSAPP' && !input.simulated && (!input.externalId || !input.accessToken)) {
       throw new BadRequestException('Para WhatsApp se necesita el phone_number_id y el token de acceso');
     }
+    // A5 · Tope de números: un canal de prueba no cuenta. Reconectar uno que ya existe va por `update` y nunca se impide.
+    const esNumero = input.type === 'WHATSAPP' && !input.simulated;
+    if (esNumero) await this.limits?.asegurarCupo(accountId, 'channels');
     const credentials =
       input.accessToken ? this.crypto.encrypt(JSON.stringify({ accessToken: input.accessToken, wabaId: input.wabaId })) : null;
     const channel = await this.prisma.channelConnection.create({
@@ -98,6 +103,7 @@ export class ChannelsService {
       },
     });
     await this.audit.log('channel.created', 'ChannelConnection', channel.id, { type: input.type, name: input.name });
+    if (esNumero) await this.limits?.avisarSiToca(accountId, 'channels');
     return this.toPublic(channel);
   }
 

@@ -10,6 +10,12 @@ export function useResumenDeCobro() {
   return useQuery({ queryKey: ["billing", acc, "resumen"], queryFn: billingService.resumen, enabled: !!acc });
 }
 
+/** A5 · Uso de cada límite del plan de la cuenta (números, personas y contactos activos). */
+export function useUsoDelPlan() {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["billing", acc, "limites"], queryFn: billingService.limites, enabled: !!acc });
+}
+
 /** Cada cuántos milisegundos se pregunta si Bold ya confirmó el pago, y hasta cuándo se insiste. */
 export const CADA_MS = 2_000;
 export const HASTA_MS = 90_000;
