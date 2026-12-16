@@ -19,9 +19,9 @@ export function ContadorDePrueba({ className }: { className?: string }) {
       href="/suscripcion"
       data-testid="contador-de-prueba"
       aria-label={`${texto}. Ir a pagar`}
-      className={cn("inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-brand px-3.5 text-[13px] font-semibold text-brand transition hover:bg-brand/10 md:min-h-8", className)}
+      className={cn("inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-brand px-3.5 text-[13px] font-semibold text-white transition hover:bg-brand/20 md:min-h-8", className)}
     >
-      <Sparkles className="size-4 shrink-0" aria-hidden />
+      <Sparkles className="size-4 shrink-0 text-brand" aria-hidden />
       {texto}
     </Link>
   );

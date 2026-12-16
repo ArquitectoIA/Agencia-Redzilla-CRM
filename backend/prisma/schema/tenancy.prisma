@@ -37,6 +37,8 @@ model Account {
   planVenceEl        DateTime?
   /// Cada cuánto se renueva el plan: MENSUAL, TRIMESTRAL, SEMESTRAL o ANUAL (la fecha de renovación es planVenceEl)
   planPeriodo        String       @default("MENSUAL")
+  /// A2 · Último día de la prueba (4 o 5) del que ya se avisó por push al equipo; 0 = ninguno. Evita repetir el aviso. Una fecha nueva de corte lo reinicia.
+  pruebaAvisoDia     Int          @default(0)
   /// Cuenta interna del equipo: es la única que puede responder con la IA de prueba (mock). Las de clientes nunca.
   internalTeam       Boolean      @default(false)
   niche              String?

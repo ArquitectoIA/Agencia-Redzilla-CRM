@@ -8,7 +8,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import type { CreateAccountInput, CreateAgencyInput, UpdateAccountSettingsInput } from './tenancy.schemas.js';
 import { AccountBootstrapService } from './account-bootstrap.service.js';
 import { ChannelsService } from '../channels/channels.service.js';
-import { periodoDePago, vencimientoDePrueba } from './suscripcion.js';
+import { diaDeLaPrueba, periodoDePago, vencimientoDePrueba } from './suscripcion.js';
 
 @Injectable()
 export class TenancyService {
@@ -104,6 +104,27 @@ export class TenancyService {
     return result;
   }
 
+  /**
+   * A2 · Cuentas en prueba a las que hoy les toca el aviso del día 4 o del día 5 y que aún no lo recibieron. Cada aviso se reclama
+   * con un cambio condicionado (`pruebaAvisoDia < día`): si dos procesos corren a la vez, solo uno gana y el otro no avisa. Se llama
+   * desde un reloj, sin petición: no usa el contexto de la cuenta y cada cuenta se toca solo por su propio id.
+   */
+  async reclamarAvisosDePrueba(ahora: Date): Promise<{ accountId: string; dia: number }[]> {
+    const cuentas = await this.prisma.account.findMany({
+      where: { status: 'ACTIVE', planVenceEl: { gt: ahora }, plan: { contains: 'demo', mode: 'insensitive' } },
+      select: { id: true, plan: true, planVenceEl: true, pruebaAvisoDia: true },
+    });
+    const reclamados: { accountId: string; dia: number }[] = [];
+    for (const c of cuentas) {
+      if (c.plan.trim().toLowerCase() !== 'demo') continue;
+      const dia = diaDeLaPrueba(c.planVenceEl, ahora);
+      if (dia === null || dia < 4 || dia <= c.pruebaAvisoDia) continue;
+      const { count } = await this.prisma.account.updateMany({ where: { id: c.id, pruebaAvisoDia: { lt: dia } }, data: { pruebaAvisoDia: dia } });
+      if (count === 1) reclamados.push({ accountId: c.id, dia });
+    }
+    return reclamados;
+  }
+
   /** ¿Puede la cuenta enviar mensajes por su cuenta (secuencias)? Falso si está suspendida o ya no existe. */
   async canSendAutomatically(accountId: string): Promise<boolean> {
     const account = await this.prisma.account.findUnique({ where: { id: accountId }, select: { status: true } });
@@ -125,7 +146,7 @@ export class TenancyService {
   /** Fecha de corte del plan (mediodía UTC, para que no cambie de día según la zona horaria). Null la quita. */
   async setAccountPlanDue(accountId: string, vence: string | null) {
     const planVenceEl = vence ? new Date(`${vence}T12:00:00.000Z`) : null;
-    const account = await this.prisma.account.update({ where: { id: accountId }, data: { planVenceEl } });
+    const account = await this.prisma.account.update({ where: { id: accountId }, data: { planVenceEl, pruebaAvisoDia: 0 } });
     await this.audit.log('account.plan_due_changed', 'Account', accountId, { vence });
     return account;
   }

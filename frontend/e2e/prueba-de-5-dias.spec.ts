@@ -29,7 +29,7 @@ test.describe("A2 · contador de la prueba", () => {
     await expect(pastilla(app)).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
     await pastilla(app).click();
-    await expect(app).toHaveURL(/\/suscripcion/);
+    await expect(app).toHaveURL(/\/suscripcion/, { timeout: 20_000 });
   });
 
   test("recién registrada muestra los 5 días", async ({ app }) => {

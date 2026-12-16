@@ -1,7 +1,7 @@
 ---
 author: RedzyMaster
 branch: feat/a2-prueba-5-dias
-status: in-progress
+status: ready-for-pr
 ---
 
 # A2 · Prueba de 5 días
@@ -23,12 +23,16 @@ Toda cuenta nueva nace «en prueba» con 5 días, muestra cuántos le quedan y r
 - [x] Servidor: `DIAS_DE_PRUEBA = 5`, `vencimientoDePrueba`, `diaDeLaPrueba` y `createAccount` los usan — Vitest `suscripcion.spec.ts`.
 - [x] Pastilla «Te quedan N días» en barra de arriba (computador) y encabezado del celular — Playwright `prueba-de-5-dias.spec.ts`, 6 tamaños.
 - [x] Aviso dentro de la app día 4 y 5, se puede cerrar — mismo archivo.
-- [ ] Push al equipo el día 4 y 5 sin repetir (necesita anotar lo enviado: migración, pendiente de aprobación).
+- [x] Push al equipo el día 4 y 5 sin repetir: campo `pruebaAvisoDia` en la cuenta (migración `20261230090000_a2_aviso_de_prueba`, aprobada 2026-12-16), reclamo atómico y reloj cada 15 min de 8:00 a 19:59 (Bogotá) — Vitest `aviso-de-prueba.spec.ts` y `trial-notice.service.spec.ts`.
 - [ ] Prueba con cuenta registrada sola (espera A1).
 
 ## Evidencia
-- Backend: lint sin errores, `pnpm test` 2945 pruebas pasan (clock.spec pasa con el reloj encendido), `pnpm build` limpio.
+- Backend: lint sin errores, `pnpm test` 3.001 pruebas pasan, `pnpm build` limpio. Migración aplicada en una base limpia (`redzy_e2e_a2_limpia`) y `prisma migrate diff` sin diferencias.
 - Frontend: lint sin errores, Playwright de la tarea: pastilla 57 pasan y aviso 30 pasan (celular 360/375/390 y escritorio 1024/1366/1440).
 
+- Capturas: `docs/capturas/a2-prueba-5-dias/` (375 y 1366 px, días 2, 4 y 5). Contraste de la pastilla: texto blanco sobre franja oscura.
+- Frontend: lint y tsc sin errores, `pnpm build` limpio; Playwright de la tarea en 6 tamaños (105 corridas, 2 intermitentes por compilación en frío que pasan al repetir); 7 archivos vecinos (ayuda, barras, suscripción, apertura, menú) pasan en 375 y 1366. No corrí los ~cientos de archivos restantes del frontend.
+- Sin verificar con envío real: el push de extremo a extremo (sin claves VAPID ni dispositivo en el entorno de prueba); lo cubren las pruebas con envío simulado.
+
 ## Siguiente
-Aprobar la migración del push, volver a levantar Docker y correr `pnpm build` y toda la suite del frontend antes del PR.
+Revisión y fusión por la persona responsable. Después de A1: probar con una cuenta que se registra sola. Avisar a Juan Pablo (A3, A4) de los archivos tocados y confirmar el tope de IA de «Demo».

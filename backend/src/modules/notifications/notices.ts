@@ -84,3 +84,13 @@ export function webhookFailingNotice(subscriptionId: string, label: string, fail
     tag: `webhook-${subscriptionId}`,
   };
 }
+
+/** A2 · Aviso de la prueba gratuita: el día 4 quedan 2 días y el día 5 es el último. Lleva a Suscripción para pagar. */
+export function trialNotice(dia: 4 | 5): PushPayload {
+  return {
+    title: dia === 4 ? 'Tu prueba termina en 2 días' : 'Hoy termina tu prueba',
+    body: dia === 4 ? 'Quedan 2 días de prueba. Paga y sigues sin perder nada.' : 'Es el último día de tu prueba. Paga para no quedarte sin acceso.',
+    url: '/suscripcion',
+    tag: `prueba-dia-${dia}`,
+  };
+}
