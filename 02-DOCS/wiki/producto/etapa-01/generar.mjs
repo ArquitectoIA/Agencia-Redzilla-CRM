@@ -30,7 +30,7 @@ const POSE_PERSONA = { Edwin: "trabaja", "Juan Pablo": "celebra", Diego: "ensena
 
 // ───────────────────────── Maquetas con el aspecto del CRM
 // Colores fijos de la app (contenido claro, barra lateral oscura), para que la propuesta se vea como el producto real.
-const MENU = ["Resumen", "Bandeja", "Contactos", "Embudo", "Seguimientos", "Flujos", "Difusiones", "Agente IA", "Informes"];
+const MENU = ["Resumen", "Bandeja", "Contactos", "Embudo", "Seguimientos", "Flujos", "Difusiones", "Informes"];
 const NUEVOS = ["Redzy", "Ayuda"];
 function crm(activo, cuerpo, { encima = "", pie = "Suscripción" } = {}) {
   const item = (n, nuevo) => `<span class="${n === activo ? "on" : ""}">${e(n)}${nuevo ? "<i>nuevo</i>" : ""}</span>`;
@@ -38,7 +38,7 @@ function crm(activo, cuerpo, { encima = "", pie = "Suscripción" } = {}) {
 <div class="crm-m"><div class="crm-t"><b>${e(activo.toUpperCase())}</b><span>Básico · Tu negocio</span><span class="kp av">Quedan 2 días</span></div><div class="crm-c">${cuerpo}</div>${encima}</div></div>`;
 }
 const libre = (cuerpo, oscuro = false) => `<div class="crm libre ${oscuro ? "osc" : ""}" role="img" aria-label="Propuesta de pantalla"><div class="crm-c centro">${cuerpo}</div></div>`;
-const tel = (titulo, cuerpo, { barra = true } = {}) => `<figure class="tel"><div class="tel-in"><div class="tel-h"><b>${e(titulo.toUpperCase())}</b><span>Básico</span></div><div class="tel-c">${cuerpo}</div>${barra ? `<div class="tel-b"><span>Resumen</span><span>Bandeja</span><span class="on">Redzy</span><span>Contactos</span><span>Más</span></div>` : ""}</div></figure>`;
+const tel = (titulo, cuerpo, { barra = true } = {}) => `<figure class="tel"><div class="tel-in"><div class="tel-h"><b>${e(titulo.toUpperCase())}</b><span>Básico</span></div><div class="tel-c">${cuerpo}</div>${barra ? `<div class="tel-b"><span>Bandeja</span><span>Contactos</span><span class="on">Redzy</span><span>Ayuda</span><span>Más</span></div>` : ""}</div></figure>`;
 const kb = (t, c = "") => `<span class="kb ${c}">${e(t)}</span>`;
 const kbar = (n, v, p) => `<div class="kbar"><small>${e(n)}<b>${e(v)}</b></small><i><u style="width:${p}%"></u></i></div>`;
 const kc = (h, c = "") => `<div class="kc ${c}">${h}</div>`;
@@ -52,7 +52,7 @@ const PROPUESTA = {
     { encima: `<div class="modal"><div class="modal-c">${redzy("saluda", 96)}<b class="kt">Hola, soy Redzy</b><small>Te ayudo a dejar todo listo en pocos minutos.</small>${kb("Hacer el tour")}${kb("Agendar llamada gratis", "g")}${kb("Explorar por mi cuenta", "t")}</div></div>` }),
   M5: () => crm("Canales", `<div class="dos-col">${kc(`<b class="kt">Conecta tu WhatsApp</b><small>Sin copiar códigos. Conservas la app de tu teléfono.</small>${kb("Conectar con Meta")}<div class="kpasos"><span><i>1</i>Inicia sesión en Facebook</span><span><i>2</i>Elige tu número</span><span><i>3</i>Listo: Redzy empieza a atender</span></div>${kb("¿Te trabaste? Escríbenos por WhatsApp", "v")}<small class="c">Avanzado: conectar con datos de Meta</small>`)}<div class="c">${redzy("ensena", 130)}<small>Mira el tutorial (2 min)</small></div></div>`, { pie: "Ajustes" }),
   M9: () => crm("Bandeja", `<div class="dos-col lado"><div class="tenue">${kc("<small>Karito · Interesado</small>")}${kc("<small>elDani · Pregunta precio</small>")}${kc("<small>Laura · Listo para comprar</small>")}</div>${kc(`<div class="kr izq">${redzy("trabaja", 44)}<b class="kt">Redzy</b></div><span class="bur">Etiqueta como interesados a los que preguntaron por precio esta semana</span><div class="prev"><b>Voy a hacer esto</b><small>14 chats · etiqueta «Interesado»</small><small>Ej.: Karito, elDani…</small></div><div class="kg">${kb("Sí, hazlo")}${kb("Cancelar", "g")}</div><small>Queda en la auditoría y se puede deshacer.</small>`, "panel")}</div>`),
-  M10: () => crm("Agente IA", `<div class="dos-col arriba">${kc(`${krow("<b>IA incluida</b>", "Activa", "ok")}<small>Redzy ya responde sin que configures nada.</small>${kbar("Uso de hoy", "28 %", 28)}`)}${kc(`${krow("<b>Mi propia IA</b>", "Gratis")}<small>Conecta tu llave en 3 pasos y deja de depender del tope.</small>${kb("Conectar mi IA", "g")}`)}</div>${kc(`${krow("<b>Modo entrenamiento</b>", "12 de 30 revisadas")}${kbar("Acierto", "83 %", 83)}<small>Se suelta sola al llegar a 30 respuestas revisadas y 90 % de acierto.</small>`)}`),
+  M10: () => crm("Redzy", `<div class="dos-col arriba">${kc(`${krow("<b>IA incluida</b>", "Activa", "ok")}<small>Redzy ya responde sin que configures nada.</small>${kbar("Uso de hoy", "28 %", 28)}`)}${kc(`${krow("<b>Mi propia IA</b>", "Gratis")}<small>Conecta tu llave en 3 pasos y deja de depender del tope.</small>${kb("Conectar mi IA", "g")}`)}</div>${kc(`${krow("<b>Modo entrenamiento</b>", "12 de 30 revisadas")}${kbar("Acierto", "83 %", 83)}<small>Se suelta sola al llegar a 30 respuestas revisadas y 90 % de acierto.</small>`)}`),
   M11: () => crm("Informes", `<div class="kpis"><div class="kc"><small>Ventas</small><b>$ 450.000</b></div><div class="kc"><small>Chats atendidos</small><b>128</b></div><div class="kc"><small>1.ª respuesta</small><b>4 min</b></div><div class="kc"><small>Resueltos por la IA</small><b>71 %</b></div></div>${kc(`<div class="kr izq">${redzy("trabaja", 40)}<b class="kt">Lo que hicieron la IA y Redzy</b></div><div class="kg"><div><small>Chats resueltos sin humano</small><b>91</b></div><div><small>Tareas hechas por Redzy</small><b>23</b></div></div>`)}${kc(`<b>¿Dónde se pierde la venta?</b>${kbar("Propuesta", "3", 80)}${kbar("Calificado", "2", 50)}`)}`),
   M12: () => crm("Auditoría", kc(`<div class="kr"><b class="kt">Auditoría</b><span class="kp">Persona · Fecha · Acción</span></div>${krow("<span><b>Redzy</b> etiquetó 14 chats como «Interesado»<small>Aprobó: Laura · hoy 10:42</small></span>", "Redzy", "r")}${krow("<span><b>IA</b> entregó el chat de Karito a un asesor<small>hoy 10:15</small></span>", "IA", "az")}${krow("<span><b>Camilo</b> movió «Plan Pro» a Ganado<small>ayer 17:03</small></span>", "Persona")}${krow("<span><b>Laura</b> envió la difusión «Promo diciembre»<small>ayer 09:30</small></span>", "Persona")}`), { pie: "Ajustes" }),
   M13: () => crm("Ayuda", `<div class="dos-col arriba">${kc(`<div class="kr izq">${redzy("atiende", 54)}<div><b class="kt">¿Necesitas ayuda?</b><small>Te ayudamos a conectar y a lo que necesites.</small></div></div>${kb("Escribir a asistencia por WhatsApp", "v")}<small>Al pagar tendrás un grupo de soporte dedicado.</small>${kb("Repetir el tour", "g")}`)}${kc(`<b class="kt">Aprende</b><div class="vids"><span>Conectar WhatsApp</span><span>Usar la bandeja</span><span>Pedirle tareas a Redzy</span><span>Enviar una difusión</span></div>`)}</div>`),
@@ -67,8 +67,8 @@ const MOVIL = {
   bienvenida: () => tel("Bienvenida", `<div class="c">${redzy("saluda", 96)}</div><b class="kt c">Hola, soy Redzy</b><small class="c">Te ayudo a dejar todo listo.</small>${kb("Hacer el tour")}${kb("Agendar llamada gratis", "g")}${kb("Explorar por mi cuenta", "t")}`, { barra: false }),
   pasos: () => tel("Resumen", `<b class="kt">Primeros pasos</b><div class="kbar"><i><u style="width:40%"></u></i></div>${krow("<span>Crear tu cuenta</span>", "Listo", "ok")}${krow("<span>Conocer a Redzy</span>", "Listo", "ok")}${krow("<span>Conectar WhatsApp</span>", "Conectar", "r")}${krow("<span>Revisar la IA</span>", "Pendiente")}`),
   conectar: () => tel("Canales", `<div class="c">${redzy("ensena", 78)}</div><b class="kt">Conecta tu WhatsApp</b>${kb("Conectar con Meta")}<div class="kpasos"><span><i>1</i>Inicia sesión</span><span><i>2</i>Elige tu número</span><span><i>3</i>Listo</span></div>${kb("Escribir a asistencia", "v")}`),
-  ia: () => tel("Agente IA", `${kc(`${krow("<b>IA incluida</b>", "Activa", "ok")}${kbar("Uso de hoy", "28 %", 28)}`)}${kc(`<b>Modo entrenamiento</b>${kbar("Revisadas", "12 de 30", 40)}`)}${kb("Conectar mi propia IA", "g")}`),
-  chat: () => tel("Bandeja", `<span class="bur in">Hola, ¿qué precio tiene?</span><span class="bur ia">Con gusto. El plan cuesta…</span><small class="c">Redzy etiquetó: Interesado</small><span class="bur in">Quiero hablar con alguien</span><small class="c">Redzy entregó el chat a un asesor</small><span class="kf">Escribe un mensaje</span>`),
+  ia: () => tel("Redzy", `${kc(`${krow("<b>IA incluida</b>", "Activa", "ok")}${kbar("Uso de hoy", "28 %", 28)}`)}${kc(`<b>Modo entrenamiento</b>${kbar("Revisadas", "12 de 30", 40)}`)}${kb("Conectar mi propia IA", "g")}`),
+  chat: () => tel("Bandeja", `<span class="bur in">Hola, ¿qué precio tiene?</span><span class="bur ia">Con gusto. El plan cuesta…</span><small class="c">Redzy etiquetó: Interesado</small><span class="bur in">Quiero hablar con alguien</span><small class="c">Redzy entregó el chat a un asesor</small><span class="kf">Escribe un mensaje</span>`, { barra: false }),
   redzy: () => tel("Redzy", `<span class="bur">Etiqueta como interesados a los que preguntaron por precio</span><div class="prev"><b>Voy a hacer esto</b><small>14 chats · etiqueta «Interesado»</small></div>${kb("Sí, hazlo")}${kb("Cancelar", "g")}<small class="c">Queda anotado y se puede deshacer.</small>`),
   pago: () => tel("Suscripción", `<span class="kp av">Te queda 1 día de prueba</span><b class="kt">Plan Básico</b><b class="precio">$ 80.000 <small>al mes</small></b>${kb("Pagar con Bold")}<small>Al pagar tendrás un grupo de soporte dedicado.</small><div class="c">${redzy("celebra", 70)}</div>`),
   bloqueo: () => tel("Cuenta en pausa", `<div class="c">${redzy("atiende", 84)}</div><b class="kt c">Tu cuenta está en pausa</b><small class="c">Paga y todo vuelve como estaba.</small>${kb("Pagar")}${kb("Desconectar mi WhatsApp", "g")}${kb("Escribir a asistencia", "v")}`, { barra: false }),
@@ -244,7 +244,7 @@ ${vista(m)}
 <section id="plan"><div class="intro"><div class="ceja">1 · El plan</div><h2>Qué incluye el Básico</h2><p>El Básico cuesta ${e(D.PLAN.precio)}, se prueba gratis 5 días y se cobra solo cada mes con Bold. Incluye un número de WhatsApp y a Redzy trabajando desde el primer día: la IA atiende, Redzy hace las tareas y la persona aprueba.</p></div>
 <div class="rej">${incluye.map(([t, d, s]) => `<div class="tar"><h3>${e(t)}</h3><p>${e(d)}</p>${pilEstado(s)}</div>`).join("")}</div>
 <div class="tabla"><table><thead><tr><th>Límite</th><th>Plan Básico</th><th>Estado</th></tr></thead><tbody>
-<tr><td>Números de WhatsApp</td><td>1</td><td>Definido</td></tr><tr><td>Personas del equipo</td><td>3</td><td>Por confirmar</td></tr><tr><td>Contactos activos al mes</td><td>5.000</td><td>Por confirmar</td></tr><tr><td>IA incluida</td><td>IA de arranque con tope diario; llave propia sin tope de Redzy</td><td>Tope por confirmar</td></tr></tbody></table></div></section>
+<tr><td>Números de WhatsApp</td><td>1</td><td>Definido</td></tr><tr><td>Personas del equipo</td><td>3</td><td>Por confirmar</td></tr><tr><td>Contactos activos al mes</td><td>5.000</td><td>Por confirmar</td></tr><tr><td>IA incluida</td><td>IA de arranque con tope diario; llave propia sin tope de Redzy</td><td>400 al día</td></tr></tbody></table></div></section>
 
 <section id="recorrido"><div class="intro"><div class="ceja">2 · El recorrido</div><h2>Del registro al pago, en nueve pasos</h2><p>Así vive el cliente sus primeros cinco días, visto en su celular. Las pantallas son propuestas dibujadas con el aspecto de la app.</p></div>
 <div class="linea">${D.RECORRIDO.map((p, i) => `<div class="paso"><div class="num">${i + 1}</div><div class="paso-c"><div class="paso-t"><h3>${e(p.t)}</h3><p>${e(p.d)}</p><a class="cod" href="#${p.mod.toLowerCase()}" style="width:fit-content">Ver módulo ${p.mod}</a></div>${MOVIL[p.mock]()}</div></div>`).join("")}</div></section>
@@ -275,7 +275,7 @@ ${D.MODULOS.map(mod).join("")}</section>
 
 // ───────────────────────── Página 2: Tareas, por persona
 function tareasHtml() {
-  const tk = (t) => `<article class="tk" id="${t.id.toLowerCase()}"><div class="tk-h"><div class="fila"><span class="cod">${t.id}</span><span class="pil c">Tanda ${t.n}</span><span class="pil ${t.w === "A" ? "a" : t.w === "T" ? "z" : "y"}">${DONDE[t.w]}</span>${t.tipo === "arreglo" ? `<span class="pil n">Arreglo</span>` : ""}</div><h3>${e(t.t)}</h3></div>
+  const tk = (t) => `<article class="tk" id="${t.id.toLowerCase()}"><div class="tk-h"><div class="fila"><span class="cod">${t.id}</span><span class="pil c">Tanda ${t.n}</span><span class="pil ${t.w === "A" ? "a" : t.w === "T" ? "z" : "y"}">${DONDE[t.w]}</span>${t.tipo === "arreglo" ? `<span class="pil n">Arreglo</span>` : ""}${t.hecha ? `<span class="pil y">✔ Terminada</span>` : ""}</div><h3>${e(t.t)}</h3></div>
 <div class="tk-b"><div class="bl"><h4>Qué se construye</h4>${lista(t.q)}</div>
 <div class="hecha"><h4>Se da por hecha cuando</h4><p>${e(t.ok)}</p></div>
 <div class="cel"><h4>En celular</h4><p>${e(t.m)}</p></div>
@@ -296,7 +296,7 @@ ${D.TANDAS.map((td) => { const l = mias.filter((t) => t.n === td.n); return l.le
 <section id="orden"><div class="intro"><div class="ceja">El orden</div><h2>Cuatro tandas</h2><p>La primera deja a Redzy cobrando solo y con IA real. Dentro de cada tanda, cada persona avanza su frente sin pisar el de otra.</p></div>
 <div class="tandas">${D.TANDAS.map((t) => `<div class="tar tanda"><div class="n">${t.n}</div><h3>${e(t.nombre)}</h3><p>${e(t.deja)}</p><p style="color:var(--mudo);font-size:.9rem">${D.TAREAS.filter((x) => x.n === t.n).map((x) => x.id).join(" · ")}</p></div>`).join("")}</div>
 <div class="rej">${Object.keys(D.PERSONAS).map((p) => { const m = D.TAREAS.filter((t) => t.p === p); return `<a class="tar" href="#${ancla(p)}" style="text-decoration:none;color:inherit;justify-items:center;text-align:center">${redzy(POSE_PERSONA[p], 120)}<h3>${e(p)}</h3><p>${e(D.PERSONAS[p])}</p><span class="pil c">${m.length} entregas</span></a>`; }).join("")}</div>
-<div class="tar"><h3>Dependencias que mandan</h3><ul><li>B0 se envía primero: la respuesta depende de Meta, y sin ella no se publican ni B1 ni A9.</li><li>A3 necesita A1 y A2; A4 y A6 necesitan A3.</li><li>C2 necesita B1 para marcar «conecta tu WhatsApp».</li><li>D2 va junto con D1; G2 necesita D2.</li><li>D5 queda lista antes de abrir el registro.</li><li>C5 necesita B1 para el tutorial y A7 para cargar los videos.</li></ul></div>
+<div class="tar"><h3>Dependencias que mandan</h3><ul><li>A3 necesita A1 y A2; A4 y A6 necesitan A3.</li><li>C2 necesita B1 para marcar «conecta tu WhatsApp».</li><li>D2 va junto con D1; G2 necesita D2.</li><li>C5 necesita B1 para el tutorial y A7 para cargar los videos.</li></ul></div>
 <div class="filtros" role="group" aria-label="Ver solo una tanda"><button type="button" data-v="" aria-pressed="true">Todas las tandas</button>${D.TANDAS.map((t) => `<button type="button" data-v="${t.n}" aria-pressed="false">Solo tanda ${t.n}</button>`).join("")}</div></section>
 ${Object.keys(D.PERSONAS).map(persona).join("")}
 <section id="celular"><div class="intro"><div class="ceja">Celular</div><h2>Estándar que cumple cada tarea</h2><p>Además de su punto propio de «En celular», toda tarea cumple esta lista. Va en la descripción del PR con sus capturas a 375 px y a 1366 px.</p></div>
@@ -331,7 +331,7 @@ El Básico cuesta ${D.PLAN.precio}, se prueba gratis 5 días y se cobra solo cad
 | Números de WhatsApp | 1 | Definido |
 | Personas del equipo | 3 | Por confirmar |
 | Contactos activos al mes | 5.000 | Por confirmar |
-| IA incluida | IA de arranque con tope diario; llave propia sin tope de Redzy | Tope por confirmar |
+| IA incluida | IA de arranque con tope diario; llave propia sin tope de Redzy | 400 al día |
 
 ## 2. El recorrido del cliente
 
@@ -389,7 +389,7 @@ ${D.PENDIENTE.map((x) => "- [ ] " + x).join("\n")}
 `;
 }
 function tareasMd() {
-  const t = (x) => `#### ${x.id} · ${x.t}\n\n**${x.tipo === "arreglo" ? "Arreglo" : "Tarea"}** · ${DONDE[x.w]} · Módulo ${x.mod} · ${x.dep.length ? "Depende de " + x.dep.join(", ") : "Sin dependencias"}\n\n**Qué se construye**\n\n${ml(x.q)}\n\n**Se da por hecha cuando:** ${x.ok}\n\n**En celular:** ${x.m}\n${x.nota ? "\n**Ojo:** " + x.nota + "\n" : ""}`;
+  const t = (x) => `#### ${x.id} · ${x.t}\n\n${x.hecha ? "**✔ Terminada** · " : ""}**${x.tipo === "arreglo" ? "Arreglo" : "Tarea"}** · ${DONDE[x.w]} · Módulo ${x.mod} · ${x.dep.length ? "Depende de " + x.dep.join(", ") : "Sin dependencias"}\n\n**Qué se construye**\n\n${ml(x.q)}\n\n**Se da por hecha cuando:** ${x.ok}\n\n**En celular:** ${x.m}\n${x.nota ? "\n**Ojo:** " + x.nota + "\n" : ""}`;
   const per = (p) => { const mias = D.TAREAS.filter((x) => x.p === p); const mods = D.MODULOS.filter((m) => mias.some((x) => x.mod === m.id));
     return `## ${p}\n\n**Frente:** ${D.PERSONAS[p]}\n\n**Módulos que toca:** ${mods.map((m) => m.id + " " + m.n).join(" · ")}\n\n${D.TANDAS.map((td) => { const l = mias.filter((x) => x.n === td.n); return l.length ? `### ${p} · Tanda ${td.n}: ${td.nombre}\n\n${l.map(t).join("\n")}` : ""; }).filter(Boolean).join("\n")}`; };
   return `# Tareas · Etapa 01 · Plan Básico de Redzy
@@ -406,11 +406,9 @@ Son ${TAREAS_SOLO.length} tareas y ${ARREGLOS.length} arreglos. Cada una es un P
 | --- | --- | --- |
 ${D.TANDAS.map((x) => `| ${x.n}. ${x.nombre} | ${x.deja} | ${D.TAREAS.filter((y) => y.n === x.n).map((y) => y.id).join(", ")} |`).join("\n")}
 
-- B0 se envía primero: la respuesta depende de Meta, y sin ella no se publican ni B1 ni A9.
 - A3 necesita A1 y A2; A4 y A6 necesitan A3.
 - C2 necesita B1 para marcar «conecta tu WhatsApp».
 - D2 va junto con D1; G2 necesita D2.
-- D5 queda lista antes de abrir el registro.
 - C5 necesita B1 para el tutorial y A7 para cargar los videos.
 
 ## Quién lleva qué
