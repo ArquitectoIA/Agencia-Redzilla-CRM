@@ -13,7 +13,7 @@ function setup(f: { automation?: Record<string, unknown> | null; conversation?: 
     conversation: { findFirst: vi.fn(async () => (f.conversation === undefined ? { personId: 'p1' } : f.conversation)) },
     automationRun: { create: runCreate, findUniqueOrThrow: vi.fn(async () => ({ status: f.runStatus ?? 'COMPLETED', log: f.log ?? [] })) },
   };
-  const engine = new AutomationsEngine(prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
+  const engine = new AutomationsEngine(prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
   const continueRun = vi.spyOn(engine, 'continueRun').mockResolvedValue(undefined);
   return { engine, prisma, continueRun, runCreate };
 }

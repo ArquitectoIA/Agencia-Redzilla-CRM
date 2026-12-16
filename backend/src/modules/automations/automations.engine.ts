@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { postJsonSafely } from '../../common/http/safe-post.js';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
@@ -8,6 +9,7 @@ import { InboxService } from '../inbox/inbox.service.js';
 import { TagsService } from '../tags/tags.service.js';
 import { PipelineService } from '../pipeline/pipeline.service.js';
 import { RoutingService } from '../routing/routing.service.js';
+import { SequencesService } from '../sequences/sequences.service.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import {
@@ -34,6 +36,7 @@ export class AutomationsEngine {
     private readonly pipeline: PipelineService,
     private readonly routing: RoutingService,
     @InjectQueue(AUTOMATIONS_QUEUE) private readonly queue: Queue,
+    private readonly sequences: SequencesService,
   ) {}
 
   // ───────────── Disparadores ─────────────
@@ -249,16 +252,22 @@ export class AutomationsEngine {
         if (!conv) return 'sin conversación';
         await this.routing.handoff(ctx.accountId, conv, { reason: 'Regla de automatización' });
         return 'pasada a asesor';
+      case 'start_sequence': {
+        if (!ctx.personId || !d.sequenceId) return 'sin persona o secuencia';
+        try {
+          const r = await this.sequences.enroll(ctx.accountId, d.sequenceId, [ctx.personId], 'FLOW');
+          return r.enrolled ? 'inscrito en la secuencia' : 'no inscrito en la secuencia';
+        } catch (err) {
+          return `no inscrito en la secuencia: ${(err as Error).message}`;
+        }
+      }
       case 'webhook': {
         if (!d.url) return 'sin URL';
         const body = JSON.stringify({ event: 'automation', ...ctx, at: new Date().toISOString() });
-        const res = await fetch(d.url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-redzy-signature': `sha256=${this.crypto.hmacSha256Hex(ctx.accountId, body)}` },
-          body,
-          signal: AbortSignal.timeout(10_000),
-        });
-        return `webhook ${res.status}`;
+        // No sale a redes internas ni al propio servidor (se revisa al conectar).
+        const res = await postJsonSafely(d.url, body, { 'x-redzy-signature': `sha256=${this.crypto.hmacSha256Hex(ctx.accountId, body)}` });
+        if (res.blocked) return 'webhook bloqueado: dirección interna o no permitida';
+        return res.statusCode ? `webhook ${res.statusCode}` : `webhook sin respuesta: ${res.error}`;
       }
     }
   }

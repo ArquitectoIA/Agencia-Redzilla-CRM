@@ -13,6 +13,7 @@ import { useSession } from "@/features/auth/store/session.store";
 import { refreshSession } from "@/lib/api/client";
 import { marcarEntradaSinChat } from "@/features/shell/entrada";
 import { formatNumber, formatUsd, timeAgo } from "@/lib/format";
+import { TarjetaDeEmpresa } from "./tarjeta-de-empresa";
 import { useAdminAccounts, useAdminMutations, useAgencies } from "../hooks/use-admin";
 
 const slugify = (s: string) =>
@@ -39,6 +40,8 @@ export function TenantsPage() {
   const [agencyForm, setAgencyForm] = useState({ name: "", color: "#e52228" });
   const [form, setForm] = useState({ agencyId: "", name: "", niche: "", ownerName: "", ownerEmail: "", ownerPassword: "" });
   const [invite, setInvite] = useState<string | null>(null);
+  // Empresa que se va a suspender desde la tarjeta del celular: el interruptor no confirma, el botón sí.
+  const [porSuspender, setPorSuspender] = useState<{ id: string; name: string } | null>(null);
 
   const totals = (accounts ?? []).reduce(
     (t, a) => ({ contacts: t.contacts + a.counts.persons, conversations: t.conversations + a.counts.conversations, ai: t.ai + a.aiSpendMonthUsd }),
@@ -61,17 +64,17 @@ export function TenantsPage() {
         description="Plataforma → agencias (marca blanca) → cuentas de clientes, cada una con sus datos aislados."
         actions={
           <>
-            <Button onClick={() => setNewAgency(true)}>
+            <Button className="h-11 sm:h-10" onClick={() => setNewAgency(true)}>
               <Building2 /> Nueva agencia
             </Button>
-            <Button variant="primary" onClick={() => setNewAccount(true)}>
+            <Button variant="primary" className="h-11 sm:h-10" onClick={() => setNewAccount(true)}>
               <Plus /> Nueva empresa
             </Button>
           </>
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
         <Card className="p-4">
           <p className="text-[12px] text-muted">Agencias</p>
           <p className="font-display text-2xl font-bold">{agencies?.length ?? "—"}</p>
@@ -94,7 +97,7 @@ export function TenantsPage() {
         <CardHeader
           title="Cuentas de clientes"
           action={
-            <Select value={agencyId} onChange={(e) => setAgencyId(e.target.value)} className="h-9 w-56">
+            <Select value={agencyId} onChange={(e) => setAgencyId(e.target.value)} className="h-11 w-full text-base sm:h-9 sm:w-56 sm:text-sm">
               <option value="">Todas las agencias</option>
               {agencies?.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -104,7 +107,28 @@ export function TenantsPage() {
             </Select>
           }
         />
-        <div className="overflow-x-auto p-2">
+        {/* Celular: cada empresa es una tarjeta (sin tabla ancha). Desde 768 px vuelve la tabla. */}
+        <div className="p-3 md:hidden">
+          {isPending ? (
+            <Skeleton className="h-32" />
+          ) : (
+            <ul className="space-y-3" aria-label="Empresas">
+              {accounts?.map((a) => (
+                <TarjetaDeEmpresa
+                  key={a.id}
+                  cuenta={a}
+                  onPlan={(plan) => setPlan.mutate({ id: a.id, plan })}
+                  onPeriodo={(periodo) => setPlanPeriod.mutate({ id: a.id, periodo })}
+                  onVence={(vence) => setPlanDue.mutate({ id: a.id, vence })}
+                  onEntrar={() => enter(a.id)}
+                  onSuspender={() => setPorSuspender({ id: a.id, name: a.name })}
+                  onActivar={() => setStatus.mutate({ id: a.id, status: "ACTIVE" })}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="hidden overflow-x-auto p-2 md:block">
           {isPending ? (
             <Skeleton className="m-3 h-32" />
           ) : (
@@ -215,9 +239,33 @@ export function TenantsPage() {
       </Card>
 
       <Dialog
+        open={!!porSuspender}
+        onOpenChange={(v) => !v && setPorSuspender(null)}
+        title="Suspender empresa"
+        description={porSuspender ? `«${porSuspender.name}» perderá el acceso hasta que la actives de nuevo.` : undefined}
+        className="max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]"
+        footer={
+          <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-end">
+            <Button className="h-11" onClick={() => setPorSuspender(null)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              className="h-11"
+              loading={setStatus.isPending}
+              onClick={() => porSuspender && setStatus.mutate({ id: porSuspender.id, status: "SUSPENDED" }, { onSuccess: () => setPorSuspender(null) })}
+            >
+              Suspender
+            </Button>
+          </div>
+        }
+      />
+
+      <Dialog
         open={newAgency}
         onOpenChange={setNewAgency}
         title="Nueva agencia"
+        className="max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]"
         description="Revende la plataforma con su propio nombre y color."
         footer={
           <Button
@@ -234,7 +282,7 @@ export function TenantsPage() {
       >
         <div className="space-y-3">
           <Field label="Nombre">
-            <Input value={agencyForm.name} onChange={(e) => setAgencyForm({ ...agencyForm, name: e.target.value })} />
+            <Input className="h-11 text-base" value={agencyForm.name} onChange={(e) => setAgencyForm({ ...agencyForm, name: e.target.value })} />
           </Field>
           <Field label="Color de marca">
             <input type="color" value={agencyForm.color} onChange={(e) => setAgencyForm({ ...agencyForm, color: e.target.value })} className="h-10 w-16 rounded-lg border border-border" />
@@ -246,6 +294,7 @@ export function TenantsPage() {
         open={newAccount}
         onOpenChange={(v) => (setNewAccount(v), setInvite(null))}
         title="Nueva empresa"
+        className="max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]"
         description="Se crea con embudo, etiquetas, plantillas y agente de IA por defecto."
         footer={
           invite ? (
@@ -280,7 +329,7 @@ export function TenantsPage() {
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Agencia" className="sm:col-span-2">
-              <Select value={form.agencyId} onChange={(e) => setForm({ ...form, agencyId: e.target.value })}>
+              <Select className="h-11 text-base" value={form.agencyId} onChange={(e) => setForm({ ...form, agencyId: e.target.value })}>
                 <option value="">Elige la agencia</option>
                 {agencies?.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -290,19 +339,19 @@ export function TenantsPage() {
               </Select>
             </Field>
             <Field label="Nombre de la empresa">
-              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <Input className="h-11 text-base" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </Field>
             <Field label="Nicho">
-              <Input value={form.niche} onChange={(e) => setForm({ ...form, niche: e.target.value })} placeholder="Odontología, moda…" />
+              <Input className="h-11 text-base" value={form.niche} onChange={(e) => setForm({ ...form, niche: e.target.value })} placeholder="Odontología, moda…" />
             </Field>
             <Field label="Nombre del propietario">
-              <Input value={form.ownerName} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} />
+              <Input className="h-11 text-base" value={form.ownerName} onChange={(e) => setForm({ ...form, ownerName: e.target.value })} />
             </Field>
             <Field label="Correo del propietario">
-              <Input type="email" value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} />
+              <Input type="email" inputMode="email" autoComplete="off" className="h-11 text-base" value={form.ownerEmail} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} />
             </Field>
             <Field label="Contraseña inicial (opcional)" hint="Vacío = se genera un enlace de invitación" className="sm:col-span-2">
-              <Input type="password" value={form.ownerPassword} onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })} />
+              <Input type="password" autoComplete="new-password" className="h-11 text-base" value={form.ownerPassword} onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })} />
             </Field>
           </div>
         )}

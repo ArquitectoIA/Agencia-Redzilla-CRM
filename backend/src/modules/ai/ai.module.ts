@@ -13,6 +13,7 @@ import { AiUsageService } from './ai-usage.service.js';
 import { AgentService, AI_QUEUE } from './agent.service.js';
 import { AiSuggestionsService } from './ai-suggestions.service.js';
 import { AiLessonsService } from './ai-lessons.service.js';
+import { AiQuestionsService } from './ai-questions.service.js';
 import { PlatformAiKeysService } from './platform-ai-keys.service.js';
 import { AiProcessor } from './ai.processor.js';
 import { AI_PROVIDERS } from './providers/ai-provider.js';
@@ -32,6 +33,7 @@ const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouter
     AiUsageService,
     AiSuggestionsService,
     AiLessonsService,
+    AiQuestionsService,
     AiProvidersService,
     PlatformAiKeysService,
     OpenRouterModelsService,

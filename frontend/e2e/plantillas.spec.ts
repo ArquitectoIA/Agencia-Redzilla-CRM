@@ -249,6 +249,9 @@ test.describe("Plantillas en automatizaciones", () => {
     await expect(lista).toHaveValue("pausada|es");
     await expect(lista.locator("option")).toHaveText(["Elige una plantilla", "pausada · es (ya no disponible)", "saludo · en_US"]);
     await lista.selectOption("saludo|en_US");
+    // En celular el paso se edita en una hoja inferior: se cierra con «Listo» para llegar a «Guardar».
+    const listo = app.getByRole("button", { name: "Listo" });
+    if (await listo.isVisible()) await listo.click();
     await app.getByRole("button", { name: /^Guardar/ }).click();
     await expect.poll(() => guardados.at(-1)?.graph.nodes.find((n) => n.id === "a")?.data).toMatchObject({ templateName: "saludo", templateLanguage: "en_US" });
   });

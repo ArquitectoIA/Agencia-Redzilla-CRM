@@ -20,31 +20,27 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { ArrowLeft, Clock, GitBranch, Play, Trash2, Zap } from "lucide-react";
+import { ArrowLeft, Clock, CornerDownRight, GitBranch, Play, Plus, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { HojaInferior } from "@/components/ui/hoja-inferior";
 import { Badge, Card, Field, Input, Select, Switch, Textarea } from "@/components/ui/primitives";
+import { plantillaYaNoDisponible, plantillasAutomaticas } from "../lib/plantillas-automaticas";
+import { useSequences } from "@/features/sequences/hooks/use-sequences";
 import { useTags } from "@/features/contacts/hooks/use-contacts";
 import { usePipelines } from "@/features/pipeline/hooks/use-pipeline";
 import { useTemplates } from "@/features/inbox/hooks/use-inbox";
-import type { MessageTemplate } from "@/features/inbox/types";
 import { fullDate } from "@/lib/format";
+import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { useAutomation, useAutomationMutations } from "../hooks/use-automations";
+import { armarLista, claveDeHueco, huecoDeClave, huecoPorDefecto, huecosPosibles, posicionNueva, quitarPaso, unirNuevo, type Fila, type Hueco } from "../lib/lista-de-pasos";
 import { ACTION_LABEL, CONDITION_LABEL, TRIGGER_LABEL, type Automation, type AutomationTrigger, type NodeData, type TriggerType } from "../types";
 
 type FlowNode = Node<NodeData & Record<string, unknown>>;
+const automatable = plantillasAutomaticas;
+const savedOnly = plantillaYaNoDisponible;
 
-/** Las que una automatización puede enviar sola: aprobadas, admitidas, con un dato como máximo y sin archivo por elegir. */
-function automatable(templates: MessageTemplate[] | undefined) {
-  const usable = (templates ?? []).filter((t) => t.status === "APPROVED" && !t.structure.unsupported && !t.structure.needsMedia && t.structure.slots.length <= 1);
-  return [...new Map(usable.map((t) => [`${t.name}|${t.language}`, t])).values()];
-}
-
-/** La plantilla guardada en el paso no está entre las que se pueden elegir. */
-function savedOnly(step: { templateName?: string; templateLanguage?: string }, templates: MessageTemplate[] | undefined) {
-  return !!step.templateName && !automatable(templates).some((t) => t.name === step.templateName && t.language === step.templateLanguage);
-}
 
 function describe(d: NodeData, trigger: AutomationTrigger): string {
   if (d.kind === "trigger") return TRIGGER_LABEL[trigger.type] + (trigger.keywords?.length ? ` · «${trigger.keywords.join("», «")}»` : trigger.tagName ? ` · ${trigger.tagName}` : trigger.stageName ? ` · ${trigger.stageName}` : "");
@@ -100,6 +96,7 @@ const PALETTE: { label: string; data: NodeData }[] = [
   { label: "Asignar por turno", data: { kind: "action", action: "assign_round_robin" } },
   { label: "Pasar a asesor", data: { kind: "action", action: "handoff" } },
   { label: "Nota interna", data: { kind: "action", action: "internal_note", text: "" } },
+  { label: "Iniciar secuencia", data: { kind: "action", action: "start_sequence" } },
   { label: "Webhook", data: { kind: "action", action: "webhook", url: "https://" } },
 ];
 
@@ -110,6 +107,7 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
   const { data: tags } = useTags();
   const { data: pipelines } = usePipelines();
   const { data: templates } = useTemplates();
+  const { data: sequences } = useSequences();
   const [name, setName] = useState(automation?.name ?? "Nueva automatización");
   const [trigger, setTrigger] = useState<AutomationTrigger>(automation?.trigger ?? { type: "MESSAGE_RECEIVED", keywords: [] });
   const [isActive, setIsActive] = useState(automation?.isActive ?? false);
@@ -119,6 +117,12 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(automation?.graph.edges.map((e) => ({ ...e, sourceHandle: e.sourceHandle ?? undefined, animated: true })) ?? []);
   const [selectedId, setSelectedId] = useState<string | null>("t");
   const counter = useRef(nodes.length);
+  const escritorio = useMediaQuery(ANCHO.escritorio);
+  // Solo celular: la hoja que edita un paso y la que elige qué paso agregar y dónde (null = cerrada).
+  const [editando, setEditando] = useState(false);
+  const [agregandoEn, setAgregandoEn] = useState<Hueco | null>(null);
+  const lista = useMemo(() => armarLista(nodes, edges), [nodes, edges]);
+  const huecos = useMemo(() => huecosPosibles(nodes, lista.filas), [nodes, lista.filas]);
 
   // Los nodos necesitan el disparador para describirse.
   const viewNodes = useMemo(() => nodes.map((n) => ({ ...n, data: { ...n.data, __trigger: trigger } })), [nodes, trigger]);
@@ -127,13 +131,25 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
 
   const onConnect = useCallback((c: Connection) => setEdges((eds) => addEdge({ ...c, animated: true }, eds)), [setEdges]);
 
-  function addNode(data: NodeData) {
-    const last = nodes.reduce((a, b) => (b.position.y > a.position.y ? b : a), nodes[0]);
+  /** Agrega un paso en un hueco (por defecto, al final del camino principal) y lo deja elegido para editarlo. */
+  function addNode(data: NodeData, hueco = huecoPorDefecto(huecos, edges)) {
     counter.current += 1;
     const nid = `n${counter.current}_${nodes.length}`;
-    setNodes((ns) => [...ns, { id: nid, type: "card", position: { x: last.position.x, y: last.position.y + 150 }, data: data as FlowNode["data"] }]);
-    if (last.data.kind !== "condition") setEdges((es) => [...es, { id: `e${nid}`, source: last.id, target: nid, animated: true }]);
+    const destino = hueco ?? { desde: "t", salida: null };
+    setNodes((ns) => [...ns, { id: nid, type: "card", position: posicionNueva(ns, destino), data: data as FlowNode["data"] }]);
+    setEdges((es) => unirNuevo(es, destino, nid, data.kind === "condition"));
     setSelectedId(nid);
+    return nid;
+  }
+
+  /** Quita un paso y vuelve a unir el anterior con el siguiente, para que el flujo no quede cortado. */
+  function quitar(id: string) {
+    const r = quitarPaso(nodes, edges, id);
+    setNodes(r.nodes as FlowNode[]);
+    setEdges(r.edges);
+    setSelectedId(null);
+    setEditando(false);
+    if (r.dejoSueltos) toast.info("Los pasos de los caminos Sí y No quedaron sin unir. Mira «Sin unir» abajo en la lista.");
   }
 
   function patchSelected(patch: Partial<NodeData>) {
@@ -153,62 +169,11 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
     if (isNew) create.mutate(payload, { onSuccess: (a) => (toast.success("Automatización creada"), router.replace(`/automatizaciones/${a.id}`)) });
     else update.mutate({ id, ...payload }, { onSuccess: () => toast.success("Automatización guardada") });
   }
-
-  return (
-    <div className="flex h-full flex-col">
-      <header className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3">
-        <Link href="/automatizaciones" className="rounded-md p-1.5 text-muted hover:bg-surface-2" aria-label="Volver">
-          <ArrowLeft className="size-5" />
-        </Link>
-        <Input value={name} onChange={(e) => setName(e.target.value)} className="h-9 max-w-md font-semibold" />
-        <label className="ml-auto flex items-center gap-2 text-sm">
-          {isActive ? <Badge tone="success">Activa</Badge> : <Badge>Apagada</Badge>}
-          <Switch checked={isActive} onCheckedChange={setIsActive} label="Activa" />
-        </label>
-        {!isNew ? (
-          <Button variant="ghost" size="icon" onClick={() => remove.mutate(id, { onSuccess: () => router.replace("/automatizaciones") })} aria-label="Eliminar">
-            <Trash2 />
-          </Button>
-        ) : null}
-        <Button variant="primary" onClick={save} loading={create.isPending || update.isPending}>
-          Guardar
-        </Button>
-      </header>
-      <div className="flex min-h-0 flex-1">
-        <aside className="scroll-thin hidden w-52 shrink-0 space-y-1 overflow-y-auto border-r border-border bg-surface p-3 md:block">
-          <p className="px-1 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">Agregar paso</p>
-          {PALETTE.map((p) => (
-            <button key={p.label} onClick={() => addNode(p.data)} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-surface-2">
-              {(() => {
-                const Icon = STYLE[p.data.kind].icon;
-                return <Icon className="size-4 text-muted" />;
-              })()}
-              {p.label}
-            </button>
-          ))}
-        </aside>
-        <div className="min-w-0 flex-1 bg-background">
-          <ReactFlow
-            nodes={viewNodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            onNodeClick={(_, n) => setSelectedId(n.id)}
-            onPaneClick={() => setSelectedId(null)}
-            fitView
-            fitViewOptions={{ maxZoom: 1 }}
-            proOptions={{ hideAttribution: true }}
-          >
-            <Background variant={BackgroundVariant.Dots} gap={18} color="var(--border)" />
-            <Controls showInteractive={false} />
-          </ReactFlow>
-        </div>
-        <aside className="scroll-thin w-80 shrink-0 space-y-4 overflow-y-auto border-l border-border bg-surface p-4">
+  const panel = (
+    <>
           {selected ? (
             <>
-              <p className="font-display font-bold">{STYLE[selected.data.kind].label}</p>
+              <p className="font-display font-bold max-md:hidden">{STYLE[selected.data.kind].label}</p>
               {selected.data.kind === "trigger" ? (
                 <div className="space-y-3">
                   <Field label="Cuando…">
@@ -268,7 +233,7 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
               ) : null}
               {selected.data.kind === "wait" ? (
                 <Field label="Esperar (minutos)">
-                  <Input type="number" min={1} value={selected.data.minutes} onChange={(e) => patchSelected({ minutes: Number(e.target.value) })} />
+                  <Input type="number" inputMode="numeric" min={1} value={selected.data.minutes} onChange={(e) => patchSelected({ minutes: Number(e.target.value) })} />
                 </Field>
               ) : null}
               {selected.data.kind === "action" ? (
@@ -320,6 +285,19 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
                       </Select>
                     </Field>
                   ) : null}
+                  {selected.data.action === "start_sequence" ? (
+                    <Field label="Secuencia" hint="El contacto entra a esta secuencia (si está encendida y no pidió dejar de recibir mensajes).">
+                      <Select value={selected.data.sequenceId ?? ""} onChange={(e) => patchSelected({ sequenceId: e.target.value })}>
+                        <option value="">Elige una secuencia</option>
+                        {sequences?.map((q) => (
+                          <option key={q.id} value={q.id}>
+                            {q.name}
+                            {q.isActive ? "" : " (apagada)"}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                  ) : null}
                   {selected.data.action === "add_tag" ? (
                     <Field label="Etiqueta">
                       <Select value={selected.data.tagName ?? ""} onChange={(e) => patchSelected({ tagName: e.target.value })}>
@@ -342,7 +320,7 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
                   ) : null}
                   {selected.data.action === "webhook" ? (
                     <Field label="URL" hint="Se envía un POST firmado (x-redzy-signature)">
-                      <Input value={selected.data.url ?? ""} onChange={(e) => patchSelected({ url: e.target.value })} />
+                      <Input type="url" inputMode="url" value={selected.data.url ?? ""} onChange={(e) => patchSelected({ url: e.target.value })} />
                     </Field>
                   ) : null}
                 </div>
@@ -351,12 +329,8 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-danger"
-                  onClick={() => {
-                    setNodes((ns) => ns.filter((n) => n.id !== selectedId));
-                    setEdges((es) => es.filter((e) => e.source !== selectedId && e.target !== selectedId));
-                    setSelectedId(null);
-                  }}
+                  className="text-danger max-md:h-11"
+                  onClick={() => quitar(selected.id)}
                 >
                   <Trash2 /> Quitar paso
                 </Button>
@@ -365,6 +339,10 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
           ) : (
             <p className="text-sm text-muted">Selecciona un paso para editarlo, o agrega uno desde la izquierda.</p>
           )}
+    </>
+  );
+  const ejecuciones = (
+    <>
           {automation?.runs?.length ? (
             <Card className="p-3">
               <p className="mb-2 text-[12px] font-semibold text-muted uppercase">Últimas ejecuciones</p>
@@ -378,8 +356,196 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
               </ul>
             </Card>
           ) : null}
-        </aside>
-      </div>
+    </>
+  );
+
+  const pasoDe = (id: string) => nodes.find((n) => n.id === id);
+  const abrirPaso = (id: string) => {
+    setSelectedId(id);
+    setEditando(true);
+  };
+
+  function filaDeLista(f: Fila, i: number) {
+    const sangria = { marginLeft: `${Math.min(f.nivel, 4) * 14}px` };
+    if (f.tipo === "hueco") {
+      return (
+        <li key={`h${i}`} style={sangria}>
+          <p className={cn("mb-1 text-[11px] font-bold", f.hueco.salida === "yes" ? "text-success" : "text-danger")}>{f.hueco.salida === "yes" ? "SÍ" : "NO"}</p>
+          <button type="button" onClick={() => setAgregandoEn(f.hueco)} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border px-3 py-2 text-[13px] font-medium text-muted">
+            <Plus className="size-4" /> Agregar un paso en este camino
+          </button>
+        </li>
+      );
+    }
+    const n = pasoDe(f.id);
+    if (!n) return null;
+    const rama = f.rama ? <p className={cn("mb-1 text-[11px] font-bold", f.rama === "yes" ? "text-success" : "text-danger")}>{f.rama === "yes" ? "SÍ" : "NO"}</p> : null;
+    if (f.tipo === "repite") {
+      return (
+        <li key={`r${i}`} style={sangria}>
+          {rama}
+          <p className="flex items-start gap-2 px-1 text-[13px] text-muted">
+            <CornerDownRight className="mt-0.5 size-4 shrink-0" /> Sigue en el paso «{describe(n.data as NodeData, trigger)}», que ya está en la lista.
+          </p>
+        </li>
+      );
+    }
+    const st = STYLE[n.data.kind];
+    const Icono = st.icon;
+    return (
+      <li key={f.id} style={sangria}>
+        {rama}
+        <button
+          type="button"
+          onClick={() => abrirPaso(f.id)}
+          className={cn("flex min-h-14 w-full items-start gap-3 rounded-xl border-2 px-3.5 py-3 text-left shadow-card", st.cls, selectedId === f.id && editando && "ring-4 ring-brand/25")}
+        >
+          <Icono className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className={cn("block text-[11px] font-bold tracking-wide uppercase", n.data.kind === "trigger" ? "text-white/80" : "text-muted")}>{st.label}</span>
+            <span className="mt-0.5 block text-[14px] font-medium break-words">{describe(n.data as NodeData, trigger)}</span>
+          </span>
+        </button>
+      </li>
+    );
+  }
+
+  const nombreDeHueco = (h: Hueco) => {
+    const n = pasoDe(h.desde);
+    if (!n) return "";
+    const texto = describe(n.data as NodeData, trigger);
+    return h.salida === "yes" ? `Camino SÍ de «${texto}»` : h.salida === "no" ? `Camino NO de «${texto}»` : `Después de «${texto}»`;
+  };
+  const huecoElegido = agregandoEn ?? huecoPorDefecto(huecos, edges);
+  const guardando = create.isPending || update.isPending;
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex flex-wrap items-center gap-3 border-b border-border bg-surface px-4 py-3">
+        <Link href="/automatizaciones" className="rounded-md p-1.5 text-muted hover:bg-surface-2 max-md:grid max-md:size-11 max-md:place-items-center" aria-label="Volver">
+          <ArrowLeft className="size-5" />
+        </Link>
+        <Input value={name} onChange={(e) => setName(e.target.value)} className="h-9 max-w-md font-semibold max-md:h-11 max-md:min-w-0 max-md:flex-1 max-md:text-base" />
+        <label className="ml-auto flex items-center gap-2 text-sm max-md:min-h-11">
+          {isActive ? <Badge tone="success">Activa</Badge> : <Badge>Apagada</Badge>}
+          <Switch checked={isActive} onCheckedChange={setIsActive} label="Activa" />
+        </label>
+        {!isNew ? (
+          <Button variant="ghost" size="icon" className="max-md:size-11" onClick={() => remove.mutate(id, { onSuccess: () => router.replace("/automatizaciones") })} aria-label="Eliminar">
+            <Trash2 />
+          </Button>
+        ) : null}
+        <Button variant="primary" onClick={save} loading={guardando} className="max-md:h-11">
+          Guardar
+        </Button>
+      </header>
+      {escritorio ? (
+        <div className="flex min-h-0 flex-1">
+          <aside className="scroll-thin w-52 shrink-0 space-y-1 overflow-y-auto border-r border-border bg-surface p-3">
+            <p className="px-1 pb-1 text-[11px] font-semibold tracking-wide text-muted uppercase">Agregar paso</p>
+            {PALETTE.map((p) => (
+              <button key={p.label} onClick={() => addNode(p.data)} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] hover:bg-surface-2">
+                {(() => {
+                  const Icon = STYLE[p.data.kind].icon;
+                  return <Icon className="size-4 text-muted" />;
+                })()}
+                {p.label}
+              </button>
+            ))}
+          </aside>
+          <div className="min-w-0 flex-1 bg-background">
+            <ReactFlow
+              nodes={viewNodes}
+              edges={edges}
+              nodeTypes={nodeTypes}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              onNodeClick={(_, n) => setSelectedId(n.id)}
+              onPaneClick={() => setSelectedId(null)}
+              fitView
+              fitViewOptions={{ maxZoom: 1 }}
+              proOptions={{ hideAttribution: true }}
+            >
+              <Background variant={BackgroundVariant.Dots} gap={18} color="var(--border)" />
+              <Controls showInteractive={false} />
+            </ReactFlow>
+          </div>
+          <aside className="scroll-thin w-80 shrink-0 space-y-4 overflow-y-auto border-l border-border bg-surface p-4">
+            {panel}
+            {ejecuciones}
+          </aside>
+        </div>
+      ) : (
+        <>
+          <div className="scroll-thin min-h-0 flex-1 space-y-4 overflow-y-auto bg-background p-4">
+            <p className="rounded-xl bg-surface-2 px-3.5 py-2.5 text-[13px] text-foreground">
+              Toca un paso para editarlo. Aquí puedes agregar y quitar pasos; para mover pasos de lugar o unir caminos a mano, abre este flujo en un computador.
+            </p>
+            <ol className="space-y-3" aria-label="Pasos del flujo">
+              {lista.filas.map(filaDeLista)}
+            </ol>
+            {lista.sueltas.length ? (
+              <section className="space-y-3">
+                <h2 className="font-display text-sm font-bold">Sin unir</h2>
+                <p className="text-[13px] text-muted">Estos pasos no están unidos al disparador, así que el flujo no los ejecuta. Edítalos o quítalos aquí; para unirlos, usa un computador.</p>
+                <ol className="space-y-3" aria-label="Pasos sin unir">
+                  {lista.sueltas.map(filaDeLista)}
+                </ol>
+              </section>
+            ) : null}
+            <Button variant="secondary" size="lg" className="w-full" onClick={() => setAgregandoEn(huecoPorDefecto(huecos, edges) ?? { desde: "t", salida: null })}>
+              <Plus /> Agregar paso
+            </Button>
+            {ejecuciones}
+          </div>
+          <HojaInferior
+            open={editando && !!selected}
+            onOpenChange={setEditando}
+            title={selected ? STYLE[selected.data.kind].label : "Paso"}
+            footer={
+              <Button variant="primary" size="lg" className="w-full" onClick={() => setEditando(false)}>
+                Listo
+              </Button>
+            }
+          >
+            <div className="space-y-4 max-md:[&_input]:h-11 max-md:[&_input]:text-base max-md:[&_select]:h-11 max-md:[&_select]:text-base max-md:[&_textarea]:text-base">{panel}</div>
+          </HojaInferior>
+          <HojaInferior open={!!agregandoEn} onOpenChange={(v) => !v && setAgregandoEn(null)} title="Agregar paso">
+            <div className="space-y-4">
+              <Field label="¿Dónde va?">
+                <Select className="max-md:h-11 max-md:text-base" value={huecoElegido ? claveDeHueco(huecoElegido) : ""} onChange={(e) => setAgregandoEn(huecoDeClave(e.target.value))}>
+                  {huecos.map((h) => (
+                    <option key={claveDeHueco(h)} value={claveDeHueco(h)}>
+                      {nombreDeHueco(h)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <div className="grid grid-cols-2 gap-2">
+                {PALETTE.map((p) => {
+                  const Icon = STYLE[p.data.kind].icon;
+                  return (
+                    <button
+                      key={p.label}
+                      type="button"
+                      onClick={() => {
+                        addNode(p.data, huecoElegido);
+                        setAgregandoEn(null);
+                        setEditando(true);
+                      }}
+                      className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-left text-[13px] font-medium"
+                    >
+                      <Icon className="size-4 shrink-0 text-muted" />
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </HojaInferior>
+        </>
+      )}
     </div>
   );
 }

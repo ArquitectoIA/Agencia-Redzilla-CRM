@@ -107,7 +107,7 @@ export interface Lesson {
   id: string;
   text: string;
   /** AUTO: la propuso la IA interna; CORRECTION: salió de un «Corregir» del equipo */
-  origin: "AUTO" | "CORRECTION";
+  origin: "AUTO" | "CORRECTION" | "QUESTION";
   status: "PENDING" | "ACTIVE" | "DISABLED" | "DISCARDED";
   createdAt: string;
   activatedAt: string | null;
@@ -118,6 +118,24 @@ export interface LessonsView {
   active: Lesson[];
   disabled: Lesson[];
   capacity: { used: number; max: number; chars: number; maxChars: number };
+}
+
+/** Pregunta de un cliente que la IA no supo responder. */
+export interface UnansweredQuestion {
+  id: string;
+  conversationId: string;
+  question: string;
+  status: "PENDING" | "ANSWERED" | "DISCARDED";
+  answer: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface QuestionsView {
+  pending: UnansweredQuestion[];
+  resolved: UnansweredQuestion[];
+  /** Largo máximo de la respuesta, para que quepa como lección. */
+  maxAnswer: number;
 }
 
 export type LessonAction = "approve" | "discard" | "disable";
@@ -152,6 +170,9 @@ export interface TrainingStats {
 
 export const aiAgentService = {
   lessons: () => api.get<LessonsView>("/ai/lessons"),
+  questions: () => api.get<QuestionsView>("/ai/questions"),
+  answerQuestion: (id: string, answer: string) => api.post<{ id: string; lessonCreated: boolean }>(`/ai/questions/${id}/answer`, { answer }),
+  discardQuestion: (id: string) => api.post<{ id: string }>(`/ai/questions/${id}/discard`, {}),
   proposeLessons: () => api.post<{ created: number }>("/ai/lessons/propose", {}),
   decideLesson: (id: string, action: LessonAction, text?: string) => api.patch<Lesson>(`/ai/lessons/${id}`, text === undefined ? { action } : { action, text }),
   training: () => api.get<TrainingStats>("/ai/training"),

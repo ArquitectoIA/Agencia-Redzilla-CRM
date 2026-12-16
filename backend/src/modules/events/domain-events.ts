@@ -23,7 +23,8 @@ export type DomainEventType =
   | 'task.due'
   | 'person.mentioned'
   | 'sla.breached'
-  | 'call.unattended';
+  | 'call.unattended'
+  | 'webhook.failing';
 
 export interface DomainEventEnvelope<T = Record<string, unknown>> {
   eventId: string;

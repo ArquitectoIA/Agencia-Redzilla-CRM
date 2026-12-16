@@ -21,7 +21,8 @@ const conditionData = z.object({
 const waitData = z.object({ kind: z.literal('wait'), minutes: z.coerce.number().int().min(1).max(60 * 24 * 30) });
 const actionData = z.object({
   kind: z.literal('action'),
-  action: z.enum(['send_message', 'send_template', 'add_tag', 'assign_round_robin', 'move_stage', 'webhook', 'disable_ai', 'handoff', 'internal_note']),
+  action: z.enum(['send_message', 'send_template', 'add_tag', 'assign_round_robin', 'move_stage', 'webhook', 'disable_ai', 'handoff', 'internal_note', 'start_sequence']),
+  sequenceId: z.string().optional(),
   text: z.string().optional(),
   templateName: z.string().optional(),
   templateLanguage: z.string().optional(),

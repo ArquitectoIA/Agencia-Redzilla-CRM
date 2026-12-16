@@ -14,6 +14,7 @@ import { useActiveAccount } from "@/features/auth/store/session.store";
 import { ChannelIcon } from "@/features/inbox/components/channel-icon";
 import { formatPhone, fullDate, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { citaDelCliente } from "../cita";
 import { contactsService } from "../api/contacts.service";
 import { useBilling } from "../hooks/use-billing";
 import { useContactMutations, useContactProfile, useContactStats } from "../hooks/use-contacts";
@@ -241,10 +242,13 @@ export function ContactProfilePage({ personId, variant = "page", onChat, canalId
               <CardHeader title="Precalificación" description="Cada respuesta con la frase de donde salió" />
               <dl className="space-y-3 px-5 pt-3 pb-5 text-[13.5px]">
                 {person.qualification.map((q) => (
-                  <div key={q.key}>
+                  <div key={q.key} className="break-words">
                     <dt className="text-[11px] font-semibold text-muted uppercase">{q.key}</dt>
                     <dd className="font-medium">{q.answer}</dd>
-                    <dd className="text-[12px] text-muted">«{q.quote}» · {q.source === "ai" ? "agente" : "asesor"}</dd>
+                    <dd className="text-[12px] text-muted">
+                      {citaDelCliente(q.quote) ? `«${citaDelCliente(q.quote)}» · ` : ""}
+                      {q.source === "ai" ? "agente" : "asesor"}
+                    </dd>
                   </div>
                 ))}
               </dl>
