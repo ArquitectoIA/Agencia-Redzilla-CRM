@@ -57,17 +57,17 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 | M2 · Prueba, suscripción y pago | Se construye | A2, A3, A5 |
 | M3 · Cuenta bloqueada | Se construye | A4 |
 | M4 · Bienvenida, tour y primeros pasos | Se construye | C1, C2, C4, U5, U10 |
-| M5 · Conexión de WhatsApp | Se construye | B0, B1, B2, B3, U3 |
-| M6 · Bandeja de chats | Ya existe | C3, U7 |
-| M7 · Contactos, embudo y seguimientos | Ya existe | U2, U11 |
-| M8 · Plantillas, difusiones, flujos y secuencias | Existe y se amplía | E1, E2, U4, U12 |
+| M5 · Conexión de WhatsApp | Se construye | B1, B2, B3, U3 |
+| M6 · Bandeja de chats | Ya existe | U7 |
+| M7 · Contactos, embudo y seguimientos | Ya existe |  |
+| M8 · Plantillas, difusiones, flujos y secuencias | Existe y se amplía | E2, U12 |
 | M9 · Redzy, el asistente | Se construye | D1, D2, U9 |
-| M10 · IA de la cuenta | Existe y se amplía | D5, D3, D4, U1, U6 |
+| M10 · IA de la cuenta | Existe y se amplía |  |
 | M11 · Informes | Existe y se amplía | G1 |
 | M12 · Auditoría | Se construye | G2 |
-| M13 · Ayuda y soporte | Se construye | C5, C6 |
-| M14 · Ajustes y crecimiento | Existe y se amplía | E3, E4 |
-| M15 · Administrador | Existe y se amplía | A6, A7, D6, G3, U8 |
+| M13 · Ayuda y soporte | Se construye | C5 |
+| M14 · Ajustes y crecimiento | Existe y se amplía | E4 |
+| M15 · Administrador | Existe y se amplía | A6, A7, G3, U8 |
 | M16 · Celular | Existe y se amplía | F1 |
 
 ### M1 · Registro y cuenta
@@ -311,7 +311,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M5 · Conexión de WhatsApp
 
-**Estado:** Se construye · **Tareas:** B0, B1, B2, B3, U3
+**Estado:** Se construye · **Tareas:** B1, B2, B3, U3
 
 **Objetivo.** Que el cliente conecte su número en minutos, sin pegar datos técnicos y sin perder la app de su teléfono.
 
@@ -343,7 +343,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 - El Básico incluye 1 número.
 - Los tokens se guardan cifrados y nunca se muestran (regla 10).
 - Un mensaje enviado desde el teléfono pausa la IA en ese chat.
-- La conexión guiada exige que Meta haya aprobado a Redzy (B0).
+- La conexión guiada funciona con la aprobación de Meta ya obtenida.
 
 **Casos especiales**
 
@@ -370,7 +370,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M6 · Bandeja de chats
 
-**Estado:** Ya existe · **Tareas:** C3, U7
+**Estado:** Ya existe · **Tareas:** U7
 
 **Objetivo.** Atender todos los chats en un solo lugar, con la IA respondiendo y la persona supervisando.
 
@@ -405,7 +405,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Casos especiales**
 
-- El contacto aún no ha escrito: se ofrece iniciar con plantilla o flujo (C3).
+- El contacto aún no ha escrito: se ofrece iniciar con plantilla o flujo.
 - La IA agotó su tope: el chat queda para la persona con un aviso.
 
 **Qué hacen la IA y Redzy**
@@ -425,7 +425,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M7 · Contactos, embudo y seguimientos
 
-**Estado:** Ya existe · **Tareas:** U2, U11
+**Estado:** Ya existe · **Tareas:** 
 
 **Objetivo.** Saber quién es cada cliente, en qué va su venta y qué se le prometió.
 
@@ -480,7 +480,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M8 · Plantillas, difusiones, flujos y secuencias
 
-**Estado:** Existe y se amplía · **Tareas:** E1, E2, U4, U12
+**Estado:** Existe y se amplía · **Tareas:** E2, U12
 
 **Objetivo.** Enviar mensajes a muchos y automatizar lo repetido, sin saber de tecnología.
 
@@ -602,7 +602,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M10 · IA de la cuenta
 
-**Estado:** Existe y se amplía · **Tareas:** D5, D3, D4, U1, U6
+**Estado:** Existe y se amplía · **Tareas:** 
 
 **Objetivo.** Que toda cuenta tenga IA real desde el primer minuto y que el cliente pueda conectar la suya sin ser técnico.
 
@@ -772,7 +772,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M13 · Ayuda y soporte
 
-**Estado:** Se construye · **Tareas:** C5, C6
+**Estado:** Se construye · **Tareas:** C5
 
 **Objetivo.** Que el cliente nunca quede solo: aprende con videos dentro de la app y tiene al equipo a un toque por WhatsApp.
 
@@ -827,7 +827,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M14 · Ajustes y crecimiento
 
-**Estado:** Existe y se amplía · **Tareas:** E3, E4
+**Estado:** Existe y se amplía · **Tareas:** E4
 
 **Objetivo.** Dar al cliente lo mínimo para crecer: su equipo, su marca, su botón de WhatsApp y la puerta para conectar otras herramientas.
 
@@ -877,7 +877,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 ### M15 · Administrador
 
-**Estado:** Existe y se amplía · **Tareas:** A6, A7, D6, G3, U8
+**Estado:** Existe y se amplía · **Tareas:** A6, A7, G3, U8
 
 **Objetivo.** Que el equipo de Redzy cree, vea y controle todas las cuentas desde un panel, sin tocar el servidor.
 

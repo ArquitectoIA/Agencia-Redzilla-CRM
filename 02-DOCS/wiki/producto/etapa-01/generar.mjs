@@ -296,7 +296,7 @@ ${D.TANDAS.map((td) => { const l = mias.filter((t) => t.n === td.n); return l.le
 <section id="orden"><div class="intro"><div class="ceja">El orden</div><h2>Cuatro tandas</h2><p>La primera deja a Redzy cobrando solo y con IA real. Dentro de cada tanda, cada persona avanza su frente sin pisar el de otra.</p></div>
 <div class="tandas">${D.TANDAS.map((t) => `<div class="tar tanda"><div class="n">${t.n}</div><h3>${e(t.nombre)}</h3><p>${e(t.deja)}</p><p style="color:var(--mudo);font-size:.9rem">${D.TAREAS.filter((x) => x.n === t.n).map((x) => x.id).join(" · ")}</p></div>`).join("")}</div>
 <div class="rej">${Object.keys(D.PERSONAS).map((p) => { const m = D.TAREAS.filter((t) => t.p === p); return `<a class="tar" href="#${ancla(p)}" style="text-decoration:none;color:inherit;justify-items:center;text-align:center">${redzy(POSE_PERSONA[p], 120)}<h3>${e(p)}</h3><p>${e(D.PERSONAS[p])}</p><span class="pil c">${m.length} entregas</span></a>`; }).join("")}</div>
-<div class="tar"><h3>Dependencias que mandan</h3><ul><li>B0 se envía primero: la respuesta depende de Meta, y sin ella no se publican ni B1 ni A9.</li><li>A3 necesita A1 y A2; A4 y A6 necesitan A3.</li><li>C2 necesita B1 para marcar «conecta tu WhatsApp».</li><li>D2 va junto con D1; G2 necesita D2.</li><li>D5 queda lista antes de abrir el registro.</li><li>C5 necesita B1 para el tutorial y A7 para cargar los videos.</li></ul></div>
+<div class="tar"><h3>Dependencias que mandan</h3><ul><li>A3 necesita A1 y A2; A4 y A6 necesitan A3.</li><li>C2 necesita B1 para marcar «conecta tu WhatsApp».</li><li>D2 va junto con D1; G2 necesita D2.</li><li>C5 necesita B1 para el tutorial y A7 para cargar los videos.</li></ul></div>
 <div class="filtros" role="group" aria-label="Ver solo una tanda"><button type="button" data-v="" aria-pressed="true">Todas las tandas</button>${D.TANDAS.map((t) => `<button type="button" data-v="${t.n}" aria-pressed="false">Solo tanda ${t.n}</button>`).join("")}</div></section>
 ${Object.keys(D.PERSONAS).map(persona).join("")}
 <section id="celular"><div class="intro"><div class="ceja">Celular</div><h2>Estándar que cumple cada tarea</h2><p>Además de su punto propio de «En celular», toda tarea cumple esta lista. Va en la descripción del PR con sus capturas a 375 px y a 1366 px.</p></div>
@@ -406,11 +406,9 @@ Son ${TAREAS_SOLO.length} tareas y ${ARREGLOS.length} arreglos. Cada una es un P
 | --- | --- | --- |
 ${D.TANDAS.map((x) => `| ${x.n}. ${x.nombre} | ${x.deja} | ${D.TAREAS.filter((y) => y.n === x.n).map((y) => y.id).join(", ")} |`).join("\n")}
 
-- B0 se envía primero: la respuesta depende de Meta, y sin ella no se publican ni B1 ni A9.
 - A3 necesita A1 y A2; A4 y A6 necesitan A3.
 - C2 necesita B1 para marcar «conecta tu WhatsApp».
 - D2 va junto con D1; G2 necesita D2.
-- D5 queda lista antes de abrir el registro.
 - C5 necesita B1 para el tutorial y A7 para cargar los videos.
 
 ## Quién lleva qué
