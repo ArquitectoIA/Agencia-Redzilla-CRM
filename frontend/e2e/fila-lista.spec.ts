@@ -33,7 +33,8 @@ test.describe("Fila de la lista", () => {
     await app.route((url) => url.pathname.endsWith("/api/conversations") && url.search.length > 0, async (route) => {
       const res = await route.fetch();
       const json = await res.json();
-      json.items = json.items.map((c: Record<string, unknown>, i: number) => (casos[i] ? { ...c, lastMessage: { ...((c.lastMessage as object | null) ?? { type: "TEXT", status: "SENT" }), direction: "OUTBOUND", ...casos[i] } } : c));
+      // Sin borradores: otra prueba puede haber dejado uno escrito y la fila mostraría «Borrador:» en lugar de quien habló.
+      json.items = json.items.map((c: Record<string, unknown>, i: number) => (casos[i] ? { ...c, draft: null, lastMessage: { ...((c.lastMessage as object | null) ?? { type: "TEXT", status: "SENT" }), direction: "OUTBOUND", ...casos[i] } } : c));
       await route.fulfill({ response: res, json });
     });
     await abrir(app, "/bandeja?vista=todas");

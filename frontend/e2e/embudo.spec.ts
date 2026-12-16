@@ -469,7 +469,7 @@ test.describe("Embudo de ventas", () => {
     await app.keyboard.press("/");
     await expect(app.locator("#buscar-embudo")).toBeFocused();
     await app.keyboard.press("Escape");
-    await app.locator("main").click({ position: { x: 5, y: 5 } });
+    await app.locator("main").click({ position: { x: 40, y: 40 } });
     await app.keyboard.press("n");
     const dialogo = app.getByRole("dialog");
     await expect(dialogo).toBeVisible();
@@ -733,9 +733,13 @@ test.describe("Embudo de ventas", () => {
     await expect(chat).toBeVisible();
     await expect(ficha).toBeVisible(); // la hoja sigue abierta
     if (!isMobile) {
+      // Los paneles se deslizan al abrir: se espera a que terminen para medir.
+      await expect(async () => {
+        const f = (await ficha.boundingBox())!;
+        const c = (await chat.boundingBox())!;
+        expect(Math.round(f.x + f.width)).toBe(Math.round(c.x)); // la hoja queda pegada a la izquierda del chat
+      }).toPass({ timeout: 8000 });
       const f = (await ficha.boundingBox())!;
-      const c = (await chat.boundingBox())!;
-      expect(Math.round(f.x + f.width)).toBe(Math.round(c.x)); // la hoja queda pegada a la izquierda del chat
       expect(f.x + f.width).toBeLessThan(antes + 1); // se corrió a la izquierda
     }
     await chat.getByRole("button", { name: /Cerrar el chat|Ocultar el chat/ }).first().click();
@@ -781,8 +785,12 @@ test.describe("Embudo de ventas", () => {
     test.skip(isMobile, "en el celular el chat ocupa toda la pantalla");
     await abrirEmbudo(app);
     await abrirChatDe(conChat(app).first());
-    const ancho = (await app.locator("[data-panel-chat]").boundingBox())!.width;
-    expect(ancho).toBeGreaterThanOrEqual(700);
+    // El diseño pide hasta 700 px, y nunca más de la mitad de la pantalla (a 1366 px son 683): se mide contra eso.
+    const minimo = Math.min(700, app.viewportSize()!.width * 0.5) - 1;
+    await expect(async () => {
+      const ancho = (await app.locator("[data-panel-chat]").boundingBox())!.width;
+      expect(ancho).toBeGreaterThanOrEqual(minimo);
+    }).toPass({ timeout: 8000 });
   });
 
   test("la flecha de la esquina lleva al final del tablero y desde allí aparece la que regresa al inicio", async ({ app, isMobile }) => {
@@ -821,7 +829,7 @@ test.describe("Embudo de ventas", () => {
     await app.getByRole("button", { name: "Columna anterior" }).click();
     await expect.poll(posicion).toBeLessThan(5);
     if (!isMobile) {
-      await app.locator("main").click({ position: { x: 5, y: 5 } });
+      await app.locator("main").click({ position: { x: 40, y: 40 } });
       await app.keyboard.press("ArrowRight");
       await expect.poll(posicion).toBeGreaterThan(150);
       await app.keyboard.press("ArrowLeft");
