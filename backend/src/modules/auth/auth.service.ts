@@ -6,6 +6,7 @@ import { env } from '../../config/env.js';
 import { MemberChangeGuards } from '../users/member-change-guards.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { PasswordService } from './password.service.js';
+import { findUserByEmail } from './find-user-by-email.js';
 import type { AcceptInvitationInput, LoginInput } from './auth.schemas.js';
 
 const ACCESS_TTL_SECONDS = 15 * 60;
@@ -33,9 +34,19 @@ export class AuthService {
   ) {}
 
   async login(input: LoginInput) {
-    const user = await this.prisma.user.findUnique({ where: { email: input.email } });
+    const user = await findUserByEmail(this.prisma, input.email);
+    await this.checkPassword(user, input.password, 'Correo o contraseña incorrectos');
+    await this.prisma.user.update({
+      where: { id: user!.id },
+      data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
+    });
+    return this.issueTokens(user!.id);
+  }
+
+  /** Comprueba la contraseña con el bloqueo por intentos fallidos. */
+  private async checkPassword(user: { id: string; passwordHash: string; failedLoginAttempts: number; lockedUntil: Date | null } | null, password: string, rechazo: string) {
     // Siempre verificamos (hash ficticio si no hay usuario) antes de decidir.
-    const valid = await this.passwords.verify(input.password, user?.passwordHash);
+    const valid = await this.passwords.verify(password, user?.passwordHash);
 
     if (user?.lockedUntil && user.lockedUntil > new Date()) {
       throw new UnauthorizedException('Demasiados intentos. Intenta de nuevo en unos minutos.');
@@ -51,14 +62,8 @@ export class AuthService {
           },
         });
       }
-      throw new UnauthorizedException('Correo o contraseña incorrectos');
+      throw new UnauthorizedException(rechazo);
     }
-
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { failedLoginAttempts: 0, lockedUntil: null, lastLoginAt: new Date() },
-    });
-    return this.issueTokens(user.id);
   }
 
   /** Rota el refresh token. Si llega uno ya usado, se revocan todos (posible robo). */
@@ -102,9 +107,14 @@ export class AuthService {
     if (!invitation || invitation.acceptedAt || invitation.expiresAt < new Date()) {
       throw new BadRequestException('La invitación no es válida o ya venció');
     }
+    // Quien ya tiene usuario debe demostrar que es esa persona: el enlace lo conoce también quien invita.
+    const conocido = await findUserByEmail(this.prisma, invitation.email);
+    if (conocido) await this.checkPassword(conocido, input.password, 'Ya tienes una cuenta en Redzy: escribe tu contraseña de siempre para unirte.');
     const passwordHash = await this.passwords.hash(input.password);
     const user = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.user.findUnique({ where: { email: invitation.email } });
+      const existing = await findUserByEmail(tx, invitation.email);
+      // Se creó entre la comprobación y ahora: no se abre sesión sin haber visto su contraseña.
+      if (existing && existing.id !== conocido?.id) throw new ConflictException('Vuelve a intentarlo');
       const u =
         existing ??
         (await tx.user.create({ data: { email: invitation.email, name: input.name, passwordHash } }));
@@ -172,6 +182,11 @@ export class AuthService {
       accounts: conTelefono(accounts, lineas),
       agencies: user.agencyMemberships.map((a) => a.agency),
     };
+  }
+
+  /** Abre una sesión para alguien que ya demostró quién es (enlace de un solo uso). */
+  openSession(userId: string) {
+    return this.issueTokens(userId);
   }
 
   private async issueTokens(userId: string) {

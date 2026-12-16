@@ -126,7 +126,8 @@ describe('Cambio de cargo con difusiones en curso (R43, e2e)', () => {
     const res = await request(server()).post('/api/members/invite').set(as(owner)).send({ email, role }).expect(201);
     return String(res.body.inviteUrl).split('/').pop() as string;
   }
-  const accept = (token: string) => request(server()).post('/api/auth/invitations/accept').send({ token, name: 'Persona Invitada', password: 'Redzy2026!Nueva' });
+  // Quien ya tiene usuario acepta con su contraseña de siempre (la de la plantilla).
+  const accept = (token: string) => request(server()).post('/api/auth/invitations/accept').send({ token, name: 'Persona Invitada', password: 'Redzy2026!' });
   const advisorEmail = () => `cargo-a-adv-${suffix}@redzilla.test`;
 
   it('A4: aceptar una invitación con OTRO cargo no se salta la guarda: 409 con el mismo mensaje y el cargo no cambia', async () => {

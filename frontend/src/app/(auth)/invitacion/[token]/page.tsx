@@ -41,7 +41,7 @@ export default function InvitationPage() {
         <Field label="Tu nombre">
           <Input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} />
         </Field>
-        <Field label="Contraseña" hint="Mínimo 10 caracteres">
+        <Field label="Contraseña" hint="Mínimo 10 caracteres. Si ya tienes cuenta en Redzy, escribe la de siempre.">
           <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={10} />
         </Field>
         {error ? <p className="text-sm text-danger">{error}</p> : null}

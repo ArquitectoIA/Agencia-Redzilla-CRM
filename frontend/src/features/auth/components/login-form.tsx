@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ENTRADA_ESCALA_KEY, marcarEntradaSinChat } from "@/features/shell/entrada";
@@ -14,6 +15,7 @@ import { inboxService } from "@/features/inbox/api/inbox.service";
 import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { authService } from "../api/auth.service";
+import { mensajeDeError } from "../mensaje-de-error";
 import { IconoFacebook, IconoGoogle } from "./canal-icons";
 import { useSession } from "../store/session.store";
 
@@ -28,6 +30,9 @@ const DEMO_USERS = [
   { email: "asesor1@redzilla.co", label: "Asesor" },
   { email: "operador@redzy.app", label: "Operador" },
 ];
+
+/** Amplía la zona táctil a 44 px sin cambiar cómo se ve. */
+const TOQUE = "relative after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2";
 
 /** [13] Al enfocar un campo se ilumina su borde y se pintan de rojo su etiqueta y su ícono. */
 const CAMPO = "group/campo login-chat [&_label]:transition-colors [&_label]:font-semibold [&_label]:text-zinc-700 group-focus-within/campo:[&_label]:text-[color:var(--acento)]";
@@ -49,6 +54,7 @@ export function LoginForm() {
   const [msgEnl, setMsgEnl] = useState<string | null>(null);
   const [correoRec, setCorreoRec] = useState("");
   const [msgRec, setMsgRec] = useState<string | null>(null);
+  const [enviandoRec, setEnviandoRec] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null); // [C-5] aviso de los accesos que aún no están conectados
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
 
@@ -132,13 +138,21 @@ export function LoginForm() {
     setMsgEnl("Todavía no podemos enviar el enlace por correo. Mientras tanto, ingresa con tu contraseña.");
   };
 
-  const enviarRecuperacion = () => {
-    if (!z.string().email().safeParse(correoRec).success) {
+  const enviarRecuperacion = async () => {
+    if (!z.string().email().safeParse(correoRec.trim()).success) {
       setMsgRec("Escribe un correo válido.");
       return;
     }
-    // Todavía no existe el envío de correos de recuperación: se dice con claridad.
-    setMsgRec("Todavía no podemos enviar el correo de recuperación desde aquí. Pídele a tu administrador que restablezca tu contraseña.");
+    setEnviandoRec(true);
+    setMsgRec(null);
+    try {
+      await authService.forgotPassword(correoRec.trim());
+      setMsgRec("Si ese correo tiene cuenta, te enviamos un enlace. Revisa también la carpeta de spam.");
+    } catch (e) {
+      setMsgRec(mensajeDeError(e));
+    } finally {
+      setEnviandoRec(false);
+    }
   };
 
   return (
@@ -202,7 +216,7 @@ export function LoginForm() {
             setMsgRec(null);
             setRecuperar(true);
           }}
-          className="shrink-0 pt-1 text-xs font-medium text-zinc-500 underline-offset-2 hover:text-(--acento) hover:underline"
+          className={cn("shrink-0 pt-1 text-xs font-medium text-zinc-500 underline-offset-2 hover:text-(--acento) hover:underline", TOQUE)}
         >
           ¿Olvidaste tu contraseña?
         </button>
@@ -262,6 +276,12 @@ export function LoginForm() {
           </button>
         </div>
       </div>
+      <p className="login-chat flex flex-wrap items-center justify-center gap-x-1 text-sm text-zinc-600" style={{ animationDelay: "480ms" }}>
+        ¿No tienes cuenta?
+        <Link href="/registro" className="inline-flex min-h-11 items-center px-1 font-bold text-(--acento) underline-offset-2 hover:underline sm:min-h-8">
+          Crear cuenta
+        </Link>
+      </p>
       {process.env.NODE_ENV !== "production" ? (
         <div className="login-chat rounded-xl border border-dashed border-border p-2.5" style={{ animationDelay: "520ms" }}>
           <p className="text-center text-xs text-muted">Demo · contraseña <code className="font-mono">Redzy2026!</code></p>
@@ -297,13 +317,13 @@ export function LoginForm() {
             <p className="font-display text-lg font-extrabold text-[#17171a]">Recupera tu acceso</p>
             <p className="mt-1 text-sm text-zinc-600">Escribe tu correo y te ayudamos a volver a entrar.</p>
           </div>
-          <button type="button" onClick={() => setRecuperar(false)} aria-label="Cerrar" className="grid size-8 place-items-center rounded-md text-zinc-500 hover:bg-zinc-100">
+          <button type="button" onClick={() => setRecuperar(false)} aria-label="Cerrar" tabIndex={recuperar ? 0 : -1} className={cn("grid size-8 place-items-center rounded-md text-zinc-500 hover:bg-zinc-100", TOQUE)}>
             <X className="size-4" />
           </button>
         </div>
-        <Input type="email" placeholder="Correo de Acceso" value={correoRec} onChange={(e) => setCorreoRec(e.target.value)} className={cn(ENTRADA, "mt-4")} tabIndex={recuperar ? 0 : -1} />
+        <Input type="email" inputMode="email" autoComplete="email" aria-label="Correo de tu cuenta" enterKeyHint="send" placeholder="Correo de Acceso" value={correoRec} onChange={(e) => setCorreoRec(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void enviarRecuperacion(); }} className={cn(ENTRADA, "mt-4")} tabIndex={recuperar ? 0 : -1} />
         {msgRec ? <p role="status" className="login-aviso mt-2 text-xs text-zinc-600">{msgRec}</p> : null}
-        <Button type="button" variant="primary" size="lg" onClick={enviarRecuperacion} tabIndex={recuperar ? 0 : -1} className="mt-4 h-11 w-full rounded-xl bg-(--acento) text-base shadow-none hover:bg-black hover:brightness-100">
+        <Button type="button" variant="primary" size="lg" loading={enviandoRec} onClick={() => void enviarRecuperacion()} tabIndex={recuperar ? 0 : -1} className="mt-4 h-11 w-full rounded-xl bg-(--acento) text-base shadow-none hover:bg-black hover:brightness-100">
           Enviar instrucciones
         </Button>
       </div>

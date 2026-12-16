@@ -25,7 +25,8 @@ export const createAccountSchema = z.object({
   name: z.string().trim().min(2),
   slug,
   niche: z.string().max(60).optional(),
-  ownerEmail: z.string().email(),
+  // En minúsculas, como lo busca el ingreso.
+  ownerEmail: z.string().trim().toLowerCase().email(),
   ownerName: z.string().trim().min(2),
   /** Si no se envía, se genera una invitación para que el dueño cree su contraseña. */
   ownerPassword: z.string().min(10).optional(),

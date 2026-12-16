@@ -7,4 +7,8 @@ export const authService = {
   me: () => api.get<SessionUser>("/auth/me", { noAccount: true }),
   acceptInvitation: (token: string, name: string, password: string) =>
     api.post<AuthResponse>("/auth/invitations/accept", { token, name, password }, { noAccount: true }),
+  register: (datos: { businessName: string; email: string; password: string }) => api.post<{ ok: true }>("/auth/register", datos, { noAccount: true }),
+  verifyEmail: (token: string, password: string) => api.post<AuthResponse>("/auth/register/verify", { token, password }, { noAccount: true }),
+  forgotPassword: (email: string) => api.post<{ ok: true }>("/auth/password/forgot", { email }, { noAccount: true }),
+  resetPassword: (token: string, password: string) => api.post<AuthResponse>("/auth/password/reset", { token, password }, { noAccount: true }),
 };
