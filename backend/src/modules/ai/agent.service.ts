@@ -1,4 +1,5 @@
 import { ForbiddenException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { FLOW_BUTTON_PREFIX } from '../inbox/inbox.types.js';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
@@ -63,7 +64,9 @@ export class AgentService {
 
   /** Cada mensaje entrante: si la IA atiende, agenda una respuesta (agrupa mensajes seguidos). */
   @OnEvent(onDomain('message.received'))
-  async onMessage(e: DomainEventEnvelope<{ conversationId: string; humanHandling: boolean }>) {
+  async onMessage(e: DomainEventEnvelope<{ conversationId: string; humanHandling: boolean; chosenId?: string }>) {
+    // El toque de un botón de una pregunta de un flujo lo atiende ese flujo (E2): la IA no contesta encima.
+    if (e.payload.chosenId?.startsWith(FLOW_BUTTON_PREFIX)) return;
     const cfg = await this.gateway.config(e.accountId);
     if (!cfg.enabled) return;
     const conversation = await this.inbox.findForSystem(e.accountId, e.payload.conversationId);

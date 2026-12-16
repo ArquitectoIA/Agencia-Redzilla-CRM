@@ -72,7 +72,12 @@ export class AutomationsProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<{ runId: string; nodeId: string; ctx: AutomationContext }>) {
-    await this.engine.continueRun(job.data.runId, job.data.nodeId, job.data.ctx);
+  async process(job: Job<{ runId: string; nodeId: string; ctx?: AutomationContext }>) {
+    // Vence el tiempo límite de una pregunta con botones (E2).
+    if (job.name === 'question-timeout') {
+      await this.engine.questionTimeout(undefined, job.data.runId, job.data.nodeId);
+      return;
+    }
+    await this.engine.continueRun(job.data.runId, job.data.nodeId, job.data.ctx as AutomationContext);
   }
 }

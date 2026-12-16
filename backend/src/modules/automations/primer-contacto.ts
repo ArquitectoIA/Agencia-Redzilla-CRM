@@ -5,7 +5,7 @@ export type PlantillaDeArranque = { name: string; language?: string };
 /**
  * Las plantillas con las que un flujo le escribiría primero, al momento, a la persona; o `null` si no sirve para quien
  * nunca escribió. Sirve solo si **todos** los caminos llegan a una plantilla sin pasar antes por un texto libre (WhatsApp
- * lo rechaza) ni por una espera (no saldría al momento). Recorre el grafo como el motor: de un paso, la primera línea; de
+ * lo rechaza), ni por una espera (no saldría al momento), ni por una pregunta con botones (E2: exige la ventana de 24 h abierta, y quien nunca escribió no la tiene). Recorre el grafo como el motor: de un paso, la primera línea; de
  * una condición, las dos ramas.
  */
 export function plantillasDeArranque(graph: AutomationGraph): PlantillaDeArranque[] | null {
@@ -25,7 +25,7 @@ export function plantillasDeArranque(graph: AutomationGraph): PlantillaDeArranqu
     let sirve: boolean;
     if (data.kind === 'condition') {
       sirve = llega(salida(node.id, 'yes')) && llega(salida(node.id, 'no'));
-    } else if (data.kind === 'wait' || (data.kind === 'action' && data.action === 'send_message' && data.text)) {
+    } else if (data.kind === 'wait' || data.kind === 'question' || (data.kind === 'action' && data.action === 'send_message' && data.text)) {
       sirve = false;
     } else if (data.kind === 'action' && data.action === 'send_template' && data.templateName) {
       plantillas.set(node.id, { name: data.templateName, language: data.templateLanguage });

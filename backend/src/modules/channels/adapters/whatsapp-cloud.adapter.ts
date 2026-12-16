@@ -371,6 +371,17 @@ export class WhatsAppCloudAdapter implements ChannelAdapter {
         },
       };
     }
+    if (message.type === 'INTERACTIVE' && message.buttons?.length) {
+      return {
+        ...base,
+        type: 'interactive',
+        interactive: {
+          type: 'button',
+          body: { text: message.body ?? '' },
+          action: { buttons: message.buttons.map((b) => ({ type: 'reply', reply: { id: b.id, title: b.title } })) },
+        },
+      };
+    }
     if (message.type === 'REACTION' && message.reaction) {
       return { ...base, type: 'reaction', reaction: { message_id: message.reaction.targetExternalId, emoji: message.reaction.emoji ?? '' } };
     }

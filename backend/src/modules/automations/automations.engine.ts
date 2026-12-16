@@ -10,15 +10,21 @@ import { TagsService } from '../tags/tags.service.js';
 import { PipelineService } from '../pipeline/pipeline.service.js';
 import { RoutingService } from '../routing/routing.service.js';
 import { SequencesService } from '../sequences/sequences.service.js';
+import { IdentityService } from '../identity/identity.service.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
-import type { Prisma } from '../../generated/prisma/client.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import {
   AUTOMATIONS_QUEUE,
   type AutomationContext,
   type AutomationGraph,
   type AutomationNode,
   type AutomationTrigger,
+  type PendingQuestion,
   type TriggerType,
+  QUESTION_TIMEOUT_HANDLE,
+  buttonReplyId,
+  parseButtonReplyId,
+  questionHandle,
 } from './automation.types.js';
 
 const MAX_STEPS = 50;
@@ -37,12 +43,24 @@ export class AutomationsEngine {
     private readonly routing: RoutingService,
     @InjectQueue(AUTOMATIONS_QUEUE) private readonly queue: Queue,
     private readonly sequences: SequencesService,
+    private readonly identity: IdentityService,
   ) {}
 
   // ───────────── Disparadores ─────────────
 
   @OnEvent(onDomain('message.received'))
-  onMessage(e: DomainEventEnvelope<{ conversationId: string; personId: string; body: string | null }>) {
+  async onMessage(e: DomainEventEnvelope<{ conversationId: string; personId: string; body: string | null; messageId?: string; chosenId?: string }>) {
+    // E2: si el flujo esperaba esta respuesta, la atiende la pregunta y no corre ningún otro flujo con ella.
+    try {
+      const tap = parseButtonReplyId(e.payload.chosenId);
+      if (tap) {
+        if (await this.resolveQuestion(e.accountId, tap.runId, { expectNode: tap.nodeId, via: 'button', buttonId: tap.buttonId, messageId: e.payload.messageId })) return;
+      } else if (await this.answerWithText(e.accountId, e.payload.conversationId, e.payload.messageId)) {
+        // Escribió otra cosa en vez de tocar un botón: la pregunta sigue como «no respondió», y el mensaje se atiende como cualquier otro.
+      }
+    } catch (err) {
+      this.logger.error(`No se pudo atender la respuesta de una pregunta: ${(err as Error).message}`);
+    }
     return this.fire('MESSAGE_RECEIVED', { accountId: e.accountId, conversationId: e.payload.conversationId, personId: e.payload.personId, messageText: e.payload.body ?? '' });
   }
 
@@ -165,6 +183,12 @@ export class AutomationsEngine {
           if (next) await this.queue.add('resume', { runId, nodeId: next, ctx }, { delay: data.minutes * 60_000, removeOnComplete: true });
           return;
         }
+        if (data.kind === 'question') {
+          const outcome = await this.ask(runId, node, ctx, log);
+          if (outcome === 'waiting') return;
+          current = this.next(graph, node.id, QUESTION_TIMEOUT_HANDLE);
+          continue;
+        }
         if (data.kind === 'condition') {
           const ok = await this.evaluate(node, ctx);
           log.push({ node: node.id, result: ok ? 'sí' : 'no', at: new Date().toISOString() });
@@ -185,6 +209,97 @@ export class AutomationsEngine {
       log.push({ node: current ?? '?', result: `error: ${(err as Error).message}`, at: new Date().toISOString() });
       await this.prisma.automationRun.update({ where: { id: runId }, data: { status: 'FAILED', finishedAt: new Date(), log: log as Prisma.InputJsonValue } });
     }
+  }
+
+  // ───────────── Preguntas con botones (E2) ─────────────
+
+  /**
+   * Manda la pregunta y deja la ejecución esperando. Primero se anota la espera y después se envía: así un toque rapidísimo ya
+   * encuentra dónde caer. Si no se pudo enviar (otro canal, ventana cerrada, error), no hay nada que esperar: devuelve «sin
+   * enviar» y el flujo sigue por «no respondió».
+   */
+  private async ask(runId: string, node: AutomationNode, ctx: AutomationContext, log: { node: string; result: string; at: string }[]): Promise<'waiting' | 'unsent'> {
+    if (node.data.kind !== 'question') return 'unsent';
+    const q = node.data;
+    const fallo = (motivo: string) => {
+      log.push({ node: node.id, result: `pregunta no enviada: ${motivo}`, at: new Date().toISOString() });
+      return 'unsent' as const;
+    };
+    if (!ctx.conversationId || !ctx.personId) return fallo('no hay conversación');
+    const pending: PendingQuestion = {
+      nodeId: node.id,
+      field: q.field,
+      options: q.buttons.map((b) => ({ id: b.id, title: b.title })),
+      expiresAt: new Date(Date.now() + q.timeoutMinutes * 60_000).toISOString(),
+      ctx,
+    };
+    const waitingLog = [...log, { node: node.id, result: `pregunta: espera ${q.timeoutMinutes} min`, at: new Date().toISOString() }];
+    await this.prisma.automationRun.update({
+      where: { id: runId },
+      data: { status: 'WAITING', awaitingNodeId: node.id, pending: pending as unknown as Prisma.InputJsonValue, log: waitingLog as Prisma.InputJsonValue },
+    });
+    const sent = await this.inbox
+      .sendQuestionForSystem(ctx.accountId, ctx.conversationId, { text: q.text, buttons: q.buttons.map((b) => ({ id: buttonReplyId(runId, node.id, b.id), title: b.title })) })
+      .catch((err: Error) => ({ sent: false as const, reason: err.message }));
+    if (!sent.sent) {
+      // Si el envío falló, la espera se retira (si alguien ya la reclamó, que siga ese camino y no este).
+      const { count } = await this.prisma.automationRun.updateMany({ where: { id: runId, awaitingNodeId: node.id }, data: { awaitingNodeId: null, status: 'RUNNING', pending: Prisma.DbNull } });
+      if (count !== 1) return 'waiting';
+      return fallo(sent.reason);
+    }
+    await this.queue.add('question-timeout', { runId, nodeId: node.id }, { jobId: this.timeoutJobId(runId, node.id), delay: q.timeoutMinutes * 60_000, removeOnComplete: true });
+    return 'waiting';
+  }
+
+  private timeoutJobId(runId: string, nodeId: string) {
+    return `qt_${runId}_${nodeId}`;
+  }
+
+  /** Vence el tiempo límite de una pregunta (lo llama el trabajo programado). */
+  async questionTimeout(accountId: string | undefined, runId: string, nodeId: string): Promise<boolean> {
+    const run = await this.prisma.automationRun.findUnique({ where: { id: runId }, select: { accountId: true } });
+    if (!run || (accountId && run.accountId !== accountId)) return false;
+    return this.resolveQuestion(run.accountId, runId, { expectNode: nodeId, via: 'timeout' });
+  }
+
+  /** La persona escribió texto libre en una conversación que esperaba una respuesta: esa pregunta sigue como «no respondió». */
+  private async answerWithText(accountId: string, conversationId: string, messageId?: string): Promise<boolean> {
+    const run = await this.prisma.automationRun.findFirst({ where: { accountId, conversationId, awaitingNodeId: { not: null } }, orderBy: { createdAt: 'desc' }, select: { id: true, awaitingNodeId: true } });
+    if (!run?.awaitingNodeId) return false;
+    return this.resolveQuestion(accountId, run.id, { expectNode: run.awaitingNodeId, via: 'text', messageId });
+  }
+
+  /**
+   * Cierra la espera de una pregunta y sigue el flujo por el camino que toca. El cierre es una sola actualización condicionada a
+   * que la ejecución siga esperando ese mismo paso: si el toque y el tiempo límite llegan casi a la vez, solo uno la gana y el
+   * otro no hace nada. Devuelve si esta llamada fue la que la cerró.
+   */
+  private async resolveQuestion(accountId: string, runId: string, how: { expectNode: string; via: 'button' | 'text' | 'timeout'; buttonId?: string; messageId?: string }): Promise<boolean> {
+    const run = await this.prisma.automationRun.findFirst({ where: { id: runId, accountId }, include: { automation: true } });
+    if (!run || run.awaitingNodeId !== how.expectNode || !run.pending) return false;
+    const pending = run.pending as unknown as PendingQuestion;
+    const option = how.via === 'button' ? pending.options.find((o) => o.id === how.buttonId) : undefined;
+    if (how.via === 'button' && !option) return false;
+    const handle = option ? questionHandle(option.id) : QUESTION_TIMEOUT_HANDLE;
+    const result = option ? `respondió: ${option.title}` : how.via === 'text' ? 'escribió otra cosa: sigue como no respondió' : 'no respondió a tiempo';
+    const log = [...((run.log as { node: string; result: string; at: string }[]) ?? []), { node: how.expectNode, result, at: new Date().toISOString() }];
+    const done: PendingQuestion = { ...pending, outcome: { via: how.via, buttonId: option?.id, answer: option?.title, messageId: how.messageId } };
+    const { count } = await this.prisma.automationRun.updateMany({
+      where: { id: runId, accountId, awaitingNodeId: how.expectNode },
+      data: { awaitingNodeId: null, status: 'RUNNING', pending: done as unknown as Prisma.InputJsonValue, log: log as Prisma.InputJsonValue },
+    });
+    if (count !== 1) return false;
+    if (how.via !== 'timeout') await this.queue.remove(this.timeoutJobId(runId, how.expectNode)).catch(() => undefined);
+    const graph = run.automation.graph as AutomationGraph;
+    if (option && pending.ctx.personId) {
+      const saved = await this.identity.setCustomField(accountId, pending.ctx.personId, pending.field, option.title).catch(() => false);
+      if (!saved) {
+        log.push({ node: how.expectNode, result: `no se pudo guardar en «${pending.field}»`, at: new Date().toISOString() });
+        await this.prisma.automationRun.update({ where: { id: runId }, data: { log: log as Prisma.InputJsonValue } });
+      }
+    }
+    await this.continueRun(runId, this.next(graph, how.expectNode, handle), pending.ctx);
+    return true;
   }
 
   private async evaluate(node: AutomationNode, ctx: AutomationContext): Promise<boolean> {
