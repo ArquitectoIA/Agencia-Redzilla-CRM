@@ -77,6 +77,13 @@ describe('Videos vistos', () => {
     await call('put', advisor, '/' + 'x'.repeat(65)).expect(400);
   });
 
+  it('acepta justo 64 caracteres, guion bajo y mayúsculas', async () => {
+    const id = 'Ab_' + 'x'.repeat(61);
+    await call('put', advisor, '/' + id).expect(200);
+    expect((await call('get', advisor).expect(200)).body.ids).toContain(id);
+    await call('delete', advisor, '/' + id).expect(200);
+  });
+
   it('otra persona de la misma cuenta no ve ni borra lo que marcaste', async () => {
     expect((await call('get', colleague).expect(200)).body).toEqual({ ids: [] });
     await call('delete', colleague, '/v2').expect(200);

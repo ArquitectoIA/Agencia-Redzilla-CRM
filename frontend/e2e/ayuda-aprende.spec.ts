@@ -99,11 +99,20 @@ test.describe("Aprende", () => {
     await abrir(app, "/bandeja");
     let panel = await abrirAyuda(app);
     await panel.getByRole("button", { name: /Conecta tu WhatsApp/ }).click();
-    const antes = Date.now();
+    // El servidor tarda 1,2 s: si la marca se ve antes de 400 ms es porque la interfaz no espera la respuesta.
+    await app.route("**/api/ayuda/videos-vistos/*", async (route) => {
+      if (route.request().method() === "PUT") await new Promise((r) => setTimeout(r, 1200));
+      await route.continue();
+    });
+    const guardado = app.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/ayuda/videos-vistos/"));
     await panel.getByRole("button", { name: "Marcar como visto" }).click();
+    const antes = Date.now();
     await expect(panel.getByText("1 de 3 vistos")).toBeVisible({ timeout: 400 });
-    expect(Date.now() - antes).toBeLessThan(400 + 150);
+    expect(Date.now() - antes).toBeLessThan(400);
     await expect(panel.getByRole("button", { name: /quitar la marca/ })).toHaveAttribute("aria-pressed", "true");
+    // Cuando el servidor responde, la marca ya está guardada.
+    expect((await guardado).ok()).toBe(true);
+    await app.unroute("**/api/ayuda/videos-vistos/*");
     // Recarga la página: lo guardó el servidor.
     await app.reload();
     panel = await abrirAyuda(app);
@@ -122,6 +131,45 @@ test.describe("Aprende", () => {
     const enlace = panel.getByRole("link", { name: /Abrir el video en otra pestaña/ });
     await expect(enlace).toHaveAttribute("rel", /noopener/);
     await expect(enlace).toHaveAttribute("target", "_blank");
+  });
+
+  test("un enlace que no es https (javascript:, http:) nunca se vuelve enlace ni video", async ({ app }) => {
+    await conVideos(app, [
+      { id: "e2e-c5-uno", titulo: "Video con script", tema: "Otros", url: "javascript:alert(1)" },
+      { id: "e2e-c5-dos", titulo: "Video sin cifrar", tema: "Otros", url: "http://ejemplo.com/video" },
+    ]);
+    await abrir(app, "/bandeja");
+    const panel = await abrirAyuda(app);
+    for (const nombre of [/Video con script/, /Video sin cifrar/]) {
+      await panel.getByRole("button", { name: nombre }).click();
+      await expect(panel.getByText("Este video no se puede reproducir ahora.")).toBeVisible();
+      await expect(panel.locator("iframe")).toHaveCount(0);
+      await expect(panel.getByRole("link", { name: /Abrir el video/ })).toHaveCount(0);
+    }
+  });
+
+  test("si el servidor falla al marcar, la marca se deshace y avisa", async ({ app }) => {
+    await conVideos(app);
+    await app.route("**/api/ayuda/videos-vistos/*", (route) => (route.request().method() === "PUT" ? route.fulfill({ status: 500, json: { message: "No se pudo guardar" } }) : route.continue()));
+    await abrir(app, "/bandeja");
+    const panel = await abrirAyuda(app);
+    await panel.getByRole("button", { name: /Conecta tu WhatsApp/ }).click();
+    await panel.getByRole("button", { name: "Marcar como visto" }).click();
+    await expect(app.getByText("No se pudo guardar")).toBeVisible();
+    await expect(panel.getByText("0 de 3 vistos")).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Marcar como visto" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("con una lista vacía o un error del servidor se ve el aviso que corresponde", async ({ app }) => {
+    await app.route("**/api/ayuda/videos", (route) => route.fulfill({ json: { items: [] } }));
+    await abrir(app, "/bandeja");
+    let panel = await abrirAyuda(app);
+    await expect(panel.getByText("Aún no hay videos")).toBeVisible();
+    await app.unroute("**/api/ayuda/videos");
+    await app.route("**/api/ayuda/videos", (route) => route.fulfill({ status: 500, json: { message: "falló" } }));
+    await app.reload();
+    panel = await abrirAyuda(app);
+    await expect(panel.getByRole("alert")).toContainText("No se pudieron cargar los videos");
   });
 
   test("todo toque mide al menos 44 px, el texto largo baja de línea y nada se desplaza de lado", async ({ app }) => {

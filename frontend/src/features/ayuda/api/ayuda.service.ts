@@ -16,7 +16,14 @@ export const ayudaService = {
   videos: async (): Promise<VideoCapacitacion[]> => {
     try {
       const r = await api.get<{ items: VideoCapacitacion[] } | VideoCapacitacion[]>("/ayuda/videos");
-      return Array.isArray(r) ? r : (r?.items ?? []);
+      const crudos = Array.isArray(r) ? r : (r?.items ?? []);
+      // Se descarta lo mal formado y lo repetido: un elemento roto no debe tumbar la ventana de ayuda.
+      const vistos = new Set<string>();
+      return crudos.filter((v): v is VideoCapacitacion => {
+        const ok = !!v && [v.id, v.titulo, v.tema, v.url].every((x) => typeof x === "string" && x.length > 0) && !vistos.has(v.id);
+        if (ok) vistos.add(v.id);
+        return ok;
+      });
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) return [];
       throw e;
