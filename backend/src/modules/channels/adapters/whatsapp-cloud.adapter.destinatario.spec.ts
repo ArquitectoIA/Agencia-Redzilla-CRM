@@ -43,3 +43,19 @@ describe('WhatsAppCloudAdapter.send con tipo de destinatario', () => {
     expect(enviado.to).toBeUndefined();
   });
 });
+
+describe('Mensaje con botones de respuesta (E2)', () => {
+  it('sale como interactive/button con el texto y cada botón con su id y título', () => {
+    const p = WhatsAppCloudAdapter.buildPayload('573001234567', { type: 'INTERACTIVE', body: '¿Qué te interesa?', buttons: [{ id: 'rz:q:r1:q:b1', title: 'Casas' }, { id: 'rz:q:r1:q:b2', title: 'Apartamentos' }] });
+    expect(p).toEqual({
+      messaging_product: 'whatsapp',
+      to: '573001234567',
+      type: 'interactive',
+      interactive: {
+        type: 'button',
+        body: { text: '¿Qué te interesa?' },
+        action: { buttons: [{ type: 'reply', reply: { id: 'rz:q:r1:q:b1', title: 'Casas' } }, { type: 'reply', reply: { id: 'rz:q:r1:q:b2', title: 'Apartamentos' } }] },
+      },
+    });
+  });
+});

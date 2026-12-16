@@ -5,6 +5,7 @@ import type { Queue } from 'bullmq';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { DOMAIN_EVENT_PREFIX, type DomainEventType } from './domain-events.js';
+import { WEBHOOK_JOB_OPTS } from './webhook-events.js';
 
 export const WEBHOOKS_OUT_QUEUE = 'webhooks-out';
 
@@ -27,12 +28,9 @@ export class EventsService {
     });
     const envelope = { eventId: event.id, accountId, type, occurredAt: event.occurredAt.toISOString(), payload };
     this.emitter.emit(`${DOMAIN_EVENT_PREFIX}${type}`, envelope);
-    const subs = await this.prisma.webhookSubscription.count({
-      where: { accountId, isActive: true, events: { has: type } },
-    });
-    if (subs > 0) {
-      await this.webhooksQueue.add('deliver', envelope, { attempts: 5, backoff: { type: 'exponential', delay: 5000 } });
-    }
+    const subs = await this.subscriptionsFor(accountId, type);
+    // Un trabajo por webhook: si uno falla se reintenta solo ese y los demás no reciben el evento repetido.
+    if (subs.length) await this.webhooksQueue.addBulk(subs.map((sub) => ({ name: 'deliver', data: { ...envelope, subscriptionId: sub.id }, opts: WEBHOOK_JOB_OPTS })));
     return envelope;
   }
 
@@ -48,8 +46,12 @@ export class EventsService {
     });
     const envelopes = events.map((event, i) => ({ eventId: event.id, accountId, type, occurredAt: event.occurredAt.toISOString(), payload: payloads[i] }));
     for (const envelope of envelopes) this.emitter.emit(`${DOMAIN_EVENT_PREFIX}${type}`, envelope);
-    const subs = await this.prisma.webhookSubscription.count({ where: { accountId, isActive: true, events: { has: type } } });
-    if (subs > 0) await this.webhooksQueue.addBulk(envelopes.map((envelope) => ({ name: 'deliver', data: envelope, opts: { attempts: 5, backoff: { type: 'exponential' as const, delay: 5000 } } })));
+    const subs = await this.subscriptionsFor(accountId, type);
+    if (subs.length) await this.webhooksQueue.addBulk(envelopes.flatMap((envelope) => subs.map((sub) => ({ name: 'deliver', data: { ...envelope, subscriptionId: sub.id }, opts: WEBHOOK_JOB_OPTS }))));
     return envelopes;
+  }
+
+  private subscriptionsFor(accountId: string, type: DomainEventType) {
+    return this.prisma.webhookSubscription.findMany({ where: { accountId, isActive: true, events: { has: type } }, select: { id: true } });
   }
 }

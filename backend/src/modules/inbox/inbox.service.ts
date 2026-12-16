@@ -1224,7 +1224,7 @@ export class InboxService {
     });
     this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
     if (pausaLaIa) {
-      await this.addSystemNote(scope.accountId, conversationId, `⏸️ El bot se pausó porque ${await this.actorName(scope.userId)} respondió en el chat.`);
+      await this.addSystemNote(scope.accountId, conversationId, `⏸️ Redzy se pausó porque ${await this.actorName(scope.userId)} respondió en el chat.`);
     }
     // Quien responde ya leyó la conversación (para los demás sigue como estaba).
     await this.savePersonalState(conversationId, { lastReadAt: new Date(), markedUnread: false });
@@ -1443,9 +1443,9 @@ export class InboxService {
       include: conversationInclude,
     });
     const quien = await this.actorName(scope.userId);
-    if (devolver) await this.addSystemNote(scope.accountId, conversationId, `🤖 ${quien} devolvió el chat a la IA: vuelve a atender ella.`);
+    if (devolver) await this.addSystemNote(scope.accountId, conversationId, `🤖 ${quien} devolvió el chat a Redzy: vuelve a atender.`);
     else if (current.aiEnabled !== enabled || (enabled && current.aiState !== 'ATTENDING') || (!enabled && current.aiState === 'ATTENDING')) {
-      await this.addSystemNote(scope.accountId, conversationId, enabled ? `🤖 ${quien} activó el bot en este chat.` : `⏸️ ${quien} desactivó el bot en este chat.`);
+      await this.addSystemNote(scope.accountId, conversationId, enabled ? `🤖 ${quien} activó a Redzy en este chat.` : `⏸️ ${quien} desactivó a Redzy en este chat.`);
     }
     this.realtime.toAccount(scope.accountId, 'conversation.updated', updated);
     return updated;
@@ -1670,6 +1670,7 @@ export class InboxService {
       personId,
       channelId: msg.channelId,
       body: msg.body ?? null,
+      ...(typeof msg.payload?.chosenId === 'string' ? { chosenId: msg.payload.chosenId } : {}),
       isNewConversation: isNew,
       isNewContact,
       humanHandling: Boolean(humanHandling),
@@ -1840,7 +1841,7 @@ export class InboxService {
   async deliver(
     accountId: string,
     conversationId: string,
-    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | 'LOCATION' | ClaseDeArchivo; body?: string; /** Un lugar en el mapa (tipo `LOCATION`): se guarda como las ubicaciones que llegan y sale por el canal con su mapa. */ location?: { latitude: number; longitude: number; name?: string; address?: string }; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; /** Un mensaje reenviado desde otro chat: se guarda con la marca `forwarded` (solo la ve el equipo). */ forwarded?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
+    input: { senderType: SenderType; senderUserId?: string; type: 'TEXT' | 'TEMPLATE' | 'INTERACTIVE' | 'LOCATION' | ClaseDeArchivo; body?: string; /** Pregunta con botones de respuesta (tipo `INTERACTIVE`, solo WhatsApp). */ interactiveButtons?: { id: string; title: string }[]; /** Un lugar en el mapa (tipo `LOCATION`): se guarda como las ubicaciones que llegan y sale por el canal con su mapa. */ location?: { latitude: number; longitude: number; name?: string; address?: string }; media?: MediaParaEnviar; /** Un sticker: se guarda como imagen marcada `kind: 'sticker'` y sale por el canal como sticker. */ sticker?: boolean; /** Un mensaje reenviado desde otro chat: se guarda con la marca `forwarded` (solo la ve el equipo). */ forwarded?: boolean; templateName?: string; templateLanguage?: string; templateComponents?: unknown[]; templateButtons?: string[]; templateMedia?: SentMedia; aiModel?: string; clientId?: string; replyTo?: ReplyTo; /** Mensaje de una difusión: lleva la marca `payload.broadcast` y, si su chat está resuelto, no avisa a las pantallas. */ broadcast?: { id: string; name: string; recipientId: string } },
   ): Promise<Message> {
     const conversation = await this.prisma.conversation.findFirstOrThrow({
       where: { id: conversationId, accountId },
@@ -1865,9 +1866,11 @@ export class InboxService {
       ? { forwarded: true }
       : input.replyTo
         ? { replyTo: { id: input.replyTo.id, preview: input.replyTo.preview, fromContact: input.replyTo.fromContact } }
-        : input.templateButtons?.length
-          ? { buttons: input.templateButtons }
-          : undefined;
+        : input.interactiveButtons?.length
+          ? { kind: 'question', buttons: input.interactiveButtons.map((b) => b.title) }
+          : input.templateButtons?.length
+            ? { buttons: input.templateButtons }
+            : undefined;
     // La marca de difusión se suma a lo demás (los botones de la plantilla se conservan).
     const payloadDelMensaje: Prisma.InputJsonObject | undefined = input.broadcast ? { ...payloadBase, broadcast: { id: input.broadcast.id, name: input.broadcast.name, recipientId: input.broadcast.recipientId } } : payloadBase;
     const crearMensaje = (db: Pick<Prisma.TransactionClient, 'message'>) => db.message.create({
@@ -1931,6 +1934,7 @@ export class InboxService {
       const result = await this.channels.send(conversation.channel, { recipient: identifier.value, recipientType: identifier.type }, {
         type: input.sticker ? 'STICKER' : input.type,
         body: textoDelMensaje,
+        ...(input.interactiveButtons ? { buttons: input.interactiveButtons } : {}),
         location: lugar,
         media,
         templateName: input.templateName,
@@ -2074,6 +2078,21 @@ export class InboxService {
     const { kind, data, mimeType, fileName } = aceptado.file;
     const handle = await this.channels.uploadMedia(channel, { data, mimeType, fileName });
     return { handle, kind, mimeType, fileName };
+  }
+
+  /**
+   * Pregunta con botones enviada por un flujo (E2). Solo WhatsApp y solo con la ventana de 24 h abierta (medida con lo último que
+   * escribió la persona en cualquiera de sus chats): fuera de ella Meta rechaza los mensajes con botones. `buttons` sale como llegó:
+   * sus ids dicen a qué ejecución contestan.
+   */
+  async sendQuestionForSystem(accountId: string, conversationId: string, input: { text: string; buttons: { id: string; title: string }[] }): Promise<{ sent: true; messageId: string } | { sent: false; reason: string }> {
+    const conversation = await this.prisma.conversation.findFirst({ where: { id: conversationId, accountId }, select: { personId: true, channel: { select: { type: true } } } });
+    if (!conversation) return { sent: false, reason: 'La conversación no existe' };
+    if (conversation.channel.type !== 'WHATSAPP') return { sent: false, reason: 'Los botones de respuesta solo funcionan en WhatsApp' };
+    const lastInboundAt = await this.lastInboundOfPerson(accountId, conversation.personId);
+    if (!lastInboundAt || Date.now() - lastInboundAt.getTime() >= 24 * 3_600_000) return { sent: false, reason: 'La ventana de 24 h cerró: los botones solo se envían dentro de ella' };
+    const message = await this.deliver(accountId, conversationId, { senderType: 'SYSTEM', type: 'INTERACTIVE', body: input.text, interactiveButtons: input.buttons });
+    return message.status === 'FAILED' ? { sent: false, reason: `No se pudo entregar: ${message.error}` } : { sent: true, messageId: message.id };
   }
 
   /**

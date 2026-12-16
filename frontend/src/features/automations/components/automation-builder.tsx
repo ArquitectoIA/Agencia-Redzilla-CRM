@@ -20,7 +20,7 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { ArrowLeft, Clock, CornerDownRight, GitBranch, Play, Plus, Trash2, Zap } from "lucide-react";
+import { ArrowLeft, Clock, CornerDownRight, GitBranch, MessageSquareMore, Play, Plus, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { HojaInferior } from "@/components/ui/hoja-inferior";
@@ -34,8 +34,9 @@ import { fullDate } from "@/lib/format";
 import { ANCHO, useMediaQuery } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 import { useAutomation, useAutomationMutations } from "../hooks/use-automations";
-import { armarLista, claveDeHueco, huecoDeClave, huecoPorDefecto, huecosPosibles, posicionNueva, quitarPaso, unirNuevo, type Fila, type Hueco } from "../lib/lista-de-pasos";
-import { ACTION_LABEL, CONDITION_LABEL, TRIGGER_LABEL, type Automation, type AutomationTrigger, type NodeData, type TriggerType } from "../types";
+import { PreguntaEditor } from "./pregunta-editor";
+import { armarLista, claveDeHueco, huecoDeClave, huecoPorDefecto, huecosPosibles, posicionNueva, primeraSalidaDe, quitarPaso, salidasDe, unirNuevo, type Fila, type Hueco } from "../lib/lista-de-pasos";
+import { ACTION_LABEL, CONDITION_LABEL, SALIDA_SIN_RESPUESTA, TRIGGER_LABEL, salidaDeBoton, type Automation, type AutomationTrigger, type NodeData, type TriggerType } from "../types";
 
 type FlowNode = Node<NodeData & Record<string, unknown>>;
 const automatable = plantillasAutomaticas;
@@ -45,15 +46,26 @@ const savedOnly = plantillaYaNoDisponible;
 function describe(d: NodeData, trigger: AutomationTrigger): string {
   if (d.kind === "trigger") return TRIGGER_LABEL[trigger.type] + (trigger.keywords?.length ? ` · «${trigger.keywords.join("», «")}»` : trigger.tagName ? ` · ${trigger.tagName}` : trigger.stageName ? ` · ${trigger.stageName}` : "");
   if (d.kind === "condition") return `${CONDITION_LABEL[d.field]}${d.value ? ` «${d.value}»` : ""}`;
+  if (d.kind === "question") return `«${d.text || "Escribe la pregunta"}» · ${d.buttons.map((b) => b.title || "…").join(" / ")}`;
   if (d.kind === "wait") return d.minutes >= 60 ? `${Math.round((d.minutes / 60) * 10) / 10} horas` : `${d.minutes} minutos`;
   const extra = d.text ?? d.tagName ?? d.stageName ?? d.templateName ?? d.url ?? "";
   return `${ACTION_LABEL[d.action]}${extra ? `: ${extra}` : ""}`;
+}
+
+/** Nombre y color de un camino que sale de un paso, para la lista y el lienzo. */
+function ramaInfo(salida: string, data: NodeData | undefined): { texto: string; cls: string } {
+  if (salida === "yes") return { texto: "SÍ", cls: "text-success" };
+  if (salida === "no") return { texto: "NO", cls: "text-danger" };
+  if (salida === SALIDA_SIN_RESPUESTA) return { texto: "NO RESPONDIÓ", cls: "text-foreground" };
+  const boton = data?.kind === "question" ? data.buttons.find((b) => salidaDeBoton(b.id) === salida) : undefined;
+  return { texto: boton?.title ? `BOTÓN «${boton.title}»` : "BOTÓN", cls: "text-brand" };
 }
 
 const STYLE = {
   trigger: { icon: Zap, label: "Disparador", cls: "border-brand bg-brand text-white" },
   condition: { icon: GitBranch, label: "Condición", cls: "border-info/50 bg-surface" },
   wait: { icon: Clock, label: "Espera", cls: "border-warning/50 bg-surface" },
+  question: { icon: MessageSquareMore, label: "Preguntar", cls: "border-brand/50 bg-surface" },
   action: { icon: Play, label: "Acción", cls: "border-border bg-surface" },
 };
 
@@ -77,6 +89,19 @@ function FlowCard({ data, selected }: NodeProps<FlowNode>) {
             <span className="text-danger">NO</span>
           </div>
         </>
+      ) : data.kind === "question" ? (
+        <>
+          {(salidasDe(data) ?? []).map((salida, i, todas) => (
+            <Handle key={salida} id={salida} type="source" position={Position.Bottom} style={{ left: `${((i + 0.5) / todas.length) * 100}%` }} className={cn("!size-2.5", salida === SALIDA_SIN_RESPUESTA ? "!bg-muted" : "!bg-brand")} />
+          ))}
+          <div className="mt-1 flex text-[10px] font-bold">
+            {(salidasDe(data) ?? []).map((salida) => (
+              <span key={salida} className={cn("min-w-0 flex-1 truncate text-center", ramaInfo(salida, data as NodeData).cls)}>
+                {salida === SALIDA_SIN_RESPUESTA ? "SIN RESP." : (data as Extract<NodeData, { kind: "question" }>).buttons.find((b) => salidaDeBoton(b.id) === salida)?.title || "…"}
+              </span>
+            ))}
+          </div>
+        </>
       ) : (
         <Handle type="source" position={Position.Bottom} className={cn("!size-2.5", data.kind === "trigger" ? "!bg-white" : "!bg-muted")} />
       )}
@@ -89,6 +114,7 @@ const nodeTypes = { card: FlowCard };
 const PALETTE: { label: string; data: NodeData }[] = [
   { label: "Condición", data: { kind: "condition", field: "message_contains", value: "" } },
   { label: "Espera", data: { kind: "wait", minutes: 60 } },
+  { label: "Preguntar con botones", data: { kind: "question", text: "", buttons: [{ id: "b1", title: "Sí" }, { id: "b2", title: "No" }], field: "respuesta", timeoutMinutes: 60 } },
   { label: "Enviar mensaje", data: { kind: "action", action: "send_message", text: "" } },
   { label: "Enviar plantilla", data: { kind: "action", action: "send_template" } },
   { label: "Poner etiqueta", data: { kind: "action", action: "add_tag" } },
@@ -137,7 +163,7 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
     const nid = `n${counter.current}_${nodes.length}`;
     const destino = hueco ?? { desde: "t", salida: null };
     setNodes((ns) => [...ns, { id: nid, type: "card", position: posicionNueva(ns, destino), data: data as FlowNode["data"] }]);
-    setEdges((es) => unirNuevo(es, destino, nid, data.kind === "condition"));
+    setEdges((es) => unirNuevo(es, destino, nid, primeraSalidaDe(data)));
     setSelectedId(nid);
     return nid;
   }
@@ -149,11 +175,19 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
     setEdges(r.edges);
     setSelectedId(null);
     setEditando(false);
-    if (r.dejoSueltos) toast.info("Los pasos de los caminos Sí y No quedaron sin unir. Mira «Sin unir» abajo en la lista.");
+    if (r.dejoSueltos) toast.info("Los pasos de sus caminos quedaron sin unir. Mira «Sin unir» abajo en la lista.");
   }
 
   function patchSelected(patch: Partial<NodeData>) {
     setNodes((ns) => ns.map((n) => (n.id === selectedId ? { ...n, data: { ...n.data, ...patch } as FlowNode["data"] } : n)));
+  }
+
+  /** Quita un botón de la pregunta elegida y los caminos que salían de él (ya no hay botón al que atarlos). */
+  function quitarBoton(botonId: string) {
+    const paso = selectedId;
+    if (!paso) return;
+    setNodes((ns) => ns.map((n) => (n.id === paso && n.data.kind === "question" ? { ...n, data: { ...n.data, buttons: n.data.buttons.filter((b) => b.id !== botonId) } as FlowNode["data"] } : n)));
+    setEdges((es) => es.filter((e) => !(e.source === paso && e.sourceHandle === salidaDeBoton(botonId))));
   }
 
   function save() {
@@ -231,6 +265,7 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
                   <p className="text-[12px] text-muted">Conecta la salida verde (sí) y la roja (no) a los siguientes pasos.</p>
                 </div>
               ) : null}
+              {selected.data.kind === "question" ? <PreguntaEditor data={selected.data as Extract<NodeData, { kind: "question" }>} onChange={(patch) => patchSelected(patch)} onQuitarBoton={quitarBoton} /> : null}
               {selected.data.kind === "wait" ? (
                 <Field label="Esperar (minutos)">
                   <Input type="number" inputMode="numeric" min={1} value={selected.data.minutes} onChange={(e) => patchSelected({ minutes: Number(e.target.value) })} />
@@ -370,7 +405,7 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
     if (f.tipo === "hueco") {
       return (
         <li key={`h${i}`} style={sangria}>
-          <p className={cn("mb-1 text-[11px] font-bold", f.hueco.salida === "yes" ? "text-success" : "text-danger")}>{f.hueco.salida === "yes" ? "SÍ" : "NO"}</p>
+          {f.hueco.salida ? <p className={cn("mb-1 text-[11px] font-bold", ramaInfo(f.hueco.salida, pasoDe(f.hueco.desde)?.data as NodeData | undefined).cls)}>{ramaInfo(f.hueco.salida, pasoDe(f.hueco.desde)?.data as NodeData | undefined).texto}</p> : null}
           <button type="button" onClick={() => setAgregandoEn(f.hueco)} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border px-3 py-2 text-[13px] font-medium text-muted">
             <Plus className="size-4" /> Agregar un paso en este camino
           </button>
@@ -379,7 +414,8 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
     }
     const n = pasoDe(f.id);
     if (!n) return null;
-    const rama = f.rama ? <p className={cn("mb-1 text-[11px] font-bold", f.rama === "yes" ? "text-success" : "text-danger")}>{f.rama === "yes" ? "SÍ" : "NO"}</p> : null;
+    const info = f.rama ? ramaInfo(f.rama, (f.padre ? pasoDe(f.padre)?.data : undefined) as NodeData | undefined) : null;
+    const rama = info ? <p className={cn("mb-1 text-[11px] font-bold", info.cls)}>{info.texto}</p> : null;
     if (f.tipo === "repite") {
       return (
         <li key={`r${i}`} style={sangria}>
@@ -414,7 +450,9 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
     const n = pasoDe(h.desde);
     if (!n) return "";
     const texto = describe(n.data as NodeData, trigger);
-    return h.salida === "yes" ? `Camino SÍ de «${texto}»` : h.salida === "no" ? `Camino NO de «${texto}»` : `Después de «${texto}»`;
+    if (!h.salida) return `Después de «${texto}»`;
+    const info = ramaInfo(h.salida, n.data as NodeData);
+    return h.salida === "yes" || h.salida === "no" ? `Camino ${info.texto} de «${texto}»` : `Camino ${info.texto.toLowerCase()} de «${texto}»`;
   };
   const huecoElegido = agregandoEn ?? huecoPorDefecto(huecos, edges);
   const guardando = create.isPending || update.isPending;

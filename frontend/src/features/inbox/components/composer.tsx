@@ -325,7 +325,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
   /** «Sugerir» y «Pedir otra». Nunca pisa lo que la persona escribió: solo llena un cuadro vacío o con la propuesta anterior sin tocar. */
   async function suggest() {
     // Desde el menú ⋮ del celular no hay botón que se bloquee: se evita pedir dos veces a la IA.
-    if (pedirPropuesta.isPending) return toast("La IA ya está pensando una respuesta…");
+    if (pedirPropuesta.isPending) return toast("Redzy ya está pensando una respuesta…");
     const anterior = propuestaTexto;
     try {
       const res = await pedirPropuesta.mutateAsync();
@@ -488,7 +488,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
             <Sparkles className="!size-5 !text-current" />
           </span>
           <span className="flex flex-col">
-            <span className="text-[14px] font-semibold">Sugerir respuesta con IA</span>
+            <span className="text-[14px] font-semibold">Sugerir respuesta con Redzy</span>
             <span className="text-[11.5px] text-muted">No se envía sola</span>
           </span>
         </DropdownItem>
@@ -545,7 +545,7 @@ export function Composer({ conversation, readOnly, cita, onQuitarCita, manejoRef
               </Button>
             </Tip>
           ) : null}
-          <Tip content="Pídele a la IA una respuesta para este chat (no se envía sola)">
+          <Tip content="Pídele a Redzy una respuesta para este chat (no se envía sola)">
             <Button size="sm" variant="subtle" onClick={suggest} loading={pedirPropuesta.isPending} className="text-brand" aria-label={pedirPropuesta.isPending ? "Pensando…" : "Sugerir"}>
               {!pedirPropuesta.isPending ? <Sparkles /> : null} <span className={pedirPropuesta.isPending ? undefined : "hidden sm:inline"}>{pedirPropuesta.isPending ? "Pensando…" : "Sugerir"}</span>
             </Button>

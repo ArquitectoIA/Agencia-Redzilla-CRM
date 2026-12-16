@@ -9,13 +9,10 @@ import type { CreateAccountInput, CreateAgencyInput, UpdateAccountSettingsInput 
 import { AccountBootstrapService, createAccountDefaults } from './account-bootstrap.service.js';
 import { findUserByEmail } from '../auth/find-user-by-email.js';
 import { ChannelsService } from '../channels/channels.service.js';
-import { periodoDePago } from './suscripcion.js';
+import { diaDeLaPrueba, periodoDePago, vencimientoDePrueba } from './suscripcion.js';
 
 /** Agencia de las cuentas que se registran solas, aparte de la del equipo: sus miembros entrarían como administradores. */
 const AGENCIA_DE_REGISTRO = { slug: 'registro-publico', name: 'Redzy · Registro público', branding: { primaryColor: '#E52228', productName: 'Redzy' } };
-
-/** Días de demo de una cuenta nueva. */
-const DIAS_DE_DEMO = 3;
 
 /** «Tienda La Ñapa» → «tienda-la-napa». */
 function identificadorDe(nombre: string) {
@@ -92,8 +89,8 @@ export class TenancyService {
     await this.ensureSlugFree('account', input.slug);
     const result = await this.prisma.$transaction(async (tx) => {
       const account = await tx.account.create({
-        // Toda cuenta nueva empieza en DEMO gratuita por 3 días; vencida, queda suspendida hasta elegir un plan y pagar.
-        data: { agencyId: input.agencyId, name: input.name, slug: input.slug, niche: input.niche, plan: 'Demo', planVenceEl: new Date(Date.now() + DIAS_DE_DEMO * 86_400_000) },
+        // Toda cuenta nueva empieza en DEMO gratuita por 5 días (A2); vencida, queda suspendida hasta elegir un plan y pagar.
+        data: { agencyId: input.agencyId, name: input.name, slug: input.slug, niche: input.niche, plan: 'Demo', planVenceEl: vencimientoDePrueba(new Date()) },
       });
       let invitationToken: string | undefined;
       if (input.ownerPassword) {
@@ -140,7 +137,7 @@ export class TenancyService {
       // Siempre con sufijo: dos negocios con el mismo nombre no chocan.
       const slug = `${base}-${this.crypto.sha256(this.crypto.randomToken()).slice(0, 6)}`;
       const account = await tx.account.create({
-        data: { agencyId: agency.id, name: owner.businessName, slug, plan: 'Demo', planVenceEl: new Date(Date.now() + DIAS_DE_DEMO * 86_400_000) },
+        data: { agencyId: agency.id, name: owner.businessName, slug, plan: 'Demo', planVenceEl: vencimientoDePrueba(new Date()) },
       });
       const user = await tx.user.create({ data: { email: owner.email, name: owner.businessName, passwordHash: owner.passwordHash } });
       await tx.membership.create({ data: { accountId: account.id, userId: user.id, role: 'OWNER' } });
@@ -149,6 +146,27 @@ export class TenancyService {
     }, { timeout: 15_000 });
     await this.audit.logFor(account.id, userId, 'account.self_registered', 'Account', account.id, { name: owner.businessName });
     return userId;
+  }
+
+  /**
+   * A2 · Cuentas en prueba a las que hoy les toca el aviso del día 4 o del día 5 y que aún no lo recibieron. Cada aviso se reclama
+   * con un cambio condicionado (`pruebaAvisoDia < día`): si dos procesos corren a la vez, solo uno gana y el otro no avisa. Se llama
+   * desde un reloj, sin petición: no usa el contexto de la cuenta y cada cuenta se toca solo por su propio id.
+   */
+  async reclamarAvisosDePrueba(ahora: Date): Promise<{ accountId: string; dia: number }[]> {
+    const cuentas = await this.prisma.account.findMany({
+      where: { status: 'ACTIVE', planVenceEl: { gt: ahora }, plan: { contains: 'demo', mode: 'insensitive' } },
+      select: { id: true, plan: true, planVenceEl: true, pruebaAvisoDia: true },
+    });
+    const reclamados: { accountId: string; dia: number }[] = [];
+    for (const c of cuentas) {
+      if (c.plan.trim().toLowerCase() !== 'demo') continue;
+      const dia = diaDeLaPrueba(c.planVenceEl, ahora);
+      if (dia === null || dia < 4 || dia <= c.pruebaAvisoDia) continue;
+      const { count } = await this.prisma.account.updateMany({ where: { id: c.id, pruebaAvisoDia: { lt: dia } }, data: { pruebaAvisoDia: dia } });
+      if (count === 1) reclamados.push({ accountId: c.id, dia });
+    }
+    return reclamados;
   }
 
   /** ¿Puede la cuenta enviar mensajes por su cuenta (secuencias)? Falso si está suspendida o ya no existe. */
@@ -172,7 +190,7 @@ export class TenancyService {
   /** Fecha de corte del plan (mediodía UTC, para que no cambie de día según la zona horaria). Null la quita. */
   async setAccountPlanDue(accountId: string, vence: string | null) {
     const planVenceEl = vence ? new Date(`${vence}T12:00:00.000Z`) : null;
-    const account = await this.prisma.account.update({ where: { id: accountId }, data: { planVenceEl } });
+    const account = await this.prisma.account.update({ where: { id: accountId }, data: { planVenceEl, pruebaAvisoDia: 0 } });
     await this.audit.log('account.plan_due_changed', 'Account', accountId, { vence });
     return account;
   }

@@ -7,7 +7,7 @@ test.describe("Bandeja: IA en el encabezado, fila limpia y volver", () => {
   test("el interruptor de la IA está en el encabezado y cambia de estado", async ({ app }) => {
     await abrir(app, "/bandeja?vista=todas");
     await filaDe(app, /Carlos Andrés Pérez/).click();
-    const interruptor = app.locator("header").getByRole("switch", { name: "Agente de IA en esta conversación" });
+    const interruptor = app.locator("header").getByRole("switch", { name: "Redzy en esta conversación" });
     await expect(interruptor).toBeVisible();
     const antes = await interruptor.getAttribute("aria-checked");
     await interruptor.click();

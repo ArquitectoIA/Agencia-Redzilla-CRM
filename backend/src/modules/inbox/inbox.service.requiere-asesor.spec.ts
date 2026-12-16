@@ -48,7 +48,7 @@ describe('Devolver el chat a la IA', () => {
     const { service, prisma } = setup();
     await como(() => service.setAi('c1', true));
     expect(prisma.message.create).toHaveBeenCalledOnce();
-    expect(prisma.message.create.mock.calls[0][0].data).toMatchObject({ type: 'NOTE', body: '🤖 Ana Pérez devolvió el chat a la IA: vuelve a atender ella.' });
+    expect(prisma.message.create.mock.calls[0][0].data).toMatchObject({ type: 'NOTE', body: '🤖 Ana Pérez devolvió el chat a Redzy: vuelve a atender.' });
   });
 
   it('un chat resuelto no se reabre solo por devolverlo a la IA', async () => {
@@ -61,13 +61,13 @@ describe('Devolver el chat a la IA', () => {
     const { service, update, prisma } = setup({ id: 'c1', status: 'BOT', aiState: 'ATTENDING', aiEnabled: true });
     await como(() => service.setAi('c1', false));
     expect(update.mock.calls[0][0].data).toEqual({ aiEnabled: false, aiState: 'PAUSED' });
-    expect(prisma.message.create.mock.calls[0][0].data).toMatchObject({ type: 'NOTE', body: '⏸️ Ana Pérez desactivó el bot en este chat.' });
+    expect(prisma.message.create.mock.calls[0][0].data).toMatchObject({ type: 'NOTE', body: '⏸️ Ana Pérez desactivó a Redzy en este chat.' });
   });
 
   it('activar el bot de un chat resuelto deja escrito quién lo activó', async () => {
     const { service, prisma } = setup({ id: 'c1', status: 'RESOLVED', aiState: 'PAUSED', aiEnabled: false });
     await como(() => service.setAi('c1', true));
-    expect(prisma.message.create.mock.calls[0][0].data.body).toContain('Ana Pérez');
+    expect(prisma.message.create.mock.calls[0][0].data.body).toContain('Ana Pérez activó a Redzy en este chat.');
   });
 
   it('si el bot ya estaba desactivado y pausado, repetir la orden no llena el chat de avisos', async () => {

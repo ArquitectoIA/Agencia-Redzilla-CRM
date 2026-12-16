@@ -25,7 +25,7 @@ test.describe("Nota del sistema al cambiar de asesor", () => {
       const mensajes = (await res.json()) as Record<string, unknown>[];
       const base = mensajes[0] ?? {};
       const nueva = (id: string, body: string, payload: unknown) => ({ ...base, id, direction: "OUTBOUND", senderType: "SYSTEM", type: "NOTE", body, status: "SENT", payload, createdAt: new Date().toISOString(), attachment: null, reactions: [] });
-      await route.fulfill({ response: res, json: [...mensajes, nueva("n-asesor", "🔁 Laura cambió el chat de Camilo a Valentina.", { kind: "assignment" }), nueva("n-normal", "⏸️ Laura desactivó el bot en este chat.", null)] });
+      await route.fulfill({ response: res, json: [...mensajes, nueva("n-asesor", "🔁 Laura cambió el chat de Camilo a Valentina.", { kind: "assignment" }), nueva("n-normal", "⏸️ Laura desactivó a Redzy en este chat.", null)] });
     });
     await abrirChat(app);
     // La base de pruebas ya puede tener tarjetas reales de otras corridas: aquí cuenta solo la simulada.
@@ -40,9 +40,9 @@ test.describe("Nota del sistema al cambiar de asesor", () => {
     // Se ve más que una nota normal: borde grueso y de color propio.
     expect(await t.evaluate((e) => parseFloat(getComputedStyle(e).borderTopWidth))).toBeGreaterThanOrEqual(2);
     // La nota normal del sistema no se convierte en tarjeta.
-    const normal = app.getByText("Laura desactivó el bot en este chat.");
+    const normal = app.getByText("Laura desactivó a Redzy en este chat.");
     await expect(normal).toBeVisible();
-    await expect(tarjeta(app).filter({ hasText: "desactivó el bot" })).toHaveCount(0);
+    await expect(tarjeta(app).filter({ hasText: "desactivó a Redzy" })).toHaveCount(0);
   });
 
   test("al cambiar el asesor de verdad queda la nota en el chat; todo vuelve como estaba", async ({ app }) => {

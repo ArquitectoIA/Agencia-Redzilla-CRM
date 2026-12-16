@@ -51,7 +51,7 @@ export function contactNotice(conversationId: string, label: string, firstMessag
 
 export function handoffNotice(conversationId: string, label: string): PushPayload {
   return {
-    title: 'La IA te pasó una conversación',
+    title: 'Redzy te pasó una conversación',
     body: `${label} necesita una persona.`,
     url: url(conversationId),
     tag: openTag(conversationId),
@@ -73,5 +73,24 @@ export function messageNotice(conversationId: string, label: string, unreadCount
     tag: `msg-${conversationId}`,
     conversationId,
     silent,
+  };
+}
+
+export function webhookFailingNotice(subscriptionId: string, label: string, failures: number): PushPayload {
+  return {
+    title: 'Un webhook está fallando',
+    body: `«${label}» falló ${failures} veces seguidas. Revísalo en Ajustes → API y webhooks.`,
+    url: '/ajustes?tab=api',
+    tag: `webhook-${subscriptionId}`,
+  };
+}
+
+/** A2 · Aviso de la prueba gratuita: el día 4 quedan 2 días y el día 5 es el último. Lleva a Suscripción para pagar. */
+export function trialNotice(dia: 4 | 5): PushPayload {
+  return {
+    title: dia === 4 ? 'Tu prueba termina en 2 días' : 'Último día de tu prueba',
+    body: dia === 4 ? 'Quedan 2 días de prueba. Paga y sigues sin perder nada.' : 'Es el último día de tu prueba. Paga para no quedarte sin acceso.',
+    url: '/suscripcion',
+    tag: `prueba-dia-${dia}`,
   };
 }

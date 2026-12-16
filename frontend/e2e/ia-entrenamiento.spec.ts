@@ -79,7 +79,7 @@ test.describe("Entrenamiento del agente de IA (asesor)", () => {
     await abrir(app, "/agente-ia");
     await expect(app.getByTestId("entrenamiento")).toBeVisible();
     // El menú inferior del celular no trae esta sección para ningún cargo (ya era así): allí se entra por la dirección.
-    if (!testInfo.project.name.startsWith("movil")) await expect(app.getByRole("link", { name: "Agente IA" }).first()).toBeVisible();
+    if (!testInfo.project.name.startsWith("movil")) await expect(app.getByRole("link", { name: "Redzy", exact: true }).first()).toBeVisible();
     await expect(app.getByText("Instrucciones y conocimiento")).toHaveCount(0);
     await expect(app.getByText("Llave propia")).toHaveCount(0);
     await expect(app.getByRole("button", { name: "Guardar cambios" })).toHaveCount(0);
@@ -154,6 +154,6 @@ test.describe("Entrenamiento del agente de IA (observador)", () => {
 
   test("el observador no tiene la página en el menú", async ({ app }) => {
     await abrir(app, "/bandeja");
-    await expect(app.getByRole("link", { name: "Agente IA" })).toHaveCount(0);
+    await expect(app.getByRole("link", { name: "Redzy", exact: true })).toHaveCount(0);
   });
 });

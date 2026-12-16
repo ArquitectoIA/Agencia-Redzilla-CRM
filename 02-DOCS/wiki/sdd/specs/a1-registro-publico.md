@@ -41,7 +41,7 @@ Dueños de negocio, muchos desde el celular. El envío de correos lo reutilizar�
 Crear su cuenta, reenviarse el correo, verificarlo, pedir y usar un enlace para cambiar la contraseña.
 
 ## What result they get
-Una cuenta propia como dueño, con los valores por defecto, en demo de 3 días, y entra a la bandeja.
+Una cuenta propia como dueño, con los valores por defecto, en la prueba de 5 días, y entra a la bandeja.
 
 ## What it must respect
 Constitución 3, 5, 7, 10, 13 y 14. Cada cuenta ve solo sus datos. El estándar de celular.

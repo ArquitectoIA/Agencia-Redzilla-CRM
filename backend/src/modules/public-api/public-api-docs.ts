@@ -170,7 +170,7 @@ function buildSchemas() {
         personId: { type: 'string' },
         assigneeId: nullable('string', { description: 'Identificador del usuario asignado. Es opaco para quien integra.' }),
         channelType: { type: 'string', enum: values(ChannelType) },
-        status: { type: 'string', enum: values(ConversationStatus), description: 'BOT: atendida por el agente de IA, OPEN: abierta, RESOLVED: resuelta.' },
+        status: { type: 'string', enum: values(ConversationStatus), description: 'BOT: atendida por Redzy, OPEN: abierta, RESOLVED: resuelta.' },
         lastMessageAt: dateTime,
         lastInboundAt: nullable('string', { format: 'date-time' }),
         createdAt: dateTime,

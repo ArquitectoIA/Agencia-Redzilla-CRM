@@ -70,7 +70,7 @@ function ResponderVentana({ pregunta, max, onClose }: { pregunta: UnansweredQues
       open
       onOpenChange={(v) => !v && onClose()}
       title="Responder esta pregunta"
-      description="Tu respuesta queda como una lección por aprobar: la IA solo la usa cuando tú la apruebas."
+      description="Tu respuesta queda como una lección por aprobar: Redzy solo la usa cuando tú la apruebas."
       footer={
         <>
           <Button size="lg" variant="primary" className="min-h-11 sm:w-auto" onClick={guardar} loading={responder.isPending} disabled={!limpio}>
@@ -155,10 +155,10 @@ export function PreguntasCard() {
             {data.pending.length ? <Badge tone="brand">{data.pending.length}</Badge> : null}
           </span>
         }
-        description="Cuando la IA no sabe qué contestar, guarda aquí lo que preguntó el cliente. Escribe la respuesta y queda como una lección por aprobar."
+        description="Cuando Redzy no sabe qué contestar, guarda aquí lo que preguntó el cliente. Escribe la respuesta y queda como una lección por aprobar."
       />
       <div className="space-y-5 p-5">
-        {!data.pending.length ? <p className="text-sm text-muted">No hay preguntas por responder. Cuando la IA no sepa algo, aparecerá aquí.</p> : null}
+        {!data.pending.length ? <p className="text-sm text-muted">No hay preguntas por responder. Cuando Redzy no sepa algo, aparecerá aquí.</p> : null}
         {data.pending.length ? (
           <ul className="space-y-2">
             {data.pending.map((q) => (

@@ -42,8 +42,10 @@ export interface OutboundTarget {
 }
 
 export interface OutboundMessage {
-  type: 'TEXT' | 'TEMPLATE' | 'REACTION' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT' | 'STICKER' | 'LOCATION';
+  type: 'TEXT' | 'TEMPLATE' | 'INTERACTIVE' | 'REACTION' | 'IMAGE' | 'VIDEO' | 'AUDIO' | 'DOCUMENT' | 'STICKER' | 'LOCATION';
   body?: string;
+  /** Botones de respuesta (solo WhatsApp, tipo `INTERACTIVE`): de 1 a 3, con título de hasta 20 caracteres; el texto va en `body`. */
+  buttons?: { id: string; title: string }[];
   /** Un lugar en el mapa: coordenadas y, si se quiere, el nombre y la dirección que se muestran en el mensaje. */
   location?: { latitude: number; longitude: number; name?: string; address?: string };
   /** Id del canal (wamid) del mensaje que se cita al responder */

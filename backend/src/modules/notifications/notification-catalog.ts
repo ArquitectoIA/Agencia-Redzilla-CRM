@@ -47,7 +47,7 @@ export const PREFERENCE_CATALOG: readonly PreferenceDef[] = [
     default: 'MINE',
   },
   { key: 'contact', label: 'Llega un contacto nuevo', roles: MANAGE_ROLES, options: YES_NO, default: 'OFF' },
-  { key: 'handoff', label: 'La IA me pasa una conversación', roles: WRITE_ROLES, options: YES_NO, default: 'ON' },
+  { key: 'handoff', label: 'Redzy me pasa una conversación', roles: WRITE_ROLES, options: YES_NO, default: 'ON' },
   // Interruptor general: «Sí» silencia el tono y todos los avisos push de esta persona; los silencios por chat se conservan.
   { key: 'silencio', label: 'Silenciar todos los avisos y sonidos', roles: WRITE_ROLES, options: YES_NO, default: 'OFF' },
 ];

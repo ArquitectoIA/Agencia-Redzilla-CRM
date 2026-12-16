@@ -22,7 +22,7 @@ const TIPOS: { id: TipoDeMedio; nombre: string; Icono: typeof ImageIcon }[] = [
   { id: "enlaces", nombre: "Enlaces", Icono: Link2 },
 ];
 
-const quien = (m: Message) => (m.direction === "INBOUND" ? "Cliente" : m.senderType === "AI" ? "IA" : "Equipo");
+const quien = (m: Message) => (m.direction === "INBOUND" ? "Cliente" : m.senderType === "AI" ? "Redzy" : "Equipo");
 
 /** Una sección por mes, con su título, como en WhatsApp. */
 function PorMes<T>({ items, fechaDe, children }: { items: readonly T[]; fechaDe: (i: T) => string; children: (grupo: T[]) => ReactNode }) {

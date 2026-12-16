@@ -7,10 +7,23 @@ export interface AutomationTrigger {
   tagName?: string;
 }
 
+/** Límites de los botones de respuesta de WhatsApp (los mismos del servidor). */
+export const PREGUNTA = { maxBotones: 3, maxTitulo: 20, maxTexto: 1024, maxCampo: 40, maxMinutos: 60 * 24 } as const;
+
+export interface QuestionButton {
+  id: string;
+  title: string;
+}
+
+/** Salidas de un paso «Preguntar»: una por botón y una para quien no responde a tiempo. */
+export const salidaDeBoton = (buttonId: string) => `btn:${buttonId}`;
+export const SALIDA_SIN_RESPUESTA = "timeout";
+
 export type NodeData =
   | { kind: "trigger" }
   | { kind: "condition"; field: "message_contains" | "channel_type" | "has_tag" | "within_business_hours"; value?: string }
   | { kind: "wait"; minutes: number }
+  | { kind: "question"; text: string; buttons: QuestionButton[]; field: string; timeoutMinutes: number }
   | {
       kind: "action";
       action: "send_message" | "send_template" | "add_tag" | "assign_round_robin" | "move_stage" | "webhook" | "disable_ai" | "handoff" | "internal_note" | "start_sequence";
@@ -63,7 +76,7 @@ export const ACTION_LABEL: Record<Extract<NodeData, { kind: "action" }>["action"
   assign_round_robin: "Asignar por turno",
   move_stage: "Mover de etapa",
   webhook: "Llamar webhook",
-  disable_ai: "Pausar IA",
+  disable_ai: "Pausar a Redzy",
   handoff: "Pasar a asesor",
   internal_note: "Nota interna",
   start_sequence: "Iniciar secuencia",

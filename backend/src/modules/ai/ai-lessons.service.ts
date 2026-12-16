@@ -80,7 +80,7 @@ export class AiLessonsService {
       proposed = result.data?.lessons ?? [];
     } catch (err) {
       if (err instanceof AiUnavailableError || err instanceof AiBudgetExceededError) {
-        throw new ServiceUnavailableException('La IA no está disponible o se alcanzó el tope de gasto: no se propusieron lecciones.');
+        throw new ServiceUnavailableException('Redzy no está disponible o se alcanzó el tope de gasto: no se propusieron lecciones.');
       }
       throw err;
     }

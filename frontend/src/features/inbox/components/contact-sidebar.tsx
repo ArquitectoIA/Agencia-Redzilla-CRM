@@ -196,15 +196,15 @@ export function ContactSidebar({ conversation, modo = "columna", onCerrar }: { c
       </section>
 
       {/* Agente de IA y su resumen, juntos: es lo que el asesor mira antes de responder */}
-      <Block id="ia" recordar={false} icon={<Bot />} title="Agente IA y resumen">
+      <Block id="ia" recordar={false} icon={<Bot />} title="Redzy y resumen">
         <div className="space-y-3">
-          <Apartado titulo="Resumen IA">
+          <Apartado titulo="Resumen de Redzy">
             <div className="flex items-start gap-2">
               <Sparkles className="mt-0.5 size-4 shrink-0 text-brand" />
               {conversation.summary ? (
                 <p className="flex-1 text-[13.5px] leading-relaxed text-foreground/90">{conversation.summary}</p>
               ) : (
-                <p className="flex-1 text-[13px] text-muted">El agente escribirá el resumen con los próximos mensajes.</p>
+                <p className="flex-1 text-[13px] text-muted">Redzy escribirá el resumen con los próximos mensajes.</p>
               )}
               <button onClick={regenerate} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-foreground" aria-label="Regenerar resumen">
                 <RefreshCw className={cn("size-3.5", summarizing && "animate-spin")} />

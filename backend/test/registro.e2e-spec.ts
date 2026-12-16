@@ -100,8 +100,8 @@ describe('Registro público y recuperación de contraseña (A1)', () => {
     expect(cuenta.agency.slug).toBe('registro-publico');
     expect(cuenta.slug).toMatch(/^tienda-la-napa-[a-f0-9]{6}$/);
     const diasDeDemo = (cuenta.planVenceEl!.getTime() - Date.now()) / 86_400_000;
-    expect(diasDeDemo).toBeGreaterThan(2.9);
-    expect(diasDeDemo).toBeLessThanOrEqual(3);
+    expect(diasDeDemo).toBeGreaterThan(4.9);
+    expect(diasDeDemo).toBeLessThanOrEqual(5);
     expect(cuenta.pipelines.length).toBeGreaterThan(0);
     expect(await prisma.pendingSignup.count({ where: { email } })).toBe(0);
     await login(email, CLAVE).expect(200);

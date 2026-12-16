@@ -38,7 +38,7 @@ export const AUTOMATION_TEMPLATES: (SaveAutomation & { description: string })[] 
   },
   {
     name: "Listo para comprar → seguimiento en 2 horas",
-    description: "Cuando la IA etiqueta «Listo para comprar», espera 2 horas y avisa al equipo si sigue abierta.",
+    description: "Cuando Redzy etiqueta «Listo para comprar», espera 2 horas y avisa al equipo si sigue abierta.",
     trigger: { type: "TAG_ADDED", tagName: "Listo para comprar" },
     graph: {
       nodes: [

@@ -5,6 +5,7 @@ import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { mismoNombre, nombreLibre } from './nombres.js';
 import { AutomationsEngine } from './automations.engine.js';
 import { AUTOMATIONS_QUEUE, type AutomationContext, type AutomationGraph, type AutomationTrigger } from './automation.types.js';
 
@@ -29,27 +30,39 @@ export class AutomationsService {
     return { ...a, runs };
   }
 
+  /** Un nombre libre dentro de la cuenta: si ya existe, le agrega « (2)», « (3)»… (`salvo` deja fuera al propio flujo). */
+  private async nombreUnico(accountId: string, nombre: string, salvo?: string) {
+    const otros = await this.prisma.automation.findMany({
+      where: { accountId, ...(salvo ? { id: { not: salvo } } : {}) },
+      select: { name: true },
+    });
+    return nombreLibre(nombre, otros.map((o) => o.name));
+  }
+
   async create(input: { name: string; trigger: AutomationTrigger; graph: AutomationGraph; isActive?: boolean }) {
     const { accountId } = TenantContext.current();
+    const name = await this.nombreUnico(accountId, input.name);
     const a = await this.prisma.automation.create({
       data: {
         accountId,
-        name: input.name,
+        name,
         isActive: input.isActive ?? false,
         trigger: input.trigger as Prisma.InputJsonValue,
         graph: input.graph as unknown as Prisma.InputJsonValue,
       },
     });
-    await this.audit.log('automation.created', 'Automation', a.id, { name: input.name });
+    await this.audit.log('automation.created', 'Automation', a.id, { name });
     return a;
   }
 
   async update(id: string, input: Partial<{ name: string; trigger: AutomationTrigger; graph: AutomationGraph; isActive: boolean }>) {
-    await this.get(id);
+    const actual = await this.get(id);
+    // Solo se comprueba si el nombre cambia: así los flujos que ya estaban repetidos se pueden seguir editando.
+    const name = input.name !== undefined && !mismoNombre(input.name, actual.name) ? await this.nombreUnico(actual.accountId, input.name, id) : input.name;
     const a = await this.prisma.automation.update({
       where: { id },
       data: {
-        name: input.name,
+        name,
         isActive: input.isActive,
         trigger: input.trigger as Prisma.InputJsonValue | undefined,
         graph: input.graph as unknown as Prisma.InputJsonValue | undefined,
@@ -72,7 +85,12 @@ export class AutomationsProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job<{ runId: string; nodeId: string; ctx: AutomationContext }>) {
-    await this.engine.continueRun(job.data.runId, job.data.nodeId, job.data.ctx);
+  async process(job: Job<{ runId: string; nodeId: string; ctx?: AutomationContext }>) {
+    // Vence el tiempo límite de una pregunta con botones (E2).
+    if (job.name === 'question-timeout') {
+      await this.engine.questionTimeout(undefined, job.data.runId, job.data.nodeId);
+      return;
+    }
+    await this.engine.continueRun(job.data.runId, job.data.nodeId, job.data.ctx as AutomationContext);
   }
 }

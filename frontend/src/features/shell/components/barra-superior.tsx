@@ -17,6 +17,7 @@ import { useMenu } from "../hooks/use-menu";
 import { aplicarModoCompacto } from "../modo-compacto";
 import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import { TEXTO_DEL_PLAN } from "./plan-estado";
+import { ContadorDePrueba } from "./contador-de-prueba";
 import { useBarra, type FuncionDeBarra } from "../store/barra.store";
 import { BotonAyuda, IconoDeAyuda, VERDE_DE_AYUDA } from "./boton-ayuda";
 
@@ -112,6 +113,7 @@ export function BarraSuperior() {
           </button>
         ) : null}
         <div className="ml-auto flex shrink-0 items-center gap-3 pl-4 text-white xl:gap-5">
+          <ContadorDePrueba />
           {/* Ayuda, resaltada. En tableta (se toca con el dedo) mide 44 px; en computador, algo menos. */}
           <BotonAyuda className={cn("inline-flex h-11 items-center gap-2 rounded-lg px-3.5 font-bold transition hover:brightness-110 lg:h-9", VERDE_DE_AYUDA)}>
             <IconoDeAyuda />

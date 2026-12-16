@@ -22,9 +22,10 @@ import { PlantillasCard } from "./plantillas-card";
 import { ConectarCanal } from "./conectar-canal";
 import { EditarCanal, esNumeroReal } from "./editar-canal";
 import { LlamadasHorario } from "./llamadas-horario";
+import { ApiWebhooksTab } from "./api-webhooks-tab";
 import type { Pipeline } from "@/features/pipeline/types";
 
-const TABS = ["cuenta", "equipo", "canales", "etiquetas", "embudo"] as const;
+const TABS = ["cuenta", "equipo", "canales", "etiquetas", "embudo", "api"] as const;
 type Tab = (typeof TABS)[number];
 
 /** Un interruptor con su nombre a la vista, para que se sepa cuál es cuál. */
@@ -373,7 +374,7 @@ function TagsTab() {
   const [category, setCategory] = useState("intención");
   return (
     <Card>
-      <CardHeader title="Catálogo de etiquetas" description="Catálogo cerrado: el agente de IA solo usa estos nombres, así filtros, reparto y difusiones hablan el mismo idioma." />
+      <CardHeader title="Catálogo de etiquetas" description="Catálogo cerrado: Redzy solo usa estos nombres, así filtros, reparto y difusiones hablan el mismo idioma." />
       <div className="flex flex-wrap gap-2 p-5">
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre" className="max-w-56" />
         <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 w-12 rounded-lg border border-border" />
@@ -461,7 +462,10 @@ function StagesEditor({ pipeline }: { pipeline: Pipeline }) {
 
 export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
   const account = useActiveAccount();
+  // Llaves y webhooks dan acceso a los datos de la cuenta: solo propietario y administrador.
+  const veApi = account?.role === "OWNER" || account?.role === "ADMIN";
   const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t === tabInicial) ?? "cuenta");
+  const tabVisible: Tab = tab === "api" && !veApi ? "cuenta" : tab;
   return (
     <PageContainer className="space-y-6">
       <PageHeader title="Ajustes" description={account?.name} />
@@ -469,7 +473,7 @@ export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
         label="Secciones de Ajustes"
         deslizante
         className="max-w-full overflow-x-auto"
-        value={tab}
+        value={tabVisible}
         onChange={(t) => {
           setTab(t);
           // La pestaña queda en la dirección: recargar o compartir el enlace vuelve aquí. No pide nada al servidor.
@@ -481,9 +485,10 @@ export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
           { value: "canales", label: "Canales" },
           { value: "etiquetas", label: "Etiquetas" },
           { value: "embudo", label: "Embudo" },
+          ...(veApi ? [{ value: "api" as const, label: "API y webhooks" }] : []),
         ]}
       />
-      {tab === "cuenta" ? <AccountTab /> : tab === "equipo" ? <TeamTab /> : tab === "canales" ? <ChannelsTab /> : tab === "etiquetas" ? <TagsTab /> : <PipelineTab />}
+      {tabVisible === "cuenta" ? <AccountTab /> : tabVisible === "equipo" ? <TeamTab /> : tabVisible === "canales" ? <ChannelsTab /> : tabVisible === "etiquetas" ? <TagsTab /> : tabVisible === "api" ? <ApiWebhooksTab /> : <PipelineTab />}
     </PageContainer>
   );
 }

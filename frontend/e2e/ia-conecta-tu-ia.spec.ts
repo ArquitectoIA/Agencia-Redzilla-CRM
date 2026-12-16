@@ -332,7 +332,7 @@ test.describe("Conecta tu IA (otros cargos)", () => {
 
   test("el gerente no ve la guía ni las llaves, aunque pida la dirección que la abre", async ({ app }) => {
     await abrir(app, "/agente-ia?pestana=proveedores&guia=1");
-    await expect(app.getByRole("heading", { name: "Agente de IA" })).toBeVisible();
+    await expect(app.getByRole("heading", { name: "Redzy", exact: true, level: 1 })).toBeVisible();
     await expect(app.getByTestId("conecta-tu-ia")).toHaveCount(0);
     await expect(app.getByTestId("guia-conectar-ia")).toHaveCount(0);
     await expect(app.getByRole("tab", { name: "Tu IA" })).toHaveCount(0);

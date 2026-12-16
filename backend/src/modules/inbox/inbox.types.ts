@@ -1,5 +1,7 @@
 import type { AttachmentKind } from '../../generated/prisma/client.js';
 
+/** Los botones de una pregunta de un flujo (E2) salen con un id que empieza así: lo que contesta uno lo atiende ese flujo, no la IA. */
+export const FLOW_BUTTON_PREFIX = 'rz:q:';
 export const INBOUND_QUEUE = 'inbound-messages';
 
 export type InboxView = 'all' | 'unanswered' | 'unread' | 'mine' | 'unassigned' | 'overdue' | 'bot' | 'handoff';

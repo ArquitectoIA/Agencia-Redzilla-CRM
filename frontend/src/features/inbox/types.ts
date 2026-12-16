@@ -238,7 +238,7 @@ export const VIEW_LABEL: Record<InboxView, string> = {
   mine: "Asignadas a mí",
   unassigned: "Sin asignar",
   overdue: "Vencidas",
-  bot: "Con la IA",
+  bot: "Con Redzy",
   handoff: "Requiere asesor",
   all: "Todas",
 };

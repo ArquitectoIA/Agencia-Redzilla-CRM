@@ -159,7 +159,7 @@ export function TenantsPage() {
                     </td>
                     <td className="px-3 py-3 text-muted">{a.agency.name}</td>
                     <td className="px-3 py-3">
-                      {/* Demo (3 días gratis), Básico o Profesional. Si la cuenta trae otro nombre, se conserva en la lista. */}
+                      {/* Demo (5 días gratis), Básico o Profesional. Si la cuenta trae otro nombre, se conserva en la lista. */}
                       <Select
                         value={a.plan}
                         aria-label={`Plan de ${a.name}`}

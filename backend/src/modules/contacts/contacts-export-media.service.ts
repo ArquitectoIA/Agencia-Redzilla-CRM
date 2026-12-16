@@ -131,7 +131,7 @@ export class ContactsExportMediaService {
       // Para el visor: cada mensaje con su texto (si se pidieron los mensajes) y su archivo; la ruta se completa al guardarlo en el zip.
       const paraVisor = new Map<string, VisorMensaje>();
       for (const m of messages) {
-        const quien = m.type === 'NOTE' ? 'Nota interna' : m.direction === 'INBOUND' ? (person.name ?? 'Cliente') : m.senderType === 'AI' ? 'IA' : 'Equipo';
+        const quien = m.type === 'NOTE' ? 'Nota interna' : m.direction === 'INBOUND' ? (person.name ?? 'Cliente') : m.senderType === 'AI' ? 'Redzy' : 'Equipo';
         const kind = m.attachment?.kind as keyof typeof KIND_FOLDER | undefined;
         paraVisor.set(m.id, {
           f: formatoFecha.format(m.createdAt),
@@ -149,7 +149,7 @@ export class ContactsExportMediaService {
 
       if (media.messages) {
         const lines = messages.map((m) => {
-          const quien = m.type === 'NOTE' ? 'Nota interna' : m.direction === 'INBOUND' ? (person.name ?? 'Cliente') : m.senderType === 'AI' ? 'IA' : 'Equipo';
+          const quien = m.type === 'NOTE' ? 'Nota interna' : m.direction === 'INBOUND' ? (person.name ?? 'Cliente') : m.senderType === 'AI' ? 'Redzy' : 'Equipo';
           const adjunto = m.attachment ? `[${KIND_LABEL[m.attachment.kind as keyof typeof KIND_LABEL] ?? 'Archivo'}${m.attachment.fileName ? `: ${m.attachment.fileName}` : ''}] ` : '';
           return `[${formatoFecha.format(m.createdAt)}] ${quien} (${m.conversation.channel.name}): ${adjunto}${m.body ?? ''}`.trimEnd();
         });

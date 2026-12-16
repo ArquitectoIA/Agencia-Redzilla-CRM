@@ -62,4 +62,14 @@ describe('plantillasDeArranque: flujos que le pueden escribir primero a quien nu
     const g = grafo([nota('a'), nota('b')], [linea('t', 'a'), linea('a', 'b'), linea('b', 'a')]);
     expect(plantillasDeArranque(g)).toBeNull();
   });
+
+  it('una pregunta con botones antes de la plantilla: no sirve, porque los botones exigen la ventana de 24 h abierta (E2)', () => {
+    const pregunta: AutomationNode = { id: 'q', position: pos, data: { kind: 'question', text: '¿Quieres info?', buttons: [{ id: 'b1', title: 'Sí' }], field: 'interes', timeoutMinutes: 60 } };
+    expect(plantillasDeArranque(grafo([pregunta, plantilla('p')], [linea('t', 'q'), linea('q', 'p', 'btn:b1'), linea('q', 'p', 'timeout')]))).toBeNull();
+  });
+
+  it('una pregunta justo después de la plantilla no cambia nada: la revisión se detiene en la plantilla y la pregunta, sin ventana, sigue por «no respondió»', () => {
+    const pregunta: AutomationNode = { id: 'q', position: pos, data: { kind: 'question', text: '¿Quieres info?', buttons: [{ id: 'b1', title: 'Sí' }], field: 'interes', timeoutMinutes: 60 } };
+    expect(plantillasDeArranque(grafo([plantilla('p', 'saludo'), pregunta], [linea('t', 'p'), linea('p', 'q')]))).toEqual([{ name: 'saludo', language: 'es' }]);
+  });
 });

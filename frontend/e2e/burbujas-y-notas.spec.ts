@@ -13,7 +13,7 @@ const MENSAJES = [
   { ...base, id: "m2", direction: "OUTBOUND", senderType: "AI", type: "TEXT", body: "Claro, te cuento los planes", status: "SENT", createdAt: new Date(AHORA - 60_000 * 8).toISOString() },
   { ...base, id: "m3", direction: "OUTBOUND", senderType: "USER", senderUserId: "u1", senderName: "Laura Martínez", type: "TEXT", body: "Yo te ayudo con el pago", status: "SENT", createdAt: new Date(AHORA - 60_000 * 7).toISOString() },
   { ...base, id: "n1", direction: "OUTBOUND", senderType: "USER", senderUserId: "u1", senderName: "Laura Martínez", type: "NOTE", body: "Cliente interesado en el plan alto", status: "SENT", createdAt: new Date(AHORA - 60_000 * 6).toISOString() },
-  { ...base, id: "n2", direction: "OUTBOUND", senderType: "SYSTEM", type: "NOTE", body: "Laura Martínez desactivó el bot en este chat.", status: "SENT", createdAt: new Date(AHORA - 60_000 * 5).toISOString() },
+  { ...base, id: "n2", direction: "OUTBOUND", senderType: "SYSTEM", type: "NOTE", body: "Laura Martínez desactivó a Redzy en este chat.", status: "SENT", createdAt: new Date(AHORA - 60_000 * 5).toISOString() },
   { ...base, id: "s1", direction: "INBOUND", senderType: "CONTACT", type: "IMAGE", body: null, status: "RECEIVED", payload: { kind: "sticker" }, attachment: { id: "a-s1", kind: "IMAGE", mimeType: "image/webp", fileName: null }, createdAt: new Date(AHORA - 60_000 * 4).toISOString() },
 ];
 const PIXEL = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
@@ -39,9 +39,9 @@ test.describe("Colores de las burbujas, nombres y notas", () => {
     expect(new Set(fondos).size).toBe(3);
     // Los nombres de arriba: cada uno de un color.
     await expect(cliente.getByText("Visitante web", { exact: true })).toBeVisible();
-    await expect(ia.getByText("Agente de IA")).toBeVisible();
+    await expect(ia.getByText("Redzy", { exact: true })).toBeVisible();
     await expect(asesor.getByText("Laura Martínez", { exact: true })).toBeVisible();
-    const nombres = [await color(cliente.getByText("Visitante web", { exact: true }).locator("..")), await color(ia.getByText("Agente de IA").locator("..")), await color(asesor.getByText("Laura Martínez", { exact: true }).locator(".."))];
+    const nombres = [await color(cliente.getByText("Visitante web", { exact: true }).locator("..")), await color(ia.getByText("Redzy", { exact: true }).locator("..")), await color(asesor.getByText("Laura Martínez", { exact: true }).locator(".."))];
     expect(new Set(nombres).size).toBe(3);
     // La IA, azul: más azul que rojo.
     const [r, , b] = nombres[1]!.match(/[0-9.]+/g)!.map(Number);
@@ -61,7 +61,7 @@ test.describe("Colores de las burbujas, nombres y notas", () => {
     test.skip((app.viewportSize()?.width ?? 1280) < 640, "En el celular «Ocultar notas» está en el menú ⋮ del encabezado");
     await abrirChat(app);
     await expect(app.getByText("Cliente interesado en el plan alto")).toBeVisible();
-    await expect(app.getByText("desactivó el bot en este chat")).toBeVisible();
+    await expect(app.getByText("desactivó a Redzy en este chat")).toBeVisible();
 
     const boton = app.getByRole("button", { name: "Ocultar notas", exact: true });
     // Está en la barra de la caja de respuesta, junto a «Sugerir» (y a la izquierda de «Plantillas» cuando esta se ofrece).
@@ -72,14 +72,14 @@ test.describe("Colores de las burbujas, nombres y notas", () => {
     const sistema = app.getByRole("checkbox", { name: "Ocultar notas del sistema" });
     await asesores.click();
     await expect(app.getByText("Cliente interesado en el plan alto")).toHaveCount(0);
-    await expect(app.getByText("desactivó el bot en este chat")).toBeVisible();
+    await expect(app.getByText("desactivó a Redzy en este chat")).toBeVisible();
     await expect(burbuja(app, "Yo te ayudo con el pago")).toBeVisible();
 
     // Las dos a la vez: el desplegable sigue abierto.
     await sistema.click();
     await expect(asesores).toHaveAttribute("aria-checked", "true");
     await expect(sistema).toHaveAttribute("aria-checked", "true");
-    await expect(app.getByText("desactivó el bot en este chat")).toHaveCount(0);
+    await expect(app.getByText("desactivó a Redzy en este chat")).toHaveCount(0);
 
     // Se recuerda al recargar y se vuelven a mostrar al desmarcar.
     await app.reload();
@@ -89,7 +89,7 @@ test.describe("Colores de las burbujas, nombres y notas", () => {
     await asesores.click();
     await sistema.click();
     await expect(app.getByText("Cliente interesado en el plan alto")).toBeVisible();
-    await expect(app.getByText("desactivó el bot en este chat")).toBeVisible();
+    await expect(app.getByText("desactivó a Redzy en este chat")).toBeVisible();
   });
 
   test("un sticker del chat se añade a mis stickers desde el menú del mensaje", async ({ app }) => {
