@@ -11,6 +11,7 @@ import { BROADCASTS_QUEUE, BROADCAST_ENGINE_OPTIONS, type EngineOptions } from '
 import { Limiter, Pacer } from './engine.limits.js';
 import { BroadcastCountersService } from './counters.service.js';
 import { tell } from './live-notice.js';
+import { estaBloqueada } from '../tenancy/cuenta-bloqueada.js';
 import { BroadcastSenderService, type ClaimedRow, type SendContext } from './sender.service.js';
 
 export interface BroadcastJob {
@@ -92,6 +93,7 @@ export class BroadcastEngineService implements OnModuleDestroy {
     });
     if (!broadcast || broadcast.status !== 'SENDING') return { state: 'skipped', claimed: 0, finished: false };
 
+    if (await estaBloqueada(this.prisma, accountId)) return { state: 'stopped', claimed: 0, finished: false }; // A4 · cuenta sin pagar: ni siquiera se sube el archivo
     const media = await this.mediaFor(accountId, broadcast);
     if (media === 'FAILED') return { state: 'drained', claimed: 0, finished: await this.finishIfDone(broadcastId, accountId) };
 
@@ -101,6 +103,8 @@ export class BroadcastEngineService implements OnModuleDestroy {
     let state: RunResult['state'] = 'drained';
     for (;;) {
       if (this.stopping) { state = 'stopped'; break; }
+      // A4 · Cuenta sin pagar: se detiene aquí. Las filas que faltan siguen pendientes y salen cuando pague.
+      if (await estaBloqueada(this.prisma, accountId)) { state = 'stopped'; break; }
       const group = await this.claimUntilSettled(broadcastId, accountId);
       if (!group.length) break;
       claimed += group.length;

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { estaBloqueada } from '../tenancy/cuenta-bloqueada.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import type { AiAgentConfig, AiProviderRole, AiTask } from '../../generated/prisma/client.js';
@@ -10,6 +11,13 @@ import { platformKeyStore } from './providers/platform-key-store.js';
 /** Responder y sugerir hablan con el cliente (o por el asesor frente a él): atención al cliente. El resto trabaja por dentro. */
 export function roleOfTask(task: AiTask): AiProviderRole {
   return task === 'REPLY' || task === 'SUGGEST' ? 'ATENCION' : 'INTERNO';
+}
+
+/** A4 · La cuenta venció sin pago: la IA no se llama (no cuesta ni responde) hasta que pague. */
+export class AiCuentaBloqueadaError extends Error {
+  constructor() {
+    super('La cuenta está bloqueada por falta de pago');
+  }
 }
 
 export class AiBudgetExceededError extends Error {
@@ -108,10 +116,16 @@ export class AiGatewayService {
     return Number(agg._sum.costUsd ?? 0);
   }
 
+  /** A4 · ¿Venció sin pago? Se pregunta antes de llamar al modelo. */
+  async bloqueada(accountId: string): Promise<boolean> {
+    return estaBloqueada(this.prisma, accountId);
+  }
+
   async run<T>(
     ctx: { accountId: string; conversationId?: string; task: AiTask; humanAttended?: boolean },
     req: Omit<AiCallInput<T>, 'model' | 'apiKey' | 'task'>,
   ): Promise<GatewayResult<T>> {
+    if (await this.bloqueada(ctx.accountId)) throw new AiCuentaBloqueadaError();
     const cfg = await this.config(ctx.accountId);
     if (cfg.monthlyBudgetUsd && (await this.monthSpendUsd(ctx.accountId)) >= Number(cfg.monthlyBudgetUsd)) {
       throw new AiBudgetExceededError();

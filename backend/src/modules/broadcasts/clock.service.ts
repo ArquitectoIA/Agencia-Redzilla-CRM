@@ -10,6 +10,7 @@ import { BroadcastEngineService } from './engine.service.js';
 import { ImportsService } from './imports.service.js';
 import { BroadcastLifecycleService, type LaunchResult } from './lifecycle.service.js';
 import { BroadcastSenderService, REASON, type Closing } from './sender.service.js';
+import { cuentaAlDia } from '../tenancy/cuenta-bloqueada.js';
 
 /** Una fila `SENDING` reclamada hace más que esto se da por colgada (el trabajo que la tenía murió o se reinició). */
 export const STALLED_AFTER_MS = 10 * 60_000;
@@ -121,7 +122,8 @@ export class BroadcastClockService {
   private async launchDue(now: Date, scope: object) {
     // Sin casilla guardada (consentById y consentAt) no arranca nunca (R7): ni se mira.
     const due = await this.prisma.broadcast.findMany({
-      where: { status: 'SCHEDULED', scheduledAt: { lte: now }, consentById: { not: null }, consentAt: { not: null }, ...scope },
+      // A4 · Cuenta sin pagar: la programada espera (sigue programada) y sale cuando pague.
+      where: { status: 'SCHEDULED', scheduledAt: { lte: now }, consentById: { not: null }, consentAt: { not: null }, account: cuentaAlDia(now), ...scope },
       select: { id: true, accountId: true, createdById: true, scheduledAt: true },
       orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
       take: PER_ROUND,
@@ -260,7 +262,8 @@ export class BroadcastClockService {
     // un motivo fijo y se cierra. Una difusión sana que solo espera turno (otras salen antes) sigue avanzando y no se toca.
     const cutoff = new Date(now.getTime() - GIVE_UP_AFTER_MS);
     const expired = await this.prisma.broadcast.findMany({
-      where: { status: 'SENDING', startedAt: { lt: cutoff }, recipients: { some: { status: 'PENDING' }, none: progressSince(cutoff) }, ...scope },
+      // A4 · Una difusión detenida por falta de pago no se da por fallida: espera a que pague.
+      where: { status: 'SENDING', startedAt: { lt: cutoff }, recipients: { some: { status: 'PENDING' }, none: progressSince(cutoff) }, account: cuentaAlDia(now), ...scope },
       select: { id: true, accountId: true },
       orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
       take: PER_ROUND,
@@ -273,7 +276,7 @@ export class BroadcastClockService {
     }
 
     const sending = await this.prisma.broadcast.findMany({
-      where: { status: 'SENDING', recipients: { some: { status: 'PENDING' } }, ...scope },
+      where: { status: 'SENDING', recipients: { some: { status: 'PENDING' } }, account: cuentaAlDia(now), ...scope },
       select: { id: true, accountId: true },
       orderBy: [{ startedAt: 'asc' }, { id: 'asc' }],
       take: PER_ROUND,

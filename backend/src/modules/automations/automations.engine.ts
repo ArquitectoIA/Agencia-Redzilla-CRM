@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { postJsonSafely } from '../../common/http/safe-post.js';
+import { estaBloqueada } from '../tenancy/cuenta-bloqueada.js';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
@@ -50,6 +51,8 @@ export class AutomationsEngine {
 
   @OnEvent(onDomain('message.received'))
   async onMessage(e: DomainEventEnvelope<{ conversationId: string; personId: string; body: string | null; messageId?: string; chosenId?: string }>) {
+    // A4 · Cuenta sin pagar: los flujos no atienden nada (el mensaje igual queda guardado en la bandeja).
+    if (await this.bloqueada(e.accountId)) return;
     // E2: si el flujo esperaba esta respuesta, la atiende la pregunta y no corre ningún otro flujo con ella.
     try {
       const tap = parseButtonReplyId(e.payload.chosenId);
@@ -90,8 +93,19 @@ export class AutomationsEngine {
     return true;
   }
 
+  /** A la cuenta a la que pertenece una ejecución (null si ya no existe). */
+  cuentaDelRun(runId: string) {
+    return this.prisma.automationRun.findUnique({ where: { id: runId }, select: { accountId: true } });
+  }
+
+  /** A4 · ¿La cuenta venció sin pago? Los flujos no arrancan ni siguen. */
+  async bloqueada(accountId: string): Promise<boolean> {
+    return estaBloqueada(this.prisma, accountId);
+  }
+
   private async fire(type: TriggerType, ctx: AutomationContext) {
     try {
+      if (await this.bloqueada(ctx.accountId)) return;
       const automations = await this.prisma.automation.findMany({ where: { accountId: ctx.accountId, isActive: true } });
       for (const automation of automations) {
         if (!AutomationsEngine.matchesTrigger(automation.trigger as AutomationTrigger, type, ctx)) continue;

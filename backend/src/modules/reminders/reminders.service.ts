@@ -8,6 +8,7 @@ import { onDomain } from '../events/domain-events.js';
 import { InboxService } from '../inbox/inbox.service.js';
 import { SEND_BLOCK_MESSAGES, type SendBlock } from '../inbox/send-state.js';
 import { TasksService } from '../tasks/tasks.service.js';
+import { cuentasBloqueadas } from '../tenancy/cuenta-bloqueada.js';
 import type { ScheduledReminder } from '../../generated/prisma/client.js';
 
 /** Un recordatorio se puede programar con hasta este margen hacia el futuro. */
@@ -222,7 +223,9 @@ export class RemindersService {
       await this.fail(r, 'Se interrumpió mientras se enviaba; revisa el chat para ver si salió');
     }
 
-    const due = await this.prisma.scheduledReminder.findMany({ where: { status: 'PENDING', runAt: { lte: now } }, orderBy: { runAt: 'asc' }, take: POR_VUELTA });
+    // A4 · Cuenta sin pagar: sus recordatorios y textos programados esperan (siguen pendientes) y salen cuando pague.
+    const sinPagar = await cuentasBloqueadas(this.prisma, now);
+    const due = await this.prisma.scheduledReminder.findMany({ where: { status: 'PENDING', runAt: { lte: now }, accountId: { notIn: sinPagar } }, orderBy: { runAt: 'asc' }, take: POR_VUELTA });
     let tomados = 0;
     for (const r of due) {
       // Se toma con una condición: si otro servidor lo tomó antes, aquí no cuenta.

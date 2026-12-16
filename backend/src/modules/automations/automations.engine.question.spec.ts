@@ -29,6 +29,7 @@ function setup(opts: { windowOpen?: boolean; saved?: boolean; sendSlow?: boolean
   const match = (r: Run, where: Record<string, unknown>) =>
     Object.entries(where).every(([k, v]) => (v && typeof v === 'object' && 'not' in (v as object) ? (r as never)[k] !== (v as { not: unknown }).not : (r as never)[k] === v));
   const prisma = {
+    account: { findUnique: vi.fn(async () => ({ planVenceEl: null })) },
     automation: { findMany: vi.fn(async () => []), findFirst: vi.fn(), update: vi.fn(async () => ({})) },
     conversation: { findFirst: vi.fn(async () => ({ personId: 'p1' })) },
     automationRun: {
