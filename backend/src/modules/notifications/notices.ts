@@ -75,3 +75,12 @@ export function messageNotice(conversationId: string, label: string, unreadCount
     silent,
   };
 }
+
+export function webhookFailingNotice(subscriptionId: string, label: string, failures: number): PushPayload {
+  return {
+    title: 'Un webhook está fallando',
+    body: `«${label}» falló ${failures} veces seguidas. Revísalo en Ajustes → API y webhooks.`,
+    url: '/ajustes?tab=api',
+    tag: `webhook-${subscriptionId}`,
+  };
+}

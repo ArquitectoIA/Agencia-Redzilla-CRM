@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { postJsonSafely } from '../../common/http/safe-post.js';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
@@ -378,13 +379,10 @@ export class AutomationsEngine {
       case 'webhook': {
         if (!d.url) return 'sin URL';
         const body = JSON.stringify({ event: 'automation', ...ctx, at: new Date().toISOString() });
-        const res = await fetch(d.url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-redzy-signature': `sha256=${this.crypto.hmacSha256Hex(ctx.accountId, body)}` },
-          body,
-          signal: AbortSignal.timeout(10_000),
-        });
-        return `webhook ${res.status}`;
+        // No sale a redes internas ni al propio servidor (se revisa al conectar).
+        const res = await postJsonSafely(d.url, body, { 'x-redzy-signature': `sha256=${this.crypto.hmacSha256Hex(ctx.accountId, body)}` });
+        if (res.blocked) return 'webhook bloqueado: dirección interna o no permitida';
+        return res.statusCode ? `webhook ${res.statusCode}` : `webhook sin respuesta: ${res.error}`;
       }
     }
   }

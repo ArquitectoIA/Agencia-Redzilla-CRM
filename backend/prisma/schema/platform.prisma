@@ -285,15 +285,45 @@ model DomainEvent {
 }
 
 model WebhookSubscription {
-  id        String   @id @default(cuid())
-  accountId String
-  url       String
-  secret    String
-  events    String[]
-  isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
+  id                  String    @id @default(cuid())
+  accountId           String
+  url                 String
+  /// Cifrado (AES-256-GCM, «v1:…»). Los anteriores a E3 pueden estar en claro; se leen igual y no se muestran nunca.
+  secret              String
+  events              String[]
+  isActive            Boolean   @default(true)
+  createdAt           DateTime  @default(now())
+  description         String?
+  createdById         String?
+  /// Intentos fallidos seguidos; vuelve a 0 con la primera entrega buena.
+  consecutiveFailures Int       @default(0)
+  /// Desde cuándo está «fallando» (marcado tras varios fallos seguidos). Vacío si va bien.
+  failingSince        DateTime?
+
+  deliveries WebhookDelivery[]
 
   @@index([accountId])
+}
+
+/// E3 · Registro de cada intento de entrega de un webhook (también las pruebas).
+model WebhookDelivery {
+  id             String   @id @default(cuid())
+  accountId      String
+  subscriptionId String
+  eventId        String?
+  eventType      String
+  isTest         Boolean  @default(false)
+  success        Boolean
+  statusCode     Int?
+  /// Mensaje en español, sin datos del cliente.
+  error          String?
+  durationMs     Int
+  createdAt      DateTime @default(now())
+
+  subscription WebhookSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId, createdAt(sort: Desc)])
+  @@index([accountId, createdAt])
 }
 
 model AuditLog {
