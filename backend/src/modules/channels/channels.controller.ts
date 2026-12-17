@@ -17,6 +17,14 @@ export const createSchema = z.object({
   simulated: z.boolean().optional(),
 });
 
+/** B1 · Lo que entrega el asistente de Meta. Los identificadores son solo números; el código es largo y de un solo uso. */
+export const guiadaSchema = z.object({
+  code: z.string().trim().min(10).max(2048),
+  wabaId,
+  phoneNumberId: z.string().trim().regex(/^\d{1,32}$/, 'El ID del número son solo números').optional(),
+  coexistencia: z.boolean().optional(),
+});
+
 export const updateSchema = z.object({
   name: z.string().trim().min(2).optional(),
   displayIdentifier: z.string().optional(),
@@ -34,6 +42,20 @@ export class ChannelsController {
   @Get()
   list() {
     return this.channels.list();
+  }
+
+  /** B1 · Lo que la pantalla necesita para abrir el asistente de Meta (nada secreto). */
+  @AccountScoped('OWNER', 'ADMIN')
+  @Get('whatsapp/guiada')
+  configGuiada() {
+    return this.channels.configGuiada();
+  }
+
+  /** B1 · Conexión guiada: recibe el código del asistente de Meta y deja el número conectado. */
+  @AccountScoped('OWNER', 'ADMIN')
+  @Post('whatsapp/guiada')
+  conectarGuiada(@Body({ schema: guiadaSchema }) body: z.infer<typeof guiadaSchema>) {
+    return this.channels.conectarWhatsappGuiado(body);
   }
 
   /** La conexión con Meta es solo para administradores (PDF: «Ajustes de la cuenta»). */

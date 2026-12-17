@@ -22,6 +22,13 @@ Redeploy desde Dokploy (o activar el auto-deploy por webhook de GitHub).
 ## Webhook de WhatsApp (Meta)
 URL: `https://<dominio>/api/webhooks/whatsapp`, con `WHATSAPP_VERIFY_TOKEN` como token de verificación. Con `NODE_ENV=production` la API exige `META_APP_SECRET` y rechaza webhooks sin firma.
 
+## Conexión guiada de WhatsApp (B1)
+El cliente toca «Conectar WhatsApp» (Ajustes → Canales) y sigue el asistente oficial de Meta; no pega ningún dato.
+- **Variables (Environment, solo la API):** `META_APP_ID` (App ID de la app de Meta), `META_EMBEDDED_CONFIG_ID` (id de la configuración del asistente, «Embedded Signup») y el `META_APP_SECRET` de siempre. Las dos primeras no son secretas. La web las pide a la API al abrir la hoja, así que **no hay que recompilar la web** al cambiarlas: basta **Redeploy** de la API. Sin ellas la hoja avisa «todavía no está lista» y el botón queda apagado (la conexión se hace con el equipo).
+- **En Meta (una sola vez):** la app necesita los permisos `whatsapp_business_management` y `whatsapp_business_messaging`, una configuración del asistente (con coexistencia habilitada para que sirvan los números que ya usan la app del teléfono) y el webhook de arriba apuntando a este servidor. Por cada cliente, el servidor suscribe la app a su cuenta de WhatsApp y registra su número: sin esos dos pasos se vería «Conectado» sin recibir mensajes.
+- **Asistencia a la vista:** `NEXT_PUBLIC_SOPORTE_WHATSAPP` ya se incrusta al compilar la web (arriba). Confirmar que esté puesto en Environment: si no, el botón «Escribir al WhatsApp de asistencia» abre WhatsApp sin número.
+- **El cliente paga a Meta con su propio medio de pago** (lo pide el asistente de Meta); Redzy no factura mensajes.
+
 ## Webhook de Bold (cobro de la suscripción)
 URL que se registra en el panel de Bold: `https://<dominio>/api/webhooks/bold`.
 
