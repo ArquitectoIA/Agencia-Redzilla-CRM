@@ -16,7 +16,7 @@ function setup(propuesta: Propuesta | Error, o: { role?: Rol; total?: number; co
     return { data: propuesta, text: JSON.stringify(propuesta) };
   });
   const gateway = { run };
-  const tags = { list: vi.fn(async () => [{ id: 't1', name: 'Interesados' }]) };
+  const tags = { list: vi.fn(async () => [{ id: 't1', name: 'Interesados' }, { id: 't2', name: 'Pregunta precio' }]) };
   const list = vi.fn(async (p: { search?: string }) => {
     if (p.search === 'ana') return { items: o.contactos ?? [{ id: 'p1', name: 'Ana Pérez' }], total: null };
     return { items: (o.contactos ?? [{ id: 'p1', name: 'Ana Pérez' }, { id: 'p2', name: 'Luis Gómez' }]).slice(0, 2), total: o.total ?? 14 };
@@ -36,7 +36,7 @@ function setup(propuesta: Propuesta | Error, o: { role?: Rol; total?: number; co
   return { service, run, list, bulkRun, moveAll, pipeline, tasks, audit, as };
 }
 
-const etiquetar: Propuesta = { message: 'Etiqueto.', needsClarification: false, actions: [{ type: 'TAG_CONTACTS', tagName: 'interesados', search: 'precio', withinDays: 7 }] };
+const etiquetar: Propuesta = { message: 'Etiqueto.', needsClarification: false, actions: [{ type: 'TAG_CONTACTS', tagName: 'interesados', fromTagName: 'pregunta precio', withinDays: 7 }] };
 
 describe('Redzy · entender la frase', () => {
   it('pide la IA con la cuenta de quien pregunta y la tarea «Resumir» (consumo interno)', async () => {
@@ -73,7 +73,8 @@ describe('Redzy · vista previa', () => {
     const { service, as } = setup(etiquetar);
     const { items } = await as(() => service.pedir({ text: 'x' }));
     expect(items[0]).toMatchObject({ type: 'TAG_CONTACTS', count: 14, examples: ['Ana Pérez', 'Luis Gómez'], blocked: null });
-    expect(items[0].approved).toMatchObject({ type: 'TAG_CONTACTS', tagId: 't1', filter: { search: 'precio' } });
+    expect(items[0].approved).toMatchObject({ type: 'TAG_CONTACTS', tagId: 't1', filter: { tagIds: ['t2'] } });
+    expect(items[0].warnings).toEqual([]);
   });
 
   it('una etiqueta que no existe no se inventa: queda bloqueada con la razón', async () => {
@@ -81,6 +82,15 @@ describe('Redzy · vista previa', () => {
     const { items } = await as(() => service.pedir({ text: 'x' }));
     expect(items[0].approved).toBeNull();
     expect(items[0].blocked).toContain('No existe la etiqueta «VIP»');
+  });
+
+  it('elegir a quiénes por una etiqueta que no existe no ensancha la tarea: queda bloqueada, y sin filtro avisa que son todos', async () => {
+    const mala = setup({ ...etiquetar, actions: [{ type: 'TAG_CONTACTS', tagName: 'interesados', fromTagName: 'Inventada' }] });
+    const r = await mala.as(() => mala.service.pedir({ text: 'x' }));
+    expect(r.items[0].approved).toBeNull();
+    expect(r.items[0].blocked).toContain('No existe la etiqueta «Inventada»');
+    const todos = setup({ ...etiquetar, actions: [{ type: 'TAG_CONTACTS', tagName: 'interesados' }] });
+    expect((await todos.as(() => todos.service.pedir({ text: 'x' }))).items[0].warnings).toEqual(['No pusiste ningún filtro: son todos tus contactos.']);
   });
 
   it('lo que la persona no puede hacer a mano, Redzy tampoco: un asesor no etiqueta en masa', async () => {
@@ -110,11 +120,13 @@ describe('Redzy · vista previa', () => {
   });
 
   it('abrir difusión: solo deja la pantalla llena y avisa que no se envía sola', async () => {
-    const { service, as } = setup({ message: 'm', needsClarification: false, actions: [{ type: 'OPEN_BROADCAST', text: 'Hola a todos' }] });
+    const { service, as } = setup({ message: 'm', needsClarification: false, actions: [{ type: 'OPEN_BROADCAST', name: 'Promo de diciembre', tagName: 'interesados' }] });
     const { items } = await as(() => service.pedir({ text: 'x' }));
-    expect(items[0].href).toBe('/difusiones/nueva?texto=Hola%20a%20todos');
+    expect(items[0].href).toBe('/difusiones/nueva?nombre=Promo+de+diciembre&etiqueta=t1');
     expect(items[0].approved).toBeNull();
     expect(items[0].warnings[0]).toContain('la envías o la programas');
+    const abrirFlujo = setup({ message: 'm', needsClarification: false, actions: [{ type: 'OPEN_FLOW', name: 'Bienvenida' }] });
+    expect((await abrirFlujo.as(() => abrirFlujo.service.pedir({ text: 'x' }))).items[0].href).toBe('/automatizaciones/nueva?nombre=Bienvenida');
   });
 
   it('resumen del día: usa las cuentas de la plataforma y no pide «sí»', async () => {
@@ -126,12 +138,12 @@ describe('Redzy · vista previa', () => {
 });
 
 describe('Redzy · ejecutar tras el «sí»', () => {
-  const tag = { action: { type: 'TAG_CONTACTS' as const, tagId: 't1', filter: { search: 'precio' } } };
+  const tag = { action: { type: 'TAG_CONTACTS' as const, tagId: 't1', filter: { tagIds: ['t2'] } } };
 
   it('etiqueta con el servicio de acciones masivas y deja la auditoría con quién aprobó', async () => {
     const { service, bulkRun, audit, as } = setup(etiquetar);
     const r = await as(() => service.ejecutar(tag));
-    expect(bulkRun).toHaveBeenCalledWith({ filter: { search: 'precio', dateField: undefined }, action: { type: 'addTag', tagId: 't1' } });
+    expect(bulkRun).toHaveBeenCalledWith({ filter: { tagIds: ['t2'], dateField: undefined }, action: { type: 'addTag', tagId: 't1' } });
     expect(r).toMatchObject({ ok: true, changed: 12 });
     expect(audit.log).toHaveBeenCalledWith('redzy.action.executed', 'Redzy', undefined, { type: 'TAG_CONTACTS', changed: 12, approvedBy: 'u1' });
   });
@@ -160,9 +172,9 @@ describe('Redzy · ejecutar tras el «sí»', () => {
 });
 
 describe('IA de prueba en formato de Redzy', () => {
-  const sistema = construirSistema({ ahora: new Date(), etiquetas: ['Interesados', 'Clientes'], etapas: ['Nuevo', 'Interesado'] });
+  const sistema = construirSistema({ ahora: new Date(), etiquetas: ['Interesados', 'Clientes', 'Pregunta precio'], etapas: ['Nuevo', 'Interesado'] });
   it('entiende las frases de la ficha y pregunta cuando no entiende', () => {
-    expect(proponerComoRedzy(sistema, 'Etiqueta como interesados a los que preguntaron por precio esta semana').actions[0]).toMatchObject({ type: 'TAG_CONTACTS', tagName: 'Interesados', search: 'precio', withinDays: 7 });
+    expect(proponerComoRedzy(sistema, 'Etiqueta como interesados a los que preguntaron por precio esta semana').actions[0]).toMatchObject({ type: 'TAG_CONTACTS', tagName: 'Interesados', fromTagName: 'Pregunta precio', withinDays: 7 });
     expect(proponerComoRedzy(sistema, 'Mueve de Nuevo a Interesado').actions[0]).toMatchObject({ type: 'MOVE_STAGE', fromStage: 'Nuevo', toStage: 'Interesado' });
     expect(proponerComoRedzy(sistema, 'Resúmeme el día').actions[0]).toEqual({ type: 'DAY_SUMMARY' });
     expect(proponerComoRedzy(sistema, 'blablá').needsClarification).toBe(true);

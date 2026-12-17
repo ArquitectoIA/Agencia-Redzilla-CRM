@@ -7,14 +7,15 @@ export function proponerComoRedzy(system: string, frase: string): { message: str
   const pregunta = (message: string) => ({ message, needsClarification: true, actions: [] });
 
   if (/resum/.test(f)) return { message: 'Te resumo el día.', needsClarification: false, actions: [{ type: 'DAY_SUMMARY' }] };
-  if (/difusion/.test(f)) return { message: 'Dejo la difusión lista para que la revises.', needsClarification: false, actions: [{ type: 'OPEN_BROADCAST', text: frase.slice(0, 500) }] };
-  if (/flujo/.test(f)) return { message: 'Abro la creación de un flujo con tu idea.', needsClarification: false, actions: [{ type: 'OPEN_FLOW', description: frase.slice(0, 300) }] };
+  if (/difusion/.test(f)) return { message: 'Dejo la difusión lista para que la revises.', needsClarification: false, actions: [{ type: 'OPEN_BROADCAST', name: frase.slice(0, 60), ...(hallar(lista('Etiquetas'))[0] ? { tagName: hallar(lista('Etiquetas'))[0] } : {}) }] };
+  if (/flujo/.test(f)) return { message: 'Abro la creación de un flujo con tu idea.', needsClarification: false, actions: [{ type: 'OPEN_FLOW', name: frase.slice(0, 60) }] };
   if (/etiquet/.test(f)) {
     const [tag] = hallar(lista('Etiquetas'));
     if (!tag) return pregunta('¿Con qué etiqueta? No encontré ninguna de tu lista en la frase.');
-    const precio = /precio|cuanto/.test(f);
+    // «los que preguntaron por precio» = los que ya tienen la etiqueta de esa pregunta (no se busca en lo que dijeron).
+    const origen = /precio|cuanto/.test(f) ? lista('Etiquetas').find((t) => /(pregunta|pide) precio/.test(en(t))) : undefined;
     const dias = /semana/.test(f) ? 7 : /mes/.test(f) ? 30 : undefined;
-    return { message: `Etiqueto con «${tag}».`, needsClarification: false, actions: [{ type: 'TAG_CONTACTS', tagName: tag, ...(precio ? { search: 'precio' } : {}), ...(dias ? { withinDays: dias } : {}) }] };
+    return { message: `Etiqueto con «${tag}».`, needsClarification: false, actions: [{ type: 'TAG_CONTACTS', tagName: tag, ...(origen ? { fromTagName: origen } : {}), ...(dias ? { withinDays: dias } : {}) }] };
   }
   if (/mueve|mover|pasa/.test(f)) {
     const etapas = hallar(lista('Etapas'));

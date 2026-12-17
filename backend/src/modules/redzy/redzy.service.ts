@@ -72,12 +72,15 @@ export class RedzyService {
     if (a.type === 'TAG_CONTACTS') {
       const tag = etiquetas.find((t) => norm(t.name) === norm(a.tagName));
       if (!tag) return { ...base, blocked: `No existe la etiqueta «${a.tagName}». Créala primero en Etiquetas.` };
+      const origen = a.fromTagName ? etiquetas.find((t) => norm(t.name) === norm(a.fromTagName!)) : undefined;
+      if (a.fromTagName && !origen) return { ...base, blocked: `No existe la etiqueta «${a.fromTagName}» para elegir a quiénes. Dime con qué etiqueta los reconozco.` };
       const from = a.withinDays ? new Date(Date.now() - a.withinDays * 86_400_000).toISOString() : undefined;
-      const filter = { search: a.search, statuses: a.statuses, from };
+      const filter = { tagIds: origen ? [origen.id] : undefined, search: a.search, statuses: a.statuses, from };
+      const sinFiltro = !origen && !a.search && !a.statuses?.length && !from;
       const r = await this.identity.list({ ...toPersonFilter({ ...filter, dateField: from ? 'lastMessage' : undefined }), take: MAX_EJEMPLOS });
       const total = r.total ?? r.items.length;
       if (!total) return { ...base, title: `Etiquetar «${tag.name}»`, blocked: 'No encontré contactos con eso.' };
-      return { ...base, title: `Etiquetar con «${tag.name}»`, count: total, examples: r.items.map(nombreDe), warnings: total > 5000 ? ['Son demasiados: afina la frase o hazlo por partes.'] : [], approved: total > 5000 ? null : { type: 'TAG_CONTACTS', tagId: tag.id, filter } };
+      return { ...base, title: `Etiquetar con «${tag.name}»`, count: total, examples: r.items.map(nombreDe), warnings: [...(sinFiltro ? ['No pusiste ningún filtro: son todos tus contactos.'] : []), ...(total > 5000 ? ['Son demasiados: afina la frase o hazlo por partes.'] : [])], approved: total > 5000 ? null : { type: 'TAG_CONTACTS', tagId: tag.id, filter } };
     }
 
     if (a.type === 'MOVE_STAGE') {
@@ -110,8 +113,14 @@ export class RedzyService {
       return { ...base, examples: [`${c.overdue} seguimientos vencidos`, `${c.today} seguimientos para hoy`, `${nuevos.total ?? 0} contactos nuevos`] };
     }
 
-    if (a.type === 'OPEN_BROADCAST') return { ...base, href: `/difusiones/nueva${a.text ? `?texto=${encodeURIComponent(a.text.slice(0, 1000))}` : ''}`, examples: a.text ? [a.text] : [], warnings: ['Redzy solo deja la difusión lista: tú la revisas y la envías o la programas.'] };
-    return { ...base, href: `/automatizaciones${a.description ? `?idea=${encodeURIComponent(a.description.slice(0, 400))}` : ''}`, examples: a.description ? [a.description] : [] };
+    if (a.type === 'OPEN_BROADCAST') {
+      const tag = a.tagName ? etiquetas.find((t) => norm(t.name) === norm(a.tagName!)) : undefined;
+      const query = new URLSearchParams({ ...(a.name ? { nombre: a.name } : {}), ...(tag ? { etiqueta: tag.id } : {}) }).toString();
+      const examples = [...(a.name ? [`Nombre: ${a.name}`] : []), ...(tag ? [`Audiencia: etiqueta «${tag.name}»`] : [])];
+      const warnings = ['Redzy solo deja la difusión lista: tú eliges la plantilla, la revisas y la envías o la programas.', ...(a.tagName && !tag ? [`No existe la etiqueta «${a.tagName}»: la audiencia la eliges tú.`] : [])];
+      return { ...base, href: `/difusiones/nueva${query ? `?${query}` : ''}`, examples, warnings };
+    }
+    return { ...base, href: `/automatizaciones/nueva${a.name ? `?nombre=${encodeURIComponent(a.name)}` : ''}`, examples: a.name ? [`Nombre: ${a.name}`] : [], warnings: ['Redzy abre el constructor con el nombre; los pasos del flujo los armas tú.'] };
   }
 
   /** Ejecuta lo que la persona aprobó con «Sí, hazlo». Solo la lista cerrada, con sus permisos. */

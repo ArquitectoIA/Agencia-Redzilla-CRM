@@ -12,12 +12,12 @@ export type PedirInput = z.infer<typeof pedirSchema>;
  * lo muestra en la vista previa y solo tras el «sí» de la persona lo ejecuta con sus permisos.
  */
 export const propuestaAccionSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('TAG_CONTACTS'), tagName: z.string().trim().min(1).max(60), search: z.string().trim().max(80).optional(), statuses: z.array(z.enum(ESTADOS)).max(4).optional(), withinDays: z.number().int().min(1).max(365).optional() }),
+  z.object({ type: z.literal('TAG_CONTACTS'), tagName: z.string().trim().min(1).max(60), fromTagName: z.string().trim().max(60).optional(), search: z.string().trim().max(80).optional(), statuses: z.array(z.enum(ESTADOS)).max(4).optional(), withinDays: z.number().int().min(1).max(365).optional() }),
   z.object({ type: z.literal('MOVE_STAGE'), fromStage: z.string().trim().min(1).max(60), toStage: z.string().trim().min(1).max(60) }),
   z.object({ type: z.literal('CREATE_FOLLOWUP'), title: z.string().trim().min(1).max(200), dueAt: z.string().datetime({ offset: true }), contactSearch: z.string().trim().max(80).optional() }),
   z.object({ type: z.literal('DAY_SUMMARY') }),
-  z.object({ type: z.literal('OPEN_BROADCAST'), text: z.string().trim().max(1000).optional() }),
-  z.object({ type: z.literal('OPEN_FLOW'), description: z.string().trim().max(400).optional() }),
+  z.object({ type: z.literal('OPEN_BROADCAST'), name: z.string().trim().max(80).optional(), tagName: z.string().trim().max(60).optional() }),
+  z.object({ type: z.literal('OPEN_FLOW'), name: z.string().trim().max(80).optional() }),
 ]);
 export type PropuestaAccion = z.infer<typeof propuestaAccionSchema>;
 
@@ -33,7 +33,7 @@ export type Propuesta = z.infer<typeof propuestaSchema>;
 /** Lo que el servidor ya resolvió (con ids de la cuenta) y que la persona aprobó con «Sí, hazlo». Lista cerrada. */
 export const ejecutarSchema = z.object({
   action: z.discriminatedUnion('type', [
-    z.object({ type: z.literal('TAG_CONTACTS'), tagId: z.string().min(1).max(64), filter: z.object({ search: z.string().max(80).optional(), statuses: z.array(z.enum(ESTADOS)).max(4).optional(), from: z.string().datetime({ offset: true }).optional() }) }),
+    z.object({ type: z.literal('TAG_CONTACTS'), tagId: z.string().min(1).max(64), filter: z.object({ tagIds: z.array(z.string().min(1).max(64)).max(5).optional(), search: z.string().max(80).optional(), statuses: z.array(z.enum(ESTADOS)).max(4).optional(), from: z.string().datetime({ offset: true }).optional() }) }),
     z.object({ type: z.literal('MOVE_STAGE'), fromStageId: z.string().min(1).max(64), toStageId: z.string().min(1).max(64) }),
     z.object({ type: z.literal('CREATE_FOLLOWUP'), title: z.string().trim().min(1).max(200), dueAt: z.string().datetime({ offset: true }), personId: z.string().min(1).max(64).optional() }),
   ]),
