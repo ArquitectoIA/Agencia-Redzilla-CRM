@@ -32,6 +32,7 @@ model User {
   refreshTokens           RefreshToken[]
   pushSubscriptions       PushSubscription[]
   notificationPreferences NotificationPreference[]
+  videosVistos            VideoVisto[]
   conversationStates      ConversationUserState[]
   viewPreferences         UserViewPreference[]
   savedViews              SavedView[]

@@ -1,0 +1,17 @@
+// Módulo ayuda (C5): qué videos de capacitación ya vio cada persona.
+
+/// Un video de «Aprende» que una persona marcó como visto. Es de la persona y de la cuenta activa.
+/// `videoId` es el id del video en el administrador (A7); no lleva llave a otra tabla porque esa lista es de A7.
+model VideoVisto {
+  id        String   @id @default(cuid())
+  accountId String
+  userId    String
+  videoId   String
+  createdAt DateTime @default(now())
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, userId, videoId])
+  @@index([accountId, userId])
+}

@@ -75,6 +75,7 @@ model Account {
   automations             Automation[]
   pushSubscriptions       PushSubscription[]
   notificationPreferences NotificationPreference[]
+  videosVistos            VideoVisto[]
   apiKeys                 ApiKey[]
   conversationStates      ConversationUserState[]
   viewPreferences         UserViewPreference[]
