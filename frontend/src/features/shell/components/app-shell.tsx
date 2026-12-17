@@ -55,7 +55,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { bloqueada } = useEstadoDelPlan();
   // La ayuda sigue abierta con la cuenta bloqueada (A4): quien no puede pagar todavía necesita poder pedir ayuda.
   const bloqueoVisible = bloqueada && !pathname.startsWith("/ayuda");
-  // Bienvenida (C1): primer ingreso de cada persona. Sale antes que el aviso de instalar la app, que espera a que se cierre.
+  // Bienvenida (C1): primer ingreso de cada persona. Sale antes que el aviso de instalar la app, que espera a que la persona la haya visto (también en Suscripción).
   const bienvenidaPendiente = useBienvenidaPendiente(bloqueada, pathname);
 
   // Sin red al abrir la app la sesión no se pierde: se queda cargando y se reintenta al volver la señal o la pestaña.
@@ -104,7 +104,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <>
           <RealtimeBridge />
           <AvisoDeLlamada />
-          {bienvenidaPendiente ? null : <PushBootstrap />}
+          {user.bienvenidaVista ? <PushBootstrap /> : null}
           <VistaSync />
         </>
       )}

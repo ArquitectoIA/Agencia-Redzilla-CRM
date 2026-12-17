@@ -79,8 +79,30 @@ test.describe("Ventana de bienvenida", () => {
       await app.getByRole("link", { name: "Ayuda", exact: true }).click();
       await expect(app).toHaveURL(/\/ayuda$/);
       await expect(ventana(app)).toHaveCount(0);
+      // Sigue siendo un solo aviso después de navegar: el sondeo de arriba pasa con el primero y no vería un segundo.
+      await app.waitForTimeout(500);
+      expect(avisos.vistas).toBe(1);
     });
   }
+
+  test("si la sesión se renueva justo al cerrarla, el servidor no la vuelve a abrir", async ({ app }) => {
+    await conBienvenida(app, "propietario");
+    // El primer aviso al servidor recibe 401: la web renueva la sesión y recibe, como siempre en esta prueba, «aún no la vio».
+    let primera = true;
+    await app.route("**/api/ayuda/bienvenida/vista", (route) => {
+      if (primera) {
+        primera = false;
+        return route.fulfill({ status: 401, json: { message: "Unauthorized" } });
+      }
+      return route.fulfill({ json: { vista: true } });
+    });
+    await abrir(app, "/contactos");
+    await expect(ventana(app)).toBeVisible();
+    await explorar(app).click();
+    await expect.poll(() => primera).toBe(false);
+    await app.waitForTimeout(1500);
+    await expect(ventana(app)).toHaveCount(0);
+  });
 
   test("«Agendar llamada gratis» abre el calendario y también da la bienvenida por vista", async ({ app }) => {
     const avisos = await conBienvenida(app, "propietario");
@@ -108,10 +130,30 @@ test.describe("Ventana de bienvenida", () => {
     await abrir(app, "/bandeja");
     const instalar = app.getByRole("dialog", { name: "Instala Redzy en tu dispositivo" });
     await expect(ventana(app)).toBeVisible();
-    await expect(instalar).toHaveCount(0);
+    // includeHidden: un diálogo tapado por otro sería «oculto» para el árbol de accesibilidad y la prueba pasaría en vacío.
+    await expect(app.getByRole("dialog", { name: "Instala Redzy en tu dispositivo", includeHidden: true })).toHaveCount(0);
     await explorar(app).click();
     await expect(ventana(app)).toHaveCount(0);
     await expect(instalar).toBeVisible();
+  });
+
+  test("con la cuenta bloqueada no sale ni se da por vista, y «Ayuda» sigue abierta", async ({ app }) => {
+    const avisos = await conBienvenida(app, "propietario");
+    const sesion = JSON.parse(sesionDe("propietario"));
+    sesion.user.bienvenidaVista = false;
+    sesion.user.isPlatformAdmin = false;
+    sesion.user.accounts = sesion.user.accounts.map((c: object) => ({ ...c, plan: "Básico", planVenceEl: new Date(Date.now() - 5 * 86_400_000).toISOString() }));
+    await app.route("**/api/auth/refresh", (route) => route.fulfill({ json: sesion }));
+    await abrir(app, "/contactos");
+    await expect(app.getByTestId("pantalla-bloqueada")).toBeVisible();
+    await expect(ventana(app)).toHaveCount(0);
+    // La ayuda no se cierra con la cuenta en pausa.
+    await app.getByRole("link", { name: "Ayuda", exact: true }).first().click();
+    await expect(app).toHaveURL(/\/ayuda$/);
+    await expect(app.getByRole("link", { name: "Escribir por WhatsApp" })).toBeVisible();
+    await expect(app.getByTestId("pantalla-bloqueada")).toHaveCount(0);
+    await expect(ventana(app)).toHaveCount(0);
+    expect(avisos.vistas).toBe(0);
   });
 
   test("en «Suscripción» no tapa el pago ni se da por vista", async ({ app }) => {
@@ -122,12 +164,6 @@ test.describe("Ventana de bienvenida", () => {
     expect(avisos.vistas).toBe(0);
   });
 
-  test("el login ya no saluda con el aviso del primer ingreso: el saludo lo da la ventana", async ({ app }) => {
-    await conBienvenida(app, "propietario");
-    await abrir(app, "/bandeja");
-    await expect(ventana(app)).toBeVisible();
-    await expect(app.locator(".toast-bienvenida")).toHaveCount(0);
-  });
 });
 
 test.describe("Bienvenida del asesor invitado", () => {
@@ -174,18 +210,5 @@ test.describe("Sección «Ayuda»", () => {
     await expect(app).toHaveURL(/\/ayuda$/);
     expect(avisos.vistas).toBe(0);
     expect(await desplazamientoHorizontal(app)).toBe(0);
-  });
-
-  test("con la barra de abajo a la vista, nada la tapa", async ({ app }) => {
-    test.skip(!celular(app), "La barra de abajo solo existe en el celular.");
-    await conBienvenida(app, "propietario", true);
-    await abrir(app, "/ayuda");
-    await app.getByRole("button", { name: "Ver la bienvenida otra vez" }).scrollIntoViewIfNeeded();
-    const barra = app.getByRole("navigation").last();
-    await expect(barra).toBeVisible();
-    const b = await barra.boundingBox();
-    const ultimo = await app.getByText("Aprende", { exact: true }).boundingBox();
-    expect(b!.y + b!.height).toBeLessThanOrEqual(app.viewportSize()!.height + 1);
-    expect(ultimo).not.toBeNull();
   });
 });

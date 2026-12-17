@@ -29,6 +29,8 @@ En el primer ingreso Redzy saluda por el nombre y ofrece tres caminos: el tour, 
 ## Evidencia
 - Backend: `pnpm lint` sin errores, `pnpm test` 3146 pruebas, `pnpm build`.
 - Frontend: `pnpm lint` sin errores, `pnpm build`, Playwright de bienvenida y ayuda.
+- Migración comprobada a mano sobre una base con 7 usuarios: los 7 quedan con la bienvenida vista y un usuario nuevo queda sin ver.
+- Revisión de 3 revisores (corrección, seguridad, pruebas): corregido que una renovación de sesión reabría la bienvenida (la marca solo sube, nunca baja) y que el aviso de instalar podía salir antes de verla en Suscripción; se añadieron pruebas de cuenta bloqueada, de la renovación y de la migración; se quitó una prueba que no podía fallar.
 - Capturas a 375 y 1366 px: `c1-bienvenida-capturas/`.
 - Falla ya existente, no de C1: `prueba-de-5-dias.spec.ts` «vencida dice Prueba vencida» espera un redirect a `/suscripcion` que A4 quitó.
 
