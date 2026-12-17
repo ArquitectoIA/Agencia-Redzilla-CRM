@@ -16,7 +16,7 @@ En el primer ingreso Redzy saluda por el nombre y ofrece tres caminos: el tour, 
 ## Decisiones (persona responsable, 2026-12-17)
 - «Agendar llamada gratis» abre un enlace a un calendario de Google Meet (`NEXT_PUBLIC_LLAMADA_URL`).
 - La bienvenida sale una vez por persona.
-- Migración `20270102090000_c1_bienvenida`: columna `bienvenidaVistaAt`; a quien ya existe se le da por vista.
+- Migración `20270102100000_c1_bienvenida`: columna `bienvenidaVistaAt`; a quien ya existe se le da por vista.
 
 ## Lista
 - [x] Marca por persona y endpoint (otra persona no la toca) — Vitest `bienvenida.service.spec.ts` (3) y e2e `test/bienvenida.e2e-spec.ts` (3, contra la base).
@@ -31,6 +31,8 @@ En el primer ingreso Redzy saluda por el nombre y ofrece tres caminos: el tour, 
 - Frontend: `pnpm lint` sin errores, `pnpm build`, Playwright de bienvenida y ayuda.
 - Migración comprobada a mano sobre una base con 7 usuarios: los 7 quedan con la bienvenida vista y un usuario nuevo queda sin ver.
 - Revisión de 3 revisores (corrección, seguridad, pruebas): corregido que una renovación de sesión reabría la bienvenida (la marca solo sube, nunca baja) y que el aviso de instalar podía salir antes de verla en Suscripción; se añadieron pruebas de cuenta bloqueada, de la renovación y de la migración; se quitó una prueba que no podía fallar.
+- Tras traer `desarrollo` (A7): migración renombrada para quedar después de la de A7 y probada en una base limpia; backend 3170 pruebas; Playwright a 375 y 1366 px; la prueba de A7 «número del panel en Ayuda» se adaptó a la página. Segunda revisión de 3 revisores sobre lo nuevo, sin pendientes.
+- Límite conocido: el botón de la llamada, cuando `NEXT_PUBLIC_LLAMADA_URL` no está definida, cae a WhatsApp con el número del panel; esa rama no tiene prueba de pantalla porque la variable se fija al compilar.
 - Capturas a 375 y 1366 px: `c1-bienvenida-capturas/`.
 - Falla ya existente, no de C1: `prueba-de-5-dias.spec.ts` «vencida dice Prueba vencida» espera un redirect a `/suscripcion` que A4 quitó.
 
