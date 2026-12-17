@@ -199,6 +199,12 @@ export class UsersService {
     return { presence };
   }
 
+  /** Personas del equipo de la plataforma (administradores de plataforma), sin filtrar por cuenta: A7 les avisa del grupo de soporte. */
+  async platformAdminIds(): Promise<string[]> {
+    const filas = await this.prisma.user.findMany({ where: { isPlatformAdmin: true }, select: { id: true } });
+    return filas.map((f) => f.id);
+  }
+
   /** Asesores activos de la cuenta, para el reparto. */
   advisorsForRouting(accountId: string) {
     return this.prisma.membership.findMany({

@@ -6,6 +6,7 @@ import {
   KeyRound,
   Contact,
   Gauge,
+  Headset,
   Inbox,
   KanbanSquare,
   LineChart,
@@ -102,6 +103,7 @@ export const PLATFORM_NAV: NavItem[] = [
   { href: "/admin/empresas", label: "Empresas", icon: Building2 },
   { href: "/admin/consumo-ia", label: "Consumo IA", icon: Coins },
   { href: "/admin/ia-plataforma", label: "IA de la plataforma", icon: KeyRound },
+  { href: "/admin/soporte", label: "Soporte", icon: Headset },
 ];
 
 /** Nombre de la sección donde está la persona (para la barra de arriba); `undefined` si la ruta no es del menú. */

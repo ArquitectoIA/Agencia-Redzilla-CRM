@@ -60,6 +60,16 @@ export class TenancyService {
     return (await this.prisma.account.count({ where: { id: accountId, agency: { slug: AGENCIA_DE_REGISTRO.slug } } })) > 0;
   }
 
+  /** Nombre y plan de unas cuentas (para quien necesita mostrarlas sin tocar la tabla: soporte, A7). */
+  nombresDe(ids: string[]) {
+    if (ids.length === 0) return Promise.resolve([] as { id: string; name: string; plan: string }[]);
+    return this.prisma.account.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, plan: true } });
+  }
+
+  async existe(accountId: string): Promise<boolean> {
+    return (await this.prisma.account.count({ where: { id: accountId } })) > 0;
+  }
+
   async listAccounts(agencyId?: string) {
     const since = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
     const accounts = await this.prisma.account.findMany({

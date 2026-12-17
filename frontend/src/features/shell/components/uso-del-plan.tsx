@@ -6,6 +6,7 @@ import { Aviso, Card, Skeleton } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import type { ClaveDeLimite, NivelDeUso, UsoDeLimite } from "../api/billing.service";
 import { useUsoDelPlan } from "../hooks/use-cobro";
+import { useNumeroSoporte } from "../hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "../soporte";
 
 const NOMBRE: Record<ClaveDeLimite, { titulo: string; frase: string; unidad: string }> = {
@@ -57,6 +58,7 @@ function Barra({ uso }: { uso: UsoDeLimite }) {
 export function UsoDelPlan() {
   const { data, isLoading, isError } = useUsoDelPlan();
   const cuenta = useActiveAccount();
+  const numeroSoporte = useNumeroSoporte();
   if (isError) return null;
   const llenos = data?.limits.filter((l) => l.level === "full") ?? [];
   const casi = data?.limits.filter((l) => l.level === "warning") ?? [];
@@ -84,7 +86,7 @@ export function UsoDelPlan() {
             <ul className="space-y-5">{data.limits.map((l) => <Barra key={l.key} uso={l} />)}</ul>
             {llenos.length || casi.length ? (
               <Button asChild size="lg" className="min-h-11 w-full sm:w-auto">
-                <a href={enlaceDeAyuda(cuenta?.name)} target="_blank" rel="noopener noreferrer">
+                <a href={enlaceDeAyuda(cuenta?.name, numeroSoporte)} target="_blank" rel="noopener noreferrer">
                   <LifeBuoy /> Escribir a asistencia
                 </a>
               </Button>

@@ -33,6 +33,7 @@ import { RemindersModule } from './modules/reminders/reminders.module.js';
 import { ContactsModule } from './modules/contacts/contacts.controller.js';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { SoporteModule } from './modules/soporte/soporte.module.js';
 import { AyudaModule } from './modules/ayuda/ayuda.module.js';
 import { PublicApiModule } from './modules/public-api/public-api.module.js';
 import { BroadcastsModule } from './modules/broadcasts/broadcasts.module.js';
@@ -73,6 +74,7 @@ import { BroadcastsModule } from './modules/broadcasts/broadcasts.module.js';
     AnalyticsModule,
     NotificationsModule,
     AyudaModule,
+    SoporteModule,
     PublicApiModule,
     BroadcastsModule,
   ],

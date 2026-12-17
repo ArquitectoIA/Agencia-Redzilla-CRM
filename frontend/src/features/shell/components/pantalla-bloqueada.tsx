@@ -11,6 +11,7 @@ import { useActiveAccount } from "@/features/auth/store/session.store";
 import { usePagar, useResumenDeCobro } from "../hooks/use-cobro";
 import { useDesconectarWhatsApp, useWhatsAppConectados } from "../hooks/use-desconectar";
 import { esPlanDemo, PRECIO_MENSUAL_COP, pesos } from "../planes";
+import { useNumeroSoporte } from "../hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "../soporte";
 import { VueltaDeBold } from "./suscripcion-page";
 
@@ -22,6 +23,7 @@ const fecha = (iso: string) => new Date(iso).toLocaleDateString("es-CO", { day: 
  */
 export function PantallaBloqueada() {
   const cuenta = useActiveAccount();
+  const numeroSoporte = useNumeroSoporte();
   const resumen = useResumenDeCobro();
   const pagar = usePagar();
   const conectados = useWhatsAppConectados();
@@ -59,7 +61,7 @@ export function PantallaBloqueada() {
           </Button>
         ) : null}
         <Button asChild size="lg" className="w-full">
-          <a href={enlaceDeAyuda(cuenta?.name)} target="_blank" rel="noopener noreferrer">
+          <a href={enlaceDeAyuda(cuenta?.name, numeroSoporte)} target="_blank" rel="noopener noreferrer">
             <LifeBuoy /> Escribir a asistencia
           </a>
         </Button>

@@ -172,3 +172,27 @@ describe('PushService: estado de avisos del equipo', () => {
     expect((await as(() => service.membersStatus())).enabled).toBe(false);
   });
 });
+
+describe('PushService: avisar a una persona en todas sus cuentas (A7)', () => {
+  it('llega a los dispositivos de la persona suscritos desde cualquier cuenta, y a nadie más', async () => {
+    const { service, client, prisma } = build();
+    prisma.pushSubscription.findMany.mockImplementation(async ({ where }: { where: { accountId?: string; userId: string } }) =>
+      [
+        { id: 's1', accountId: 'a1', userId: 'p1', endpoint: 'https://push.example/1', keysEncrypted: crypto.encrypt(JSON.stringify(KEYS)) },
+        { id: 's2', accountId: 'a2', userId: 'p1', endpoint: 'https://push.example/2', keysEncrypted: crypto.encrypt(JSON.stringify(KEYS)) },
+        { id: 's3', accountId: 'a1', userId: 'otro', endpoint: 'https://push.example/3', keysEncrypted: crypto.encrypt(JSON.stringify(KEYS)) },
+      ].filter((r) => r.userId === where.userId && (where.accountId === undefined || r.accountId === where.accountId)),
+    );
+    const r = await service.sendToUserEverywhere('p1', PAYLOAD);
+    expect(r).toEqual({ sent: 2, removed: 0 });
+    expect(client.send.mock.calls.map((c: unknown[]) => (c[0] as { endpoint: string }).endpoint).sort()).toEqual(['https://push.example/1', 'https://push.example/2']);
+    // El filtro de la consulta NO lleva cuenta, pero sí la persona.
+    expect(prisma.pushSubscription.findMany).toHaveBeenCalledWith({ where: { userId: 'p1' } });
+  });
+
+  it('con los avisos apagados no envía nada', async () => {
+    const { service, client } = build({ enabled: false });
+    expect(await service.sendToUserEverywhere('p1', PAYLOAD)).toEqual({ sent: 0, removed: 0 });
+    expect(client.send).not.toHaveBeenCalled();
+  });
+});
