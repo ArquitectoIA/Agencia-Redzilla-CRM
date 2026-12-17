@@ -6,6 +6,12 @@ import { useSession } from "@/features/auth/store/session.store";
 import { refreshSession } from "@/lib/api/client";
 import { settingsService, type AjustesLlamada } from "../api/settings.service";
 
+/** B1 · Datos públicos para abrir el asistente de Meta; solo se piden cuando la hoja está abierta. */
+export function useConfigGuiada(abierta: boolean) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["config-guiada", acc], queryFn: settingsService.configGuiada, enabled: !!acc && abierta, staleTime: 5 * 60_000 });
+}
+
 export function useChannels() {
   const acc = useSession((s) => s.activeAccountId);
   return useQuery({ queryKey: ["channels", acc], queryFn: settingsService.channels, enabled: !!acc, staleTime: 60_000 });
@@ -54,6 +60,11 @@ export function useSettingsMutations() {
         toast.success("Canal conectado");
       },
       onError: (e) => toast.error(e.message),
+    }),
+    conectarGuiada: useMutation({
+      mutationFn: settingsService.conectarGuiada,
+      gcTime: 0, // lleva el código de un solo uso de Meta: no se queda en memoria
+      onSuccess: () => qc.invalidateQueries({ queryKey: ["channels", acc] }),
     }),
     updateChannel: useMutation({
       mutationFn: (v: { id: string; name?: string; status?: "CONNECTED" | "DISCONNECTED"; accessToken?: string; wabaId?: string }) => settingsService.updateChannel(v.id, v),

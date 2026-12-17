@@ -1,16 +1,15 @@
 import { ListChecks } from "lucide-react";
 
 const PASOS = [
-  "Ten a la mano el número de WhatsApp Business que vas a conectar y entra a tu cuenta de Meta.",
-  "Toca «Conectar un canal» y elige WhatsApp.",
-  "Ponle un nombre que tu equipo reconozca, como «WhatsApp Ventas».",
-  "Sigue las indicaciones de Meta y da permiso a Redzy.",
-  "Escribe un mensaje de prueba a ese número y mira que llegue a la bandeja.",
+  "Ten a la mano tu número de WhatsApp y entra a tu cuenta de Facebook.",
+  "En Ajustes → Canales, toca «Conectar WhatsApp». Se abre una ventana de Meta (la empresa de WhatsApp).",
+  "Inicia sesión, elige o crea tu cuenta de WhatsApp Business y tu número, y confirma el código que Meta te envía.",
+  "Vuelve a Redzy: verás tu número como «Conectado». No copias ni pegas nada.",
+  "Escribe «hola» a ese número y mira que llegue a la bandeja.",
 ];
 
 /**
- * Tutorial paso a paso de «Conectar WhatsApp». Es una pieza suelta: entra a la ventana de conectar cuando B1 la renueve,
- * y mientras tanto se muestra en «Aprende».
+ * Tutorial paso a paso de «Conectar WhatsApp». Es la misma pieza en «Conectar WhatsApp» (B1) y en «Aprende»: un solo tutorial, siempre al día.
  */
 export function TutorialConexion({ className }: { className?: string }) {
   return (
