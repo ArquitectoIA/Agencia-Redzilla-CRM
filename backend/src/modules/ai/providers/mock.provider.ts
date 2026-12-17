@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { withoutCrmContext } from '../agent.quotes.js';
+import { proponerComoRedzy } from './mock-redzy.js';
 import { AiProviderError, type AiCallInput, type AiCallResult, type AiProvider } from './ai-provider.js';
 
 /**
@@ -13,6 +14,13 @@ export class MockProvider implements AiProvider {
 
   async call<T>(input: AiCallInput<T>): Promise<AiCallResult<T>> {
     if (input.model === 'mock-fail') throw new AiProviderError('Fallo simulado del modelo principal', this.name);
+    // Redzy, la asistente (D1): responde en su formato, no como agente de ventas.
+    if (input.system.includes('REDZY_ASISTENTE')) {
+      const frase = input.messages.filter((m) => m.role === 'user').at(-1)?.content ?? '';
+      const propuesta = proponerComoRedzy(input.system, frase);
+      const text = JSON.stringify(propuesta);
+      return { text, data: input.schema ? (input.schema.parse(propuesta) as T) : undefined, inputTokens: Math.ceil((input.system.length + frase.length) / 4), outputTokens: Math.ceil(text.length / 4), cachedTokens: 0 };
+    }
     // El contexto del CRM va pegado al primer mensaje: no es algo que haya dicho el cliente.
     const said = input.messages.filter((m) => m.role === 'user').map((m) => withoutCrmContext(m.content));
     const lastUser = said.at(-1) ?? '';

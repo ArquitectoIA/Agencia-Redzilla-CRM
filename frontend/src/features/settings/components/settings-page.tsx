@@ -272,14 +272,9 @@ function ChannelsTab() {
           description="Los números de WhatsApp y el chat web de tu cuenta. Todos llegan a la misma bandeja."
           action={
             puedeEditar && data?.length ? (
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="primary" className="min-h-11 sm:min-h-0" onClick={() => setConectandoWhatsapp(true)}>
-                  <Plus /> Conectar WhatsApp
-                </Button>
-                <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-0" onClick={() => setConectando(true)}>
-                  <Plus /> Conectar canal
-                </Button>
-              </div>
+              <Button size="sm" variant="primary" className="min-h-11 sm:min-h-0" onClick={() => setConectandoWhatsapp(true)}>
+                <Plus /> Conectar WhatsApp
+              </Button>
             ) : null
           }
         />
@@ -298,7 +293,7 @@ function ChannelsTab() {
             compact
             title="Aún no hay canales conectados"
             description="Conecta un número de WhatsApp o el chat web para empezar a recibir mensajes en la bandeja."
-            action={puedeEditar ? (<div className="flex flex-wrap justify-center gap-2"><Button variant="primary" className="min-h-11" onClick={() => setConectandoWhatsapp(true)}><Plus /> Conectar WhatsApp</Button><Button variant="secondary" className="min-h-11" onClick={() => setConectando(true)}><Plus /> Conectar el primer canal</Button></div>) : null}
+            action={puedeEditar ? (<Button variant="primary" className="min-h-11" onClick={() => setConectandoWhatsapp(true)}><Plus /> Conectar WhatsApp</Button>) : null}
           />
         ) : (
           <ul className="p-2">
@@ -342,6 +337,17 @@ function ChannelsTab() {
             ))}
           </ul>
         )}
+        {puedeEditar ? (
+          <details className="border-t border-border px-5 text-[13px]">
+            <summary className="min-h-11 cursor-pointer py-3 font-medium">Avanzado</summary>
+            <div className="space-y-2 pb-3">
+              <p className="text-[12px] text-muted">Para conexiones hechas a mano con el ID del número y el token de Meta, un número de prueba o el chat web. Si puedes, usa «Conectar WhatsApp».</p>
+              <Button size="sm" variant="secondary" className="min-h-11" onClick={() => setConectando(true)}>
+                <Plus /> Conectar con ID y token
+              </Button>
+            </div>
+          </details>
+        ) : null}
         <details className="border-t border-border px-5 py-3 text-[12px] text-muted">
           <summary className="cursor-pointer font-medium">Datos técnicos</summary>
           <p className="mt-2 break-words">

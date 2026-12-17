@@ -2,7 +2,7 @@
 
 import "@xyflow/react/dist/style.css";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
   addEdge,
@@ -134,7 +134,9 @@ function Builder({ id, automation }: { id: string; automation?: Automation }) {
   const { data: pipelines } = usePipelines();
   const { data: templates } = useTemplates();
   const { data: sequences } = useSequences();
-  const [name, setName] = useState(automation?.name ?? "Nueva automatización");
+  // Redzy abre el constructor con el nombre ya puesto (D1).
+  const enlace = useSearchParams();
+  const [name, setName] = useState(automation?.name ?? (isNew ? enlace.get("nombre")?.slice(0, 80) : null) ?? "Nueva automatización");
   const [trigger, setTrigger] = useState<AutomationTrigger>(automation?.trigger ?? { type: "MESSAGE_RECEIVED", keywords: [] });
   const [isActive, setIsActive] = useState(automation?.isActive ?? false);
   const [nodes, setNodes, onNodesChange] = useNodesState<FlowNode>(
