@@ -9,6 +9,7 @@ import { useActiveAccount } from "@/features/auth/store/session.store";
 import { Aprende } from "@/features/ayuda/components/aprende";
 import { cn } from "@/lib/utils";
 import { esPlanDemo } from "../planes";
+import { useNumeroSoporte } from "../hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "../soporte";
 
 /** En el celular la ventana sube desde abajo, a todo el ancho, con un «Cerrar» del tamaño del dedo. */
@@ -26,6 +27,7 @@ export const IconoDeAyuda = ({ className }: { className?: string }) => <MessageC
  */
 export function BotonAyuda({ className, children }: { className?: string; children: ReactNode }) {
   const cuenta = useActiveAccount();
+  const numeroSoporte = useNumeroSoporte();
   const [abierto, setAbierto] = useState(false);
   const pago = Boolean(cuenta?.plan) && !esPlanDemo(cuenta?.plan);
   const grupo = cuenta?.grupoSoporteUrl?.startsWith("https://chat.whatsapp.com/") ? cuenta.grupoSoporteUrl : null;
@@ -37,7 +39,7 @@ export function BotonAyuda({ className, children }: { className?: string; childr
       <Dialog open={abierto} onOpenChange={setAbierto} title="Ayuda" description="Escríbenos por WhatsApp. El mensaje ya lleva el nombre de tu cuenta." className={HOJA}>
         <div className="flex flex-col gap-3">
           <Button asChild variant="primary" size="lg">
-            <a href={enlaceDeAyuda(cuenta?.name)} target="_blank" rel="noopener noreferrer">
+            <a href={enlaceDeAyuda(cuenta?.name, numeroSoporte)} target="_blank" rel="noopener noreferrer">
               <IconoWhatsApp className="size-4" /> Escribir por WhatsApp
             </a>
           </Button>

@@ -7,6 +7,7 @@ import { CreditCard, LifeBuoy, LogOut, User, Zap } from "lucide-react";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useCerrarSesion } from "../hooks/use-cerrar-sesion";
+import { useNumeroSoporte } from "../hooks/use-numero-soporte";
 import { enlaceDeSoporte } from "../soporte";
 
 /** Insignia del plan: «Profesional» es PRO y «Básico» es API; otros nombres de plan no llevan insignia. */
@@ -33,6 +34,7 @@ export function PerfilMenu({
   "aria-label"?: string;
 }) {
   const insignia = insigniaDePlan(useActiveAccount()?.plan);
+  const numeroSoporte = useNumeroSoporte();
   const cerrarSesion = useCerrarSesion();
   const router = useRouter();
   return (
@@ -55,7 +57,7 @@ export function PerfilMenu({
             </span>
           ) : null}
         </DropdownItem>
-        <DropdownItem onSelect={() => window.open(enlaceDeSoporte(), "_blank", "noopener,noreferrer")} className={fila}>
+        <DropdownItem onSelect={() => window.open(enlaceDeSoporte(undefined, numeroSoporte), "_blank", "noopener,noreferrer")} className={fila}>
           <LifeBuoy />
           Soporte
         </DropdownItem>
