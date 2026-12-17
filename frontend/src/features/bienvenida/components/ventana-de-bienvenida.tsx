@@ -8,6 +8,7 @@ import { useActiveAccount, useSession } from "@/features/auth/store/session.stor
 import { cn } from "@/lib/utils";
 import { enlaceDeLlamada } from "../enlaces";
 import { useMarcarBienvenidaVista } from "../hooks/use-bienvenida";
+import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
 import { TOUR_DISPONIBLE } from "../tour";
 
 /** Botón grande de la bienvenida: 56 px de alto, uno debajo del otro (nunca menos de los 44 px del dedo). */
@@ -22,6 +23,7 @@ const GRANDE = "h-14 w-full text-base";
 export function VentanaDeBienvenida({ open, onCerrar }: { open: boolean; onCerrar: () => void }) {
   const nombre = useSession((s) => s.user?.name.trim().split(/\s+/)[0] ?? "");
   const rol = useActiveAccount()?.role;
+  const numeroSoporte = useNumeroSoporte();
   const completa = rol === "OWNER" || rol === "ADMIN";
 
   return (
@@ -65,7 +67,7 @@ export function VentanaDeBienvenida({ open, onCerrar }: { open: boolean; onCerra
               ) : null}
               {completa ? (
                 <Button asChild variant="secondary" className={GRANDE}>
-                  <a href={enlaceDeLlamada()} target="_blank" rel="noopener noreferrer" onClick={onCerrar}>
+                  <a href={enlaceDeLlamada(numeroSoporte)} target="_blank" rel="noopener noreferrer" onClick={onCerrar}>
                     <CalendarCheck className="size-5" /> Agendar llamada gratis
                   </a>
                 </Button>

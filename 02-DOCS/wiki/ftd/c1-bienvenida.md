@@ -16,7 +16,7 @@ En el primer ingreso Redzy saluda por el nombre y ofrece tres caminos: el tour, 
 ## Decisiones (persona responsable, 2026-12-17)
 - «Agendar llamada gratis» abre un enlace a un calendario de Google Meet (`NEXT_PUBLIC_LLAMADA_URL`).
 - La bienvenida sale una vez por persona.
-- Migración `20270102090000_c1_bienvenida`: columna `bienvenidaVistaAt`; a quien ya existe se le da por vista.
+- Migración `20270102100000_c1_bienvenida`: columna `bienvenidaVistaAt`; a quien ya existe se le da por vista.
 
 ## Lista
 - [x] Marca por persona y endpoint (otra persona no la toca) — Vitest `bienvenida.service.spec.ts` (3) y e2e `test/bienvenida.e2e-spec.ts` (3, contra la base).

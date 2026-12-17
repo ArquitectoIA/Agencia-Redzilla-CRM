@@ -9,6 +9,7 @@ import { IconoWhatsApp } from "@/features/auth/components/canal-icons";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { VentanaDeBienvenida } from "@/features/bienvenida/components/ventana-de-bienvenida";
 import { esPlanDemo } from "@/features/shell/planes";
+import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "@/features/shell/soporte";
 import { Aprende } from "./aprende";
 
@@ -19,6 +20,7 @@ import { Aprende } from "./aprende";
  */
 export function AyudaPage() {
   const cuenta = useActiveAccount();
+  const numeroSoporte = useNumeroSoporte();
   const [bienvenida, setBienvenida] = useState(false);
   const pago = Boolean(cuenta?.plan) && !esPlanDemo(cuenta?.plan);
   const grupo = cuenta?.grupoSoporteUrl?.startsWith("https://chat.whatsapp.com/") ? cuenta.grupoSoporteUrl : null;
@@ -31,7 +33,7 @@ export function AyudaPage() {
         <CardHeader title="Escríbenos" description="El mensaje ya lleva el nombre de tu cuenta." />
         <div className="flex flex-col gap-3 px-5 py-4">
           <Button asChild variant="primary" size="lg" className="h-12 sm:w-fit">
-            <a href={enlaceDeAyuda(cuenta?.name)} target="_blank" rel="noopener noreferrer">
+            <a href={enlaceDeAyuda(cuenta?.name, numeroSoporte)} target="_blank" rel="noopener noreferrer">
               <IconoWhatsApp className="size-4" /> Escribir por WhatsApp
             </a>
           </Button>
