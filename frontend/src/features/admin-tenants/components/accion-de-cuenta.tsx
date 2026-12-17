@@ -13,8 +13,12 @@ export type TipoDeAccion = "extender" | "activar" | "suspender";
 /** Mínimo de letras del motivo: el servidor pide lo mismo (tenancy.schemas.ts). */
 export const MOTIVO_MINIMO = 5;
 
-/** Un mes después de hoy, como AAAA-MM-DD: la fecha que ya viene escrita en «Activar» para quien paga un mes. */
-function dentroDeUnMes() {
+/**
+ * La fecha que ya viene escrita en «Activar»: si la cuenta tiene una fecha por llegar se parte de esa (no se acorta lo pagado sin querer);
+ * si no, un mes después de hoy.
+ */
+function fechaInicial(planVenceEl: string | null) {
+  if (planVenceEl && new Date(planVenceEl).getTime() > Date.now()) return planVenceEl.slice(0, 10);
   const d = new Date();
   d.setUTCMonth(d.getUTCMonth() + 1);
   return d.toISOString().slice(0, 10);
@@ -31,8 +35,13 @@ export function AccionDeCuenta({ tipo, cuenta, onClose }: { tipo: TipoDeAccion; 
   const { suspend, extendTrial, activate } = useAdminMutations();
   const [motivo, setMotivo] = useState("");
   const [dias, setDias] = useState("5");
-  const [hasta, setHasta] = useState(dentroDeUnMes);
+  const [hasta, setHasta] = useState(() => fechaInicial(cuenta.planVenceEl));
+  // El momento en que se abrió la ventana: no se llama a Date.now() al pintar.
+  const [abiertaEn] = useState(() => Date.now());
 
+  // Si la fecha escrita es anterior a la que ya tiene por llegar, se acorta lo que la cuenta ya pagó: se avisa antes de confirmar.
+  const vigenteHasta = cuenta.planVenceEl && new Date(cuenta.planVenceEl).getTime() > abiertaEn ? cuenta.planVenceEl.slice(0, 10) : null;
+  const acorta = tipo === "activar" && !!hasta && !!vigenteHasta && hasta < vigenteHasta;
   const diasNumero = Number(dias);
   const diasValidos = Number.isInteger(diasNumero) && diasNumero >= 1 && diasNumero <= 30;
   const motivoValido = motivo.trim().length >= MOTIVO_MINIMO;
@@ -78,6 +87,11 @@ export function AccionDeCuenta({ tipo, cuenta, onClose }: { tipo: TipoDeAccion; 
           <Field label="Activa hasta" hint="Fecha de renovación: el día que llegue sin pago, la cuenta se bloquea.">
             <Input aria-label="Activa hasta" type="date" className="h-11 text-base" value={hasta} onChange={(e) => setHasta(e.target.value)} />
           </Field>
+        ) : null}
+        {acorta ? (
+          <p role="note" data-testid="aviso-acorta" className="rounded-lg bg-warning/10 px-3 py-2 text-[13px] text-foreground">
+            Esa fecha es anterior a la que la cuenta ya tiene ({fechaCorta(cuenta.planVenceEl)}): acortas lo que ya pagó. Si es lo que quieres, explícalo en el motivo.
+          </p>
         ) : null}
         <Field label="Motivo" hint={`Queda en la auditoría con tu nombre. Mínimo ${MOTIVO_MINIMO} letras.`}>
           <Textarea aria-label="Motivo" className="text-base" rows={3} maxLength={300} enterKeyHint="done" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: pagó por transferencia el 12 de enero" />

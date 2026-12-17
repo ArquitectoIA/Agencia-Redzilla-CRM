@@ -34,6 +34,10 @@ describe('esquemas de las acciones del equipo (A6)', () => {
     expect(suspenderCuentaSchema.safeParse({}).success).toBe(false);
     expect(suspenderCuentaSchema.safeParse({ motivo: '   ' }).success).toBe(false);
     expect(suspenderCuentaSchema.safeParse({ motivo: 'ok' }).success).toBe(false);
+    // El borde: 4 letras no alcanzan, 5 sí.
+    expect(suspenderCuentaSchema.safeParse({ motivo: 'abcd' }).success).toBe(false);
+    expect(suspenderCuentaSchema.safeParse({ motivo: 'abcde' }).success).toBe(true);
+    expect(suspenderCuentaSchema.safeParse({ motivo: 'a'.repeat(301) }).success).toBe(false);
     expect(suspenderCuentaSchema.parse({ motivo: '  Contracargo del pago  ' })).toEqual({ motivo: 'Contracargo del pago' });
   });
 
@@ -43,6 +47,9 @@ describe('esquemas de las acciones del equipo (A6)', () => {
     expect(extenderPruebaSchema.safeParse({ dias: 31, motivo }).success).toBe(false);
     expect(extenderPruebaSchema.safeParse({ dias: 2.5, motivo }).success).toBe(false);
     expect(extenderPruebaSchema.parse({ dias: 7, motivo })).toEqual({ dias: 7, motivo });
+    // Los dos bordes válidos.
+    expect(extenderPruebaSchema.safeParse({ dias: 1, motivo }).success).toBe(true);
+    expect(extenderPruebaSchema.safeParse({ dias: 30, motivo }).success).toBe(true);
   });
 
   it('activar pide una fecha AAAA-MM-DD', () => {
@@ -86,7 +93,7 @@ describe('activar hasta una fecha', () => {
     const { service, update, logPlatform } = build({ id: 'a1', status: 'ACTIVE', plan: 'Demo', planVenceEl: en(1) });
     await service.activarCuenta('a1', '2027-03-01', 'Pagó por transferencia', 'op1', ahora);
     expect(update).toHaveBeenCalledWith({ where: { id: 'a1' }, data: { status: 'ACTIVE', plan: 'Básico', planVenceEl: new Date('2027-03-01T12:00:00.000Z'), pruebaAvisoDia: 0 } });
-    expect(logPlatform).toHaveBeenCalledWith('op1', 'account.activated', 'Account', 'a1', 'a1', { motivo: 'Pagó por transferencia', hasta: '2027-03-01', plan: 'Básico', estadoAntes: 'EN_PRUEBA' });
+    expect(logPlatform).toHaveBeenCalledWith('op1', 'account.activated', 'Account', 'a1', 'a1', { motivo: 'Pagó por transferencia', hasta: '2027-03-01', plan: 'Básico', estadoAntes: 'EN_PRUEBA', venciaAntes: en(1).toISOString() });
   });
 
   it('un plan de pago conserva su plan, y una suspendida vuelve a estar activa', async () => {
@@ -99,6 +106,19 @@ describe('activar hasta una fecha', () => {
     const { service, updateMany } = build({ id: 'a1', status: 'ACTIVE', plan: 'Básico', planVenceEl: en(-3) });
     await service.activarCuenta('a1', '2027-02-10', 'Pagó por transferencia', 'op1', ahora);
     expect(updateMany).toHaveBeenCalledWith({ where: { accountId: 'a1', status: 'SENDING' }, data: { startedAt: ahora } });
+  });
+
+  it('una cuenta que NO estaba vencida no toca sus difusiones', async () => {
+    const { service, updateMany } = build({ id: 'a1', status: 'ACTIVE', plan: 'Básico', planVenceEl: en(5) });
+    await service.activarCuenta('a1', '2027-03-01', 'Pagó por transferencia', 'op1', ahora);
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('acepta la fecha más lejana permitida (3 años) y deja en la auditoría la fecha que tenía antes', async () => {
+    const { service, update, logPlatform } = build({ id: 'a1', status: 'ACTIVE', plan: 'Profesional', planVenceEl: new Date('2027-08-30T12:00:00.000Z') });
+    await service.activarCuenta('a1', '2030-01-10', 'Contrato a tres años', 'op1', ahora);
+    expect(update).toHaveBeenCalled();
+    expect(logPlatform).toHaveBeenCalledWith('op1', 'account.activated', 'Account', 'a1', 'a1', expect.objectContaining({ venciaAntes: '2027-08-30T12:00:00.000Z' }));
   });
 
   it('rechaza una fecha que ya pasó, la de hoy o una a más de 3 años', async () => {

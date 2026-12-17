@@ -128,6 +128,20 @@ test.describe("Control de cuentas y pagos (A6)", () => {
     await expect(fila.getByTestId("dias-de-cuenta")).toContainText(/Quedan (39|40|41) días/);
   });
 
+  test("activar avisa si la fecha acorta lo que la cuenta ya pagó", async ({ app, request }) => {
+    const { nombre } = await crearEmpresa(request, "Básico", dia(60));
+    await abrir(app, "/admin/empresas");
+    await app.getByRole("button", { name: `Activar ${nombre}` }).click();
+    const ventana = app.getByRole("dialog", { name: "Activar empresa" });
+    // Parte de la fecha que ya tiene: no avisa. Una anterior sí.
+    await expect(ventana.getByLabel("Activa hasta")).toHaveValue(dia(60));
+    await expect(ventana.getByTestId("aviso-acorta")).toHaveCount(0);
+    await ventana.getByLabel("Activa hasta").fill(dia(10));
+    await expect(ventana.getByTestId("aviso-acorta")).toBeVisible();
+    await ventana.getByLabel("Activa hasta").fill(dia(90));
+    await expect(ventana.getByTestId("aviso-acorta")).toHaveCount(0);
+  });
+
   test("suspender pide el motivo, cancelar no cambia nada y después se puede activar de nuevo", async ({ app, request }, info) => {
     const { nombre } = await crearEmpresa(request, "Básico", dia(20));
     await abrir(app, "/admin/empresas");
@@ -215,8 +229,10 @@ test.describe("Control de cuentas y pagos (A6)", () => {
     ] as const) {
       expect((await llamar(request, metodo, ruta, cuerpo, "gerente")).status(), `${metodo} ${ruta}`).toBe(403);
     }
-    // Sin motivo, el servidor no hace nada aunque el que llama sea del equipo.
+    // Sin motivo, el servidor no hace nada aunque el que llama sea del equipo: en cada una de las tres rutas.
     expect((await llamar(request, "POST", `/admin/accounts/${id}/suspender`, {})).status()).toBe(400);
+    expect((await llamar(request, "POST", `/admin/accounts/${id}/extender-prueba`, { dias: 3 })).status()).toBe(400);
+    expect((await llamar(request, "POST", `/admin/accounts/${id}/activar`, { hasta: dia(30), motivo: "abc" })).status()).toBe(400);
     const lista = (await (await llamar(request, "GET", "/admin/accounts")).json()) as { id: string; estado: string }[];
     expect(lista.find((c) => c.id === id)?.estado).toBe("EN_PRUEBA");
   });

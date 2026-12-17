@@ -25,6 +25,7 @@ describe('el precio que se cobra es el del plan de la cuenta (A6)', () => {
   it('un plan sin precio definido no se cobra: avisa con claridad y no crea ningún pago', async () => {
     const { c, billing } = controlador(null);
     await expect(c.pagar()).rejects.toBeInstanceOf(ConflictException);
+    await expect(c.pagar()).rejects.toThrow(/precio de tu plan todavía no está definido/);
     expect(billing.iniciarPago).not.toHaveBeenCalled();
   });
 

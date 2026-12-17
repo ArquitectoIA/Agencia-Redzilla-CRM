@@ -241,7 +241,7 @@ export class TenancyService {
     const plan = cuenta.plan.trim().toLowerCase() === 'demo' ? 'Básico' : cuenta.plan;
     const actualizada = await this.prisma.account.update({ where: { id: accountId }, data: { status: 'ACTIVE', plan, planVenceEl, pruebaAvisoDia: 0 } });
     if (planVencido(cuenta.planVenceEl, ahora)) await this.prisma.broadcast.updateMany({ where: { accountId, status: 'SENDING' }, data: { startedAt: ahora } });
-    await this.audit.logPlatform(actorId, 'account.activated', 'Account', accountId, accountId, { motivo, hasta, plan, estadoAntes });
+    await this.audit.logPlatform(actorId, 'account.activated', 'Account', accountId, accountId, { motivo, hasta, plan, estadoAntes, venciaAntes: cuenta.planVenceEl ? cuenta.planVenceEl.toISOString() : null });
     return actualizada;
   }
 
