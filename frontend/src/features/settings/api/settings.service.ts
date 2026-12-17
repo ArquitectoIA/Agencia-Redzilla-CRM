@@ -9,7 +9,7 @@ export interface Channel {
   externalId: string;
   displayIdentifier: string | null;
   status: "CONNECTED" | "DISCONNECTED" | "ERROR";
-  settings: { simulated?: boolean };
+  settings: { simulated?: boolean; mode?: "API" | "COEXISTENCE" };
   lastMessageAt: string | null;
   hasCredentials: boolean;
   hasServiceWindow: boolean;
@@ -52,12 +52,25 @@ export interface Tag {
   systemKey?: string | null;
 }
 
+/** B1 · Lo que hace falta para abrir el asistente de Meta. Todo es público; el secreto de la app no sale del servidor. */
+export type ConfigGuiada = { disponible: false } | { disponible: true; appId: string; configId: string; graphVersion: string };
+
+/** B1 · Lo que entrega el asistente de Meta: el código se cambia por el token en el servidor. */
+export interface ConexionGuiada {
+  code: string;
+  wabaId: string;
+  phoneNumberId?: string;
+  coexistencia?: boolean;
+}
+
 export const settingsService = {
   account: () => api.get<AccountSettings>("/account"),
   updateAccount: (data: Partial<Omit<AccountSettings, "id" | "slug" | "monthlySalesGoal">> & { monthlySalesGoal?: number }) => api.patch<AccountSettings>("/account", data),
   channels: () => api.get<Channel[]>("/channels"),
   createChannel: (data: { type: ChannelType; name: string; externalId?: string; displayIdentifier?: string; accessToken?: string; wabaId?: string; simulated?: boolean }) =>
     api.post<Channel>("/channels", data),
+  configGuiada: () => api.get<ConfigGuiada>("/channels/whatsapp/guiada"),
+  conectarGuiada: (data: ConexionGuiada) => api.post<Channel>("/channels/whatsapp/guiada", data),
   updateChannel: (id: string, data: { name?: string; status?: "CONNECTED" | "DISCONNECTED"; accessToken?: string; wabaId?: string }) => api.patch<Channel>(`/channels/${id}`, data),
   callSettings: (id: string) => api.get<AjustesLlamada>(`/channels/${id}/llamadas`),
   saveCallSettings: (id: string, data: AjustesLlamada) => api.put<AjustesLlamada>(`/channels/${id}/llamadas`, data),
