@@ -20,7 +20,7 @@ const daysAgo = (d: number) => new Date(Date.now() - d * 86_400_000);
 
 async function user(email: string, name: string, isPlatformAdmin = false) {
   const passwordHash = await argon2.hash(PASSWORD, { type: argon2.argon2id });
-  return prisma.user.upsert({ where: { email }, create: { email, name, passwordHash, isPlatformAdmin }, update: {} });
+  return prisma.user.upsert({ where: { email }, create: { email, name, passwordHash, isPlatformAdmin, bienvenidaVistaAt: new Date() }, update: {} });
 }
 
 async function main() {

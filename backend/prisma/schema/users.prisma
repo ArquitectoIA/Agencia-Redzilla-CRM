@@ -24,10 +24,12 @@ model User {
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
   lastLoginAt         DateTime?
+  /// Cuándo vio la ventana de bienvenida (C1). Sin fecha = todavía no la ve. Una vez por persona.
+  bienvenidaVistaAt   DateTime?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  memberships             Membership[]
+  memberships            Membership[]
   agencyMemberships       AgencyMember[]
   refreshTokens           RefreshToken[]
   pushSubscriptions       PushSubscription[]

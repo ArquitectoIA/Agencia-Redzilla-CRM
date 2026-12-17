@@ -76,7 +76,7 @@ test.describe("Cuenta bloqueada", () => {
     for (const ruta of ["/contactos", "/suscripcion", "/pipeline"]) {
       await abrir(app, ruta);
       await expect(app.getByTestId("pantalla-bloqueada")).toBeVisible();
-      await expect(app.getByRole("button", { name: "Ayuda" }).first()).toBeVisible();
+      await expect(app.getByRole("link", { name: "Ayuda" }).first()).toBeVisible();
     }
   });
 
