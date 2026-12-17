@@ -30,6 +30,15 @@ export interface AdminPayment {
   createdAt: string;
 }
 
+/** A6 · Un plan del catálogo: precio mensual (null = por definir) y los tres topes. El tope diario de IA no va aquí (está en «IA de la plataforma»). */
+export interface PlanDelCatalogo {
+  plan: string;
+  maxChannels: number;
+  maxUsers: number;
+  maxActiveContacts: number;
+  monthlyPriceCop: number | null;
+}
+
 export interface AdminAccount {
   id: string;
   name: string;
@@ -122,6 +131,8 @@ export const adminService = {
   suspendAccount: (id: string, motivo: string) => api.post(`/admin/accounts/${id}/suspender`, { motivo }, { noAccount: true }),
   extendTrial: (id: string, dias: number, motivo: string) => api.post(`/admin/accounts/${id}/extender-prueba`, { dias, motivo }, { noAccount: true }),
   activateAccount: (id: string, hasta: string, motivo: string) => api.post(`/admin/accounts/${id}/activar`, { hasta, motivo }, { noAccount: true }),
+  plans: () => api.get<{ items: PlanDelCatalogo[] }>("/admin/plans", { noAccount: true }),
+  savePlan: (plan: string, data: Omit<PlanDelCatalogo, "plan">) => api.put<PlanDelCatalogo>(`/admin/plans/${encodeURIComponent(plan)}`, data, { noAccount: true }),
   accountPayments: (id: string) => api.get<{ items: AdminPayment[] }>(`/admin/accounts/${id}/pagos`, { noAccount: true }),
   setAccountPlan: (id: string, plan: string) => api.patch(`/admin/accounts/${id}/plan`, { plan }, { noAccount: true }),
   setAccountPlanPeriod: (id: string, periodo: string) => api.patch(`/admin/accounts/${id}/plan-periodo`, { periodo }, { noAccount: true }),

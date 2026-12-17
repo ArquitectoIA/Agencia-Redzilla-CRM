@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Logger, NotFoundException, Param, Post, Req, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, Controller, Get, HttpCode, Logger, NotFoundException, Param, Post, Req, UnauthorizedException } from '@nestjs/common';
 import type { RawBodyRequest } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import type { Request } from 'express';
@@ -6,6 +6,7 @@ import { AccountScoped, PermitidoBloqueada, PlatformAdmin, Public } from '../../
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { env } from '../../config/env.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
+import { PlanCatalogService } from '../plan-limits/plan-catalog.service.js';
 import { PlanLimitsService } from '../plan-limits/plan-limits.service.js';
 import { BillingService } from './billing.service.js';
 import { verifyBoldSignature } from './bold-signature.js';
@@ -30,6 +31,7 @@ export class BillingController {
     private readonly billing: BillingService,
     private readonly tenancy: TenancyService,
     private readonly limits: PlanLimitsService,
+    private readonly catalogo: PlanCatalogService,
   ) {}
 
   /** A5 · Uso de cada límite del plan (números, personas, contactos activos) de la cuenta activa, para las barras de «Suscripción». */
@@ -43,8 +45,9 @@ export class BillingController {
   @AccountScoped()
   @PermitidoBloqueada()
   @Get('subscription')
-  resumen() {
-    return this.billing.resumen(TenantContext.current().accountId);
+  async resumen() {
+    const cuenta = await this.tenancy.getCurrentAccount();
+    return this.billing.resumen(cuenta.id, await this.catalogo.precioMensual(cuenta.plan));
   }
 
   @AccountScoped()
@@ -61,7 +64,10 @@ export class BillingController {
   @Post('checkout')
   async pagar() {
     const cuenta = await this.tenancy.getCurrentAccount();
-    return this.billing.iniciarPago(cuenta.id, cuenta.name);
+    const precio = await this.catalogo.precioMensual(cuenta.plan);
+    // Un plan sin precio no se cobra: es mejor avisar que cobrar un valor inventado.
+    if (precio === null) throw new ConflictException('El precio de tu plan todavía no está definido. Escribe a asistencia desde Ayuda y lo resolvemos.');
+    return this.billing.iniciarPago(cuenta.id, cuenta.name, precio);
   }
 }
 

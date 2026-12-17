@@ -3,7 +3,7 @@
 import { CreditCard, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/primitives";
-import { PERIODOS, valorDelPlan } from "@/features/shell/planes";
+import { PERIODOS } from "@/features/shell/planes";
 import { formatNumber, timeAgo } from "@/lib/format";
 import type { AdminAccount } from "../api/admin.service";
 import type { TipoDeAccion } from "./accion-de-cuenta";
@@ -17,6 +17,7 @@ import { EstadoDeLaCuenta, textoDeDias, textoDeRenovacion } from "./estado-de-cu
  */
 export function TarjetaDeEmpresa({
   cuenta: a,
+  valor,
   onPlan,
   onPeriodo,
   onVence,
@@ -25,6 +26,8 @@ export function TarjetaDeEmpresa({
   onPagos,
 }: {
   cuenta: AdminAccount;
+  /** Lo que paga por cada renovación, con el precio del catálogo de planes. */
+  valor: string;
   onPlan: (plan: string) => void;
   onPeriodo: (periodo: string) => void;
   onVence: (vence: string | null) => void;
@@ -65,7 +68,7 @@ export function TarjetaDeEmpresa({
       </dl>
 
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
-        <span className="font-semibold tabular">{valorDelPlan(a.plan, a.planPeriodo)}</span>
+        <span className="font-semibold tabular">{valor}</span>
         {a.whatsappModes.map((m) => (
           <span key={m} className={m === "API" ? "rounded-full bg-emerald-500/12 px-2 py-0.5 text-[12px] font-semibold text-emerald-700" : "rounded-full bg-violet-500/12 px-2 py-0.5 text-[12px] font-semibold text-violet-700"}>
             {m === "API" ? "API" : "Coexistente"}

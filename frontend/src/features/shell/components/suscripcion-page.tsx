@@ -86,7 +86,9 @@ export function SuscripcionPage() {
   const pagar = usePagar();
   const vuelta = useSearchParams().get("pago");
 
-  const precio = resumen.data?.precioMensualCop ?? PRECIO_MENSUAL_COP.Básico ?? 0;
+  // A6 · El precio es el del plan de la cuenta. Mientras carga se muestra el del Básico; si el plan no tiene precio definido (null) no se puede pagar.
+  const precio = resumen.data ? resumen.data.precioMensualCop : (PRECIO_MENSUAL_COP.Básico ?? null);
+  const sinPrecio = precio === null;
   const aviso =
     estado === "suspendido"
       ? cuenta?.plan && cuenta.plan.toLowerCase() === "demo"
@@ -120,7 +122,7 @@ export function SuscripcionPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <p className="text-[12px] text-muted">Precio mensual (COP)</p>
-            <p className="text-lg font-semibold" data-testid="precio-mensual">{pesos(precio)} <span className="text-[13px] font-normal text-muted">al mes</span></p>
+            <p className="text-lg font-semibold" data-testid="precio-mensual">{sinPrecio ? "Precio por definir" : pesos(precio)} {sinPrecio ? null : <span className="text-[13px] font-normal text-muted">al mes</span>}</p>
           </div>
           <div>
             <p className="text-[12px] text-muted">{estado === "demo" || (estado === "suspendido" && cuenta?.plan?.toLowerCase() === "demo") ? "La prueba termina" : "Fecha de renovación"}</p>
@@ -128,8 +130,8 @@ export function SuscripcionPage() {
           </div>
         </div>
         <div className="space-y-2">
-          <Button variant="primary" size="lg" className="min-h-11 w-full sm:w-auto" onClick={() => pagar.mutate()} loading={pagar.isPending}>
-            <CreditCard /> Pagar {pesos(precio)}
+          <Button variant="primary" size="lg" className="min-h-11 w-full sm:w-auto" onClick={() => pagar.mutate()} loading={pagar.isPending} disabled={sinPrecio}>
+            <CreditCard /> {sinPrecio ? "Precio por definir" : `Pagar ${pesos(precio)}`}
           </Button>
           {pagar.isError ? <Aviso tone="danger">{pagar.error.message}</Aviso> : null}
           <p className="text-[12px] text-muted">El pago se hace en la página segura de Bold, desde tu celular o tu computador. Al terminar, tu cuenta se activa sola por un mes{bloqueada ? " y se levanta la suspensión" : ""}. Cada mes Bold vuelve a cobrar; si un cobro falla, te avisamos aquí.</p>

@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { refreshSession } from "@/lib/api/client";
-import { adminService } from "../api/admin.service";
+import { adminService, type PlanDelCatalogo } from "../api/admin.service";
 
 export function useAgencies() {
   return useQuery({ queryKey: ["admin", "agencies"], queryFn: adminService.agencies });
@@ -27,6 +27,11 @@ export function usePlatformKeys() {
 
 export function usePlanCaps() {
   return useQuery({ queryKey: ["admin", "plan-caps"], queryFn: adminService.planCaps });
+}
+
+/** A6 · Precio y topes de cada plan. */
+export function usePlanes() {
+  return useQuery({ queryKey: ["admin", "plans"], queryFn: async () => (await adminService.plans()).items });
 }
 
 /** A6 · Pagos de Bold de una empresa; solo se piden cuando se abre su historial. */
@@ -56,6 +61,14 @@ export function useAdminMutations() {
         refresh();
         await refreshSession();
         toast.success("Empresa creada con su embudo, etiquetas y agente por defecto");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    savePlan: useMutation({
+      mutationFn: (v: { plan: string; datos: Omit<PlanDelCatalogo, "plan"> }) => adminService.savePlan(v.plan, v.datos),
+      onSuccess: (_d, v) => {
+        refresh();
+        toast.success(`Plan ${v.plan} guardado`);
       },
       onError: (e) => toast.error(e.message),
     }),

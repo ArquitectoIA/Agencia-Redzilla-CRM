@@ -5,6 +5,9 @@ export type LimitKey = (typeof LIMIT_KEYS)[number];
 /** Topes del Básico cuando el plan no tiene fila en `PlanLimit` (la migración siembra la del Básico con estos mismos valores). */
 export const TOPES_POR_DEFECTO = { maxChannels: 1, maxUsers: 3, maxActiveContacts: 5000 } as const;
 
+/** A6 · Precio mensual del Básico cuando su fila no trae precio: el que se cobra desde A3. Cualquier otro plan sin precio queda «por definir». */
+export const PRECIO_BASICO_POR_DEFECTO = 80_000;
+
 /** Un contacto es «activo» si se creó o tuvo conversación en los últimos 90 días. */
 export const DIAS_CONTACTO_ACTIVO = 90;
 /** Desde este porcentaje de uso se avisa. */

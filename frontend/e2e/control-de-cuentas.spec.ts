@@ -12,7 +12,7 @@ const tokenDe = (rol: "operador" | "gerente") => JSON.parse(sesionDe(rol)).acces
 const alto = async (loc: Locator) => (await loc.boundingBox())?.height ?? 0;
 const dia = (desdeHoy: number) => new Date(Date.now() + desdeHoy * 86_400_000).toISOString().slice(0, 10);
 
-async function llamar(request: APIRequestContext, metodo: "GET" | "POST" | "PATCH", ruta: string, data?: unknown, rol: "operador" | "gerente" = "operador") {
+async function llamar(request: APIRequestContext, metodo: "GET" | "POST" | "PATCH" | "PUT", ruta: string, data?: unknown, rol: "operador" | "gerente" = "operador") {
   return request.fetch(`${API}${ruta}`, { method: metodo, data, headers: { authorization: `Bearer ${tokenDe(rol)}` } });
 }
 
@@ -219,5 +219,75 @@ test.describe("Control de cuentas y pagos (A6)", () => {
     expect((await llamar(request, "POST", `/admin/accounts/${id}/suspender`, {})).status()).toBe(400);
     const lista = (await (await llamar(request, "GET", "/admin/accounts")).json()) as { id: string; estado: string }[];
     expect(lista.find((c) => c.id === id)?.estado).toBe("EN_PRUEBA");
+  });
+
+  test.describe("precio y límites de cada plan", () => {
+    type Plan = { plan: string; maxChannels: number; maxUsers: number; maxActiveContacts: number; monthlyPriceCop: number | null };
+    const leerPlan = async (request: APIRequestContext, nombre: string) => ((await (await llamar(request, "GET", "/admin/plans")).json()) as { items: Plan[] }).items.find((p) => p.plan === nombre)!;
+    let original: Plan;
+    test.beforeEach(async ({ request }) => {
+      original = await leerPlan(request, "Profesional");
+    });
+    // Los planes se comparten con toda la base de pruebas: se devuelve el Profesional a como estaba.
+    test.afterEach(async ({ request }) => {
+      const { plan, ...datos } = original;
+      await llamar(request, "PUT", `/admin/plans/${plan}`, datos);
+    });
+
+    test("se edita el precio y los topes de un plan, se guardan y las empresas de ese plan muestran el nuevo valor", async ({ app, request }, info) => {
+      const { nombre } = await crearEmpresa(request, "Básico", dia(20));
+      await llamar(request, "PATCH", `/admin/accounts/${(await (await llamar(request, "GET", "/admin/accounts")).json() as { id: string; name: string }[]).find((c) => c.name === nombre)!.id}/plan`, { plan: "Profesional" });
+      await abrir(app, "/admin/empresas");
+      const plan = app.getByTestId("plan-editable").filter({ hasText: "Profesional" });
+      await plan.scrollIntoViewIfNeeded();
+      // Campos numéricos: abren el teclado de números. Guardar está apagado mientras no haya cambios.
+      for (const campo of ["Precio mensual del plan Profesional", "Números de WhatsApp del plan Profesional", "Personas del equipo del plan Profesional", "Contactos activos del plan Profesional"]) {
+        await expect(plan.getByLabel(campo)).toHaveAttribute("inputmode", "numeric");
+      }
+      const guardar = plan.getByRole("button", { name: "Guardar plan Profesional" });
+      await expect(guardar).toBeDisabled();
+      await plan.getByLabel("Precio mensual del plan Profesional").fill("150000");
+      await plan.getByLabel("Números de WhatsApp del plan Profesional").fill("5");
+      await plan.getByLabel("Personas del equipo del plan Profesional").fill("10");
+      await plan.getByLabel("Contactos activos del plan Profesional").fill("50000");
+      await expect(plan.getByText(/150\.000 al mes/)).toBeVisible();
+      await expect(guardar).toBeEnabled();
+      await expect.poll(() => alto(guardar)).toBeGreaterThanOrEqual(44);
+      expect(await desplazamientoHorizontal(app)).toBe(0);
+      await app.screenshot({ path: `e2e/capturas/control-cuentas/${info.project.name}-planes.png` });
+      await guardar.click();
+      await expect(guardar).toBeDisabled();
+      expect(await leerPlan(request, "Profesional")).toEqual({ plan: "Profesional", maxChannels: 5, maxUsers: 10, maxActiveContacts: 50_000, monthlyPriceCop: 150_000 });
+      // La empresa de ese plan muestra el valor nuevo en «Empresas».
+      await expect(contenedor(app, nombre)).toContainText(/150\.000/);
+    });
+
+    test("un número inválido apaga el botón y lo explica; el precio vacío deja el plan por definir", async ({ app, request }) => {
+      await abrir(app, "/admin/empresas");
+      const plan = app.getByTestId("plan-editable").filter({ hasText: "Profesional" });
+      await plan.scrollIntoViewIfNeeded();
+      const guardar = plan.getByRole("button", { name: "Guardar plan Profesional" });
+      const precio = plan.getByLabel("Precio mensual del plan Profesional");
+      for (const malo of ["abc", "500", "1.500", "-3"]) {
+        await precio.fill(malo);
+        await expect(guardar, malo).toBeDisabled();
+        await expect(plan.getByText(/Revisa los números/)).toBeVisible();
+      }
+      await precio.fill("");
+      await expect(plan.getByText(/por definir/)).toBeVisible();
+      await plan.getByLabel("Contactos activos del plan Profesional").fill("12000");
+      await expect(guardar).toBeEnabled();
+      await guardar.click();
+      await expect.poll(async () => (await leerPlan(request, "Profesional")).monthlyPriceCop).toBeNull();
+      expect((await leerPlan(request, "Profesional")).maxActiveContacts).toBe(12_000);
+    });
+
+    test("quien no es del equipo de la plataforma no puede ver ni cambiar los planes (403) y el servidor rechaza datos inválidos (400)", async ({ request }) => {
+      expect((await llamar(request, "GET", "/admin/plans", undefined, "gerente")).status()).toBe(403);
+      expect((await llamar(request, "PUT", "/admin/plans/Profesional", { maxChannels: 9, maxUsers: 9, maxActiveContacts: 9, monthlyPriceCop: 99_000 }, "gerente")).status()).toBe(403);
+      expect((await leerPlan(request, "Profesional")).monthlyPriceCop).toBe(original.monthlyPriceCop);
+      expect((await llamar(request, "PUT", "/admin/plans/Profesional", { maxChannels: 0, maxUsers: 9, maxActiveContacts: 9, monthlyPriceCop: null })).status()).toBe(400);
+      expect((await llamar(request, "PUT", "/admin/plans/Demo", { maxChannels: 1, maxUsers: 1, maxActiveContacts: 1, monthlyPriceCop: null })).status()).toBe(400);
+    });
   });
 });

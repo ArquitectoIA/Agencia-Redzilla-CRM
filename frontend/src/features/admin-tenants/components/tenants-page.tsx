@@ -8,7 +8,7 @@ import { Building2, CreditCard, LogIn, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
-import { PERIODOS, valorDelPlan } from "@/features/shell/planes";
+import { PERIODOS, valorConCatalogo } from "@/features/shell/planes";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { useSession } from "@/features/auth/store/session.store";
 import { refreshSession } from "@/lib/api/client";
@@ -18,8 +18,9 @@ import type { AdminAccount } from "../api/admin.service";
 import { AccionDeCuenta, type TipoDeAccion } from "./accion-de-cuenta";
 import { EstadoDeLaCuenta, textoDeDias, textoDeRenovacion } from "./estado-de-cuenta";
 import { PagosDeCuenta } from "./pagos-de-cuenta";
+import { PlanesEditor } from "./planes-editor";
 import { TarjetaDeEmpresa } from "./tarjeta-de-empresa";
-import { useAdminAccounts, useAdminMutations, useAgencies } from "../hooks/use-admin";
+import { useAdminAccounts, useAdminMutations, useAgencies, usePlanes } from "../hooks/use-admin";
 
 const slugify = (s: string) =>
   s
@@ -38,6 +39,7 @@ export function TenantsPage() {
   const user = useSession((s) => s.user);
   const [agencyId, setAgencyId] = useState("");
   const { data: agencies } = useAgencies();
+  const { data: planes } = usePlanes();
   const { data: accounts, isPending } = useAdminAccounts(agencyId || undefined);
   const { createAgency, createAccount, setPlan, setPlanDue, setPlanPeriod } = useAdminMutations();
   const [newAgency, setNewAgency] = useState(false);
@@ -123,6 +125,7 @@ export function TenantsPage() {
                 <TarjetaDeEmpresa
                   key={a.id}
                   cuenta={a}
+                  valor={valorConCatalogo(a.plan, a.planPeriodo, planes)}
                   onPlan={(plan) => setPlan.mutate({ id: a.id, plan })}
                   onPeriodo={(periodo) => setPlanPeriod.mutate({ id: a.id, periodo })}
                   onVence={(vence) => setPlanDue.mutate({ id: a.id, vence })}
@@ -214,7 +217,7 @@ export function TenantsPage() {
                         }}
                       />
                     </td>
-                    <td className="px-3 py-3 text-right font-semibold tabular">{valorDelPlan(a.plan, a.planPeriodo)}</td>
+                    <td className="px-3 py-3 text-right font-semibold tabular">{valorConCatalogo(a.plan, a.planPeriodo, planes)}</td>
                     <td className="px-3 py-3">
                       <EstadoDeLaCuenta cuenta={a} />
                       <p className="mt-1 text-[12px] font-semibold" data-testid="dias-de-cuenta">
@@ -255,6 +258,8 @@ export function TenantsPage() {
           .
         </p>
       </Card>
+
+      <PlanesEditor />
 
       {accion ? <AccionDeCuenta key={accion.tipo + accion.cuenta.id} tipo={accion.tipo} cuenta={accion.cuenta} onClose={() => setAccion(null)} /> : null}
       {verPagos ? <PagosDeCuenta cuenta={verPagos} onClose={() => setVerPagos(null)} /> : null}

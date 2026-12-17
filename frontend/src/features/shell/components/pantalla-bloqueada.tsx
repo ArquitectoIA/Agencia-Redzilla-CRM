@@ -32,7 +32,9 @@ export function PantallaBloqueada() {
   const [confirmando, setConfirmando] = useState(false);
 
   const demo = esPlanDemo(cuenta?.plan);
-  const precio = resumen.data?.precioMensualCop ?? PRECIO_MENSUAL_COP.Básico ?? 0;
+  // A6 · El precio es el del plan de la cuenta. Mientras carga se muestra el del Básico; si el plan no tiene precio definido (null) no se puede pagar.
+  const precio = resumen.data ? resumen.data.precioMensualCop : (PRECIO_MENSUAL_COP.Básico ?? null);
+  const sinPrecio = precio === null;
   const puedeDesconectar = cuenta?.role === "OWNER" || cuenta?.role === "ADMIN";
   const quedan = conectados.data ?? [];
   const yaDesconectado = conectados.isSuccess && quedan.length === 0;
@@ -51,8 +53,8 @@ export function PantallaBloqueada() {
       {vuelta ? <VueltaDeBold id={vuelta} /> : null}
 
       <div className="flex w-full max-w-sm flex-col gap-2.5">
-        <Button variant="primary" size="lg" className="h-12 w-full text-base" onClick={() => pagar.mutate()} loading={pagar.isPending}>
-          <CreditCard /> Pagar {pesos(precio)}
+        <Button variant="primary" size="lg" className="h-12 w-full text-base" onClick={() => pagar.mutate()} loading={pagar.isPending} disabled={sinPrecio}>
+          <CreditCard /> {sinPrecio ? "Precio por definir" : `Pagar ${pesos(precio)}`}
         </Button>
         {pagar.isError ? <Aviso tone="danger">{pagar.error.message}</Aviso> : null}
         {puedeDesconectar && !yaDesconectado ? (
