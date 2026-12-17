@@ -8,8 +8,9 @@ const NUMERO = (process.env.NEXT_PUBLIC_SOPORTE_WHATSAPP || "573000000000").repl
 const ancho = (page: Page) => page.viewportSize()?.width ?? 1280;
 const enCelular = (page: Page) => ancho(page) < 768;
 const barraDeAbajo = (page: Page) => page.getByRole("navigation", { name: "Navegación principal" });
-const boton = (page: Page) => page.getByRole("button", { name: "Ayuda", exact: true });
-const panel = (page: Page) => page.getByRole("dialog", { name: "Ayuda" });
+const boton = (page: Page) => page.getByRole("link", { name: "Ayuda", exact: true });
+/** «Ayuda» es una página (C1): lo que antes era la ventana ahora es el contenido principal. */
+const panel = (page: Page) => page.getByRole("main");
 const escribir = (page: Page) => panel(page).getByRole("link", { name: "Escribir por WhatsApp" });
 
 /** Cambia datos del plan de la cuenta en la sesión que recibe la web, sin tocar la base. */
@@ -41,7 +42,7 @@ async function estaEnSuBarra(page: Page) {
   expect(b.x).toBeGreaterThanOrEqual(0);
   expect(b.x + b.width).toBeLessThanOrEqual(ancho(page));
   if (enCelular(page)) {
-    await expect(barraDeAbajo(page).getByRole("button", { name: "Ayuda", exact: true })).toBeVisible();
+    await expect(barraDeAbajo(page).getByRole("link", { name: "Ayuda", exact: true })).toBeVisible();
     expect(b.height).toBeGreaterThanOrEqual(44);
     expect(b.y + b.height).toBeLessThanOrEqual(alto);
     expect(b.y).toBeGreaterThan(alto - 90);
@@ -95,7 +96,7 @@ test.describe("Ayuda por WhatsApp", () => {
 
   test("en la prueba anuncia el grupo de soporte y no enseña ningún enlace de grupo", async ({ app }) => {
     await conCuenta(app, { plan: "DEMO", planVenceEl: null, grupoSoporteUrl: "https://chat.whatsapp.com/abc123" });
-    await abrir(app, "/bandeja");
+    await abrir(app, "/contactos");
     await boton(app).click();
     await expect(panel(app)).toContainText("Al pagar tendrás un grupo de soporte dedicado");
     await expect(panel(app).getByRole("link", { name: "Abrir mi grupo de soporte" })).toHaveCount(0);
@@ -103,7 +104,7 @@ test.describe("Ayuda por WhatsApp", () => {
 
   test("con la cuenta pagada y sin enlace todavía, dice que el grupo estará listo pronto", async ({ app }) => {
     await conCuenta(app, { plan: "Pro", planVenceEl: null });
-    await abrir(app, "/bandeja");
+    await abrir(app, "/contactos");
     await boton(app).click();
     await expect(panel(app)).toContainText("Tu grupo estará listo pronto");
     await expect(panel(app).getByRole("link", { name: "Abrir mi grupo de soporte" })).toHaveCount(0);
@@ -111,7 +112,7 @@ test.describe("Ayuda por WhatsApp", () => {
 
   test("con la cuenta pagada y el enlace creado, abre el grupo", async ({ app }) => {
     await conCuenta(app, { plan: "Básico", planVenceEl: null, grupoSoporteUrl: "https://chat.whatsapp.com/abc123" });
-    await abrir(app, "/bandeja");
+    await abrir(app, "/contactos");
     await boton(app).click();
     await expect(panel(app).getByRole("link", { name: "Abrir mi grupo de soporte" })).toHaveAttribute("href", "https://chat.whatsapp.com/abc123");
     await expect(panel(app)).not.toContainText("Al pagar tendrás");
@@ -119,7 +120,7 @@ test.describe("Ayuda por WhatsApp", () => {
 
   test("un enlace de grupo que no es de WhatsApp no se muestra", async ({ app }) => {
     await conCuenta(app, { plan: "Básico", planVenceEl: null, grupoSoporteUrl: "https://chat.whatsapp.com.malo.example/abc" });
-    await abrir(app, "/bandeja");
+    await abrir(app, "/contactos");
     await boton(app).click();
     await expect(panel(app)).toContainText("Tu grupo estará listo pronto");
     await expect(panel(app).getByRole("link", { name: "Abrir mi grupo de soporte" })).toHaveCount(0);
@@ -157,23 +158,21 @@ test.describe("Ayuda en la pantalla de ingreso", () => {
   });
 });
 
-/** Estándar de celular: 375 px, enlaces de 44 px y el cuadrito sube desde abajo con un botón claro para cerrarlo. */
+/** Estándar de celular: 375 px, enlaces de 44 px y nada que se desplace de lado. */
 test.describe("Ayuda en el celular a 375 px", () => {
   test.use({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
   test.beforeEach(() => test.skip(test.info().project.name !== "movil-390", "Basta con correrlo una vez"));
 
-  test("el cuadrito sube desde abajo, a todo el ancho, y se cierra con «Cerrar»", async ({ app }) => {
+  test("la página cabe a 375 px, sus enlaces miden 44 px y la barra de abajo queda libre", async ({ app }) => {
     await conCuenta(app, { plan: "PRO", planVenceEl: null, grupoSoporteUrl: "https://chat.whatsapp.com/abc123" });
     await abrir(app, "/bandeja");
     await estaEnSuBarra(app);
     await boton(app).click();
-    await expect.poll(async () => Math.round((await panel(app).boundingBox())!.y + (await panel(app).boundingBox())!.height)).toBe(740);
-    await expect.poll(async () => Math.round((await panel(app).boundingBox())!.width)).toBe(375);
-    for (const tocable of [escribir(app), panel(app).getByRole("link", { name: "Abrir mi grupo de soporte" }), panel(app).getByRole("button", { name: "Cerrar" })]) {
+    await expect(app).toHaveURL(/\/ayuda$/);
+    for (const tocable of [escribir(app), panel(app).getByRole("link", { name: "Abrir mi grupo de soporte" }), panel(app).getByRole("button", { name: "Ver la bienvenida otra vez" })]) {
       expect(Math.round((await tocable.boundingBox())!.height)).toBeGreaterThanOrEqual(44);
     }
+    await expect(barraDeAbajo(app)).toBeInViewport({ ratio: 1 });
     expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
-    await panel(app).getByRole("button", { name: "Cerrar" }).click();
-    await expect(panel(app)).toHaveCount(0);
   });
 });

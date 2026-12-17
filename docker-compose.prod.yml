@@ -123,6 +123,7 @@ services:
         API_URL: http://redzilla-backend:4000
         NEXT_PUBLIC_SOCKET_URL: https://${DOMAIN:?define DOMAIN}
         NEXT_PUBLIC_SOPORTE_WHATSAPP: ${NEXT_PUBLIC_SOPORTE_WHATSAPP:-}
+        NEXT_PUBLIC_LLAMADA_URL: ${NEXT_PUBLIC_LLAMADA_URL:-}
     restart: unless-stopped
     depends_on:
       - redzilla-backend

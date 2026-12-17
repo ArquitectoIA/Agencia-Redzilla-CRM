@@ -149,6 +149,7 @@ export class AuthService {
         name: true,
         avatarUrl: true,
         isPlatformAdmin: true,
+        bienvenidaVistaAt: true,
         memberships: {
           where: { isActive: true },
           select: {
@@ -183,6 +184,7 @@ export class AuthService {
       name: user.name,
       avatarUrl: user.avatarUrl,
       isPlatformAdmin: user.isPlatformAdmin,
+      bienvenidaVista: user.bienvenidaVistaAt !== null,
       accounts: conTelefono(accounts, lineas).map((a) => ({ ...a, grupoSoporteUrl: grupos.get(a.id) ?? null })),
       agencies: user.agencyMemberships.map((a) => a.agency),
     };

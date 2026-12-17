@@ -131,7 +131,7 @@ test.describe("A2 · dónde queda la pastilla", () => {
     await expect(app.getByTestId("encabezado-movil")).toBeHidden();
     const barra = app.locator("header").filter({ has: pastilla(app) });
     await expect(barra).toBeVisible();
-    await expect(barra.getByRole("button", { name: "Ayuda", exact: true })).toBeVisible();
+    await expect(barra.getByRole("link", { name: "Ayuda", exact: true })).toBeVisible();
     const caja = (await pastilla(app).boundingBox())!;
     expect(caja.x + caja.width).toBeLessThanOrEqual(app.viewportSize()!.width);
   });

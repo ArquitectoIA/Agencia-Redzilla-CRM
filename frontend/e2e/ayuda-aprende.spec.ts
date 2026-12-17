@@ -13,13 +13,14 @@ const VIDEOS = [
 const IDS = VIDEOS.map((v) => v.id);
 
 const celular = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
+/** «Ayuda» es una página (C1): se llega con el botón de la barra y se devuelve la página para buscar dentro de ella. */
 const abrirAyuda = async (page: Page) => {
-  await page.getByRole("button", { name: "Ayuda", exact: true }).click();
-  const panel = page.getByRole("dialog", { name: "Ayuda" });
-  await expect(panel).toBeVisible();
-  // Espera a que termine la animación de apertura: antes de eso la ventana todavía mide menos.
-  await expect.poll(async () => Math.round((await panel.boundingBox())!.width * 10) / 10, { intervals: [50, 100, 200] }).toBe(await panel.evaluate((e) => (e as HTMLElement).offsetWidth));
-  return panel;
+  // Se entra por la dirección: en computador la Bandeja abre sola el primer chat y le ganaba la carrera al clic. El clic en el botón lo prueban bienvenida.spec.ts y ayuda-whatsapp.spec.ts.
+  if (!/\/ayuda$/.test(page.url())) await page.goto("/ayuda");
+  await expect(page).toHaveURL(/\/ayuda$/);
+  const pagina = page.getByRole("main");
+  await expect(pagina.getByRole("heading", { name: "Ayuda", level: 1 })).toBeVisible();
+  return pagina;
 };
 
 /** Los reproductores de afuera no se cargan: se les contesta una página vacía. */
@@ -54,9 +55,6 @@ test.describe("Aprende", () => {
     await expect(panel.getByRole("listitem")).toHaveCount(5);
     await expect(panel.getByRole("link", { name: "Escribir por WhatsApp" })).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
-    const caja = (await panel.boundingBox())!;
-    expect(caja.x).toBeGreaterThanOrEqual(0);
-    expect(caja.x + caja.width).toBeLessThanOrEqual(app.viewportSize()!.width);
   });
 
   test("lista los videos por tema, con el avance", async ({ app }) => {
@@ -79,12 +77,11 @@ test.describe("Aprende", () => {
     await expect(marco).toHaveAttribute("src", /^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/);
     await expect(marco).toHaveAttribute("title", "Video: Conecta tu WhatsApp");
     const m = (await marco.boundingBox())!;
-    const p = (await panel.boundingBox())!;
-    // Ocupa el ancho de la ventana menos su margen interior (24 px por lado), y se ve en 16:9.
-    expect(m.width).toBeGreaterThanOrEqual(p.width - 52);
+    // Ocupa todo el ancho de su tarjeta (no queda angosto) y se ve en 16:9.
+    expect(m.width).toBeGreaterThanOrEqual(Math.min(app.viewportSize()!.width - 80, 400));
     expect(Math.abs(m.width / m.height - 16 / 9)).toBeLessThan(0.05);
     expect(m.x + m.width).toBeLessThanOrEqual(app.viewportSize()!.width);
-    expect(app.url()).toContain("/bandeja");
+    expect(app.url()).toContain("/ayuda");
     // Abrir otro cierra el anterior.
     await panel.getByRole("button", { name: /Usa la bandeja/ }).click();
     await expect(marco).toHaveCount(1);
@@ -198,24 +195,7 @@ test.describe("Aprende", () => {
     }
     const fila = (await panel.getByRole("button", { name: /Crea tu primera difusión/ }).boundingBox())!;
     expect(fila.height).toBeGreaterThan(44);
-    const sobra = await panel.evaluate((el) => el.scrollWidth - el.clientWidth);
-    expect(sobra).toBeLessThanOrEqual(0);
     expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
-  });
-
-  test("en el celular la ventana sube desde abajo y se cierra con un botón claro", async ({ app }) => {
-    test.skip(!celular(app), "Solo en celular");
-    await conVideos(app);
-    await abrir(app, "/bandeja");
-    const panel = await abrirAyuda(app);
-    const caja = (await panel.boundingBox())!;
-    const { width, height } = app.viewportSize()!;
-    expect(Math.round(caja.width)).toBe(width);
-    expect(Math.round(caja.y + caja.height)).toBe(height);
-    const cerrar = panel.getByRole("button", { name: "Cerrar" });
-    expect((await cerrar.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await cerrar.click();
-    await expect(panel).toBeHidden();
   });
 
   test("una cuenta sin sesión no ve videos vistos ajenos: la API rechaza sin credenciales", async ({ app }) => {

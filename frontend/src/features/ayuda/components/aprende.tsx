@@ -28,7 +28,7 @@ export function Aprende() {
   const totalVistos = lista.filter((v) => yaVistos.has(v.id)).length;
 
   return (
-    <section aria-labelledby="aprende-titulo" className="min-w-0 space-y-3 border-t border-border pt-4">
+    <section aria-labelledby="aprende-titulo" className="min-w-0 space-y-3 pt-4">
       <div className="flex items-baseline justify-between gap-3">
         <h3 id="aprende-titulo" className="text-sm font-semibold">
           Aprende
@@ -44,7 +44,7 @@ export function Aprende() {
         <p className="text-[13px] text-muted">Cargando videos…</p>
       ) : videos.isError ? (
         <p role="alert" className="text-[13px] text-danger">
-          No se pudieron cargar los videos. Cierra esta ventana y vuelve a abrirla.
+          No se pudieron cargar los videos. Recarga la página para intentarlo otra vez.
         </p>
       ) : lista.length === 0 ? (
         <>
