@@ -212,9 +212,11 @@ test.describe("lo que ve el cliente", () => {
   test("los videos del administrador salen en «Aprende» y el número del panel llega al botón de WhatsApp", async ({ app, request }) => {
     await api(request, "put", "/admin/soporte/asistencia", { numero: "573001234567" });
     await api(request, "post", "/admin/soporte/videos", { titulo: "Video de prueba A7", tema: `${TEMA} Tema`, url: "https://youtu.be/dQw4w9WgXcQ" });
-    await abrir(app, "/bandeja");
-    await app.getByRole("button", { name: "Ayuda", exact: true }).click();
-    const panel = app.getByRole("dialog", { name: "Ayuda" });
+    await abrir(app, "/contactos");
+    // «Ayuda» es una página (C1): el botón de la barra es un enlace y lo que antes era la ventana es el contenido principal.
+    await app.getByRole("link", { name: "Ayuda", exact: true }).click();
+    await expect(app).toHaveURL(/\/ayuda$/);
+    const panel = app.getByRole("main");
     await expect(panel.getByRole("link", { name: "Escribir por WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\/573001234567\?text=/);
     await expect(panel.getByRole("group", { name: `${TEMA} Tema` })).toBeVisible();
     await expect(panel.getByRole("button", { name: /Video de prueba A7/ })).toBeVisible();
