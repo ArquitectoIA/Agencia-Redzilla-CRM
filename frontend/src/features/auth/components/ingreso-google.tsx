@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { refreshSession } from "@/lib/api/client";
+import { authService } from "../api/auth.service";
 import { destinoDeEntrada } from "../google";
 import { useSession } from "../store/session.store";
 import { AccesoMarco, ENLACE_ACCESO } from "./acceso-marco";
@@ -15,7 +16,7 @@ import { AccesoMarco, ENLACE_ACCESO } from "./acceso-marco";
  */
 export function IngresoGoogle() {
   const router = useRouter();
-  const [fallo, setFallo] = useState(false);
+  const [fallo, setFallo] = useState<"sin-cuenta" | "sesion" | null>(null);
   const empezo = useRef(false);
 
   useEffect(() => {
@@ -24,14 +25,20 @@ export function IngresoGoogle() {
     void (async () => {
       const ok = await refreshSession();
       const user = useSession.getState().user;
-      const destino = ok && user ? destinoDeEntrada(user) : null;
-      if (!destino) return setFallo(true);
+      if (!ok || !user) return setFallo("sesion");
+      const destino = destinoDeEntrada(user);
+      if (!destino) {
+        // Sin ninguna cuenta activa no hay a dónde entrar: se cierra la sesión que acaba de abrir el servidor.
+        void authService.logout().catch(() => undefined);
+        return setFallo("sin-cuenta");
+      }
       router.replace(destino);
     })();
   }, [router]);
 
   return (
-    <AccesoMarco conRedzy titulo={fallo ? "No pudimos entrar" : "Entrando…"} subtitulo={fallo ? "Tu cuenta de Google no tiene ninguna cuenta de Redzy activa, o la sesión no se pudo abrir." : "Un momento, abriendo tu cuenta."}>
+    <AccesoMarco conRedzy titulo={fallo ? "No pudimos entrar" : "Entrando…"}
+      subtitulo={fallo === "sin-cuenta" ? "Tu usuario todavía no tiene ninguna cuenta activa. Pide a quien te invitó que te la active." : fallo ? "No se pudo abrir la sesión. Intenta de nuevo desde el ingreso." : "Un momento, abriendo tu cuenta."}>
       {fallo ? (
         <Link href="/login" className={ENLACE_ACCESO}>
           Volver al ingreso

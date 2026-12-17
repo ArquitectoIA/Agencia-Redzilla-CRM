@@ -102,7 +102,8 @@ export class GoogleAuthService {
     const p = await this.findPending(input.token);
     // Se creó una cuenta con ese correo mientras tanto: que entre con Google desde el ingreso, que la une.
     if (await findUserByEmail(this.prisma, p.email)) throw new BadRequestException('Ya tienes una cuenta con este correo. Entra con Google desde el ingreso.');
-    const userId = await this.tenancy.createSelfServiceAccount(
+    const userId = await this.tenancy
+      .createSelfServiceAccount(
       { email: p.email, businessName: input.businessName, passwordHash: null, ownerName: p.name },
       async (tx) => {
         // Se gasta el enlace en la misma transacción que crea la cuenta: solo una petición gana.
@@ -114,7 +115,12 @@ export class GoogleAuthService {
       async (tx, id) => {
         await tx.authIdentity.create({ data: { userId: id, provider: PROVEEDOR, subject: p.subject, email: p.email } });
       },
-    );
+    )
+      // Dos peticiones a la vez con el mismo correo: la que pierde choca con el único de la base y recibe lo mismo que quien llega tarde.
+      .catch((e: unknown) => {
+        if (typeof e === 'object' && e && (e as { code?: unknown }).code === 'P2002') throw new BadRequestException('Ya tienes una cuenta con este correo. Entra con Google desde el ingreso.');
+        throw e;
+      });
     return this.auth.openSession(userId);
   }
 

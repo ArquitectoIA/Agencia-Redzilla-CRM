@@ -193,6 +193,30 @@ test("un enlace de «último paso» inventado o vencido no crea nada", async ({ 
   await expect(page.getByText("Este enlace está incompleto")).toBeVisible();
 });
 
+test("si Google la devuelve pero no tiene ninguna cuenta activa, se le avisa y se cierra su sesión", async ({ page }) => {
+  let cerro = false;
+  await page.route("**/api/auth/refresh", (r) =>
+    r.fulfill({
+      json: { accessToken: "x", user: { id: "u", email: "sin@cuenta.test", name: "Sin cuenta", avatarUrl: null, isPlatformAdmin: false, bienvenidaVista: true, tienePassword: false, conGoogle: true, accounts: [], agencies: [] } },
+    }),
+  );
+  await page.route("**/api/auth/logout", (r) => {
+    cerro = true;
+    return r.fulfill({ status: 204 });
+  });
+  await page.goto("/ingreso/google");
+  await expect(page.getByText("todavía no tiene ninguna cuenta activa")).toBeVisible();
+  await expect(page).toHaveURL(/\/ingreso\/google/);
+  await expect.poll(() => cerro).toBe(true);
+  await expect(page.getByRole("link", { name: "Volver al ingreso" })).toBeVisible();
+});
+
+test("si no se puede abrir la sesión, lo dice sin culpar a la cuenta", async ({ page }) => {
+  await page.route("**/api/auth/refresh", (r) => r.fulfill({ status: 500, json: { message: "x" } }));
+  await page.goto("/ingreso/google");
+  await expect(page.getByText("No se pudo abrir la sesión")).toBeVisible();
+});
+
 test("quien entró con Google puede ponerse una contraseña desde su perfil", async ({ page, isMobile }, info) => {
   google.elegida = nueva("perfil", info.project.name);
   await page.goto("/login");
