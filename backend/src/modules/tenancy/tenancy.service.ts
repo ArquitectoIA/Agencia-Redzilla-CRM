@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { PasswordService } from '../auth/password.service.js';
@@ -11,6 +11,7 @@ import { findUserByEmail } from '../auth/find-user-by-email.js';
 import { ChannelsService } from '../channels/channels.service.js';
 import { diaDeLaPrueba, periodoDePago, vencimientoDePrueba } from './suscripcion.js';
 import { estaBloqueada, planVencido } from './cuenta-bloqueada.js';
+import { estadoDeCuenta } from './estado-de-cuenta.js';
 
 /** Agencia de las cuentas que se registran solas, aparte de la del equipo: sus miembros entrarían como administradores. */
 const AGENCIA_DE_REGISTRO = { slug: 'registro-publico', name: 'Redzy · Registro público', branding: { primaryColor: '#E52228', productName: 'Redzy' } };
@@ -88,8 +89,11 @@ export class TenancyService {
     const spendByAccount = new Map(spend.map((s) => [s.accountId, Number(s._sum.costUsd ?? 0)]));
     // Cómo conecta WhatsApp cada cuenta (API oficial o coexistencia), por el servicio del módulo de canales.
     const lines = await this.channels.whatsappLines(accounts.map((a) => a.id));
+    const ahora = new Date();
     return accounts.map(({ _count, ...a }) => ({
       ...a,
+      // A6 · Estado y días que le quedan, calculados aquí: la web solo los muestra.
+      ...estadoDeCuenta(a, ahora),
       counts: _count,
       whatsappModes: lines.get(a.id)?.modes ?? [],
       aiSpendMonthUsd: spendByAccount.get(a.id) ?? 0,
@@ -191,10 +195,54 @@ export class TenancyService {
     return estaBloqueada(this.prisma, accountId, ahora);
   }
 
-  async setAccountStatus(accountId: string, status: 'ACTIVE' | 'SUSPENDED') {
-    const account = await this.prisma.account.update({ where: { id: accountId }, data: { status } });
-    await this.audit.log(`account.${status.toLowerCase()}`, 'Account', accountId);
-    return account;
+  /** A6 · La cuenta con lo que hace falta para decidir una acción; 404 si no existe. */
+  private async cuentaParaAccion(accountId: string) {
+    const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { id: true, status: true, plan: true, planVenceEl: true } });
+    if (!cuenta) throw new NotFoundException('No encontramos esa empresa');
+    return cuenta;
+  }
+
+  /**
+   * A6 · Suspender a mano: corta la app del equipo y la API pública (no es el bloqueo por falta de pago de A4). Guarda quién, qué
+   * cuenta y por qué, porque las rutas del operador no llevan cuenta en el contexto y la auditoría general no los pondría.
+   */
+  async suspenderCuenta(accountId: string, motivo: string, actorId: string) {
+    const cuenta = await this.cuentaParaAccion(accountId);
+    if (cuenta.status === 'SUSPENDED') throw new ConflictException('La empresa ya está suspendida');
+    const actualizada = await this.prisma.account.update({ where: { id: accountId }, data: { status: 'SUSPENDED' } });
+    await this.audit.logPlatform(actorId, 'account.suspended', 'Account', accountId, accountId, { motivo });
+    return actualizada;
+  }
+
+  /** A6 · Alarga la prueba de una cuenta Demo: cuenta desde la fecha de corte que le queda, o desde hoy si ya venció. */
+  async extenderPrueba(accountId: string, dias: number, motivo: string, actorId: string, ahora = new Date()) {
+    const cuenta = await this.cuentaParaAccion(accountId);
+    if (cuenta.plan.trim().toLowerCase() !== 'demo') throw new BadRequestException('Solo se extiende la prueba de una empresa en plan Demo');
+    if (cuenta.status === 'SUSPENDED') throw new BadRequestException('La empresa está suspendida: actívala primero');
+    const desde = cuenta.planVenceEl && cuenta.planVenceEl.getTime() > ahora.getTime() ? cuenta.planVenceEl : ahora;
+    const hasta = new Date(desde.getTime() + dias * 86_400_000);
+    const actualizada = await this.prisma.account.update({ where: { id: accountId }, data: { planVenceEl: hasta, pruebaAvisoDia: 0 } });
+    await this.audit.logPlatform(actorId, 'account.trial_extended', 'Account', accountId, accountId, { motivo, dias, hasta: hasta.toISOString() });
+    return actualizada;
+  }
+
+  /**
+   * A6 · Activar a mano: deja la cuenta activa y al día hasta la fecha escrita (mediodía UTC, para que no cambie de día según la
+   * zona horaria). Una Demo pasa a «Básico», como con un pago; una vencida reinicia el plazo de sus difusiones detenidas.
+   */
+  async activarCuenta(accountId: string, hasta: string, motivo: string, actorId: string, ahora = new Date()) {
+    const cuenta = await this.cuentaParaAccion(accountId);
+    const planVenceEl = new Date(`${hasta}T12:00:00.000Z`);
+    const maximo = new Date(ahora);
+    maximo.setUTCFullYear(maximo.getUTCFullYear() + 3);
+    if (planVenceEl.getTime() <= ahora.getTime()) throw new BadRequestException('La fecha tiene que ser posterior a hoy');
+    if (planVenceEl.getTime() > maximo.getTime()) throw new BadRequestException('La fecha no puede pasar de 3 años');
+    const estadoAntes = estadoDeCuenta(cuenta, ahora).estado;
+    const plan = cuenta.plan.trim().toLowerCase() === 'demo' ? 'Básico' : cuenta.plan;
+    const actualizada = await this.prisma.account.update({ where: { id: accountId }, data: { status: 'ACTIVE', plan, planVenceEl, pruebaAvisoDia: 0 } });
+    if (planVencido(cuenta.planVenceEl, ahora)) await this.prisma.broadcast.updateMany({ where: { accountId, status: 'SENDING' }, data: { startedAt: ahora } });
+    await this.audit.logPlatform(actorId, 'account.activated', 'Account', accountId, accountId, { motivo, hasta, plan, estadoAntes });
+    return actualizada;
   }
 
   async setAccountPlan(accountId: string, plan: string) {

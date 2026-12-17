@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
-import { AccountScoped, PermitidoBloqueada, PlatformAdmin } from '../../common/decorators/auth.decorators.js';
+import { AccountScoped, CurrentUser, PermitidoBloqueada, PlatformAdmin, type AuthUser } from '../../common/decorators/auth.decorators.js';
 import { TenancyService } from './tenancy.service.js';
 import {
   createAccountSchema,
@@ -9,6 +9,9 @@ import {
   updateAccountPlanPeriodSchema,
   updateAccountSettingsSchema,
   updateTenantStatusSchema,
+  activarCuentaSchema,
+  extenderPruebaSchema,
+  suspenderCuentaSchema,
   type CreateAccountInput,
   type CreateAgencyInput,
   type UpdateAccountSettingsInput,
@@ -60,9 +63,20 @@ export class PlatformAdminController {
     return this.tenancy.setAccountPlanPeriod(id, body.periodo);
   }
 
-  @Patch('accounts/:id/status')
-  setAccountStatus(@Param('id') id: string, @Body({ schema: updateTenantStatusSchema }) body: { status: 'ACTIVE' | 'SUSPENDED' }) {
-    return this.tenancy.setAccountStatus(id, body.status);
+  /** A6 · Las tres acciones del equipo sobre una empresa. Cada una pide su motivo y deja quién la hizo en la auditoría. */
+  @Post('accounts/:id/suspender')
+  suspender(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body({ schema: suspenderCuentaSchema }) body: { motivo: string }) {
+    return this.tenancy.suspenderCuenta(id, body.motivo, user.id);
+  }
+
+  @Post('accounts/:id/extender-prueba')
+  extenderPrueba(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body({ schema: extenderPruebaSchema }) body: { dias: number; motivo: string }) {
+    return this.tenancy.extenderPrueba(id, body.dias, body.motivo, user.id);
+  }
+
+  @Post('accounts/:id/activar')
+  activar(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body({ schema: activarCuentaSchema }) body: { hasta: string; motivo: string }) {
+    return this.tenancy.activarCuenta(id, body.hasta, body.motivo, user.id);
   }
 }
 

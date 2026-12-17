@@ -12,6 +12,24 @@ export interface AdminAgency {
   createdAt: string;
 }
 
+/** A6 · Estado de una cuenta, calculado en el servidor: «vencida» es la bloqueada por falta de pago (puede entrar a pagar); «suspendida» la cortó el equipo a mano. */
+export type EstadoDeCuenta = "EN_PRUEBA" | "ACTIVA" | "VENCIDA" | "SUSPENDIDA";
+
+export interface AdminPayment {
+  id: string;
+  /** PENDING | APPROVED | REJECTED | MISMATCH (Bold avisó otro valor: no se activó nada). */
+  status: string;
+  amountCop: number;
+  months: number;
+  reference: string;
+  boldPaymentId: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  paidAt: string | null;
+  failureReason: string | null;
+  createdAt: string;
+}
+
 export interface AdminAccount {
   id: string;
   name: string;
@@ -21,6 +39,9 @@ export interface AdminAccount {
   plan: string;
   planVenceEl: string | null;
   planPeriodo: string;
+  estado: EstadoDeCuenta;
+  /** Días que le quedan (un día a medias cuenta como uno); 0 si venció; null si no tiene fecha de renovación. */
+  diasRestantes: number | null;
   agency: { id: string; name: string };
   counts: { memberships: number; persons: number; conversations: number; channels: number };
   aiSpendMonthUsd: number;
@@ -97,7 +118,11 @@ export const adminService = {
   accounts: (agencyId?: string) => api.get<AdminAccount[]>("/admin/accounts", { query: { agencyId }, noAccount: true }),
   createAccount: (data: { agencyId: string; name: string; slug: string; niche?: string; ownerEmail: string; ownerName: string; ownerPassword?: string }) =>
     api.post<{ account: AdminAccount; invitationToken?: string }>("/admin/accounts", data, { noAccount: true }),
-  setAccountStatus: (id: string, status: "ACTIVE" | "SUSPENDED") => api.patch(`/admin/accounts/${id}/status`, { status }, { noAccount: true }),
+  /** A6 · Las tres acciones del equipo: cada una pide su motivo y queda con autor en la auditoría. */
+  suspendAccount: (id: string, motivo: string) => api.post(`/admin/accounts/${id}/suspender`, { motivo }, { noAccount: true }),
+  extendTrial: (id: string, dias: number, motivo: string) => api.post(`/admin/accounts/${id}/extender-prueba`, { dias, motivo }, { noAccount: true }),
+  activateAccount: (id: string, hasta: string, motivo: string) => api.post(`/admin/accounts/${id}/activar`, { hasta, motivo }, { noAccount: true }),
+  accountPayments: (id: string) => api.get<{ items: AdminPayment[] }>(`/admin/accounts/${id}/pagos`, { noAccount: true }),
   setAccountPlan: (id: string, plan: string) => api.patch(`/admin/accounts/${id}/plan`, { plan }, { noAccount: true }),
   setAccountPlanPeriod: (id: string, periodo: string) => api.patch(`/admin/accounts/${id}/plan-periodo`, { periodo }, { noAccount: true }),
   setAccountPlanDue: (id: string, vence: string | null) => api.patch(`/admin/accounts/${id}/plan-vence`, { vence }, { noAccount: true }),

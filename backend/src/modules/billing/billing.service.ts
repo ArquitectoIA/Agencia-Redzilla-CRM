@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
@@ -36,6 +36,21 @@ export class BillingService {
   async resumen(accountId: string) {
     const pagos = await this.prisma.subscriptionPayment.findMany({ where: { accountId, status: { not: 'PENDING' } }, orderBy: { createdAt: 'desc' }, take: 24, select: PUBLICO });
     return { precioMensualCop: PRECIO_MENSUAL_COP, meses: MESES_POR_PAGO, pagos };
+  }
+
+  /**
+   * A6 · Todos los pagos de suscripción de una cuenta, para el equipo de Redzy (los pendientes y fallidos también: ahí se ve
+   * un pago que no llegó o que Bold avisó con otro valor). Solo lo lee la ruta del operador. Sin el enlace de pago.
+   */
+  async historialDePagos(accountId: string) {
+    if (!(await this.tenancy.existe(accountId))) throw new NotFoundException('No encontramos esa empresa');
+    const items = await this.prisma.subscriptionPayment.findMany({
+      where: { accountId },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      select: { ...PUBLICO, reference: true, boldPaymentId: true },
+    });
+    return { items };
   }
 
   /** Un solo comprobante de la cuenta; otra cuenta no lo ve. */

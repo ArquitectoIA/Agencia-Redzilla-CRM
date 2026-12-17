@@ -29,6 +29,11 @@ export function usePlanCaps() {
   return useQuery({ queryKey: ["admin", "plan-caps"], queryFn: adminService.planCaps });
 }
 
+/** A6 · Pagos de Bold de una empresa; solo se piden cuando se abre su historial. */
+export function useAccountPayments(accountId: string | null) {
+  return useQuery({ queryKey: ["admin", "payments", accountId], queryFn: () => adminService.accountPayments(accountId!), enabled: !!accountId });
+}
+
 export function usePlatformAiAccounts() {
   return useQuery({ queryKey: ["admin", "platform-ai-accounts"], queryFn: adminService.platformAccounts });
 }
@@ -54,12 +59,29 @@ export function useAdminMutations() {
       },
       onError: (e) => toast.error(e.message),
     }),
-    setStatus: useMutation({
-      mutationFn: (v: { id: string; status: "ACTIVE" | "SUSPENDED" }) => adminService.setAccountStatus(v.id, v.status),
-      onSuccess: (_d, v) => {
+    suspend: useMutation({
+      mutationFn: (v: { id: string; motivo: string }) => adminService.suspendAccount(v.id, v.motivo),
+      onSuccess: () => {
         refresh();
-        toast.success(v.status === "SUSPENDED" ? "Empresa suspendida" : "Empresa reactivada");
+        toast.success("Empresa suspendida");
       },
+      onError: (e) => toast.error(e.message),
+    }),
+    extendTrial: useMutation({
+      mutationFn: (v: { id: string; dias: number; motivo: string }) => adminService.extendTrial(v.id, v.dias, v.motivo),
+      onSuccess: () => {
+        refresh();
+        toast.success("Prueba extendida");
+      },
+      onError: (e) => toast.error(e.message),
+    }),
+    activate: useMutation({
+      mutationFn: (v: { id: string; hasta: string; motivo: string }) => adminService.activateAccount(v.id, v.hasta, v.motivo),
+      onSuccess: () => {
+        refresh();
+        toast.success("Empresa activada");
+      },
+      onError: (e) => toast.error(e.message),
     }),
     setPlan: useMutation({
       mutationFn: (v: { id: string; plan: string }) => adminService.setAccountPlan(v.id, v.plan),

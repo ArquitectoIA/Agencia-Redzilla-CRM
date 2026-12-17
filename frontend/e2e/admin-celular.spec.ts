@@ -45,7 +45,7 @@ test.describe("Menú del administrador en celular", () => {
         await expect(primera.getByRole("combobox", { name: /^Plan de / })).toBeVisible();
         await expect(primera.getByRole("combobox", { name: /^Periodo de renovación de / })).toBeVisible();
         await expect(primera.getByLabel(/^Fecha de renovación del plan de /)).toBeVisible();
-        for (const boton of [primera.getByRole("button", { name: "Entrar" }), primera.getByRole("button", { name: /^(Suspender|Activar) / })]) {
+        for (const boton of [primera.getByRole("button", { name: "Entrar" }), primera.getByRole("button", { name: /^Suspender / }), primera.getByRole("button", { name: /^Activar / })]) {
           const caja = await boton.boundingBox();
           expect(caja?.height ?? 0).toBeGreaterThanOrEqual(44);
         }
