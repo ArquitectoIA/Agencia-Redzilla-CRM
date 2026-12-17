@@ -1,20 +1,26 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { Building2, LogIn, Plus } from "lucide-react";
+import { Building2, CreditCard, LogIn, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardHeader, Field, Input, Select, Skeleton, Switch } from "@/components/ui/primitives";
+import { Card, CardHeader, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
-import { PERIODOS, valorDelPlan } from "@/features/shell/planes";
+import { PERIODOS, valorConCatalogo } from "@/features/shell/planes";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { useSession } from "@/features/auth/store/session.store";
 import { refreshSession } from "@/lib/api/client";
 import { marcarEntradaSinChat } from "@/features/shell/entrada";
 import { formatNumber, formatUsd, timeAgo } from "@/lib/format";
+import type { AdminAccount } from "../api/admin.service";
+import { AccionDeCuenta, type TipoDeAccion } from "./accion-de-cuenta";
+import { EstadoDeLaCuenta, textoDeDias, textoDeRenovacion } from "./estado-de-cuenta";
+import { PagosDeCuenta } from "./pagos-de-cuenta";
+import { PlanesEditor } from "./planes-editor";
 import { TarjetaDeEmpresa } from "./tarjeta-de-empresa";
-import { useAdminAccounts, useAdminMutations, useAgencies } from "../hooks/use-admin";
+import { useAdminAccounts, useAdminMutations, useAgencies, usePlanes } from "../hooks/use-admin";
 
 const slugify = (s: string) =>
   s
@@ -33,15 +39,17 @@ export function TenantsPage() {
   const user = useSession((s) => s.user);
   const [agencyId, setAgencyId] = useState("");
   const { data: agencies } = useAgencies();
+  const { data: planes } = usePlanes();
   const { data: accounts, isPending } = useAdminAccounts(agencyId || undefined);
-  const { createAgency, createAccount, setStatus, setPlan, setPlanDue, setPlanPeriod } = useAdminMutations();
+  const { createAgency, createAccount, setPlan, setPlanDue, setPlanPeriod } = useAdminMutations();
   const [newAgency, setNewAgency] = useState(false);
   const [newAccount, setNewAccount] = useState(false);
   const [agencyForm, setAgencyForm] = useState({ name: "", color: "#e52228" });
   const [form, setForm] = useState({ agencyId: "", name: "", niche: "", ownerName: "", ownerEmail: "", ownerPassword: "" });
   const [invite, setInvite] = useState<string | null>(null);
-  // Empresa que se va a suspender desde la tarjeta del celular: el interruptor no confirma, el botón sí.
-  const [porSuspender, setPorSuspender] = useState<{ id: string; name: string } | null>(null);
+  // A6 · La acción en curso (extender, activar, suspender) y la empresa de la que se abrió el historial de pagos.
+  const [accion, setAccion] = useState<{ tipo: TipoDeAccion; cuenta: AdminAccount } | null>(null);
+  const [verPagos, setVerPagos] = useState<AdminAccount | null>(null);
 
   const totals = (accounts ?? []).reduce(
     (t, a) => ({ contacts: t.contacts + a.counts.persons, conversations: t.conversations + a.counts.conversations, ai: t.ai + a.aiSpendMonthUsd }),
@@ -117,53 +125,61 @@ export function TenantsPage() {
                 <TarjetaDeEmpresa
                   key={a.id}
                   cuenta={a}
+                  valor={valorConCatalogo(a.plan, a.planPeriodo, planes)}
                   onPlan={(plan) => setPlan.mutate({ id: a.id, plan })}
                   onPeriodo={(periodo) => setPlanPeriod.mutate({ id: a.id, periodo })}
                   onVence={(vence) => setPlanDue.mutate({ id: a.id, vence })}
                   onEntrar={() => enter(a.id)}
-                  onSuspender={() => setPorSuspender({ id: a.id, name: a.name })}
-                  onActivar={() => setStatus.mutate({ id: a.id, status: "ACTIVE" })}
+                  onAccion={(tipo) => setAccion({ tipo, cuenta: a })}
+                  onPagos={() => setVerPagos(a)}
                 />
               ))}
             </ul>
           )}
         </div>
-        <div className="hidden overflow-x-auto p-2 md:block">
+        <div className="hidden p-2 md:block">
           {isPending ? (
             <Skeleton className="m-3 h-32" />
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full table-fixed text-sm">
               <thead className="text-left text-[12px] text-muted">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Empresa</th>
-                  <th className="px-3 py-2 font-medium">Agencia</th>
-                  <th className="px-3 py-2 font-medium">Plan</th>
-                  <th className="px-3 py-2 font-medium">Fecha de renovación</th>
-                  <th className="px-3 py-2 text-right font-medium">Usuarios</th>
-                  <th className="px-3 py-2 text-right font-medium">Canales</th>
-                  <th className="px-3 py-2 text-right font-medium">Contactos</th>
-                  <th className="px-3 py-2 font-medium">Conexión</th>
-                  <th className="px-3 py-2 text-right font-medium whitespace-nowrap">Valor del plan</th>
-                  <th className="px-3 py-2 font-medium">Estado</th>
-                  <th className="px-3 py-2" />
+                  <th className="w-[26%] px-3 py-2 font-medium">Empresa</th>
+                  <th className="w-[12%] px-3 py-2 font-medium">Plan</th>
+                  <th className="w-[15%] px-3 py-2 font-medium">Renovación</th>
+                  <th className="w-[10%] px-3 py-2 text-right font-medium whitespace-nowrap">Valor del plan</th>
+                  <th className="w-[15%] px-3 py-2 font-medium">Estado</th>
+                  <th className="w-[22%] px-3 py-2 font-medium">Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {accounts?.map((a) => (
-                  <tr key={a.id} className="border-t border-border/70">
+                  <tr key={a.id} className="border-t border-border/70 align-top">
                     <td className="px-3 py-3">
-                      <p className="font-medium">{a.name}</p>
-                      <p className="text-[12px] text-muted">
-                        {a.niche ?? a.slug} · creada {timeAgo(a.createdAt)}
+                      <p className="font-medium break-words">{a.name}</p>
+                      <p className="text-[12px] break-words text-muted">
+                        {a.agency.name} · {a.niche ?? a.slug} · creada {timeAgo(a.createdAt)}
                       </p>
+                      <p className="text-[12px] text-muted tabular">
+                        {a.counts.memberships} usuarios · {a.counts.channels} canales · {formatNumber(a.counts.persons)} contactos
+                      </p>
+                      {/* Dato de conexión de WhatsApp: API oficial o coexistencia (la app del celular sigue activa). */}
+                      {a.whatsappModes.length ? (
+                        <span className="mt-1 flex flex-wrap gap-1">
+                          {a.whatsappModes.map((m) => (
+                            <span key={m} className={m === "API" ? "rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-700" : "rounded-full bg-violet-500/12 px-2 py-0.5 text-[11px] font-semibold text-violet-700"}>
+                              {m === "API" ? "API" : "Coexistente"}
+                            </span>
+                          ))}
+                        </span>
+                      ) : null}
                     </td>
-                    <td className="px-3 py-3 text-muted">{a.agency.name}</td>
                     <td className="px-3 py-3">
                       {/* Demo (5 días gratis), Básico o Profesional. Si la cuenta trae otro nombre, se conserva en la lista. */}
                       <Select
                         value={a.plan}
                         aria-label={`Plan de ${a.name}`}
-                        className="h-8 w-36"
+                        className="h-8 w-full"
                         onChange={(e) => {
                           const plan = e.currentTarget.value;
                           if (plan !== a.plan) setPlan.mutate({ id: a.id, plan });
@@ -180,7 +196,7 @@ export function TenantsPage() {
                       <Select
                         value={a.planPeriodo}
                         aria-label={`Periodo de renovación de ${a.name}`}
-                        className="mb-1 h-8 w-40"
+                        className="mb-1 h-8 w-full"
                         onChange={(e) => setPlanPeriod.mutate({ id: a.id, periodo: e.currentTarget.value })}
                       >
                         {PERIODOS.map((p) => (
@@ -194,41 +210,39 @@ export function TenantsPage() {
                         type="date"
                         defaultValue={a.planVenceEl?.slice(0, 10) ?? ""}
                         aria-label={`Fecha de renovación del plan de ${a.name}`}
-                        className="h-8 w-40"
+                        className="h-8 w-full px-2"
                         onChange={(e) => {
                           const vence = e.currentTarget.value || null;
                           if (vence !== (a.planVenceEl?.slice(0, 10) ?? null)) setPlanDue.mutate({ id: a.id, vence });
                         }}
                       />
                     </td>
-                    <td className="px-3 py-3 text-right tabular">{a.counts.memberships}</td>
-                    <td className="px-3 py-3 text-right tabular">{a.counts.channels}</td>
-                    <td className="px-3 py-3 text-right tabular">{formatNumber(a.counts.persons)}</td>
+                    <td className="px-3 py-3 text-right font-semibold tabular">{valorConCatalogo(a.plan, a.planPeriodo, planes)}</td>
                     <td className="px-3 py-3">
-                      {/* Dato de conexión de WhatsApp: API oficial o coexistencia (la app del celular sigue activa). */}
-                      {a.whatsappModes.length ? (
-                        <span className="flex flex-wrap gap-1">
-                          {a.whatsappModes.map((m) => (
-                            <span key={m} className={m === "API" ? "rounded-full bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-600" : "rounded-full bg-violet-500/12 px-2 py-0.5 text-[11px] font-semibold text-violet-600"}>
-                              {m === "API" ? "API" : "Coexistente"}
-                            </span>
-                          ))}
-                        </span>
-                      ) : (
-                        <span className="text-muted">—</span>
-                      )}
+                      <EstadoDeLaCuenta cuenta={a} />
+                      <p className="mt-1 text-[12px] font-semibold" data-testid="dias-de-cuenta">
+                        {textoDeDias(a)}
+                      </p>
+                      {textoDeRenovacion(a) ? <p className="text-[12px] text-muted">{textoDeRenovacion(a)}</p> : null}
                     </td>
-                    <td className="px-3 py-3 text-right font-semibold whitespace-nowrap tabular">{valorDelPlan(a.plan, a.planPeriodo)}</td>
                     <td className="px-3 py-3">
-                      <span className="flex items-center gap-2">
-                        <Switch checked={a.status === "ACTIVE"} onCheckedChange={(v) => setStatus.mutate({ id: a.id, status: v ? "ACTIVE" : "SUSPENDED" })} label="Activa" />
-                        <Badge tone={a.status === "ACTIVE" ? "success" : "danger"}>{a.status === "ACTIVE" ? "Activa" : "Suspendida"}</Badge>
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 text-right">
-                      <Button size="sm" variant="ghost" onClick={() => enter(a.id)}>
-                        <LogIn /> Entrar
-                      </Button>
+                      <div className="flex flex-wrap gap-1">
+                        <Button size="sm" disabled={a.plan.trim().toLowerCase() !== "demo" || a.estado === "SUSPENDIDA"} onClick={() => setAccion({ tipo: "extender", cuenta: a })} aria-label={`Extender prueba de ${a.name}`}>
+                          Extender
+                        </Button>
+                        <Button size="sm" variant="primary" onClick={() => setAccion({ tipo: "activar", cuenta: a })} aria-label={`Activar ${a.name}`}>
+                          Activar
+                        </Button>
+                        <Button size="sm" variant="danger" disabled={a.estado === "SUSPENDIDA"} onClick={() => setAccion({ tipo: "suspender", cuenta: a })} aria-label={`Suspender ${a.name}`}>
+                          Suspender
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setVerPagos(a)} aria-label={`Ver pagos de ${a.name}`}>
+                          <CreditCard /> Pagos
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => enter(a.id)}>
+                          <LogIn /> Entrar
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -236,30 +250,19 @@ export function TenantsPage() {
             </table>
           )}
         </div>
+        <p className="border-t border-border px-5 py-3 text-[13px] text-muted">
+          El tope diario de IA de cada plan se edita en «IA de la plataforma»:{" "}
+          <Link href="/admin/ia-plataforma" className="inline-flex min-h-11 items-center font-semibold text-brand underline sm:min-h-0">
+            Editar el tope de IA por plan
+          </Link>
+          .
+        </p>
       </Card>
 
-      <Dialog
-        open={!!porSuspender}
-        onOpenChange={(v) => !v && setPorSuspender(null)}
-        title="Suspender empresa"
-        description={porSuspender ? `«${porSuspender.name}» perderá el acceso hasta que la actives de nuevo.` : undefined}
-        className="max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[env(safe-area-inset-bottom)]"
-        footer={
-          <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-end">
-            <Button className="h-11" onClick={() => setPorSuspender(null)}>
-              Cancelar
-            </Button>
-            <Button
-              variant="danger"
-              className="h-11"
-              loading={setStatus.isPending}
-              onClick={() => porSuspender && setStatus.mutate({ id: porSuspender.id, status: "SUSPENDED" }, { onSuccess: () => setPorSuspender(null) })}
-            >
-              Suspender
-            </Button>
-          </div>
-        }
-      />
+      <PlanesEditor />
+
+      {accion ? <AccionDeCuenta key={accion.tipo + accion.cuenta.id} tipo={accion.tipo} cuenta={accion.cuenta} onClose={() => setAccion(null)} /> : null}
+      {verPagos ? <PagosDeCuenta cuenta={verPagos} onClose={() => setVerPagos(null)} /> : null}
 
       <Dialog
         open={newAgency}

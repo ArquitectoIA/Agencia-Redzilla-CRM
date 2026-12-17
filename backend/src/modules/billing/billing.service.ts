@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomBytes } from 'node:crypto';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
@@ -10,7 +10,6 @@ import {
   MESES_POR_PAGO,
   PAGO_CONFIRMADO,
   PAGO_FALLIDO,
-  PRECIO_MENSUAL_COP,
   RECEIPT_SENDER,
   type PagoConfirmadoEvento,
   type PagoFallidoEvento,
@@ -32,10 +31,25 @@ export class BillingService {
     @Optional() @Inject(RECEIPT_SENDER) private readonly receipts?: ReceiptSender,
   ) {}
 
-  /** Precio y últimos pagos de la cuenta (el comprobante que ve la persona). */
-  async resumen(accountId: string) {
+  /** Precio (el de su plan, null si está por definir) y últimos pagos de la cuenta: el comprobante que ve la persona. */
+  async resumen(accountId: string, precioMensualCop: number | null) {
     const pagos = await this.prisma.subscriptionPayment.findMany({ where: { accountId, status: { not: 'PENDING' } }, orderBy: { createdAt: 'desc' }, take: 24, select: PUBLICO });
-    return { precioMensualCop: PRECIO_MENSUAL_COP, meses: MESES_POR_PAGO, pagos };
+    return { precioMensualCop, meses: MESES_POR_PAGO, pagos };
+  }
+
+  /**
+   * A6 · Todos los pagos de suscripción de una cuenta, para el equipo de Redzy (los pendientes y fallidos también: ahí se ve
+   * un pago que no llegó o que Bold avisó con otro valor). Solo lo lee la ruta del operador. Sin el enlace de pago.
+   */
+  async historialDePagos(accountId: string) {
+    if (!(await this.tenancy.existe(accountId))) throw new NotFoundException('No encontramos esa empresa');
+    const items = await this.prisma.subscriptionPayment.findMany({
+      where: { accountId },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      select: { ...PUBLICO, reference: true, boldPaymentId: true },
+    });
+    return { items };
   }
 
   /** Un solo comprobante de la cuenta; otra cuenta no lo ve. */
@@ -43,14 +57,14 @@ export class BillingService {
     return this.prisma.subscriptionPayment.findFirst({ where: { id, accountId }, select: PUBLICO });
   }
 
-  /** «Pagar»: deja un pago pendiente y devuelve la dirección del pago de Bold. */
-  async iniciarPago(accountId: string, nombreCuenta: string) {
+  /** «Pagar»: deja un pago pendiente por el precio del plan de la cuenta (A6) y devuelve la dirección del pago de Bold. */
+  async iniciarPago(accountId: string, nombreCuenta: string, precioCop: number) {
     const reference = `rz-${accountId}-${randomBytes(6).toString('hex')}`;
-    const pago = await this.prisma.subscriptionPayment.create({ data: { accountId, reference, amountCop: PRECIO_MENSUAL_COP, months: MESES_POR_PAGO }, select: { id: true } });
+    const pago = await this.prisma.subscriptionPayment.create({ data: { accountId, reference, amountCop: precioCop, months: MESES_POR_PAGO }, select: { id: true } });
     try {
       const url = await this.bold.crearLink({
         reference,
-        amountCop: PRECIO_MENSUAL_COP,
+        amountCop: precioCop,
         description: `Suscripción mensual Redzy · ${nombreCuenta}`.slice(0, 100),
         callbackUrl: `${env().APP_URL}/suscripcion?pago=${pago.id}`,
       });

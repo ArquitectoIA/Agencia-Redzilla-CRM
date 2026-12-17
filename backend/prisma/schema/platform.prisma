@@ -231,6 +231,8 @@ model PlanLimit {
   maxChannels       Int
   maxUsers          Int
   maxActiveContacts Int
+  /// A6 · Precio mensual del plan en pesos colombianos. Vacío = por definir: ese plan no se puede cobrar. El Básico sin fila cobra 80.000.
+  monthlyPriceCop   Int?
   updatedAt         DateTime @updatedAt
 }
 

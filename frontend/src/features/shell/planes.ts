@@ -38,4 +38,15 @@ export function valorDelPlan(plan: string, periodo?: string): string {
   return mensual === null ? "Por definir" : pesos(mensual * periodoDe(periodo).meses);
 }
 
+/**
+ * A6 · Lo mismo que `valorDelPlan`, pero con los precios que edita el equipo (catálogo de planes). Mientras el catálogo carga, usa los de
+ * arranque de arriba. Un plan sin precio dice «Por definir».
+ */
+export function valorConCatalogo(plan: string, periodo: string | undefined, catalogo: { plan: string; monthlyPriceCop: number | null }[] | undefined): string {
+  if (esPlanDemo(plan) || !catalogo) return valorDelPlan(plan, periodo);
+  // Se busca sin tildes ni mayúsculas, igual que el servidor: «Basico» es el Básico.
+  const mensual = catalogo.find((p) => limpio(p.plan) === limpio(plan))?.monthlyPriceCop ?? (planDePago(plan) === "Básico" && !catalogo.some((p) => limpio(p.plan) === limpio(plan)) ? 80_000 : null);
+  return mensual === null ? "Por definir" : pesos(mensual * periodoDe(periodo).meses);
+}
+
 export const pesos = (valor: number) => new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(valor);

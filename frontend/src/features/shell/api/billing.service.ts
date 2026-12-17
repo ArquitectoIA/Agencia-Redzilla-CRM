@@ -16,7 +16,8 @@ export interface PagoDeSuscripcion {
 }
 
 export interface ResumenDeCobro {
-  precioMensualCop: number;
+  /** El precio de su plan; null si el plan todavía no tiene precio definido (A6). */
+  precioMensualCop: number | null;
   meses: number;
   pagos: PagoDeSuscripcion[];
 }

@@ -1,35 +1,42 @@
 "use client";
 
-import { LogIn, Power } from "lucide-react";
+import { CreditCard, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge, Input, Select } from "@/components/ui/primitives";
-import { PERIODOS, valorDelPlan } from "@/features/shell/planes";
+import { Input, Select } from "@/components/ui/primitives";
+import { PERIODOS } from "@/features/shell/planes";
 import { formatNumber, timeAgo } from "@/lib/format";
 import type { AdminAccount } from "../api/admin.service";
+import type { TipoDeAccion } from "./accion-de-cuenta";
+import { EstadoDeLaCuenta, textoDeDias, textoDeRenovacion } from "./estado-de-cuenta";
 
 /**
  * Una empresa en el celular: en lugar de la fila de la tabla (11 columnas que obligaban a desplazar de lado), una tarjeta
- * con lo mismo — plan, periodo, fecha de renovación, estado, «Entrar» y encender o suspender. Todo botón mide 44 px.
- * Suspender no se hace con un interruptor (un roce lo activaría): pide confirmación desde `onSuspender`.
+ * con lo mismo — plan, periodo, fecha de renovación, estado con los días que le quedan, y sus tres botones (extender la prueba,
+ * activar, suspender), más «Pagos» y «Entrar». Todo botón mide 44 px. Ninguna acción es un interruptor (un roce la haría): cada
+ * una abre su ventana y pide el motivo (A6).
  */
 export function TarjetaDeEmpresa({
   cuenta: a,
+  valor,
   onPlan,
   onPeriodo,
   onVence,
   onEntrar,
-  onSuspender,
-  onActivar,
+  onAccion,
+  onPagos,
 }: {
   cuenta: AdminAccount;
+  /** Lo que paga por cada renovación, con el precio del catálogo de planes. */
+  valor: string;
   onPlan: (plan: string) => void;
   onPeriodo: (periodo: string) => void;
   onVence: (vence: string | null) => void;
   onEntrar: () => void;
-  onSuspender: () => void;
-  onActivar: () => void;
+  onAccion: (tipo: TipoDeAccion) => void;
+  onPagos: () => void;
 }) {
-  const activa = a.status === "ACTIVE";
+  const renovacion = textoDeRenovacion(a);
+  const puedeExtender = a.plan.trim().toLowerCase() === "demo" && a.estado !== "SUSPENDIDA";
   return (
     <li data-testid="tarjeta-empresa" className="space-y-3 rounded-xl border border-border bg-surface p-4">
       <div className="flex items-start justify-between gap-3">
@@ -39,8 +46,13 @@ export function TarjetaDeEmpresa({
             {a.agency.name} · {a.niche ?? a.slug} · creada {timeAgo(a.createdAt)}
           </p>
         </div>
-        <Badge tone={activa ? "success" : "danger"}>{activa ? "Activa" : "Suspendida"}</Badge>
+        <EstadoDeLaCuenta cuenta={a} />
       </div>
+
+      <p className="text-[13px] font-semibold break-words" data-testid="dias-de-cuenta">
+        {textoDeDias(a)}
+        {renovacion ? <span className="block font-normal text-muted">{renovacion}</span> : null}
+      </p>
 
       <dl className="grid grid-cols-3 gap-2 text-center text-[13px]">
         {[
@@ -56,7 +68,7 @@ export function TarjetaDeEmpresa({
       </dl>
 
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
-        <span className="font-semibold tabular">{valorDelPlan(a.plan, a.planPeriodo)}</span>
+        <span className="font-semibold tabular">{valor}</span>
         {a.whatsappModes.map((m) => (
           <span key={m} className={m === "API" ? "rounded-full bg-emerald-500/12 px-2 py-0.5 text-[12px] font-semibold text-emerald-700" : "rounded-full bg-violet-500/12 px-2 py-0.5 text-[12px] font-semibold text-violet-700"}>
             {m === "API" ? "API" : "Coexistente"}
@@ -109,19 +121,24 @@ export function TarjetaDeEmpresa({
         </label>
       </div>
 
+      <div className="grid grid-cols-3 gap-2">
+        <Button className="h-11 px-2 text-[13px]" disabled={!puedeExtender} onClick={() => onAccion("extender")} aria-label={`Extender prueba de ${a.name}`}>
+          Extender
+        </Button>
+        <Button variant="primary" className="h-11 px-2 text-[13px]" onClick={() => onAccion("activar")} aria-label={`Activar ${a.name}`}>
+          Activar
+        </Button>
+        <Button variant="danger" className="h-11 px-2 text-[13px]" disabled={a.estado === "SUSPENDIDA"} onClick={() => onAccion("suspender")} aria-label={`Suspender ${a.name}`}>
+          Suspender
+        </Button>
+      </div>
       <div className="grid grid-cols-2 gap-2">
+        <Button className="h-11" onClick={onPagos} aria-label={`Ver pagos de ${a.name}`}>
+          <CreditCard /> Pagos
+        </Button>
         <Button className="h-11" onClick={onEntrar}>
           <LogIn /> Entrar
         </Button>
-        {activa ? (
-          <Button variant="danger" className="h-11" onClick={onSuspender} aria-label={`Suspender ${a.name}`}>
-            <Power /> Suspender
-          </Button>
-        ) : (
-          <Button variant="primary" className="h-11" onClick={onActivar} aria-label={`Activar ${a.name}`}>
-            <Power /> Activar
-          </Button>
-        )}
       </div>
     </li>
   );

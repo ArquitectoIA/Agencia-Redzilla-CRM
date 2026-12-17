@@ -52,11 +52,18 @@ test.describe("A2 · contador de la prueba", () => {
     }
   });
 
-  test("vencida dice «Prueba vencida» y sigue llevando a pagar", async ({ app }) => {
+  // A4 cambió esto a propósito: una prueba vencida no salta a otra dirección, la cuenta ve en su lugar la pantalla de bloqueo (en celular la pastilla ya
+  // no sale) y desde ahí se puede pagar. El detalle de esa pantalla lo prueba cuenta-bloqueada.spec.ts.
+  test("vencida muestra la pantalla de bloqueo y sigue llevando a pagar", async ({ app }) => {
     await conPrueba(app, { plan: "Demo", planVenceEl: new Date(Date.now() - DIA).toISOString() });
+    // El precio se simula, como en cuenta-bloqueada.spec.ts: la prueba no depende de lo que el servidor tenga sembrado.
+    await app.route("**/api/billing/subscription", (r) => r.fulfill({ json: { precioMensualCop: 80_000, meses: 1, pagos: [] } }));
     await abrir(app, "/bandeja");
-    await expect(app).toHaveURL(/\/suscripcion/);
-    await expect(pastilla(app)).toHaveText("Prueba vencida");
+    await expect(app.getByTestId("pantalla-bloqueada")).toBeVisible();
+    await expect(app.getByRole("button", { name: /^Pagar/ })).toBeVisible();
+    // La pastilla de la barra de arriba sigue en computador; el encabezado del celular se oculta con el bloqueo.
+    if (enCelular(app)) await expect(pastilla(app)).toHaveCount(0);
+    else await expect(pastilla(app)).toHaveText("Prueba vencida");
   });
 
   test("una cuenta que ya paga no ve la pastilla", async ({ app }) => {

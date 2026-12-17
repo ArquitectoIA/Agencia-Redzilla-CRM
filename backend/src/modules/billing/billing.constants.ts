@@ -1,5 +1,4 @@
-/** Precio de la suscripción: 80.000 pesos colombianos al mes (A3). Un solo lugar para el backend. */
-export const PRECIO_MENSUAL_COP = 80_000;
+/** El precio de cada plan vive en `PlanLimit` y se edita desde «Empresas» (A6); lo entrega `PlanCatalogService`. */
 export const MESES_POR_PAGO = 1;
 
 /** Evento que se emite cuando un pago queda confirmado: único punto para quien reacciona al pago (A7, recibo, avisos). */
