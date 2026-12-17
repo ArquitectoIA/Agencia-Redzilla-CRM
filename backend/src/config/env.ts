@@ -41,6 +41,13 @@ const envSchema = z.object({
     .trim()
     .regex(/^\d{0,32}$/)
     .optional(),
+  /** B1 · Id de la configuración del asistente de Meta («Embedded Signup»). No es secreto: la pantalla lo usa para abrir el asistente. */
+  META_EMBEDDED_CONFIG_ID: z
+    .string()
+    .trim()
+    .regex(/^\d{0,32}$/)
+    .optional()
+    .default(''),
   /** Publica la documentación OpenAPI de /v1 (página y JSON), también en producción. Solo el texto `false` la apaga. */
   PUBLIC_API_DOCS: z
     .string()

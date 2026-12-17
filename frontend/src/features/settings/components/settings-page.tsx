@@ -20,6 +20,7 @@ import { useAccountSettings, useChannels, useSettingsMutations } from "../hooks/
 import { esDeFabrica, type AccountSettings, type Channel } from "../api/settings.service";
 import { PlantillasCard } from "./plantillas-card";
 import { ConectarCanal } from "./conectar-canal";
+import { ConectarWhatsapp } from "./conectar-whatsapp";
 import { EditarCanal, esNumeroReal } from "./editar-canal";
 import { LlamadasHorario } from "./llamadas-horario";
 import { ApiWebhooksTab } from "./api-webhooks-tab";
@@ -251,6 +252,7 @@ function ChannelsTab() {
   const [editando, setEditando] = useState<Channel | null>(null);
   const [llamadas, setLlamadas] = useState<Channel | null>(null);
   const [conectando, setConectando] = useState(false);
+  const [conectandoWhatsapp, setConectandoWhatsapp] = useState(false);
   const [desactivando, setDesactivando] = useState<Channel | null>(null);
   const cambiarEstado = (c: Channel, activo: boolean, alTerminar?: () => void) =>
     updateChannel.mutate(
@@ -270,9 +272,14 @@ function ChannelsTab() {
           description="Los números de WhatsApp y el chat web de tu cuenta. Todos llegan a la misma bandeja."
           action={
             puedeEditar && data?.length ? (
-              <Button size="sm" variant="primary" onClick={() => setConectando(true)}>
-                <Plus /> Conectar canal
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="primary" className="min-h-11 sm:min-h-0" onClick={() => setConectandoWhatsapp(true)}>
+                  <Plus /> Conectar WhatsApp
+                </Button>
+                <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-0" onClick={() => setConectando(true)}>
+                  <Plus /> Conectar canal
+                </Button>
+              </div>
             ) : null
           }
         />
@@ -291,7 +298,7 @@ function ChannelsTab() {
             compact
             title="Aún no hay canales conectados"
             description="Conecta un número de WhatsApp o el chat web para empezar a recibir mensajes en la bandeja."
-            action={puedeEditar ? <Button variant="primary" onClick={() => setConectando(true)}><Plus /> Conectar el primer canal</Button> : null}
+            action={puedeEditar ? (<div className="flex flex-wrap justify-center gap-2"><Button variant="primary" className="min-h-11" onClick={() => setConectandoWhatsapp(true)}><Plus /> Conectar WhatsApp</Button><Button variant="secondary" className="min-h-11" onClick={() => setConectando(true)}><Plus /> Conectar el primer canal</Button></div>) : null}
           />
         ) : (
           <ul className="p-2">
@@ -344,6 +351,7 @@ function ChannelsTab() {
       </Card>
       <PlantillasCard />
       <ConectarCanal open={conectando} onClose={() => setConectando(false)} />
+      <ConectarWhatsapp open={conectandoWhatsapp} onClose={() => setConectandoWhatsapp(false)} />
       <EditarCanal channel={editando} onClose={() => setEditando(null)} />
       <LlamadasHorario channel={llamadas} onClose={() => setLlamadas(null)} />
       <Dialog

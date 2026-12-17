@@ -58,6 +58,9 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?define ENCRYPTION_KEY}
       WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:?define WHATSAPP_VERIFY_TOKEN}
       META_APP_SECRET: ${META_APP_SECRET:?define META_APP_SECRET}
+      # B1 · Conexión guiada de WhatsApp (asistente de Meta). Públicos y opcionales: sin ellos la pantalla avisa y se conecta con el equipo.
+      META_APP_ID: ${META_APP_ID:-}
+      META_EMBEDDED_CONFIG_ID: ${META_EMBEDDED_CONFIG_ID:-}
       META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
       # Bold (cobro de la suscripción). La llave secreta verifica la firma de cada aviso: obligatoria. El modo de pruebas nunca va en producción.
       BOLD_IDENTITY_KEY: ${BOLD_IDENTITY_KEY:-}

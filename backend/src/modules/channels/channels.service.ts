@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
@@ -10,6 +10,8 @@ import type { AjustesLlamada } from './adapters/whatsapp-llamadas.js';
 import { AJUSTES_DE_LLAMADA_INICIALES } from './llamadas-ajustes.js';
 import { PlanLimitsService } from '../plan-limits/plan-limits.service.js';
 import { whatsappMode, type WhatsappMode } from './whatsapp-mode.js';
+import { env } from '../../config/env.js';
+import { conectarConMeta, MetaConexionError, type ConexionMeta } from './whatsapp-embedded.js';
 import { CHANNEL_ADAPTERS, type ChannelAdapter, type OutboundMessage, type OutboundTarget, type RemoteFile, type RemoteTemplate, type SendResult, type TemplateDefinition } from './channel-adapter.js';
 
 /** Qué plantillas puede usar un canal: las locales (simulado), las de su cuenta de WhatsApp o ninguna. */
@@ -107,6 +109,80 @@ export class ChannelsService {
     return this.toPublic(channel);
   }
 
+  /** B1 · Lo que la pantalla necesita para abrir el asistente de Meta. Todo es público; el secreto de la app nunca sale. */
+  configGuiada(): { disponible: false } | { disponible: true; appId: string; configId: string; graphVersion: string } {
+    const e = env();
+    if (!e.META_APP_ID || !e.META_APP_SECRET || !e.META_EMBEDDED_CONFIG_ID) return { disponible: false };
+    return { disponible: true, appId: e.META_APP_ID, configId: e.META_EMBEDDED_CONFIG_ID, graphVersion: e.META_GRAPH_VERSION };
+  }
+
+  /**
+   * B1 · Conexión guiada. El navegador trae el código del asistente de Meta; aquí se cambia por el token, se deja el número
+   * funcionando (registro y suscripción) y recién entonces se guarda. Reconectar actualiza la misma fila; un número que ya es
+   * de otra cuenta da un error claro sin decir de cuál.
+   */
+  async conectarWhatsappGuiado(entrada: { code: string; wabaId: string; phoneNumberId?: string; coexistencia?: boolean }) {
+    const { accountId } = TenantContext.current();
+    const e = env();
+    if (!e.META_APP_ID || !e.META_APP_SECRET) {
+      throw new ServiceUnavailableException('La conexión guiada aún no está lista en este servidor. Escribe a asistencia y te ayudamos a conectar.');
+    }
+    const ocupado = new ConflictException({ message: 'Este número ya está conectado en otra cuenta de Redzy. Escribe a asistencia y lo resolvemos.', code: 'NUMERO_EN_USO' });
+    const buscar = (phoneNumberId: string) => this.prisma.channelConnection.findFirst({ where: { type: 'WHATSAPP', externalId: phoneNumberId } });
+    // Antes de tocar Meta (registrar y suscribir cambian cosas allá): si ya sabemos el número, se mira de quién es y si hay cupo.
+    let propio = entrada.phoneNumberId ? await buscar(entrada.phoneNumberId) : null;
+    if (propio && propio.accountId !== accountId) throw ocupado;
+    let cupoRevisado = false;
+    if (entrada.phoneNumberId && !propio) {
+      await this.limits?.asegurarCupo(accountId, 'channels');
+      cupoRevisado = true;
+    }
+    let conexion: ConexionMeta;
+    try {
+      conexion = await conectarConMeta({ ...entrada, pin: propio ? this.readCredentials(propio.credentials).pin : undefined }, { appId: e.META_APP_ID, appSecret: e.META_APP_SECRET, version: e.META_GRAPH_VERSION });
+    } catch (error) {
+      if (error instanceof MetaConexionError) throw new BadRequestException({ message: error.message, code: `META_${error.codigo}` });
+      throw error;
+    }
+    // En coexistencia el número no venía del navegador: ahora que Meta lo dio, se vuelve a mirar de quién es.
+    if (!propio) propio = await buscar(conexion.phoneNumberId);
+    if (propio && propio.accountId !== accountId) throw ocupado;
+
+    const credentials = this.crypto.encrypt(JSON.stringify({ accessToken: conexion.accessToken, wabaId: conexion.wabaId, ...(conexion.pin ? { pin: conexion.pin } : {}) }));
+    const modo: WhatsappMode = conexion.coexistencia ? 'COEXISTENCE' : 'API';
+    if (propio) {
+      const settings = { ...((propio.settings ?? {}) as Record<string, unknown>), simulated: false, mode: modo };
+      const actualizado = await this.prisma.channelConnection.update({
+        where: { id: propio.id },
+        data: { credentials, status: 'CONNECTED', displayIdentifier: conexion.numero || undefined, settings: settings as Prisma.InputJsonValue },
+      });
+      await this.audit.log('channel.reconnected', 'ChannelConnection', propio.id, { type: 'WHATSAPP', guided: true });
+      return this.toPublic(actualizado);
+    }
+    if (!cupoRevisado) await this.limits?.asegurarCupo(accountId, 'channels');
+    let creado: ChannelConnection;
+    try {
+      creado = await this.prisma.channelConnection.create({
+        data: {
+          accountId,
+          type: 'WHATSAPP',
+          name: conexion.nombre.length >= 2 ? conexion.nombre : `WhatsApp ${conexion.numero}`.trim(),
+          externalId: conexion.phoneNumberId,
+          displayIdentifier: conexion.numero || undefined,
+          credentials,
+          settings: { simulated: false, mode: modo } as Prisma.InputJsonValue,
+        },
+      });
+    } catch (error) {
+      // Otra conexión del mismo número ganó la carrera: la regla única de la base lo impide.
+      if ((error as { code?: string }).code === 'P2002') throw ocupado;
+      throw error;
+    }
+    await this.audit.log('channel.created', 'ChannelConnection', creado.id, { type: 'WHATSAPP', name: creado.name, guided: true });
+    await this.limits?.avisarSiToca(accountId, 'channels');
+    return this.toPublic(creado);
+  }
+
   async update(
     id: string,
     data: { name?: string; displayIdentifier?: string; accessToken?: string; wabaId?: string; status?: 'CONNECTED' | 'DISCONNECTED' },
@@ -131,19 +207,19 @@ export class ChannelsService {
     return this.toPublic(updated);
   }
 
-  /** Sella las credenciales nuevas sobre las guardadas: cambiar el token no borra el WABA, ni al revés. */
+  /** Sella las credenciales nuevas sobre las guardadas: cambiar el token no borra el WABA ni el PIN, ni al revés. */
   private mergeCredentials(stored: string | null, changes: { accessToken?: string; wabaId?: string }) {
     const current = this.readCredentials(stored);
     const accessToken = changes.accessToken || current.accessToken;
     if (!accessToken) throw new BadRequestException('Para guardar el ID de la cuenta de mensajes hace falta el token de acceso');
-    return this.crypto.encrypt(JSON.stringify({ accessToken, wabaId: changes.wabaId || current.wabaId }));
+    return this.crypto.encrypt(JSON.stringify({ accessToken, wabaId: changes.wabaId || current.wabaId, ...(current.pin ? { pin: current.pin } : {}) }));
   }
 
   /** Credenciales ilegibles (por ejemplo, cambió la llave de cifrado) cuentan como vacías: se reemplazan con un token nuevo. */
-  private readCredentials(stored: string | null): { accessToken?: string; wabaId?: string } {
+  private readCredentials(stored: string | null): { accessToken?: string; wabaId?: string; pin?: string } {
     if (!stored) return {};
     try {
-      return JSON.parse(this.crypto.decrypt(stored)) as { accessToken?: string; wabaId?: string };
+      return JSON.parse(this.crypto.decrypt(stored)) as { accessToken?: string; wabaId?: string; pin?: string };
     } catch {
       // Sin el contenido: solo queda constancia de que lo guardado se va a reemplazar.
       this.logger.warn('No se pudieron leer las credenciales guardadas de un canal: se tratan como vacías');
