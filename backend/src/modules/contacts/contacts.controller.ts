@@ -440,5 +440,6 @@ export class ContactsController {
   imports: [IdentityModule, InboxModule, PipelineModule, TasksModule],
   controllers: [ContactsController],
   providers: [ContactsImportBatchService, ContactsFilesService, ContactsExportMediaService, ContactsExportProgressService, ContactsBulkService, ContactsStatsService, ContactsSourcesService, ContactsMediaService, ContactsStarredService, ContactsRemindersService, ContactsCallsService, ContactsBillingService],
+  exports: [ContactsBulkService],
 })
 export class ContactsModule {}

@@ -20,6 +20,7 @@ import { TEXTO_DEL_PLAN } from "./plan-estado";
 import { ContadorDePrueba } from "./contador-de-prueba";
 import { useBarra, type FuncionDeBarra } from "../store/barra.store";
 import { BotonAyuda, IconoDeAyuda, VERDE_DE_AYUDA } from "./boton-ayuda";
+import { BotonRedzy } from "@/features/redzy";
 
 /** Funciones de la derecha. «Notificaciones» hace algo real (el tono de mensaje nuevo); aquí se sumarán las que se decidan. */
 const FUNCIONES: { id: FuncionDeBarra; label: string; icon: LucideIcon }[] = [
@@ -114,6 +115,8 @@ export function BarraSuperior() {
         ) : null}
         <div className="ml-auto flex shrink-0 items-center gap-3 pl-4 text-white xl:gap-5">
           <ContadorDePrueba />
+          {/* Redzy, la asistente: le pides una tarea en una frase desde cualquier pantalla (D1). */}
+          {cuenta?.role !== "VIEWER" ? <BotonRedzy /> : null}
           {/* Ayuda, resaltada. En tableta (se toca con el dedo) mide 44 px; en computador, algo menos. */}
           <BotonAyuda className={cn("inline-flex h-11 items-center gap-2 rounded-lg px-3.5 font-bold transition hover:brightness-110 lg:h-9", VERDE_DE_AYUDA)}>
             <IconoDeAyuda />
