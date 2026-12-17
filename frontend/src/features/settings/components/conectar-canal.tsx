@@ -14,7 +14,7 @@ import { AYUDA_CUENTA_MENSAJES } from "./editar-canal";
 /** Conectar un canal nuevo: un número de WhatsApp (real o de prueba) o el chat web. */
 export function ConectarCanal({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()} title="Conectar un canal" description="Un número de WhatsApp de tu cuenta de Meta o el chat de tu página web.">
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()} title="Conectar un canal" description="Un número de WhatsApp con su ID y token de Meta, un número de prueba o el chat de tu página web.">
       {/* El contenido se desmonta al cerrar: el token escrito no se conserva. */}
       <Formulario onClose={onClose} />
     </Dialog>

@@ -26,6 +26,12 @@ async function abrirCanales(page: Page) {
 }
 
 const conectar = (page: Page) => page.getByRole("dialog", { name: "Conectar un canal" });
+const avanzado = (page: Page) => page.getByRole("main").getByText("Avanzado", { exact: true });
+/** El formulario con ID y token vive plegado en «Avanzado» (U3): se despliega y se abre la ventana. */
+async function abrirManual(page: Page) {
+  await avanzado(page).click();
+  await page.getByRole("button", { name: "Conectar con ID y token" }).click();
+}
 
 test.describe("Canales (propietario)", () => {
   test.use({ rol: "propietario" });
@@ -51,7 +57,7 @@ test.describe("Canales (propietario)", () => {
   test("C21: conectar se hace en una ventana que explica lo que falta y no manda nada incompleto", async ({ app }) => {
     const { creados } = await conCanales(app);
     await abrirCanales(app);
-    await app.getByRole("button", { name: "Conectar canal" }).click();
+    await abrirManual(app);
     await conectar(app).getByRole("button", { name: "Conectar canal" }).click();
     for (const aviso of ["al menos 2 letras", "Falta el ID del número de teléfono", "Falta el token de acceso"]) await expect(conectar(app).getByRole("alert").filter({ hasText: aviso })).toBeVisible();
     await conectar(app).getByLabel("Nombre del canal").fill("V");
@@ -76,7 +82,7 @@ test.describe("Canales (propietario)", () => {
     let falla = true;
     const { creados } = await conCanales(app, [real], () => (falla ? { status: 400, json: { message: "Ya existe un canal con ese número" } } : { status: 201, json: real }));
     await abrirCanales(app);
-    await app.getByRole("button", { name: "Conectar canal" }).click();
+    await abrirManual(app);
     await conectar(app).getByLabel("Nombre del canal").fill("Pruebas");
     await conectar(app).getByRole("switch", { name: "Número de prueba" }).click();
     await expect(conectar(app).getByLabel("Token de acceso")).toHaveCount(0);
@@ -92,7 +98,10 @@ test.describe("Canales (propietario)", () => {
   test("C21: viaja limpio y sin lo que no corresponde al tipo de canal", async ({ app }) => {
     const { creados } = await conCanales(app);
     await abrirCanales(app);
-    const abrirVentana = () => app.getByRole("button", { name: "Conectar canal" }).click();
+    const abrirVentana = async () => {
+      if (!(await app.getByRole("button", { name: "Conectar con ID y token" }).isVisible())) await avanzado(app).click();
+      await app.getByRole("button", { name: "Conectar con ID y token" }).click();
+    };
     const enviar = async () => {
       await conectar(app).getByRole("button", { name: "Conectar canal" }).click();
       await expect(conectar(app)).toHaveCount(0);
@@ -131,6 +140,42 @@ test.describe("Canales (propietario)", () => {
     expect(creados.at(-1)).toEqual({ type: "WEBCHAT", name: "Otro chat", simulated: false });
   });
 
+  test("U3: el formulario técnico queda plegado en «Avanzado», detrás de la conexión guiada", async ({ app }) => {
+    const { creados } = await conCanales(app);
+    await abrirCanales(app);
+    // Camino principal a la vista; el formulario de ID y token, no.
+    await expect(app.getByRole("button", { name: "Conectar WhatsApp" })).toBeVisible();
+    await expect(app.getByRole("button", { name: "Conectar canal" })).toHaveCount(0);
+    const abrirAvanzado = app.getByRole("button", { name: "Conectar con ID y token" });
+    await expect(abrirAvanzado).toBeHidden();
+    // Avanzado va al final de la tarjeta, después de la lista de canales.
+    const lista = await app.getByRole("listitem").filter({ hasText: "WhatsApp Meta" }).boundingBox();
+    const caja = await avanzado(app).boundingBox();
+    expect(caja!.y).toBeGreaterThan(lista!.y);
+    await avanzado(app).click();
+    await expect(abrirAvanzado).toBeVisible();
+    // Toque cómodo (44 px) y nada se desplaza de lado.
+    expect((await avanzado(app).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await abrirAvanzado.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+    await abrirAvanzado.click();
+    // En la ventana siguen el chat web, el número de prueba y la ayuda; los avisos quedan a la vista.
+    await expect(conectar(app).getByRole("link", { name: "¿Necesitas ayuda para conectar?" })).toBeVisible();
+    await expect(conectar(app).getByLabel("Tipo de canal")).toBeVisible();
+    await expect(conectar(app).getByRole("switch", { name: "Número de prueba" })).toBeVisible();
+    await conectar(app).getByRole("button", { name: "Conectar canal" }).click();
+    await expect(conectar(app).getByRole("alert").filter({ hasText: "Falta el token de acceso" })).toBeVisible();
+    expect(creados).toEqual([]);
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+  });
+
+  test("U3: «Editar canal» sigue permitiendo cambiar el token de una conexión hecha a mano", async ({ app }) => {
+    await conCanales(app);
+    await abrirCanales(app);
+    await app.getByRole("button", { name: "Editar WhatsApp Meta" }).click();
+    await expect(app.getByRole("dialog", { name: "Editar canal" }).getByLabel("Token de acceso nuevo")).toBeVisible();
+  });
+
   test("C22: mientras carga se avisa, sin decir que no hay canales", async ({ app }) => {
     let soltar = () => {};
     const espera = new Promise<void>((listo) => (soltar = listo));
@@ -150,7 +195,10 @@ test.describe("Canales (propietario)", () => {
     await conCanales(app, []);
     await abrirCanales(app);
     await expect(app.getByText("Aún no hay canales conectados")).toBeVisible();
-    await app.getByRole("button", { name: "Conectar el primer canal" }).click();
+    // El camino principal es la conexión guiada; el formulario técnico queda en «Avanzado».
+    await expect(app.getByRole("button", { name: "Conectar WhatsApp" })).toBeVisible();
+    await expect(app.getByRole("button", { name: "Conectar el primer canal" })).toHaveCount(0);
+    await abrirManual(app);
     await expect(conectar(app)).toBeVisible();
   });
 
@@ -269,7 +317,7 @@ test.describe("Canales (propietario)", () => {
     await expect(app.getByText("/api/webhooks/whatsapp")).toBeHidden();
     await app.getByText("Datos técnicos").click();
     await expect(app.getByText("/api/webhooks/whatsapp")).toBeVisible();
-    await app.getByRole("button", { name: "Conectar canal" }).click();
+    await abrirManual(app);
     await expect(conectar(app)).not.toContainText("Phone number ID");
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
@@ -280,6 +328,8 @@ test.describe("Canales (gerente)", () => {
     await conCanales(app);
     await abrirCanales(app);
     await expect(app.getByRole("button", { name: "Conectar canal" })).toHaveCount(0);
+    await expect(avanzado(app)).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Conectar con ID y token" })).toHaveCount(0);
     await expect(app.getByRole("switch", { name: "Canal WhatsApp Meta activo" })).toBeDisabled();
     await expect(app.getByRole("button", { name: /^Editar / })).toHaveCount(0);
   });
