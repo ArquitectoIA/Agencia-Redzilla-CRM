@@ -5,6 +5,7 @@ export interface CatalogoRedzy {
   ahora: Date;
   etiquetas: string[];
   etapas: string[];
+  plantillas?: string[];
 }
 
 /** Indicaciones para la IA: solo PROPONE una lista cerrada de acciones; no ejecuta nada y no inventa nombres. */
@@ -19,9 +20,12 @@ export function construirSistema(c: CatalogoRedzy): string {
     '- {"type":"DAY_SUMMARY"}: resumir el día.',
     '- {"type":"OPEN_BROADCAST","name"?:string,"tagName"?:string}: dejar el asistente de difusión con el nombre y la audiencia (una etiqueta) ya llenos.',
     '- {"type":"OPEN_FLOW","name"?:string}: abrir el constructor de flujos con ese nombre.',
+    '- {"type":"SCHEDULE_MESSAGE","contactSearch":string,"body":string,"sendAt":ISO-8601 con zona}: dejar programado un mensaje de texto para UN contacto (nombre o teléfono) a una hora. Solo a quien ya escribió (ventana de 24 h abierta); si no, la persona debe usar una plantilla.',
+    '- {"type":"SUGGEST_TEMPLATE","templateName":string,"contactSearch"?:string}: sugerir cuál plantilla aprobada de la lista usar; no la envía.',
     'Usa solo estos nombres de etiquetas y etapas, tal cual: si lo que piden no existe, pregunta (needsClarification=true, actions=[]).',
     `Etiquetas: ${c.etiquetas.join(' | ') || '(ninguna)'}`,
     `Etapas: ${c.etapas.join(' | ') || '(ninguna)'}`,
+    `Plantillas: ${(c.plantillas ?? []).join(' | ') || '(ninguna)'}`,
     `Ahora es ${c.ahora.toISOString()}.`,
     'Si no entiendes, pregunta; no adivines. Máximo 3 acciones. En "message" una frase corta en español.',
   ].join('\n');

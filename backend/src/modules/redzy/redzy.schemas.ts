@@ -18,6 +18,8 @@ export const propuestaAccionSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('DAY_SUMMARY') }),
   z.object({ type: z.literal('OPEN_BROADCAST'), name: z.string().trim().max(80).optional(), tagName: z.string().trim().max(60).optional() }),
   z.object({ type: z.literal('OPEN_FLOW'), name: z.string().trim().max(80).optional() }),
+  z.object({ type: z.literal('SCHEDULE_MESSAGE'), contactSearch: z.string().trim().min(1).max(80), body: z.string().trim().min(1).max(1000), sendAt: z.string().datetime({ offset: true }) }),
+  z.object({ type: z.literal('SUGGEST_TEMPLATE'), templateName: z.string().trim().min(1).max(120), contactSearch: z.string().trim().max(80).optional() }),
 ]);
 export type PropuestaAccion = z.infer<typeof propuestaAccionSchema>;
 
@@ -36,6 +38,7 @@ export const ejecutarSchema = z.object({
     z.object({ type: z.literal('TAG_CONTACTS'), tagId: z.string().min(1).max(64), filter: z.object({ tagIds: z.array(z.string().min(1).max(64)).max(5).optional(), search: z.string().max(80).optional(), statuses: z.array(z.enum(ESTADOS)).max(4).optional(), from: z.string().datetime({ offset: true }).optional() }) }),
     z.object({ type: z.literal('MOVE_STAGE'), fromStageId: z.string().min(1).max(64), toStageId: z.string().min(1).max(64) }),
     z.object({ type: z.literal('CREATE_FOLLOWUP'), title: z.string().trim().min(1).max(200), dueAt: z.string().datetime({ offset: true }), personId: z.string().min(1).max(64).optional() }),
+    z.object({ type: z.literal('SCHEDULE_MESSAGE'), conversationId: z.string().min(1).max(64), body: z.string().trim().min(1).max(1000), runAt: z.string().datetime({ offset: true }) }),
   ]),
 });
 export type EjecutarInput = z.infer<typeof ejecutarSchema>;
@@ -49,6 +52,8 @@ export const ROLES_POR_ACCION: Record<string, readonly AccountRole[]> = {
   DAY_SUMMARY: ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'],
   OPEN_BROADCAST: ['OWNER', 'ADMIN', 'MANAGER'],
   OPEN_FLOW: ['OWNER', 'ADMIN', 'MANAGER'],
+  SCHEDULE_MESSAGE: ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'],
+  SUGGEST_TEMPLATE: ['OWNER', 'ADMIN', 'MANAGER', 'ADVISOR'],
 };
 
 export interface VistaPreviaItem {
