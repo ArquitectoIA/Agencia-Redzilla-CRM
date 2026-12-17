@@ -466,8 +466,6 @@ Opciones   — Borradores reales de difusión (tabla y migración), transcribir 
 Why        — Ficha D1 y módulo M9 del PRD: Redzy no crea funciones nuevas y actúa con los permisos de quien se lo pide. Regla 7: toda ruta nueva prueba que otra cuenta no entra.
 Pendiente  — (1) Confirmar con Juan Pablo que lo que gasta Redzy cuente contra el tope diario del plan (hoy cuenta). (2) Programar un mensaje (a un solo chat, texto libre, ventana abierta) y sugerir plantilla entran en una segunda entrega de la misma tarea; el texto libre a quien no ha escrito se rechaza y se pide plantilla. (3) La cabecera del chat a 375 px ya recortaba el teléfono; con el botón de Redzy recorta más: lo resuelven quienes tocan esa barra (C4, U9). (4) Registro y deshacer son D2.
 
-Pendiente  — (1) Confirmar con Juan Pablo que lo que gasta Redzy cuente contra el tope diario del plan (hoy cuenta). (2) Programar un mensaje y sugerir plantilla (de la ficha) no entran en esta versión. (3) La cabecera del chat a 375 px ya recortaba el teléfono; con el botón de Redzy recorta más: lo resuelven quienes tocan esa barra (C4, U9). (4) Registro y deshacer son D2.
-
 ## 2026-12-17 — A8: Ingresar con Google  (feature: a8-ingreso-google)
 
 Context    — El botón «Google» del ingreso solo avisaba «muy pronto» y `User.passwordHash` era obligatorio.
