@@ -37,6 +37,7 @@ import { SoporteModule } from './modules/soporte/soporte.module.js';
 import { AyudaModule } from './modules/ayuda/ayuda.module.js';
 import { PublicApiModule } from './modules/public-api/public-api.module.js';
 import { BroadcastsModule } from './modules/broadcasts/broadcasts.module.js';
+import { RedzyModule } from './modules/redzy/redzy.module.js';
 
 /**
  * Monolito modular de Redzy. Cada módulo de negocio vive en src/modules/<nombre>
@@ -77,6 +78,7 @@ import { BroadcastsModule } from './modules/broadcasts/broadcasts.module.js';
     SoporteModule,
     PublicApiModule,
     BroadcastsModule,
+    RedzyModule,
   ],
   controllers: [HealthController],
   providers: [
