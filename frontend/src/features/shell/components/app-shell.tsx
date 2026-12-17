@@ -22,6 +22,7 @@ import { PushBootstrap } from "@/features/push";
 import { PantallaBloqueada } from "./pantalla-bloqueada";
 import { BienvenidaDePrimerIngreso } from "@/features/bienvenida/components/ventana-de-bienvenida";
 import { useBienvenidaPendiente } from "@/features/bienvenida/hooks/use-bienvenida-pendiente";
+import { PanelRedzy } from "@/features/redzy";
 
 /** Aplica el color de la marca blanca de la cuenta activa (cambia color y logo, nunca la estructura). */
 function BrandingStyle() {
@@ -37,6 +38,7 @@ function BrandingStyle() {
 export function AppShell({ children }: { children: ReactNode }) {
   const status = useSession((s) => s.status);
   const user = useSession((s) => s.user);
+  const cuentaActiva = useActiveAccount();
   const router = useRouter();
   const pathname = usePathname();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -124,6 +126,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <MobileNav />
       <BienvenidaDePrimerIngreso open={bienvenidaPendiente} />
       {bloqueada ? null : <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
+      {bloqueada || cuentaActiva?.role === "VIEWER" ? null : <PanelRedzy />}
     </div>
   );
 }

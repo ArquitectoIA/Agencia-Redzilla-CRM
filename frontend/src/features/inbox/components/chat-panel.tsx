@@ -38,6 +38,7 @@ import { AvisoIaAgotada } from "./aviso-ia-agotada";
 import { iaAgotadaEnChat } from "../lib/ia-agotada";
 import { ReenviarDialogo } from "./reenviar-dialogo";
 import { WindowCountdown } from "./window-countdown";
+import { BotonRedzyChat } from "@/features/redzy";
 
 /** Los plazos que corren en el chat, cada uno con su nombre (primera respuesta, siguiente respuesta, resolución). */
 function InsigniasDePlazo({ conversation }: { conversation: Parameters<typeof plazosDelChat>[0] }) {
@@ -387,6 +388,8 @@ export function ChatPanel({ conversationId, volverHref = "/bandeja", archivada =
             </div>
             <DatosDelCliente identificadores={conversation.person.identifiers} canal={conversation.channel.type} soloTelefono={enCelular} />
           </div>
+          {/* Celular, dentro de un chat no hay barra de abajo: Redzy, la asistente, se abre con su carita aquí (D1). */}
+          {!readOnly && enCelular ? <BotonRedzyChat /> : null}
           {/* Celular: «Etiquetas» es solo el icono, a la izquierda del interruptor de la IA. */}
           {!readOnly && enCelular ? (
             <Button size="icon-sm" variant="ghost" onClick={() => setEtiquetando(true)} aria-label="Etiquetas" title="Etiquetas de esta conversación" className="shrink-0 text-muted">

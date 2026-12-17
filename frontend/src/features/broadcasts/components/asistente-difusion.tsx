@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
@@ -42,7 +42,12 @@ export function AsistenteDifusion() {
 function Asistente() {
   const router = useRouter();
   const [paso, setPaso] = useState(0);
-  const [b, setB] = useState<Borrador>(BORRADOR_VACIO);
+  // Redzy deja la difusión con el nombre y la audiencia ya puestos (D1): se leen de la dirección una sola vez, al abrir.
+  const enlace = useSearchParams();
+  const [b, setB] = useState<Borrador>(() => {
+    const etiqueta = enlace.get("etiqueta");
+    return { ...BORRADOR_VACIO, name: enlace.get("nombre")?.slice(0, 80) ?? "", tagIds: etiqueta ? [etiqueta] : [] };
+  });
   // La casilla vale solo para la difusión que se tenía a la vista al marcarla: si cambia algo, hay que volver a marcarla.
   const [marcada, setMarcada] = useState<string | null>(null);
   const [filtroQuitado, setFiltroQuitado] = useState(false);
