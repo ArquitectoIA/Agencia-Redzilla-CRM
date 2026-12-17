@@ -105,3 +105,13 @@ export function trialNotice(dia: 4 | 5): PushPayload {
     tag: `prueba-dia-${dia}`,
   };
 }
+
+/** A7 · Para el equipo de la plataforma: una cuenta pagó por primera vez y falta crear su grupo de soporte. Abre la pantalla «Soporte». */
+export function soporteGrupoNotice(accountId: string, cuenta: string): PushPayload {
+  return {
+    title: 'Crear grupo de soporte',
+    body: `${cuenta} acaba de pagar. Crea su grupo de WhatsApp y pega el enlace.`,
+    url: '/admin/soporte',
+    tag: `soporte-${accountId}`,
+  };
+}

@@ -79,7 +79,20 @@ export class PushService {
    */
   async sendToUser(accountId: string, userId: string, payload: PushPayload): Promise<{ sent: number; removed: number }> {
     if (!this.client.enabled) return { sent: 0, removed: 0 };
-    const subscriptions = await this.prisma.pushSubscription.findMany({ where: { accountId, userId } });
+    return this.deliver({ accountId, userId }, payload);
+  }
+
+  /**
+   * A7 · Avisa a todos los dispositivos de una persona, estén suscritos desde la cuenta que sea. Es para el equipo de la
+   * plataforma, que atiende todas las cuentas y activa los avisos desde la que tenga abierta. Nunca para datos de una cuenta.
+   */
+  async sendToUserEverywhere(userId: string, payload: PushPayload): Promise<{ sent: number; removed: number }> {
+    if (!this.client.enabled) return { sent: 0, removed: 0 };
+    return this.deliver({ userId }, payload);
+  }
+
+  private async deliver(where: { accountId?: string; userId: string }, payload: PushPayload): Promise<{ sent: number; removed: number }> {
+    const subscriptions = await this.prisma.pushSubscription.findMany({ where });
     let sent = 0;
     const gone: string[] = [];
     await Promise.all(
@@ -100,7 +113,7 @@ export class PushService {
         }
       }),
     );
-    if (gone.length > 0) await this.prisma.pushSubscription.deleteMany({ where: { id: { in: gone }, accountId } });
+    if (gone.length > 0) await this.prisma.pushSubscription.deleteMany({ where: { id: { in: gone } } });
     return { sent, removed: gone.length };
   }
 }

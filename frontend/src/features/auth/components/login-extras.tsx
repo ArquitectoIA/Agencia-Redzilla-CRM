@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
 import { enlaceDeSoporte } from "@/features/shell/soporte";
 import { IconoWhatsApp } from "./canal-icons";
 
@@ -46,7 +47,8 @@ export function FondoDiaNoche() {
 
 /* ───────── [E-18] Botón flotante de ayuda que abre WhatsApp de soporte ───────── */
 export function AyudaFlotante() {
-  const href = enlaceDeSoporte("Hola, necesito ayuda para ingresar a Redzilla CRM.");
+  const numero = useNumeroSoporte();
+  const href = enlaceDeSoporte("Hola, necesito ayuda para ingresar a Redzilla CRM.", numero);
   return (
     <a
       href={href}
