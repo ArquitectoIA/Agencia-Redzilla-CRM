@@ -34,6 +34,11 @@ export class AuditService {
     });
   }
 
+  /** Acción del equipo de la plataforma: no hay cuenta activa, solo quién la hizo (y la cuenta afectada, si la hay). */
+  async logPlatform(actorId: string, action: string, entity: string, entityId: string, accountId?: string, diff?: Record<string, unknown>) {
+    await this.prisma.auditLog.create({ data: { accountId: accountId ?? null, actorId, action, entity, entityId, diff: diff as Prisma.InputJsonValue | undefined } });
+  }
+
   /** Para quien actúa sin sesión (el reloj, las colas): la cuenta y, si la hay, la persona a nombre de quien se hace. */
   async logFor(accountId: string, actorId: string | null, action: string, entity: string, entityId: string, diff?: Record<string, unknown>) {
     await this.prisma.auditLog.create({ data: { accountId, actorId, action, entity, entityId, diff: diff as Prisma.InputJsonValue | undefined } });

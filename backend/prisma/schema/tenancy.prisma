@@ -76,6 +76,7 @@ model Account {
   pushSubscriptions       PushSubscription[]
   notificationPreferences NotificationPreference[]
   videosVistos            VideoVisto[]
+  supportGroup            SupportGroup?
   apiKeys                 ApiKey[]
   conversationStates      ConversationUserState[]
   viewPreferences         UserViewPreference[]
