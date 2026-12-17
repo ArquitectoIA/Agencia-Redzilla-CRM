@@ -1,4 +1,4 @@
-import { conectarConMeta, MetaConexionError } from './whatsapp-embedded.js';
+import { conectarConMeta, MetaConexionError, pinDelNumero } from './whatsapp-embedded.js';
 
 /** B1 · El servidor cambia el código del asistente de Meta por el token y deja el número funcionando de verdad. */
 describe('conectarConMeta', () => {
@@ -8,7 +8,7 @@ describe('conectarConMeta', () => {
   type Llamada = { url: string; metodo: string; cuerpo: string; auth: string | null };
 
   /** Un Meta de mentira: responde según el camino y apunta cada llamada. */
-  function metaDeMentira(opciones: { enCoexistencia?: boolean; telefonos?: string[]; falla?: Record<string, unknown> } = {}) {
+  function metaDeMentira(opciones: { enCoexistencia?: boolean; sinCampoCoexistencia?: boolean; sinNumeroVisible?: boolean; telefonos?: string[]; falla?: Record<string, unknown> } = {}) {
     const llamadas: Llamada[] = [];
     const telefonos = opciones.telefonos ?? ['111'];
     const fetchFn = vi.fn(async (input: string | URL, init?: RequestInit) => {
@@ -24,7 +24,11 @@ describe('conectarConMeta', () => {
       if (url.includes('/phone_numbers')) return responde({ data: telefonos.map((id) => ({ id })) });
       if (url.includes('/register')) return responde({ success: true });
       if (url.includes('/subscribed_apps')) return responde({ success: true });
-      return responde({ display_phone_number: '+57 300 123 4567', verified_name: 'Mi Negocio', is_on_biz_app: Boolean(opciones.enCoexistencia) });
+      return responde({
+        ...(opciones.sinNumeroVisible ? {} : { display_phone_number: '+57 300 123 4567' }),
+        verified_name: 'Mi Negocio',
+        ...(opciones.sinCampoCoexistencia ? {} : { is_on_biz_app: Boolean(opciones.enCoexistencia) }),
+      });
     });
     return { fetchFn: fetchFn as unknown as typeof fetch, llamadas };
   }
@@ -54,7 +58,7 @@ describe('conectarConMeta', () => {
 
   it('coexistencia: no registra el número (ya lo está) pero sí suscribe la app', async () => {
     const { fetchFn, llamadas } = metaDeMentira({ enCoexistencia: true });
-    const r = await conectarConMeta({ code: 'c', wabaId: '555', coexistencia: true }, ajustes, fetchFn);
+    const r = await conectarConMeta({ code: 'c', wabaId: '555' }, ajustes, fetchFn);
     expect(llamadas.some((l) => l.url.includes('/register'))).toBe(false);
     expect(llamadas.some((l) => l.url.includes('/555/subscribed_apps'))).toBe(true);
     expect(r.coexistencia).toBe(true);
@@ -95,5 +99,74 @@ describe('conectarConMeta', () => {
   it('si no se puede suscribir la app a la cuenta, falla: «Conectado» sin mensajes no vale', async () => {
     const { fetchFn } = metaDeMentira({ falla: { '/subscribed_apps': { message: 'sin permiso', code: 200 } } });
     await expect(conectarConMeta({ code: 'c', wabaId: '555' }, ajustes, fetchFn)).rejects.toMatchObject({ codigo: 'SUSCRIBIR' });
+  });
+
+  it('la coexistencia la decide Meta y no el navegador: sin marca del navegador pero con is_on_biz_app, no se registra', async () => {
+    const { fetchFn, llamadas } = metaDeMentira({ enCoexistencia: true });
+    const r = await conectarConMeta({ code: 'c', wabaId: '555' }, ajustes, fetchFn);
+    expect(llamadas.some((l) => l.url.includes('/register'))).toBe(false);
+    expect(r).toMatchObject({ coexistencia: true });
+    expect(r.pin).toBeUndefined();
+  });
+
+  it('si Meta no dice que está en la app del teléfono, se registra aunque alguien mande coexistencia desde el navegador', async () => {
+    for (const opciones of [{ enCoexistencia: false }, { sinCampoCoexistencia: true }]) {
+      const { fetchFn, llamadas } = metaDeMentira(opciones);
+      const r = await conectarConMeta({ code: 'c', wabaId: '555', coexistencia: true } as never, ajustes, fetchFn);
+      expect(llamadas.some((l) => l.url.includes('/register'))).toBe(true);
+      expect(r.coexistencia).toBe(false);
+    }
+  });
+
+  it('todas las llamadas con el token (menos el canje) llevan Authorization y ninguna lleva el token en la dirección', async () => {
+    const { fetchFn, llamadas } = metaDeMentira();
+    await conectarConMeta({ code: 'c', wabaId: '555', phoneNumberId: '111' }, ajustes, fetchFn);
+    const conToken = llamadas.filter((l) => !l.url.includes('/oauth/access_token'));
+    expect(conToken.length).toBe(4);
+    for (const l of conToken) {
+      expect(l.auth, l.url).toBe(`Bearer ${TOKEN}`);
+      expect(l.url).not.toContain(TOKEN);
+    }
+  });
+
+  it('un mensaje de Meta que repite el token no lo deja salir', async () => {
+    const { fetchFn } = metaDeMentira({ falla: { '/register': { message: `falló con ${TOKEN} y ${ajustes.appSecret}`, code: 1 } } });
+    const error = (await conectarConMeta({ code: 'c', wabaId: '555' }, ajustes, fetchFn).catch((e: unknown) => e)) as MetaConexionError;
+    expect(error.codigo).toBe('ACTIVAR');
+    expect(error.message).not.toContain(TOKEN);
+    expect(error.message).not.toContain(ajustes.appSecret);
+  });
+
+  it('registra primero y suscribe después, siempre con el mismo PIN para el mismo número (un reintento no choca con el PIN ya puesto)', async () => {
+    const uno = metaDeMentira();
+    const a = await conectarConMeta({ code: 'c', wabaId: '555', phoneNumberId: '111' }, ajustes, uno.fetchFn);
+    const orden = uno.llamadas.map((l) => (l.url.includes('/register') ? 'register' : l.url.includes('/subscribed_apps') ? 'suscribir' : ''));
+    expect(orden.indexOf('register')).toBeGreaterThan(-1);
+    expect(orden.indexOf('register')).toBeLessThan(orden.indexOf('suscribir'));
+    const dos = metaDeMentira();
+    const b = await conectarConMeta({ code: 'otro', wabaId: '555', phoneNumberId: '111' }, ajustes, dos.fetchFn);
+    expect(b.pin).toBe(a.pin);
+    expect(a.pin).toBe(pinDelNumero('111', ajustes.appSecret));
+    expect(pinDelNumero('112', ajustes.appSecret)).not.toBe(pinDelNumero('111', ajustes.appSecret));
+    expect(pinDelNumero('111', 'otro-secreto-de-app')).not.toBe(pinDelNumero('111', ajustes.appSecret));
+  });
+
+  it('al reconectar reutiliza el PIN guardado y no inventa otro', async () => {
+    const { fetchFn, llamadas } = metaDeMentira();
+    const r = await conectarConMeta({ code: 'c', wabaId: '555', phoneNumberId: '111', pin: '654321' }, ajustes, fetchFn);
+    expect(r.pin).toBe('654321');
+    expect(llamadas.find((l) => l.url.includes('/register'))!.cuerpo).toContain('"pin":"654321"');
+  });
+
+  it('un número sin número visible no se da por conectado', async () => {
+    const { fetchFn, llamadas } = metaDeMentira({ sinNumeroVisible: true });
+    await expect(conectarConMeta({ code: 'c', wabaId: '555' }, ajustes, fetchFn)).rejects.toMatchObject({ codigo: 'NUMERO' });
+    expect(llamadas.some((l) => l.url.includes('/register') || l.url.includes('/subscribed_apps'))).toBe(false);
+  });
+
+  it('pide hasta 100 números por página para no perder el elegido', async () => {
+    const { fetchFn, llamadas } = metaDeMentira();
+    await conectarConMeta({ code: 'c', wabaId: '555' }, ajustes, fetchFn);
+    expect(llamadas.find((l) => l.url.includes('/phone_numbers'))!.url).toContain('limit=100');
   });
 });

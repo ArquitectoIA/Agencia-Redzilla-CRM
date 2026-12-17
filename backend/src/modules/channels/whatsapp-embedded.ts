@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 
 /** B1 · Conexión guiada. El código que entrega el asistente de Meta se cambia aquí, en el servidor, por el token del cliente. */
 
@@ -20,8 +20,8 @@ export type EntradaMeta = {
   wabaId: string;
   /** El asistente de coexistencia solo entrega la cuenta: el número se lee de Meta. */
   phoneNumberId?: string;
-  /** Lo que dijo el navegador; el servidor lo confirma con Meta y manda lo que Meta diga. */
-  coexistencia?: boolean;
+  /** PIN ya guardado de este número (al reconectar): se reutiliza para que Meta no lo rechace por ser distinto. */
+  pin?: string;
 };
 
 export type AjustesMeta = { appId: string; appSecret: string; version: string };
@@ -46,6 +46,13 @@ const PASOS: Record<'CODIGO' | 'NUMERO' | 'ACTIVAR' | 'SUSCRIBIR', string> = {
 };
 
 type Respuesta = { ok: boolean; cuerpo: Record<string, unknown> };
+
+/**
+ * PIN de seis dígitos de un número, siempre el mismo para el mismo número y la misma app: si registrar sale bien pero algo falla
+ * antes de guardar, el reintento vuelve a calcular el mismo PIN y Meta lo acepta (otro PIN daría «PIN distinto», código 133005).
+ */
+export const pinDelNumero = (phoneNumberId: string, appSecret: string) =>
+  String(createHmac('sha256', appSecret).update(`redzy:pin:${phoneNumberId}`).digest().readUInt32BE(0) % 1_000_000).padStart(6, '0');
 
 export async function conectarConMeta(entrada: EntradaMeta, ajustes: AjustesMeta, fetchFn: typeof fetch = fetch): Promise<ConexionMeta> {
   const base = `https://graph.facebook.com/${ajustes.version}`;
@@ -85,7 +92,7 @@ export async function conectarConMeta(entrada: EntradaMeta, ajustes: AjustesMeta
   secretos.push(accessToken);
 
   // 2) El número: debe ser de esa cuenta de WhatsApp. Si el token no la alcanza, Meta ya lo rechaza aquí.
-  const lista = await llamar('NUMERO', `${base}/${encodeURIComponent(entrada.wabaId)}/phone_numbers?fields=id`, {}, accessToken);
+  const lista = await llamar('NUMERO', `${base}/${encodeURIComponent(entrada.wabaId)}/phone_numbers?fields=id&limit=100`, {}, accessToken);
   const ids = ((lista.cuerpo.data ?? []) as { id?: string }[]).map((n) => n.id).filter((id): id is string => Boolean(id));
   let phoneNumberId = entrada.phoneNumberId;
   if (phoneNumberId) {
@@ -104,15 +111,17 @@ export async function conectarConMeta(entrada: EntradaMeta, ajustes: AjustesMeta
     {},
     accessToken,
   );
-  // Manda Meta: si dice que el número está en la app del teléfono, es coexistencia aunque el navegador no lo haya dicho.
-  const coexistencia = ficha.cuerpo.is_on_biz_app === true || (ficha.cuerpo.is_on_biz_app === undefined && Boolean(entrada.coexistencia));
+  // Manda Meta, no el navegador: solo es coexistencia si Meta dice que el número está en la app del teléfono.
+  const coexistencia = ficha.cuerpo.is_on_biz_app === true;
   const numero = (leer('display_phone_number', ficha.cuerpo) ?? '').replace(/\D/g, '');
   const nombre = (leer('verified_name', ficha.cuerpo) ?? '').trim();
+  // Sin número visible no hay con qué identificar la línea (B2, B3 y E4 lo usan): no se da por conectada.
+  if (!numero) throw new MetaConexionError('NUMERO', `${PASOS.NUMERO} Meta no entregó el número de teléfono.`);
 
   // 3) Dejar el número funcionando. En coexistencia el número ya está registrado y no se toca.
   let pin: string | undefined;
   if (!coexistencia) {
-    pin = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    pin = entrada.pin && /^\d{6}$/.test(entrada.pin) ? entrada.pin : pinDelNumero(phoneNumberId!, ajustes.appSecret);
     await llamar(
       'ACTIVAR',
       `${base}/${encodeURIComponent(phoneNumberId!)}/register`,

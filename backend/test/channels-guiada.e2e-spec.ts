@@ -17,6 +17,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+import { CryptoService } from '../src/infrastructure/crypto/crypto.service.js';
 
 interface Session { token: string; accountId: string }
 
@@ -30,7 +31,9 @@ describe('Conexión guiada de WhatsApp (B1)', () => {
   let owner: Session;
   let other: Session;
   let asesor: Session;
+  let crypto: CryptoService;
   const registros: string[] = [];
+  const suscripciones: string[] = [];
   const enCoexistencia = new Set<string>();
   const fetchReal = globalThis.fetch;
 
@@ -45,7 +48,10 @@ describe('Conexión guiada de WhatsApp (B1)', () => {
       registros.push(url);
       return ok({ success: true });
     }
-    if (url.includes('/subscribed_apps')) return ok({ success: true });
+    if (url.includes('/subscribed_apps')) {
+      suscripciones.push(url);
+      return ok({ success: true });
+    }
     const id = /graph\.facebook\.com\/[^/]+\/(\d+)\?/.exec(url)?.[1] ?? '';
     return ok({ display_phone_number: '+57 300 123 4567', verified_name: 'Negocio de Prueba B1', is_on_biz_app: enCoexistencia.has(id) });
   });
@@ -65,6 +71,7 @@ describe('Conexión guiada de WhatsApp (B1)', () => {
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
     prisma = moduleRef.get(PrismaService);
+    crypto = moduleRef.get(CryptoService);
     owner = await login('daniel@redzilla.co');
     other = await login('dueno@sonrisa.co');
     asesor = await login('asesor1@redzilla.co');
@@ -106,7 +113,11 @@ describe('Conexión guiada de WhatsApp (B1)', () => {
     expect(fila.accountId).toBe(owner.accountId);
     expect(fila.credentials).toBeTruthy();
     expect(fila.credentials).not.toContain(TOKEN_DE_META);
+    // Descifrado, trae el token, la cuenta de WhatsApp y el PIN con el que se registró el número.
+    expect(JSON.parse(crypto.decrypt(fila.credentials!))).toEqual({ accessToken: TOKEN_DE_META, wabaId: '555001', pin: expect.stringMatching(/^\d{6}$/) });
     expect(registros.some((u) => u.includes(`/${NUMERO}/register`))).toBe(true);
+    // Sin esta suscripción Meta no avisaría de los mensajes de esta cuenta de WhatsApp.
+    expect(suscripciones.some((u) => u.includes('/555001/subscribed_apps'))).toBe(true);
   });
 
   it('reconectar actualiza la misma fila y no crea otra', async () => {

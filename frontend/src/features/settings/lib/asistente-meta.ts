@@ -40,7 +40,12 @@ function cargarSdk(): Promise<void> {
     script.src = SDK_URL;
     script.async = true;
     script.crossOrigin = "anonymous";
-    script.onload = () => (window.FB ? resolver() : rechazar(new AsistenteError("SDK", "El asistente de Meta no cargó.")));
+    script.onload = () => {
+      if (window.FB) return resolver();
+      sdkPendiente = null; // cargó pero no dejó el SDK: se puede volver a intentar
+      script.remove();
+      rechazar(new AsistenteError("SDK", "El asistente de Meta no cargó."));
+    };
     script.onerror = () => {
       sdkPendiente = null; // un bloqueo pasajero (o de un bloqueador de anuncios) no debe quedar para siempre
       script.remove();
@@ -51,7 +56,19 @@ function cargarSdk(): Promise<void> {
   return sdkPendiente;
 }
 
-const esDeMeta = (origen: string) => {
+/** Carga el SDK de antemano (al abrir la hoja): así, al tocar el botón, la ventana de Meta se abre al instante y el navegador no la bloquea por haber tardado. */
+export function precargarSdk() {
+  void cargarSdk().catch(() => undefined);
+}
+
+let limpiezaActual: (() => void) | null = null;
+/** Suelta lo que dejó un asistente a medias (el oyente de mensajes y el temporizador). Se llama al cerrar la hoja. */
+export function cancelarAsistente() {
+  limpiezaActual?.();
+  limpiezaActual = null;
+}
+
+export const esDeMeta = (origen: string) => {
   try {
     const host = new URL(origen).hostname;
     return host === "facebook.com" || host.endsWith(".facebook.com");
@@ -65,16 +82,21 @@ export const esNavegadorIncrustado = (agente = typeof navigator === "undefined" 
 
 /** Abre el asistente de Meta y devuelve lo que hace falta para que el servidor termine la conexión. */
 export async function abrirAsistenteMeta(config: { appId: string; configId: string; graphVersion: string }): Promise<ResultadoAsistente> {
+  cancelarAsistente();
   await cargarSdk();
   window.FB!.init({ appId: config.appId, cookie: true, xfbml: false, version: config.graphVersion });
   return new Promise<ResultadoAsistente>((resolver, rechazar) => {
     let code: string | undefined;
     let sesion: Omit<ResultadoAsistente, "code"> | undefined;
     let espera: ReturnType<typeof setTimeout> | undefined;
+    let finalizado = false;
     const terminar = () => {
+      finalizado = true;
       window.removeEventListener("message", alLlegarMensaje);
       clearTimeout(espera);
+      if (limpiezaActual === terminar) limpiezaActual = null;
     };
+    limpiezaActual = terminar;
     const fallar = (error: AsistenteError) => {
       terminar();
       rechazar(error);
@@ -107,6 +129,7 @@ export async function abrirAsistenteMeta(config: { appId: string; configId: stri
     window.addEventListener("message", alLlegarMensaje);
     window.FB!.login(
       (respuesta) => {
+        if (finalizado) return;
         code = respuesta.authResponse?.code;
         if (!code) return fallar(new AsistenteError("CANCELADO", "Cerraste el asistente de Meta."));
         probar();

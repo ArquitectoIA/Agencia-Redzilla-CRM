@@ -127,15 +127,25 @@ export class ChannelsService {
     if (!e.META_APP_ID || !e.META_APP_SECRET) {
       throw new ServiceUnavailableException('La conexión guiada aún no está lista en este servidor. Escribe a asistencia y te ayudamos a conectar.');
     }
+    const ocupado = new ConflictException({ message: 'Este número ya está conectado en otra cuenta de Redzy. Escribe a asistencia y lo resolvemos.', code: 'NUMERO_EN_USO' });
+    const buscar = (phoneNumberId: string) => this.prisma.channelConnection.findFirst({ where: { type: 'WHATSAPP', externalId: phoneNumberId } });
+    // Antes de tocar Meta (registrar y suscribir cambian cosas allá): si ya sabemos el número, se mira de quién es y si hay cupo.
+    let propio = entrada.phoneNumberId ? await buscar(entrada.phoneNumberId) : null;
+    if (propio && propio.accountId !== accountId) throw ocupado;
+    let cupoRevisado = false;
+    if (entrada.phoneNumberId && !propio) {
+      await this.limits?.asegurarCupo(accountId, 'channels');
+      cupoRevisado = true;
+    }
     let conexion: ConexionMeta;
     try {
-      conexion = await conectarConMeta(entrada, { appId: e.META_APP_ID, appSecret: e.META_APP_SECRET, version: e.META_GRAPH_VERSION });
+      conexion = await conectarConMeta({ ...entrada, pin: propio ? this.readCredentials(propio.credentials).pin : undefined }, { appId: e.META_APP_ID, appSecret: e.META_APP_SECRET, version: e.META_GRAPH_VERSION });
     } catch (error) {
       if (error instanceof MetaConexionError) throw new BadRequestException({ message: error.message, code: `META_${error.codigo}` });
       throw error;
     }
-    const ocupado = new ConflictException({ message: 'Este número ya está conectado en otra cuenta de Redzy. Escribe a asistencia y lo resolvemos.', code: 'NUMERO_EN_USO' });
-    const propio = await this.prisma.channelConnection.findFirst({ where: { type: 'WHATSAPP', externalId: conexion.phoneNumberId } });
+    // En coexistencia el número no venía del navegador: ahora que Meta lo dio, se vuelve a mirar de quién es.
+    if (!propio) propio = await buscar(conexion.phoneNumberId);
     if (propio && propio.accountId !== accountId) throw ocupado;
 
     const credentials = this.crypto.encrypt(JSON.stringify({ accessToken: conexion.accessToken, wabaId: conexion.wabaId, ...(conexion.pin ? { pin: conexion.pin } : {}) }));
@@ -149,7 +159,7 @@ export class ChannelsService {
       await this.audit.log('channel.reconnected', 'ChannelConnection', propio.id, { type: 'WHATSAPP', guided: true });
       return this.toPublic(actualizado);
     }
-    await this.limits?.asegurarCupo(accountId, 'channels');
+    if (!cupoRevisado) await this.limits?.asegurarCupo(accountId, 'channels');
     let creado: ChannelConnection;
     try {
       creado = await this.prisma.channelConnection.create({
@@ -197,19 +207,19 @@ export class ChannelsService {
     return this.toPublic(updated);
   }
 
-  /** Sella las credenciales nuevas sobre las guardadas: cambiar el token no borra el WABA, ni al revés. */
+  /** Sella las credenciales nuevas sobre las guardadas: cambiar el token no borra el WABA ni el PIN, ni al revés. */
   private mergeCredentials(stored: string | null, changes: { accessToken?: string; wabaId?: string }) {
     const current = this.readCredentials(stored);
     const accessToken = changes.accessToken || current.accessToken;
     if (!accessToken) throw new BadRequestException('Para guardar el ID de la cuenta de mensajes hace falta el token de acceso');
-    return this.crypto.encrypt(JSON.stringify({ accessToken, wabaId: changes.wabaId || current.wabaId }));
+    return this.crypto.encrypt(JSON.stringify({ accessToken, wabaId: changes.wabaId || current.wabaId, ...(current.pin ? { pin: current.pin } : {}) }));
   }
 
   /** Credenciales ilegibles (por ejemplo, cambió la llave de cifrado) cuentan como vacías: se reemplazan con un token nuevo. */
-  private readCredentials(stored: string | null): { accessToken?: string; wabaId?: string } {
+  private readCredentials(stored: string | null): { accessToken?: string; wabaId?: string; pin?: string } {
     if (!stored) return {};
     try {
-      return JSON.parse(this.crypto.decrypt(stored)) as { accessToken?: string; wabaId?: string };
+      return JSON.parse(this.crypto.decrypt(stored)) as { accessToken?: string; wabaId?: string; pin?: string };
     } catch {
       // Sin el contenido: solo queda constancia de que lo guardado se va a reemplazar.
       this.logger.warn('No se pudieron leer las credenciales guardadas de un canal: se tratan como vacías');

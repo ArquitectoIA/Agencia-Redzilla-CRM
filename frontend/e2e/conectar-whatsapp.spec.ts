@@ -6,7 +6,7 @@ import { abrir, desplazamientoHorizontal, expect, test } from "./fixtures";
  * el SDK de Meta es uno de mentira que avisa lo que haría el asistente real (terminar, terminar en coexistencia, cerrarse, fallar).
  * Se prueba en celular (375 px) y en computador (1366 px).
  */
-type Modo = "terminar" | "coexistencia" | "cancelar" | "bloqueado";
+type Modo = "terminar" | "coexistencia" | "cancelar" | "bloqueado" | "origenFalso" | "subdominio" | "codigoPrimero";
 
 const config = { disponible: true, appId: "98765432101", configId: "44556677", graphVersion: "v23.0" };
 const conectado = { id: "c1", type: "WHATSAPP", name: "Mi Negocio", externalId: "111", displayIdentifier: "573001234567", status: "CONNECTED", settings: { simulated: false, mode: "API" }, lastMessageAt: null, hasCredentials: true, hasServiceWindow: true, wabaId: "555" };
@@ -24,11 +24,15 @@ async function preparar(page: Page, modo: Modo, opciones: { config?: unknown; re
         init(o) { window.__fbInit = o; },
         login(cb, o) {
           window.__fbLogin = o;
-          const avisar = (event, data) => window.dispatchEvent(new MessageEvent("message", { origin: "https://www.facebook.com", data: JSON.stringify({ type: "WA_EMBEDDED_SIGNUP", event, data }) }));
+          const modo = ${JSON.stringify(modo)};
+          // De dónde dice venir el aviso: el de Meta de verdad, un subdominio suyo, o una página que solo se le parece.
+          const origen = modo === "origenFalso" ? "https://evilfacebook.com" : modo === "subdominio" ? "https://web.facebook.com" : "https://www.facebook.com";
+          const avisar = (event, data) => window.dispatchEvent(new MessageEvent("message", { origin: origen, data: JSON.stringify({ type: "WA_EMBEDDED_SIGNUP", event, data }) }));
+          const terminar = () => (modo === "coexistencia" ? avisar("FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", { waba_id: "555" }) : avisar("FINISH", { phone_number_id: "111", waba_id: "555", business_id: "9" }));
           setTimeout(() => {
-            if (${JSON.stringify(modo)} === "cancelar") { avisar("CANCEL", { current_step: "PHONE_NUMBER_SETUP" }); cb({ authResponse: null }); return; }
-            if (${JSON.stringify(modo)} === "coexistencia") avisar("FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", { waba_id: "555" });
-            else avisar("FINISH", { phone_number_id: "111", waba_id: "555", business_id: "9" });
+            if (modo === "cancelar") { avisar("CANCEL", { current_step: "PHONE_NUMBER_SETUP" }); cb({ authResponse: null }); return; }
+            if (modo === "codigoPrimero") { cb({ authResponse: { code: "CODIGO-UNICO-DE-META-123" } }); setTimeout(terminar, 120); return; }
+            terminar();
             cb({ authResponse: { code: "CODIGO-UNICO-DE-META-123" } });
           }, 60);
         },
@@ -169,6 +173,38 @@ test.describe("Conexión guiada de WhatsApp (propietario)", () => {
     await app.evaluate(() => Object.defineProperty(navigator, "share", { value: undefined, configurable: true }));
     await hoja.getByRole("button", { name: /Envíate el enlace/ }).click();
     await expect(app.getByText(/Enlace copiado/)).toBeVisible();
+  });
+
+  test("el SDK de Meta se carga al abrir la hoja, no al tocar el botón: así la ventana de Meta no se bloquea por tardar", async ({ app }) => {
+    const { pedidosAlSdk } = await preparar(app, "terminar");
+    await abrirHoja(app);
+    await expect.poll(() => pedidosAlSdk.length).toBeGreaterThan(0);
+  });
+
+  test("un aviso que parece de Meta pero viene de otra página se ignora: no se manda nada al servidor", async ({ app }) => {
+    const { enviados } = await preparar(app, "origenFalso");
+    const hoja = await abrirHoja(app);
+    await hoja.getByRole("button", { name: "Conectar WhatsApp" }).click();
+    await app.waitForTimeout(1500);
+    expect(enviados).toEqual([]);
+    await expect(hoja.getByText("Sigue los pasos en la ventana de Meta")).toBeVisible();
+    await expect(hoja.getByText("Conectado", { exact: true })).toHaveCount(0);
+  });
+
+  test("un aviso de un subdominio de Facebook sí se acepta", async ({ app }) => {
+    const { enviados } = await preparar(app, "subdominio");
+    const hoja = await abrirHoja(app);
+    await hoja.getByRole("button", { name: "Conectar WhatsApp" }).click();
+    await expect(hoja.getByText("Conectado", { exact: true })).toBeVisible();
+    expect(enviados).toHaveLength(1);
+  });
+
+  test("si el código llega antes que el aviso de Meta, también se conecta", async ({ app }) => {
+    const { enviados } = await preparar(app, "codigoPrimero");
+    const hoja = await abrirHoja(app);
+    await hoja.getByRole("button", { name: "Conectar WhatsApp" }).click();
+    await expect(hoja.getByText("Conectado", { exact: true })).toBeVisible();
+    expect(enviados).toEqual([{ code: "CODIGO-UNICO-DE-META-123", wabaId: "555", phoneNumberId: "111" }]);
   });
 
   test("se cierra con la «X» y deslizando hacia abajo", async ({ app }) => {

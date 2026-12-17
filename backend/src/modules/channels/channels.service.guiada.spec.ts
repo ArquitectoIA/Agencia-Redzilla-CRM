@@ -143,3 +143,73 @@ describe('ChannelsService.configGuiada', () => {
     expect(config).toEqual({ disponible: false });
   });
 });
+
+describe('ChannelsService.conectarWhatsappGuiado · orden y datos que viajan a Meta', () => {
+  it('a Meta le pasa el código y la cuenta del navegador y el App ID, el secreto y la versión del servidor', async () => {
+    meta.conectar.mockClear();
+    meta.conectar.mockResolvedValue(conexion());
+    const { service } = montar();
+    await TenantContext.run(ctx('a1'), () => service.conectarWhatsappGuiado({ ...guiada, phoneNumberId: '111' }));
+    expect(meta.conectar).toHaveBeenCalledWith({ code: 'CODIGO-LARGO-DE-META', wabaId: '555', phoneNumberId: '111', pin: undefined }, { appId: '123456', appSecret: 'secreto-de-la-app', version: 'v23.0' });
+  });
+
+  it('busca el número solo entre los de WhatsApp con ese identificador', async () => {
+    meta.conectar.mockResolvedValue(conexion());
+    const { service, prisma } = montar();
+    await TenantContext.run(ctx('a1'), () => service.conectarWhatsappGuiado({ ...guiada, phoneNumberId: '111' }));
+    expect(prisma.channelConnection.findFirst).toHaveBeenCalledWith({ where: { type: 'WHATSAPP', externalId: '111' } });
+  });
+
+  it('si el número ya es de otra cuenta, lo dice antes de tocar Meta: no se registra ni se suscribe nada', async () => {
+    meta.conectar.mockClear();
+    const ajeno = { id: 'cX', accountId: 'OTRA', type: 'WHATSAPP', credentials: null };
+    const { service } = montar(ajeno);
+    await expect(TenantContext.run(ctx('a1'), () => service.conectarWhatsappGuiado({ ...guiada, phoneNumberId: '111' }))).rejects.toBeInstanceOf(ConflictException);
+    expect(meta.conectar).not.toHaveBeenCalled();
+  });
+
+  it('sin cupo en el plan, lo dice antes de tocar Meta cuando ya conoce el número', async () => {
+    meta.conectar.mockClear();
+    const { service } = montar(null, false);
+    await expect(TenantContext.run(ctx('a1'), () => service.conectarWhatsappGuiado({ ...guiada, phoneNumberId: '111' }))).rejects.toBeInstanceOf(ForbiddenException);
+    expect(meta.conectar).not.toHaveBeenCalled();
+  });
+
+  it('al reconectar le pasa a Meta el PIN guardado, y lo conserva al guardar', async () => {
+    meta.conectar.mockClear();
+    meta.conectar.mockResolvedValue(conexion({ pin: '654321' }));
+    const propio = { id: 'c1', accountId: 'a1', type: 'WHATSAPP', name: 'Ventas', status: 'DISCONNECTED', settings: {}, credentials: sellar(JSON.stringify({ accessToken: 'viejo', wabaId: '555', pin: '654321' })) };
+    const { service, prisma } = montar(propio);
+    await TenantContext.run(ctx('a1'), () => service.conectarWhatsappGuiado({ ...guiada, phoneNumberId: '111' }));
+    expect(meta.conectar).toHaveBeenCalledWith(expect.objectContaining({ pin: '654321' }), expect.anything());
+    const guardado = (prisma.channelConnection.update.mock.calls[0]![0] as { data: { credentials: string } }).data.credentials;
+    expect(JSON.parse(guardado.slice(4))).toEqual({ accessToken: 'TOKEN-DEL-CLIENTE', wabaId: '555', pin: '654321' });
+  });
+
+  it('en coexistencia, sin saber el número de antemano, lo vuelve a mirar cuando Meta lo da y rechaza uno ajeno', async () => {
+    meta.conectar.mockResolvedValue(conexion({ coexistencia: true, pin: undefined }));
+    const ajeno = { id: 'cX', accountId: 'OTRA', type: 'WHATSAPP', credentials: null };
+    const { service, prisma } = montar(ajeno);
+    await expect(TenantContext.run(ctx('a1'), () => service.conectarWhatsappGuiado(guiada))).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.channelConnection.findFirst).toHaveBeenCalledWith({ where: { type: 'WHATSAPP', externalId: '111' } });
+  });
+
+  it('sin el secreto de la app tampoco hay conexión guiada ni se intenta', async () => {
+    meta.conectar.mockClear();
+    ajustes.valor = { ...ajustes.valor, META_APP_SECRET: '' };
+    const { service } = montar();
+    const disponible = service.configGuiada();
+    await expect(TenantContext.run(ctx('a1'), () => service.conectarWhatsappGuiado(guiada))).rejects.toBeInstanceOf(ServiceUnavailableException);
+    ajustes.valor = { ...ajustes.valor, META_APP_SECRET: 'secreto-de-la-app' };
+    expect(disponible).toEqual({ disponible: false });
+    expect(meta.conectar).not.toHaveBeenCalled();
+  });
+
+  it('editar el token o la cuenta por «update» no borra el PIN guardado', async () => {
+    const propio = { id: 'c1', accountId: 'a1', type: 'WHATSAPP', credentials: sellar(JSON.stringify({ accessToken: 'viejo', wabaId: '555', pin: '654321' })) };
+    const { service, prisma } = montar(propio);
+    await TenantContext.run(ctx('a1'), () => service.update('c1', { accessToken: 'nuevo' }));
+    const guardado = (prisma.channelConnection.update.mock.calls[0]![0] as { data: { credentials: string } }).data.credentials;
+    expect(JSON.parse(guardado.slice(4))).toEqual({ accessToken: 'nuevo', wabaId: '555', pin: '654321' });
+  });
+});

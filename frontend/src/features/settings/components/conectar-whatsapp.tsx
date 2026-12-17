@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, LifeBuoy, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { enlaceDeAyuda } from "@/features/shell/soporte";
 import { cn } from "@/lib/utils";
 import { useConfigGuiada, useSettingsMutations } from "../hooks/use-settings";
 import type { Channel } from "../api/settings.service";
-import { abrirAsistenteMeta, AsistenteError, esNavegadorIncrustado } from "../lib/asistente-meta";
+import { abrirAsistenteMeta, AsistenteError, cancelarAsistente, esNavegadorIncrustado, precargarSdk } from "../lib/asistente-meta";
 
 type Paso = { tipo: "inicio" } | { tipo: "meta" } | { tipo: "guardando" } | { tipo: "cancelado" } | { tipo: "error"; mensaje: string; sinAsistente?: boolean } | { tipo: "listo"; canal: Channel };
 
@@ -42,6 +42,12 @@ function Contenido({ onClose }: { onClose: () => void }) {
   const [paso, setPaso] = useState<Paso>({ tipo: "inicio" });
   const ayuda = enlaceDeAyuda(cuenta?.name);
   const ocupado = paso.tipo === "meta" || paso.tipo === "guardando";
+  const disponible = Boolean(config.data?.disponible);
+  // El SDK de Meta se carga ya, no al tocar: si no, el navegador puede bloquear la ventana por tardar. Al cerrar la hoja se suelta lo pendiente.
+  useEffect(() => {
+    if (disponible) precargarSdk();
+  }, [disponible]);
+  useEffect(() => cancelarAsistente, []);
 
   async function conectar() {
     if (!config.data?.disponible || ocupado) return;
