@@ -221,3 +221,51 @@ test.describe("lo que ve el cliente", () => {
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
 });
+
+/** El número que el equipo guarda en el panel manda en TODOS los enlaces de asistencia (ingreso, Perfil, Pagar), no solo en «Ayuda». */
+test.describe("el número del panel llega a todos los enlaces de asistencia", () => {
+  const NUMERO_PANEL = "573005550000";
+  const simularNumero = async (page: Page) => {
+    await page.route("**/api/soporte/asistencia", (route) => route.fulfill({ json: { numero: NUMERO_PANEL } }));
+  };
+  const usaElDelPanel = (href: string | null) => expect(href?.startsWith(`https://wa.me/${NUMERO_PANEL}?text=`)).toBe(true);
+
+  test("pantalla de ingreso", async ({ page }) => {
+    await simularNumero(page);
+    await page.route("**/api/auth/refresh", (route) => route.fulfill({ status: 401, json: { message: "sin sesión" } }));
+    await page.goto("/login");
+    const enlace = page.getByRole("link", { name: /Necesitas ayuda/ });
+    await expect(enlace).toBeVisible();
+    await expect.poll(() => enlace.getAttribute("href")).toContain(NUMERO_PANEL);
+    usaElDelPanel(await enlace.getAttribute("href"));
+  });
+
+  test.describe("con sesión de gerente", () => {
+    test.use({ rol: "gerente" });
+
+    test("pantalla de pago (cuenta bloqueada)", async ({ app }) => {
+      await simularNumero(app);
+      const sesion = JSON.parse(sesionDe("gerente"));
+      sesion.user.isPlatformAdmin = false;
+      sesion.user.accounts = sesion.user.accounts.map((c: object) => ({ ...c, plan: "DEMO", planVenceEl: "2020-01-01T00:00:00.000Z" }));
+      await app.route("**/api/auth/refresh", (route) => route.fulfill({ json: sesion }));
+      await abrir(app, "/bandeja");
+      const enlace = app.getByTestId("pantalla-bloqueada").getByRole("link", { name: "Escribir a asistencia" });
+      await expect(enlace).toBeVisible();
+      await expect.poll(() => enlace.getAttribute("href")).toContain(NUMERO_PANEL);
+      usaElDelPanel(await enlace.getAttribute("href"));
+    });
+
+    test("menú de Perfil → Soporte", async ({ app, context }) => {
+      test.skip(esCelular(app), "El menú «Menú de mi perfil» es de la barra lateral del computador.");
+      await simularNumero(app);
+      await context.route("https://wa.me/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "ok" }));
+      await abrir(app, "/bandeja");
+      await expect.poll(async () => (await app.evaluate(() => document.title)) !== "").toBe(true);
+      await app.getByRole("button", { name: "Menú de mi perfil" }).click();
+      const [nueva] = await Promise.all([context.waitForEvent("page"), app.getByRole("menuitem", { name: "Soporte" }).click()]);
+      await nueva.waitForURL(/wa\.me/);
+      usaElDelPanel(nueva.url());
+    });
+  });
+});

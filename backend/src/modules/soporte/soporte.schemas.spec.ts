@@ -21,5 +21,6 @@ describe('esquemas de soporte (A7)', () => {
     expect(videoSchema.safeParse({ titulo: 'a', tema: 'b', url: 'http://youtu.be/x' }).success).toBe(false);
     expect(videoSchema.safeParse({ titulo: 'a', tema: 'b', url: 'javascript:alert(1)' }).success).toBe(false);
     expect(videoSchema.safeParse({ titulo: ' ', tema: 'b', url: 'https://x.co' }).success).toBe(false);
+    expect(videoSchema.safeParse({ titulo: 'a', tema: 'b', url: 'https://usuario:clave@x.co/v' }).success).toBe(false);
   });
 });

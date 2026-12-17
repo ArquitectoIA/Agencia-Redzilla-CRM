@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { AuditService } from '../audit/audit.service.js';
 import { TenancyService } from '../tenancy/tenancy.service.js';
@@ -105,9 +105,14 @@ export class SoporteService {
     return { id };
   }
 
-  /** Reordena: el video que está primero en `ids` queda arriba. Los que no se nombran quedan al final. */
+  /** Reordena: el video que está primero en `ids` queda arriba. Los que no se nombran quedan al final, en su orden de antes. */
   async ordenarVideos(ids: string[]) {
-    await this.prisma.$transaction(ids.map((id, position) => this.prisma.trainingVideo.updateMany({ where: { id }, data: { position } })));
+    if (new Set(ids).size !== ids.length) throw new BadRequestException('La lista trae un video repetido');
+    const actuales = await this.videos();
+    const existentes = new Set(actuales.map((v) => v.id));
+    if (ids.some((id) => !existentes.has(id))) throw new NotFoundException('Uno de los videos ya no existe. Recarga la lista.');
+    const orden = [...ids, ...actuales.map((v) => v.id).filter((id) => !ids.includes(id))];
+    await this.prisma.$transaction(orden.map((id, position) => this.prisma.trainingVideo.update({ where: { id }, data: { position } })));
     return this.videos();
   }
 }

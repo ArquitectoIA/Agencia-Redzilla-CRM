@@ -29,11 +29,12 @@ const urlVideo = z
   .max(500)
   .refine((v) => {
     try {
-      return new URL(v).protocol === 'https:';
+      const u = new URL(v);
+      return u.protocol === 'https:' && !u.username && !u.password;
     } catch {
       return false;
     }
-  }, { message: 'El enlace del video debe empezar por https://' });
+  }, { message: 'El enlace del video debe empezar por https:// y no llevar usuario ni clave' });
 
 export const videoSchema = z.object({
   titulo: z.string().trim().min(1, 'Escribe el título').max(120),

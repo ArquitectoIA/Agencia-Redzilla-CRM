@@ -39,3 +39,7 @@ Al confirmarse el primer pago de una cuenta, el equipo recibe el pendiente «Cre
 
 ## Siguiente
 Abrir el PR hacia `desarrollo`. Antes: traer `origin/desarrollo` y, si C4 ya entró, rehacer la migración encima.
+
+## Revisión (panel de 3: corrección, seguridad, pruebas)
+Sin bloqueantes. Corregido: reordenar videos rechaza ids repetidos o inexistentes y deja el resto al final; la URL de video no admite usuario ni clave; pruebas nuevas de administradores de plataforma, envío sin filtrar por cuenta (`sendToUserEverywhere`), `skipDuplicates`, auditoría de número y videos, `enlacesDe` con grupo pendiente, y del número del panel en ingreso, Pagar y Perfil.
+Se dejan anotados (sin cambio): el push se pierde si la base falla justo entre crear el pendiente y leer el nombre (el pendiente sigue en el panel); la auditoría no guarda el valor anterior del enlace; los enlaces de video pueden ser de cualquier sitio https (los ve el equipo de plataforma, no el cliente que los cargue); `/auth/me` entrega el enlace de grupo a quien ya ve esa cuenta, incluida una agencia.

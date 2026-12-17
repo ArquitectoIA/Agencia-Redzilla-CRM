@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { SoporteService } from './soporte.service.js';
 
@@ -37,6 +37,7 @@ function build(opts: { grupos?: Grupo[]; cuentas?: Record<string, { name: string
       findMany: vi.fn(async () => [...videos].sort((a, b) => a.position - b.position)),
       aggregate: vi.fn(async () => ({ _max: { position: videos.length ? Math.max(...videos.map((v) => v.position)) : null } })),
       create: vi.fn(async ({ data }: { data: Omit<Video, 'id' | 'createdAt'> }) => { const v = { ...data, id: `v${++n}`, createdAt: new Date() }; videos.push(v); return v; }),
+      updateMany: vi.fn(),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<Video> }) => { const v = videos.find((x) => x.id === where.id); if (!v) throw Object.assign(new Error('x'), { code: 'P2025' }); Object.assign(v, data); return v; }),
       delete: vi.fn(async ({ where }: { where: { id: string } }) => { const i = videos.findIndex((x) => x.id === where.id); if (i < 0) throw Object.assign(new Error('x'), { code: 'P2025' }); videos.splice(i, 1); }),
     },
@@ -49,15 +50,17 @@ function build(opts: { grupos?: Grupo[]; cuentas?: Record<string, { name: string
   const audit = { logPlatform: vi.fn(async () => undefined) };
   const service = new SoporteService(prisma as never, tenancy as never, audit as never);
   const comoEquipo = <T>(fn: () => T) => fn();
-  return { service, grupos, videos, ajustes, audit, comoEquipo };
+  return { service, grupos, videos, ajustes, audit, prisma, comoEquipo };
 }
 
 describe('SoporteService · grupo de soporte (A7)', () => {
   it('el primer pago crea el pendiente y avisa que es nuevo', async () => {
-    const { service, grupos } = build();
+    const { service, grupos, prisma } = build();
     expect(await service.registrarPrimerPago('a1')).toEqual({ nuevo: true, cuenta: 'Sonrisa' });
     expect(grupos).toHaveLength(1);
     expect(grupos[0]).toMatchObject({ accountId: 'a1', status: 'PENDING', url: null });
+    // Repetir el aviso no debe lanzar un error de duplicado: la base debe ignorarlo.
+    expect(prisma.supportGroup.createMany).toHaveBeenCalledWith({ data: [{ accountId: 'a1' }], skipDuplicates: true });
   });
 
   it('repetir el aviso del primer pago no crea otro ni toca uno ya creado', async () => {
@@ -141,5 +144,44 @@ describe('SoporteService · videos de capacitación (A7)', () => {
     expect(await service.videos()).toEqual([]);
     await expect(comoEquipo(() => service.borrarVideo(v.id, 'admin1'))).rejects.toBeInstanceOf(NotFoundException);
     await expect(comoEquipo(() => service.editarVideo('zz', { titulo: 'x' }, 'admin1'))).rejects.toBeInstanceOf(NotFoundException);
+  });
+});
+
+describe('SoporteService · pruebas de refuerzo (A7)', () => {
+  it('enlacesDe no entrega el enlace de un grupo que sigue pendiente, aunque la fila traiga uno', async () => {
+    const { service } = build({ grupos: [{ accountId: 'a1', status: 'PENDING', url: 'https://chat.whatsapp.com/medio', pendingAt: new Date(), createdAt: null, createdById: null }] });
+    expect((await service.enlacesDe(['a1'])).size).toBe(0);
+  });
+
+  it('número y videos también quedan en auditoría con quién los cambió', async () => {
+    const { service, audit } = build();
+    await service.guardarNumero('573001112233', 'admin1');
+    const v = await service.crearVideo({ titulo: 'A', tema: 'T', url: 'https://x.co/a' }, 'admin1');
+    await service.editarVideo(v.id, { titulo: 'B' }, 'admin1');
+    await service.borrarVideo(v.id, 'admin1');
+    expect(audit.logPlatform.mock.calls.map((c) => c.slice(0, 2))).toEqual([
+      ['admin1', 'support.number_changed'],
+      ['admin1', 'support.video_created'],
+      ['admin1', 'support.video_updated'],
+      ['admin1', 'support.video_deleted'],
+    ]);
+  });
+
+  it('ordenar deja primero lo nombrado y después el resto en su orden de antes', async () => {
+    const { service } = build();
+    const a = await service.crearVideo({ titulo: 'A', tema: 'T', url: 'https://x.co/a' }, 'u');
+    const b = await service.crearVideo({ titulo: 'B', tema: 'T', url: 'https://x.co/b' }, 'u');
+    const c = await service.crearVideo({ titulo: 'C', tema: 'T', url: 'https://x.co/c' }, 'u');
+    expect((await service.ordenarVideos([c.id])).map((v) => v.titulo)).toEqual(['C', 'A', 'B']);
+    expect((await service.ordenarVideos([b.id, a.id, c.id])).map((v) => v.titulo)).toEqual(['B', 'A', 'C']);
+  });
+
+  it('ordenar rechaza un video repetido o que no existe, y no cambia nada', async () => {
+    const { service } = build();
+    const a = await service.crearVideo({ titulo: 'A', tema: 'T', url: 'https://x.co/a' }, 'u');
+    await service.crearVideo({ titulo: 'B', tema: 'T', url: 'https://x.co/b' }, 'u');
+    await expect(service.ordenarVideos([a.id, a.id])).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.ordenarVideos(['no-existe'])).rejects.toBeInstanceOf(NotFoundException);
+    expect((await service.videos()).map((v) => v.titulo)).toEqual(['A', 'B']);
   });
 });
