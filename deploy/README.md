@@ -64,6 +64,12 @@ Para que los asesores reciban avisos en el celular (conversación asignada, resp
 
 Los avisos exigen HTTPS (lo da Traefik) y, en iPhone, la app instalada en la pantalla de inicio (iOS 16.4 o superior). No cambies las claves cuando ya haya dispositivos suscritos: esos dispositivos dejan de recibir avisos hasta que se vuelvan a activar.
 
+## Ingreso con Google
+
+1. En Google Cloud, crear un «ID de cliente de OAuth» de tipo «Aplicación web». En «URI de redirección autorizados» poner `https://<DOMAIN>/api/auth/google/callback`.
+2. En **Environment** de Dokploy definir `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` (el secreto es una llave: no se sube a git). Sin los dos, «Continuar con Google» avisa que no está disponible.
+3. **Redeploy** y probar con una cuenta de Google. Crear la cuenta con Google no depende del correo saliente: el correo ya lo verificó Google.
+
 ## Correo saliente (registro y recuperación de contraseña)
 
 1. En la cuenta de Google Workspace que va a enviar: activar la verificación en dos pasos y crear una **contraseña de aplicación**.

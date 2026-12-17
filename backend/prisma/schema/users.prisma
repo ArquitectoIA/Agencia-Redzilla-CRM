@@ -18,7 +18,8 @@ model User {
   id                  String    @id @default(cuid())
   email               String    @unique
   name                String
-  passwordHash        String
+  /// Sin contraseña = la cuenta entra solo con Google (A8) hasta que se ponga una con «Crear contraseña nueva».
+  passwordHash        String?
   avatarUrl           String?
   isPlatformAdmin     Boolean   @default(false)
   failedLoginAttempts Int       @default(0)
@@ -39,6 +40,7 @@ model User {
   viewPreferences         UserViewPreference[]
   savedViews              SavedView[]
   passwordResets          PasswordReset[]
+  identities              AuthIdentity[]
 }
 
 model AgencyMember {
@@ -148,4 +150,35 @@ model PasswordReset {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// A8 · Con qué cuenta externa (Google, más adelante Facebook) entra una persona. `subject` es el identificador estable del
+/// proveedor: el correo puede cambiar, ese número no.
+model AuthIdentity {
+  id        String   @id @default(cuid())
+  userId    String
+  provider  String
+  subject   String
+  email     String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, subject])
+  @@unique([userId, provider])
+}
+
+/// A8 · Alguien entró con Google por primera vez y falta el nombre del negocio: la cuenta no existe hasta que lo escribe.
+/// De un solo uso y corta vida; el enlace viaja en el fragmento de la dirección, que no llega a ningún servidor.
+model PendingGoogleSignup {
+  id        String   @id @default(cuid())
+  subject   String
+  email     String
+  name      String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email])
+  @@index([expiresAt])
 }

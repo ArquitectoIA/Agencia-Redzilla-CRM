@@ -60,6 +60,7 @@ export default function PrivacyPage() {
         <List
           items={[
             "Usuarios de la plataforma: nombre, correo, empresa, función, contraseña (guardada únicamente como huella irreversible) y registros de actividad y seguridad.",
+            "Ingreso con Google: si la persona elige «Continuar con Google», Google nos entrega su nombre, su correo (que Google ya verificó) y un identificador de su cuenta de Google. Solo los usamos para crear su cuenta o reconocerla al volver a entrar; no recibimos su contraseña de Google ni leemos su correo, contactos o archivos.",
             "Contactos de las empresas: nombre, número de teléfono, nombre de usuario o identificador del canal, correo si se registra, etiquetas, notas, oportunidades y tareas de seguimiento.",
             "Conversaciones: contenido de los mensajes, fecha y hora, y estados de envío, entrega y lectura.",
             "Origen del contacto: si la persona llega desde un anuncio o un enlace, la información de esa referencia (por ejemplo, el anuncio y su identificador de clic).",
@@ -96,6 +97,7 @@ export default function PrivacyPage() {
             "Meta, para el envío y la recepción de mensajes.",
             "Proveedores de alojamiento e infraestructura que mantienen el servicio en funcionamiento.",
             "Proveedores de inteligencia artificial (como Anthropic, OpenAI, Google u OpenRouter), cuando las funciones de inteligencia artificial están en uso.",
+            "Google, para el ingreso con «Continuar con Google»: al elegirlo, la persona sale a Google para identificarse y vuelve a Redzy; Google trata esos datos según su propia política.",
             "Google Maps, para convertir en un punto del mapa la dirección y la ciudad que un usuario escribe al enviar una ubicación. Solo la dirección y la ciudad escritas viajan a Google: no se envía el nombre, el teléfono ni la conversación de la persona. Si lo que se escribe es el domicilio de alguien, ese texto sí llega a Google.",
             "Autoridades, cuando una norma o una orden válida lo exija.",
           ]}

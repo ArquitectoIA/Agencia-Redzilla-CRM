@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
 import { MailService } from '../../infrastructure/mail/mail.service.js';
@@ -56,6 +57,11 @@ export class SignupService {
       parrafos: ['Alguien pidió crear una cuenta en Redzy con este correo.', 'Toca el botón y escribe la contraseña que elegiste. El enlace sirve una sola vez y vence en 24 horas. Si no fuiste tú, ignora este correo.'],
       enlaces: [{ texto: 'Verificar mi correo', url: `${env().APP_URL}/registro/verificar#${token}` }],
     });
+  }
+
+  /** A8 · Alguien demostró el correo entrando con Google: sus registros pendientes de ese correo ya no valen. */
+  async descartarPendientes(tx: Prisma.TransactionClient, email: string) {
+    await tx.pendingSignup.deleteMany({ where: { email } });
   }
 
   /** El enlace prueba que el buzón es suyo; la contraseña, que fue esa persona quien pidió la cuenta. */
