@@ -22,6 +22,6 @@ import { INBOUND_QUEUE } from './inbox.types.js';
   imports: [IdentityModule, ChannelsModule, BullModule.registerQueue({ name: INBOUND_QUEUE })],
   controllers: [InboxController, InboxResourcesController, TemplatesController, LibraryController, StickersController],
   providers: [InboxService, TemplatesService, TemplateAdminService, SavedViewsService, SavedPlacesService, GeocodingService, MediaStorageService, LibraryService, StickersService, InboundProcessor],
-  exports: [InboxService],
+  exports: [InboxService, TemplatesService],
 })
 export class InboxModule {}

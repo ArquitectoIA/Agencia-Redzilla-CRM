@@ -9,5 +9,6 @@ import { RemindersService } from './reminders.service.js';
   imports: [InboxModule, AutomationsModule, TasksModule],
   controllers: [RemindersController],
   providers: [RemindersService],
+  exports: [RemindersService],
 })
 export class RemindersModule {}

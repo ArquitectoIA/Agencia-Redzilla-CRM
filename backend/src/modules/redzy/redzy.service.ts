@@ -4,8 +4,12 @@ import { AuditService } from '../audit/audit.service.js';
 import { AiBudgetExceededError, AiCuentaBloqueadaError, AiDailyCapExceededError, AiGatewayService, AiUnavailableError } from '../ai/ai-gateway.service.js';
 import { ContactsBulkService } from '../contacts/contacts-bulk.service.js';
 import { toPersonFilter } from '../contacts/contacts-filter.js';
+import { InboxService } from '../inbox/inbox.service.js';
+import { SEND_BLOCK_MESSAGES, type SendBlock } from '../inbox/send-state.js';
+import { TemplatesService } from '../inbox/templates.service.js';
 import { IdentityService } from '../identity/identity.service.js';
 import { PipelineService } from '../pipeline/pipeline.service.js';
+import { MARGEN_DE_VENTANA_MS, RemindersService } from '../reminders/reminders.service.js';
 import { TagsService } from '../tags/tags.service.js';
 import { TasksService } from '../tasks/tasks.service.js';
 import { construirSistema } from './redzy.prompts.js';
@@ -32,19 +36,22 @@ export class RedzyService {
     private readonly pipeline: PipelineService,
     private readonly tasks: TasksService,
     private readonly audit: AuditService,
+    private readonly inbox: InboxService,
+    private readonly reminders: RemindersService,
+    private readonly templates: TemplatesService,
   ) {}
 
   /** Entiende la frase y devuelve qué haría, sin tocar nada. */
   async pedir(input: PedirInput): Promise<PlanRedzy> {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede pedirle tareas a Redzy');
-    const [etiquetas, embudos] = await Promise.all([this.tags.list(), this.pipeline.pipelines()]);
+    const [etiquetas, embudos, plantillas] = await Promise.all([this.tags.list(), this.pipeline.pipelines(), this.templates.list()]);
     const etapas = embudos.flatMap((p) => p.stages.map((s) => ({ ...s, pipelineId: p.id })));
     let propuesta;
     try {
       const r = await this.gateway.run(
         { accountId: scope.accountId, task: 'SUMMARIZE' },
-        { system: construirSistema({ ahora: new Date(), etiquetas: etiquetas.map((t) => t.name), etapas: [...new Set(etapas.map((s) => s.name))] }), messages: [{ role: 'user', content: input.text }], schema: propuestaSchema, maxTokens: 700 },
+        { system: construirSistema({ ahora: new Date(), etiquetas: etiquetas.map((t) => t.name), etapas: [...new Set(etapas.map((s) => s.name))], plantillas: [...new Set(plantillas.filter((p) => p.status === 'APPROVED').map((p) => p.name))] }), messages: [{ role: 'user', content: input.text }], schema: propuestaSchema, maxTokens: 700 },
       );
       propuesta = r.data ?? propuestaSchema.parse(JSON.parse(r.text));
     } catch (err) {
@@ -58,11 +65,11 @@ export class RedzyService {
       return { message: propuesta.message || 'No entendí bien. ¿Me lo dices de otra forma?', needsClarification: true, items: [] };
     }
     const items: VistaPreviaItem[] = [];
-    for (const a of propuesta.actions) items.push(await this.resolver(a, etiquetas, etapas));
+    for (const a of propuesta.actions) items.push(await this.resolver(a, etiquetas, etapas, plantillas));
     return { message: propuesta.message, needsClarification: false, items };
   }
 
-  private async resolver(a: PropuestaAccion, etiquetas: { id: string; name: string }[], etapas: { id: string; name: string; kind: string; pipelineId: string }[]): Promise<VistaPreviaItem> {
+  private async resolver(a: PropuestaAccion, etiquetas: { id: string; name: string }[], etapas: { id: string; name: string; kind: string; pipelineId: string }[], plantillas: { name: string; body: string; status: string }[]): Promise<VistaPreviaItem> {
     const { role } = TenantContext.current();
     const permitido = ROLES_POR_ACCION[a.type] ?? [];
     const base = vacio(a.type, TITULOS[a.type]);
@@ -113,6 +120,22 @@ export class RedzyService {
       return { ...base, examples: [`${c.overdue} seguimientos vencidos`, `${c.today} seguimientos para hoy`, `${nuevos.total ?? 0} contactos nuevos`] };
     }
 
+    if (a.type === 'SCHEDULE_MESSAGE') return this.resolverMensaje(base, a);
+
+    if (a.type === 'SUGGEST_TEMPLATE') {
+      const p = plantillas.find((t) => t.status === 'APPROVED' && norm(t.name) === norm(a.templateName));
+      if (!p) return { ...base, blocked: `No encontré una plantilla aprobada llamada «${a.templateName}».` };
+      const warnings = ['Redzy solo la sugiere: tú la envías desde el chat.'];
+      if (a.contactSearch) {
+        const c = await this.buscarChat(a.contactSearch);
+        if (typeof c !== 'string') {
+          const g = await this.inbox.get(c.id);
+          warnings.push(g.window.applies && !g.window.isOpen ? 'Su ventana de 24 h está cerrada: con una plantilla sí le puedes escribir.' : 'Su ventana de 24 h está abierta: también le puedes escribir texto libre.');
+        }
+      }
+      return { ...base, title: `Plantilla sugerida: «${p.name}»`, examples: [p.body.length > 160 ? `${p.body.slice(0, 160)}…` : p.body], warnings };
+    }
+
     if (a.type === 'OPEN_BROADCAST') {
       const tag = a.tagName ? etiquetas.find((t) => norm(t.name) === norm(a.tagName!)) : undefined;
       const query = new URLSearchParams({ ...(a.name ? { nombre: a.name } : {}), ...(tag ? { etiqueta: tag.id } : {}) }).toString();
@@ -121,6 +144,39 @@ export class RedzyService {
       return { ...base, href: `/difusiones/nueva${query ? `?${query}` : ''}`, examples, warnings };
     }
     return { ...base, href: `/automatizaciones/nueva${a.name ? `?nombre=${encodeURIComponent(a.name)}` : ''}`, examples: a.name ? [`Nombre: ${a.name}`] : [], warnings: ['Redzy abre el constructor con el nombre; los pasos del flujo los armas tú.'] };
+  }
+
+  /** Un solo chat con esa persona, o el motivo (en palabras de la persona) por el que no se puede elegir. */
+  private async buscarChat(busqueda: string): Promise<{ id: string; nombre: string } | string> {
+    const r = await this.inbox.list({ search: busqueda });
+    if (!r.items.length) return `No encontré a «${busqueda}».`;
+    if (r.items.length > 1) return `Hay varios chats que coinciden con «${busqueda}»: dime el nombre completo.`;
+    const c = r.items[0] as { id: string; person?: { name?: string | null } };
+    return { id: c.id, nombre: c.person?.name || busqueda };
+  }
+
+  /** Programar un texto: mismas reglas que el botón del chat (ventana de 24 h, uno solo por chat, solo con una hora futura). */
+  private async resolverMensaje(base: VistaPreviaItem, a: Extract<PropuestaAccion, { type: 'SCHEDULE_MESSAGE' }>): Promise<VistaPreviaItem> {
+    const hora = new Date(a.sendAt);
+    if (hora.getTime() <= Date.now()) return { ...base, blocked: 'Esa hora ya pasó. ¿Para cuándo lo quieres?' };
+    const c = await this.buscarChat(a.contactSearch);
+    if (typeof c === 'string') return { ...base, blocked: c };
+    const chat = await this.inbox.get(c.id);
+    if (!chat.send.canSend) return { ...base, blocked: SEND_BLOCK_MESSAGES[chat.send.reason as SendBlock] };
+    if (chat.window.applies) {
+      if (!chat.window.isOpen || !chat.window.expiresAt) return { ...base, blocked: 'La ventana de 24 h de este chat cerró: no se puede programar texto libre. Usa una plantilla.' };
+      if (hora.getTime() > chat.window.expiresAt.getTime() - MARGEN_DE_VENTANA_MS) return { ...base, blocked: 'Esa hora cae después de que cierra la ventana de 24 h de este chat. Elige una hora más cerca.' };
+    }
+    const pendiente = await this.reminders.activeText(c.id);
+    const cuando = hora.toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
+    return {
+      ...base,
+      title: `Programar un mensaje para ${c.nombre}`,
+      count: 1,
+      examples: [`«${a.body}»`, `Sale: ${cuando}`],
+      warnings: pendiente ? ['Este chat ya tenía un mensaje programado: este lo reemplaza.'] : [],
+      approved: { type: 'SCHEDULE_MESSAGE', conversationId: c.id, body: a.body, runAt: a.sendAt },
+    };
   }
 
   /** Ejecuta lo que la persona aprobó con «Sí, hazlo». Solo la lista cerrada, con sus permisos. */
@@ -138,6 +194,10 @@ export class RedzyService {
       const r = await this.pipeline.moveAllFromStage(accion.fromStageId, accion.toStageId);
       changed = r.moved;
       message = `Listo: moví ${r.moved} oportunidades.`;
+    } else if (accion.type === 'SCHEDULE_MESSAGE') {
+      await this.reminders.scheduleText(accion.conversationId, { body: accion.body, runAt: new Date(accion.runAt) });
+      changed = 1;
+      message = 'Listo: dejé el mensaje programado.';
     } else {
       await this.tasks.create({ title: accion.title, dueAt: accion.dueAt, personId: accion.personId, assigneeId: scope.userId, kind: 'SEGUIMIENTO' });
       changed = 1;
@@ -155,4 +215,6 @@ const TITULOS: Record<PropuestaAccion['type'], string> = {
   DAY_SUMMARY: 'Resumen del día',
   OPEN_BROADCAST: 'Preparar una difusión',
   OPEN_FLOW: 'Armar un flujo',
+  SCHEDULE_MESSAGE: 'Programar un mensaje',
+  SUGGEST_TEMPLATE: 'Sugerir una plantilla',
 };

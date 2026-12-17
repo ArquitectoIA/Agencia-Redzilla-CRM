@@ -1,9 +1,9 @@
 import { api } from "@/lib/api/client";
 
-export type TipoDeAccion = "TAG_CONTACTS" | "MOVE_STAGE" | "CREATE_FOLLOWUP" | "DAY_SUMMARY" | "OPEN_BROADCAST" | "OPEN_FLOW";
+export type TipoDeAccion = "TAG_CONTACTS" | "MOVE_STAGE" | "CREATE_FOLLOWUP" | "DAY_SUMMARY" | "OPEN_BROADCAST" | "OPEN_FLOW" | "SCHEDULE_MESSAGE" | "SUGGEST_TEMPLATE";
 
 /** Lo que el servidor ya resolvió y la persona aprueba con «Sí, hazlo». Se devuelve tal cual: el servidor lo vuelve a validar. */
-export type AccionAprobada = { type: "TAG_CONTACTS" | "MOVE_STAGE" | "CREATE_FOLLOWUP"; [campo: string]: unknown };
+export type AccionAprobada = { type: "TAG_CONTACTS" | "MOVE_STAGE" | "CREATE_FOLLOWUP" | "SCHEDULE_MESSAGE"; [campo: string]: unknown };
 
 export interface VistaPreviaItem {
   type: TipoDeAccion;

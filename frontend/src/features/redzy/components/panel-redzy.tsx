@@ -16,7 +16,7 @@ import { useRedzy } from "../store/redzy.store";
 type Pose = "saluda" | "trabaja" | "celebra" | "atiende";
 type Fase = "escribir" | "pensando" | "vista" | "ejecutando" | "hecho";
 
-const EJEMPLOS = ["Resúmeme el día", "Etiqueta como interesados a los que preguntaron por precio esta semana", "Prepara una difusión de las promociones de diciembre"];
+const EJEMPLOS = ["Resúmeme el día", "Etiqueta como interesados a los que preguntaron por precio esta semana", "Prepara una difusión de las promociones de diciembre", "Programa un mensaje para Ana en una hora", "Sugiéreme una plantilla de bienvenida"];
 
 /** Una de las poses de Redzy que ya existen (no se crean nuevas). */
 function PoseDeRedzy({ pose }: { pose: Pose }) {

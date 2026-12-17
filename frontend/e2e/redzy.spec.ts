@@ -149,6 +149,44 @@ test.describe("Redzy · pedir y aprobar", () => {
   });
 });
 
+test.describe("Redzy · programar un mensaje y sugerir plantilla", () => {
+  test("programa un mensaje para un chat con la ventana abierta, muestra el texto y la hora, y solo sale tras el «sí»", async ({ app }) => {
+    await abrirRedzy(app);
+    await pedir(app, "Programa un mensaje para María Fernanda: «Hola, ¿sigues interesada?»");
+    const tarjeta = panel(app).getByTestId("redzy-item").first();
+    await expect(tarjeta).toContainText("Programar un mensaje para María Fernanda");
+    await expect(tarjeta).toContainText("Hola, ¿sigues interesada?");
+    await expect(tarjeta).toContainText("Sale:");
+    await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
+    await expect(panel(app).getByText("Listo: dejé el mensaje programado.")).toBeVisible();
+    expect(await desplazamientoHorizontal(app)).toBeLessThanOrEqual(0);
+  });
+
+  test("sin decir para quién, Redzy pregunta y no programa nada", async ({ app }) => {
+    await abrirRedzy(app);
+    await pedir(app, "Programa un mensaje");
+    await expect(panel(app).getByText(/¿Para quién es el mensaje\?/)).toBeVisible();
+    await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0);
+  });
+
+  test("sugerir plantilla muestra su texto y no pide «sí» porque no envía nada", async ({ app }) => {
+    await abrirRedzy(app);
+    await pedir(app, "¿Qué plantilla uso para María Fernanda?");
+    const tarjeta = panel(app).getByTestId("redzy-item").first();
+    await expect(tarjeta).toContainText("Plantilla sugerida");
+    await expect(tarjeta).toContainText("ya estamos disponibles");
+    await expect(panel(app).getByRole("button", { name: "Sí, hazlo" })).toHaveCount(0);
+  });
+
+  test("otra cuenta no puede programar en un chat de esta", async ({ app }) => {
+    await abrir(app, "/inicio");
+    const demo = cabeceras("gerente");
+    const lista = (await (await app.request.get("/api/conversations", { headers: demo })).json()) as { items: { id: string }[] };
+    const ajena = await app.request.post("/api/redzy/ejecutar", { headers: cabeceras("otraEmpresa"), data: { action: { type: "SCHEDULE_MESSAGE", conversationId: lista.items[0].id, body: "Hola", runAt: new Date(Date.now() + 3_600_000).toISOString() } } });
+    expect(ajena.status()).toBe(404);
+  });
+});
+
 test.describe("Redzy · permisos y aislamiento", () => {
   test.describe("asesor", () => {
     test.use({ rol: "asesor" });

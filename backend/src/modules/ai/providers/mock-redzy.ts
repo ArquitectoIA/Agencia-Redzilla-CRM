@@ -7,6 +7,18 @@ export function proponerComoRedzy(system: string, frase: string): { message: str
   const pregunta = (message: string) => ({ message, needsClarification: true, actions: [] });
 
   if (/resum/.test(f)) return { message: 'Te resumo el día.', needsClarification: false, actions: [{ type: 'DAY_SUMMARY' }] };
+  const para = /\bpara ([\p{L}][\p{L}]*(?: [\p{L}][\p{L}]*)?)/iu.exec(frase)?.[1];
+  if (/plantilla/.test(f)) {
+    const [t] = hallar(lista('Plantillas'));
+    const nombre = t ?? lista('Plantillas')[0];
+    if (!nombre) return pregunta('No tienes plantillas aprobadas todavía.');
+    return { message: `Te sugiero la plantilla «${nombre}».`, needsClarification: false, actions: [{ type: 'SUGGEST_TEMPLATE', templateName: nombre, ...(para ? { contactSearch: para } : {}) }] };
+  }
+  if (/program/.test(f) && /mensaje/.test(f)) {
+    if (!para) return pregunta('¿Para quién es el mensaje? Dime el nombre del contacto.');
+    const texto = /[«"]([^»"]+)[»"]/.exec(frase)?.[1] ?? 'Hola, ¿pudiste revisar lo que te envié?';
+    return { message: `Dejo programado el mensaje para ${para}.`, needsClarification: false, actions: [{ type: 'SCHEDULE_MESSAGE', contactSearch: para, body: texto, sendAt: new Date(Date.now() + 3_600_000).toISOString() }] };
+  }
   if (/difusion/.test(f)) return { message: 'Dejo la difusión lista para que la revises.', needsClarification: false, actions: [{ type: 'OPEN_BROADCAST', name: frase.slice(0, 60), ...(hallar(lista('Etiquetas'))[0] ? { tagName: hallar(lista('Etiquetas'))[0] } : {}) }] };
   if (/flujo/.test(f)) return { message: 'Abro la creación de un flujo con tu idea.', needsClarification: false, actions: [{ type: 'OPEN_FLOW', name: frase.slice(0, 60) }] };
   if (/etiquet/.test(f)) {
