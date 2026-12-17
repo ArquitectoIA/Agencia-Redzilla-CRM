@@ -1,7 +1,7 @@
 ---
 author: RedzyMaster
 branch: feat/d1-asistente-redzy
-status: in-progress
+status: ready-for-pr
 ---
 
 # D1 · Asistente Redzy, versión 1
@@ -24,13 +24,19 @@ Desde cualquier pantalla se le pide a Redzy una tarea en una frase (escrita o di
 - Pendiente con Juan Pablo: confirmar que lo que gasta Redzy cuenta contra el tope diario del plan.
 
 ## Lista
-- [ ] Servidor: la IA propone una lista cerrada, el servidor la resuelve, la ejecuta tras el «sí» y repite los roles de las rutas — Vitest `redzy.service.spec.ts`.
-- [ ] Otra cuenta no entra a nada de Redzy — Vitest.
-- [ ] «Tope agotado» y «sin IA» con los textos que ya existen — Vitest.
-- [ ] Panel, botón y barra del celular a 375 y 1366 px — Playwright.
+- [x] Servidor: la IA propone una lista cerrada, el servidor la resuelve, la ejecuta tras el «sí» y repite los roles de las rutas — Vitest `redzy.service.spec.ts` (17 pruebas).
+- [x] Otra cuenta no entra: sin sesión 401; con la sesión de otra empresa, mover etapa 404 y etiquetar sin efecto — Playwright `redzy.spec.ts`.
+- [x] «Tope agotado» y «sin IA» con los textos que ya existen — Vitest.
+- [x] Panel, botón de arriba, puesto en la barra del celular (Resumen queda en «Perfil»), botón del chat en celular y dictado — Playwright `redzy.spec.ts`, 6 anchos (78 pasan, 6 se omiten por ser solo de celular).
+- [x] Difusión y flujo: Redzy abre la pantalla con el nombre (y la etiqueta de audiencia) ya puestos y no envía nada — Playwright.
+- [ ] Programar un mensaje y sugerir plantilla: quedan para una segunda entrega (ver Decisiones).
 
 ## Evidencia
-(pendiente)
+- Servidor: `pnpm lint` sin errores nuevos, `pnpm build` limpio, `pnpm test` 3225 pruebas pasan (con las variables de prueba puestas).
+- Web: `pnpm lint` 0 errores, `tsc --noEmit` limpio, `pnpm build` limpio, `redzy.spec.ts` 78 pasan en los 6 anchos, `ayuda-whatsapp.spec.ts` 78 pasan.
+- Cuatro pruebas viejas fallan igual sin mis cambios (comprobado sobre origen/desarrollo): `prueba-de-5-dias:55`, `difusiones-menu-celular:15` (a 375 y 390 px), `menu-del-encabezado:120` (a 1024 px).
+- Capturas a 375 y 1366 px en `d1-capturas/`.
+- La cabecera del chat a 375 px ya recortaba el teléfono (39 px); con el botón de Redzy recorta 89 px.
 
 ## Siguiente
-Escribir `redzy.service.spec.ts` y el servicio.
+Abrir el PR hacia `desarrollo`; avisar a Fabián (C4 y U9) del puesto de Redzy en la barra y a Juan Pablo del tope diario.
