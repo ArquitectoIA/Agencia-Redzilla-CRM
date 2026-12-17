@@ -34,6 +34,8 @@ export interface SessionUser {
   name: string;
   avatarUrl: string | null;
   isPlatformAdmin: boolean;
+  /** Ya vio la ventana de bienvenida (C1): sale una sola vez por persona. */
+  bienvenidaVista: boolean;
   accounts: SessionAccount[];
   agencies: { id: string; name: string; slug: string }[];
 }

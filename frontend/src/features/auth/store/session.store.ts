@@ -16,6 +16,8 @@ interface SessionState {
   setSession: (accessToken: string, user: SessionUser) => void;
   setAccessToken: (token: string) => void;
   setActiveAccount: (accountId: string) => void;
+  /** La persona ya vio la bienvenida: no vuelve a salir (se anota también en el servidor). */
+  marcarBienvenidaVista: () => void;
   clear: () => void;
 }
 
@@ -52,6 +54,7 @@ export const useSession = create<SessionState>((set, get) => ({
     }
     set({ activeAccountId: accountId });
   },
+  marcarBienvenidaVista: () => set((s) => (s.user ? { user: { ...s.user, bienvenidaVista: true } } : s)),
   clear: () => set({ accessToken: null, user: null, status: "anonymous" }),
 }));
 

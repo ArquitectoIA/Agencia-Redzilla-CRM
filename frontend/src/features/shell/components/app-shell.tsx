@@ -20,6 +20,8 @@ import { useEstadoDelPlan } from "../hooks/use-estado-del-plan";
 import { ENTRADA_ESCALA_KEY } from "../entrada";
 import { PushBootstrap } from "@/features/push";
 import { PantallaBloqueada } from "./pantalla-bloqueada";
+import { BienvenidaDePrimerIngreso } from "@/features/bienvenida/components/ventana-de-bienvenida";
+import { useBienvenidaPendiente } from "@/features/bienvenida/hooks/use-bienvenida-pendiente";
 
 /** Aplica el color de la marca blanca de la cuenta activa (cambia color y logo, nunca la estructura). */
 function BrandingStyle() {
@@ -51,6 +53,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [entrada]);
   // Cuenta bloqueada por falta de pago (A4): en cualquier ruta solo se ve la pantalla de bloqueo (pagar, desconectar, asistencia).
   const { bloqueada } = useEstadoDelPlan();
+  // La ayuda sigue abierta con la cuenta bloqueada (A4): quien no puede pagar todavía necesita poder pedir ayuda.
+  const bloqueoVisible = bloqueada && !pathname.startsWith("/ayuda");
+  // Bienvenida (C1): primer ingreso de cada persona. Sale antes que el aviso de instalar la app, que espera a que se cierre.
+  const bienvenidaPendiente = useBienvenidaPendiente(bloqueada, pathname);
 
   // Sin red al abrir la app la sesión no se pierde: se queda cargando y se reintenta al volver la señal o la pestaña.
   useEffect(() => {
@@ -98,7 +104,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <>
           <RealtimeBridge />
           <AvisoDeLlamada />
-          <PushBootstrap />
+          {bienvenidaPendiente ? null : <PushBootstrap />}
           <VistaSync />
         </>
       )}
@@ -107,7 +113,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col md:bg-sidebar">
         <BarraSuperior />
         {bloqueada || estaEnUnChat(pathname) ? null : <EncabezadoMovil />}
-        <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>{bloqueada ? <PantallaBloqueada /> : (
+        <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>{bloqueoVisible ? <PantallaBloqueada /> : (
             <>
               {estaEnUnChat(pathname) ? null : <AvisoDePrueba />}
               {children}
@@ -116,6 +122,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
       </div>
       <MobileNav />
+      <BienvenidaDePrimerIngreso open={bienvenidaPendiente} />
       {bloqueada ? null : <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
     </div>
   );

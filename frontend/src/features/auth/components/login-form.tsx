@@ -106,6 +106,8 @@ export function LoginForm() {
         }
         marcarEntradaSinChat();
         // Se entra de inmediato; la bienvenida sale cuando llega el dato (o, si tarda, sin cifra), sin hacer esperar a nadie.
+        // En el primer ingreso saluda Redzy con la ventana de bienvenida (C1): este aviso se queda para los demás ingresos.
+        if (res.user.bienvenidaVista)
         void Promise.race([conteo, new Promise<null>((r) => setTimeout(() => r(null), 1500))]).then((c) => {
           const pendientes = c?.unanswered ?? c?.unread;
           toast(`¡Hola, ${res.user.name.split(" ")[0]}!`, {
