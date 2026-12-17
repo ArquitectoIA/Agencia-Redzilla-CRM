@@ -8,6 +8,7 @@ import { HojaInferior } from "@/components/ui/hoja-inferior";
 import { Aviso } from "@/components/ui/primitives";
 import { useActiveAccount } from "@/features/auth/store/session.store";
 import { TutorialConexion } from "@/features/ayuda/components/tutorial-conexion";
+import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "@/features/shell/soporte";
 import { cn } from "@/lib/utils";
 import { useConfigGuiada, useSettingsMutations } from "../hooks/use-settings";
@@ -40,7 +41,9 @@ function Contenido({ onClose }: { onClose: () => void }) {
   const config = useConfigGuiada(true);
   const { conectarGuiada } = useSettingsMutations();
   const [paso, setPaso] = useState<Paso>({ tipo: "inicio" });
-  const ayuda = enlaceDeAyuda(cuenta?.name);
+  // El número de asistencia lo fija el equipo en el administrador (A7); sin uno guardado se usa el del servidor.
+  const numeroSoporte = useNumeroSoporte();
+  const ayuda = enlaceDeAyuda(cuenta?.name, numeroSoporte);
   const ocupado = paso.tipo === "meta" || paso.tipo === "guardando";
   const disponible = Boolean(config.data?.disponible);
   // El SDK de Meta se carga ya, no al tocar: si no, el navegador puede bloquear la ventana por tardar. Al cerrar la hoja se suelta lo pendiente.
