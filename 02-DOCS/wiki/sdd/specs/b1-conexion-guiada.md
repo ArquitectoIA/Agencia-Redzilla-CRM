@@ -6,7 +6,7 @@ tags: [sdd, spec, canales, whatsapp, b1, m5]
 timestamp: 2026-12-17T14:00:00Z
 topic: sdd
 slug: b1-conexion-guiada
-status: draft
+status: approved (la persona responsable aprobó la spec el 2026-12-17)
 branch: feat/b1-conexion-guiada
 ---
 
