@@ -293,6 +293,26 @@ export class TasksService {
     return res.count;
   }
 
+  /**
+   * Deshace un seguimiento que creó Redzy (D2): lo descarta, sin pedir permiso al gerente (lo creó esta misma acción). Solo si
+   * sigue pendiente: si alguien ya lo hizo, lo cambió o lo descartó, se queda como lo dejó. Devuelve si lo descartó.
+   */
+  async undoCreated(taskId: string): Promise<boolean> {
+    const { accountId } = TenantContext.current();
+    const res = await this.prisma.task.updateMany({ where: { id: taskId, accountId, status: 'OPEN' }, data: { status: 'DISMISSED', completedAt: new Date(), reason: 'Deshecho desde Redzy' } });
+    if (res.count) this.avisarCambio(accountId, taskId);
+    return res.count > 0;
+  }
+
+  /** Devuelve a pendiente la «siguiente acción» que descartó un mensaje programado, si nadie abrió otra en ese chat mientras tanto. */
+  async restoreNextAction(conversationId: string, taskId: string): Promise<boolean> {
+    const { accountId } = TenantContext.current();
+    if (await this.prisma.task.count({ where: { accountId, conversationId, isNextAction: true, status: 'OPEN' } })) return false;
+    const res = await this.prisma.task.updateMany({ where: { id: taskId, accountId, conversationId, isNextAction: true, status: 'DISMISSED' }, data: { status: 'OPEN', completedAt: null } });
+    if (res.count) this.avisarCambio(accountId, taskId);
+    return res.count > 0;
+  }
+
   nextActionFor(conversationId: string) {
     return this.prisma.task.findFirst({
       where: { accountId: TenantContext.current().accountId, conversationId, isNextAction: true, status: 'OPEN' },

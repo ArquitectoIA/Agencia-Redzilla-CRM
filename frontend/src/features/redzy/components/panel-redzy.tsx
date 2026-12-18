@@ -9,12 +9,16 @@ import { HojaInferior } from "@/components/ui/hoja-inferior";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
-import { redzyService, type PlanRedzy, type VistaPreviaItem } from "../api/redzy.service";
+import { redzyService, type PlanRedzy, type ResultadoRedzy, type VistaPreviaItem } from "../api/redzy.service";
+import { CLAVE_ACCIONES } from "../hooks/use-acciones-redzy";
 import { useDictado } from "../hooks/use-dictado";
 import { useRedzy } from "../store/redzy.store";
+import { AvisoDeshacer, SEGUNDOS_DEL_AVISO } from "./aviso-deshacer";
+import { ListaAcciones } from "./lista-acciones";
 
 type Pose = "saluda" | "trabaja" | "celebra" | "atiende";
 type Fase = "escribir" | "pensando" | "vista" | "ejecutando" | "hecho";
+type Pestana = "pedir" | "historial";
 
 const EJEMPLOS = ["Resúmeme el día", "Etiqueta como interesados a los que preguntaron por precio esta semana", "Prepara una difusión de las promociones de diciembre", "Programa un mensaje para Ana en una hora", "Sugiéreme una plantilla de bienvenida"];
 
@@ -69,7 +73,9 @@ export function PanelRedzy() {
   const [texto, setTexto] = useState("");
   const [fase, setFase] = useState<Fase>("escribir");
   const [plan, setPlan] = useState<PlanRedzy | null>(null);
-  const [resultados, setResultados] = useState<string[]>([]);
+  const [hechos, setHechos] = useState<ResultadoRedzy[]>([]);
+  const [pestana, setPestana] = useState<Pestana>("pedir");
+  const [avisoHasta, setAvisoHasta] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
   const dictado = useDictado(setTexto);
@@ -80,9 +86,10 @@ export function PanelRedzy() {
   function reiniciar() {
     setTexto("");
     setPlan(null);
-    setResultados([]);
+    setHechos([]);
     setError(null);
     setFase("escribir");
+    setPestana("pedir");
   }
   function alCambiar(v: boolean) {
     if (!v) {
@@ -111,14 +118,17 @@ export function PanelRedzy() {
   async function hacerlo() {
     setFase("ejecutando");
     setError(null);
-    const hechos: string[] = [];
+    const listos: ResultadoRedzy[] = [];
     try {
-      for (const item of aprobadas) hechos.push((await redzyService.ejecutar(item.approved!)).message);
-      setResultados(hechos);
+      for (const item of aprobadas) listos.push(await redzyService.ejecutar(item.approved!));
+      setHechos(listos);
+      setAvisoHasta(Date.now() + SEGUNDOS_DEL_AVISO * 1000);
       setFase("hecho");
       void qc.invalidateQueries();
     } catch (e) {
-      setResultados(hechos);
+      // Lo que ya se hizo antes del fallo queda anotado y se puede deshacer desde la lista.
+      if (listos.length) void qc.invalidateQueries({ queryKey: CLAVE_ACCIONES });
+      setHechos(listos);
       setError(e instanceof ApiError ? e.message : "Algo falló al hacerlo. No se completó todo.");
       setFase("vista");
     }
@@ -137,9 +147,17 @@ export function PanelRedzy() {
         ) : null}
       </div>
     ) : fase === "hecho" ? (
-      <Button size="lg" className="h-11 w-full" onClick={reiniciar}>
-        Pedirle otra cosa
-      </Button>
+      <div>
+        <AvisoDeshacer key={avisoHasta} hechos={hechos} hasta={avisoHasta} />
+        <div className="flex gap-2">
+          <Button variant="secondary" size="lg" className="h-11 flex-1" onClick={() => setPestana("historial")}>
+            Ver lo que hice
+          </Button>
+          <Button size="lg" className="h-11 flex-1" onClick={reiniciar}>
+            Pedirle otra cosa
+          </Button>
+        </div>
+      </div>
     ) : (
       <form
         className="flex items-end gap-2"
@@ -190,9 +208,27 @@ export function PanelRedzy() {
       onOpenChange={alCambiar}
       title="Redzy"
       description="Dime una tarea en una frase y la preparo para que la apruebes."
-      footer={pie}
+      footer={pestana === "pedir" ? pie : undefined}
       className="max-md:h-dvh max-md:max-h-dvh max-md:rounded-none md:inset-x-auto md:right-6 md:bottom-6 md:mx-0 md:w-[420px] md:rounded-2xl md:border-b"
     >
+      <div role="tablist" aria-label="Redzy" className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1">
+        {(["pedir", "historial"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            id={`redzy-pestana-${t}`}
+            aria-selected={pestana === t}
+            aria-controls="redzy-contenido"
+            onClick={() => setPestana(t)}
+            className={cn("min-h-11 rounded-lg px-2 text-sm font-semibold break-words", pestana === t ? "bg-surface text-foreground shadow-sm" : "text-muted hover:text-foreground")}
+          >
+            {t === "pedir" ? "Pedirle algo" : "Lo que hizo Redzy"}
+          </button>
+        ))}
+      </div>
+      <div id="redzy-contenido" role="tabpanel" aria-labelledby={`redzy-pestana-${pestana}`}>
+      {pestana === "historial" ? <ListaAcciones /> : <>
       <div className="flex items-start gap-2" data-testid="redzy-panel" data-fase={fase}>
         <PoseDeRedzy pose={pose} />
         <div className="min-w-0 flex-1 space-y-3">
@@ -203,8 +239,8 @@ export function PanelRedzy() {
           {plan && (fase === "vista" || fase === "ejecutando") ? <Burbuja>{plan.message}</Burbuja> : null}
           {fase === "hecho" ? (
             <Burbuja>
-              {resultados.map((r) => (
-                <p key={r}>{r}</p>
+              {hechos.map((h) => (
+                <p key={h.actionId}>{h.message}</p>
               ))}
             </Burbuja>
           ) : null}
@@ -231,6 +267,8 @@ export function PanelRedzy() {
           ))}
         </ul>
       ) : null}
+      </>}
+      </div>
     </HojaInferior>
   );
 }

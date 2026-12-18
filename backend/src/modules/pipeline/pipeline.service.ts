@@ -43,6 +43,15 @@ function asesoresDe(valor: string): string | { in: string[] } {
   return ids.length === 1 ? ids[0]! : { in: ids };
 }
 
+/** Cómo estaba una oportunidad antes de que Redzy la moviera de columna (D2). */
+export interface PreviousStage {
+  id: string;
+  enteredAt: string;
+  closedAt: string | null;
+  lostReason: string | null;
+  lostNote: string | null;
+}
+
 @Injectable()
 export class PipelineService {
   constructor(
@@ -622,8 +631,13 @@ export class PipelineService {
     return { moved: count };
   }
 
-  /** Pasa oportunidades de una columna a otra columna abierta: las elegidas (`opportunityIds`) o, sin lista, todas. */
-  async moveAllFromStage(stageId: string, toStageId: string, opportunityIds?: string[]) {
+  /**
+   * Pasa oportunidades de una columna a otra columna abierta: las elegidas (`opportunityIds`) o, sin lista, todas.
+   * Con `capture` (Redzy, D2) devuelve además cómo estaba cada una antes —su fecha en la columna, fecha de cierre y motivo de
+   * pérdida, que mover borra— y la marca con que quedaron, para poder devolverlas con `restoreMoved`. Se toma la foto y se
+   * mueve en el mismo paso: se devuelve exactamente a las que se movieron.
+   */
+  async moveAllFromStage(stageId: string, toStageId: string, opportunityIds?: string[], capture = false) {
     const scope = TenantContext.current();
     if (scope.role === 'VIEWER') throw new ForbiddenException('El observador no puede mover oportunidades');
     const from = await this.prisma.stage.findFirst({ where: { id: stageId, accountId: scope.accountId } });
@@ -632,10 +646,62 @@ export class PipelineService {
     if (!to || to.id === from.id) throw new BadRequestException('Elige otra columna del mismo embudo');
     if (to.kind !== 'OPEN') throw new BadRequestException('Para cerrar como ganadas o perdidas, muévelas una por una (piden valor o motivo)');
     const where: Prisma.OpportunityWhereInput = { stageId, accountId: scope.accountId, ...(opportunityIds ? { id: { in: opportunityIds } } : {}), ...(isAdvisorScoped(scope) ? { ownerId: scope.userId } : {}) };
-    const { count } = await this.prisma.opportunity.updateMany({ where, data: { stageId: to.id, stageEnteredAt: new Date(), closedAt: null, lostReason: null, lostNote: null } });
+    const stamp = new Date();
+    const data = { stageId: to.id, stageEnteredAt: stamp, closedAt: null, lostReason: null, lostNote: null };
+    let count: number;
+    let previous: PreviousStage[] | undefined;
+    if (capture) {
+      const hecho = await this.prisma.$transaction(async (tx) => {
+        const filas = await tx.opportunity.findMany({ where, select: { id: true, stageEnteredAt: true, closedAt: true, lostReason: true, lostNote: true } });
+        // Solo las que siguen en la columna de origen: si una persona movió una entre la foto y el cambio, se queda donde la puso.
+        const r = await tx.opportunity.updateMany({ where: { id: { in: filas.map((f) => f.id) }, accountId: scope.accountId, stageId }, data });
+        return { filas, count: r.count };
+      });
+      count = hecho.count;
+      previous = hecho.filas.map((f) => ({ id: f.id, enteredAt: f.stageEnteredAt.toISOString(), closedAt: f.closedAt?.toISOString() ?? null, lostReason: f.lostReason, lostNote: f.lostNote }));
+    } else {
+      count = (await this.prisma.opportunity.updateMany({ where, data })).count;
+    }
     await this.audit.log('stage.bulk_moved', 'Stage', stageId, { from: from.name, to: to.name, count });
     this.realtime.toAccount(scope.accountId, 'opportunity.updated', {});
-    return { moved: count };
+    return { moved: count, ...(previous ? { previous, stamp: stamp.toISOString() } : {}) };
+  }
+
+  /**
+   * Devuelve a su columna las oportunidades que Redzy movió en bloque, con su fecha, fecha de cierre y motivo de pérdida de antes.
+   * Solo las que siguen en la columna a la que Redzy las llevó y tal como las dejó (misma marca de entrada): si una persona
+   * las movió o las cambió después, se quedan como ella las dejó. Devuelve cuántas volvieron.
+   */
+  async restoreMoved(input: { fromStageId: string; toStageId: string; stamp: string; previous: PreviousStage[] }): Promise<{ restored: number; blocked?: string }> {
+    const { accountId } = TenantContext.current();
+    const from = await this.prisma.stage.findFirst({ where: { id: input.fromStageId, accountId }, select: { id: true, name: true } });
+    if (!from) return { restored: 0, blocked: 'La columna de donde salieron ya no existe.' };
+    const stamp = new Date(input.stamp);
+    let restored = 0;
+    for (let i = 0; i < input.previous.length; i += 200) {
+      const lote = input.previous.slice(i, i + 200);
+      let res;
+      try {
+        res = await this.prisma.$transaction(
+          lote.map((p) =>
+            this.prisma.opportunity.updateMany({
+              where: { id: p.id, accountId, stageId: input.toStageId, stageEnteredAt: stamp },
+              data: { stageId: from.id, stageEnteredAt: new Date(p.enteredAt), closedAt: p.closedAt ? new Date(p.closedAt) : null, lostReason: p.lostReason, lostNote: p.lostNote },
+            }),
+          ),
+        );
+      } catch (err) {
+        // Si ya se devolvieron algunas, se informa lo que se alcanzó a hacer en vez de dejar la acción a medias y sin anotar.
+        if (restored > 0) break;
+        throw err;
+      }
+      restored += res.reduce((n, r) => n + r.count, 0);
+    }
+    if (restored) {
+      await this.audit.log('stage.bulk_restored', 'Stage', input.fromStageId, { to: from.name, count: restored });
+      this.realtime.toAccount(accountId, 'opportunity.updated', {});
+    }
+    return { restored };
   }
 
   // ───────────── Ajustes del embudo ─────────────

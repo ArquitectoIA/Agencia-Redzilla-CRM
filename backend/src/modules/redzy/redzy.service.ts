@@ -13,6 +13,7 @@ import { MARGEN_DE_VENTANA_MS, RemindersService } from '../reminders/reminders.s
 import { TagsService } from '../tags/tags.service.js';
 import { TasksService } from '../tasks/tasks.service.js';
 import { construirSistema } from './redzy.prompts.js';
+import { MAX_PARA_DESHACER, RedzyRegistroService, type DatosParaDeshacer } from './redzy-registro.service.js';
 import { propuestaSchema, ROLES_POR_ACCION, type AccionAprobada, type EjecutarInput, type PedirInput, type PlanRedzy, type PropuestaAccion, type VistaPreviaItem } from './redzy.schemas.js';
 
 const norm = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase();
@@ -39,6 +40,7 @@ export class RedzyService {
     private readonly inbox: InboxService,
     private readonly reminders: RemindersService,
     private readonly templates: TemplatesService,
+    private readonly registro: RedzyRegistroService,
   ) {}
 
   /** Entiende la frase y devuelve qué haría, sin tocar nada. */
@@ -98,7 +100,7 @@ export class RedzyService {
       const ops = await this.pipeline.list({ pipelineId: par.f.pipelineId, status: 'open' });
       const enEtapa = (ops as { stageId: string; title?: string; person?: { name?: string | null } }[]).filter((o) => o.stageId === par.f.id);
       if (!enEtapa.length) return { ...base, title: `Mover de «${par.f.name}» a «${par.t.name}»`, blocked: `No hay nadie en «${par.f.name}».` };
-      return { ...base, title: `Mover de «${par.f.name}» a «${par.t.name}»`, count: enEtapa.length, examples: enEtapa.slice(0, MAX_EJEMPLOS).map((o) => o.title ?? o.person?.name ?? 'Oportunidad'), approved: { type: 'MOVE_STAGE', fromStageId: par.f.id, toStageId: par.t.id } };
+      return { ...base, title: `Mover de «${par.f.name}» a «${par.t.name}»`, count: enEtapa.length, examples: enEtapa.slice(0, MAX_EJEMPLOS).map((o) => o.title ?? o.person?.name ?? 'Oportunidad'), warnings: enEtapa.length > MAX_PARA_DESHACER ? [`Son más de ${MAX_PARA_DESHACER}: se mueven, pero esta acción no se podrá deshacer.`] : [], approved: { type: 'MOVE_STAGE', fromStageId: par.f.id, toStageId: par.t.id } };
     }
 
     if (a.type === 'CREATE_FOLLOWUP') {
@@ -168,43 +170,67 @@ export class RedzyService {
       if (hora.getTime() > chat.window.expiresAt.getTime() - MARGEN_DE_VENTANA_MS) return { ...base, blocked: 'Esa hora cae después de que cierra la ventana de 24 h de este chat. Elige una hora más cerca.' };
     }
     const pendiente = await this.reminders.activeText(c.id);
+    const siguiente = await this.tasks.nextActionFor(c.id);
     const cuando = hora.toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
     return {
       ...base,
       title: `Programar un mensaje para ${c.nombre}`,
       count: 1,
       examples: [`«${a.body}»`, `Sale: ${cuando}`],
-      warnings: pendiente ? ['Este chat ya tenía un mensaje programado: este lo reemplaza.'] : [],
+      warnings: [
+        ...(pendiente ? ['Este chat ya tenía un mensaje programado: este lo reemplaza.'] : []),
+        ...(siguiente ? ['Este chat tenía una «siguiente acción»: se descarta al programar el mensaje.'] : []),
+        'Si llega la hora antes de que toques «Deshacer», el mensaje sale y ya no se puede recoger.',
+      ],
       approved: { type: 'SCHEDULE_MESSAGE', conversationId: c.id, body: a.body, runAt: a.sendAt },
     };
   }
 
-  /** Ejecuta lo que la persona aprobó con «Sí, hazlo». Solo la lista cerrada, con sus permisos. */
-  async ejecutar(input: EjecutarInput): Promise<{ ok: true; changed: number; message: string }> {
+  /** Ejecuta lo que la persona aprobó con «Sí, hazlo». Solo la lista cerrada, con sus permisos. Queda anotado (D2) y, si se puede, con lo necesario para deshacerlo. */
+  async ejecutar(input: EjecutarInput): Promise<{ ok: true; changed: number; message: string; title: string; actionId: string; reversible: boolean; undoUntil: Date }> {
     const scope = TenantContext.current();
     const accion: AccionAprobada = input.action;
     if (!(ROLES_POR_ACCION[accion.type] ?? []).includes(scope.role)) throw new ForbiddenException('Tu rol no puede hacer esto');
     let changed = 0;
     let message = '';
+    let title = '';
+    let undo: DatosParaDeshacer | undefined;
     if (accion.type === 'TAG_CONTACTS') {
+      const desde = new Date().toISOString();
       const r = await this.bulk.run({ filter: { ...accion.filter, dateField: accion.filter.from ? 'lastMessage' : undefined }, action: { type: 'addTag', tagId: accion.tagId } });
       changed = r.changed;
       message = `Listo: etiqueté a ${r.changed} contactos (${r.matched - r.changed} ya la tenían).`;
+      const etiqueta = await this.tags.list().then((l) => l.find((t) => t.id === accion.tagId)?.name, () => undefined);
+      title = etiqueta ? `Etiquetó con «${etiqueta}»` : 'Etiquetó contactos';
+      if (r.addedIds?.length && r.addedIds.length <= MAX_PARA_DESHACER) undo = { type: 'TAG_CONTACTS', tagId: accion.tagId, personIds: r.addedIds, since: desde };
     } else if (accion.type === 'MOVE_STAGE') {
-      const r = await this.pipeline.moveAllFromStage(accion.fromStageId, accion.toStageId);
+      const r = await this.pipeline.moveAllFromStage(accion.fromStageId, accion.toStageId, undefined, true);
       changed = r.moved;
       message = `Listo: moví ${r.moved} oportunidades.`;
+      const etapas = await this.pipeline.pipelines().then((ps) => ps.flatMap((p) => p.stages), () => []);
+      const nombre = (id: string) => etapas.find((e) => e.id === id)?.name;
+      title = nombre(accion.fromStageId) && nombre(accion.toStageId) ? `Movió de «${nombre(accion.fromStageId)}» a «${nombre(accion.toStageId)}»` : 'Movió de etapa';
+      if (r.previous?.length && r.stamp && r.previous.length <= MAX_PARA_DESHACER) undo = { type: 'MOVE_STAGE', fromStageId: accion.fromStageId, toStageId: accion.toStageId, stamp: r.stamp, previous: r.previous };
     } else if (accion.type === 'SCHEDULE_MESSAGE') {
-      await this.reminders.scheduleText(accion.conversationId, { body: accion.body, runAt: new Date(accion.runAt) });
+      // Antes de programar se anota qué va a reemplazar: el mensaje que ya había y la «siguiente acción» del chat.
+      const anterior = await this.reminders.activeText(accion.conversationId);
+      const siguiente = await this.tasks.nextActionFor(accion.conversationId);
+      const nuevo = await this.reminders.scheduleText(accion.conversationId, { body: accion.body, runAt: new Date(accion.runAt) });
       changed = 1;
       message = 'Listo: dejé el mensaje programado.';
+      const chat = await this.inbox.get(accion.conversationId).catch(() => null);
+      const quien = (chat as { person?: { name?: string | null } } | null)?.person?.name;
+      title = quien ? `Programó un mensaje para ${quien}` : 'Programó un mensaje';
+      undo = { type: 'SCHEDULE_MESSAGE', conversationId: accion.conversationId, reminderId: nuevo.id, replacedId: anterior?.status === 'PENDING' ? anterior.id : undefined, nextActionId: siguiente?.id };
     } else {
-      await this.tasks.create({ title: accion.title, dueAt: accion.dueAt, personId: accion.personId, assigneeId: scope.userId, kind: 'SEGUIMIENTO' });
+      const tarea = await this.tasks.create({ title: accion.title, dueAt: accion.dueAt, personId: accion.personId, assigneeId: scope.userId, kind: 'SEGUIMIENTO' });
       changed = 1;
       message = 'Listo: creé el seguimiento.';
+      title = `Creó el seguimiento «${accion.title}»`;
+      undo = { type: 'CREATE_FOLLOWUP', taskId: tarea.id };
     }
-    await this.audit.log('redzy.action.executed', 'Redzy', undefined, { type: accion.type, changed, approvedBy: scope.userId });
-    return { ok: true, changed, message };
+    const nota = await this.registro.anotar({ type: accion.type, title, affected: changed, undo });
+    return { ok: true, changed, message, title, ...nota };
   }
 }
 

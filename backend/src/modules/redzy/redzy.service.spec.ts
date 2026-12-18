@@ -10,7 +10,7 @@ import type { Propuesta } from './redzy.schemas.js';
 type Rol = 'OWNER' | 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER';
 const manana = new Date(Date.now() + 86_400_000).toISOString();
 
-function setup(propuesta: Propuesta | Error, o: { role?: Rol; total?: number; contactos?: { id: string; name: string }[]; stageKind?: string; enEtapa?: number; chats?: { id: string; person: { name: string } }[]; ventanaAbre?: boolean; expira?: Date; canSend?: boolean; pendiente?: boolean } = {}) {
+function setup(propuesta: Propuesta | Error, o: { role?: Rol; total?: number; contactos?: { id: string; name: string }[]; stageKind?: string; enEtapa?: number; chats?: { id: string; person: { name: string } }[]; ventanaAbre?: boolean; expira?: Date; canSend?: boolean; pendiente?: boolean; siguiente?: boolean; previas?: number; agregados?: number } = {}) {
   const run = vi.fn(async (_c: Record<string, unknown>, _r: Record<string, unknown>) => {
     if (propuesta instanceof Error) throw propuesta;
     return { data: propuesta, text: JSON.stringify(propuesta) };
@@ -22,14 +22,14 @@ function setup(propuesta: Propuesta | Error, o: { role?: Rol; total?: number; co
     return { items: (o.contactos ?? [{ id: 'p1', name: 'Ana Pérez' }, { id: 'p2', name: 'Luis Gómez' }]).slice(0, 2), total: o.total ?? 14 };
   });
   const identity = { list };
-  const bulkRun = vi.fn(async () => ({ matched: 14, changed: 12 }));
-  const moveAll = vi.fn(async () => ({ moved: 3 }));
+  const bulkRun = vi.fn(async () => ({ matched: 14, changed: 12, addedIds: o.agregados ? Array.from({ length: o.agregados }, (_, i) => `p${i}`) : ['p1', 'p2'] }));
+  const moveAll = vi.fn(async () => ({ moved: 3, stamp: '2026-12-17T10:00:00.000Z', previous: Array.from({ length: o.previas ?? 1 }, (_, i) => ({ id: `o${i + 1}`, enteredAt: '2026-12-01T10:00:00.000Z', closedAt: null, lostReason: null, lostNote: null })) }));
   const pipeline = {
     pipelines: vi.fn(async () => [{ id: 'pl1', stages: [{ id: 's1', name: 'Nuevo', kind: 'OPEN' }, { id: 's2', name: 'Interesado', kind: 'OPEN' }, { id: 's3', name: 'Ganado', kind: o.stageKind ?? 'WON' }] }]),
     list: vi.fn(async () => Array.from({ length: o.enEtapa ?? 3 }, (_, i) => ({ stageId: 's1', title: `Op ${i}` }))),
     moveAllFromStage: moveAll,
   };
-  const tasks = { counts: vi.fn(async () => ({ overdue: 2, today: 4, upcoming: 1 })), create: vi.fn(async () => ({ id: 'k1' })) };
+  const tasks = { counts: vi.fn(async () => ({ overdue: 2, today: 4, upcoming: 1 })), create: vi.fn(async () => ({ id: 'k1' })), nextActionFor: vi.fn(async () => (o.siguiente ? { id: 'n1' } : null)) };
   const audit = { log: vi.fn(async () => undefined) };
   const chats = o.chats ?? [{ id: 'c1', person: { name: 'Ana Pérez' } }];
   const inbox = {
@@ -37,11 +37,12 @@ function setup(propuesta: Propuesta | Error, o: { role?: Rol; total?: number; co
     get: vi.fn(async () => ({ send: { canSend: o.canSend ?? true, reason: 'BLOCKED' }, window: { applies: true, isOpen: o.ventanaAbre ?? true, expiresAt: o.expira ?? new Date(Date.now() + 20 * 3_600_000) } })),
   };
   const scheduleText = vi.fn(async () => ({ id: 'r1' }));
-  const reminders = { activeText: vi.fn(async () => (o.pendiente ? { id: 'old' } : null)), scheduleText };
+  const reminders = { activeText: vi.fn(async () => (o.pendiente ? { id: 'old', status: 'PENDING' } : null)), scheduleText };
+  const registro = { anotar: vi.fn(async () => ({ actionId: 'a1', reversible: true, undoUntil: new Date('2026-12-24T10:00:00.000Z') })) };
   const templates = { list: vi.fn(async () => [{ name: 'bienvenida', body: 'Hola, gracias por escribirnos.', status: 'APPROVED' }, { name: 'borrador', body: 'x', status: 'PENDING' }]) };
-  const service = new RedzyService(gateway as never, tags as never, identity as never, { run: bulkRun } as never, pipeline as never, tasks as never, audit as never, inbox as never, reminders as never, templates as never);
+  const service = new RedzyService(gateway as never, tags as never, identity as never, { run: bulkRun } as never, pipeline as never, tasks as never, audit as never, inbox as never, reminders as never, templates as never, registro as never);
   const as = <T,>(fn: () => Promise<T>, role: Rol = o.role ?? 'OWNER') => TenantContext.run({ userId: 'u1', accountId: 'acc-1', role, isPlatformAdmin: false }, fn);
-  return { service, run, list, bulkRun, moveAll, pipeline, tasks, audit, as, inbox, scheduleText };
+  return { service, run, list, bulkRun, moveAll, pipeline, tasks, audit, as, inbox, scheduleText, registro };
 }
 
 const etiquetar: Propuesta = { message: 'Etiqueto.', needsClarification: false, actions: [{ type: 'TAG_CONTACTS', tagName: 'interesados', fromTagName: 'pregunta precio', withinDays: 7 }] };
@@ -120,6 +121,15 @@ describe('Redzy · vista previa', () => {
     expect(r.items[0].blocked).toContain('una por una');
   });
 
+  it('mover más de 5.000 oportunidades: se avisa antes que no se podrá deshacer', async () => {
+    const mover: Propuesta = { message: 'm', needsClarification: false, actions: [{ type: 'MOVE_STAGE', fromStage: 'nuevo', toStage: 'interesado' }] };
+    const grande = setup(mover, { enEtapa: 5001 });
+    const { items } = await grande.as(() => grande.service.pedir({ text: 'x' }));
+    expect(items[0].warnings.join(' ')).toContain('no se podrá deshacer');
+    const chico = setup(mover, { enEtapa: 5000 });
+    expect((await chico.as(() => chico.service.pedir({ text: 'x' }))).items[0].warnings).toEqual([]);
+  });
+
   it('seguimiento: fecha pasada o contacto ambiguo no se ejecutan', async () => {
     const pasada = setup({ message: 'm', needsClarification: false, actions: [{ type: 'CREATE_FOLLOWUP', title: 'Llamar', dueAt: '2020-01-01T10:00:00-05:00' }] });
     expect((await pasada.as(() => pasada.service.pedir({ text: 'x' }))).items[0].blocked).toContain('ya pasó');
@@ -148,12 +158,12 @@ describe('Redzy · vista previa', () => {
 describe('Redzy · ejecutar tras el «sí»', () => {
   const tag = { action: { type: 'TAG_CONTACTS' as const, tagId: 't1', filter: { tagIds: ['t2'] } } };
 
-  it('etiqueta con el servicio de acciones masivas y deja la auditoría con quién aprobó', async () => {
-    const { service, bulkRun, audit, as } = setup(etiquetar);
+  it('etiqueta con el servicio de acciones masivas y lo anota con a quiénes se la puso, para poder deshacerlo', async () => {
+    const { service, bulkRun, registro, as } = setup(etiquetar);
     const r = await as(() => service.ejecutar(tag));
     expect(bulkRun).toHaveBeenCalledWith({ filter: { tagIds: ['t2'], dateField: undefined }, action: { type: 'addTag', tagId: 't1' } });
-    expect(r).toMatchObject({ ok: true, changed: 12 });
-    expect(audit.log).toHaveBeenCalledWith('redzy.action.executed', 'Redzy', undefined, { type: 'TAG_CONTACTS', changed: 12, approvedBy: 'u1' });
+    expect(r).toMatchObject({ ok: true, changed: 12, actionId: 'a1', reversible: true });
+    expect(registro.anotar).toHaveBeenCalledWith({ type: 'TAG_CONTACTS', title: 'Etiquetó con «Interesados»', affected: 12, undo: { type: 'TAG_CONTACTS', tagId: 't1', personIds: ['p1', 'p2'], since: expect.any(String) } });
   });
 
   it('repite los roles: un asesor no ejecuta el etiquetado masivo aunque mande la orden a mano', async () => {
@@ -162,20 +172,40 @@ describe('Redzy · ejecutar tras el «sí»', () => {
     expect(bulkRun).not.toHaveBeenCalled();
   });
 
-  it('una etiqueta de otra cuenta no pasa: el servicio la rechaza y no queda auditoría', async () => {
-    const { service, bulkRun, audit, as } = setup(etiquetar);
+  it('una etiqueta de otra cuenta no pasa: el servicio la rechaza y no queda anotada ninguna acción', async () => {
+    const { service, bulkRun, registro, as } = setup(etiquetar);
     bulkRun.mockRejectedValueOnce(new BadRequestException('La etiqueta elegida no existe'));
     await expect(as(() => service.ejecutar({ action: { ...tag.action, tagId: 'de-otra-cuenta' } }))).rejects.toBeInstanceOf(BadRequestException);
-    expect(audit.log).not.toHaveBeenCalled();
+    expect(registro.anotar).not.toHaveBeenCalled();
+  });
+
+  it('una acción de más de 5.000 oportunidades queda anotada pero sin deshacer', async () => {
+    for (const [previas, reversible] of [[5000, true], [5001, false]] as const) {
+      const m = setup(etiquetar, { previas });
+      await m.as(() => m.service.ejecutar({ action: { type: 'MOVE_STAGE', fromStageId: 's1', toStageId: 's2' } }));
+      const arg = m.registro.anotar.mock.calls[0][0] as { undo?: unknown };
+      expect(arg.undo !== undefined).toBe(reversible);
+    }
+  });
+
+  it('etiquetar a más de 5.000 contactos queda anotado pero sin deshacer; con 5.000 sí', async () => {
+    for (const [agregados, reversible] of [[5000, true], [5001, false]] as const) {
+      const m = setup(etiquetar, { agregados });
+      await m.as(() => m.service.ejecutar(tag));
+      const arg = m.registro.anotar.mock.calls[0][0] as { undo?: unknown };
+      expect(arg.undo !== undefined).toBe(reversible);
+    }
   });
 
   it('mueve de etapa y crea el seguimiento a nombre de quien lo aprobó', async () => {
     const m = setup(etiquetar);
     expect(await m.as(() => m.service.ejecutar({ action: { type: 'MOVE_STAGE', fromStageId: 's1', toStageId: 's2' } }))).toMatchObject({ changed: 3 });
-    expect(m.moveAll).toHaveBeenCalledWith('s1', 's2');
+    expect(m.moveAll).toHaveBeenCalledWith('s1', 's2', undefined, true);
+    expect(m.registro.anotar).toHaveBeenCalledWith({ type: 'MOVE_STAGE', title: 'Movió de «Nuevo» a «Interesado»', affected: 3, undo: { type: 'MOVE_STAGE', fromStageId: 's1', toStageId: 's2', stamp: '2026-12-17T10:00:00.000Z', previous: [expect.objectContaining({ id: 'o1' })] } });
     const t = setup(etiquetar);
     await t.as(() => t.service.ejecutar({ action: { type: 'CREATE_FOLLOWUP', title: 'Llamar', dueAt: manana, personId: 'p1' } }));
     expect(t.tasks.create).toHaveBeenCalledWith({ title: 'Llamar', dueAt: manana, personId: 'p1', assigneeId: 'u1', kind: 'SEGUIMIENTO' });
+    expect(t.registro.anotar).toHaveBeenCalledWith({ type: 'CREATE_FOLLOWUP', title: 'Creó el seguimiento «Llamar»', affected: 1, undo: { type: 'CREATE_FOLLOWUP', taskId: 'k1' } });
   });
 });
 
@@ -229,12 +259,23 @@ describe('Redzy · programar un mensaje y sugerir plantilla', () => {
     expect((await a.as(() => a.service.pedir({ text: 'x' }))).items[0].approved).not.toBeNull();
   });
 
-  it('ejecutar programa con el servicio de recordatorios (que repite sus reglas) y deja auditoría', async () => {
-    const { service, as, scheduleText, audit } = setup(programar());
+  it('ejecutar programa con el servicio de recordatorios (que repite sus reglas), anota lo que reemplaza y lo deja anotado', async () => {
+    const { service, as, scheduleText, registro } = setup(programar(), { pendiente: true, siguiente: true });
     const r = await as(() => service.ejecutar({ action: { type: 'SCHEDULE_MESSAGE', conversationId: 'c1', body: 'Hola', runAt: new Date(Date.now() + 3_600_000).toISOString() } }));
     expect(r).toMatchObject({ ok: true, changed: 1 });
     expect(scheduleText).toHaveBeenCalledWith('c1', expect.objectContaining({ body: 'Hola' }));
-    expect(audit.log).toHaveBeenCalledWith('redzy.action.executed', 'Redzy', undefined, expect.objectContaining({ type: 'SCHEDULE_MESSAGE', approvedBy: 'u1' }));
+    expect(registro.anotar).toHaveBeenCalledWith(expect.objectContaining({ type: 'SCHEDULE_MESSAGE', affected: 1, undo: { type: 'SCHEDULE_MESSAGE', conversationId: 'c1', reminderId: 'r1', replacedId: 'old', nextActionId: 'n1' } }));
+  });
+
+  it('programar avisa antes que, si llega la hora antes del «Deshacer», el mensaje sale y no se recoge; y qué reemplaza', async () => {
+    const solo = setup(programar());
+    const a = (await solo.as(() => solo.service.pedir({ text: 'x' }))).items[0].warnings.join(' | ');
+    expect(a).toContain('ya no se puede recoger');
+    expect(a).not.toContain('siguiente acción');
+    const doble = setup(programar(), { pendiente: true, siguiente: true });
+    const b = (await doble.as(() => doble.service.pedir({ text: 'x' }))).items[0].warnings.join(' | ');
+    expect(b).toContain('ya tenía un mensaje programado');
+    expect(b).toContain('siguiente acción');
   });
 
   it('el observador no ejecuta nada', async () => {
