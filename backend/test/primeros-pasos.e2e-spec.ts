@@ -132,4 +132,45 @@ describe('Primeros pasos (C2)', () => {
       await prisma.account.delete({ where: { id: cuenta.id } });
     }
   });
+
+  it('de punta a punta con la base real: con 4 de 5 no se anota nada; al completar se anota la fecha una sola vez y la lista no vuelve aunque se desconecte el WhatsApp', async () => {
+    const base = await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId }, select: { agencyId: true } });
+    const dueno = await prisma.user.findUniqueOrThrow({ where: { email: 'daniel@redzilla.co' } });
+    const cuenta = await prisma.account.create({ data: { agencyId: base.agencyId, name: 'Cuenta C2 completa', slug: 'c2-completa-' + Date.now(), primerosPasosActivos: true } });
+    const id = cuenta.id;
+    const temporal: Session = { token: owner.token, accountId: id };
+    const fecha = async () => (await prisma.account.findUniqueOrThrow({ where: { id }, select: { primerosPasosCompletadosAt: true } })).primerosPasosCompletadosAt;
+    try {
+      await prisma.membership.create({ data: { accountId: id, userId: dueno.id, role: 'OWNER' } });
+      const canal = await prisma.channelConnection.create({ data: { accountId: id, type: 'WHATSAPP', name: 'Real', externalId: 'c2-completa-' + id, status: 'CONNECTED', settings: { simulated: false } } });
+      await prisma.invitation.create({ data: { accountId: id, email: 'nuevo@c2.co', role: 'ADVISOR', tokenHash: 'c2c-' + id, invitedById: dueno.id, expiresAt: new Date(Date.now() + 86_400_000) } });
+      await prisma.account.update({ where: { id }, data: { iaRevisadaAt: new Date() } });
+
+      // 4 de 5: WhatsApp, equipo, IA y Redzy; falta el primer mensaje.
+      const casi = await estado(temporal);
+      expect(casi.visible).toBe(true);
+      expect(casi.hechos).toBe(4);
+      expect(await fecha()).toBeNull();
+
+      const persona = await prisma.person.create({ data: { accountId: id, name: 'Cliente C2' } });
+      const chat = await prisma.conversation.create({ data: { accountId: id, personId: persona.id, channelId: canal.id } });
+      // Una nota interna no completa el paso.
+      await prisma.message.create({ data: { accountId: id, conversationId: chat.id, direction: 'OUTBOUND', senderType: 'USER', senderUserId: dueno.id, type: 'NOTE', body: 'nota' } });
+      expect((await estado(temporal)).hechos).toBe(4);
+      expect(await fecha()).toBeNull();
+
+      await prisma.message.create({ data: { accountId: id, conversationId: chat.id, direction: 'OUTBOUND', senderType: 'USER', senderUserId: dueno.id, type: 'TEXT', body: 'hola' } });
+      expect((await estado(temporal)).visible).toBe(false);
+      const primera = await fecha();
+      expect(primera).toBeInstanceOf(Date);
+
+      // Repetirlo no mueve la fecha, y desconectar el WhatsApp no hace volver la lista.
+      await estado(temporal);
+      expect((await fecha())!.getTime()).toBe(primera!.getTime());
+      await prisma.channelConnection.update({ where: { id: canal.id }, data: { status: 'DISCONNECTED' } });
+      expect((await estado(temporal)).visible).toBe(false);
+    } finally {
+      await prisma.account.delete({ where: { id } });
+    }
+  });
 });

@@ -73,6 +73,14 @@ describe('PrimerosPasosService (C2)', () => {
     expect(prisma.account.updateMany).not.toHaveBeenCalled();
   });
 
+  it('con cuatro de cinco no se oculta la lista ni se anota fecha', async () => {
+    const { service, como, prisma } = build({ cuenta: { primerosPasosActivos: true, iaRevisadaAt: new Date() }, whatsapp: true, equipo: true, mensaje: false });
+    const r = await como(() => service.estado());
+    expect(r.hechos).toBe(4);
+    expect(r.visible).toBe(true);
+    expect(prisma.account.updateMany).not.toHaveBeenCalled();
+  });
+
   it('una cuenta que ya completó la lista no la vuelve a ver aunque un paso deje de cumplirse, y no se consulta nada más', async () => {
     const { service, como, channels, users, inbox } = build({ cuenta: { primerosPasosActivos: true, iaRevisadaAt: new Date(), primerosPasosCompletadosAt: new Date() }, whatsapp: false });
     expect((await como(() => service.estado())).visible).toBe(false);
