@@ -160,7 +160,7 @@ export const TAREAS = [
     q: ["Recorrido de 5 a 7 pasos: Bandeja, Contactos, Embudo, Redzy y Ayuda.", "Redzy señala cada zona con una frase corta.", "«Saltar» siempre visible.", "«Repetir tour» en Ayuda.", "Recuerda si la persona ya lo hizo."],
     ok: "Redzy recorre las pantallas principales en pocos pasos; el tour es opcional, se puede saltar y repetir desde la ayuda.",
     m: "Los pasos señalan la barra inferior (el Embudo, dentro de «Más») y caben a 375 px; se avanza con un toque o deslizando." },
-  { id: "U5", tipo: "arreglo", t: "Aviso de instalar la app", p: "Fabián", w: "P", n: 2, mod: "M4", dep: ["C1"],
+  { id: "U5", hecha: true, tipo: "arreglo", t: "Aviso de instalar la app", p: "Fabián", w: "P", n: 2, mod: "M4", dep: ["C1"],
     q: ["El aviso pasa de ventana que tapa todo a una franja.", "No aparece en el primer ingreso."],
     ok: "El aviso de instalar se muestra como franja y no en el primer ingreso.",
     m: "Toda la tarea es de celular." },
@@ -223,7 +223,7 @@ export const MODULOS = [
 
   { id: "M4", n: "Bienvenida, tour y primeros pasos", estado: "Se construye", pose: "guia",
     obj: "Que el cliente nuevo sepa qué hacer en su primer minuto, guiado por Redzy.",
-    hoy: "El inicio es un tablero con cifras; una cuenta nueva ya ve arriba la lista «Primeros pasos» (conectar WhatsApp, revisar la IA, invitar al equipo, primer mensaje y conocer a Redzy), que se marca sola y desaparece al completarse. Al entrar en celular, el aviso de instalar la app tapa toda la pantalla.",
+    hoy: "El inicio es un tablero con cifras; una cuenta nueva ya ve arriba la lista «Primeros pasos» (conectar WhatsApp, revisar la IA, invitar al equipo, primer mensaje y conocer a Redzy), que se marca sola y desaparece al completarse. El aviso de instalar la app es una franja arriba del contenido y no sale en el primer ingreso.",
     ve: ["Ventana de bienvenida con Redzy y tres opciones: tour, llamada gratis o explorar.", "Tour corto en el que Redzy señala Bandeja, Contactos, Embudo, Redzy y Ayuda.", "Lista «Primeros pasos» arriba del Resumen, con barra de avance."],
     flujo: ["Primer ingreso: Redzy saluda por el nombre.", "El cliente elige: hacer el tour, agendar la llamada gratis o explorar.", "Si hace el tour, Redzy muestra lo principal en 5 a 7 pasos.", "Queda en el Resumen con la lista de primeros pasos.", "Cada paso se marca solo; al completarlos, la lista desaparece."],
     reglas: ["La bienvenida sale una vez y antes que el aviso de instalar la app.", "El tour es opcional: «Saltar» siempre visible.", "El tour y la bienvenida se pueden repetir desde Ayuda.", "Los primeros pasos son: conectar WhatsApp, revisar la IA, invitar al equipo, enviar el primer mensaje y conocer a Redzy."],
