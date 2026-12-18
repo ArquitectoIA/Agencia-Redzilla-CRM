@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { TenantContext } from '../../common/context/tenant-context.js';
 import { PrimerosPasosService } from './primeros-pasos.service.js';
 
-type Cuenta = { primerosPasosActivos: boolean; iaRevisadaAt: Date | null };
+type Cuenta = { primerosPasosActivos: boolean; iaRevisadaAt: Date | null; primerosPasosCompletadosAt?: Date | null };
 type Datos = { cuenta?: Cuenta | null; miembro?: boolean; whatsapp?: boolean; equipo?: boolean; mensaje?: boolean };
 
 function build(d: Datos = {}) {
@@ -59,6 +59,26 @@ describe('PrimerosPasosService (C2)', () => {
     const r = await como(() => service.estado());
     expect(r.visible).toBe(false);
     expect(r.hechos).toBe(5);
+  });
+
+  it('al completar los cinco anota la fecha de completada, solo en esa cuenta y solo si no la tenía', async () => {
+    const { service, como, prisma } = build({ cuenta: { primerosPasosActivos: true, iaRevisadaAt: new Date() }, whatsapp: true, equipo: true, mensaje: true });
+    await como(() => service.estado(), 'OWNER', 'cuenta-x');
+    expect(prisma.account.updateMany).toHaveBeenCalledWith({ where: { id: 'cuenta-x', primerosPasosCompletadosAt: null }, data: { primerosPasosCompletadosAt: expect.any(Date) } });
+  });
+
+  it('con pasos pendientes no anota ninguna fecha de completada', async () => {
+    const { service, como, prisma } = build({ whatsapp: true });
+    await como(() => service.estado());
+    expect(prisma.account.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('una cuenta que ya completó la lista no la vuelve a ver aunque un paso deje de cumplirse, y no se consulta nada más', async () => {
+    const { service, como, channels, users, inbox } = build({ cuenta: { primerosPasosActivos: true, iaRevisadaAt: new Date(), primerosPasosCompletadosAt: new Date() }, whatsapp: false });
+    expect((await como(() => service.estado())).visible).toBe(false);
+    expect(channels.tieneWhatsappReal).not.toHaveBeenCalled();
+    expect(users.hayEquipo).not.toHaveBeenCalled();
+    expect(inbox.hayMensajeDePersona).not.toHaveBeenCalled();
   });
 
   it('las cuentas que ya existían (interruptor apagado) no ven la lista y no se consulta nada más', async () => {

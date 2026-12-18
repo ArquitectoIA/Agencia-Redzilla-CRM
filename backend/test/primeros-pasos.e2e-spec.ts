@@ -24,7 +24,7 @@ describe('Primeros pasos (C2)', () => {
   let canales: ChannelsService;
   let usuarios: UsersService;
   let bandeja: InboxService;
-  const originales = new Map<string, { primerosPasosActivos: boolean; iaRevisadaAt: Date | null }>();
+  const originales = new Map<string, { primerosPasosActivos: boolean; iaRevisadaAt: Date | null; primerosPasosCompletadosAt: Date | null }>();
 
   async function login(email: string): Promise<Session> {
     const res = await request(app.getHttpServer()).post('/api/auth/login').send({ email, password: 'Redzy2026!' }).expect(200);
@@ -33,7 +33,7 @@ describe('Primeros pasos (C2)', () => {
   const as = (method: 'get' | 'post', url: string, s: Session, cuenta = s.accountId) =>
     request(app.getHttpServer())[method](url).set('authorization', `Bearer ${s.token}`).set('x-account-id', cuenta);
   const estado = async (s: Session) => (await as('get', '/api/ayuda/primeros-pasos', s).expect(200)).body;
-  const activar = (id: string, activo: boolean) => prisma.account.update({ where: { id }, data: { primerosPasosActivos: activo, iaRevisadaAt: null } });
+  const activar = (id: string, activo: boolean) => prisma.account.update({ where: { id }, data: { primerosPasosActivos: activo, iaRevisadaAt: null, primerosPasosCompletadosAt: null } });
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -50,7 +50,7 @@ describe('Primeros pasos (C2)', () => {
     other = await login('dueno@sonrisa.co');
     asesor = await login('asesor1@redzilla.co');
     for (const id of [owner.accountId, other.accountId]) {
-      const a = await prisma.account.findUniqueOrThrow({ where: { id }, select: { primerosPasosActivos: true, iaRevisadaAt: true } });
+      const a = await prisma.account.findUniqueOrThrow({ where: { id }, select: { primerosPasosActivos: true, iaRevisadaAt: true, primerosPasosCompletadosAt: true } });
       originales.set(id, a);
     }
   });
@@ -86,6 +86,14 @@ describe('Primeros pasos (C2)', () => {
     expect(despues.pasos.filter((p: { hecho: boolean }) => p.hecho).map((p: { id: string }) => p.id)).toEqual(expect.arrayContaining(['ia', 'redzy']));
     // Marcar en una cuenta no toca la otra.
     expect((await prisma.account.findUniqueOrThrow({ where: { id: other.accountId } })).iaRevisadaAt).toBeNull();
+  });
+
+  it('una cuenta que ya completó la lista no la vuelve a ver, aunque le falten pasos', async () => {
+    expect((await estado(owner)).visible).toBe(true);
+    await prisma.account.update({ where: { id: owner.accountId }, data: { primerosPasosCompletadosAt: new Date() } });
+    expect((await estado(owner)).visible).toBe(false);
+    // Solo se ocultó esa cuenta.
+    expect((await estado(other)).visible).toBe(true);
   });
 
   it('las cuentas que ya existían no ven la lista', async () => {

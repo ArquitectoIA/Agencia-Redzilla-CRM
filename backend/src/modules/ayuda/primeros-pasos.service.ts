@@ -38,8 +38,9 @@ export class PrimerosPasosService {
   async estado(): Promise<PrimerosPasos> {
     const { accountId } = TenantContext.current();
     if (!(await this.configura())) return OCULTA;
-    const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { primerosPasosActivos: true, iaRevisadaAt: true } });
-    if (!cuenta?.primerosPasosActivos) return OCULTA;
+    const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { primerosPasosActivos: true, iaRevisadaAt: true, primerosPasosCompletadosAt: true } });
+    // Una vez completada, la lista no vuelve a salir aunque después un paso deje de cumplirse (p. ej. se desconecta el WhatsApp).
+    if (!cuenta?.primerosPasosActivos || cuenta.primerosPasosCompletadosAt) return OCULTA;
     const [whatsapp, equipo, mensaje] = await Promise.all([
       this.channels.tieneWhatsappReal(accountId),
       this.users.hayEquipo(accountId),
@@ -50,7 +51,10 @@ export class PrimerosPasosService {
     const hecho: Record<PasoId, boolean> = { whatsapp, ia, equipo, mensaje, redzy: ia };
     const pasos = ORDEN.map((id) => ({ id, hecho: hecho[id] }));
     const hechos = pasos.filter((p) => p.hecho).length;
-    return { visible: hechos < pasos.length, hechos, total: pasos.length, pasos };
+    const completa = hechos === pasos.length;
+    // Se anota la primera vez que están los cinco; repetirlo no mueve la fecha.
+    if (completa) await this.prisma.account.updateMany({ where: { id: accountId, primerosPasosCompletadosAt: null }, data: { primerosPasosCompletadosAt: new Date() } });
+    return { visible: !completa, hechos, total: pasos.length, pasos };
   }
 
   /** La persona que configura abrió la pantalla de IA. Solo toca su cuenta y solo la primera vez. */

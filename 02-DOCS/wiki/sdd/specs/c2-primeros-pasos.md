@@ -31,7 +31,7 @@ Un texto fijo en el Resumen con enlaces, sin marcar nada. No sirve: no sabe qué
 
 ## Non-goals / out of scope
 - El tour de Redzy (C4) y la ventana de bienvenida (C1, ya hecha).
-- Ocultar la lista a mano o volver a mostrarla.
+- Ocultar la lista a mano o volver a mostrarla una vez completada.
 - Mostrar la lista a cuentas que ya existen.
 
 ## Users & context
@@ -52,7 +52,7 @@ Tarjeta «Primeros pasos» con «N de 5», barra de avance y cinco filas; los pa
 - Las cuentas actuales no ven la lista: el interruptor nace apagado y solo se enciende al crear una cuenta.
 - Cada cuenta ve y cumple solo lo suyo (regla 7): una cuenta ajena recibe 403 y no cambia nada.
 - Celular: botones de al menos 44 px, nada se desplaza de lado, texto que baja de línea, contraste AA (reglas 13 y 14).
-- Cambio de base de datos: dos columnas con valor por defecto en `Account` (migración aprobada). Nivel 2 en `rsc risk`.
+- Cambio de base de datos: tres columnas en `Account` en dos migraciones aprobadas (`primerosPasosActivos` y `iaRevisadaAt` con valor por defecto; `primerosPasosCompletadosAt` opcional). Nivel 2 en `rsc risk`.
 
 ## How it proves it
 Vitest: estado de la lista según cada paso, cuenta antigua, asesor, asesor que abre la IA, consulta por cuenta; las tres consultas de datos (práctica no cuenta, notas no cuentan, invitación vigente). Prueba de punta a punta con la base real: sin sesión 401, otra cuenta 403 y sin cambios, asesor sin lista, cuenta antigua sin lista. Playwright a 375 y 1366 px: cinco pasos, avance, botones de 44 px, sin desplazamiento de lado, marca sola, desaparece, aviso de la IA una sola vez. La migración se prueba en una base limpia y con `prisma migrate diff` sin diferencias.
@@ -60,7 +60,7 @@ Vitest: estado de la lista según cada paso, cuenta antigua, asesor, asesor que 
 ## Behaviour
 - Una cuenta nueva (registro propio o creada desde el panel) nace con el interruptor encendido; el servidor calcula el estado de la lista al pedirla y la web la vuelve a pedir al volver a la pantalla.
 - Pasos calculados: WhatsApp real conectado, equipo (otra persona o invitación vigente), primer mensaje de una persona. Paso por abrir la IA: se anota la fecha en la cuenta la primera vez que propietario o administrador abre la pantalla de IA; cumple «revisar la IA» y «conocer a Redzy».
-- Con los cinco cumplidos, la respuesta marca la lista como no visible.
+- Con los cinco cumplidos, la respuesta marca la lista como no visible y el servidor anota la fecha de completada; desde entonces la lista no vuelve a salir aunque un paso deje de cumplirse.
 
 ## Acceptance criteria
 1. Given una cuenta nueva, When su propietario abre el Resumen, Then ve «0 de 5» y los cinco pasos pendientes.
@@ -68,7 +68,7 @@ Vitest: estado de la lista según cada paso, cuenta antigua, asesor, asesor que 
 3. Given una invitación vigente o una segunda persona activa, When se calcula la lista, Then «invitar al equipo» queda hecho.
 4. Given solo una nota interna, When se calcula la lista, Then «primer mensaje» sigue pendiente; con un mensaje de una persona, queda hecho.
 5. Given el propietario que abre la pantalla de IA, When vuelve al Resumen, Then «revisar la IA» y «conocer a Redzy» están hechos y el aviso se mandó una sola vez.
-6. Given los cinco pasos hechos, When abre el Resumen, Then la lista ya no se muestra.
+6. Given los cinco pasos hechos, When abre el Resumen, Then la lista ya no se muestra, y si después un paso deja de cumplirse (p. ej. se desconecta el WhatsApp) sigue sin mostrarse.
 7. Given una cuenta que ya existía, When abre el Resumen, Then no ve la lista.
 8. Given un asesor o un observador, When abre el Resumen o la pantalla de IA, Then no ve la lista y no cumple ningún paso.
 9. Given otra cuenta, When pide o cumple los pasos de esta, Then recibe 403 y nada cambia.

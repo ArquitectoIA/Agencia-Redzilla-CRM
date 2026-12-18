@@ -45,6 +45,8 @@ model Account {
   primerosPasosActivos Boolean    @default(false)
   /// C2 · Cuándo abrió la IA el equipo de la cuenta: cumple «revisar la IA» y «conocer a Redzy» (mientras no exista el tour, C4).
   iaRevisadaAt       DateTime?
+  /// C2 · Cuándo completó los cinco primeros pasos. Con fecha, la lista no vuelve a salir aunque un paso deje de cumplirse después.
+  primerosPasosCompletadosAt DateTime?
   niche              String?
   monthlySalesGoal   Decimal?     @db.Decimal(14, 2)
   /// Interruptor de todos los tiempos de respuesta: apagado, no corre el reloj, no se reasigna y «Vencidas» queda vacía

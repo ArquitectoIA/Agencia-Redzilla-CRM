@@ -21,6 +21,7 @@ Que una cuenta nueva sepa qué hacer en su primer minuto: una lista corta en el 
 - Equipo = otra persona activa o una invitación vigente que no sea del propietario.
 - Primer mensaje = mensaje `senderType USER` que no sea nota.
 - Migración `20270105090000_c2_primeros_pasos` (aprobada por la persona responsable el 2026-12-18).
+- Opción B (2026-12-18): al completarse, se anota `primerosPasosCompletadosAt` y la lista no vuelve a salir aunque un paso deje de cumplirse. Migración `20270105100000_c2_primeros_pasos_completados` (aprobada por la persona responsable).
 
 ## Lista
 - [x] Migración y campos de cuenta — aplicada en base limpia, `prisma migrate diff` sin diferencias.
@@ -34,7 +35,7 @@ Que una cuenta nueva sepa qué hacer en su primer minuto: una lista corta en el 
 - No corrí los cientos de archivos restantes de Playwright en los seis tamaños.
 
 ## Revisión
-Panel de tres revisores (corrección, seguridad y pruebas) sobre el primer commit. Atendido después: bucle de reintentos si falla el aviso de la IA (un intento por pantalla); el operador o la agencia que entra a una cuenta ajena ya no ve ni cumple los pasos (se pide membresía real de propietario o administrador); pruebas nuevas del alta de cuenta con el interruptor, del filtro de personas activas y de las consultas contra la base real. Sin atender, a propósito: la lista puede reaparecer si después de completarla un paso deja de cumplirse (p. ej. se desconecta el WhatsApp); una difusión cuenta como mensaje de persona. Ambos quedan para decidir con la persona responsable.
+Panel de tres revisores (corrección, seguridad y pruebas) sobre el primer commit. Atendido después: bucle de reintentos si falla el aviso de la IA (un intento por pantalla); el operador o la agencia que entra a una cuenta ajena ya no ve ni cumple los pasos (se pide membresía real de propietario o administrador); pruebas nuevas del alta de cuenta con el interruptor, del filtro de personas activas y de las consultas contra la base real. Después, la persona responsable pidió que la lista no reaparezca (opción B): se añadió la fecha de completada. Sin atender, a propósito: una difusión cuenta como mensaje de persona; queda para decidir con la persona responsable.
 
 ## Siguiente
 Revisión y fusión por la persona responsable. Cuando exista el tour (C4), «conocer a Redzy» debe cumplirse al terminarlo o saltarlo y separarse de `iaRevisadaAt`.
