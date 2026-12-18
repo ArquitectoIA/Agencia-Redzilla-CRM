@@ -442,7 +442,7 @@ Son 24 tareas y 7 arreglos. Cada una es un PR hacia `desarrollo` y se da por hec
 
 #### C2 · Primeros pasos
 
-**Tarea** · Plataforma · Módulo M4 · Depende de B1
+**✔ Terminada** · **Tarea** · Plataforma · Módulo M4 · Depende de B1
 
 **Qué se construye**
 

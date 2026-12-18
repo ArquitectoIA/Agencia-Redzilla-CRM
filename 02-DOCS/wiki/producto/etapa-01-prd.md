@@ -256,7 +256,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Objetivo.** Que el cliente nuevo sepa qué hacer en su primer minuto, guiado por Redzy.
 
-**Cómo está hoy.** El inicio es un tablero con cifras; una cuenta vacía no sabe por dónde empezar. Al entrar en celular, el aviso de instalar la app tapa toda la pantalla.
+**Cómo está hoy.** El inicio es un tablero con cifras; una cuenta nueva ya ve arriba la lista «Primeros pasos» (conectar WhatsApp, revisar la IA, invitar al equipo, primer mensaje y conocer a Redzy), que se marca sola y desaparece al completarse. Al entrar en celular, el aviso de instalar la app tapa toda la pantalla.
 
 ![Pantalla actual: inicio](etapa-01/crm/inicio.jpg)
 
