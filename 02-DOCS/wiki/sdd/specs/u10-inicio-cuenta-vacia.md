@@ -6,13 +6,13 @@ tags: [sdd, spec, inicio, onboarding, m4, ingreso]
 timestamp: 2026-12-18T21:00:00Z
 topic: sdd
 slug: u10-inicio-cuenta-vacia
-status: draft
+status: approved
 branch: fix/u10-inicio-cuenta-vacia
 ---
 
 # Spec — Inicio de la cuenta vacía (U10)
 
-> Slug: `u10-inicio-cuenta-vacia` · Status: draft (pendiente de aprobación de la persona responsable) · Created: 2026-12-18
+> Slug: `u10-inicio-cuenta-vacia` · Status: approved (la persona responsable la aprobó en el chat el 2026-12-18) · Created: 2026-12-18
 > Inherits: [constitution](../constitution.md) · Módulo M4 de `02-DOCS/wiki/producto/etapa-01-prd.md`, arreglo U10 de `etapa-01-tareas.md`. Depende de C2 (ya fusionada).
 
 ## Problem & why
