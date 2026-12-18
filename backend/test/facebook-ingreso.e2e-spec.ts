@@ -274,7 +274,34 @@ describe('Ingreso con Facebook (A9)', () => {
       for (let i = 0; i < 5; i++) await post('/auth/facebook/confirm', { token, code: malo }).expect(400);
       await post('/auth/facebook/confirm', { token, code: bueno }).expect(400);
       expect(await prisma.user.count({ where: { email } })).toBe(0);
-      expect(await prisma.pendingFacebookSignup.count({ where: { email } })).toBe(0);
+      // La fila se queda (bloqueada) hasta que venza: borrarla reiniciaría los intentos.
+      await post('/auth/facebook/confirm', { token, code: bueno }).expect(400);
+    });
+
+    it('volver a entrar con Facebook no reinicia los topes: el mismo correo no recibe más de 3 códigos ni da más intentos', async () => {
+      const email = correoDe('reinicio');
+      const perfil = persona('reinicio', { email });
+      const codigos: string[] = [];
+      for (let vuelta = 0; vuelta < 4; vuelta++) {
+        const res = await volver(perfil); // la misma persona de Facebook, una vuelta tras otra
+        const token = tokenDe(res);
+        await post('/auth/facebook/code', { token, email, businessName: 'Negocio' }).expect(200);
+        await new Promise((r) => setTimeout(r, 200));
+        if (vuelta < 3) codigos.push(await ultimoCodigo(email));
+      }
+      await new Promise((r) => setTimeout(r, 500));
+      expect(buzon.filter({ to: email })).toHaveLength(3);
+      const vivas = await prisma.pendingFacebookSignup.findMany({ where: { email, expiresAt: { gt: new Date() } } });
+      expect(vivas.reduce((t, f) => t + f.sends, 0)).toBe(3);
+    });
+
+    it('cambiar el correo no borra lo ya mandado al anterior', async () => {
+      const { token } = await pendiente('cambia-correo');
+      const a = correoDe('cambia-a');
+      await post('/auth/facebook/code', { token, email: a, businessName: 'Negocio' }).expect(200);
+      await post('/auth/facebook/code', { token, email: correoDe('cambia-b'), businessName: 'Negocio' }).expect(200);
+      const delA = await prisma.pendingFacebookSignup.findMany({ where: { email: a } });
+      expect(delA.reduce((t, f) => t + f.sends, 0)).toBe(1);
     });
 
     it('un código vencido no sirve', async () => {

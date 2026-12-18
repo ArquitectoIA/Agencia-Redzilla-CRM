@@ -68,7 +68,8 @@ export class FacebookAuthService {
 
     // Primera vez: no se crea ni se une nada todavía. Se guarda lo que Facebook dijo y se pide demostrar el correo.
     const token = this.crypto.randomToken();
-    await this.prisma.pendingFacebookSignup.deleteMany({ where: { OR: [{ expiresAt: { lt: new Date() } }, { subject: perfil.subject }] } });
+    // Solo se borran los vencidos: borrar los vivos de la misma persona reiniciaría los topes de códigos e intentos.
+    await this.prisma.pendingFacebookSignup.deleteMany({ where: { expiresAt: { lt: new Date() } } });
     await this.prisma.pendingFacebookSignup.create({
       data: { subject: perfil.subject, name: perfil.name, facebookEmail: perfil.email, tokenHash: this.crypto.sha256(token), expiresAt: new Date(Date.now() + VIGENCIA_MS) },
     });
@@ -99,6 +100,12 @@ export class FacebookAuthService {
       const vivos = await tx.pendingFacebookSignup.aggregate({ _sum: { sends: true }, where: { email: input.email, expiresAt: { gt: new Date() }, id: { not: p.id } } });
       const gastados = (vivos._sum.sends ?? 0) + (p.email === input.email ? p.sends : 0);
       if (gastados >= MAX_CORREOS_POR_VENTANA) return false;
+      // Cambiar de correo no borra lo ya mandado al anterior: queda una fila inerte (sin enlace ni código) que sigue contando.
+      if (p.email && p.email !== input.email && p.sends > 0) {
+        await tx.pendingFacebookSignup.create({
+          data: { subject: p.subject, name: p.name, email: p.email, sends: p.sends, attempts: p.attempts, tokenHash: this.crypto.sha256(this.crypto.randomToken()), expiresAt: p.expiresAt },
+        });
+      }
       await tx.pendingFacebookSignup.update({
         where: { id: p.id },
         data: {
@@ -126,8 +133,8 @@ export class FacebookAuthService {
     if (!p.email || !p.codeHash || !p.codeExpiresAt || !p.businessName) throw new BadRequestException('Primero pide el código a tu correo.');
     // Se cuenta el intento ANTES de comparar y en un solo paso: peticiones simultáneas no se reparten intentos de más.
     const intento = await this.prisma.pendingFacebookSignup.updateMany({ where: { id: p.id, attempts: { lt: MAX_INTENTOS } }, data: { attempts: { increment: 1 } } });
+    // La fila se queda, bloqueada, hasta que venza: borrarla dejaría volver a empezar con intentos nuevos.
     if (intento.count !== 1) {
-      await this.prisma.pendingFacebookSignup.deleteMany({ where: { id: p.id } });
       throw new BadRequestException('Probaste demasiadas veces. Entra con Facebook otra vez.');
     }
     if (p.codeExpiresAt.getTime() <= Date.now()) throw new BadRequestException('El código venció. Pide uno nuevo.');
