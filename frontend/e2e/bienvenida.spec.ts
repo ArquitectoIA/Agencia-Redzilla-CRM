@@ -120,7 +120,7 @@ test.describe("Ventana de bienvenida", () => {
     await expect(ventana(app)).toHaveCount(0);
   });
 
-  test("sale antes que el aviso de instalar la app, que espera a que se cierre", async ({ app }) => {
+  test("el aviso de instalar la app (franja) no sale en este primer ingreso: espera al siguiente (U5)", async ({ app }) => {
     await conBienvenida(app, "propietario");
     await app.addInitScript(() => {
       // Un celular que aún no instaló la app: el aviso de instalar sí corresponde.
@@ -128,13 +128,13 @@ test.describe("Ventana de bienvenida", () => {
       window.localStorage.removeItem("redzy.pwa.install-guide-seen");
     });
     await abrir(app, "/bandeja");
-    const instalar = app.getByRole("dialog", { name: "Instala Redzy en tu dispositivo" });
+    const instalar = app.getByTestId("aviso-instalar");
     await expect(ventana(app)).toBeVisible();
-    // includeHidden: un diálogo tapado por otro sería «oculto» para el árbol de accesibilidad y la prueba pasaría en vacío.
-    await expect(app.getByRole("dialog", { name: "Instala Redzy en tu dispositivo", includeHidden: true })).toHaveCount(0);
+    await expect(instalar).toHaveCount(0);
     await explorar(app).click();
     await expect(ventana(app)).toHaveCount(0);
-    await expect(instalar).toBeVisible();
+    await app.waitForTimeout(500);
+    await expect(instalar).toHaveCount(0);
   });
 
   test("con la cuenta bloqueada no sale ni se da por vista, y «Ayuda» sigue abierta", async ({ app }) => {

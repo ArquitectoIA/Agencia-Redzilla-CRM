@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BellRing, EllipsisVertical, Share, SquarePlus } from "lucide-react";
+import { BellRing, ChevronDown, EllipsisVertical, Share, Smartphone, SquarePlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/overlays";
+import { cn } from "@/lib/utils";
 import { useSession } from "@/features/auth/store/session.store";
 import { useAppBadge } from "../hooks/use-app-badge";
 import { usePushNotifications } from "../hooks/use-push-notifications";
@@ -44,7 +44,7 @@ function Step({ n, children }: { n: number; children: React.ReactNode }) {
   );
 }
 
-function InstallSteps({ ios, canPrompt }: { ios: boolean; canPrompt: boolean }) {
+function InstallSteps({ ios }: { ios: boolean }) {
   if (ios) {
     return (
       <ol className="space-y-3">
@@ -58,7 +58,6 @@ function InstallSteps({ ios, canPrompt }: { ios: boolean; canPrompt: boolean }) 
       </ol>
     );
   }
-  if (canPrompt) return <p className="text-sm">Instálala para abrir Redzy en su propia ventana y recibir avisos aunque el navegador esté cerrado.</p>;
   return (
     <ol className="space-y-3">
       <Step n={1}>
@@ -71,9 +70,12 @@ function InstallSteps({ ios, canPrompt }: { ios: boolean; canPrompt: boolean }) 
   );
 }
 
+const FRANJA = "shrink-0 border-b border-brand/30 bg-brand/10 px-4 py-2 text-[13px] text-foreground md:px-8";
+
 /**
- * Primer ingreso: enseña a instalar la PWA y, ya instalada, ofrece activar los avisos.
- * Cada paso se muestra una sola vez; los avisos también se pueden activar siempre desde Ajustes.
+ * U5 · Franja (no ventana) que enseña a instalar la PWA y, ya instalada, ofrece activar los avisos. Vive dentro de la columna
+ * de la app, así que no tapa la barra de abajo ni la de escribir. El marco de la app la monta solo después del primer ingreso
+ * (el de la bienvenida). Cada paso se muestra una sola vez; los avisos también se pueden activar siempre desde Ajustes.
  */
 function PwaOnboarding() {
   const { status, busy, enable } = usePushNotifications();
@@ -83,6 +85,7 @@ function PwaOnboarding() {
   const [installOpen, setInstallOpen] = useState(() => browser && isMobileDevice() && !isStandalone() && !wasSeen(INSTALL_SEEN)); // la guía de instalar solo sale en el celular
   const [pushDismissed, setPushDismissed] = useState(() => !browser || wasSeen(PUSH_SEEN));
   const [installEvent, setInstallEvent] = useState<InstallPromptEvent | null>(null);
+  const [pasosAbiertos, setPasosAbiertos] = useState(false);
 
   useEffect(() => {
     const onPrompt = (e: Event) => {
@@ -101,6 +104,7 @@ function PwaOnboarding() {
     if (step === "install") {
       markSeen(INSTALL_SEEN);
       setInstallOpen(false);
+      setPasosAbiertos(false);
     } else {
       markSeen(PUSH_SEEN);
       setPushDismissed(true);
@@ -120,61 +124,60 @@ function PwaOnboarding() {
     close();
   }
 
+  if (!step) return null;
+
+  const botonCerrar = (
+    <button type="button" onClick={close} aria-label="Cerrar aviso" className="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-foreground/5 md:size-9">
+      <X className="size-4" aria-hidden />
+    </button>
+  );
+
   if (step === "install") {
+    const puedeInstalar = Boolean(installEvent) && !ios;
     return (
-      <Dialog
-        open
-        onOpenChange={(open) => !open && close()}
-        title="Instala Redzy en tu dispositivo"
-        description="Se abre como una app más y es la forma de recibir avisos en el celular."
-        footer={
-          <>
-            <Button variant="ghost" onClick={close}>
-              Ahora no
+      <section aria-label="Instalar Redzy" data-testid="aviso-instalar" className={FRANJA}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Smartphone className="size-4 shrink-0 text-brand" aria-hidden />
+          <p className="min-w-0 flex-1 basis-48">
+            <strong>Instala Redzy</strong> en tu dispositivo: se abre como una app más y es la forma de recibir avisos en el celular.
+          </p>
+          {puedeInstalar ? (
+            <Button variant="primary" className="min-h-11 md:min-h-9" onClick={() => void install()}>
+              Instalar Redzy
             </Button>
-            {installEvent && !ios ? (
-              <Button variant="primary" onClick={() => void install()}>
-                Instalar Redzy
-              </Button>
-            ) : (
-              <Button variant="primary" onClick={close}>
-                Entendido
-              </Button>
-            )}
-          </>
-        }
-      >
-        <InstallSteps ios={ios} canPrompt={Boolean(installEvent)} />
-      </Dialog>
+          ) : (
+            <Button variant="primary" className="min-h-11 md:min-h-9" aria-expanded={pasosAbiertos} aria-controls="pasos-instalar" onClick={() => setPasosAbiertos((v) => !v)}>
+              Cómo instalar <ChevronDown className={cn("transition-transform", pasosAbiertos && "rotate-180")} aria-hidden />
+            </Button>
+          )}
+          {botonCerrar}
+        </div>
+        {pasosAbiertos && !puedeInstalar ? (
+          <div id="pasos-instalar" className="mt-2 max-h-[50dvh] overflow-y-auto pb-2 pl-7">
+            <InstallSteps ios={ios} />
+          </div>
+        ) : null}
+      </section>
     );
   }
 
-  if (step === "push") {
-    return (
-      <Dialog
-        open
-        onOpenChange={(open) => !open && close()}
-        title="Activa los avisos"
-        description="Te avisamos de lo que elijas (mensajes, asignaciones, respuestas vencidas...), aunque Redzy esté cerrado."
-        footer={
-          <>
-            <Button variant="ghost" onClick={close}>
-              Ahora no
-            </Button>
-            <Button variant="primary" loading={busy} onClick={() => void activate()}>
-              <BellRing /> Activar avisos
-            </Button>
-          </>
-        }
-      >
-        <p className="text-sm text-muted">Puedes cambiarlo cuando quieras desde el menú de tu usuario, en «Avisos en este dispositivo».</p>
-      </Dialog>
-    );
-  }
-  return null;
+  return (
+    <section aria-label="Activar avisos" data-testid="aviso-notificaciones" className={FRANJA}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <BellRing className="size-4 shrink-0 text-brand" aria-hidden />
+        <p className="min-w-0 flex-1 basis-48">
+          <strong>Activa los avisos</strong> de mensajes, asignaciones y respuestas vencidas, aunque Redzy esté cerrado. Los cambias cuando quieras en «Avisos en este dispositivo».
+        </p>
+        <Button variant="primary" className="min-h-11 md:min-h-9" loading={busy} onClick={() => void activate()}>
+          <BellRing /> Activar avisos
+        </Button>
+        {botonCerrar}
+      </div>
+    </section>
+  );
 }
 
-/** Se monta una vez dentro de la sesión: registra el service worker, vincula el dispositivo y muestra la guía. */
+/** Se monta una vez dentro de la sesión: registra el service worker, vincula el dispositivo y muestra la franja. */
 export function PushBootstrap() {
   const accountId = useSession((s) => s.activeAccountId);
 

@@ -59,6 +59,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const bloqueoVisible = bloqueada && !pathname.startsWith("/ayuda");
   // Bienvenida (C1): primer ingreso de cada persona. Sale antes que el aviso de instalar la app, que espera a que la persona la haya visto (también en Suscripción).
   const bienvenidaPendiente = useBienvenidaPendiente(bloqueada, pathname);
+  // Si la bienvenida aún no estaba vista al entrar, este es el primer ingreso: las franjas esperan al siguiente.
+  const [vistaAlEntrar, setVistaAlEntrar] = useState<boolean | null>(null);
+  if (user && vistaAlEntrar === null) setVistaAlEntrar(Boolean(user.bienvenidaVista));
 
   // Sin red al abrir la app la sesión no se pierde: se queda cargando y se reintenta al volver la señal o la pestaña.
   useEffect(() => {
@@ -106,7 +109,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         <>
           <RealtimeBridge />
           <AvisoDeLlamada />
-          {user.bienvenidaVista ? <PushBootstrap /> : null}
           <VistaSync />
         </>
       )}
@@ -117,6 +119,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         {bloqueada || estaEnUnChat(pathname) ? null : <EncabezadoMovil />}
         <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>{bloqueoVisible ? <PantallaBloqueada /> : (
             <>
+              {/* U5: instalar la app y activar avisos son una franja arriba del contenido (no tapa la barra de abajo ni la de escribir). */}
+              {bloqueada || !vistaAlEntrar ? null : <PushBootstrap />}
               {estaEnUnChat(pathname) ? null : <AvisoDePrueba />}
               {children}
             </>
