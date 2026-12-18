@@ -119,8 +119,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         {bloqueada || estaEnUnChat(pathname) ? null : <EncabezadoMovil />}
         <main className={cn("relative flex min-w-0 flex-1 flex-col overflow-y-auto bg-background md:rounded-tl-[28px] md:pb-0", estaEnUnChat(pathname) ? "pb-0" : "pb-16")}>{bloqueoVisible ? <PantallaBloqueada /> : (
             <>
-              {/* U5: instalar la app y activar avisos son una franja arriba del contenido (no tapa la barra de abajo ni la de escribir). */}
-              {bloqueada || !vistaAlEntrar ? null : <PushBootstrap />}
+              {/* U5: la franja de instalar/avisos va arriba del contenido, no sale en el primer ingreso y en celular se esconde dentro de un chat (la caja de escribir necesita el alto). El registro del dispositivo corre siempre. */}
+              {bloqueada ? null : <PushBootstrap mostrarAviso={Boolean(vistaAlEntrar)} enChat={estaEnUnChat(pathname)} />}
               {estaEnUnChat(pathname) ? null : <AvisoDePrueba />}
               {children}
             </>

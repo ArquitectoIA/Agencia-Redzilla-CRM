@@ -77,7 +77,7 @@ const FRANJA = "shrink-0 border-b border-brand/30 bg-brand/10 px-4 py-2 text-[13
  * de la app, así que no tapa la barra de abajo ni la de escribir. El marco de la app la monta solo después del primer ingreso
  * (el de la bienvenida). Cada paso se muestra una sola vez; los avisos también se pueden activar siempre desde Ajustes.
  */
-function PwaOnboarding() {
+function PwaOnboarding({ mostrar, enChat }: { mostrar: boolean; enChat: boolean }) {
   const { status, busy, enable } = usePushNotifications();
   // Este componente solo se monta con la sesión abierta (siempre en el navegador), así que leer `window` aquí es seguro.
   const browser = typeof window !== "undefined";
@@ -124,7 +124,9 @@ function PwaOnboarding() {
     close();
   }
 
-  if (!step) return null;
+  if (!step || !mostrar) return null;
+  // Dentro de un chat a pantalla completa (menos de 1024 px) la caja de escribir necesita todo el alto: la franja se esconde y vuelve al salir.
+  const franja = cn(FRANJA, enChat && "max-lg:hidden");
 
   const botonCerrar = (
     <button type="button" onClick={close} aria-label="Cerrar aviso" className="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-foreground/5 md:size-9">
@@ -135,7 +137,7 @@ function PwaOnboarding() {
   if (step === "install") {
     const puedeInstalar = Boolean(installEvent) && !ios;
     return (
-      <section aria-label="Instalar Redzy" data-testid="aviso-instalar" className={FRANJA}>
+      <section aria-label="Instalar Redzy" data-testid="aviso-instalar" className={franja}>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Smartphone className="size-4 shrink-0 text-brand" aria-hidden />
           <p className="min-w-0 flex-1 basis-48">
@@ -162,7 +164,7 @@ function PwaOnboarding() {
   }
 
   return (
-    <section aria-label="Activar avisos" data-testid="aviso-notificaciones" className={FRANJA}>
+    <section aria-label="Activar avisos" data-testid="aviso-notificaciones" className={franja}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <BellRing className="size-4 shrink-0 text-brand" aria-hidden />
         <p className="min-w-0 flex-1 basis-48">
@@ -178,7 +180,8 @@ function PwaOnboarding() {
 }
 
 /** Se monta una vez dentro de la sesión: registra el service worker, vincula el dispositivo y muestra la franja. */
-export function PushBootstrap() {
+/** `mostrarAviso` apaga solo la franja (primer ingreso); el registro del dispositivo y la insignia siguen siempre. `enChat` la esconde en celular dentro de un chat. */
+export function PushBootstrap({ mostrarAviso = true, enChat = false }: { mostrarAviso?: boolean; enChat?: boolean }) {
   const accountId = useSession((s) => s.activeAccountId);
 
   useEffect(() => {
@@ -189,5 +192,5 @@ export function PushBootstrap() {
   }, [accountId]);
   useAppBadge();
 
-  return <PwaOnboarding />;
+  return <PwaOnboarding mostrar={mostrarAviso} enChat={enChat} />;
 }

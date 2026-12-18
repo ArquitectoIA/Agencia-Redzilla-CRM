@@ -48,11 +48,11 @@ test.describe("Aviso de instalar la app (franja)", () => {
     const vp = app.viewportSize()!;
     expect(caja.x + caja.width).toBeLessThanOrEqual(vp.width);
     expect(caja.height).toBeLessThan(vp.height / 3);
-    const barra = app.getByRole("navigation", { name: "Navegación principal" });
+    // La barra de abajo sigue a la vista y la franja no la toca: la franja pertenece al área de arriba (queda sobre la lista).
     if (celular(app)) {
-      const b = (await barra.boundingBox())!;
-      expect(caja.y + caja.height).toBeLessThanOrEqual(b.y); // nunca sobre la barra de abajo
-      await expect(barra).toBeVisible();
+      const barra = (await app.getByRole("navigation", { name: "Navegación principal" }).boundingBox())!;
+      expect(barra.y + barra.height).toBeLessThanOrEqual(vp.height + 1);
+      expect(caja.y).toBeLessThan(barra.y);
     }
     for (const boton of [franja(app).getByRole("button", { name: "Cerrar aviso" }), franja(app).getByRole("button", { name: "Cómo instalar" })]) {
       const c = (await boton.boundingBox())!;
@@ -72,6 +72,37 @@ test.describe("Aviso de instalar la app (franja)", () => {
     await app.waitForTimeout(500);
     await expect(franja(app)).toHaveCount(0);
     await expect(dialogoDeInstalar(app)).toHaveCount(0);
+  });
+
+  test("en el primer ingreso el dispositivo se registra aunque la franja no salga", async ({ app }) => {
+    await entrar(app, { bienvenidaVista: false });
+    await abrir(app, "/bandeja");
+    await expect(franja(app)).toHaveCount(0);
+    await expect.poll(() => app.evaluate(async () => Boolean(await navigator.serviceWorker.getRegistration())), { timeout: 8_000 }).toBe(true);
+  });
+
+  test("en celular, dentro de un chat la franja se esconde (ni con los pasos abiertos) y la caja de escribir queda entera; al volver, reaparece", async ({ app }) => {
+    await entrar(app, { agente: IPHONE });
+    await abrir(app, "/bandeja");
+    const boton = franja(app).getByRole("button", { name: "Cómo instalar" });
+    await boton.click();
+    await expect(franja(app).getByRole("listitem")).toHaveCount(3);
+    await app.locator('a[href^="/bandeja/"]').first().click();
+    await expect(app).toHaveURL(/\/bandeja\/[^/]+/);
+    // Donde el chat ocupa toda la pantalla (menos de 1024 px) se esconde; en pantallas anchas hay sitio y sigue a la vista.
+    if ((app.viewportSize()?.width ?? 0) < 1024) await expect(franja(app)).toBeHidden();
+    else await expect(franja(app)).toBeVisible();
+    const caja = app.getByPlaceholder(/Escribe un mensaje/);
+    await expect(caja).toBeVisible();
+    const vp = app.viewportSize()!;
+    const c = (await caja.boundingBox())!;
+    expect(c.y + c.height).toBeLessThanOrEqual(vp.height);
+    expect(await desplazamientoHorizontal(app)).toBe(0);
+    if (celular(app)) {
+      await app.getByRole("link", { name: "Volver", exact: true }).or(app.getByRole("button", { name: "Volver" })).first().click();
+      await expect(app).toHaveURL(/\/bandeja(\?.*)?$/);
+      await expect(franja(app)).toBeVisible();
+    }
   });
 
   test("en iPhone «Cómo instalar» despliega los tres pasos y caben en la pantalla", async ({ app }) => {
