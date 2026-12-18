@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { Card } from "@/components/ui/primitives";
+import { Card, Skeleton } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 import type { PasoId } from "../api/ayuda.service";
 import { usePrimerosPasos } from "../hooks/use-ayuda";
@@ -19,7 +19,13 @@ const PASOS: Record<PasoId, { titulo: string; detalle: string; boton: string; hr
 
 /** C2 · Lista «Primeros pasos» arriba del Resumen. Cada paso se marca solo; al completarlos, la lista desaparece. */
 export function PrimerosPasos() {
-  const { data } = usePrimerosPasos();
+  const { data, isPending } = usePrimerosPasos();
+  // Mientras llega la respuesta se reserva el sitio: la lista no aparece de golpe empujando el resto de la pantalla.
+  if (isPending) return (
+      <div data-testid="primeros-pasos-cargando" aria-hidden>
+        <Skeleton className="h-64 rounded-2xl" />
+      </div>
+    );
   if (!data?.visible) return null;
   const porcentaje = Math.round((data.hechos / data.total) * 100);
   return (

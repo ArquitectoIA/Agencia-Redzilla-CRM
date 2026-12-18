@@ -7,5 +7,6 @@ import type { AuthResponse } from "./types";
  */
 export function entrarACuentaNueva(res: AuthResponse, ir: (ruta: string) => void) {
   useSession.getState().setSession(res.accessToken, res.user);
-  ir("/bandeja");
+  // U10: una cuenta recién creada está vacía; entra al Resumen, donde están los primeros pasos.
+  ir(res.user.accounts.length > 0 ? "/inicio" : "/bandeja");
 }
