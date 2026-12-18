@@ -6,15 +6,15 @@ tags: [sdd, spec, ayuda, capacitacion, c5, m13]
 timestamp: 2026-12-16T20:00:00Z
 topic: sdd
 slug: c5-capacitacion
-status: draft
+status: approved
 branch: feat/c5-capacitacion
 ---
 
 # Spec — C5 · Capacitación y tutorial de conexión (parte adelantada)
 
-> Slug: `c5-capacitacion` · Status: borrador · Created: 2026-12-16
+> Slug: `c5-capacitacion` · Status: aprobada · Created: 2026-12-16
 > Inherits: [constitution v1.2.0](../constitution.md)
-> **Escrita después de implementar**, porque la migración tiene nivel de riesgo 2. La persona responsable aprobó la tabla y la migración en el chat el 2026-12-16; **esta spec queda pendiente de su aprobación.**
+> **Escrita después de implementar**, porque la migración tiene nivel de riesgo 2. La persona responsable aprobó la tabla y la migración en el chat el 2026-12-16; **la aprobó en el chat el 2026-12-18**, ya con A7, B1 y C1 fusionados en `desarrollo`.
 
 ## Problem & why
 El cliente se traba al conectar su número y al aprender la bandeja. Hoy «Ayuda» solo abre el WhatsApp del equipo; no hay videos ni tutorial (módulo M13).
@@ -31,8 +31,8 @@ Un solo video suelto en el correo de bienvenida. No se puede ver por tema, ni ma
 - Sin videos cargados, ve el tutorial paso a paso de conexión de WhatsApp.
 
 ## Non-goals / out of scope
-- La lista de videos y su carga desde el administrador (A7): otra tarea y otra tabla.
-- La sección «Ayuda» (C1) y «Conectar un canal» renovada (B1): «Aprende» se monta provisionalmente en la ventana «Ayuda» actual, y el tutorial entra a «Conectar WhatsApp» cuando B1 fusione.
+- La lista de videos y su carga desde el administrador (A7): otra tarea y otra tabla. Ya está hecha y publica `GET /ayuda/videos`.
+- La sección «Ayuda» (C1) y «Conectar WhatsApp» (B1): también ya están hechas. «Aprende» vive hoy en la página Ayuda (C1) y el mismo tutorial se muestra dentro de «Conectar WhatsApp» (B1).
 - Subir archivos de video: los videos son enlaces.
 
 ## Users & context
@@ -51,12 +51,12 @@ Cada empresa y cada persona ve solo lo suyo (regla 7). Solo se incrustan enlaces
 Vitest del servicio y e2e del backend con la prueba de que otra persona y otra cuenta no entran; Playwright a 375 y 1366 px con la lista de videos y los reproductores simulados; migración probada en una base limpia.
 
 ## Behaviour
-Sin videos cargados (A7 aún no existe), «Aprende» muestra el tutorial de cinco pasos. Con videos, los agrupa por tema; tocar uno lo abre debajo, con su botón «Marcar como visto». Abrir otro cierra el anterior. Un enlace que no es de YouTube ni Vimeo se ofrece abrir en otra pestaña.
+Sin videos cargados en el administrador (A7), «Aprende» muestra el tutorial de cinco pasos. Con videos, los agrupa por tema; tocar uno lo abre debajo, con su botón «Marcar como visto». Abrir otro cierra el anterior. Un enlace que no es de YouTube ni Vimeo se ofrece abrir en otra pestaña.
 
 ## Decisiones de diseño
 - Tabla `VideoVisto(accountId, userId, videoId)`, única por los tres. `videoId` es un texto sin llave a otra tabla, porque la lista de videos es de A7.
 - Endpoints `GET /ayuda/videos-vistos`, `PUT` y `DELETE /ayuda/videos-vistos/:videoId`, abiertos a cualquier miembro, siempre de la persona y la cuenta activas.
-- Contrato que A7 debe publicar: `GET /ayuda/videos` → `{ items: [{ id, titulo, tema, url }] }`. Mientras no exista, el 404 se toma como «aún no hay videos».
+- Contrato que publica A7: `GET /ayuda/videos` → `{ items: [{ id, titulo, tema, url }] }`. Si alguna vez responde 404, se toma como «aún no hay videos».
 - Migración `20270101090000_c5_videos_vistos`, nombrada para quedar después de la última de `desarrollo`.
 
 ## Acceptance criteria
@@ -68,8 +68,8 @@ Sin videos cargados (A7 aún no existe), «Aprende» muestra el tutorial de cinc
 - **AC6.** El video ocupa todo el ancho útil de la ventana y se ve en 16:9, sin cambiar de página.
 - **AC7.** La marca de visto aparece en menos de 400 ms y sigue después de recargar.
 - **AC8.** Sin videos se muestra el tutorial de cinco pasos.
-- **AC10.** Con la cuenta bloqueada por falta de pago (A4), los endpoints de «visto» siguen abiertos y «Aprende» se ve en la ventana «Ayuda»; el resto de la cuenta sigue cerrado. (Decidido por la persona responsable el 2026-12-16.) A7 debe marcar también `GET /ayuda/videos` con `@PermitidoBloqueada()`.
+- **AC10.** Con la cuenta bloqueada por falta de pago (A4), los endpoints de «visto» siguen abiertos y «Aprende» se ve en la ventana «Ayuda»; el resto de la cuenta sigue cerrado. (Decidido por la persona responsable el 2026-12-16.) A7 ya marcó también `GET /ayuda/videos` con `@PermitidoBloqueada()`.
 - **AC9.** A 375 y 1366 px nada se desplaza de lado y todo botón mide al menos 44 px en celular.
 
 ## Points to clarify
-- Los textos de los cinco pasos del tutorial son un primer borrador; B1 los ajustará al flujo real.
+- Los textos de los cinco pasos del tutorial son un primer borrador; conviene revisarlos con el flujo real de B1 cuando haya clientes conectando.
