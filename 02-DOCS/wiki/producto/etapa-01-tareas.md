@@ -491,7 +491,7 @@ Son 24 tareas y 7 arreglos. Cada una es un PR hacia `desarrollo` y se da por hec
 
 #### U5 · Aviso de instalar la app
 
-**Arreglo** · Plataforma · Módulo M4 · Depende de C1
+**✔ Terminada** · **Arreglo** · Plataforma · Módulo M4 · Depende de C1
 
 **Qué se construye**
 
