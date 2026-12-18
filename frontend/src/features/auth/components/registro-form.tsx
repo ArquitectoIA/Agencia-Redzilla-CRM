@@ -10,6 +10,8 @@ import { Field, Input } from "@/components/ui/primitives";
 import { authService } from "../api/auth.service";
 import { mensajeDeError } from "../mensaje-de-error";
 import { useAvisoDeGoogle } from "../use-aviso-de-google";
+import { useAvisoDeFacebook } from "../use-aviso-de-facebook";
+import { BotonFacebook } from "./boton-facebook";
 import { AccesoMarco, BOTON_ACCESO, CAMPO_ACCESO, ENLACE_ACCESO } from "./acceso-marco";
 import { BotonGoogle } from "./boton-google";
 
@@ -27,6 +29,7 @@ export function RegistroForm() {
   const [error, setError] = useState<string | null>(null);
   const [reenvio, setReenvio] = useState<"listo" | "enviando" | "hecho">("listo");
   const avisoGoogle = useAvisoDeGoogle();
+  const avisoFacebook = useAvisoDeFacebook();
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { businessName: "", email: "", password: "" } });
 
   const onSubmit = form.handleSubmit(async (values) => {
@@ -91,9 +94,9 @@ export function RegistroForm() {
   return (
     <AccesoMarco conRedzy titulo="Crea tu cuenta" subtitulo="Atiende tus chats en minutos.">
       {/* A8 · Si Google devolvió un problema, se dice arriba, antes del formulario */}
-      {avisoGoogle ? (
+      {avisoGoogle ?? avisoFacebook ? (
         <p role="alert" className="mb-2 rounded-md bg-danger/10 px-2 py-1.5 text-left text-xs leading-4 break-words text-danger">
-          {avisoGoogle}
+          {avisoGoogle ?? avisoFacebook}
         </p>
       ) : null}
       <form onSubmit={onSubmit} noValidate className="space-y-2 text-left">
@@ -119,6 +122,7 @@ export function RegistroForm() {
         <span aria-hidden className="h-px flex-1 bg-zinc-200" /> o <span aria-hidden className="h-px flex-1 bg-zinc-200" />
       </div>
       <BotonGoogle origen="registro" />
+      <BotonFacebook origen="registro" className="mt-2" />
       <Link href="/login" className={ENLACE_ACCESO}>
         Ya tengo cuenta
       </Link>
