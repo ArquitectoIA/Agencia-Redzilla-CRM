@@ -8,7 +8,21 @@ export interface VideoCapacitacion {
   url: string;
 }
 
+export type PasoId = "whatsapp" | "ia" | "equipo" | "mensaje" | "redzy";
+
+/** C2 · «Primeros pasos» de la cuenta activa. El servidor decide si se ve (cuenta nueva, quien configura, lista sin completar). */
+export interface PrimerosPasos {
+  visible: boolean;
+  hechos: number;
+  total: number;
+  pasos: { id: PasoId; hecho: boolean }[];
+}
+
 export const ayudaService = {
+  primerosPasos: () => api.get<PrimerosPasos>("/ayuda/primeros-pasos"),
+  /** C2: se abrió la pantalla de IA; cumple «revisar la IA» y «conocer a Redzy». */
+  iaRevisada: () => api.post<{ registrada: boolean }>("/ayuda/primeros-pasos/ia", {}),
+
   /** C1: anota que la persona ya vio la bienvenida. Es de la persona, no de una cuenta. */
   bienvenidaVista: () => api.post<{ vista: boolean }>("/ayuda/bienvenida/vista", {}, { noAccount: true }),
 

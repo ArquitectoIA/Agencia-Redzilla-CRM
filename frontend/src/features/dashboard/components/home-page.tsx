@@ -9,6 +9,7 @@ import { Mascot } from "@/components/brand/brand";
 import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { useTasks } from "@/features/tasks";
 import { formatMoney } from "@/lib/format";
+import { PrimerosPasos } from "@/features/ayuda/components/primeros-pasos";
 import { useOverview } from "../hooks/use-analytics";
 import { AttentionPanel } from "./attention-panel";
 import { FunnelBars, GoalRing, KpiCard, VolumeChart } from "./widgets";
@@ -69,6 +70,8 @@ export function HomePage() {
           <Mascot pose="trabajando" size={136} className="hidden shadow-2xl ring-1 ring-white/10 md:block" />
         </div>
       </div>
+
+      {isAdvisor ? null : <PrimerosPasos />}
 
       {isAdvisor ? (
         <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">

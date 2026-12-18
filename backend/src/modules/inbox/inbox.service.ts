@@ -204,6 +204,12 @@ export class InboxService {
     private readonly emitter: EventEmitter2 = new EventEmitter2(),
   ) {}
 
+  /** C2 · ¿Alguien del equipo ya escribió un mensaje en esta cuenta? Solo cuenta lo que envía una persona; las notas internas no. */
+  async hayMensajeDePersona(accountId: string): Promise<boolean> {
+    const m = await this.prisma.message.findFirst({ where: { accountId, senderType: 'USER', type: { not: 'NOTE' } }, select: { id: true } });
+    return m !== null;
+  }
+
   /** Aviso interno del estado de un mensaje de difusión (no pasa por el outbox). Los demás mensajes no avisan. */
   private avisarEstadoDeDifusion(message: Message, status: MessageStatusEvent['status'], errorCode?: number, reason?: string) {
     const marca = broadcastMark(message);

@@ -69,6 +69,12 @@ export class ChannelsService {
     return lines;
   }
 
+  /** C2 · ¿La cuenta tiene un WhatsApp de verdad conectado? Los números de práctica (simulados) no cuentan. */
+  async tieneWhatsappReal(accountId: string): Promise<boolean> {
+    const canales = await this.prisma.channelConnection.findMany({ where: { accountId, type: 'WHATSAPP', status: 'CONNECTED' }, select: { settings: true } });
+    return canales.some((c) => !(c.settings as { simulated?: boolean } | null)?.simulated);
+  }
+
   adapter(type: ChannelType): ChannelAdapter {
     const a = this.adapters.get(type);
     if (!a) throw new BadRequestException(`Canal ${type} no soportado`);
