@@ -9,6 +9,9 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/infrastructure/prisma/prisma.service.js';
+import { ChannelsService } from '../src/modules/channels/channels.service.js';
+import { UsersService } from '../src/modules/users/users.service.js';
+import { InboxService } from '../src/modules/inbox/inbox.service.js';
 
 interface Session { token: string; accountId: string }
 
@@ -18,6 +21,9 @@ describe('Primeros pasos (C2)', () => {
   let owner: Session;
   let other: Session;
   let asesor: Session;
+  let canales: ChannelsService;
+  let usuarios: UsersService;
+  let bandeja: InboxService;
   const originales = new Map<string, { primerosPasosActivos: boolean; iaRevisadaAt: Date | null }>();
 
   async function login(email: string): Promise<Session> {
@@ -37,6 +43,9 @@ describe('Primeros pasos (C2)', () => {
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
     prisma = moduleRef.get(PrismaService);
+    canales = moduleRef.get(ChannelsService, { strict: false });
+    usuarios = moduleRef.get(UsersService, { strict: false });
+    bandeja = moduleRef.get(InboxService, { strict: false });
     owner = await login('daniel@redzilla.co');
     other = await login('dueno@sonrisa.co');
     asesor = await login('asesor1@redzilla.co');
@@ -88,5 +97,31 @@ describe('Primeros pasos (C2)', () => {
     expect((await estado(asesor)).visible).toBe(false);
     await as('post', '/api/ayuda/primeros-pasos/ia', asesor).expect(200, { registrada: false });
     expect((await prisma.account.findUniqueOrThrow({ where: { id: asesor.accountId } })).iaRevisadaAt).toBeNull();
+  });
+
+  it('los pasos calculados se comportan igual contra la base real: práctica no cuenta, WhatsApp real sí; equipo por invitación; sin mensajes no hay primer mensaje', async () => {
+    const base = await prisma.account.findUniqueOrThrow({ where: { id: owner.accountId }, select: { agencyId: true } });
+    const cuenta = await prisma.account.create({ data: { agencyId: base.agencyId, name: 'Cuenta C2 temporal', slug: 'c2-temporal-' + Date.now(), primerosPasosActivos: true } });
+    try {
+      const id = cuenta.id;
+      expect(await canales.tieneWhatsappReal(id)).toBe(false);
+      await prisma.channelConnection.create({ data: { accountId: id, type: 'WHATSAPP', name: 'Práctica', externalId: 'c2-practica-' + id, status: 'CONNECTED', settings: { simulated: true } } });
+      expect(await canales.tieneWhatsappReal(id)).toBe(false);
+      await prisma.channelConnection.create({ data: { accountId: id, type: 'WHATSAPP', name: 'Real', externalId: 'c2-real-' + id, status: 'CONNECTED', settings: { simulated: false } } });
+      expect(await canales.tieneWhatsappReal(id)).toBe(true);
+
+      expect(await usuarios.hayEquipo(id)).toBe(false);
+      const dueno = await prisma.user.findUniqueOrThrow({ where: { email: 'daniel@redzilla.co' } });
+      await prisma.membership.create({ data: { accountId: id, userId: dueno.id, role: 'OWNER' } });
+      expect(await usuarios.hayEquipo(id)).toBe(false); // otro miembro en otra cuenta no cuenta
+      await prisma.invitation.create({ data: { accountId: id, email: 'nuevo@c2.co', role: 'ADVISOR', tokenHash: 'c2-' + id, invitedById: dueno.id, expiresAt: new Date(Date.now() + 86_400_000) } });
+      expect(await usuarios.hayEquipo(id)).toBe(true);
+      await prisma.invitation.updateMany({ where: { accountId: id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+      expect(await usuarios.hayEquipo(id)).toBe(false); // vencida no cuenta
+
+      expect(await bandeja.hayMensajeDePersona(id)).toBe(false);
+    } finally {
+      await prisma.account.delete({ where: { id: cuenta.id } });
+    }
   });
 });

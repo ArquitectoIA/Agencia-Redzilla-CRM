@@ -33,5 +33,8 @@ Que una cuenta nueva sepa qué hacer en su primer minuto: una lista corta en el 
 - Frontend: lint sin errores, `pnpm build` limpio; Playwright de la tarea 14 pasan (375 y 1366) y 42 junto a bienvenida; 189 pasan en los archivos vecinos de IA, ayuda y Redzy.
 - No corrí los cientos de archivos restantes de Playwright en los seis tamaños.
 
+## Revisión
+Panel de tres revisores (corrección, seguridad y pruebas) sobre el primer commit. Atendido después: bucle de reintentos si falla el aviso de la IA (un intento por pantalla); el operador o la agencia que entra a una cuenta ajena ya no ve ni cumple los pasos (se pide membresía real de propietario o administrador); pruebas nuevas del alta de cuenta con el interruptor, del filtro de personas activas y de las consultas contra la base real. Sin atender, a propósito: la lista puede reaparecer si después de completarla un paso deja de cumplirse (p. ej. se desconecta el WhatsApp); una difusión cuenta como mensaje de persona. Ambos quedan para decidir con la persona responsable.
+
 ## Siguiente
 Revisión y fusión por la persona responsable. Cuando exista el tour (C4), «conocer a Redzy» debe cumplirse al terminarlo o saltarlo y separarse de `iaRevisadaAt`.

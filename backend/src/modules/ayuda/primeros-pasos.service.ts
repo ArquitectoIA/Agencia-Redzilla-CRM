@@ -17,8 +17,6 @@ export interface PrimerosPasos {
 
 const ORDEN: PasoId[] = ['whatsapp', 'ia', 'equipo', 'mensaje', 'redzy'];
 const OCULTA: PrimerosPasos = { visible: false, hechos: 0, total: ORDEN.length, pasos: [] };
-/** Solo quien configura la cuenta ve los pasos; un asesor o un observador invitado no. */
-const configuran = (role: string) => role === 'OWNER' || role === 'ADMIN';
 
 /** C2 · «Primeros pasos» del Resumen. Cada paso se calcula con los datos de la cuenta activa; nada se marca a mano salvo abrir la IA. */
 @Injectable()
@@ -30,9 +28,16 @@ export class PrimerosPasosService {
     private readonly inbox: InboxService,
   ) {}
 
+  /** Propietario o administrador de verdad, con membresía activa en esta cuenta. El operador de la plataforma y la agencia entran a cuentas de clientes como dueño o administrador sin ser del equipo: no ven ni cumplen estos pasos. */
+  private async configura(): Promise<boolean> {
+    const { accountId, userId } = TenantContext.current();
+    const m = await this.prisma.membership.findFirst({ where: { accountId, userId, isActive: true, role: { in: ['OWNER', 'ADMIN'] } }, select: { id: true } });
+    return m !== null;
+  }
+
   async estado(): Promise<PrimerosPasos> {
-    const { accountId, role } = TenantContext.current();
-    if (!configuran(role)) return OCULTA;
+    const { accountId } = TenantContext.current();
+    if (!(await this.configura())) return OCULTA;
     const cuenta = await this.prisma.account.findUnique({ where: { id: accountId }, select: { primerosPasosActivos: true, iaRevisadaAt: true } });
     if (!cuenta?.primerosPasosActivos) return OCULTA;
     const [whatsapp, equipo, mensaje] = await Promise.all([
@@ -50,8 +55,8 @@ export class PrimerosPasosService {
 
   /** La persona que configura abrió la pantalla de IA. Solo toca su cuenta y solo la primera vez. */
   async iaRevisada(): Promise<{ registrada: boolean }> {
-    const { accountId, role } = TenantContext.current();
-    if (!configuran(role)) return { registrada: false };
+    const { accountId } = TenantContext.current();
+    if (!(await this.configura())) return { registrada: false };
     await this.prisma.account.updateMany({ where: { id: accountId, iaRevisadaAt: null }, data: { iaRevisadaAt: new Date() } });
     return { registrada: true };
   }

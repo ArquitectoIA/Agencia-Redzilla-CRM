@@ -41,6 +41,11 @@ describe('Consultas de Primeros pasos (C2)', () => {
     it('una invitación vigente cuenta', async () => {
       expect(await con(1, 1).hay()).toBe(true);
     });
+    it('cuenta solo las personas activas de esa cuenta', async () => {
+      const c = con(1, 0);
+      await c.hay();
+      expect(c.prisma.membership.count).toHaveBeenCalledWith({ where: { accountId: 'a1', isActive: true } });
+    });
     it('la invitación que se mira es de esa cuenta, sin aceptar, vigente y no del propietario', async () => {
       const c = con(1, 0);
       await c.hay();

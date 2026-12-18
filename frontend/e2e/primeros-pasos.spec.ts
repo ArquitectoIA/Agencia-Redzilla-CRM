@@ -113,6 +113,19 @@ test.describe("Primeros pasos en el Resumen", () => {
       expect(estado.avisosIa).toBe(1);
     });
 
+    test("si el servidor falla al avisar de la IA, no insiste sin fin", async ({ app }) => {
+      await app.route("**/api/ayuda/primeros-pasos", (route) => route.fulfill({ json: respuesta([]) }));
+      let avisos = 0;
+      await app.route("**/api/ayuda/primeros-pasos/ia", (route) => {
+        avisos++;
+        return route.fulfill({ status: 500, json: { message: "falla" } });
+      });
+      await abrir(app, "/agente-ia");
+      await expect.poll(() => avisos).toBe(1);
+      await app.waitForTimeout(2_000);
+      expect(avisos).toBe(1);
+    });
+
     test("«Conocer» lleva a la pantalla de IA", async ({ app }) => {
       await simular(app, []);
       await abrir(app, "/inicio");

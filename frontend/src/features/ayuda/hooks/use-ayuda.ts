@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
@@ -50,5 +51,12 @@ export function useMarcarIaRevisada() {
   const { data } = usePrimerosPasos();
   const pendiente = !!data?.visible && data.pasos.some((p) => p.id === "ia" && !p.hecho);
   const m = useMutation({ mutationFn: ayudaService.iaRevisada, onSettled: () => qc.invalidateQueries({ queryKey: ["primeros-pasos", acc] }) });
-  return { pendiente, marcar: m.mutate, enCurso: m.isPending };
+  // Un solo intento por pantalla: si el servidor falla, no se repite sin fin (cada intento vuelve a pedir la lista).
+  const intentado = useRef(false);
+  const marcar = () => {
+    if (intentado.current) return;
+    intentado.current = true;
+    m.mutate();
+  };
+  return { pendiente, marcar, enCurso: m.isPending };
 }

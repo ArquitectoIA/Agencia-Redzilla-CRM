@@ -3,11 +3,12 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { PrimerosPasosService } from './primeros-pasos.service.js';
 
 type Cuenta = { primerosPasosActivos: boolean; iaRevisadaAt: Date | null };
-type Datos = { cuenta?: Cuenta | null; whatsapp?: boolean; equipo?: boolean; mensaje?: boolean };
+type Datos = { cuenta?: Cuenta | null; miembro?: boolean; whatsapp?: boolean; equipo?: boolean; mensaje?: boolean };
 
 function build(d: Datos = {}) {
   const cuenta = d.cuenta === undefined ? { primerosPasosActivos: true, iaRevisadaAt: null } : d.cuenta;
   const prisma = {
+    membership: { findFirst: vi.fn(async () => ((d.miembro ?? true) ? { id: 'm1' } : null)) },
     account: {
       findUnique: vi.fn(async () => cuenta),
       updateMany: vi.fn(async () => ({ count: 1 })),
@@ -73,10 +74,23 @@ describe('PrimerosPasosService (C2)', () => {
     expect((await como(() => service.estado())).visible).toBe(false);
   });
 
-  it.each(['ADVISOR', 'VIEWER'] as const)('un %s invitado no ve pasos de configuración', async (role) => {
-    const { service, como, prisma } = build();
-    expect((await como(() => service.estado(), role)).visible).toBe(false);
+  it('un asesor o un observador invitado (sin membresía de propietario o administrador) no ve pasos de configuración', async () => {
+    const { service, como, prisma } = build({ miembro: false });
+    expect((await como(() => service.estado(), 'ADVISOR')).visible).toBe(false);
     expect(prisma.account.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('quien entra como dueño sin ser del equipo (operador o agencia) no ve la lista ni la cumple', async () => {
+    const { service, como, prisma } = build({ miembro: false });
+    expect((await como(() => service.estado(), 'OWNER')).visible).toBe(false);
+    expect(await como(() => service.iaRevisada(), 'OWNER')).toEqual({ registrada: false });
+    expect(prisma.account.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('la membresía que se busca es de esa persona, en esa cuenta, activa y de propietario o administrador', async () => {
+    const { service, como, prisma } = build();
+    await como(() => service.estado(), 'OWNER', 'cuenta-x');
+    expect(prisma.membership.findFirst).toHaveBeenCalledWith({ where: { accountId: 'cuenta-x', userId: 'u1', isActive: true, role: { in: ['OWNER', 'ADMIN'] } }, select: { id: true } });
   });
 
   it('el administrador también ve la lista', async () => {
@@ -100,7 +114,7 @@ describe('PrimerosPasosService (C2)', () => {
   });
 
   it('un asesor que abre la IA no cambia nada', async () => {
-    const { service, como, prisma } = build();
+    const { service, como, prisma } = build({ miembro: false });
     expect(await como(() => service.iaRevisada(), 'ADVISOR')).toEqual({ registrada: false });
     expect(prisma.account.updateMany).not.toHaveBeenCalled();
   });
