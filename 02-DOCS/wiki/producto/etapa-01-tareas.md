@@ -532,7 +532,7 @@ Son 24 tareas y 7 arreglos. Cada una es un PR hacia `desarrollo` y se da por hec
 
 #### U10 · Inicio de la cuenta vacía
 
-**Arreglo** · Plataforma · Módulo M4 · Depende de C2
+**✔ Terminada** · **Arreglo** · Plataforma · Módulo M4 · Depende de C2
 
 **Qué se construye**
 

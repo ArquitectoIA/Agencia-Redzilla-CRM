@@ -172,7 +172,7 @@ export const TAREAS = [
     q: ["«Perfil» pasa a llamarse «Más».", "La barra queda: Bandeja, Contactos, Redzy, Ayuda y «Más».", "Resumen se abre desde «Más»."],
     ok: "La barra del celular muestra Bandeja, Contactos, Redzy, Ayuda y «Más», y Resumen se abre desde «Más».",
     m: "Toda la tarea es de celular." },
-  { id: "U10", tipo: "arreglo", t: "Inicio de la cuenta vacía", p: "Fabián", w: "P", n: 2, mod: "M4", dep: ["C2"],
+  { id: "U10", hecha: true, tipo: "arreglo", t: "Inicio de la cuenta vacía", p: "Fabián", w: "P", n: 2, mod: "M4", dep: ["C2"],
     q: ["Mientras la cuenta esté incompleta, los primeros pasos van arriba del Resumen."],
     ok: "El inicio de una cuenta vacía muestra los primeros pasos.",
     m: "Los primeros pasos ocupan la primera vista del celular." },
