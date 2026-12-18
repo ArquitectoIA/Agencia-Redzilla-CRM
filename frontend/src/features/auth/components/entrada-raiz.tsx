@@ -17,7 +17,8 @@ export function EntradaRaiz() {
   useEffect(() => {
     let vivo = true;
     void (async () => {
-      if (useSession.getState().status !== "authenticated") await refreshSession();
+      // Sin tope, una renovación colgada dejaría a la persona en la pantalla de carga: pasados 5 s se sigue a la Bandeja, que ya sabe qué hacer sin sesión.
+      if (useSession.getState().status !== "authenticated") await Promise.race([refreshSession(), new Promise((r) => setTimeout(r, 5_000))]);
       const user = useSession.getState().user;
       const destino = user ? await destinoConPasos(user) : null;
       if (vivo) router.replace(destino ?? "/bandeja");

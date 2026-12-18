@@ -19,14 +19,25 @@ const PASOS: Record<PasoId, { titulo: string; detalle: string; boton: string; hr
 
 /** C2 · Lista «Primeros pasos» arriba del Resumen. Cada paso se marca solo; al completarlos, la lista desaparece. */
 export function PrimerosPasos() {
-  const { data, isPending } = usePrimerosPasos();
-  // Mientras llega la respuesta se reserva el sitio: la lista no aparece de golpe empujando el resto de la pantalla.
-  if (isPending) return (
-      <div data-testid="primeros-pasos-cargando" aria-hidden>
-        <Skeleton className="h-64 rounded-2xl" />
+  const { data, isLoading } = usePrimerosPasos();
+  // Mientras llega la respuesta se reserva el sitio con la forma exacta de la lista (la misma tarjeta, invisible, con un fondo que late encima):
+  // al llegar la lista no se mueve nada de la pantalla.
+  if (isLoading)
+    return (
+      <div data-testid="primeros-pasos-cargando" aria-hidden className="relative">
+        <div className="invisible">
+          <Tarjeta data={{ visible: true, hechos: 0, total: PASO_IDS.length, pasos: PASO_IDS.map((id) => ({ id, hecho: false })) }} />
+        </div>
+        <Skeleton className="absolute inset-0 rounded-2xl" />
       </div>
     );
   if (!data?.visible) return null;
+  return <Tarjeta data={data} />;
+}
+
+const PASO_IDS = Object.keys(PASOS) as PasoId[];
+
+function Tarjeta({ data }: { data: { visible: boolean; hechos: number; total: number; pasos: { id: PasoId; hecho: boolean }[] } }) {
   const porcentaje = Math.round((data.hechos / data.total) * 100);
   return (
     <Card data-testid="primeros-pasos" aria-labelledby="primeros-pasos-titulo" role="region" className="overflow-hidden">

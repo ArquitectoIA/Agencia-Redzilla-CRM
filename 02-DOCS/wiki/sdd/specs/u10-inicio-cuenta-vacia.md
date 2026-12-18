@@ -54,8 +54,9 @@ Propietario y administrador de una cuenta nueva o incompleta, en celular (375 px
 - La pregunta se hace con la sesión ya guardada y la cuenta activa. Si el servidor tarda más de 1,5 s o falla, se entra a la Bandeja: ningún ingreso se bloquea ni falla por esta pregunta.
 - No cambia quién puede entrar ni a qué cuenta: solo la ruta de destino. Quien no tiene cuenta activa sigue sin poder entrar, y el equipo de la plataforma sigue yendo a Empresas.
 - Cada cuenta ve solo lo suyo (regla 7): no hay endpoint nuevo; se reutiliza el de C2, que ya prueba que otra cuenta recibe 403.
-- Una cuenta recién creada (correo, Google o Facebook) va a `/inicio` directamente, sin preguntar: nace incompleta.
-- Mientras la lista carga se pinta una reserva del mismo tamaño; para el asesor no se pide la lista ni se pinta reserva.
+- Una cuenta recién creada (correo, Google o Facebook) también pregunta al servidor: nace incompleta, así que entra a `/inicio`; quien ya tenía cuenta y entra por Facebook sigue la regla común (cuenta completa o asesor, a la Bandeja).
+- Mientras la lista carga se pinta una reserva del mismo tamaño; para el asesor no se pide la lista ni se pinta reserva, y si la consulta falla la reserva se quita de inmediato (sin reintentos). Sin sesión de cuenta activa tampoco hay reserva. Quien tiene la lista oculta (cuenta completa) ve un breve ajuste al llegar la respuesta en una carga en frío; es un costo aceptado.
+- La raíz `/` no espera más de 5 s a restaurar la sesión.
 - Celular: botones de al menos 44 px, nada se desplaza de lado, textos que bajan de línea, nada tapa la barra inferior, contraste AA y respuesta en menos de 400 ms (reglas 13 y 14).
 - `barras-por-defecto.spec.ts` y `primeros-pasos.spec.ts` siguen pasando.
 - Riesgo: nivel 2 en `rsc risk` por tocar archivos de ingreso (`auth`); necesita aprobación humana.
@@ -66,14 +67,14 @@ Playwright a 375 y 1366 px (`inicio-cuenta-vacia.spec.ts`): lista antes del salu
 ## Behaviour
 - Tras el ingreso por correo o por Google, con la sesión ya guardada, se pregunta por los primeros pasos y se entra a `/inicio` si faltan, o a la Bandeja si no. En el ingreso por correo la pregunta corre mientras suenan las animaciones.
 - La raíz `/` hace lo mismo: restaura la sesión, pregunta y redirige; sin sesión, la Bandeja pide ingresar como antes.
-- La cuenta recién creada entra a `/inicio` sin preguntar.
+- Al terminar el registro (correo, Google o Facebook) se aplica la misma regla: la cuenta nueva sale incompleta y entra a `/inicio`.
 - En el Resumen, la tarjeta va primero; con lista visible o aún cargando, el saludo se achica solo en pantallas menores a 768 px.
 
 ## Acceptance criteria
 1. Given un propietario de cuenta incompleta, When ingresa con correo o con Google, Then termina en `/inicio` con «Primeros pasos» visible.
 2. Given una cuenta recién creada por correo, Google o Facebook, When termina el registro, Then entra a `/inicio`.
 3. Given que abre `/` con la cuenta incompleta, Then va a `/inicio`; con la cuenta completa, a la Bandeja.
-4. Given que el servidor no contesta o falla al preguntar, When ingresa, Then entra a la Bandeja y el ingreso no falla.
+4. Given que el servidor no contesta, tarda más de 1,5 s o falla al preguntar, When ingresa (correo, Google o raíz), Then entra a la Bandeja y el ingreso no falla.
 5. Given un asesor, When ingresa o abre su Resumen, Then entra a la Bandeja y no ve ni pide la lista.
 6. Given 375 px, When se abre el Resumen con la lista, Then el saludo no muestra párrafo ni botones y el primer paso con su botón (≥ 44 px) se ve sin bajar.
 7. Given 1366 px, When se abre el Resumen con la lista, Then la lista está arriba del saludo y el saludo conserva sus botones.

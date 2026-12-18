@@ -30,7 +30,7 @@ export function HomePage() {
   const { data: today } = useTasks({ bucket: "today", mine: true });
   // U10 · Mientras la cuenta esté incompleta (o no se sepa aún), los primeros pasos van arriba de todo y en celular el saludo se achica para que quepan en la primera vista.
   const pasos = usePrimerosPasos(!isAdvisor);
-  const conPasos = !isAdvisor && (pasos.isPending || pasos.data?.visible === true);
+  const conPasos = !isAdvisor && (pasos.isLoading || pasos.data?.visible === true);
   const currency = account?.currency ?? "COP";
   const firstName = user?.name.split(" ")[0];
   // Recompensa variable: cada día un dato distinto y útil.
