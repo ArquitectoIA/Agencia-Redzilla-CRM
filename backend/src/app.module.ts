@@ -14,6 +14,7 @@ import { AuditModule } from './modules/audit/audit.service.js';
 import { EventsModule } from './modules/events/events.module.js';
 import { TenancyModule } from './modules/tenancy/tenancy.module.js';
 import { SignupModule } from './modules/signup/signup.module.js';
+import { GoogleAuthModule } from './modules/google-auth/google-auth.module.js';
 import { PlatformMailModule } from './infrastructure/mail/mail.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
@@ -56,6 +57,7 @@ import { RedzyModule } from './modules/redzy/redzy.module.js';
     AuthModule,
     TenancyModule,
     SignupModule,
+    GoogleAuthModule,
     UsersModule,
     IdentityModule,
     TagsModule,

@@ -81,6 +81,9 @@ services:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       AI_PLATFORM_DAILY_CAP: ${AI_PLATFORM_DAILY_CAP:-300}
       GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      # Ingreso con Google (A8): ID y secreto del cliente OAuth de Google Cloud. Sin los dos, «Continuar con Google» avisa que no está disponible.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       AI_DEFAULT_PROVIDER: ${AI_DEFAULT_PROVIDER:-mock}
       # Correo saliente (registro y «olvidé mi contraseña»). Sin usuario y contraseña, esas dos opciones quedan apagadas.
       SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}

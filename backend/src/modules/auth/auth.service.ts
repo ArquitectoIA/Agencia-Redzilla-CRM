@@ -47,7 +47,7 @@ export class AuthService {
   }
 
   /** Comprueba la contraseña con el bloqueo por intentos fallidos. */
-  private async checkPassword(user: { id: string; passwordHash: string; failedLoginAttempts: number; lockedUntil: Date | null } | null, password: string, rechazo: string) {
+  private async checkPassword(user: { id: string; passwordHash: string | null; failedLoginAttempts: number; lockedUntil: Date | null } | null, password: string, rechazo: string) {
     // Siempre verificamos (hash ficticio si no hay usuario) antes de decidir.
     const valid = await this.passwords.verify(password, user?.passwordHash);
 
@@ -112,6 +112,10 @@ export class AuthService {
     }
     // Quien ya tiene usuario debe demostrar que es esa persona: el enlace lo conoce también quien invita.
     const conocido = await findUserByEmail(this.prisma, invitation.email);
+    // A8 · Quien entra solo con Google no tiene contraseña que escribir: no se cuenta como intento fallido (la acercaría al bloqueo) y se le dice cómo seguir.
+    if (conocido && conocido.passwordHash === null) {
+      throw new UnauthorizedException('Tu cuenta entra con Google y todavía no tiene contraseña. Créala desde «Perfil» o con «¿Olvidaste tu contraseña?» y vuelve a abrir esta invitación.');
+    }
     if (conocido) await this.checkPassword(conocido, input.password, 'Ya tienes una cuenta en Redzy: escribe tu contraseña de siempre para unirte.');
     const passwordHash = await this.passwords.hash(input.password);
     const user = await this.prisma.$transaction(async (tx) => {
@@ -150,6 +154,9 @@ export class AuthService {
         avatarUrl: true,
         isPlatformAdmin: true,
         bienvenidaVistaAt: true,
+        // Solo para saber si tiene contraseña y si entra con Google: el hash nunca sale de aquí.
+        passwordHash: true,
+        identities: { select: { provider: true } },
         memberships: {
           where: { isActive: true },
           select: {
@@ -185,6 +192,8 @@ export class AuthService {
       avatarUrl: user.avatarUrl,
       isPlatformAdmin: user.isPlatformAdmin,
       bienvenidaVista: user.bienvenidaVistaAt !== null,
+      tienePassword: user.passwordHash !== null,
+      conGoogle: user.identities.some((i) => i.provider === 'google'),
       accounts: conTelefono(accounts, lineas).map((a) => ({ ...a, grupoSoporteUrl: grupos.get(a.id) ?? null })),
       agencies: user.agencyMemberships.map((a) => a.agency),
     };

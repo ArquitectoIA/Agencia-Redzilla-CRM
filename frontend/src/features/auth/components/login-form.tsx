@@ -16,7 +16,10 @@ import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 import { authService } from "../api/auth.service";
 import { mensajeDeError } from "../mensaje-de-error";
-import { IconoFacebook, IconoGoogle } from "./canal-icons";
+import { destinoDeEntrada } from "../google";
+import { useAvisoDeGoogle } from "../use-aviso-de-google";
+import { BotonGoogle } from "./boton-google";
+import { IconoFacebook } from "./canal-icons";
 import { useSession } from "../store/session.store";
 
 const schema = z.object({
@@ -56,6 +59,7 @@ export function LoginForm() {
   const [msgRec, setMsgRec] = useState<string | null>(null);
   const [enviandoRec, setEnviandoRec] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null); // [C-5] aviso de los accesos que aún no están conectados
+  const avisoGoogle = useAvisoDeGoogle(); // A8 · si Google devolvió un problema (negó el permiso, falló…)
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
 
   useEffect(
@@ -88,7 +92,12 @@ export function LoginForm() {
         // Todo lo que tarda se adelanta mientras corren las animaciones (unos 2,6 s), para que al abrirse las puertas la Bandeja ya esté lista:
         // la sesión se guarda ya, la sección se precarga (en desarrollo, pidiéndola para que se compile) y se piden los chats sin responder.
         const tieneCuentas = res.user.accounts.length > 0;
-        const destino = tieneCuentas ? "/bandeja" : "/admin/empresas";
+        // Quien no tiene ninguna cuenta ni es del equipo de la plataforma no tiene a dónde entrar: antes caía en el panel de empresas.
+        const destino = destinoDeEntrada(res.user);
+        if (!destino) {
+          void authService.logout().catch(() => undefined);
+          throw new Error("Tu usuario todavía no tiene ninguna cuenta activa. Pide a quien te invitó que te la active.");
+        }
         setSession(res.accessToken, res.user);
         router.prefetch(destino);
         if (process.env.NODE_ENV === "development") void fetch(destino).catch(() => null);
@@ -250,11 +259,15 @@ export function LoginForm() {
         <div className="mb-3 flex items-center gap-3 text-xs text-zinc-400">
           <span className="h-px flex-1 bg-zinc-200" /> <span className="login-aviso max-w-[16rem] text-center">{aviso ?? "o ingresa con"}</span> <span className="h-px flex-1 bg-zinc-200" />
         </div>
-        <div className="grid grid-cols-3 gap-2">
-          {[
-            { n: "Google", i: <IconoGoogle className="size-5" /> },
-            { n: "Facebook", i: <IconoFacebook className="size-5" /> },
-          ].map((p) => (
+        {/* A8 · Google ya entra de verdad: es un enlace que abre el selector de cuentas de Google */}
+        <BotonGoogle origen="login" className="mb-2" />
+        {avisoGoogle ? (
+          <p role="alert" className="mb-2 rounded-md bg-danger/10 px-2 py-1.5 text-xs leading-4 break-words text-danger">
+            {avisoGoogle}
+          </p>
+        ) : null}
+        <div className="grid grid-cols-2 gap-2">
+          {[{ n: "Facebook", i: <IconoFacebook className="size-5" /> }].map((p) => (
             <button
               key={p.n}
               type="button"

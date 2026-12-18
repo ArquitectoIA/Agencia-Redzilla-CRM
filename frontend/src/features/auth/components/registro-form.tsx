@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/primitives";
 import { authService } from "../api/auth.service";
 import { mensajeDeError } from "../mensaje-de-error";
+import { useAvisoDeGoogle } from "../use-aviso-de-google";
 import { AccesoMarco, BOTON_ACCESO, CAMPO_ACCESO, ENLACE_ACCESO } from "./acceso-marco";
+import { BotonGoogle } from "./boton-google";
 
 const schema = z.object({
   businessName: z.string().trim().min(2, "Escribe el nombre de tu negocio").max(80, "El nombre es demasiado largo"),
@@ -24,6 +26,7 @@ export function RegistroForm() {
   const [enviado, setEnviado] = useState<Values | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reenvio, setReenvio] = useState<"listo" | "enviando" | "hecho">("listo");
+  const avisoGoogle = useAvisoDeGoogle();
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { businessName: "", email: "", password: "" } });
 
   const onSubmit = form.handleSubmit(async (values) => {
@@ -87,6 +90,12 @@ export function RegistroForm() {
   const { errors, isSubmitting } = form.formState;
   return (
     <AccesoMarco conRedzy titulo="Crea tu cuenta" subtitulo="Atiende tus chats en minutos.">
+      {/* A8 · Si Google devolvió un problema, se dice arriba, antes del formulario */}
+      {avisoGoogle ? (
+        <p role="alert" className="mb-2 rounded-md bg-danger/10 px-2 py-1.5 text-left text-xs leading-4 break-words text-danger">
+          {avisoGoogle}
+        </p>
+      ) : null}
       <form onSubmit={onSubmit} noValidate className="space-y-2 text-left">
         <Field label="Nombre del negocio">
           <Input type="text" aria-label="Nombre del negocio" autoComplete="organization" enterKeyHint="next" className={CAMPO_ACCESO} {...form.register("businessName")} />
@@ -105,6 +114,11 @@ export function RegistroForm() {
           Crear cuenta
         </Button>
       </form>
+      {/* A8 · Con Google no hay contraseña ni correo de confirmación: solo falta el nombre del negocio. Va debajo del formulario para que «Crear cuenta» siga a la vista con el teclado abierto. */}
+      <div className="my-2 flex items-center gap-3 text-xs text-zinc-600">
+        <span aria-hidden className="h-px flex-1 bg-zinc-200" /> o <span aria-hidden className="h-px flex-1 bg-zinc-200" />
+      </div>
+      <BotonGoogle origen="registro" />
       <Link href="/login" className={ENLACE_ACCESO}>
         Ya tengo cuenta
       </Link>
