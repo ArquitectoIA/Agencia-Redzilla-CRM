@@ -89,10 +89,13 @@ Desde el VPS: `docker exec <contenedor-redzilla-db> pg_dump -U redzy redzy | gzi
 
 ## Ingreso con Facebook
 
-Usa la misma aplicación de Meta que la conexión de WhatsApp: no hay variables nuevas (`META_APP_ID` y `META_APP_SECRET` ya llegan a la API).
+Usa **una aplicación de Meta propia**, de tipo **Consumidor**, aparte de la de WhatsApp. La de WhatsApp es de tipo Negocios y usa «Inicio de sesión con Facebook para empresas»: ante este inicio de sesión sencillo, Meta responde «Parece que esta aplicación no está disponible. Necesita al menos un permiso admitido».
 
-1. En developers.facebook.com, en esa aplicación, agregar el producto **Inicio de sesión con Facebook** (el flujo web). En «URI de redireccionamiento de OAuth válidos» poner `https://<DOMAIN>/api/auth/facebook/callback`.
-2. En Configuración básica: URL de la política de privacidad `https://<DOMAIN>/privacidad` y URL de instrucciones para eliminar datos `https://<DOMAIN>/privacidad#eliminacion`.
-3. Los permisos `public_profile` y `email` no piden revisión de Meta; con la aplicación en modo «Desarrollo» solo entran quienes tengan rol en ella. Para abrirla al público hay que pasarla a «Activo».
-4. **Redeploy** y probar con una cuenta de Facebook. El código de 6 números sale por correo: necesita el correo saliente (SMTP) configurado.
-5. Dar permiso a Facebook y conectar WhatsApp siguen siendo dos permisos distintos: son pantallas diferentes de Meta y no se pueden unir.
+Variables nuevas, opcionales, en las variables de entorno de Dokploy: `FACEBOOK_LOGIN_APP_ID` (el identificador de la app; no es secreto) y `FACEBOOK_LOGIN_APP_SECRET` (la clave secreta; sí lo es). Van las dos juntas: con una sola, el ingreso queda sin configurar y no se mezcla con la aplicación de WhatsApp. Si no se ponen ninguna, el ingreso intenta con `META_APP_ID` y `META_APP_SECRET`.
+
+1. En developers.facebook.com, **Crear app**, caso de uso **Autenticar y solicitar datos de usuarios con el inicio de sesión con Facebook**. Los permisos `public_profile` y `email` quedan en «Listo para la prueba».
+2. En **Inicio de sesión con Facebook → Configuración**: activar «Inicio de sesión del cliente de OAuth» y «Inicio de sesión de OAuth web», y en «URI de redireccionamiento de OAuth válidos» poner `https://<DOMAIN>/api/auth/facebook/callback`.
+3. En Configuración básica: URL de la política de privacidad `https://<DOMAIN>/privacidad`, URL de instrucciones para eliminar datos `https://<DOMAIN>/privacidad#eliminacion`, dominio de la app `<DOMAIN>`, una categoría y el ícono (1024 × 1024).
+4. Copiar el identificador y la clave secreta de esa aplicación a `FACEBOOK_LOGIN_APP_ID` y `FACEBOOK_LOGIN_APP_SECRET`. **Redeploy** y probar con una cuenta de Facebook. El código de 6 números sale por correo: necesita el correo saliente (SMTP) configurado.
+5. Con la aplicación en modo «Desarrollo» solo entran quienes tengan rol en ella (Roles de la app). `email` empieza con acceso estándar: para que cualquier persona entre con su correo hace falta pedir el acceso avanzado y pasar la aplicación a «Activo».
+6. Dar permiso a Facebook y conectar WhatsApp siguen siendo dos permisos distintos, de dos aplicaciones distintas: no se pueden unir.

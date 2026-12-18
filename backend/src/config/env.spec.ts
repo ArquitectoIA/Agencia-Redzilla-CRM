@@ -67,6 +67,25 @@ describe('parseEnv: secreto de firma de Meta (A4, A5)', () => {
   });
 });
 
+describe('parseEnv: aplicación de Meta propia del ingreso con Facebook (A9)', () => {
+  it('sin las variables propias quedan vacías (el ingreso usa entonces la aplicación de WhatsApp)', () => {
+    const parsed = parseEnv(base);
+    expect(parsed.FACEBOOK_LOGIN_APP_ID).toBe('');
+    expect(parsed.FACEBOOK_LOGIN_APP_SECRET).toBe('');
+  });
+
+  it('se guardan sin espacios sobrantes, y un valor de solo espacios cuenta como vacío', () => {
+    const parsed = parseEnv({ ...base, FACEBOOK_LOGIN_APP_ID: ' 2318750079049031 ', FACEBOOK_LOGIN_APP_SECRET: ' s3cret ' });
+    expect(parsed.FACEBOOK_LOGIN_APP_ID).toBe('2318750079049031');
+    expect(parsed.FACEBOOK_LOGIN_APP_SECRET).toBe('s3cret');
+    expect(parseEnv({ ...base, FACEBOOK_LOGIN_APP_ID: '   ', FACEBOOK_LOGIN_APP_SECRET: '   ' }).FACEBOOK_LOGIN_APP_ID).toBe('');
+  });
+
+  it('un identificador mal pegado (comillas o letras) no impide arrancar la API', () => {
+    expect(() => parseEnv({ ...base, FACEBOOK_LOGIN_APP_ID: '"123abc"' })).not.toThrow();
+  });
+});
+
 describe('parseEnv: tope de la API pública (C7)', () => {
   it('por defecto son 120 peticiones por minuto', () => {
     expect(parseEnv({ ...base }).API_RATE_LIMIT_PER_MINUTE).toBe(120);

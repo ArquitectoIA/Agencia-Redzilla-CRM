@@ -52,6 +52,31 @@ describe('Cliente real de Facebook (A9)', () => {
     expect(await new FacebookOAuthClient().fetchProfile('malo')).toBeNull();
   });
 
+  it('con aplicación propia para el ingreso, usa su identificador y su secreto y no los de WhatsApp', async () => {
+    con({ NODE_ENV: 'production', FACEBOOK_LOGIN_APP_ID: '999', FACEBOOK_LOGIN_APP_SECRET: 'secreto-ingreso' });
+    const cliente = new FacebookOAuthClient();
+    expect(cliente.isConfigured()).toBe(true);
+    expect(new URL(cliente.authorizationUrl({ state: 's' })).searchParams.get('client_id')).toBe('999');
+    const pedidos: { url: string; init?: RequestInit }[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      pedidos.push({ url: String(url as string), init });
+      return new Response(JSON.stringify(String(url as string).includes('/me') ? { id: '1', name: 'Ana' } : { access_token: 'tk' }), { status: 200 });
+    });
+    await cliente.fetchProfile('codigo');
+    const cuerpo = pedidos[0]!.init!.body as URLSearchParams;
+    expect(cuerpo.get('client_id')).toBe('999');
+    expect(cuerpo.get('client_secret')).toBe('secreto-ingreso');
+    expect(new URL(pedidos[1]!.url).searchParams.get('appsecret_proof')).toBe(createHmac('sha256', 'secreto-ingreso').update('tk').digest('hex'));
+    expect(JSON.stringify(pedidos)).not.toContain('secreto-meta');
+  });
+
+  it('el identificador propio no se mezcla con el secreto de WhatsApp: con uno solo de los dos propios, no está configurado', () => {
+    con({ FACEBOOK_LOGIN_APP_ID: '999', FACEBOOK_LOGIN_APP_SECRET: '' });
+    expect(new FacebookOAuthClient().isConfigured()).toBe(false);
+    con({ FACEBOOK_LOGIN_APP_ID: '', FACEBOOK_LOGIN_APP_SECRET: 'solo-secreto' });
+    expect(new FacebookOAuthClient().isConfigured()).toBe(false);
+  });
+
   it('fuera de producción sí usa el Facebook de pruebas, y sin la aplicación de Meta no está configurado', () => {
     con();
     const cliente = new FacebookOAuthClient();
