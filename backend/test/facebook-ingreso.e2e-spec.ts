@@ -175,6 +175,12 @@ describe('Ingreso con Facebook (A9)', () => {
       expect(cookieDe(res, 'redzy_facebook')).toMatch(/Expires=Thu, 01 Jan 1970/);
     });
 
+    it('la cookie de la ida se borra también cuando la vuelta sale bien', async () => {
+      const res = await volver(persona('cookie-ok'));
+      expect(res.status).toBe(302);
+      expect(cookieDe(res, 'redzy_facebook')).toMatch(/Expires=Thu, 01 Jan 1970/);
+    });
+
     it('la vuelta siempre termina en una pantalla de Redzy, venga lo que venga en la dirección', async () => {
       const malas = { redirect: 'https://evil.example', next: 'https://evil.example', from: 'https://evil.example', redirect_uri: '//evil.example' };
       for (const res of [await volver(persona('destino-1'), { query: malas }), await volver(null, { query: malas })]) {
@@ -278,6 +284,27 @@ describe('Ingreso con Facebook (A9)', () => {
       await post('/auth/facebook/confirm', { token, code: bueno }).expect(400);
     });
 
+    it('con 4 intentos malos el código bueno todavía sirve (el tope es exactamente 5)', async () => {
+      const { token } = await pendiente('cuatro-malos');
+      const email = correoDe('cuatro-malos');
+      await post('/auth/facebook/code', { token, email, businessName: 'Negocio' }).expect(200);
+      const bueno = await ultimoCodigo(email);
+      const malo = bueno === '000000' ? '111111' : '000000';
+      for (let i = 0; i < 4; i++) await post('/auth/facebook/confirm', { token, code: malo }).expect(400);
+      await post('/auth/facebook/confirm', { token, code: bueno }).expect(200);
+    });
+
+    it('el correo en mayúsculas cuenta como el mismo buzón para el tope de 3 códigos', async () => {
+      const email = correoDe('mayus');
+      const variantes = [email, email.toUpperCase(), email.replace(marca, marca.toUpperCase()), email, email.toUpperCase()];
+      for (let i = 0; i < variantes.length; i++) {
+        const { token } = await pendiente(`mayus-${i}`);
+        await post('/auth/facebook/code', { token, email: variantes[i]!, businessName: 'Negocio' }).expect(200);
+      }
+      await new Promise((r) => setTimeout(r, 600));
+      expect(buzon.filter({ to: email }).length).toBeLessThanOrEqual(3);
+    });
+
     it('volver a entrar con Facebook no reinicia los topes: el mismo correo no recibe más de 3 códigos ni da más intentos', async () => {
       const email = correoDe('reinicio');
       const perfil = persona('reinicio', { email });
@@ -295,6 +322,16 @@ describe('Ingreso con Facebook (A9)', () => {
       expect(vivas.reduce((t, f) => t + f.sends, 0)).toBe(3);
     });
 
+    it('diez peticiones a la vez con el mismo enlace y el mismo correo no pasan de 3 códigos', async () => {
+      const { token } = await pendiente('a-la-vez');
+      const email = correoDe('a-la-vez');
+      await Promise.all(Array.from({ length: 10 }, () => post('/auth/facebook/code', { token, email, businessName: 'Negocio' }, '10.8.8.8').catch(() => undefined)));
+      await new Promise((r) => setTimeout(r, 800));
+      expect(buzon.filter({ to: email }).length).toBeLessThanOrEqual(3);
+      const filas = await prisma.pendingFacebookSignup.findMany({ where: { email } });
+      expect(filas.reduce((t, f) => t + f.sends, 0)).toBeLessThanOrEqual(3);
+    });
+
     it('cambiar el correo no borra lo ya mandado al anterior', async () => {
       const { token } = await pendiente('cambia-correo');
       const a = correoDe('cambia-a');
@@ -302,6 +339,9 @@ describe('Ingreso con Facebook (A9)', () => {
       await post('/auth/facebook/code', { token, email: correoDe('cambia-b'), businessName: 'Negocio' }).expect(200);
       const delA = await prisma.pendingFacebookSignup.findMany({ where: { email: a } });
       expect(delA.reduce((t, f) => t + f.sends, 0)).toBe(1);
+      // Y al correo nuevo solo se le cuenta lo que se le mandó a él.
+      const delB = await prisma.pendingFacebookSignup.findMany({ where: { email: correoDe('cambia-b') } });
+      expect(delB.reduce((t, f) => t + f.sends, 0)).toBe(1);
     });
 
     it('un código vencido no sirve', async () => {
@@ -410,6 +450,29 @@ describe('Ingreso con Facebook (A9)', () => {
       expect((await prisma.user.findUniqueOrThrow({ where: { id: usuario.id } })).passwordHash).toBe('hash');
     });
 
+    it('quien ya tiene cuenta: el código se gasta una sola vez, también con dos peticiones a la vez', async () => {
+      const email = correoDe('unir-una-vez');
+      const usuario = await prisma.user.create({ data: { email, name: 'Ya existía', passwordHash: 'hash' } });
+      const { perfil, token } = await pendiente('unir-una-vez');
+      await post('/auth/facebook/code', { token, email, businessName: 'Ignorado' }).expect(200);
+      const code = await ultimoCodigo(email);
+      const [a, b] = await Promise.all([post('/auth/facebook/confirm', { token, code }), post('/auth/facebook/confirm', { token, code })]);
+      expect([a.status, b.status].sort((x, y) => x - y)).toEqual([200, 400]);
+      await post('/auth/facebook/confirm', { token, code }).expect(400);
+      expect(await prisma.authIdentity.count({ where: { userId: usuario.id, provider: 'facebook', subject: perfil.id as string } })).toBe(1);
+    });
+
+    it('entrar con Facebook (con código) reinicia el bloqueo por contraseñas fallidas, igual que Google', async () => {
+      const email = correoDe('bloqueado');
+      const usuario = await prisma.user.create({ data: { email, name: 'Bloqueado', passwordHash: 'hash', failedLoginAttempts: 7, lockedUntil: new Date(Date.now() + 3_600_000) } });
+      const { token } = await pendiente('bloqueado');
+      await post('/auth/facebook/code', { token, email, businessName: 'Ignorado' }).expect(200);
+      await post('/auth/facebook/confirm', { token, code: await ultimoCodigo(email) }).expect(200);
+      const despues = await prisma.user.findUniqueOrThrow({ where: { id: usuario.id } });
+      expect(despues.failedLoginAttempts).toBe(0);
+      expect(despues.lockedUntil).toBeNull();
+    });
+
     it('si esa cuenta ya está unida a OTRA cuenta de Facebook, no se le da acceso a quien llega ahora', async () => {
       const dueno = await crearCuenta('dueno-fb');
       const { token } = await pendiente('impostor');
@@ -434,6 +497,19 @@ describe('Ingreso con Facebook (A9)', () => {
         const ajeno = await post('/auth/login', { email, password: 'Redzy2026!' }).expect(200);
         await leer(ajeno.body.accessToken as string, idA).expect(403);
       }
+    });
+
+    it('pedir el código y confirmarlo tienen tope por minuto desde una misma dirección', async () => {
+      const fija = '10.251.251.251';
+      const falso = { token: 'inventado-inventado-inventado' };
+      const codigos: number[] = [];
+      const confirmaciones: number[] = [];
+      for (let i = 0; i < 25; i++) {
+        codigos.push((await post('/auth/facebook/code', { ...falso, email: correoDe('x'), businessName: 'Negocio' }, fija)).status);
+        confirmaciones.push((await post('/auth/facebook/confirm', { ...falso, code: '123456' }, '10.252.252.252')).status);
+      }
+      expect(codigos).toContain(429);
+      expect(confirmaciones).toContain(429);
     });
 
     it('los pasos con enlace tienen tope por minuto desde una misma dirección', async () => {

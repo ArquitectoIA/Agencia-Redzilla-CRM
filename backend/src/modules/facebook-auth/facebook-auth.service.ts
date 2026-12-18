@@ -91,17 +91,22 @@ export class FacebookAuthService {
   /** Manda el código al correo que escribió la persona. La respuesta no dice si ese correo ya tiene cuenta. */
   async sendCode(input: CodeInput): Promise<void> {
     this.mail.assertEnabled();
-    const p = await this.findPending(input.token);
-    if (p.sends >= MAX_CODIGOS) throw new HttpException('Ya te mandamos varios códigos. Espera unos minutos y entra con Facebook otra vez.', HttpStatus.TOO_MANY_REQUESTS);
+    await this.findPending(input.token); // enlace inventado o vencido: se rechaza antes de tocar nada
 
     const codigo = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    // Primero el candado del correo y luego el del enlace (siempre en ese orden): todo lo que sigue se lee y se escribe ya bajo candado,
+    // así peticiones simultáneas se ven entre sí y no se saltan los topes.
     const enviar = await deAUno(this.prisma, `facebook:${input.email}`, async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`facebook-enlace:${input.token}`}))`;
+      const p = await tx.pendingFacebookSignup.findFirst({ where: { tokenHash: this.crypto.sha256(input.token), expiresAt: { gt: new Date() } } });
+      if (!p) throw new BadRequestException(ENLACE_INVALIDO);
+      const mismoCorreo = p.email === input.email;
+      if (mismoCorreo && p.sends >= MAX_CODIGOS) throw new HttpException('Ya te mandamos varios códigos. Espera unos minutos y entra con Facebook otra vez.', HttpStatus.TOO_MANY_REQUESTS);
       // Que nadie llene el buzón de otra persona: tope de códigos por correo entre todos los ingresos vivos.
       const vivos = await tx.pendingFacebookSignup.aggregate({ _sum: { sends: true }, where: { email: input.email, expiresAt: { gt: new Date() }, id: { not: p.id } } });
-      const gastados = (vivos._sum.sends ?? 0) + (p.email === input.email ? p.sends : 0);
-      if (gastados >= MAX_CORREOS_POR_VENTANA) return false;
+      if ((vivos._sum.sends ?? 0) + (mismoCorreo ? p.sends : 0) >= MAX_CORREOS_POR_VENTANA) return false;
       // Cambiar de correo no borra lo ya mandado al anterior: queda una fila inerte (sin enlace ni código) que sigue contando.
-      if (p.email && p.email !== input.email && p.sends > 0) {
+      if (p.email && !mismoCorreo && p.sends > 0) {
         await tx.pendingFacebookSignup.create({
           data: { subject: p.subject, name: p.name, email: p.email, sends: p.sends, attempts: p.attempts, tokenHash: this.crypto.sha256(this.crypto.randomToken()), expiresAt: p.expiresAt },
         });
@@ -113,7 +118,8 @@ export class FacebookAuthService {
           businessName: input.businessName,
           codeHash: this.codeHash(input.token, codigo),
           codeExpiresAt: new Date(Date.now() + VIGENCIA_CODIGO_MS),
-          sends: { increment: 1 },
+          // Los envíos son los de ESTE correo: al cambiar de correo se empieza de cero (lo del anterior quedó en la fila inerte).
+          sends: mismoCorreo ? { increment: 1 } : 1,
           attempts: 0,
         },
       });
