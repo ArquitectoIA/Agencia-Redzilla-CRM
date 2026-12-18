@@ -139,11 +139,11 @@ test.describe("Ayuda por WhatsApp", () => {
 test.describe("Ayuda al conectar un canal (propietario)", () => {
   test.use({ rol: "propietario" });
 
-  test("la ventana «Conectar un canal» trae su propio enlace de ayuda", async ({ app }) => {
+  test("la ventana «Conectar WhatsApp» trae su propio enlace de ayuda", async ({ app }) => {
     await abrir(app, "/ajustes");
     await app.getByRole("main").getByRole("button", { name: "Canales", exact: true }).click();
-    await app.getByRole("main").getByRole("button", { name: /Conectar (un )?canal/ }).first().click();
-    const ventana = app.getByRole("dialog", { name: "Conectar un canal" });
+    await app.getByRole("main").getByRole("button", { name: "Conectar WhatsApp" }).first().click();
+    const ventana = app.getByRole("dialog", { name: "Conectar WhatsApp" });
     await esElEnlaceDeAyuda(ventana.getByRole("link", { name: "¿Necesitas ayuda para conectar?" }), nombreDeCuenta("propietario"));
   });
 });
