@@ -18,6 +18,24 @@ branch: feat/a9-ingreso-facebook
 ## Problem & why
 El botón «Facebook» del ingreso solo dice «muy pronto». Quien tiene Facebook en el teléfono tiene que inventarse otra contraseña.
 
+## Cost of not building it
+Más abandono al crear la cuenta, sobre todo en celular: quien usa Facebook tiene que inventar otra contraseña. El plan de la etapa 01 (M1) lo promete.
+
+## The cheapest alternative
+Dejar solo correo y contraseña y Google (A8). No cumple la ficha A9 ni el caso de uso «entrar con mi Facebook».
+
+## Users & context
+Dueños de negocio, muchos desde el celular, que ya tienen Facebook en el teléfono y ya usan Meta para WhatsApp.
+
+## What the user can do
+Tocar «Continuar con Facebook» en el ingreso o en el registro, dar permiso a Redzy en Facebook (solo nombre y correo), escribir o confirmar su correo y el nombre del negocio la primera vez, y poner el código de 6 números que llega a ese correo. Las veces siguientes entra con un toque.
+
+## What result they get
+Dentro de su cuenta (nueva, en prueba de 5 días, o la que ya tenía con ese correo), sin escribir contraseña.
+
+## How it proves it
+Vitest (unidades y e2e contra base propia, con un Facebook falso; con pruebas de que una cuenta no entra a otra) y Playwright a 375 px y 1366 px con un Facebook falso que levanta la propia prueba. La pantalla de permiso de Facebook y abrir su app en el teléfono son de Facebook y no se prueban en automático.
+
 ## Goals
 - Crear la cuenta o entrar con Facebook sin escribir contraseña.
 - Si el correo ya tiene cuenta, entrar a esa; nunca crear otra.
@@ -26,6 +44,9 @@ El botón «Facebook» del ingreso solo dice «muy pronto». Quien tiene Faceboo
 ## Non-goals
 - Ingreso con Apple, desvincular Facebook, cambiar el correo de una cuenta.
 - «Dar permiso una sola vez» junto con WhatsApp: no es posible (ver abajo).
+
+## Out of scope
+Ingreso con Apple, desvincular Facebook, cambiar el correo de una cuenta, aviso automático de eliminación de datos de Meta.
 
 ## What it must respect
 Constitución 3, 5, 7, 9, 10, 13 y 14. Cada cuenta ve solo sus datos. Estándar de celular. Autenticación y migración: aprobación humana antes de fusionar.
@@ -52,3 +73,9 @@ Ingreso con Facebook y conexión de WhatsApp usan la misma aplicación de Meta, 
 - Given un `state` ajeno, un código equivocado (5 veces), vencido o un enlace usado/inventado, Then no entra; dos peticiones a la vez crean una sola cuenta.
 - Given otra cuenta, When intenta leer la creada con Facebook, Then recibe 403 (y a la inversa).
 - Given 375 px y 1366 px, Then nada se desplaza de lado, lo táctil mide al menos 44 px y el botón principal queda a la vista.
+
+## Points to clarify
+- **decisión tomada** — código por correo y no enlace, y siempre (incluso si Facebook da correo): Facebook no dice si el correo está verificado. Aprobada por la persona responsable el 2026-12-18.
+- **suposición tomada** — los topes (3 códigos y 5 intentos por correo cada 15 minutos) bastan frente a 1.000.000 de códigos; el mismo nivel que el registro por correo. *Riesgo:* bajo; con más tráfico se lleva a Redis.
+- **decisión diferida** — pasar la app de Meta a «Activo» y registrar la dirección de retorno (la persona responsable).
+- **decisión diferida** — si quien entra con Facebook debe ver su estado en «Perfil» (hoy solo Google).
