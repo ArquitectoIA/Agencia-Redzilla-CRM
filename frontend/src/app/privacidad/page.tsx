@@ -61,6 +61,7 @@ export default function PrivacyPage() {
           items={[
             "Usuarios de la plataforma: nombre, correo, empresa, función, contraseña (guardada únicamente como huella irreversible) y registros de actividad y seguridad.",
             "Ingreso con Google: si la persona elige «Continuar con Google», Google nos entrega su nombre, su correo (que Google ya verificó) y un identificador de su cuenta de Google. Solo los usamos para crear su cuenta o reconocerla al volver a entrar; no recibimos su contraseña de Google ni leemos su correo, contactos o archivos.",
+            "Ingreso con Facebook: si la persona elige «Continuar con Facebook», Facebook nos entrega su nombre, un identificador de su cuenta de Facebook y, si lo tiene, su correo. Como Facebook no garantiza que ese correo sea verificado, lo confirmamos con un código que enviamos a ese buzón antes de crear o unir una cuenta. No leemos sus publicaciones, amigos ni mensajes, y solo pedimos los permisos de nombre y correo.",
             "Contactos de las empresas: nombre, número de teléfono, nombre de usuario o identificador del canal, correo si se registra, etiquetas, notas, oportunidades y tareas de seguimiento.",
             "Conversaciones: contenido de los mensajes, fecha y hora, y estados de envío, entrega y lectura.",
             "Origen del contacto: si la persona llega desde un anuncio o un enlace, la información de esa referencia (por ejemplo, el anuncio y su identificador de clic).",
@@ -98,6 +99,7 @@ export default function PrivacyPage() {
             "Proveedores de alojamiento e infraestructura que mantienen el servicio en funcionamiento.",
             "Proveedores de inteligencia artificial (como Anthropic, OpenAI, Google u OpenRouter), cuando las funciones de inteligencia artificial están en uso.",
             "Google, para el ingreso con «Continuar con Google»: al elegirlo, la persona sale a Google para identificarse y vuelve a Redzy; Google trata esos datos según su propia política.",
+            "Meta (Facebook), para el ingreso con «Continuar con Facebook»: al elegirlo, la persona sale a Facebook para identificarse y vuelve a Redzy; Meta trata esos datos según su propia política. Este permiso es aparte del de la conexión de WhatsApp.",
             "Google Maps, para convertir en un punto del mapa la dirección y la ciudad que un usuario escribe al enviar una ubicación. Solo la dirección y la ciudad escritas viajan a Google: no se envía el nombre, el teléfono ni la conversación de la persona. Si lo que se escribe es el domicilio de alguien, ese texto sí llega a Google.",
             "Autoridades, cuando una norma o una orden válida lo exija.",
           ]}
@@ -126,6 +128,9 @@ export default function PrivacyPage() {
           Escribe a {mail} con el asunto «Eliminación de datos», indicando tu nombre, el número o usuario con el que escribiste y la empresa con la que conversaste. Podremos pedirte
           confirmar que la información es tuya. Eliminaremos los datos, salvo los que debamos conservar por obligación legal. Si Redzilla actúa como encargada, trasladaremos la
           solicitud a la empresa responsable.
+        </p>
+        <p>
+          Si entraste con Facebook, escribe al mismo correo con el asunto «Eliminación de datos» y dinos el correo de tu cuenta: borramos tu cuenta y el identificador de Facebook que guardamos. También puedes quitar el permiso a Redzy en la configuración de tu Facebook, en «Apps y sitios web».
         </p>
       </Section>
 

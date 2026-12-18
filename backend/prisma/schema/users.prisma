@@ -182,3 +182,28 @@ model PendingGoogleSignup {
   @@index([email])
   @@index([expiresAt])
 }
+
+/// A9 · Alguien entró con Facebook por primera vez. La cuenta no existe (ni se une a otra) hasta que demuestra su correo con un
+/// código de 6 dígitos que llega a ese buzón: Facebook no dice si el correo está verificado. De un solo uso y corta vida.
+/// El código se guarda mezclado con la llave del enlace, que no se guarda: con la base sola no se puede adivinar.
+model PendingFacebookSignup {
+  id            String    @id @default(cuid())
+  subject       String
+  name          String
+  /// Correo que Facebook entregó, solo para rellenar el campo; puede no haber.
+  facebookEmail String?
+  /// Correo al que se mandó el código.
+  email         String?
+  businessName  String?
+  tokenHash     String    @unique
+  codeHash      String?
+  /// Códigos mandados y códigos probados: tope para que nadie llene un buzón ni adivine el número.
+  sends         Int       @default(0)
+  attempts      Int       @default(0)
+  codeExpiresAt DateTime?
+  expiresAt     DateTime
+  createdAt     DateTime  @default(now())
+
+  @@index([email])
+  @@index([expiresAt])
+}
