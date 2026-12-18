@@ -1,11 +1,12 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/primitives";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { useActiveAccount } from "@/features/auth/store/session.store";
+import { useMarcarIaRevisada } from "@/features/ayuda/hooks/use-ayuda";
 import { useAgentConfig, useAgentMutations, useAiUsage } from "../hooks/use-ai-agent";
 import type { AgentConfig, AgentConfigUpdate } from "../api/ai-agent.service";
 import { EntrenamientoCard } from "./entrenamiento-card";
@@ -22,6 +23,11 @@ const EDITAN = ["OWNER", "ADMIN"];
 
 export function AiAgentPage() {
   const account = useActiveAccount();
+  // C2 · Abrir esta pantalla cumple «revisar la IA» y «conocer a Redzy» en los primeros pasos.
+  const { pendiente, marcar, enCurso } = useMarcarIaRevisada();
+  useEffect(() => {
+    if (pendiente && !enCurso) marcar();
+  }, [pendiente, enCurso, marcar]);
   if (account && !VEN_CONFIGURACION.includes(account.role)) {
     // Un asesor no ve instrucciones, llaves ni consumo: solo el entrenamiento, que es lo que se abrió a todos.
     return (

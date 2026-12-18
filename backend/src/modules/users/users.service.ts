@@ -57,6 +57,13 @@ export class UsersService {
     return this.prisma.membership.findMany({ where: { accountId, isActive: true }, select: { userId: true, role: true } });
   }
 
+  /** C2 · ¿Ya hay equipo? Otra persona activa además del dueño, o una invitación enviada que sigue vigente. */
+  async hayEquipo(accountId: string): Promise<boolean> {
+    const personas = await this.prisma.membership.count({ where: { accountId, isActive: true } });
+    if (personas > 1) return true;
+    return (await this.prisma.invitation.count({ where: { accountId, role: { not: 'OWNER' }, acceptedAt: null, expiresAt: { gt: new Date() } } })) > 0;
+  }
+
   /** ¿Se le puede encargar trabajo? Es del equipo de esta cuenta, está activo y no es solo observador. */
   async puedeRecibirTareas(accountId: string, userId: string): Promise<boolean> {
     const member = await this.prisma.membership.findFirst({ where: { accountId, userId, isActive: true, role: { not: 'VIEWER' } }, select: { id: true } });

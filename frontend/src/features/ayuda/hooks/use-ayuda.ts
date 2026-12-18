@@ -36,3 +36,19 @@ export function useMarcarVisto() {
     onSettled: () => qc.invalidateQueries({ queryKey: clave }),
   });
 }
+
+/** C2 · La lista «Primeros pasos» del Resumen. Se vuelve a pedir al volver a la pantalla, para que cada paso se marque solo. */
+export function usePrimerosPasos(enabled = true) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["primeros-pasos", acc], queryFn: ayudaService.primerosPasos, enabled: !!acc && enabled, staleTime: 15_000, refetchOnWindowFocus: true });
+}
+
+/** C2 · Abrir la pantalla de IA cumple «revisar la IA» y «conocer a Redzy». Solo avisa si ese paso aún está pendiente. */
+export function useMarcarIaRevisada() {
+  const qc = useQueryClient();
+  const acc = useSession((s) => s.activeAccountId);
+  const { data } = usePrimerosPasos();
+  const pendiente = !!data?.visible && data.pasos.some((p) => p.id === "ia" && !p.hecho);
+  const m = useMutation({ mutationFn: ayudaService.iaRevisada, onSettled: () => qc.invalidateQueries({ queryKey: ["primeros-pasos", acc] }) });
+  return { pendiente, marcar: m.mutate, enCurso: m.isPending };
+}

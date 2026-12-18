@@ -105,7 +105,7 @@ export class TenancyService {
     const result = await this.prisma.$transaction(async (tx) => {
       const account = await tx.account.create({
         // Toda cuenta nueva empieza en DEMO gratuita por 5 días (A2); vencida, queda suspendida hasta elegir un plan y pagar.
-        data: { agencyId: input.agencyId, name: input.name, slug: input.slug, niche: input.niche, plan: 'Demo', planVenceEl: vencimientoDePrueba(new Date()) },
+        data: { agencyId: input.agencyId, name: input.name, slug: input.slug, niche: input.niche, plan: 'Demo', planVenceEl: vencimientoDePrueba(new Date()), primerosPasosActivos: true },
       });
       let invitationToken: string | undefined;
       if (input.ownerPassword) {
@@ -157,7 +157,7 @@ export class TenancyService {
       // Siempre con sufijo: dos negocios con el mismo nombre no chocan.
       const slug = `${base}-${this.crypto.sha256(this.crypto.randomToken()).slice(0, 6)}`;
       const account = await tx.account.create({
-        data: { agencyId: agency.id, name: owner.businessName, slug, plan: 'Demo', planVenceEl: vencimientoDePrueba(new Date()) },
+        data: { agencyId: agency.id, name: owner.businessName, slug, plan: 'Demo', planVenceEl: vencimientoDePrueba(new Date()), primerosPasosActivos: true },
       });
       const user = await tx.user.create({ data: { email: owner.email, name: owner.ownerName ?? owner.businessName, passwordHash: owner.passwordHash } });
       await tx.membership.create({ data: { accountId: account.id, userId: user.id, role: 'OWNER' } });

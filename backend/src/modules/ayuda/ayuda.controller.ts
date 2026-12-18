@@ -2,6 +2,7 @@ import { BadRequestException, Controller, Delete, Get, HttpCode, Param, Post, Pu
 import { z } from 'zod';
 import { AccountScoped, CurrentUser, PermitidoBloqueada, type AuthUser } from '../../common/decorators/auth.decorators.js';
 import { BienvenidaService } from './bienvenida.service.js';
+import { PrimerosPasosService } from './primeros-pasos.service.js';
 import { VideosVistosService } from './videos-vistos.service.js';
 
 const videoIdSchema = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/);
@@ -13,6 +14,7 @@ export class AyudaController {
   constructor(
     private readonly vistos: VideosVistosService,
     private readonly bienvenida: BienvenidaService,
+    private readonly primerosPasos: PrimerosPasosService,
   ) {}
 
   /** C1: la persona ya vio la bienvenida. Es de la persona, no de una cuenta: no lleva X-Account-Id y solo toca su propia fila. */
@@ -20,6 +22,21 @@ export class AyudaController {
   @HttpCode(200)
   bienvenidaVista(@CurrentUser() user: AuthUser) {
     return this.bienvenida.marcarVista(user.id);
+  }
+
+  /** C2: la lista «Primeros pasos» de la cuenta activa. Solo propietario y administrador la ven; para los demás, vacía. */
+  @AccountScoped()
+  @Get('primeros-pasos')
+  estadoPrimerosPasos() {
+    return this.primerosPasos.estado();
+  }
+
+  /** C2: se abrió la pantalla de IA. Cumple «revisar la IA» y «conocer a Redzy». */
+  @AccountScoped()
+  @Post('primeros-pasos/ia')
+  @HttpCode(200)
+  iaRevisada() {
+    return this.primerosPasos.iaRevisada();
   }
 
   @AccountScoped()
