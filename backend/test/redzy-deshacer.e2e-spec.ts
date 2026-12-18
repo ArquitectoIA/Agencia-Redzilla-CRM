@@ -494,6 +494,11 @@ describe('Redzy · registro y deshacer (HTTP)', () => {
       .map((r) => r.status)
       .sort((a, b) => a - b);
     expect(codigos).toEqual([200, 409]);
+    // El estado final es el de una sola acción deshecha, no el de una que se soltó de vuelta.
+    expect(await registro(res.body.actionId)).toMatchObject({
+      status: 'UNDONE',
+      undoneCount: 1,
+    });
   });
 
   // ───────────── Seguimiento ─────────────

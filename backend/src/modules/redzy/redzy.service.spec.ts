@@ -10,7 +10,7 @@ import type { Propuesta } from './redzy.schemas.js';
 type Rol = 'OWNER' | 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER';
 const manana = new Date(Date.now() + 86_400_000).toISOString();
 
-function setup(propuesta: Propuesta | Error, o: { role?: Rol; total?: number; contactos?: { id: string; name: string }[]; stageKind?: string; enEtapa?: number; chats?: { id: string; person: { name: string } }[]; ventanaAbre?: boolean; expira?: Date; canSend?: boolean; pendiente?: boolean; siguiente?: boolean; previas?: number } = {}) {
+function setup(propuesta: Propuesta | Error, o: { role?: Rol; total?: number; contactos?: { id: string; name: string }[]; stageKind?: string; enEtapa?: number; chats?: { id: string; person: { name: string } }[]; ventanaAbre?: boolean; expira?: Date; canSend?: boolean; pendiente?: boolean; siguiente?: boolean; previas?: number; agregados?: number } = {}) {
   const run = vi.fn(async (_c: Record<string, unknown>, _r: Record<string, unknown>) => {
     if (propuesta instanceof Error) throw propuesta;
     return { data: propuesta, text: JSON.stringify(propuesta) };
@@ -22,7 +22,7 @@ function setup(propuesta: Propuesta | Error, o: { role?: Rol; total?: number; co
     return { items: (o.contactos ?? [{ id: 'p1', name: 'Ana Pérez' }, { id: 'p2', name: 'Luis Gómez' }]).slice(0, 2), total: o.total ?? 14 };
   });
   const identity = { list };
-  const bulkRun = vi.fn(async () => ({ matched: 14, changed: 12, addedIds: ['p1', 'p2'] }));
+  const bulkRun = vi.fn(async () => ({ matched: 14, changed: 12, addedIds: o.agregados ? Array.from({ length: o.agregados }, (_, i) => `p${i}`) : ['p1', 'p2'] }));
   const moveAll = vi.fn(async () => ({ moved: 3, stamp: '2026-12-17T10:00:00.000Z', previous: Array.from({ length: o.previas ?? 1 }, (_, i) => ({ id: `o${i + 1}`, enteredAt: '2026-12-01T10:00:00.000Z', closedAt: null, lostReason: null, lostNote: null })) }));
   const pipeline = {
     pipelines: vi.fn(async () => [{ id: 'pl1', stages: [{ id: 's1', name: 'Nuevo', kind: 'OPEN' }, { id: 's2', name: 'Interesado', kind: 'OPEN' }, { id: 's3', name: 'Ganado', kind: o.stageKind ?? 'WON' }] }]),
@@ -183,6 +183,15 @@ describe('Redzy · ejecutar tras el «sí»', () => {
     for (const [previas, reversible] of [[5000, true], [5001, false]] as const) {
       const m = setup(etiquetar, { previas });
       await m.as(() => m.service.ejecutar({ action: { type: 'MOVE_STAGE', fromStageId: 's1', toStageId: 's2' } }));
+      const arg = m.registro.anotar.mock.calls[0][0] as { undo?: unknown };
+      expect(arg.undo !== undefined).toBe(reversible);
+    }
+  });
+
+  it('etiquetar a más de 5.000 contactos queda anotado pero sin deshacer; con 5.000 sí', async () => {
+    for (const [agregados, reversible] of [[5000, true], [5001, false]] as const) {
+      const m = setup(etiquetar, { agregados });
+      await m.as(() => m.service.ejecutar(tag));
       const arg = m.registro.anotar.mock.calls[0][0] as { undo?: unknown };
       expect(arg.undo !== undefined).toBe(reversible);
     }

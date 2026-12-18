@@ -83,6 +83,19 @@ test.describe("Redzy · el aviso «Deshacer» tras cada acción", () => {
     await expect(fila.getByRole("button", { name: "Deshacer" })).toBeVisible();
   });
 
+  test("pasados los 10 s no reaparece al volver de pestaña, aunque no se haya deshecho nada", async ({ app }) => {
+    await app.clock.install();
+    await abrirRedzy(app);
+    await pedir(app, unico("Crea un seguimiento e2e vuelta tarde"));
+    await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
+    await expect(panel(app).getByTestId("redzy-aviso-deshacer")).toBeVisible();
+    await panel(app).getByRole("tab", { name: "Lo que hizo Redzy" }).click();
+    await app.clock.fastForward(11_000);
+    await panel(app).getByRole("tab", { name: "Pedirle algo" }).click();
+    await expect(panel(app).getByRole("button", { name: "Pedirle otra cosa" })).toBeVisible();
+    await expect(panel(app).getByTestId("redzy-aviso-deshacer")).toHaveCount(0);
+  });
+
   test("lo que no se puede recoger se avisa antes del «sí»: un mensaje programado que sale si llega la hora", async ({ app }) => {
     await abrirRedzy(app);
     await pedir(app, "Programa un mensaje para María Fernanda: «Hola, ¿sigues interesada?»");
