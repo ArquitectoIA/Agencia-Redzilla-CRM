@@ -93,6 +93,21 @@ test.describe("Redzy · el aviso «Deshacer» tras cada acción", () => {
 });
 
 test.describe("Redzy · «Lo que hizo Redzy»", () => {
+  test("si se deshace desde la lista y se vuelve a «Pedirle algo», el aviso no ofrece de nuevo lo ya deshecho ni reinicia su cuenta", async ({ app }) => {
+    const frase = unico("Crea un seguimiento e2e ida y vuelta");
+    await abrirRedzy(app);
+    await pedir(app, frase);
+    await panel(app).getByRole("button", { name: "Sí, hazlo" }).click();
+    await expect(panel(app).getByTestId("redzy-aviso-deshacer")).toBeVisible();
+    await panel(app).getByRole("tab", { name: "Lo que hizo Redzy" }).click();
+    const fila = panel(app).getByTestId("redzy-accion").filter({ hasText: "Creó el seguimiento" }).first();
+    await fila.getByRole("button", { name: "Deshacer" }).click();
+    await expect(fila).toHaveAttribute("data-estado", "UNDONE");
+    await panel(app).getByRole("tab", { name: "Pedirle algo" }).click();
+    await expect(panel(app).getByRole("button", { name: "Pedirle otra cosa" })).toBeVisible();
+    await expect(panel(app).getByTestId("redzy-aviso-deshacer")).toHaveCount(0);
+  });
+
   test("lista lo hecho con quién lo aprobó y se deshace desde ahí, sin salirse de lado", async ({ app }) => {
     const titulo = unico("e2e lista deshacer");
     await abrir(app, "/inicio");

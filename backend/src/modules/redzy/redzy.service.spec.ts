@@ -10,7 +10,7 @@ import type { Propuesta } from './redzy.schemas.js';
 type Rol = 'OWNER' | 'ADMIN' | 'MANAGER' | 'ADVISOR' | 'VIEWER';
 const manana = new Date(Date.now() + 86_400_000).toISOString();
 
-function setup(propuesta: Propuesta | Error, o: { role?: Rol; total?: number; contactos?: { id: string; name: string }[]; stageKind?: string; enEtapa?: number; chats?: { id: string; person: { name: string } }[]; ventanaAbre?: boolean; expira?: Date; canSend?: boolean; pendiente?: boolean; siguiente?: boolean } = {}) {
+function setup(propuesta: Propuesta | Error, o: { role?: Rol; total?: number; contactos?: { id: string; name: string }[]; stageKind?: string; enEtapa?: number; chats?: { id: string; person: { name: string } }[]; ventanaAbre?: boolean; expira?: Date; canSend?: boolean; pendiente?: boolean; siguiente?: boolean; previas?: number } = {}) {
   const run = vi.fn(async (_c: Record<string, unknown>, _r: Record<string, unknown>) => {
     if (propuesta instanceof Error) throw propuesta;
     return { data: propuesta, text: JSON.stringify(propuesta) };
@@ -23,7 +23,7 @@ function setup(propuesta: Propuesta | Error, o: { role?: Rol; total?: number; co
   });
   const identity = { list };
   const bulkRun = vi.fn(async () => ({ matched: 14, changed: 12, addedIds: ['p1', 'p2'] }));
-  const moveAll = vi.fn(async () => ({ moved: 3, stamp: '2026-12-17T10:00:00.000Z', previous: [{ id: 'o1', enteredAt: '2026-12-01T10:00:00.000Z', closedAt: null, lostReason: null, lostNote: null }] }));
+  const moveAll = vi.fn(async () => ({ moved: 3, stamp: '2026-12-17T10:00:00.000Z', previous: Array.from({ length: o.previas ?? 1 }, (_, i) => ({ id: `o${i + 1}`, enteredAt: '2026-12-01T10:00:00.000Z', closedAt: null, lostReason: null, lostNote: null })) }));
   const pipeline = {
     pipelines: vi.fn(async () => [{ id: 'pl1', stages: [{ id: 's1', name: 'Nuevo', kind: 'OPEN' }, { id: 's2', name: 'Interesado', kind: 'OPEN' }, { id: 's3', name: 'Ganado', kind: o.stageKind ?? 'WON' }] }]),
     list: vi.fn(async () => Array.from({ length: o.enEtapa ?? 3 }, (_, i) => ({ stageId: 's1', title: `Op ${i}` }))),
@@ -121,6 +121,15 @@ describe('Redzy · vista previa', () => {
     expect(r.items[0].blocked).toContain('una por una');
   });
 
+  it('mover más de 5.000 oportunidades: se avisa antes que no se podrá deshacer', async () => {
+    const mover: Propuesta = { message: 'm', needsClarification: false, actions: [{ type: 'MOVE_STAGE', fromStage: 'nuevo', toStage: 'interesado' }] };
+    const grande = setup(mover, { enEtapa: 5001 });
+    const { items } = await grande.as(() => grande.service.pedir({ text: 'x' }));
+    expect(items[0].warnings.join(' ')).toContain('no se podrá deshacer');
+    const chico = setup(mover, { enEtapa: 5000 });
+    expect((await chico.as(() => chico.service.pedir({ text: 'x' }))).items[0].warnings).toEqual([]);
+  });
+
   it('seguimiento: fecha pasada o contacto ambiguo no se ejecutan', async () => {
     const pasada = setup({ message: 'm', needsClarification: false, actions: [{ type: 'CREATE_FOLLOWUP', title: 'Llamar', dueAt: '2020-01-01T10:00:00-05:00' }] });
     expect((await pasada.as(() => pasada.service.pedir({ text: 'x' }))).items[0].blocked).toContain('ya pasó');
@@ -168,6 +177,15 @@ describe('Redzy · ejecutar tras el «sí»', () => {
     bulkRun.mockRejectedValueOnce(new BadRequestException('La etiqueta elegida no existe'));
     await expect(as(() => service.ejecutar({ action: { ...tag.action, tagId: 'de-otra-cuenta' } }))).rejects.toBeInstanceOf(BadRequestException);
     expect(registro.anotar).not.toHaveBeenCalled();
+  });
+
+  it('una acción de más de 5.000 oportunidades queda anotada pero sin deshacer', async () => {
+    for (const [previas, reversible] of [[5000, true], [5001, false]] as const) {
+      const m = setup(etiquetar, { previas });
+      await m.as(() => m.service.ejecutar({ action: { type: 'MOVE_STAGE', fromStageId: 's1', toStageId: 's2' } }));
+      const arg = m.registro.anotar.mock.calls[0][0] as { undo?: unknown };
+      expect(arg.undo !== undefined).toBe(reversible);
+    }
   });
 
   it('mueve de etapa y crea el seguimiento a nombre de quien lo aprobó', async () => {

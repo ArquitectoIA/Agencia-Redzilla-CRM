@@ -202,7 +202,7 @@ export class RedzyService {
       message = `Listo: etiqueté a ${r.changed} contactos (${r.matched - r.changed} ya la tenían).`;
       const etiqueta = await this.tags.list().then((l) => l.find((t) => t.id === accion.tagId)?.name, () => undefined);
       title = etiqueta ? `Etiquetó con «${etiqueta}»` : 'Etiquetó contactos';
-      if (r.addedIds?.length) undo = { type: 'TAG_CONTACTS', tagId: accion.tagId, personIds: r.addedIds, since: desde };
+      if (r.addedIds?.length && r.addedIds.length <= MAX_PARA_DESHACER) undo = { type: 'TAG_CONTACTS', tagId: accion.tagId, personIds: r.addedIds, since: desde };
     } else if (accion.type === 'MOVE_STAGE') {
       const r = await this.pipeline.moveAllFromStage(accion.fromStageId, accion.toStageId, undefined, true);
       changed = r.moved;

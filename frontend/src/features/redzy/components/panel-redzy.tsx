@@ -13,7 +13,7 @@ import { redzyService, type PlanRedzy, type ResultadoRedzy, type VistaPreviaItem
 import { CLAVE_ACCIONES } from "../hooks/use-acciones-redzy";
 import { useDictado } from "../hooks/use-dictado";
 import { useRedzy } from "../store/redzy.store";
-import { AvisoDeshacer } from "./aviso-deshacer";
+import { AvisoDeshacer, SEGUNDOS_DEL_AVISO } from "./aviso-deshacer";
 import { ListaAcciones } from "./lista-acciones";
 
 type Pose = "saluda" | "trabaja" | "celebra" | "atiende";
@@ -75,6 +75,7 @@ export function PanelRedzy() {
   const [plan, setPlan] = useState<PlanRedzy | null>(null);
   const [hechos, setHechos] = useState<ResultadoRedzy[]>([]);
   const [pestana, setPestana] = useState<Pestana>("pedir");
+  const [avisoHasta, setAvisoHasta] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
   const dictado = useDictado(setTexto);
@@ -121,6 +122,7 @@ export function PanelRedzy() {
     try {
       for (const item of aprobadas) listos.push(await redzyService.ejecutar(item.approved!));
       setHechos(listos);
+      setAvisoHasta(Date.now() + SEGUNDOS_DEL_AVISO * 1000);
       setFase("hecho");
       void qc.invalidateQueries();
     } catch (e) {
@@ -146,7 +148,7 @@ export function PanelRedzy() {
       </div>
     ) : fase === "hecho" ? (
       <div>
-        <AvisoDeshacer hechos={hechos} />
+        <AvisoDeshacer key={avisoHasta} hechos={hechos} hasta={avisoHasta} />
         <div className="flex gap-2">
           <Button variant="secondary" size="lg" className="h-11 flex-1" onClick={() => setPestana("historial")}>
             Ver lo que hice

@@ -235,7 +235,7 @@ export class RedzyRegistroService {
       undone: resultado.undone,
       message:
         (parcial
-          ? `Listo: deshice ${resultado.undone} de ${fila.affected}. Los demás los cambió alguien después y los dejé como están.`
+          ? `Listo: deshice ${resultado.undone} de ${fila.affected}. Los demás ya no estaban como Redzy los dejó, o no alcancé a devolverlos, y quedan como están.`
           : 'Listo: lo deshice.') +
         (resultado.note ? ` ${resultado.note}` : ''),
     };

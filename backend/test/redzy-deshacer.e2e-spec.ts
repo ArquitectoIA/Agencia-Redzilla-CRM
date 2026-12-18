@@ -237,6 +237,54 @@ describe('Redzy · registro y deshacer (HTTP)', () => {
         [ya.id, uno.id].sort(),
       );
     });
+
+    it('si una etiqueta ya no es la que puso Redzy (la puso la IA después), se queda: avisa «deshice 1 de 2» y deja su auditoría', async () => {
+      const o = await nuevaEtiqueta(gerente, 'e2e-origen-ia');
+      const d = await nuevaEtiqueta(gerente, 'e2e-destino-ia');
+      const a = await nuevaPersona(gerente, 'e2e ia a');
+      const b = await nuevaPersona(gerente, 'e2e ia b');
+      for (const p of [a, b])
+        await prisma.personTag.create({
+          data: { personId: p.id, tagId: o.id, accountId: gerente.accountId },
+        });
+      const res = await ejecutar(gerente, {
+        type: 'TAG_CONTACTS',
+        tagId: d.id,
+        filter: { tagIds: [o.id] },
+      }).expect(200);
+      creadas.actions.push(res.body.actionId);
+      expect(res.body.changed).toBe(2);
+      // La de «a» la reemplaza otra pasada, ahora puesta por la IA y no por Redzy.
+      await prisma.personTag.delete({
+        where: { personId_tagId: { personId: a.id, tagId: d.id } },
+      });
+      await prisma.personTag.create({
+        data: {
+          personId: a.id,
+          tagId: d.id,
+          accountId: gerente.accountId,
+          source: 'AI',
+          addedById: gerente.userId,
+        },
+      });
+      const deshecho = await deshacer(gerente, res.body.actionId).expect(200);
+      expect(deshecho.body.undone).toBe(1);
+      expect(String(deshecho.body.message)).toContain('deshice 1 de 2');
+      const quedan = await prisma.personTag.findMany({
+        where: { tagId: d.id },
+        select: { personId: true },
+      });
+      expect(quedan.map((q) => q.personId)).toEqual([a.id]);
+      expect(
+        await prisma.auditLog.findFirst({
+          where: {
+            accountId: gerente.accountId,
+            action: 'redzy.action.undone',
+            entityId: res.body.actionId,
+          },
+        }),
+      ).not.toBeNull();
+    });
   });
 
   // ───────────── Mover de etapa ─────────────
@@ -364,6 +412,25 @@ describe('Redzy · registro y deshacer (HTTP)', () => {
       ).toBe(desde);
     });
 
+    it('si una persona la sacó y la volvió a meter en la misma etapa (marca nueva), no se pisa', async () => {
+      const a = await opp(desde, 'e2e f');
+      const res = await ejecutar(gerente, {
+        type: 'MOVE_STAGE',
+        fromStageId: desde,
+        toStageId: hacia,
+      }).expect(200);
+      creadas.actions.push(res.body.actionId);
+      await prisma.opportunity.update({
+        where: { id: a.id },
+        data: { stageEnteredAt: new Date(Date.now() + 5_000) },
+      });
+      await deshacer(gerente, res.body.actionId).expect(409);
+      expect(
+        (await prisma.opportunity.findUniqueOrThrow({ where: { id: a.id } }))
+          .stageId,
+      ).toBe(hacia);
+    });
+
     it('si cambiaron todas después, avisa y deja la acción como estaba (409)', async () => {
       const a = await opp(desde, 'e2e e');
       const res = await ejecutar(gerente, {
@@ -379,6 +446,54 @@ describe('Redzy · registro y deshacer (HTTP)', () => {
       await deshacer(gerente, res.body.actionId).expect(409);
       expect((await registro(res.body.actionId)).status).toBe('DONE');
     });
+  });
+
+  it('un gerente no deshace lo que aprobó el dueño (403); el asesor ni lo ve (404)', async () => {
+    const res = await ejecutar(duena, {
+      type: 'CREATE_FOLLOWUP',
+      title: titulo('e2e del dueño'),
+      dueAt: enHoras(6).toISOString(),
+    }).expect(200);
+    creadas.actions.push(res.body.actionId);
+    creadas.tasks.push(
+      (
+        await prisma.task.findFirstOrThrow({
+          where: { accountId: duena.accountId, title: titulo('e2e del dueño') },
+        })
+      ).id,
+    );
+    await deshacer(gerente, res.body.actionId).expect(403);
+    await deshacer(asesor, res.body.actionId).expect(404);
+    expect((await registro(res.body.actionId)).status).toBe('DONE');
+    await deshacer(duena, res.body.actionId).expect(200);
+  });
+
+  it('dos «Deshacer» a la vez: solo uno gana', async () => {
+    const res = await ejecutar(gerente, {
+      type: 'CREATE_FOLLOWUP',
+      title: titulo('e2e doble toque'),
+      dueAt: enHoras(6).toISOString(),
+    }).expect(200);
+    creadas.actions.push(res.body.actionId);
+    creadas.tasks.push(
+      (
+        await prisma.task.findFirstOrThrow({
+          where: {
+            accountId: gerente.accountId,
+            title: titulo('e2e doble toque'),
+          },
+        })
+      ).id,
+    );
+    const codigos = (
+      await Promise.all([
+        deshacer(gerente, res.body.actionId),
+        deshacer(gerente, res.body.actionId),
+      ])
+    )
+      .map((r) => r.status)
+      .sort((a, b) => a - b);
+    expect(codigos).toEqual([200, 409]);
   });
 
   // ───────────── Seguimiento ─────────────
@@ -506,7 +621,7 @@ describe('Redzy · registro y deshacer (HTTP)', () => {
       expect(
         (await prisma.task.findUniqueOrThrow({ where: { id: siguiente.id } }))
           .status,
-      ).not.toBe('OPEN');
+      ).toBe('DISMISSED');
 
       await deshacer(gerente, actionId).expect(200);
       const nuevo = await prisma.scheduledReminder.findFirstOrThrow({
@@ -550,7 +665,29 @@ describe('Redzy · registro y deshacer (HTTP)', () => {
       ).toBe('CANCELED');
     });
 
-    it('si el mensaje ya salió, no se puede deshacer y lo dice (409), sin tocar nada', async () => {
+    it('si el mensaje ya salió, no se puede deshacer (409) y no resucita lo que reemplazó', async () => {
+      const vieja = await prisma.scheduledReminder.create({
+        data: {
+          accountId: gerente.accountId,
+          conversationId,
+          createdById: gerente.userId,
+          runAt: enHoras(3),
+          kind: 'TEXT',
+          body: 'el de antes de salir',
+          label: 'el de antes de salir',
+        },
+      });
+      const siguiente = await prisma.task.create({
+        data: {
+          accountId: gerente.accountId,
+          conversationId,
+          assigneeId: gerente.userId,
+          dueAt: enHoras(5),
+          title: 'e2e siguiente 2',
+          isNextAction: true,
+        },
+      });
+      creadas.tasks.push(siguiente.id);
       const { actionId } = await programar('ya salió', enHoras(2));
       await prisma.scheduledReminder.updateMany({
         where: { conversationId, body: 'ya salió' },
@@ -559,6 +696,95 @@ describe('Redzy · registro y deshacer (HTTP)', () => {
       const res = await deshacer(gerente, actionId).expect(409);
       expect(String(res.body.message)).toContain('ya salió');
       expect((await registro(actionId)).status).toBe('DONE');
+      const nuevo = await prisma.scheduledReminder.findFirstOrThrow({
+        where: { conversationId, body: 'ya salió' },
+      });
+      expect(nuevo.status).toBe('SENT');
+      expect(
+        (
+          await prisma.scheduledReminder.findUniqueOrThrow({
+            where: { id: vieja.id },
+          })
+        ).status,
+      ).toBe('CANCELED');
+      expect(
+        (await prisma.task.findUniqueOrThrow({ where: { id: siguiente.id } }))
+          .status,
+      ).toBe('DISMISSED');
+    });
+
+    it('si el mensaje se está enviando en este momento, no se puede frenar (409)', async () => {
+      const { actionId } = await programar('enviando', enHoras(2));
+      await prisma.scheduledReminder.updateMany({
+        where: { conversationId, body: 'enviando' },
+        data: { status: 'SENDING' },
+      });
+      const res = await deshacer(gerente, actionId).expect(409);
+      expect(String(res.body.message)).toContain('se está enviando');
+      expect((await registro(actionId)).status).toBe('DONE');
+    });
+
+    it('si una persona programó otro mensaje después (el de Redzy quedó cancelado), deshacer responde 409 y no devuelve el viejo ni la siguiente acción', async () => {
+      const vieja = await prisma.scheduledReminder.create({
+        data: {
+          accountId: gerente.accountId,
+          conversationId,
+          createdById: gerente.userId,
+          runAt: enHoras(4),
+          kind: 'TEXT',
+          body: 'viejo a mano',
+          label: 'viejo a mano',
+        },
+      });
+      const siguiente = await prisma.task.create({
+        data: {
+          accountId: gerente.accountId,
+          conversationId,
+          assigneeId: gerente.userId,
+          dueAt: enHoras(6),
+          title: 'e2e siguiente 3',
+          isNextAction: true,
+        },
+      });
+      creadas.tasks.push(siguiente.id);
+      const { actionId } = await programar('el de redzy', enHoras(2));
+      // Después, una persona programa el suyo: solo cabe uno activo por chat, así que el de Redzy queda cancelado.
+      await prisma.scheduledReminder.updateMany({
+        where: { conversationId, body: 'el de redzy' },
+        data: { status: 'CANCELED' },
+      });
+      await prisma.scheduledReminder.create({
+        data: {
+          accountId: gerente.accountId,
+          conversationId,
+          createdById: gerente.userId,
+          runAt: enHoras(8),
+          kind: 'TEXT',
+          body: 'el de la persona',
+          label: 'el de la persona',
+        },
+      });
+      const res = await deshacer(gerente, actionId).expect(409);
+      expect(String(res.body.message)).toContain('ya no estaba programado');
+      expect((await registro(actionId)).status).toBe('DONE');
+      expect(
+        (
+          await prisma.scheduledReminder.findUniqueOrThrow({
+            where: { id: vieja.id },
+          })
+        ).status,
+      ).toBe('CANCELED');
+      expect(
+        (await prisma.task.findUniqueOrThrow({ where: { id: siguiente.id } }))
+          .status,
+      ).toBe('DISMISSED');
+      expect(
+        (
+          await prisma.scheduledReminder.findFirstOrThrow({
+            where: { conversationId, body: 'el de la persona' },
+          })
+        ).status,
+      ).toBe('PENDING');
     });
   });
 
@@ -612,7 +838,9 @@ describe('Redzy · registro y deshacer (HTTP)', () => {
 
     it('pasados 7 días la acción sigue en la lista pero sin botón, y deshacer responde 409', async () => {
       // La lista trae las 50 más recientes: se vacía el registro de esta cuenta de pruebas para que la de hace 8 días entre.
-      await prisma.redzyAction.deleteMany({ where: { accountId: duena.accountId } });
+      await prisma.redzyAction.deleteMany({
+        where: { accountId: duena.accountId },
+      });
       const r = await ejecutar(asesor, {
         type: 'CREATE_FOLLOWUP',
         title: titulo('e2e vieja'),
