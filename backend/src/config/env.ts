@@ -95,6 +95,12 @@ const envSchema = z.object({
   GOOGLE_OAUTH_BASE_URL: z.string().optional().default('').transform((v) => v.trim().replace(/\/$/, '')),
   /** Solo pruebas (A9): dirección de un «Facebook» falso (`/dialog/oauth`, `/<versión>/oauth/access_token` y `/<versión>/me`). En producción se ignora. */
   FACEBOOK_OAUTH_BASE_URL: z.string().optional().default('').transform((v) => v.trim().replace(/\/$/, '')),
+  /**
+   * A9 · Aplicación de Meta propia del ingreso con Facebook (tipo Consumidor). Opcionales: sin ellas se usan `META_APP_ID` y `META_APP_SECRET`.
+   * El identificador no se valida por formato: un valor mal pegado no debe impedir que arranque toda la API; Meta lo rechaza en el ingreso.
+   */
+  FACEBOOK_LOGIN_APP_ID: z.string().optional().default('').transform((v) => v.trim()),
+  FACEBOOK_LOGIN_APP_SECRET: z.string().optional().default('').transform((v) => v.trim()),
   AI_DEFAULT_PROVIDER: z.string().default('mock'),
   // Correo saliente (registro y contraseña). Con Google Workspace bastan usuario y «contraseña de aplicación».
   SMTP_HOST: z.string().trim().min(1).default('smtp.gmail.com'),

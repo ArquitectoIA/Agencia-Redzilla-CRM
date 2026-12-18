@@ -4,7 +4,8 @@ import { env } from '../../config/env.js';
 
 /**
  * A9 · Lo único que habla con Facebook. Aparte para que las pruebas lo cambien por uno falso sin tocar la red.
- * Usa la misma aplicación de Meta que la conexión de WhatsApp (`META_APP_ID` y `META_APP_SECRET`).
+ * Usa su propia aplicación de Meta (`FACEBOOK_LOGIN_APP_ID` y `FACEBOOK_LOGIN_APP_SECRET`): la de WhatsApp es de tipo Negocios y no
+ * admite este inicio de sesión. Si no están, cae a `META_APP_ID` y `META_APP_SECRET`.
  * Fuera de producción, `FACEBOOK_OAUTH_BASE_URL` apunta a un «Facebook» de pruebas; en producción esa variable no cuenta.
  */
 @Injectable()
@@ -18,12 +19,24 @@ export class FacebookOAuthClient {
     return `${this.base || 'https://graph.facebook.com'}/${env().META_GRAPH_VERSION}`;
   }
 
+  /**
+   * Identificador y secreto de la aplicación de Meta del ingreso. Si hay una aplicación propia (`FACEBOOK_LOGIN_APP_ID` y
+   * `FACEBOOK_LOGIN_APP_SECRET`) se usa esa; si no, la de WhatsApp. Nunca se mezclan: con solo uno de los dos propios,
+   * el ingreso queda sin configurar en vez de unir un identificador con el secreto de otra aplicación.
+   */
+  private get credenciales() {
+    const { FACEBOOK_LOGIN_APP_ID: propioId, FACEBOOK_LOGIN_APP_SECRET: propioSecreto, META_APP_ID, META_APP_SECRET } = env();
+    if (propioId || propioSecreto) return { id: propioId ?? '', secreto: propioSecreto ?? '' };
+    return { id: META_APP_ID ?? '', secreto: META_APP_SECRET };
+  }
+
   get clientId() {
-    return env().META_APP_ID ?? '';
+    return this.credenciales.id;
   }
 
   isConfigured() {
-    return Boolean(env().META_APP_ID && env().META_APP_SECRET);
+    const { id, secreto } = this.credenciales;
+    return Boolean(id && secreto);
   }
 
   /** Dirección de Redzy a la que Facebook devuelve a la persona. Debe estar registrada tal cual en la app de Meta. */
@@ -46,7 +59,7 @@ export class FacebookOAuthClient {
 
   /** Cambia el código por el perfil de la persona. `null` si Facebook no lo acepta. */
   async fetchProfile(code: string): Promise<Record<string, unknown> | null> {
-    const secreto = env().META_APP_SECRET;
+    const secreto = this.credenciales.secreto;
     const canje = await fetch(`${this.graph}/oauth/access_token`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },

@@ -62,6 +62,9 @@ services:
       META_APP_ID: ${META_APP_ID:-}
       META_EMBEDDED_CONFIG_ID: ${META_EMBEDDED_CONFIG_ID:-}
       META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
+      # A9 · Aplicación de Meta propia del ingreso con Facebook (tipo Consumidor). Opcionales: sin ellas se usa la de WhatsApp (META_APP_ID y META_APP_SECRET).
+      FACEBOOK_LOGIN_APP_ID: ${FACEBOOK_LOGIN_APP_ID:-}
+      FACEBOOK_LOGIN_APP_SECRET: ${FACEBOOK_LOGIN_APP_SECRET:-}
       # Bold (cobro de la suscripción). La llave secreta verifica la firma de cada aviso: obligatoria. El modo de pruebas nunca va en producción.
       BOLD_IDENTITY_KEY: ${BOLD_IDENTITY_KEY:-}
       BOLD_SECRET_KEY: ${BOLD_SECRET_KEY:?define BOLD_SECRET_KEY}
