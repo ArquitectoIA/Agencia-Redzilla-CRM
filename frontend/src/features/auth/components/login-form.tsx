@@ -18,8 +18,9 @@ import { authService } from "../api/auth.service";
 import { mensajeDeError } from "../mensaje-de-error";
 import { destinoDeEntrada } from "../google";
 import { useAvisoDeGoogle } from "../use-aviso-de-google";
+import { useAvisoDeFacebook } from "../use-aviso-de-facebook";
 import { BotonGoogle } from "./boton-google";
-import { IconoFacebook } from "./canal-icons";
+import { BotonFacebook } from "./boton-facebook";
 import { useSession } from "../store/session.store";
 
 const schema = z.object({
@@ -58,8 +59,8 @@ export function LoginForm() {
   const [correoRec, setCorreoRec] = useState("");
   const [msgRec, setMsgRec] = useState<string | null>(null);
   const [enviandoRec, setEnviandoRec] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null); // [C-5] aviso de los accesos que aún no están conectados
   const avisoGoogle = useAvisoDeGoogle(); // A8 · si Google devolvió un problema (negó el permiso, falló…)
+  const avisoFacebook = useAvisoDeFacebook(); // A9 · lo mismo con Facebook
   const form = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { email: "", password: "" } });
 
   useEffect(
@@ -85,7 +86,6 @@ export function LoginForm() {
   const onSubmit = form.handleSubmit(
     async (values) => {
       setError(null);
-      setAviso(null);
       try {
         const res = await authService.login(values.email, values.password);
         setOk(true);
@@ -254,29 +254,21 @@ export function LoginForm() {
           )}
         </Button>
       </div>
-      {/* [C-5] Otros accesos: todavía sin conexión, así que solo avisan */}
+      {/* [C-5] Otros accesos */}
       <div className="login-chat" style={{ animationDelay: "440ms" }}>
         <div className="mb-3 flex items-center gap-3 text-xs text-zinc-400">
-          <span className="h-px flex-1 bg-zinc-200" /> <span className="login-aviso max-w-[16rem] text-center">{aviso ?? "o ingresa con"}</span> <span className="h-px flex-1 bg-zinc-200" />
+          <span className="h-px flex-1 bg-zinc-200" /> <span className="login-aviso max-w-[16rem] text-center">o ingresa con</span> <span className="h-px flex-1 bg-zinc-200" />
         </div>
         {/* A8 · Google ya entra de verdad: es un enlace que abre el selector de cuentas de Google */}
         <BotonGoogle origen="login" className="mb-2" />
-        {avisoGoogle ? (
+        {/* A9 · Facebook entra de verdad: otro enlace, a su pantalla de permiso */}
+        <BotonFacebook origen="login" className="mb-2" />
+        {avisoGoogle ?? avisoFacebook ? (
           <p role="alert" className="mb-2 rounded-md bg-danger/10 px-2 py-1.5 text-xs leading-4 break-words text-danger">
-            {avisoGoogle}
+            {avisoGoogle ?? avisoFacebook}
           </p>
         ) : null}
-        <div className="grid grid-cols-2 gap-2">
-          {[{ n: "Facebook", i: <IconoFacebook className="size-5" /> }].map((p) => (
-            <button
-              key={p.n}
-              type="button"
-              onClick={() => setAviso(`El acceso con ${p.n} estará disponible muy pronto.`)}
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white text-[13px] font-semibold text-zinc-700 transition hover:border-zinc-300 hover:bg-zinc-50"
-            >
-              {p.i} {p.n}
-            </button>
-          ))}
+        <div className="grid grid-cols-1 gap-2">
           {/* [O-1] Acceso con enlace por correo */}
           <button
             type="button"

@@ -93,6 +93,8 @@ const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().optional().default('').transform((v) => v.trim()),
   /** Solo pruebas: dirección de un «Google» falso (`/auth` y `/token`). En producción se ignora. */
   GOOGLE_OAUTH_BASE_URL: z.string().optional().default('').transform((v) => v.trim().replace(/\/$/, '')),
+  /** Solo pruebas (A9): dirección de un «Facebook» falso (`/dialog/oauth`, `/<versión>/oauth/access_token` y `/<versión>/me`). En producción se ignora. */
+  FACEBOOK_OAUTH_BASE_URL: z.string().optional().default('').transform((v) => v.trim().replace(/\/$/, '')),
   AI_DEFAULT_PROVIDER: z.string().default('mock'),
   // Correo saliente (registro y contraseña). Con Google Workspace bastan usuario y «contraseña de aplicación».
   SMTP_HOST: z.string().trim().min(1).default('smtp.gmail.com'),

@@ -86,3 +86,13 @@ Desde el VPS: `docker exec <contenedor-redzilla-db> pg_dump -U redzy redzy | gzi
 - Swagger de la API interna (`/api/docs`) no se sirve en producción: debe responder 404. Es una de las comprobaciones tras desplegar.
 - La documentación de la **API pública** (solo las rutas `/v1`) sí se publica en producción, a propósito, para los integradores: la página en `/api/v1/docs` y el contrato en `/api/v1/openapi.json`, sin autenticación. Tras desplegar, ambas deben responder 200 y `/api/docs` seguir en 404. Para apagarla, `PUBLIC_API_DOCS=false` en Dokploy.
 - El backend confía en un proxy delante (`trust proxy`) en producción, para que el límite de velocidad cuente por IP real.
+
+## Ingreso con Facebook
+
+Usa la misma aplicación de Meta que la conexión de WhatsApp: no hay variables nuevas (`META_APP_ID` y `META_APP_SECRET` ya llegan a la API).
+
+1. En developers.facebook.com, en esa aplicación, agregar el producto **Inicio de sesión con Facebook** (el flujo web). En «URI de redireccionamiento de OAuth válidos» poner `https://<DOMAIN>/api/auth/facebook/callback`.
+2. En Configuración básica: URL de la política de privacidad `https://<DOMAIN>/privacidad` y URL de instrucciones para eliminar datos `https://<DOMAIN>/privacidad#eliminacion`.
+3. Los permisos `public_profile` y `email` no piden revisión de Meta; con la aplicación en modo «Desarrollo» solo entran quienes tengan rol en ella. Para abrirla al público hay que pasarla a «Activo».
+4. **Redeploy** y probar con una cuenta de Facebook. El código de 6 números sale por correo: necesita el correo saliente (SMTP) configurado.
+5. Dar permiso a Facebook y conectar WhatsApp siguen siendo dos permisos distintos: son pantallas diferentes de Meta y no se pueden unir.
