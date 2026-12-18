@@ -31,6 +31,8 @@ export interface BulkResult {
   matched: number;
   /** A cuántos les cambió algo de verdad (los que ya estaban así no cuentan). */
   changed: number;
+  /** Solo en «etiquetar»: a quiénes se les puso la etiqueta (no a los que ya la tenían). Sirve para poder deshacerlo (D2). */
+  addedIds?: string[];
 }
 
 /**
@@ -52,6 +54,7 @@ export class ContactsBulkService {
     if (!ids.length) return { matched: 0, changed: 0 };
     const action = input.action;
     let changed = 0;
+    const addedIds: string[] = [];
 
     if (action.type === 'addTag' || action.type === 'removeTag') {
       const tag = await this.prisma.tag.findFirst({ where: { id: action.tagId, accountId }, select: { id: true } });
@@ -65,9 +68,15 @@ export class ContactsBulkService {
     for (let i = 0; i < ids.length; i += CHUNK) {
       const part = ids.slice(i, i + CHUNK);
       switch (action.type) {
-        case 'addTag':
-          changed += (await this.prisma.personTag.createMany({ data: part.map((personId) => ({ accountId, personId, tagId: action.tagId, source: 'MANUAL' as const, addedById: userId })), skipDuplicates: true })).count;
+        case 'addTag': {
+          // Se mira antes quiénes ya la tenían: solo a los demás se les pone, y esos son los que «Deshacer» puede quitar.
+          const tenian = new Set((await this.prisma.personTag.findMany({ where: { tagId: action.tagId, personId: { in: part } }, select: { personId: true } })).map((t) => t.personId));
+          const nuevos = part.filter((id) => !tenian.has(id));
+          if (!nuevos.length) break;
+          changed += (await this.prisma.personTag.createMany({ data: nuevos.map((personId) => ({ accountId, personId, tagId: action.tagId, source: 'MANUAL' as const, addedById: userId })), skipDuplicates: true })).count;
+          addedIds.push(...nuevos);
           break;
+        }
         case 'removeTag':
           changed += (await this.prisma.personTag.deleteMany({ where: { accountId, tagId: action.tagId, personId: { in: part } } })).count;
           break;
@@ -88,7 +97,21 @@ export class ContactsBulkService {
       }
     }
     await this.audit.log('contacts.bulk', 'Person', undefined, { action, matched: ids.length, changed, byFilter: !!input.filter });
-    return { matched: ids.length, changed };
+    return { matched: ids.length, changed, ...(action.type === 'addTag' ? { addedIds } : {}) };
+  }
+
+  /**
+   * Deshace un «etiquetar»: quita la etiqueta solo a quienes se les puso en esa acción y siguen con la que puso esa persona.
+   * Si alguien la quitó y la volvió a poner después (otra persona, otra fecha), no se toca. Devuelve a cuántos se les quitó.
+   */
+  async removeAddedTag(input: { tagId: string; personIds: string[]; addedById: string; since: Date }): Promise<number> {
+    const { accountId } = TenantContext.current();
+    let removed = 0;
+    for (let i = 0; i < input.personIds.length; i += CHUNK) {
+      const part = input.personIds.slice(i, i + CHUNK);
+      removed += (await this.prisma.personTag.deleteMany({ where: { accountId, tagId: input.tagId, personId: { in: part }, source: 'MANUAL', addedById: input.addedById, createdAt: { gte: input.since } } })).count;
+    }
+    return removed;
   }
 
   /** Los contactos a los que llega la acción: solo de esta cuenta y vigentes (no los ya fusionados). */

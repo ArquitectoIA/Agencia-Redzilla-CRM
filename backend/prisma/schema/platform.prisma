@@ -363,6 +363,37 @@ model AuditLog {
   @@index([entityId], type: Hash)
 }
 
+/// D2 · Lo que hizo Redzy: un solo registro por acción aprobada. Lo leen el «Deshacer» del panel, la auditoría (G2) y los informes (G1).
+/// `undoData` guarda a quiénes tocó y cómo estaban antes (solo lo necesario para deshacer); no se muestra.
+model RedzyAction {
+  id           String            @id @default(cuid())
+  accountId    String
+  /// Tipo de acción (TAG_CONTACTS, MOVE_STAGE, CREATE_FOLLOWUP, SCHEDULE_MESSAGE…). Texto: crece con Redzy sin migrar.
+  type         String
+  /// Lo que se hizo, en palabras de la persona («Etiquetar con «Interesados»»)
+  title        String
+  /// A cuántos afectó de verdad
+  affected     Int
+  /// Quien dijo «Sí, hazlo»
+  approvedById String
+  /// Si tiene vuelta atrás
+  reversible   Boolean           @default(false)
+  undoData     Json?
+  status       RedzyActionStatus @default(DONE)
+  undoneById   String?
+  undoneAt     DateTime?
+  /// Cuántos volvieron a como estaban (puede ser menos que `affected` si alguien los cambió después)
+  undoneCount  Int?
+  createdAt    DateTime          @default(now())
+
+  @@index([accountId, createdAt])
+}
+
+enum RedzyActionStatus {
+  DONE
+  UNDONE
+}
+
 /// D6 · Llave de IA de la plataforma, una por proveedor y puesto (PRIMARY o BACKUP). Va cifrada; solo se guarda a la vista el final.
 model PlatformAiKey {
   provider    String

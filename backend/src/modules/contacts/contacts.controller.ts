@@ -156,8 +156,10 @@ export class ContactsController {
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @HttpCode(200)
   @Post('bulk')
-  runBulk(@Body({ schema: bulkSchema }) body: BulkInput) {
-    return this.bulk.run(body);
+  async runBulk(@Body({ schema: bulkSchema }) body: BulkInput) {
+    // La lista de a quiénes se les puso la etiqueta es para el «Deshacer» de Redzy (D2): a la pantalla solo van los conteos.
+    const { matched, changed } = await this.bulk.run(body);
+    return { matched, changed };
   }
 
   /** Descarga de la lista (todo lo filtrado o solo lo elegido) en Excel o CSV, con los datos que la persona escoja. Solo quien gestiona el equipo. */

@@ -151,6 +151,37 @@ export class RemindersService {
     return programado;
   }
 
+  /**
+   * Deshace un mensaje que programó Redzy (D2): lo cancela mientras siga pendiente. Si ya salió o se está enviando, no se puede
+   * recoger y lo dice. Al cancelarlo devuelve lo que ese mensaje había reemplazado (el programado anterior, si todavía no
+   * pasó su hora, y la «siguiente acción» del chat), salvo que ya haya otro en su lugar.
+   */
+  async undoScheduledText(input: { conversationId: string; reminderId: string; replacedId?: string; nextActionId?: string }): Promise<{ undone: number; blocked?: string; note?: string }> {
+    const { accountId } = TenantContext.current();
+    await this.inbox.get(input.conversationId);
+    const res = await this.prisma.scheduledReminder.updateMany({ where: { id: input.reminderId, accountId, conversationId: input.conversationId, kind: 'TEXT', status: 'PENDING' }, data: { status: 'CANCELED' } });
+    if (!res.count) {
+      const actual = await this.prisma.scheduledReminder.findFirst({ where: { id: input.reminderId, accountId }, select: { status: true } });
+      if (actual?.status === 'SENT') return { undone: 0, blocked: 'Ese mensaje ya salió y no se puede recoger.' };
+      if (actual?.status === 'SENDING') return { undone: 0, blocked: 'Ese mensaje se está enviando en este momento y ya no se puede frenar.' };
+      return { undone: 0, blocked: 'Ese mensaje ya no estaba programado: alguien lo cambió o el cliente respondió.' };
+    }
+    let note: string | undefined;
+    try {
+      if (input.replacedId && !(await this.prisma.scheduledReminder.findFirst({ where: { accountId, conversationId: input.conversationId, kind: 'TEXT', status: { in: ['PENDING', 'SENDING'] } }, select: { id: true } }))) {
+        const volvio = await this.prisma.scheduledReminder.updateMany({ where: { id: input.replacedId, accountId, conversationId: input.conversationId, kind: 'TEXT', status: 'CANCELED', executedAt: null, runAt: { gt: new Date(Date.now() + MARGEN_DE_VENTANA_MS) } }, data: { status: 'PENDING' } });
+        if (!volvio.count) note = 'El mensaje que Redzy había reemplazado ya no se pudo devolver (su hora ya pasó o cambió).';
+      }
+      if (input.nextActionId) await this.tasks.restoreNextAction(input.conversationId, input.nextActionId);
+    } catch (err) {
+      // El mensaje ya quedó cancelado: lo que falle al devolver lo de antes no debe dejar la acción como si no se hubiera deshecho.
+      this.logger.error(`No se pudo devolver lo que reemplazó el mensaje programado: ${(err as Error).message}`);
+      note = 'El mensaje se canceló, pero no pude devolver lo que había reemplazado.';
+    }
+    await this.inbox.emitConversation(accountId, input.conversationId).catch(() => undefined);
+    return { undone: 1, ...(note ? { note } : {}) };
+  }
+
   /** Cancela el mensaje programado pendiente. Si ya no estaba pendiente, no hace nada. */
   async cancelText(conversationId: string) {
     const scope = TenantContext.current();
