@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useTheme } from "next-themes";
-import { BellRing, LogOut, Moon, Sun } from "lucide-react";
+import { BellRing, LogOut, Moon, Sun, User } from "lucide-react";
 import { DropdownContent, DropdownItem, DropdownLabel, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
 import { useSession } from "@/features/auth/store/session.store";
 import { PushSettingsDialog } from "@/features/push";
@@ -69,6 +69,11 @@ export function UserMenu({
               <DropdownSeparator />
             </>
           ) : null}
+          {/* A8 · Perfil: quién eres y cómo entras (contraseña, Google) */}
+          <DropdownItem onSelect={() => router.push("/perfil")} className="min-h-11">
+            <User />
+            Mi perfil
+          </DropdownItem>
           {/* Cómo está el plan: Demo, Activo, Vence o Suspendido. Lleva a Suscripción. */}
           <DropdownItem onSelect={() => router.push("/suscripcion")} className={TEXTO_DEL_PLAN[estado]}>
             <IconoPlan className={cn("!size-4", TEXTO_FORZADO_DEL_PLAN[estado])} />

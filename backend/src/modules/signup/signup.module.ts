@@ -8,5 +8,6 @@ import { SignupService } from './signup.service.js';
   imports: [AuthModule, TenancyModule],
   controllers: [SignupController],
   providers: [SignupService],
+  exports: [SignupService],
 })
 export class SignupModule {}

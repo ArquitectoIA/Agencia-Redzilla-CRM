@@ -88,6 +88,11 @@ const envSchema = z.object({
   AI_PLATFORM_DAILY_CAP: z.coerce.number().int().min(0).max(1_000_000).default(300),
   /** Llave de la API de geocodificación de Google (solo ese servicio). Sin ella, «Enviar ubicación» no busca direcciones nuevas. */
   GOOGLE_MAPS_API_KEY: z.string().optional().default('').transform((v) => v.trim()),
+  /** Ingreso con Google (A8): ID y secreto del «cliente OAuth» de Google Cloud. Sin los dos, el botón avisa que no está disponible. */
+  GOOGLE_CLIENT_ID: z.string().optional().default('').transform((v) => v.trim()),
+  GOOGLE_CLIENT_SECRET: z.string().optional().default('').transform((v) => v.trim()),
+  /** Solo pruebas: dirección de un «Google» falso (`/auth` y `/token`). En producción se ignora. */
+  GOOGLE_OAUTH_BASE_URL: z.string().optional().default('').transform((v) => v.trim().replace(/\/$/, '')),
   AI_DEFAULT_PROVIDER: z.string().default('mock'),
   // Correo saliente (registro y contraseña). Con Google Workspace bastan usuario y «contraseña de aplicación».
   SMTP_HOST: z.string().trim().min(1).default('smtp.gmail.com'),

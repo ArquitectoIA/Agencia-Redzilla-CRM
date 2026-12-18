@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 import { CreditCard, LifeBuoy, LogOut, User, Zap } from "lucide-react";
 import { DropdownContent, DropdownItem, DropdownMenu, DropdownSeparator, DropdownTrigger } from "@/components/ui/overlays";
 import { useActiveAccount } from "@/features/auth/store/session.store";
@@ -18,7 +17,6 @@ export function insigniaDePlan(plan?: string): "PRO" | "API" | null {
   return null;
 }
 
-const proximamente = () => toast.info("Esta sección estará disponible pronto");
 const fila = "gap-3 rounded-xl px-3 py-2.5 text-[14px] font-medium [&_svg]:size-[18px] [&_svg]:text-foreground";
 
 /** Menú de la persona en la barra lateral del escritorio: Perfil, Suscripción (con la insignia del plan), Soporte y Cerrar sesión. */
@@ -43,7 +41,7 @@ export function PerfilMenu({
         {children}
       </DropdownTrigger>
       <DropdownContent align={align} side="top" className="w-64 rounded-2xl p-1.5">
-        <DropdownItem onSelect={proximamente} className={fila}>
+        <DropdownItem onSelect={() => router.push("/perfil")} className={fila}>
           <User />
           Perfil
         </DropdownItem>

@@ -144,7 +144,12 @@ export class TenancyService {
    * Cuenta creada por su propio dueño (registro público; más adelante, Google y Facebook). Es el único punto de entrada
    * de una cuenta nueva sin operador. `antes` corre en la misma transacción y puede abortarla.
    */
-  async createSelfServiceAccount(owner: { email: string; businessName: string; passwordHash: string }, antes: (tx: Prisma.TransactionClient) => Promise<void>) {
+  async createSelfServiceAccount(
+    owner: { email: string; businessName: string; passwordHash: string | null; /** Nombre de la persona; sin él, se usa el del negocio. */ ownerName?: string },
+    antes: (tx: Prisma.TransactionClient) => Promise<void>,
+    /** Se corre en la misma transacción, con la persona ya creada (A8: guarda con qué cuenta de Google entra). */
+    despues?: (tx: Prisma.TransactionClient, userId: string) => Promise<void>,
+  ) {
     const { account, userId } = await this.prisma.$transaction(async (tx) => {
       await antes(tx);
       const agency = await tx.agency.upsert({ where: { slug: AGENCIA_DE_REGISTRO.slug }, create: AGENCIA_DE_REGISTRO, update: {} });
@@ -154,9 +159,10 @@ export class TenancyService {
       const account = await tx.account.create({
         data: { agencyId: agency.id, name: owner.businessName, slug, plan: 'Demo', planVenceEl: vencimientoDePrueba(new Date()) },
       });
-      const user = await tx.user.create({ data: { email: owner.email, name: owner.businessName, passwordHash: owner.passwordHash } });
+      const user = await tx.user.create({ data: { email: owner.email, name: owner.ownerName ?? owner.businessName, passwordHash: owner.passwordHash } });
       await tx.membership.create({ data: { accountId: account.id, userId: user.id, role: 'OWNER' } });
       await createAccountDefaults(tx, account.id);
+      await despues?.(tx, user.id);
       return { account, userId: user.id };
     }, { timeout: 15_000 });
     await this.audit.logFor(account.id, userId, 'account.self_registered', 'Account', account.id, { name: owner.businessName });
