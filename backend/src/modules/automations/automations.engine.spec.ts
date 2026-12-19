@@ -67,3 +67,20 @@ describe('AutomationsEngine: lo que hace un flujo queda anotado con el flujo (G2
     expect(pipeline.moveByStageName).toHaveBeenCalledWith('a', 'o1', 'Propuesta', origen);
   });
 });
+
+describe('AutomationsEngine.continueRun: pone el flujo como origen de lo que hace (G2)', () => {
+  it('una etiqueta puesta por un flujo real llega como automática con el id y el nombre de ese flujo, no como IA', async () => {
+    const graph = { nodes: [{ id: 'n1', data: { kind: 'action', action: 'add_tag', tagName: 'VIP' } }], edges: [] };
+    const prisma = {
+      automationRun: {
+        findUniqueOrThrow: vi.fn(async () => ({ id: 'r1', automationId: 'f1', log: [], automation: { graph, name: 'Bienvenida' } })),
+        update: vi.fn(async () => ({})),
+      },
+    };
+    const tags = { tagPersonByNames: vi.fn(async () => []) };
+    const engine = Object.create(AutomationsEngine.prototype) as AutomationsEngine;
+    Object.assign(engine, { prisma, tags });
+    await engine.continueRun('r1', 'n1', { accountId: 'a', personId: 'p1' });
+    expect(tags.tagPersonByNames).toHaveBeenCalledWith('a', 'p1', ['VIP'], undefined, { kind: 'AUTOMATION', sourceId: 'f1', sourceName: 'Bienvenida' });
+  });
+});

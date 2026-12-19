@@ -47,6 +47,12 @@ describe('quién actuó (G2)', () => {
     expect(prisma.auditLog.create.mock.calls[0][0].data).toMatchObject({ actorKind: 'AUTOMATION', sourceId: 'f1', sourceName: 'Bienvenida' });
   });
 
+  it('log() sin sesión y sin origen queda como automático', async () => {
+    const { prisma, svc } = nuevo();
+    await svc.log('x.y', 'Z', 'z1');
+    expect(prisma.auditLog.create.mock.calls[0][0].data).toMatchObject({ actorKind: 'AUTOMATION' });
+  });
+
   it('la IA queda como IA y sin autor', async () => {
     const { prisma, svc } = nuevo();
     await svc.logFor('a1', null, 'person.tag.added', 'Person', 'p1', { tag: 'VIP' }, { kind: 'AI' });
@@ -93,6 +99,25 @@ describe('AuditService.listForAccount', () => {
     await svc.listForAccount('a1', { type: 'etiquetas' });
     const w = prisma.auditLog.findMany.mock.calls[0][0].where as { AND: { OR: unknown[] }[] };
     expect(JSON.stringify(w)).toContain('"startsWith":"person.tag."');
+  });
+
+  it('Contactos no se queda con lo de otra categoría anterior (etiquetas, cobros) ni Cuenta con el plan', async () => {
+    const { prisma, svc } = nuevo();
+    await svc.listForAccount('a1', { type: 'contactos' });
+    const c = JSON.stringify(prisma.auditLog.findMany.mock.calls[0][0].where);
+    for (const p of ['person.tag.', 'person.plan.', 'person.payment.']) expect(c).toContain(`"NOT":{"OR":[`), expect(c).toContain(`"startsWith":"${p}"`);
+    await svc.listForAccount('a1', { type: 'cuenta' });
+    const u = JSON.stringify(prisma.auditLog.findMany.mock.calls[1][0].where);
+    expect(u).toContain('"startsWith":"account."');
+    expect(u).toContain('"NOT":{"OR":[');
+    for (const p of ['account.plan', 'account.subscription']) expect(u).toContain(`"startsWith":"${p}"`);
+  });
+
+  it('el límite «hasta» incluye lo hecho en ese mismo instante', async () => {
+    const { prisma, svc } = nuevo();
+    const to = new Date('2027-01-31T23:59:59.999Z');
+    await svc.listForAccount('a1', { to });
+    expect(prisma.auditLog.findMany.mock.calls[0][0].where.createdAt).toEqual({ lte: to });
   });
 
   it('pide una de más para saber si hay otra página y devuelve el cursor', async () => {
