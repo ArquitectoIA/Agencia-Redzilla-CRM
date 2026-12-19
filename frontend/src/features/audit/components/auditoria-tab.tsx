@@ -190,7 +190,10 @@ export function AuditoriaTab() {
           </div>
         ) : null}
 
-        {isError ? (
+        {isError && items.length > 0 ? (
+          <Aviso action={<Button size="sm" variant="secondary" onClick={() => fetchNextPage()}>Reintentar</Button>}>No se pudo cargar más. Lo que ya viste sigue aquí.</Aviso>
+        ) : null}
+        {isError && items.length === 0 ? (
           <Aviso action={<Button size="sm" variant="secondary" onClick={() => refetch()}>Reintentar</Button>}>No se pudo cargar la auditoría.</Aviso>
         ) : isPending ? (
           <div role="status" aria-label="Cargando la auditoría" className="space-y-2">
