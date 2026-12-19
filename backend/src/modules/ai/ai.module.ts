@@ -40,6 +40,6 @@ const providers = [AnthropicProvider, OpenAiProvider, GeminiProvider, OpenRouter
     AgentService,
     AiProcessor,
   ],
-  exports: [AiGatewayService, AgentService],
+  exports: [AiGatewayService, AgentService, PlatformAiKeysService],
 })
 export class AiModule {}

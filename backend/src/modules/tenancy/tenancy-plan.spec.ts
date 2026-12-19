@@ -20,20 +20,20 @@ describe('plan de suscripción de la cuenta', () => {
 
   it('guarda el plan en la cuenta y lo deja en la auditoría', async () => {
     const update = vi.fn().mockResolvedValue({ id: 'acc1', plan: 'Empresarial' });
-    const log = vi.fn().mockResolvedValue(undefined);
+    const logPlatform = vi.fn().mockResolvedValue(undefined);
     const service = new TenancyService(
       { account: { update } } as unknown as PrismaService,
       {} as CryptoService,
       {} as PasswordService,
-      { log } as unknown as AuditService,
+      { logPlatform } as unknown as AuditService,
       {} as AccountBootstrapService,
       {} as ChannelsService,
     );
 
-    await service.setAccountPlan('acc1', 'Empresarial');
+    await service.setAccountPlan('acc1', 'Empresarial', 'op1');
 
     expect(update).toHaveBeenCalledWith({ where: { id: 'acc1' }, data: { plan: 'Empresarial' } });
-    expect(log).toHaveBeenCalledWith('account.plan_changed', 'Account', 'acc1', { plan: 'Empresarial' });
+    expect(logPlatform).toHaveBeenCalledWith('op1', 'account.plan_changed', 'Account', 'acc1', undefined, { plan: 'Empresarial' });
   });
 
   it('acepta la fecha de corte como AAAA-MM-DD o null, y rechaza otros formatos', () => {
@@ -44,21 +44,21 @@ describe('plan de suscripción de la cuenta', () => {
 
   it('guarda la fecha de corte al mediodía UTC y deja la auditoría; null la quita', async () => {
     const update = vi.fn().mockResolvedValue({ id: 'acc1' });
-    const log = vi.fn().mockResolvedValue(undefined);
+    const logPlatform = vi.fn().mockResolvedValue(undefined);
     const service = new TenancyService(
       { account: { update } } as unknown as PrismaService,
       {} as CryptoService,
       {} as PasswordService,
-      { log } as unknown as AuditService,
+      { logPlatform } as unknown as AuditService,
       {} as AccountBootstrapService,
       {} as ChannelsService,
     );
 
-    await service.setAccountPlanDue('acc1', '2027-01-15');
+    await service.setAccountPlanDue('acc1', '2027-01-15', 'op1');
     expect(update).toHaveBeenCalledWith({ where: { id: 'acc1' }, data: { planVenceEl: new Date('2027-01-15T12:00:00.000Z'), pruebaAvisoDia: 0 } });
-    expect(log).toHaveBeenCalledWith('account.plan_due_changed', 'Account', 'acc1', { vence: '2027-01-15' });
+    expect(logPlatform).toHaveBeenCalledWith('op1', 'account.plan_due_changed', 'Account', 'acc1', undefined, { vence: '2027-01-15' });
 
-    await service.setAccountPlanDue('acc1', null);
+    await service.setAccountPlanDue('acc1', null, 'op1');
     expect(update).toHaveBeenLastCalledWith({ where: { id: 'acc1' }, data: { planVenceEl: null, pruebaAvisoDia: 0 } });
   });
 

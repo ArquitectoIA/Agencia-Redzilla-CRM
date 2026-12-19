@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { CryptoService } from '../../infrastructure/crypto/crypto.service.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { env } from '../../config/env.js';
 import { AiGatewayService, startOfDayInZone } from './ai-gateway.service.js';
 import { AI_PROVIDERS, PROVIDER_CATALOG, SUGGESTED_MODELS, type AiProvider } from './providers/ai-provider.js';
@@ -63,6 +64,19 @@ export class PlatformAiKeysService implements OnModuleInit {
 
   private async log(provider: string, slot: string, action: string, userId: string | null, ok?: boolean) {
     await this.prisma.platformAiKeyChange.create({ data: { provider, slot, action, userId, ok } });
+  }
+
+  /**
+   * G3 · Quién puso, quitó o probó cada llave, para la consulta de auditoría del equipo. Va aparte de la lista corta de «IA de la plataforma»
+   * y se lee de la misma tabla: así no se anota dos veces.
+   */
+  cambios(f: { personaId?: string; acciones?: string[]; desde?: Date; hasta?: Date; despuesDe?: { at: Date; id: string }; take: number }) {
+    const y: Prisma.PlatformAiKeyChangeWhereInput[] = [];
+    if (f.acciones?.length) y.push({ action: { in: f.acciones } });
+    if (f.personaId) y.push({ userId: f.personaId });
+    if (f.desde || f.hasta) y.push({ createdAt: { ...(f.desde ? { gte: f.desde } : {}), ...(f.hasta ? { lte: f.hasta } : {}) } });
+    if (f.despuesDe) y.push({ OR: [{ createdAt: { lt: f.despuesDe.at } }, { createdAt: f.despuesDe.at, id: { lt: f.despuesDe.id } }] });
+    return this.prisma.platformAiKeyChange.findMany({ where: { AND: y }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: f.take });
   }
 
   async overview() {

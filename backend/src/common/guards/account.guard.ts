@@ -4,6 +4,7 @@ import type { AccountRole } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { TenantContext } from '../context/tenant-context.js';
 import { PERMITIDO_BLOQUEADA, ROLES, type AuthUser } from '../decorators/auth.decorators.js';
+import { ENTRADA_SIN_MOTIVO, MENSAJE_ENTRADA_SIN_MOTIVO, operadorEntroConMotivo } from '../../modules/audit/entrada-de-operador.js';
 import { CUENTA_BLOQUEADA, MENSAJE_CUENTA_BLOQUEADA, estaBloqueada } from '../../modules/tenancy/cuenta-bloqueada.js';
 
 /**
@@ -59,7 +60,12 @@ export class AccountGuard implements CanActivate {
     }
     if (user.isPlatformAdmin) {
       const exists = await this.prisma.account.count({ where: { id: accountId } });
-      return exists ? 'OWNER' : null;
+      if (!exists) return null;
+      // G3 · El operador que no es miembro entra a ver una cuenta solo si anotó el motivo (Empresas → Entrar): lo exige el servidor.
+      if (!(await operadorEntroConMotivo(this.prisma, user.id, accountId))) {
+        throw new ForbiddenException({ message: MENSAJE_ENTRADA_SIN_MOTIVO, code: ENTRADA_SIN_MOTIVO });
+      }
+      return 'OWNER';
     }
     // Un administrador de agencia entra a las cuentas de su agencia como ADMIN.
     const agencyAccess = await this.prisma.account.count({

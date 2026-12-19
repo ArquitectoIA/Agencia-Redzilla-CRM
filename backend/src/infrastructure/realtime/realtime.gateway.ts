@@ -13,6 +13,7 @@ import type { Server, Socket } from 'socket.io';
 import { env } from '../../config/env.js';
 import { Public } from '../../common/decorators/auth.decorators.js';
 import { estaBloqueada } from '../../modules/tenancy/cuenta-bloqueada.js';
+import { operadorEntroConMotivo } from '../../modules/audit/entrada-de-operador.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RealtimeService } from './realtime.service.js';
 import { ConversationPresence } from './conversation-presence.js';
@@ -66,7 +67,9 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
         });
         // A4 · Cuenta bloqueada por falta de pago: no recibe mensajes ni presencia en vivo (el administrador de plataforma, sí).
         if (member && !user.isPlatformAdmin && (await estaBloqueada(this.prisma, accountId))) throw new Error('cuenta bloqueada');
-        if (member || user.isPlatformAdmin) {
+        // G3 · El operador que no es miembro recibe lo de una cuenta en vivo solo si anotó el motivo de entrar.
+        const operadorConMotivo = !member && user.isPlatformAdmin && (await operadorEntroConMotivo(this.prisma, user.id, accountId));
+        if (member || operadorConMotivo) {
           await client.join(`account:${accountId}`);
           client.data.accountId = accountId;
           if (member) {

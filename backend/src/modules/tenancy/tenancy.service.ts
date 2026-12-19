@@ -49,11 +49,13 @@ export class TenancyService {
     return agencies.map(({ _count, ...a }) => ({ ...a, accountCount: _count.accounts }));
   }
 
-  async createAgency(input: CreateAgencyInput) {
+  async createAgency(input: CreateAgencyInput, actorId: string) {
     await this.ensureSlugFree('agency', input.slug);
-    return this.prisma.agency.create({
+    const agency = await this.prisma.agency.create({
       data: { name: input.name, slug: input.slug, branding: input.branding as Prisma.InputJsonValue },
     });
+    await this.audit.logPlatform(actorId, 'agency.created', 'Agency', agency.id, undefined, { name: input.name });
+    return agency;
   }
 
   /** ¿La cuenta la creó alguien solo, desde el registro público? */
@@ -100,7 +102,7 @@ export class TenancyService {
     }));
   }
 
-  async createAccount(input: CreateAccountInput) {
+  async createAccount(input: CreateAccountInput, actorId: string) {
     await this.ensureSlugFree('account', input.slug);
     const result = await this.prisma.$transaction(async (tx) => {
       const account = await tx.account.create({
@@ -136,7 +138,7 @@ export class TenancyService {
       return { account, invitationToken };
     });
     await this.bootstrap.bootstrap(result.account.id);
-    await this.audit.log('account.created', 'Account', result.account.id, { name: input.name });
+    await this.audit.logPlatform(actorId, 'account.created', 'Account', result.account.id, undefined, { name: input.name });
     return result;
   }
 
@@ -251,23 +253,23 @@ export class TenancyService {
     return actualizada;
   }
 
-  async setAccountPlan(accountId: string, plan: string) {
+  async setAccountPlan(accountId: string, plan: string, actorId: string) {
     const account = await this.prisma.account.update({ where: { id: accountId }, data: { plan } });
-    await this.audit.log('account.plan_changed', 'Account', accountId, { plan });
+    await this.audit.logPlatform(actorId, 'account.plan_changed', 'Account', accountId, undefined, { plan });
     return account;
   }
 
   /** Fecha de corte del plan (mediodía UTC, para que no cambie de día según la zona horaria). Null la quita. */
-  async setAccountPlanDue(accountId: string, vence: string | null) {
+  async setAccountPlanDue(accountId: string, vence: string | null, actorId: string) {
     const planVenceEl = vence ? new Date(`${vence}T12:00:00.000Z`) : null;
     const account = await this.prisma.account.update({ where: { id: accountId }, data: { planVenceEl, pruebaAvisoDia: 0 } });
-    await this.audit.log('account.plan_due_changed', 'Account', accountId, { vence });
+    await this.audit.logPlatform(actorId, 'account.plan_due_changed', 'Account', accountId, undefined, { vence });
     return account;
   }
 
-  async setAccountPlanPeriod(accountId: string, periodo: string) {
+  async setAccountPlanPeriod(accountId: string, periodo: string, actorId: string) {
     const account = await this.prisma.account.update({ where: { id: accountId }, data: { planPeriodo: periodo } });
-    await this.audit.log('account.plan_period_changed', 'Account', accountId, { periodo });
+    await this.audit.logPlatform(actorId, 'account.plan_period_changed', 'Account', accountId, undefined, { periodo });
     return account;
   }
 
@@ -285,8 +287,31 @@ export class TenancyService {
     return { ...periodo, eraDemo: cuenta.plan !== periodo.plan };
   }
 
-  async setAgencyStatus(agencyId: string, status: 'ACTIVE' | 'SUSPENDED') {
-    return this.prisma.agency.update({ where: { id: agencyId }, data: { status } });
+  async setAgencyStatus(agencyId: string, status: 'ACTIVE' | 'SUSPENDED', actorId: string) {
+    const agency = await this.prisma.agency.update({ where: { id: agencyId }, data: { status } });
+    await this.audit.logPlatform(actorId, 'agency.status_changed', 'Agency', agencyId, undefined, { status });
+    return agency;
+  }
+
+  /**
+   * G3 · Entrar a ver una cuenta: pide el motivo y queda anotado con quién entró. El servidor (AccountGuard) no deja pasar al operador
+   * que no es miembro de la cuenta sin esta anotación reciente.
+   */
+  async entrarACuenta(accountId: string, motivo: string, actorId: string) {
+    const cuenta = await this.cuentaParaAccion(accountId);
+    await this.audit.logPlatform(actorId, 'account.entered', 'Account', accountId, undefined, { motivo });
+    return { id: cuenta.id, ok: true };
+  }
+
+  /** G3 · Las personas del equipo de Redzy (para filtrar la consulta por persona). */
+  equipoDeLaPlataforma() {
+    return this.prisma.user.findMany({ where: { isPlatformAdmin: true }, select: { id: true, name: true, email: true }, orderBy: { name: 'asc' } });
+  }
+
+  /** G3 · Nombre y correo de unas personas, para mostrar quién hizo cada cosa sin tocar la tabla desde otro módulo. */
+  async nombresDePersonas(ids: string[]) {
+    if (ids.length === 0) return [] as { id: string; name: string; email: string }[];
+    return this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, email: true } });
   }
 
   // ───────────── Ajustes de la cuenta activa ─────────────

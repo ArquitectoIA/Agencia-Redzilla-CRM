@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard.js';
 import { PlatformAdminController } from './tenancy.controller.js';
 import { BillingAdminController } from '../billing/billing.controller.js';
 import { PlanCatalogAdminController } from '../plan-limits/plan-catalog.controller.js';
+import { AdminAuditController } from '../admin-audit/admin-audit.controller.js';
 
 vi.mock('../../config/env.js', () => ({ env: () => ({ JWT_ACCESS_SECRET: 'x'.repeat(32) }) }));
 
@@ -31,6 +32,7 @@ describe.each([
   ['PlatformAdminController (empresas)', PlatformAdminController],
   ['BillingAdminController (pagos por empresa)', BillingAdminController],
   ['PlanCatalogAdminController (precio y topes de cada plan)', PlanCatalogAdminController],
+  ['AdminAuditController (auditoría del equipo)', AdminAuditController],
 ])('%s: solo el operador de la plataforma', (_nombre, Controlador) => {
   const todas = rutas(Controlador);
 
