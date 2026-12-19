@@ -239,7 +239,7 @@ export class AgentService {
     const merged = mergeQualification(previous, turn.qualification, said);
     await this.identity.updateFromAi(personId, { summary: turn.summary, score: turn.score, qualification: merged });
     await this.inbox.updateForSystem(accountId, conversationId, { summary: turn.summary });
-    await this.tags.tagPersonByNames(accountId, personId, turn.tags, 0.8);
+    await this.tags.tagPersonByNames(accountId, personId, turn.tags, 0.8, { kind: 'AI' });
 
     const cfg = await this.gateway.config(accountId);
     const criteria = (cfg.qualificationCriteria as { key: string }[]) ?? [];

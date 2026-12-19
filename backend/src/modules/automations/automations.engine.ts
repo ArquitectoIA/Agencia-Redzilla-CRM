@@ -1,3 +1,4 @@
+import type { AuditOrigin } from '../audit/audit.service.js';
 import { Injectable, Logger } from '@nestjs/common';
 import { postJsonSafely } from '../../common/http/safe-post.js';
 import { estaBloqueada } from '../tenancy/cuenta-bloqueada.js';
@@ -210,7 +211,7 @@ export class AutomationsEngine {
           continue;
         }
         if (data.kind === 'action') {
-          const result = await this.execute(node, ctx);
+          const result = await this.execute(node, ctx, { kind: 'AUTOMATION', sourceId: run.automationId, sourceName: run.automation.name });
           log.push({ node: node.id, result, at: new Date().toISOString() });
         }
         current = this.next(graph, node.id);
@@ -340,7 +341,7 @@ export class AutomationsEngine {
     }
   }
 
-  private async execute(node: AutomationNode, ctx: AutomationContext): Promise<string> {
+  private async execute(node: AutomationNode, ctx: AutomationContext, origin?: AuditOrigin): Promise<string> {
     if (node.data.kind !== 'action') return 'omitido';
     const d = node.data;
     const conv = ctx.conversationId;
@@ -361,7 +362,7 @@ export class AutomationsEngine {
         return 'nota creada';
       case 'add_tag':
         if (!ctx.personId || !d.tagName) return 'sin persona o etiqueta';
-        await this.tags.tagPersonByNames(ctx.accountId, ctx.personId, [d.tagName]);
+        await this.tags.tagPersonByNames(ctx.accountId, ctx.personId, [d.tagName], undefined, origin);
         return `etiqueta ${d.tagName}`;
       case 'assign_round_robin':
         if (!conv) return 'sin conversación';
@@ -370,7 +371,7 @@ export class AutomationsEngine {
         if (!ctx.personId || !d.stageName) return 'sin persona o etapa';
         const opp = await this.prisma.opportunity.findFirst({ where: { accountId: ctx.accountId, personId: ctx.personId, closedAt: null }, orderBy: { updatedAt: 'desc' } });
         if (!opp) return 'sin oportunidad abierta';
-        await this.pipeline.moveByStageName(ctx.accountId, opp.id, d.stageName);
+        await this.pipeline.moveByStageName(ctx.accountId, opp.id, d.stageName, origin);
         return `movida a ${d.stageName}`;
       }
       case 'disable_ai':

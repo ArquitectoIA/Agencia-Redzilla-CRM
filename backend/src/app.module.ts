@@ -10,7 +10,7 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { TenantContextMiddleware } from './common/context/tenant-context.middleware.js';
 import { HealthController } from './health.controller.js';
 import { AuthModule } from './modules/auth/auth.module.js';
-import { AuditModule } from './modules/audit/audit.service.js';
+import { AuditModule } from './modules/audit/audit.module.js';
 import { EventsModule } from './modules/events/events.module.js';
 import { TenancyModule } from './modules/tenancy/tenancy.module.js';
 import { SignupModule } from './modules/signup/signup.module.js';

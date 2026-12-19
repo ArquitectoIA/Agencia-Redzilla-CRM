@@ -107,7 +107,8 @@ export class RedzyRegistroService {
       type: input.type,
       changed: input.affected,
       approvedBy: scope.userId,
-    });
+      title: input.title,
+    }, { kind: 'REDZY' });
     return {
       actionId: fila.id,
       reversible,

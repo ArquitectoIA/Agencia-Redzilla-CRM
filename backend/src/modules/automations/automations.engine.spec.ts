@@ -42,3 +42,28 @@ describe('AutomationsEngine: acción «Enviar plantilla»', () => {
     expect(await run({ sent: false, reason: 'varios datos' }).out).toBe('plantilla no enviada: varios datos');
   });
 });
+
+describe('AutomationsEngine: lo que hace un flujo queda anotado con el flujo (G2)', () => {
+  const origen = { kind: 'AUTOMATION', sourceId: 'f1', sourceName: 'Bienvenida' };
+  const correr = (data: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
+    const tags = { tagPersonByNames: vi.fn() };
+    const pipeline = { moveByStageName: vi.fn() };
+    const engine = Object.create(AutomationsEngine.prototype) as AutomationsEngine;
+    Object.assign(engine, { tags, pipeline, prisma: { opportunity: { findFirst: vi.fn(async () => ({ id: 'o1' })) } }, ...extra });
+    const node = { id: 'n1', data: { kind: 'action', ...data } };
+    const ctx = { accountId: 'a', personId: 'p1', conversationId: 'c1' };
+    return { tags, pipeline, run: (engine as unknown as { execute(n: unknown, c: unknown, o: unknown): Promise<string> }).execute(node, ctx, origen) };
+  };
+
+  it('la etiqueta que pone va como automática, no como IA', async () => {
+    const { tags, run } = correr({ action: 'add_tag', tagName: 'VIP' });
+    await run;
+    expect(tags.tagPersonByNames).toHaveBeenCalledWith('a', 'p1', ['VIP'], undefined, origen);
+  });
+
+  it('el cambio de etapa que hace va como automático', async () => {
+    const { pipeline, run } = correr({ action: 'move_stage', stageName: 'Propuesta' });
+    await run;
+    expect(pipeline.moveByStageName).toHaveBeenCalledWith('a', 'o1', 'Propuesta', origen);
+  });
+});
