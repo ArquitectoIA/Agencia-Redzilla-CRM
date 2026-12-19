@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Pencil, Phone, Plus, QrCode, Trash2 } from "lucide-react";
+import { Code2, Copy, Pencil, Phone, Plus, QrCode, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
@@ -25,6 +25,7 @@ import { EstadoDelHistorial } from "./estado-del-historial";
 import { EditarCanal, esNumeroReal } from "./editar-canal";
 import { LlamadasHorario } from "./llamadas-horario";
 import { ProbarNumero } from "./probar-numero";
+import { BotonWeb } from "./boton-web";
 import { ApiWebhooksTab } from "./api-webhooks-tab";
 import { AuditoriaTab } from "@/features/audit/components/auditoria-tab";
 import type { Pipeline } from "@/features/pipeline/types";
@@ -258,6 +259,7 @@ function ChannelsTab() {
   const [conectandoWhatsapp, setConectandoWhatsapp] = useState(false);
   const [desactivando, setDesactivando] = useState<Channel | null>(null);
   const [probando, setProbando] = useState<Channel | null>(null);
+  const [botonWeb, setBotonWeb] = useState(false);
   const cambiarEstado = (c: Channel, activo: boolean, alTerminar?: () => void) =>
     updateChannel.mutate(
       { id: c.id, status: activo ? "CONNECTED" : "DISCONNECTED" },
@@ -348,6 +350,18 @@ function ChannelsTab() {
             ))}
           </ul>
         )}
+        {/* E4 · Botón de WhatsApp para la página web del cliente, con código y QR. */}
+        {puedeLlamadas && data?.length ? (
+          <div className="flex flex-col gap-3 border-t border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Botón de WhatsApp para tu web</p>
+              <p className="text-[13px] text-muted">Pon un botón en tu página, o imprime un código QR, para que te escriban con un toque.</p>
+            </div>
+            <Button size="sm" variant="secondary" className="min-h-11 w-full sm:min-h-9 sm:w-auto" onClick={() => setBotonWeb(true)}>
+              <Code2 /> Crear mi botón
+            </Button>
+          </div>
+        ) : null}
         {puedeEditar ? (
           <details className="border-t border-border px-5 text-[13px]">
             <summary className="min-h-11 cursor-pointer py-3 font-medium">Avanzado</summary>
@@ -372,6 +386,7 @@ function ChannelsTab() {
       <EditarCanal channel={editando} onClose={() => setEditando(null)} />
       <LlamadasHorario channel={llamadas} onClose={() => setLlamadas(null)} />
       <ProbarNumero channel={probando} onClose={() => setProbando(null)} />
+      <BotonWeb open={botonWeb} onClose={() => setBotonWeb(false)} />
       <Dialog
         open={!!desactivando}
         onOpenChange={(abierto) => !abierto && setDesactivando(null)}

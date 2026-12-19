@@ -85,6 +85,21 @@ export interface PruebaIniciada {
   limiteSegundos: number;
 }
 
+/** E4 · Un número de la cuenta entre los que se elige para el botón de la web. */
+export interface NumeroParaBoton {
+  id: string;
+  nombre: string;
+  /** Solo cifras, con el código de país. */
+  numero: string;
+}
+
+/** E4 · El enlace de chat con su mensaje y el código HTML listo para pegar en el sitio. */
+export interface BotonWeb {
+  numero: string;
+  enlace: string;
+  html: string;
+}
+
 export type EstadoDePrueba = { estado: "sin_prueba" | "esperando" | "recibida" | "vencida"; recibidaEn?: string };
 
 export const settingsService = {
@@ -97,6 +112,8 @@ export const settingsService = {
   conectarGuiada: (data: ConexionGuiada) => api.post<Channel>("/channels/whatsapp/guiada", data),
   updateChannel: (id: string, data: { name?: string; status?: "CONNECTED" | "DISCONNECTED"; accessToken?: string; wabaId?: string }) => api.patch<Channel>(`/channels/${id}`, data),
   compartirCanal: (id: string) => api.get<DatosParaCompartir>(`/channels/${id}/compartir`),
+  numerosBotonWeb: () => api.get<NumeroParaBoton[]>("/channels/boton-web/numeros"),
+  botonWeb: (id: string, mensaje: string) => api.get<BotonWeb>(`/channels/${id}/boton-web?mensaje=${encodeURIComponent(mensaje)}`),
   iniciarPrueba: (id: string) => api.post<PruebaIniciada>(`/channels/${id}/prueba-recepcion`),
   estadoDePrueba: (id: string) => api.get<EstadoDePrueba>(`/channels/${id}/prueba-recepcion`),
   callSettings: (id: string) => api.get<AjustesLlamada>(`/channels/${id}/llamadas`),
