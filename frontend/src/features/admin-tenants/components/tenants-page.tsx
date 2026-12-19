@@ -276,7 +276,7 @@ export function TenantsPage() {
             <Input className="h-11 text-base" value={agencyForm.name} onChange={(e) => setAgencyForm({ ...agencyForm, name: e.target.value })} />
           </Field>
           <Field label="Color de marca">
-            <input type="color" value={agencyForm.color} onChange={(e) => setAgencyForm({ ...agencyForm, color: e.target.value })} className="h-10 w-16 rounded-lg border border-border" />
+            <input type="color" value={agencyForm.color} onChange={(e) => setAgencyForm({ ...agencyForm, color: e.target.value })} className="h-10 max-md:h-11 w-16 rounded-lg border border-border" />
           </Field>
         </div>
       </Dialog>

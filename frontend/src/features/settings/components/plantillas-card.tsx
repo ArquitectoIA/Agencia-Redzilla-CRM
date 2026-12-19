@@ -272,7 +272,7 @@ export function PlantillasCard() {
               return (
                 <li key={t.id} className="py-3" aria-label={`Plantilla ${t.name}`}>
                   <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" aria-expanded={verla} aria-label={`Ver ${t.name}`} onClick={() => setAbierta(verla ? null : t.id)} className="flex items-center gap-1 rounded-md text-left font-medium break-words hover:text-brand">
+                    <button type="button" aria-expanded={verla} aria-label={`Ver ${t.name}`} onClick={() => setAbierta(verla ? null : t.id)} className="flex items-center gap-1 max-md:min-h-11 rounded-md text-left font-medium break-words hover:text-brand">
                       <ChevronDown className={`size-4 shrink-0 transition-transform ${verla ? "rotate-180" : ""}`} />
                       {nombreLegible(t.name)}
                     </button>
