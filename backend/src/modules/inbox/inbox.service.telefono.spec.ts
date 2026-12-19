@@ -32,7 +32,7 @@ function setup(f: { existente?: unknown; chat?: Record<string, unknown> | null; 
       create,
       update: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: 'orig', ...data })),
     },
-    conversation: { findFirst: vi.fn().mockResolvedValue(chat), create: conversationCreate, update: conversationUpdate, updateMany },
+    conversation: { findFirst: vi.fn().mockResolvedValue(chat), findUniqueOrThrow: vi.fn().mockResolvedValue(chat ?? { lastInboundAt: null, lastMessageAt: new Date(0) }), create: conversationCreate, update: conversationUpdate, updateMany },
     aiAgentConfig: { findUnique: vi.fn().mockResolvedValue(f.entrenando === undefined ? null : { trainingMode: f.entrenando }) },
     $executeRaw: vi.fn().mockResolvedValue(1),
   };
@@ -85,7 +85,7 @@ describe('InboxService.ingestFromPhone · eco en vivo', () => {
     const { service, conversationUpdate, nota } = setup({ entrenando: true });
     await service.ingestFromPhone(ECO, 'p1');
     const data = conversationUpdate.mock.calls[0]![0].data;
-    expect(data.aiState).toBe('ATTENDING');
+    expect(data).not.toHaveProperty('aiState');
     expect(data).toMatchObject({ awaitingSince: null, slaDueAt: null, unreadCount: 0 });
     expect(nota).not.toHaveBeenCalled();
   });
@@ -93,8 +93,25 @@ describe('InboxService.ingestFromPhone · eco en vivo', () => {
   it('un chat que la IA ya no atendía no cambia de estado ni deja nota', async () => {
     const { service, conversationUpdate, nota } = setup({ chat: { id: 'c1', status: 'OPEN', aiState: 'PAUSED', awaitingSince: null, slaDueAt: null, firstResponseAt: new Date('2026-12-01'), lastMessageAt: new Date('2026-12-19T14:00:00Z'), unreadCount: 0 } });
     await service.ingestFromPhone(ECO, 'p1');
-    expect(conversationUpdate.mock.calls[0]![0].data.aiState).toBe('PAUSED');
+    expect(conversationUpdate.mock.calls[0]![0].data).not.toHaveProperty('aiState');
     expect(nota).not.toHaveBeenCalled();
+  });
+
+  it('un eco que se procesa tarde NO borra la espera de un cliente que escribió después, ni retrocede el último mensaje', async () => {
+    const { service, conversationUpdate } = setup({ chat: { id: 'c1', accountId: 'acc', personId: 'p1', channelId: 'ch1', status: 'BOT', aiState: 'ATTENDING', awaitingSince: new Date('2026-12-19T15:05:00Z'), slaDueAt: new Date('2026-12-19T15:35:00Z'), firstResponseAt: null, lastMessageAt: new Date('2026-12-19T15:05:00Z'), lastInboundAt: new Date('2026-12-19T15:05:00Z'), unreadCount: 1 } });
+    await service.ingestFromPhone(ECO, 'p1'); // el eco es de las 15:00; el cliente escribió a las 15:05
+    const data = conversationUpdate.mock.calls[0]![0].data;
+    expect(data).not.toHaveProperty('awaitingSince');
+    expect(data).not.toHaveProperty('slaDueAt');
+    expect(data).not.toHaveProperty('unreadCount');
+    expect(data).not.toHaveProperty('lastMessageAt');
+    expect(data.aiState).toBe('PAUSED');
+  });
+
+  it('si no hay que pausar, no escribe el estado de la IA (no pisa un cambio hecho mientras tanto)', async () => {
+    const { service, conversationUpdate } = setup({ entrenando: true });
+    await service.ingestFromPhone(ECO, 'p1');
+    expect(conversationUpdate.mock.calls[0]![0].data).not.toHaveProperty('aiState');
   });
 
   it('la primera respuesta ya registrada no se pisa', async () => {
@@ -147,9 +164,17 @@ describe('InboxService.ingestFromPhone · eco en vivo', () => {
       expect((prisma.message as { update: { mock: { calls: unknown[][] } } }).update.mock.calls[0]![0]).toMatchObject({ data: { body: null, payload: { kind: 'x', revoked: true } } });
     });
 
-    it('editar o borrar un mensaje que no existe no hace nada ni falla', async () => {
+    it('una edición cuyo original aún no está guardado pide reintento; en el último intento se descarta sin fallar', async () => {
+      const { service, prisma } = setup();
+      const edicion = { ...ECO, externalMessageId: 'wamid.edit', edit: { originalExternalId: 'wamid.eco', body: 'x' } };
+      await expect(service.ingestFromPhone(edicion, 'p1')).rejects.toMatchObject({ code: 'ECHO_BEFORE_MESSAGE' });
+      await expect(service.ingestFromPhone(edicion, 'p1', { sinEsperar: true })).resolves.toBeNull();
+      expect((prisma.message as { update: { mock: { calls: unknown[][] } } }).update).not.toHaveBeenCalled();
+    });
+
+    it('editar o borrar un mensaje que no existe (último intento) no hace nada ni falla', async () => {
       const { service, prisma, create } = setup();
-      await expect(service.ingestFromPhone({ ...ECO, revoke: { originalExternalId: 'wamid.nada' } }, 'p1')).resolves.toBeNull();
+      await expect(service.ingestFromPhone({ ...ECO, revoke: { originalExternalId: 'wamid.nada' } }, 'p1', { sinEsperar: true })).resolves.toBeNull();
       expect((prisma.message as { update: { mock: { calls: unknown[][] } } }).update).not.toHaveBeenCalled();
       expect(create).not.toHaveBeenCalled();
     });

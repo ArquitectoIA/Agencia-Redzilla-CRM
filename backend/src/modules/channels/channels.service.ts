@@ -217,9 +217,11 @@ export class ChannelsService {
       let siguiente = { ...previo };
       if (aviso.tipo === 'avance') {
         const progreso = Math.max(previo.progreso, Math.min(100, Math.max(0, aviso.progreso)));
-        siguiente = { ...previo, progreso, estado: progreso >= 100 || previo.estado === 'LISTO' ? 'LISTO' : 'EN_CURSO' };
+        // Un avance rezagado no reabre un historial «no compartido».
+        siguiente = previo.estado === 'NO_COMPARTIDO' ? previo : { ...previo, progreso, estado: progreso >= 100 || previo.estado === 'LISTO' ? 'LISTO' : 'EN_CURSO' };
       } else if (aviso.tipo === 'no_compartido') {
-        siguiente = { ...previo, estado: 'NO_COMPARTIDO' };
+        // Un historial que ya empezó o terminó no se da por «no compartido» por un aviso rezagado.
+        if (previo.estado === 'PEDIDO' || previo.estado === 'ERROR') siguiente = { ...previo, estado: 'NO_COMPARTIDO' };
       } else {
         siguiente = { ...previo, omitidas: previo.omitidas + 1 };
       }

@@ -12,6 +12,8 @@ async function bootstrap() {
   const config = env();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
   applyTrustProxy(app, config.NODE_ENV);
+  // Los lotes de historial de WhatsApp (coexistencia) pesan más que los 100 kb por defecto; la firma se verifica sobre el cuerpo completo.
+  app.useBodyParser('json', { limit: '3mb' });
   app.setGlobalPrefix('api');
   app.use(cookieParser());
   app.useGlobalPipes(new StandardSchemaValidationPipe());

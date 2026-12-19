@@ -69,11 +69,12 @@ export class InboundProcessor extends WorkerHost {
   private async processPhone(job: Job<InboundJob>) {
     if (job.data.kind !== 'phone') return;
     const msg = job.data.message;
+    const intentos = job.opts?.attempts ?? 1;
+    const ultimoIntento = job.attemptsMade + 1 >= intentos;
     if (msg.edit || msg.revoke) {
-      await this.inbox.ingestFromPhone(msg, '', { sinEsperar: true });
+      await this.inbox.ingestFromPhone(msg, '', { sinEsperar: ultimoIntento });
       return;
     }
-    const intentos = job.opts?.attempts ?? 1;
     let personId: string;
     try {
       // El tope de contactos del plan frena solo el historial: un eco en vivo siempre crea su contacto, como un mensaje que llega.
@@ -89,6 +90,6 @@ export class InboundProcessor extends WorkerHost {
       await this.identity.recordUsername(msg.accountId, personId, msg.contact.username).catch((e: unknown) => this.logger.warn(`No se pudo anotar el usuario de WhatsApp (${e instanceof Error ? e.name : 'error'})`));
     }
     // En el último intento ya no se espera a un envío de Redzy en curso: se guarda como mensaje del teléfono.
-    await this.inbox.ingestFromPhone(msg, personId, { sinEsperar: job.attemptsMade + 1 >= intentos });
+    await this.inbox.ingestFromPhone(msg, personId, { sinEsperar: ultimoIntento });
   }
 }

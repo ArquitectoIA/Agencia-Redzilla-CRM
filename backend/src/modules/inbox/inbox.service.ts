@@ -2299,7 +2299,7 @@ export class InboxService {
    */
   async ingestFromPhone(msg: PhoneMessage, personId: string, options: { sinEsperar?: boolean } = {}) {
     if (msg.edit || msg.revoke) {
-      await this.aplicarCambioDelTelefono(msg);
+      await this.aplicarCambioDelTelefono(msg, options.sinEsperar ?? false);
       return null;
     }
     const duplicado = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId: msg.accountId, externalId: msg.externalMessageId } }, select: { id: true } });
@@ -2370,18 +2370,19 @@ export class InboxService {
       }
       // Eco en vivo: una persona respondió desde el teléfono (sin sesión en Redzy). Se hace lo mismo que cuando responde en Redzy,
       // menos tomar el chat (no hay a quién asignárselo) y menos mirar el chat como leído por alguien.
+      // Se mira el chat en este instante: un eco que se procesó tarde no puede borrar la espera de un cliente que escribió después,
+      // ni retroceder la fecha del último mensaje, ni devolver un estado de IA que cambió mientras tanto.
+      const fresco = await tx.conversation.findUniqueOrThrow({ where: { id: chatId }, select: { lastInboundAt: true, lastMessageAt: true } });
+      const clienteEscribioDespues = !!fresco.lastInboundAt && fresco.lastInboundAt.getTime() > now.getTime();
       const actualizado = await tx.conversation.update({
         where: { id: chatId },
         data: {
-          awaitingSince: null,
-          slaDueAt: null,
-          unreadCount: 0,
+          ...(clienteEscribioDespues ? {} : { awaitingSince: null, slaDueAt: null, unreadCount: 0 }),
           status: 'OPEN',
           firstResponseAt: firstResponseAt ?? now,
           hiddenAt: null,
-          lastMessageAt: now,
-          lastMessagePreview: vista,
-          aiState: pausaLaIa ? 'PAUSED' : aiState,
+          ...(fresco.lastMessageAt.getTime() < now.getTime() ? { lastMessageAt: now, lastMessagePreview: vista } : {}),
+          ...(pausaLaIa ? { aiState: 'PAUSED' as const } : {}),
         },
         include: conversationInclude,
       });
@@ -2396,11 +2397,15 @@ export class InboxService {
   }
 
   /** B2 · Editar o borrar desde el teléfono un mensaje que ya está en el chat. Si no existe en esta cuenta, no hace nada. */
-  private async aplicarCambioDelTelefono(msg: PhoneMessage): Promise<void> {
+  private async aplicarCambioDelTelefono(msg: PhoneMessage, sinEsperar: boolean): Promise<void> {
     const original = msg.edit?.originalExternalId ?? msg.revoke?.originalExternalId;
     if (!original) return;
     const actual = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId: msg.accountId, externalId: original } }, select: { id: true, accountId: true, payload: true } });
-    if (!actual) return;
+    if (!actual) {
+      // El mensaje original puede estar esperando su turno (llegó antes el aviso del cambio): se reintenta; en el último intento se descarta.
+      if (sinEsperar) return;
+      throw new EchoBeforeMessageError();
+    }
     const data: Prisma.MessageUpdateInput = msg.revoke
       ? { body: null, payload: { ...((actual.payload ?? {}) as Record<string, unknown>), revoked: true } as Prisma.InputJsonValue }
       : msg.edit?.body !== undefined

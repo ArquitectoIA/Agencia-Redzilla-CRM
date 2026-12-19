@@ -49,7 +49,14 @@ describe('InboundProcessor · mensajes del teléfono', () => {
     const borrado = { ...eco, revoke: { originalExternalId: 'wamid.x' } };
     await processor.process(trabajo(borrado));
     expect(identity.resolvePerson).not.toHaveBeenCalled();
-    expect(inbox.ingestFromPhone).toHaveBeenCalledWith(borrado, '', expect.anything());
+    expect(inbox.ingestFromPhone).toHaveBeenCalledWith(borrado, '', { sinEsperar: false });
+  });
+
+  it('un borrado reintenta mientras su original no esté y se rinde en el último intento', async () => {
+    const { processor, inbox } = montar();
+    const borrado = { ...eco, revoke: { originalExternalId: 'wamid.x' } };
+    await processor.process(trabajo(borrado, { attemptsMade: 4 }));
+    expect(inbox.ingestFromPhone).toHaveBeenCalledWith(borrado, '', { sinEsperar: true });
   });
 
   describe('historial', () => {

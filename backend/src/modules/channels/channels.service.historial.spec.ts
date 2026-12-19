@@ -103,6 +103,15 @@ describe('ChannelsService.anotarHistorial', () => {
     expect(estado(m)).toMatchObject({ estado: 'LISTO', progreso: 100 });
   });
 
+  it('un aviso «no compartido» rezagado no desmiente un historial que ya empezó o terminó, y un avance no reabre uno no compartido', async () => {
+    const listo = conCanal({ estado: 'LISTO', progreso: 100, omitidas: 0 });
+    await listo.service.anotarHistorial({ ...base, tipo: 'no_compartido' });
+    expect(estado(listo)).toMatchObject({ estado: 'LISTO' });
+    const no = conCanal({ estado: 'NO_COMPARTIDO', progreso: 0, omitidas: 0 });
+    await no.service.anotarHistorial({ ...base, tipo: 'avance', progreso: 50 });
+    expect(estado(no)).toMatchObject({ estado: 'NO_COMPARTIDO' });
+  });
+
   it('si el negocio no comparte el historial queda «no compartido»', async () => {
     const m = conCanal({ estado: 'PEDIDO', progreso: 0, omitidas: 0 });
     await m.service.anotarHistorial({ ...base, tipo: 'no_compartido' });
