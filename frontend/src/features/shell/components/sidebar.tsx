@@ -24,6 +24,7 @@ import { PLATFORM_NAV, type NavItem } from "../navigation";
 import { useVista } from "../store/vista.store";
 import { PerfilMenu } from "./perfil-menu";
 import { PlanPastilla } from "./plan-pastilla";
+import { useEntrarACuenta } from "@/features/admin-tenants/components/entrar-a-cuenta";
 
 /** Desde cuántas cuentas vinculadas aparece el selector para cambiar de cuenta. */
 const MIN_CUENTAS_PARA_CAMBIAR = 2;
@@ -53,6 +54,8 @@ const NavLink = memo(function NavLink({ item, badge, compacto, fondoPropio = fal
     <Link
       href={item.href}
       data-activo={active}
+      // Zona del tour de bienvenida (C4): el nombre es la ruta sin la barra.
+      data-tour={item.href.slice(1)}
       // En modo compacto el nombre va en el globo y en la etiqueta para lectores de pantalla.
       aria-label={compacto ? item.label : undefined}
       className={cn(
@@ -116,6 +119,7 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
   const router = useRouter();
   const pathname = usePathname();
   const qc = useQueryClient();
+  const { entrar: entrarACuenta, dialogo: dialogoEntrar } = useEntrarACuenta();
 
   // Menú de solo íconos: en la Bandeja entra SIEMPRE contraído (da espacio a los filtros y a la lista), sin importar el «Modo compacto»; en el
   // resto, lo que la persona eligió (el «Modo compacto» sí cuenta ahí).
@@ -230,6 +234,11 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
                       aria-current={activa ? "true" : undefined}
                       className={activa ? "bg-surface-2" : undefined}
                       onSelect={() => {
+                        // G3 · Una cuenta a la que se entra por ser del equipo de Redzy pide el motivo (y lo anota) antes de pasar.
+                        if (a.porOperador) {
+                          entrarACuenta({ id: a.id, name: a.name });
+                          return;
+                        }
                         setActiveAccount(a.id);
                         qc.clear();
                         marcarEntradaSinChat();
@@ -324,6 +333,7 @@ export function Sidebar({ onOpenPalette }: { onOpenPalette: () => void }) {
           )}
         </PerfilMenu>
       </div>
+      {dialogoEntrar}
     </aside>
   );
 }

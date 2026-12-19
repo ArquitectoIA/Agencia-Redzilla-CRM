@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Sparkles, Users } from "lucide-react";
+import { Route, Sparkles, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/primitives";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
 import { IconoWhatsApp } from "@/features/auth/components/canal-icons";
-import { useActiveAccount } from "@/features/auth/store/session.store";
+import { useActiveAccount, useSession } from "@/features/auth/store/session.store";
 import { VentanaDeBienvenida } from "@/features/bienvenida/components/ventana-de-bienvenida";
+import { useTour } from "@/features/bienvenida/store/tour.store";
 import { esPlanDemo } from "@/features/shell/planes";
 import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "@/features/shell/soporte";
@@ -22,12 +23,14 @@ export function AyudaPage() {
   const cuenta = useActiveAccount();
   const numeroSoporte = useNumeroSoporte();
   const [bienvenida, setBienvenida] = useState(false);
+  const iniciarTour = useTour((s) => s.iniciar);
+  const tourVisto = useSession((s) => s.user?.tourVisto ?? false);
   const pago = Boolean(cuenta?.plan) && !esPlanDemo(cuenta?.plan);
   const grupo = cuenta?.grupoSoporteUrl?.startsWith("https://chat.whatsapp.com/") ? cuenta.grupoSoporteUrl : null;
 
   return (
     <PageContainer className="max-w-3xl space-y-4">
-      <PageHeader title="Ayuda" description="Escríbenos por WhatsApp, mira de nuevo la bienvenida o aprende con videos cortos." />
+      <PageHeader title="Ayuda" description="Escríbenos por WhatsApp, mira de nuevo la bienvenida, repite el tour o aprende con videos cortos." />
 
       <Card>
         <CardHeader title="Escríbenos" description="El mensaje ya lleva el nombre de tu cuenta." />
@@ -49,10 +52,13 @@ export function AyudaPage() {
       </Card>
 
       <Card>
-        <CardHeader title="Bienvenida" description="Redzy te vuelve a dar la bienvenida y te muestra por dónde empezar." />
-        <div className="px-5 py-4">
+        <CardHeader title="Bienvenida y tour" description={tourVisto ? "Redzy te da la bienvenida otra vez. Ya hiciste el tour: puedes repetirlo cuando quieras." : "Redzy te da la bienvenida otra vez y te señala Bandeja, Contactos, Embudo, Redzy y Ayuda."} />
+        <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row">
           <Button size="lg" className="h-12 w-full sm:w-fit" onClick={() => setBienvenida(true)}>
             <Sparkles /> Ver la bienvenida otra vez
+          </Button>
+          <Button size="lg" className="h-12 w-full sm:w-fit" onClick={iniciarTour}>
+            <Route /> Repetir tour
           </Button>
         </div>
       </Card>

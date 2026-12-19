@@ -45,6 +45,8 @@ export const updateAccountPlanDueSchema = z.object({ vence: z.union([z.iso.date(
 /** A6 · Toda acción del equipo sobre una cuenta pide su motivo: queda en la auditoría junto a quién la hizo. */
 const motivoSchema = z.string().trim().min(5, 'Escribe el motivo (mínimo 5 letras)').max(300);
 export const suspenderCuentaSchema = z.object({ motivo: motivoSchema });
+/** G3 · Entrar a ver una cuenta también pide su motivo. */
+export const entrarCuentaSchema = z.object({ motivo: motivoSchema });
 export const extenderPruebaSchema = z.object({ dias: z.number().int().min(1).max(30), motivo: motivoSchema });
 /** «Activar» deja la cuenta al día hasta la fecha escrita (AAAA-MM-DD). */
 export const activarCuentaSchema = z.object({ hasta: z.iso.date(), motivo: motivoSchema });

@@ -23,6 +23,7 @@ import { PantallaBloqueada } from "./pantalla-bloqueada";
 import { BienvenidaDePrimerIngreso } from "@/features/bienvenida/components/ventana-de-bienvenida";
 import { useBienvenidaPendiente } from "@/features/bienvenida/hooks/use-bienvenida-pendiente";
 import { PanelRedzy } from "@/features/redzy";
+import { TourRedzy } from "@/features/bienvenida/components/tour-redzy";
 
 /** Aplica el color de la marca blanca de la cuenta activa (cambia color y logo, nunca la estructura). */
 function BrandingStyle() {
@@ -129,6 +130,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
       <MobileNav />
       <BienvenidaDePrimerIngreso open={bienvenidaPendiente} />
+      {bloqueada ? null : <TourRedzy />}
       {bloqueada ? null : <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       {bloqueada || cuentaActiva?.role === "VIEWER" ? null : <PanelRedzy />}
     </div>

@@ -11,9 +11,9 @@ import { AJUSTES_DE_LLAMADA_INICIALES } from './llamadas-ajustes.js';
 import { PlanLimitsService } from '../plan-limits/plan-limits.service.js';
 import { whatsappMode, type WhatsappMode } from './whatsapp-mode.js';
 import { env } from '../../config/env.js';
-import { conectarConMeta, MetaConexionError, type ConexionMeta } from './whatsapp-embedded.js';
+import { conectarConMeta, MetaConexionError, pedirHistorial, type ConexionMeta } from './whatsapp-embedded.js';
 import { codigoDePrueba, enlaceDeChat, esMensajeDePrueba, LIMITE_DE_PRUEBA_SEG, numeroDeChat, PARECE_PRUEBA, pruebaVigente, TEXTO_DE_PRUEBA } from './recepcion.js';
-import { CHANNEL_ADAPTERS, type ChannelAdapter, type InboundMessage, type OutboundMessage, type OutboundTarget, type RemoteFile, type RemoteTemplate, type SendResult, type TemplateDefinition } from './channel-adapter.js';
+import { CHANNEL_ADAPTERS, type AvisoDeHistorial, type ChannelAdapter, type InboundMessage, type OutboundMessage, type OutboundTarget, type RemoteFile, type RemoteTemplate, type SendResult, type TemplateDefinition } from './channel-adapter.js';
 
 /** Qué plantillas puede usar un canal: las locales (simulado), las de su cuenta de WhatsApp o ninguna. */
 export type TemplateScope = { kind: 'local' } | { kind: 'waba'; wabaId: string } | { kind: 'none' };
@@ -164,7 +164,7 @@ export class ChannelsService {
         data: { credentials, status: 'CONNECTED', displayIdentifier: conexion.numero || undefined, settings: settings as Prisma.InputJsonValue },
       });
       await this.audit.log('channel.reconnected', 'ChannelConnection', propio.id, { type: 'WHATSAPP', guided: true });
-      return this.toPublic(actualizado);
+      return this.toPublic(await this.pedirHistorialSiToca(actualizado, conexion, modo));
     }
     if (!cupoRevisado) await this.limits?.asegurarCupo(accountId, 'channels');
     let creado: ChannelConnection;
@@ -187,7 +187,47 @@ export class ChannelsService {
     }
     await this.audit.log('channel.created', 'ChannelConnection', creado.id, { type: 'WHATSAPP', name: creado.name, guided: true });
     await this.limits?.avisarSiToca(accountId, 'channels');
-    return this.toPublic(creado);
+    return this.toPublic(await this.pedirHistorialSiToca(creado, conexion, modo));
+  }
+
+  /**
+   * B2 · En coexistencia, justo al conectar se le pide a Meta el historial del teléfono (solo se puede pedir una vez y dentro de
+   * las 24 h). Si el canal ya lo pidió, o no está en coexistencia, no hace nada. Si Meta no lo acepta, la conexión sigue y queda el aviso.
+   */
+  private async pedirHistorialSiToca(canal: ChannelConnection, conexion: ConexionMeta, modo: WhatsappMode): Promise<ChannelConnection> {
+    const ajustes = (canal.settings ?? {}) as Record<string, unknown>;
+    if (modo !== 'COEXISTENCE' || ajustes.history) return canal;
+    const pedido = await pedirHistorial({ phoneNumberId: conexion.phoneNumberId, accessToken: conexion.accessToken, version: env().META_GRAPH_VERSION });
+    if (!pedido.ok) this.logger.warn(`No se pudo pedir el historial del teléfono: ${pedido.motivo}`);
+    const history = { estado: pedido.ok ? 'PEDIDO' : 'ERROR', progreso: 0, omitidas: 0, pedidoAt: new Date().toISOString() };
+    return this.prisma.channelConnection.update({ where: { id: canal.id }, data: { settings: { ...ajustes, history } as Prisma.InputJsonValue } });
+  }
+
+  /**
+   * B2 · Anota cómo va el traslado del historial de un canal, a partir de los avisos de Meta. Los lotes llegan sin orden y repetidos:
+   * el porcentaje nunca retrocede y un historial ya listo no se reabre. Solo toca el canal de esa cuenta.
+   */
+  async anotarHistorial(aviso: AvisoDeHistorial): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      // Varios avisos a la vez (la cola procesa en paralelo): uno por uno por canal, para no pisarse el contador.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`historial:${aviso.channelId}`}))`;
+      const canal = await tx.channelConnection.findFirst({ where: { id: aviso.channelId, accountId: aviso.accountId }, select: { id: true, settings: true } });
+      if (!canal) return;
+      const ajustes = (canal.settings ?? {}) as Record<string, unknown>;
+      const previo = { estado: 'PEDIDO', progreso: 0, omitidas: 0, ...((ajustes.history ?? {}) as Record<string, unknown>) } as { estado: string; progreso: number; omitidas: number };
+      let siguiente = { ...previo };
+      if (aviso.tipo === 'avance') {
+        const progreso = Math.max(previo.progreso, Math.min(100, Math.max(0, aviso.progreso)));
+        // Un avance rezagado no reabre un historial «no compartido».
+        siguiente = previo.estado === 'NO_COMPARTIDO' ? previo : { ...previo, progreso, estado: progreso >= 100 || previo.estado === 'LISTO' ? 'LISTO' : 'EN_CURSO' };
+      } else if (aviso.tipo === 'no_compartido') {
+        // Un historial que ya empezó o terminó no se da por «no compartido» por un aviso rezagado.
+        if (previo.estado === 'PEDIDO' || previo.estado === 'ERROR') siguiente = { ...previo, estado: 'NO_COMPARTIDO' };
+      } else {
+        siguiente = { ...previo, omitidas: previo.omitidas + 1 };
+      }
+      await tx.channelConnection.update({ where: { id: canal.id }, data: { settings: { ...ajustes, history: { ...siguiente, actualizadoAt: new Date().toISOString() } } as Prisma.InputJsonValue } });
+    });
   }
 
   async update(

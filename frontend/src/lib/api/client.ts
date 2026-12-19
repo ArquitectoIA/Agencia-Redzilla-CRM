@@ -106,6 +106,14 @@ async function request<T>(method: string, path: string, opts: RequestOptions = {
       const cuenta = user?.accounts.find((a) => a.id === cuentaId);
       if (cuentaId) setBloqueoDelServidor({ cuentaId, planVenceEl: cuenta?.planVenceEl ?? null });
     }
+    // G3 · El permiso de entrar a una cuenta ajena caducó (o nunca se pidió): se vuelve a «Empresas» a indicar el motivo.
+    if (res.status === 403 && data?.code === "ENTRADA_SIN_MOTIVO" && typeof window !== "undefined") {
+      const { user, setActiveAccount } = useSession.getState();
+      const propia = user?.accounts.find((a) => !a.porOperador);
+      if (propia) setActiveAccount(propia.id);
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- recarga completa a propósito: reinicia la sesión de la cuenta que ya no sirve
+      if (!window.location.pathname.startsWith("/admin")) window.location.href = "/admin/empresas";
+    }
     const raw = data?.message;
     const message = Array.isArray(raw) ? raw.join(" · ") : (raw ?? "Algo salió mal. Intenta de nuevo.");
     throw new ApiError(message, res.status, data?.code, data);

@@ -126,12 +126,12 @@ test.describe("Ayuda por WhatsApp", () => {
     await expect(panel(app).getByRole("link", { name: "Abrir mi grupo de soporte" })).toHaveCount(0);
   });
 
-  test("en el celular, Ayuda ocupa el lugar de Difusiones y Difusiones pasa a Perfil", async ({ app }) => {
+  test("en el celular, Ayuda ocupa el lugar de Difusiones y Difusiones pasa a Más", async ({ app }) => {
     test.skip(!enCelular(app), "La barra de abajo es del celular");
     await conCuenta(app, {}, "gerente");
     await abrir(app, "/bandeja");
     await expect(barraDeAbajo(app).getByRole("link", { name: /Difusiones|Embudo/ })).toHaveCount(0);
-    await barraDeAbajo(app).getByRole("button", { name: "Perfil y más secciones" }).click();
+    await barraDeAbajo(app).getByRole("button", { name: "Más secciones y perfil" }).click();
     await expect(app.getByRole("menuitem", { name: "Embudo" })).toBeVisible();
   });
 });

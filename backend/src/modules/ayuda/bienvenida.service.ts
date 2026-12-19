@@ -11,4 +11,10 @@ export class BienvenidaService {
     await this.prisma.user.updateMany({ where: { id: userId, bienvenidaVistaAt: null }, data: { bienvenidaVistaAt: new Date() } });
     return { vista: true };
   }
+
+  /** C4: el tour de bienvenida se terminó o se saltó. Mismo cuidado: solo la fila de esa persona y sin mover la primera fecha. */
+  async marcarTourVisto(userId: string) {
+    await this.prisma.user.updateMany({ where: { id: userId, tourVistoAt: null }, data: { tourVistoAt: new Date() } });
+    return { visto: true };
+  }
 }

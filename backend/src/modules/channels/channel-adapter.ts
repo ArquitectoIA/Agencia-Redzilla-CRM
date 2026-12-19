@@ -25,6 +25,35 @@ export interface InboundMessage {
   timestamp: string;
 }
 
+/**
+ * B2 · Un mensaje que no escribió el cliente: o lo envió la persona desde la app WhatsApp Business de su teléfono (el eco que
+ * avisa Meta) o viene del historial que Meta entrega al conectar. `contact` es siempre el CLIENTE del chat, nunca el número del negocio.
+ */
+export interface PhoneMessage {
+  accountId: string;
+  channelId: string;
+  externalMessageId: string;
+  contact: { identifiers: { type: IdentifierType; value: string; scope?: string }[]; name?: string; username?: string };
+  /** `OUTBOUND` lo escribió el negocio; `INBOUND` (solo en el historial) lo escribió el cliente. */
+  direction: 'OUTBOUND' | 'INBOUND';
+  type: MessageType;
+  body?: string;
+  payload?: Record<string, unknown>;
+  media?: { kind: 'IMAGE' | 'AUDIO' | 'VIDEO' | 'DOCUMENT'; providerMediaId: string; mimeType: string; fileName?: string };
+  /** Estado de entrega que trae el historial (solo para lo que envió el negocio). */
+  status?: 'SENT' | 'DELIVERED' | 'READ' | 'FAILED';
+  timestamp: string;
+  /** `true`: viene del historial (nunca despierta a la IA, flujos ni avisos). `false`: es el eco en vivo. */
+  imported: boolean;
+  /** La persona editó desde el teléfono un mensaje ya enviado. */
+  edit?: { originalExternalId: string; body?: string };
+  /** La persona borró desde el teléfono un mensaje ya enviado. */
+  revoke?: { originalExternalId: string };
+}
+
+/** Cómo va el traslado del historial de un canal (avisos de Meta). */
+export type AvisoDeHistorial = { accountId: string; channelId: string } & ({ tipo: 'avance'; progreso: number } | { tipo: 'no_compartido' } | { tipo: 'omitida' });
+
 export interface MessageStatusUpdate {
   accountId: string;
   externalMessageId: string;

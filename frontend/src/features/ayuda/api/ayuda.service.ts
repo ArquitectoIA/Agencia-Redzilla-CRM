@@ -26,6 +26,9 @@ export const ayudaService = {
   /** C1: anota que la persona ya vio la bienvenida. Es de la persona, no de una cuenta. */
   bienvenidaVista: () => api.post<{ vista: boolean }>("/ayuda/bienvenida/vista", {}, { noAccount: true }),
 
+  /** C4: anota que la persona terminó o saltó el tour. Es de la persona, no de una cuenta. */
+  tourVisto: () => api.post<{ visto: boolean }>("/ayuda/tour/visto", {}, { noAccount: true }),
+
   /**
    * Contrato con A7: `GET /ayuda/videos` devuelve `{ items: VideoCapacitacion[] }` (o la lista sola).
    * Mientras A7 no esté publicado el servidor responde 404: se toma como «aún no hay videos».

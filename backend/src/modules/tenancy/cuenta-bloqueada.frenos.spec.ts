@@ -150,7 +150,7 @@ describe('más frenos de la cuenta bloqueada (A4)', () => {
     const conectar = async (vence: Date | null, admin = false) => {
       const prisma = {
         user: { findUnique: vi.fn(async () => ({ id: 'u1', isPlatformAdmin: admin })) },
-        membership: { findUnique: vi.fn(async () => ({ id: 'm1' })), update: vi.fn() },
+        membership: { findUnique: vi.fn(async () => ({ id: 'm1', isActive: true })), update: vi.fn() },
         account: { findUnique: vi.fn(async () => ({ planVenceEl: vence })) },
       };
       const gateway = new RealtimeGateway({ verifyAsync: vi.fn(async () => ({ sub: 'u1' })) } as never, prisma as never, { toAccount: vi.fn(), attach: vi.fn() } as never, { emit: vi.fn() } as never);

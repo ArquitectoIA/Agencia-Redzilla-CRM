@@ -96,12 +96,12 @@ describe('A2 · lo que se le pide a la base y la creación de la cuenta', () => 
       prisma as unknown as PrismaService,
       { randomToken: () => 't', sha256: () => 'h' } as never,
       {} as never,
-      { log: vi.fn() } as never,
+      { logPlatform: vi.fn() } as never,
       { bootstrap: vi.fn() } as never,
       {} as never,
     );
     const antes = Date.now();
-    await service.createAccount({ agencyId: 'ag', name: 'Nueva', slug: 'nueva', ownerEmail: 'a@b.co', ownerName: 'A' } as never);
+    await service.createAccount({ agencyId: 'ag', name: 'Nueva', slug: 'nueva', ownerEmail: 'a@b.co', ownerName: 'A' } as never, 'op1');
     const { plan, planVenceEl } = create.mock.calls[0]![0].data as { plan: string; planVenceEl: Date };
     expect(plan).toBe('Demo');
     const dias = (planVenceEl.getTime() - antes) / DIA;

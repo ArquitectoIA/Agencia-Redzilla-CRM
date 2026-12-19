@@ -154,6 +154,7 @@ export class AuthService {
         avatarUrl: true,
         isPlatformAdmin: true,
         bienvenidaVistaAt: true,
+        tourVistoAt: true,
         // Solo para saber si tiene contraseña y si entra con Google: el hash nunca sale de aquí.
         passwordHash: true,
         identities: { select: { provider: true } },
@@ -169,7 +170,7 @@ export class AuthService {
         agencyMemberships: { select: { agency: { select: { id: true, name: true, slug: true } } } },
       },
     });
-    const accounts = user.memberships.map((m) => ({ ...m.account, role: m.role }));
+    const accounts: ((typeof user.memberships)[number]['account'] & { role: (typeof user.memberships)[number]['role']; porOperador?: boolean })[] = user.memberships.map((m) => ({ ...m.account, role: m.role }));
     // El operador entra a todas las cuentas como propietario; una agencia, a las suyas como administradora.
     const agencyIds = user.agencyMemberships.map((a) => a.agency.id);
     if (user.isPlatformAdmin || agencyIds.length) {
@@ -181,7 +182,8 @@ export class AuthService {
         select: { id: true, name: true, slug: true, branding: true, status: true, saleLabel: true, plan: true, planVenceEl: true, planPeriodo: true, currency: true, agency: { select: { id: true, name: true, branding: true } } },
         orderBy: { createdAt: 'asc' },
       });
-      accounts.push(...extra.map((a) => ({ ...a, role: (user.isPlatformAdmin ? 'OWNER' : 'ADMIN') as typeof accounts[number]['role'] })));
+      // G3 · `porOperador`: entra por ser del equipo de la plataforma (no es miembro), así que la web pide el motivo antes de entrar.
+      accounts.push(...extra.map((a) => ({ ...a, role: (user.isPlatformAdmin ? 'OWNER' : 'ADMIN') as typeof accounts[number]['role'], porOperador: user.isPlatformAdmin })));
     }
     const lineas = await this.channels.whatsappLines(accounts.map((a) => a.id));
     const grupos = (await this.soporte?.enlacesDe(accounts.map((a) => a.id))) ?? new Map<string, string>();
@@ -192,6 +194,7 @@ export class AuthService {
       avatarUrl: user.avatarUrl,
       isPlatformAdmin: user.isPlatformAdmin,
       bienvenidaVista: user.bienvenidaVistaAt !== null,
+      tourVisto: user.tourVistoAt !== null,
       tienePassword: user.passwordHash !== null,
       conGoogle: user.identities.some((i) => i.provider === 'google'),
       accounts: conTelefono(accounts, lineas).map((a) => ({ ...a, grupoSoporteUrl: grupos.get(a.id) ?? null })),

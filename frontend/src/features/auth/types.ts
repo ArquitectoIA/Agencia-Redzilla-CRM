@@ -26,6 +26,8 @@ export interface SessionAccount {
   currency: string;
   branding: Branding | null;
   agency: { id: string; name: string; branding: Branding | null };
+  /** G3 · Entra por ser del equipo de la plataforma (no es miembro): para verla se indica el motivo, que queda anotado. */
+  porOperador?: boolean;
 }
 
 export interface SessionUser {
@@ -36,6 +38,8 @@ export interface SessionUser {
   isPlatformAdmin: boolean;
   /** Ya vio la ventana de bienvenida (C1): sale una sola vez por persona. */
   bienvenidaVista: boolean;
+  /** Ya terminó o saltó el tour de bienvenida (C4): «Repetir tour» en Ayuda no lo borra. */
+  tourVisto?: boolean;
   /** Tiene contraseña. Quien entró solo con Google puede no tenerla todavía (A8). */
   tienePassword: boolean;
   /** Entra con su cuenta de Google. */

@@ -589,6 +589,9 @@ export interface WhatsAppWebhook {
         }[];
         /** Llamadas (campo `calls`): se leen con `parseCalls`. */
         calls?: unknown[];
+        /** B2 · Lo enviado desde la app del teléfono (campo `smb_message_echoes`) y el historial (campo `history`): se leen con `parseCoexistence`. */
+        message_echoes?: unknown[];
+        history?: unknown[];
         statuses?: { id: string; status: 'sent' | 'delivered' | 'read' | 'failed'; errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[] }[];
       };
     }[];

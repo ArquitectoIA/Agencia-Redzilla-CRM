@@ -31,6 +31,17 @@ export class StatusBeforeMessageError extends Error {
 }
 
 /**
+ * B2 · El eco de un mensaje enviado desde el teléfono llegó mientras Redzy todavía guarda un envío propio: puede ser el mismo
+ * mensaje (el identificador de Meta aún no está guardado). Se lanza para que la cola reintente con su espera y no se duplique.
+ */
+export class EchoBeforeMessageError extends Error {
+  readonly code = 'ECHO_BEFORE_MESSAGE';
+  constructor() {
+    super('El eco llegó antes de que se guardara el envío de Redzy');
+  }
+}
+
+/**
  * Aviso interno (dentro del servidor, no pasa por el outbox ni llega a los webhooks de los clientes) de que un mensaje
  * de difusión cambió de estado. Solo se emite para mensajes con marca de difusión.
  */
