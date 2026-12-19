@@ -21,6 +21,7 @@ import { esDeFabrica, type AccountSettings, type Channel } from "../api/settings
 import { PlantillasCard } from "./plantillas-card";
 import { ConectarCanal } from "./conectar-canal";
 import { ConectarWhatsapp } from "./conectar-whatsapp";
+import { EstadoDelHistorial } from "./estado-del-historial";
 import { EditarCanal, esNumeroReal } from "./editar-canal";
 import { LlamadasHorario } from "./llamadas-horario";
 import { ProbarNumero } from "./probar-numero";
@@ -309,6 +310,7 @@ function ChannelsTab() {
                   <p className="text-[12px] break-words text-muted">
                     {CHANNEL_META[c.type].label} · {c.displayIdentifier ?? c.externalId} · {c.lastMessageAt ? `último mensaje ${timeAgo(c.lastMessageAt)}` : "sin mensajes"}
                   </p>
+                  <EstadoDelHistorial canal={c} />
                 </div>
                 <div className="flex items-center gap-2">
                   {c.settings?.simulated ? <Badge tone="info">De prueba</Badge> : null}

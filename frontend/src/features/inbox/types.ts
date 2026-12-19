@@ -90,6 +90,10 @@ export interface Message {
   status: "PENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED" | "RECEIVED";
   error: string | null;
   aiModel: string | null;
+  /** B2 · Lo envió la persona desde la app WhatsApp Business de su teléfono (coexistencia). */
+  fromPhone?: boolean;
+  /** B2 · Vino del historial que WhatsApp entrega al conectar el número. */
+  imported?: boolean;
   /** Destacado por el equipo: queda guardado en la hoja de vida del contacto */
   starredAt?: string | null;
   createdAt: string;

@@ -193,6 +193,10 @@ model Message {
   errorCode      Int?
   /// Modelo de IA que escribió la respuesta
   aiModel        String?
+  /// B2 · La persona lo envió desde la app WhatsApp Business de su teléfono (coexistencia): sale marcado «Desde el teléfono»
+  fromPhone      Boolean          @default(false)
+  /// B2 · Vino del historial que Meta entrega al conectar: no despierta a la IA, flujos ni avisos y no suma sin leer
+  imported       Boolean          @default(false)
   /// Mensaje destacado por el equipo: aparece en la hoja de vida del contacto
   starredAt      DateTime?
   starredById    String?

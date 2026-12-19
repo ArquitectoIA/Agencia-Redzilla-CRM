@@ -2,6 +2,14 @@ import { api } from "@/lib/api/client";
 import type { Branding } from "@/features/auth/types";
 import type { ChannelType } from "@/features/inbox/types";
 
+/** B2 · Cómo va el traslado del historial de la app del teléfono (lo anota el servidor con los avisos de Meta). */
+export interface HistorialDelTelefono {
+  estado: "PEDIDO" | "EN_CURSO" | "LISTO" | "NO_COMPARTIDO" | "ERROR";
+  progreso: number;
+  /** Personas que el tope de contactos del plan dejó fuera. */
+  omitidas: number;
+}
+
 export interface Channel {
   id: string;
   type: ChannelType;
@@ -9,7 +17,7 @@ export interface Channel {
   externalId: string;
   displayIdentifier: string | null;
   status: "CONNECTED" | "DISCONNECTED" | "ERROR";
-  settings: { simulated?: boolean; mode?: "API" | "COEXISTENCE" };
+  settings: { simulated?: boolean; mode?: "API" | "COEXISTENCE"; history?: HistorialDelTelefono };
   lastMessageAt: string | null;
   hasCredentials: boolean;
   hasServiceWindow: boolean;

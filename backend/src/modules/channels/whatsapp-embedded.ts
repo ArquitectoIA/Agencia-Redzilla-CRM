@@ -134,3 +134,27 @@ export async function conectarConMeta(entrada: EntradaMeta, ajustes: AjustesMeta
 
   return { accessToken, wabaId: entrada.wabaId, phoneNumberId: phoneNumberId!, numero, nombre, coexistencia, ...(pin ? { pin } : {}) };
 }
+
+/**
+ * B2 · Pide a Meta el historial de la app WhatsApp Business del teléfono (hasta 180 días). Meta solo lo entrega si se pide UNA vez y
+ * dentro de las 24 h siguientes a conectar; los mensajes llegan después por el webhook `history`. Nunca lanza: si no se pudo, el
+ * número sigue conectado y la pantalla lo cuenta. El token va en la cabecera y no sale en ningún texto.
+ */
+export async function pedirHistorial(
+  datos: { phoneNumberId: string; accessToken: string; version: string },
+  fetchFn: typeof fetch = fetch,
+): Promise<{ ok: true; requestId?: string } | { ok: false; motivo: string }> {
+  try {
+    const res = await fetchFn(`https://graph.facebook.com/${datos.version}/${encodeURIComponent(datos.phoneNumberId)}/smb_app_data`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${datos.accessToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', sync_type: 'history' }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const cuerpo = (await res.json().catch(() => ({}))) as { request_id?: string; error?: { message?: string } };
+    if (!res.ok) return { ok: false, motivo: (cuerpo.error?.message ?? `Meta respondió ${res.status}`).split(datos.accessToken).join('«oculto»').slice(0, 240) };
+    return { ok: true, ...(cuerpo.request_id ? { requestId: cuerpo.request_id } : {}) };
+  } catch {
+    return { ok: false, motivo: 'No pudimos hablar con Meta.' };
+  }
+}

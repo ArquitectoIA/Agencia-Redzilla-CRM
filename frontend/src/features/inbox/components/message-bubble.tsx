@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertCircle, ArrowRightLeft, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Forward, Loader2, Mic, Music, Pause, Phone, Play, Reply, Smile, StickyNote, Star, User, Video, X } from "lucide-react";
+import { AlertCircle, ArrowRightLeft, Ban, Bot, Check, CheckCheck, ChevronDown, Clock, Download, FileText, Forward, Loader2, Mic, Music, Pause, Phone, Play, Reply, Smartphone, Smile, StickyNote, Star, User, Video, X } from "lucide-react";
 import { format } from "date-fns";
 import { Popover } from "@/components/ui/overlays";
 import { inboxService } from "../api/inbox.service";
@@ -348,6 +348,14 @@ export function DocumentoDelMensaje({ m }: { m: Message }) {
  */
 function Contenido({ m }: { m: Message }) {
   const datos = (m.payload ?? {}) as Record<string, unknown>;
+  // B2 · La persona lo borró desde su teléfono: ya no hay texto ni archivo que mostrar.
+  if (datos.revoked === true) {
+    return (
+      <p className="flex items-center gap-1.5 text-muted italic">
+        <Ban className="size-3.5 shrink-0" aria-hidden /> Se eliminó desde el teléfono
+      </p>
+    );
+  }
   if (m.type === "LOCATION" && typeof datos.lat === "number" && typeof datos.lng === "number") {
     return (
       <a href={`https://www.google.com/maps?q=${datos.lat},${datos.lng}`} target="_blank" rel="noopener noreferrer" className="block hover:underline">
@@ -696,6 +704,14 @@ export function MessageBubble({ m, authorName, contactName, acciones, seleccion,
         {!inbound && m.senderType !== "USER" ? (
           <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-name-ai">
             <Bot className="size-3" /> {m.senderType === "AI" ? "Redzy" : "Automatización"}
+          </p>
+        ) : null}
+        {/* B2 · Lo escribió la persona desde la app de su teléfono, no desde Redzy: se marca con icono y texto (no solo color). */}
+        {!inbound && m.fromPhone ? (
+          <p className="mb-1 flex">
+            <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-foreground/25 bg-surface/70 px-2 py-0.5 text-[11px] leading-4 font-semibold text-foreground">
+              <Smartphone className="size-3.5 shrink-0" aria-hidden /> Desde el teléfono
+            </span>
           </p>
         ) : null}
         {/* Quién del equipo escribió: solo se ve aquí dentro, nunca va al cliente (igual que el rótulo del agente de IA). */}
