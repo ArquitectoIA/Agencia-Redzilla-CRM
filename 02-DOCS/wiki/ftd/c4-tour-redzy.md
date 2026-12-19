@@ -3,7 +3,7 @@ type: feature
 title: C4 · Tour de bienvenida con Redzy
 author: RedzyIAjuanpablo
 branch: feat/c4-tour-redzy
-status: in-progress
+status: done
 ---
 # C4 · Tour de bienvenida con Redzy
 
@@ -21,7 +21,7 @@ Que Redzy muestre lo principal en pocos pasos: Bandeja, Contactos, Embudo, Redzy
 - [x] Backend: servicio, endpoint, migración y pruebas (otra cuenta no entra)
 - [x] Tour, anclajes y «Repetir tour»
 - [x] Playwright en los seis anchos (375 y 1366 revisados)
-- [ ] PR con base `desarrollo`
+- [x] PR con base `desarrollo`
 
 ## Evidence
 Vitest backend 3405 aprobadas · e2e de bienvenida 5 · lint sin errores · build de backend y frontend limpios. Capturas en `c4-tour-capturas/`.
