@@ -94,6 +94,19 @@ describe('consulta de auditoría del equipo (G3)', () => {
     expect(cambios).toHaveBeenCalledWith(esperado);
   });
 
+  it('el cursor llega a las dos fuentes (registro y llaves de IA)', async () => {
+    const { service, listTeam, cambios } = build([]);
+    const primera = await build([
+      { id: 'r3', createdAt: t('10:00:03'), accountId: null, actorId: 'op1', action: 'account.entered', entity: 'Account', entityId: 'a1', diff: { motivo: 'm' } },
+      { id: 'r2', createdAt: t('10:00:02'), accountId: null, actorId: 'op1', action: 'account.entered', entity: 'Account', entityId: 'a1', diff: { motivo: 'm' } },
+    ]).service.consultar(q({ limite: 1 }));
+    expect(primera.siguiente).toBeTruthy();
+    await service.consultar(q({ cursor: primera.siguiente! }));
+    const esperado = expect.objectContaining({ despuesDe: { at: expect.any(Date), id: expect.any(String) } });
+    expect(listTeam).toHaveBeenCalledWith(esperado);
+    expect(cambios).toHaveBeenCalledWith(esperado);
+  });
+
   it('una acción que no es de una empresa (agencia, plan) sale sin empresa; si la empresa ya no existe lo dice', async () => {
     const { service } = build([
       { id: 'r1', createdAt: t('10:00:02'), accountId: null, actorId: 'op1', action: 'agency.created', entity: 'Agency', entityId: 'ag1', diff: { name: 'Mi agencia' } },

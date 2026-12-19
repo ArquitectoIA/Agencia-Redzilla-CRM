@@ -77,7 +77,8 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
           await client.join(`account:${accountId}`);
           client.data.accountId = accountId;
           if (porOperador) this.vigilarEntradaDelOperador(client, user.id, accountId);
-          if (member) {
+          // Quien entra como operador no figura «en línea» en una membresía que no está activa.
+          if (member && !porOperador) {
             await this.prisma.membership.update({
               where: { id: member.id },
               data: { presence: 'ONLINE', lastSeenAt: new Date() },
@@ -100,11 +101,11 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     const revisar = async () => {
       const vigente = await operadorEntroConMotivo(this.prisma, userId, accountId).catch(() => true);
       if (vigente) return;
-      clearInterval(client.data.vigilancia as NodeJS.Timeout);
-      await client.leave(`account:${accountId}`);
-      client.data.accountId = undefined;
+      // Se corta el socket tal cual: handleDisconnect limpia la presencia y avisa la salida, y sale de la sala solo.
       client.disconnect(true);
     };
+    // El navegador pudo cerrarse mientras se comprobaba el permiso: no se deja un reloj para un socket muerto.
+    if (client.disconnected) return;
     const reloj = setInterval(() => void revisar(), REVISION_DE_ENTRADA_MS);
     reloj.unref?.();
     client.data.vigilancia = reloj;

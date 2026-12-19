@@ -19,7 +19,7 @@ function montar(o: { operador?: boolean; miembro?: { id: string; isActive: boole
     data: {} as Record<string, unknown>,
     handshake: { auth: { token: 't', accountId: 'a1' } },
     join: vi.fn(async () => undefined),
-    leave: vi.fn(async () => undefined),
+    disconnected: false,
     disconnect: vi.fn(),
   };
   return { g, client, prisma };
@@ -65,14 +65,54 @@ describe('RealtimeGateway · entrar a una cuenta con motivo (G3)', () => {
     expect(salas(c)).not.toContain('account:a1');
   });
 
-  it('un socket de operador abierto pierde la cuenta cuando el permiso caduca', async () => {
+  it('la revisión es cada 5 minutos', () => {
+    expect(REVISION_DE_ENTRADA_MS).toBe(300_000);
+  });
+
+  it('un socket de operador abierto se corta cuando el permiso caduca, y la revisión pregunta por ese operador y esa cuenta', async () => {
     vi.useFakeTimers();
     const c = montar({ entradas: [1, 1, 0] });
     await unirse(c);
     await vi.advanceTimersByTimeAsync(REVISION_DE_ENTRADA_MS);
-    expect(c.client.leave).not.toHaveBeenCalled();
+    expect(c.client.disconnect).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(REVISION_DE_ENTRADA_MS * 2);
-    expect(c.client.leave).toHaveBeenCalledWith('account:a1');
     expect(c.client.disconnect).toHaveBeenCalledWith(true);
+    for (const llamada of c.prisma.auditLog.count.mock.calls as unknown as unknown[][]) {
+      expect(llamada[0]).toEqual({ where: expect.objectContaining({ actorId: 'u1', entityId: 'a1', action: 'account.entered' }) });
+    }
+  });
+
+  it('si la base falla en una revisión no se expulsa a nadie', async () => {
+    vi.useFakeTimers();
+    const c = montar({ entradas: [1] });
+    await unirse(c);
+    c.prisma.auditLog.count.mockRejectedValueOnce(new Error('base caída'));
+    await vi.advanceTimersByTimeAsync(REVISION_DE_ENTRADA_MS);
+    expect(c.client.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('al cerrarse el socket se apaga su reloj: ya no se consulta nada', async () => {
+    vi.useFakeTimers();
+    const c = montar({ entradas: [1] });
+    await unirse(c);
+    const consultas = c.prisma.auditLog.count.mock.calls.length;
+    await c.g.handleDisconnect({ ...c.client, nsp: { in: () => ({ fetchSockets: async () => [] }) } } as never).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(REVISION_DE_ENTRADA_MS * 3);
+    expect(c.prisma.auditLog.count.mock.calls.length).toBe(consultas);
+  });
+
+  it('si el socket ya se cerró mientras se comprobaba el permiso, no se deja reloj', async () => {
+    vi.useFakeTimers();
+    const c = montar({ entradas: [1] });
+    c.client.disconnected = true;
+    const antes = vi.getTimerCount();
+    await unirse(c);
+    expect(vi.getTimerCount()).toBe(antes);
+  });
+
+  it('el operador con membresía inactiva no figura «en línea» en esa membresía', async () => {
+    const c = montar({ miembro: { id: 'm1', isActive: false }, entradas: [1] });
+    await unirse(c);
+    expect(c.prisma.membership.update).not.toHaveBeenCalled();
   });
 });
