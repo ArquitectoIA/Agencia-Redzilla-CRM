@@ -121,7 +121,7 @@ test("crea la cuenta con Google en dos toques: pide solo el nombre del negocio, 
 
   await negocio.fill(`Tienda de ${ana.name}`);
   await crear.click(); // toque 2
-  await expect(page).toHaveURL(/\/bandeja/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
   expect((await page.request.post("/api/auth/refresh")).ok()).toBe(true);
   const yo = await (await page.request.get("/api/auth/me", { headers: { authorization: `Bearer ${(await (await page.request.post("/api/auth/refresh")).json()).accessToken}` } })).json();
   expect(yo).toMatchObject({ email: ana.email, tienePassword: false, conGoogle: true });
@@ -135,13 +135,13 @@ test("la segunda vez entra directo, sin preguntar nada, y desde el registro tamb
   await botonGoogle(page).click();
   await page.getByLabel("Nombre del negocio").fill("Mi tienda");
   await page.getByRole("button", { name: "Crear mi cuenta" }).click();
-  await expect(page).toHaveURL(/\/bandeja/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
 
   // Sale (se borra la sesión) y entra otra vez: un solo toque.
   await page.context().clearCookies();
   await page.goto("/login");
   await botonGoogle(page).click();
-  await expect(page).toHaveURL(/\/bandeja/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
   await expect(page.getByLabel("Nombre del negocio")).toHaveCount(0);
 });
 
@@ -222,7 +222,7 @@ test("quien entró con Google puede ponerse una contraseña desde su perfil", as
   await page.goto("/login");
   await botonGoogle(page).click();
   await page.getByRole("button", { name: "Crear mi cuenta" }).click();
-  await expect(page).toHaveURL(/\/bandeja/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
   // En el primer ingreso Redzy saluda con la bienvenida (C1), también si se entró con Google.
   await page.getByRole("button", { name: "Explorar por mi cuenta" }).click();
 

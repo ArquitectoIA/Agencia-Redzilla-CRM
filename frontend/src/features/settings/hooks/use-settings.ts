@@ -110,3 +110,25 @@ export function useSettingsMutations() {
     }),
   };
 }
+
+/** B3 · El enlace de chat del número; solo se pide cuando la hoja está abierta. */
+export function useCompartirCanal(channelId: string | null) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["canal-compartir", acc, channelId], queryFn: () => settingsService.compartirCanal(channelId as string), enabled: !!acc && !!channelId, staleTime: 60_000 });
+}
+
+/** B3 · Cómo va la prueba de recepción: se pregunta cada 2 segundos mientras se espera el «hola». */
+export function useEstadoDePrueba(channelId: string, codigo: string | null) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({
+    queryKey: ["prueba-recepcion", acc, channelId, codigo],
+    queryFn: () => settingsService.estadoDePrueba(channelId),
+    enabled: !!acc && !!codigo,
+    gcTime: 0,
+    refetchInterval: (q) => (q.state.data && q.state.data.estado !== "esperando" ? false : 2000),
+  });
+}
+
+export function useIniciarPrueba() {
+  return useMutation({ mutationFn: settingsService.iniciarPrueba, gcTime: 0 });
+}

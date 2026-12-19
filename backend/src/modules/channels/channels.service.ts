@@ -12,7 +12,8 @@ import { PlanLimitsService } from '../plan-limits/plan-limits.service.js';
 import { whatsappMode, type WhatsappMode } from './whatsapp-mode.js';
 import { env } from '../../config/env.js';
 import { conectarConMeta, MetaConexionError, pedirHistorial, type ConexionMeta } from './whatsapp-embedded.js';
-import { CHANNEL_ADAPTERS, type AvisoDeHistorial, type ChannelAdapter, type OutboundMessage, type OutboundTarget, type RemoteFile, type RemoteTemplate, type SendResult, type TemplateDefinition } from './channel-adapter.js';
+import { codigoDePrueba, enlaceDeChat, esMensajeDePrueba, LIMITE_DE_PRUEBA_SEG, numeroDeChat, PARECE_PRUEBA, pruebaVigente, TEXTO_DE_PRUEBA } from './recepcion.js';
+import { CHANNEL_ADAPTERS, type AvisoDeHistorial, type ChannelAdapter, type InboundMessage, type OutboundMessage, type OutboundTarget, type RemoteFile, type RemoteTemplate, type SendResult, type TemplateDefinition } from './channel-adapter.js';
 
 /** Qué plantillas puede usar un canal: las locales (simulado), las de su cuenta de WhatsApp o ninguna. */
 export type TemplateScope = { kind: 'local' } | { kind: 'waba'; wabaId: string } | { kind: 'none' };
@@ -460,6 +461,61 @@ export class ChannelsService {
     } catch {
       return undefined;
     }
+  }
+
+  /** B3 · El número limpio del canal y el enlace de chat para compartir; sin un número que sirva no hay enlace. */
+  async datosParaCompartir(channelId: string): Promise<{ numero: string | null; enlace: string | null }> {
+    const channel = await this.canalDeLaCuenta(channelId);
+    const numero = numeroDeChat(channel.displayIdentifier);
+    return { numero, enlace: numero ? enlaceDeChat(numero) : null };
+  }
+
+  /** B3 · Botón «Probar mi número»: deja anotado un código nuevo y da el «hola» que hay que escribirle al número. */
+  async iniciarPruebaDeRecepcion(channelId: string) {
+    const channel = await this.canalDeLaCuenta(channelId);
+    if (channel.type !== 'WHATSAPP') throw new BadRequestException('Solo se puede probar un número de WhatsApp');
+    if (channel.status !== 'CONNECTED') throw new BadRequestException('Conecta el número antes de probarlo');
+    const numero = numeroDeChat(channel.displayIdentifier);
+    if (!numero) throw new BadRequestException('Este canal no tiene guardado su número de WhatsApp. Pide que lo guarden y vuelve a probar.');
+    const codigo = codigoDePrueba();
+    const texto = TEXTO_DE_PRUEBA(codigo);
+    await this.guardarPrueba(channel, { codigo, desde: new Date().toISOString(), recibidaEn: null });
+    return { texto, numero, enlace: enlaceDeChat(numero, texto), limiteSegundos: LIMITE_DE_PRUEBA_SEG };
+  }
+
+  /** B3 · Cómo va la prueba: esperando, recibida o vencida. */
+  async estadoDeLaPrueba(channelId: string): Promise<{ estado: 'sin_prueba' | 'esperando' | 'recibida' | 'vencida'; recibidaEn?: string }> {
+    const channel = await this.canalDeLaCuenta(channelId);
+    const prueba = pruebaVigente(channel.settings);
+    if (!prueba) return { estado: 'sin_prueba' };
+    if (prueba.recibidaEn) return { estado: 'recibida', recibidaEn: prueba.recibidaEn };
+    return { estado: Date.now() > Date.parse(prueba.desde) + LIMITE_DE_PRUEBA_SEG * 1000 ? 'vencida' : 'esperando' };
+  }
+
+  /**
+   * B3 · ¿Este mensaje entrante es el «hola» de una prueba en curso de ese canal y esa cuenta? Si lo es, la prueba queda
+   * confirmada y quien llama debe descartarlo: no crea contacto ni chat ni venta, y no despierta a la IA ni a los flujos.
+   */
+  async confirmarMensajeDePrueba(msg: InboundMessage): Promise<boolean> {
+    if (msg.type !== 'TEXT' || !msg.body || !PARECE_PRUEBA.test(msg.body)) return false;
+    const channel = await this.prisma.channelConnection.findFirst({ where: { id: msg.channelId, accountId: msg.accountId, type: 'WHATSAPP' } });
+    const prueba = channel ? pruebaVigente(channel.settings) : null;
+    if (!channel || !prueba || !esMensajeDePrueba(msg.body, msg.timestamp, prueba)) return false;
+    if (!prueba.recibidaEn) await this.guardarPrueba(channel, { ...prueba, recibidaEn: new Date().toISOString() });
+    return true;
+  }
+
+  private async guardarPrueba(channel: ChannelConnection, prueba: { codigo: string; desde: string; recibidaEn: string | null }) {
+    const settings = { ...((channel.settings as Record<string, unknown> | null) ?? {}), pruebaRecepcion: prueba };
+    await this.prisma.channelConnection.update({ where: { id: channel.id }, data: { settings: settings as unknown as Prisma.InputJsonValue } });
+  }
+
+  /** El canal, solo si es de esta cuenta. */
+  private async canalDeLaCuenta(channelId: string): Promise<ChannelConnection> {
+    const { accountId } = TenantContext.current();
+    const channel = await this.prisma.channelConnection.findFirst({ where: { id: channelId, accountId } });
+    if (!channel) throw new NotFoundException('Canal no encontrado');
+    return channel;
   }
 
   touch(channelId: string) {

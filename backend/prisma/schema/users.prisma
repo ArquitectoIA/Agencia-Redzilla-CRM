@@ -27,6 +27,8 @@ model User {
   lastLoginAt         DateTime?
   /// Cuándo vio la ventana de bienvenida (C1). Sin fecha = todavía no la ve. Una vez por persona.
   bienvenidaVistaAt   DateTime?
+  /// Cuándo terminó o saltó el tour de bienvenida (C4). Sin fecha = aún no lo hace. «Repetir tour» no la borra.
+  tourVistoAt         DateTime?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 

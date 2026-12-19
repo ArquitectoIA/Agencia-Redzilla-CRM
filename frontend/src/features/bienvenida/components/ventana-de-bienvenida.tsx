@@ -10,6 +10,7 @@ import { enlaceDeLlamada } from "../enlaces";
 import { useMarcarBienvenidaVista } from "../hooks/use-bienvenida";
 import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
 import { TOUR_DISPONIBLE } from "../tour";
+import { useTour } from "../store/tour.store";
 
 /** Botón grande de la bienvenida: 56 px de alto, uno debajo del otro (nunca menos de los 44 px del dedo). */
 const GRANDE = "h-14 w-full text-base";
@@ -25,6 +26,12 @@ export function VentanaDeBienvenida({ open, onCerrar }: { open: boolean; onCerra
   const rol = useActiveAccount()?.role;
   const numeroSoporte = useNumeroSoporte();
   const completa = rol === "OWNER" || rol === "ADMIN";
+  const iniciarTour = useTour((s) => s.iniciar);
+  // El tour arranca cuando la ventana ya se cerró: así Redzy señala las barras sin nada encima.
+  const hacerElTour = () => {
+    onCerrar();
+    requestAnimationFrame(iniciarTour);
+  };
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={(v) => !v && onCerrar()}>
@@ -61,7 +68,7 @@ export function VentanaDeBienvenida({ open, onCerrar }: { open: boolean; onCerra
 
             <div className="mt-auto flex w-full flex-col gap-3">
               {completa && TOUR_DISPONIBLE ? (
-                <Button variant="primary" className={GRANDE} onClick={onCerrar}>
+                <Button variant="primary" className={GRANDE} onClick={hacerElTour}>
                   <Route className="size-5" /> Hacer el tour
                 </Button>
               ) : null}

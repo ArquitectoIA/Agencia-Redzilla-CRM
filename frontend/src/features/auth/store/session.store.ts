@@ -18,6 +18,8 @@ interface SessionState {
   setActiveAccount: (accountId: string) => void;
   /** La persona ya vio la bienvenida: no vuelve a salir (se anota también en el servidor). */
   marcarBienvenidaVista: () => void;
+  /** La persona ya hizo (o saltó) el tour: se anota también en el servidor. */
+  marcarTourVisto: () => void;
   clear: () => void;
 }
 
@@ -44,7 +46,11 @@ export const useSession = create<SessionState>((set, get) => ({
     // La bienvenida (C1) solo puede pasar de «sin ver» a «vista», nunca al revés: una renovación de sesión en vuelo trae lo que el
     // servidor sabía antes de anotarla y la volvería a abrir. Cada ingreso es otra persona o el mismo id: se compara por id.
     const previo = get().user;
-    const user = previo && previo.id === usuario.id && previo.bienvenidaVista && !usuario.bienvenidaVista ? { ...usuario, bienvenidaVista: true } : usuario;
+    // El tour (C4) igual: solo pasa de «sin hacer» a «hecho».
+    const mismaPersona = previo && previo.id === usuario.id;
+    const user = mismaPersona
+      ? { ...usuario, bienvenidaVista: usuario.bienvenidaVista || previo.bienvenidaVista, tourVisto: Boolean(usuario.tourVisto || previo.tourVisto) }
+      : usuario;
     const stored = readStoredAccount();
     const valid = user.accounts.find((a) => a.id === (get().activeAccountId ?? stored));
     set({ accessToken, user, status: "authenticated", activeAccountId: valid?.id ?? user.accounts[0]?.id ?? null });
@@ -59,6 +65,7 @@ export const useSession = create<SessionState>((set, get) => ({
     set({ activeAccountId: accountId });
   },
   marcarBienvenidaVista: () => set((s) => (s.user ? { user: { ...s.user, bienvenidaVista: true } } : s)),
+  marcarTourVisto: () => set((s) => (s.user ? { user: { ...s.user, tourVisto: true } } : s)),
   clear: () => set({ accessToken: null, user: null, status: "anonymous" }),
 }));
 

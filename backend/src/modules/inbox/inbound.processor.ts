@@ -53,6 +53,8 @@ export class InboundProcessor extends WorkerHost {
     }
     if (job.data.kind === 'phone') return this.processPhone(job);
     const msg = job.data.message;
+    // B3 · El «hola» de «Probar mi número» solo confirma que el número recibe: no crea contacto, chat ni venta y no despierta a la IA ni a los flujos.
+    if (await this.channels?.confirmarMensajeDePrueba(msg)) return;
     const { personId, created } = await this.identity.resolvePerson(msg.accountId, msg.from.identifiers, { name: msg.from.name, source: sourceOfInbound(msg.from.identifiers, msg.referral) });
     if (msg.from.username) {
       // Solo se muestra: si no se pudo anotar, el mensaje entra igual.
