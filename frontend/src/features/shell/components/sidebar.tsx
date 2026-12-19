@@ -54,6 +54,8 @@ const NavLink = memo(function NavLink({ item, badge, compacto, fondoPropio = fal
     <Link
       href={item.href}
       data-activo={active}
+      // Zona del tour de bienvenida (C4): el nombre es la ruta sin la barra.
+      data-tour={item.href.slice(1)}
       // En modo compacto el nombre va en el globo y en la etiqueta para lectores de pantalla.
       aria-label={compacto ? item.label : undefined}
       className={cn(

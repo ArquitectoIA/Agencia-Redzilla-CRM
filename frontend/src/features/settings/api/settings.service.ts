@@ -63,6 +63,22 @@ export interface ConexionGuiada {
   coexistencia?: boolean;
 }
 
+/** B3 · El número limpio del canal y su enlace de chat; sin un número que sirva vienen en null. */
+export interface DatosParaCompartir {
+  numero: string | null;
+  enlace: string | null;
+}
+
+/** B3 · Lo que da «Probar mi número»: el texto que hay que escribirle al número y el enlace que lo abre ya escrito. */
+export interface PruebaIniciada {
+  texto: string;
+  numero: string;
+  enlace: string;
+  limiteSegundos: number;
+}
+
+export type EstadoDePrueba = { estado: "sin_prueba" | "esperando" | "recibida" | "vencida"; recibidaEn?: string };
+
 export const settingsService = {
   account: () => api.get<AccountSettings>("/account"),
   updateAccount: (data: Partial<Omit<AccountSettings, "id" | "slug" | "monthlySalesGoal">> & { monthlySalesGoal?: number }) => api.patch<AccountSettings>("/account", data),
@@ -72,6 +88,9 @@ export const settingsService = {
   configGuiada: () => api.get<ConfigGuiada>("/channels/whatsapp/guiada"),
   conectarGuiada: (data: ConexionGuiada) => api.post<Channel>("/channels/whatsapp/guiada", data),
   updateChannel: (id: string, data: { name?: string; status?: "CONNECTED" | "DISCONNECTED"; accessToken?: string; wabaId?: string }) => api.patch<Channel>(`/channels/${id}`, data),
+  compartirCanal: (id: string) => api.get<DatosParaCompartir>(`/channels/${id}/compartir`),
+  iniciarPrueba: (id: string) => api.post<PruebaIniciada>(`/channels/${id}/prueba-recepcion`),
+  estadoDePrueba: (id: string) => api.get<EstadoDePrueba>(`/channels/${id}/prueba-recepcion`),
   callSettings: (id: string) => api.get<AjustesLlamada>(`/channels/${id}/llamadas`),
   saveCallSettings: (id: string, data: AjustesLlamada) => api.put<AjustesLlamada>(`/channels/${id}/llamadas`, data),
   createTag: (data: { name: string; color?: string; category?: string; system?: boolean }) => api.post<Tag>("/tags", data),

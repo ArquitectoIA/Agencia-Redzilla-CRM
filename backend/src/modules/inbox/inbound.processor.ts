@@ -1,9 +1,10 @@
-import { Logger } from '@nestjs/common';
+import { Logger, Optional } from '@nestjs/common';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import type { Job } from 'bullmq';
 import { IdentityService } from '../identity/identity.service.js';
 import { sourceOfInbound } from '../identity/person-source.js';
 import type { InboundMessage, MessageStatusUpdate } from '../channels/channel-adapter.js';
+import { ChannelsService } from '../channels/channels.service.js';
 import { InboxService } from './inbox.service.js';
 import { INBOUND_QUEUE, StatusBeforeMessageError } from './inbox.types.js';
 
@@ -20,6 +21,7 @@ export class InboundProcessor extends WorkerHost {
   constructor(
     private readonly identity: IdentityService,
     private readonly inbox: InboxService,
+    @Optional() private readonly channels?: ChannelsService,
   ) {
     super();
   }
@@ -39,6 +41,8 @@ export class InboundProcessor extends WorkerHost {
       return;
     }
     const msg = job.data.message;
+    // B3 · El «hola» de «Probar mi número» solo confirma que el número recibe: no crea contacto, chat ni venta y no despierta a la IA ni a los flujos.
+    if (await this.channels?.confirmarMensajeDePrueba(msg)) return;
     const { personId, created } = await this.identity.resolvePerson(msg.accountId, msg.from.identifiers, { name: msg.from.name, source: sourceOfInbound(msg.from.identifiers, msg.referral) });
     if (msg.from.username) {
       // Solo se muestra: si no se pudo anotar, el mensaje entra igual.

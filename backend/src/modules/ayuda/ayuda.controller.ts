@@ -24,6 +24,13 @@ export class AyudaController {
     return this.bienvenida.marcarVista(user.id);
   }
 
+  /** C4: la persona terminó o saltó el tour. Igual que la bienvenida: es suya, sin X-Account-Id, y solo toca su fila. */
+  @Post('tour/visto')
+  @HttpCode(200)
+  tourVisto(@CurrentUser() user: AuthUser) {
+    return this.bienvenida.marcarTourVisto(user.id);
+  }
+
   /** C2: la lista «Primeros pasos» de la cuenta activa. Solo propietario y administrador la ven; para los demás, vacía. */
   @AccountScoped()
   @Get('primeros-pasos')

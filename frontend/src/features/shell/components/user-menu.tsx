@@ -24,6 +24,7 @@ export function UserMenu({
   triggerClassName,
   align = "start",
   "aria-label": ariaLabel,
+  dataTour,
   grupos = [],
   onOpenChange,
 }: {
@@ -31,6 +32,8 @@ export function UserMenu({
   triggerClassName?: string;
   align?: "start" | "center" | "end";
   "aria-label"?: string;
+  /** Zona del tour de bienvenida (C4) que este botón señala. */
+  dataTour?: string;
   /** Bloques de secciones que en esta pantalla no tienen otro acceso (en el celular no hay barra lateral). Ya filtrados por cargo y permiso. */
   grupos?: GrupoMenu[];
   /** Avisa cuando el menú se abre o se cierra (la barra del celular marca «Perfil» como activo mientras está abierto). */
@@ -49,7 +52,7 @@ export function UserMenu({
   return (
     <>
       <DropdownMenu onOpenChange={onOpenChange}>
-        <DropdownTrigger className={triggerClassName} aria-label={ariaLabel}>
+        <DropdownTrigger className={triggerClassName} aria-label={ariaLabel} data-tour={dataTour}>
           {children}
         </DropdownTrigger>
         <DropdownContent align={align} side="top" className="w-60">

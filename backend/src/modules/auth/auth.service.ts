@@ -154,6 +154,7 @@ export class AuthService {
         avatarUrl: true,
         isPlatformAdmin: true,
         bienvenidaVistaAt: true,
+        tourVistoAt: true,
         // Solo para saber si tiene contraseña y si entra con Google: el hash nunca sale de aquí.
         passwordHash: true,
         identities: { select: { provider: true } },
@@ -193,6 +194,7 @@ export class AuthService {
       avatarUrl: user.avatarUrl,
       isPlatformAdmin: user.isPlatformAdmin,
       bienvenidaVista: user.bienvenidaVistaAt !== null,
+      tourVisto: user.tourVistoAt !== null,
       tienePassword: user.passwordHash !== null,
       conGoogle: user.identities.some((i) => i.provider === 'google'),
       accounts: conTelefono(accounts, lineas).map((a) => ({ ...a, grupoSoporteUrl: grupos.get(a.id) ?? null })),

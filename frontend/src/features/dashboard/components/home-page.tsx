@@ -10,6 +10,8 @@ import { useActiveAccount, useSession } from "@/features/auth/store/session.stor
 import { useTasks } from "@/features/tasks";
 import { formatMoney } from "@/lib/format";
 import { PrimerosPasos } from "@/features/ayuda/components/primeros-pasos";
+import { usePrimerosPasos } from "@/features/ayuda/hooks/use-ayuda";
+import { cn } from "@/lib/utils";
 import { useOverview } from "../hooks/use-analytics";
 import { AttentionPanel } from "./attention-panel";
 import { FunnelBars, GoalRing, KpiCard, VolumeChart } from "./widgets";
@@ -26,6 +28,9 @@ export function HomePage() {
   const isAdvisor = account?.role === "ADVISOR";
   const { data: o, isPending } = useOverview("30d", !isAdvisor);
   const { data: today } = useTasks({ bucket: "today", mine: true });
+  // U10 · Mientras la cuenta esté incompleta (o no se sepa aún), los primeros pasos van arriba de todo y en celular el saludo se achica para que quepan en la primera vista.
+  const pasos = usePrimerosPasos(!isAdvisor);
+  const conPasos = !isAdvisor && (pasos.isLoading || pasos.data?.visible === true);
   const currency = account?.currency ?? "COP";
   const firstName = user?.name.split(" ")[0];
   // Recompensa variable: cada día un dato distinto y útil.
@@ -33,18 +38,20 @@ export function HomePage() {
 
   return (
     <PageContainer className="space-y-6">
-      <div className="relative overflow-hidden rounded-2xl bg-[#141414] px-6 py-6 text-white md:px-8">
+      {isAdvisor ? null : <PrimerosPasos />}
+
+      <div data-testid="saludo" data-compacto={conPasos} className={cn("relative overflow-hidden rounded-2xl bg-[#141414] px-6 py-6 text-white md:px-8", conPasos && "max-md:px-4 max-md:py-3")}>
         <div className="pointer-events-none absolute -top-24 -right-10 size-72 rounded-full bg-brand opacity-30 blur-[90px]" />
         <div className="relative flex items-center justify-between gap-6">
           <div>
             <p className="text-sm text-zinc-400">{greeting()},</p>
-            <h1 className="font-display text-3xl font-extrabold tracking-tight">{firstName} 👋</h1>
-            <p className="mt-2 max-w-xl text-sm text-zinc-300">
+            <h1 className={cn("font-display text-3xl font-extrabold tracking-tight", conPasos && "max-md:text-xl")}>{firstName} 👋</h1>
+            <p className={cn("mt-2 max-w-xl text-sm text-zinc-300", conPasos && "max-md:hidden")}>
               {isAdvisor
                 ? `Hoy tienes ${today?.length ?? 0} seguimientos. Empieza por lo vencido y deja programada la siguiente acción en cada chat.`
                 : (insight ?? "Aquí tienes cómo va la cuenta y lo que necesita tu atención.")}
             </p>
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className={cn("mt-4 flex flex-wrap gap-2", conPasos && "max-md:hidden")}>
               <Button size="sm" variant="primary" asChild>
                 <Link href="/bandeja">
                   <MessageSquarePlus /> Ir a la bandeja
@@ -70,8 +77,6 @@ export function HomePage() {
           <Mascot pose="trabajando" size={136} className="hidden shadow-2xl ring-1 ring-white/10 md:block" />
         </div>
       </div>
-
-      {isAdvisor ? null : <PrimerosPasos />}
 
       {isAdvisor ? (
         <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
