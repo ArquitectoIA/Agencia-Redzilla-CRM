@@ -34,6 +34,7 @@ Que quien entra a una cuenta incompleta vea primero los «Primeros pasos»: lleg
 - Pruebas que cambiaron a propósito: `registro`, `ingreso-google` e `ingreso-facebook` esperaban la Bandeja al crear una cuenta nueva; ahora esperan el Resumen.
 - No corrí los ~2600 casos restantes de la suite completa ni ningún archivo en los otros cuatro anchos (1440, 1024, 390, 360).
 - Panel de 3 revisores (corrección, seguridad, pruebas): seguridad sin hallazgos. Corrección halló que Facebook mandaba a `/inicio` a quien ya tenía cuenta sin preguntar, y una reserva que podía quedarse pegada: corregido (todo ingreso pregunta al servidor; `retry: false`; la reserva usa `isLoading`; la raíz espera como máximo 5 s). Pruebas halló criterios sin prueba que falle (tiempo límite real, ingreso con cuenta completa y con fallo, asesor, salto de la reserva, párrafo del saludo, sin sesión, sin cuentas): agregados. La reserva ahora tiene la forma exacta de la lista.
+- Segunda ronda del panel: sin bloqueos. Pendientes menores corregidos después: «Hecho» reserva la altura del botón (la lista no cambia de alto con pasos hechos), la reserva ya no repite los identificadores de la lista real, la respuesta pedida al ingresar se guarda en caché para que el Resumen no vuelva a preguntar, y pruebas nuevas para registro y Google (incompleta, completa y lenta), tope de 5 s de la raíz, límite de 1,5 s por abajo y lista con pasos hechos.
 - Capturas: `docs/capturas/u10-inicio-cuenta-vacia/` (375 y 1366 px).
 
 ## Siguiente

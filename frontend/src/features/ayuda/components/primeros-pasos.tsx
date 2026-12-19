@@ -26,7 +26,7 @@ export function PrimerosPasos() {
     return (
       <div data-testid="primeros-pasos-cargando" aria-hidden className="relative">
         <div className="invisible">
-          <Tarjeta data={{ visible: true, hechos: 0, total: PASO_IDS.length, pasos: PASO_IDS.map((id) => ({ id, hecho: false })) }} />
+          <Tarjeta reserva data={{ visible: true, hechos: 0, total: PASO_IDS.length, pasos: PASO_IDS.map((id) => ({ id, hecho: false })) }} />
         </div>
         <Skeleton className="absolute inset-0 rounded-2xl" />
       </div>
@@ -37,16 +37,17 @@ export function PrimerosPasos() {
 
 const PASO_IDS = Object.keys(PASOS) as PasoId[];
 
-function Tarjeta({ data }: { data: { visible: boolean; hechos: number; total: number; pasos: { id: PasoId; hecho: boolean }[] } }) {
+/** `reserva`: la misma tarjeta sin identificadores ni rol, solo para guardar el sitio mientras llega la respuesta. */
+function Tarjeta({ data, reserva = false }: { data: { visible: boolean; hechos: number; total: number; pasos: { id: PasoId; hecho: boolean }[] }; reserva?: boolean }) {
   const porcentaje = Math.round((data.hechos / data.total) * 100);
   return (
-    <Card data-testid="primeros-pasos" aria-labelledby="primeros-pasos-titulo" role="region" className="overflow-hidden">
+    <Card {...(reserva ? {} : { "data-testid": "primeros-pasos", "aria-labelledby": "primeros-pasos-titulo", role: "region" })} className="overflow-hidden">
       <div className="space-y-2.5 px-4 pt-4 pb-3 md:px-5">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 id="primeros-pasos-titulo" className="text-[15px] font-semibold text-foreground">
+          <h2 id={reserva ? undefined : "primeros-pasos-titulo"} className="text-[15px] font-semibold text-foreground">
             Primeros pasos
           </h2>
-          <span className="text-[13px] font-medium text-foreground tabular" data-testid="primeros-pasos-avance">
+          <span className="text-[13px] font-medium text-foreground tabular" data-testid={reserva ? undefined : "primeros-pasos-avance"}>
             {data.hechos} de {data.total}
           </span>
         </div>
@@ -58,7 +59,7 @@ function Tarjeta({ data }: { data: { visible: boolean; hechos: number; total: nu
         {data.pasos.map((p) => {
           const t = PASOS[p.id];
           return (
-            <li key={p.id} data-testid={`paso-${p.id}`} data-hecho={p.hecho} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3 md:px-5">
+            <li key={p.id} data-testid={reserva ? undefined : `paso-${p.id}`} data-hecho={reserva ? undefined : p.hecho} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3 md:px-5">
               <div className="flex min-w-0 flex-1 items-start gap-3">
                 <span
                   aria-hidden
@@ -72,7 +73,7 @@ function Tarjeta({ data }: { data: { visible: boolean; hechos: number; total: nu
                 </div>
               </div>
               {p.hecho ? (
-                <span className="pl-9 text-[13px] font-medium text-success sm:pl-0">Hecho</span>
+                <span data-alto="igual-al-boton" className="flex min-h-11 items-center pl-9 text-[13px] font-medium text-success sm:pl-0">Hecho</span>
               ) : (
                 <Link href={t.href} className={cn(buttonVariants({ variant: "secondary", size: "md" }), "min-h-11 w-full sm:w-auto sm:min-w-28")} aria-label={`${t.boton}: ${t.titulo}`}>
                   {t.boton}

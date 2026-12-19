@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { abrir, desplazamientoHorizontal, expect, test, USUARIOS } from "./fixtures";
+import { abrir, desplazamientoHorizontal, expect, sesionDe, test, USUARIOS } from "./fixtures";
 
 /**
  * U10 · Inicio de la cuenta vacía. Mientras la cuenta esté incompleta, los «Primeros pasos» van arriba del Resumen, el saludo se
@@ -10,20 +10,21 @@ import { abrir, desplazamientoHorizontal, expect, test, USUARIOS } from "./fixtu
 const IDS = ["whatsapp", "ia", "equipo", "mensaje", "redzy"] as const;
 const movil = (page: Page) => (page.viewportSize()?.width ?? 1280) < 768;
 
-function respuesta(visible: boolean) {
-  const pasos = IDS.map((id) => ({ id, hecho: !visible }));
-  return { visible, hechos: visible ? 0 : IDS.length, total: IDS.length, pasos };
+/** `hechos`: cuántos pasos de arriba hacia abajo ya están hechos (solo cuenta si la lista es visible). */
+function respuesta(visible: boolean, hechos = 0) {
+  const pasos = IDS.map((id, i) => ({ id, hecho: visible ? i < hechos : true }));
+  return { visible, hechos: pasos.filter((p) => p.hecho).length, total: IDS.length, pasos };
 }
 
 /** Servidor de mentira de la lista. Exige sesión (token y cuenta activa): si se pregunta antes de guardarla, responde 401. */
-async function simular(page: Page, visible: boolean, demoraMs = 0) {
+async function simular(page: Page, visible: boolean, demoraMs = 0, hechos = 0) {
   const pedidas = { total: 0 };
   await page.route("**/api/ayuda/primeros-pasos", async (route) => {
     pedidas.total++;
     const cabeceras = route.request().headers();
     if (!cabeceras["authorization"] || !cabeceras["x-account-id"]) return route.fulfill({ status: 401, json: { message: "Sin sesión" } });
     if (demoraMs) await new Promise((r) => setTimeout(r, demoraMs));
-    await route.fulfill({ json: respuesta(visible) }).catch(() => undefined);
+    await route.fulfill({ json: respuesta(visible, hechos) }).catch(() => undefined);
   });
   return pedidas;
 }
@@ -122,6 +123,38 @@ test.describe("Inicio de la cuenta vacía", () => {
       await sinSalto(app);
     });
 
+    test("con pasos ya hechos la lista mide lo mismo que la reserva y nada se mueve", async ({ app }) => {
+      await simular(app, true, 1200, 2);
+      await abrir(app, "/inicio");
+      const reserva = app.getByTestId("primeros-pasos-cargando");
+      await expect(reserva).toBeVisible();
+      const antes = (await reserva.boundingBox())!;
+      const saludoAntes = (await saludo(app).boundingBox())!;
+      await expect(lista(app)).toBeVisible();
+      await expect(lista(app).getByTestId("primeros-pasos-avance")).toHaveText("2 de 5");
+      const despues = (await lista(app).boundingBox())!;
+      const saludoDespues = (await saludo(app).boundingBox())!;
+      expect(despues.height).toBeCloseTo(antes.height, 0);
+      expect(saludoDespues.y).toBeCloseTo(saludoAntes.y, 0);
+      await sinSalto(app);
+    });
+
+    test("la reserva no repite los identificadores de la lista real", async ({ app }) => {
+      await simular(app, true, 2000);
+      await abrir(app, "/inicio");
+      await expect(app.getByTestId("primeros-pasos-cargando")).toBeVisible();
+      await expect(app.getByTestId("primeros-pasos")).toHaveCount(0);
+      await expect(app.getByTestId("primeros-pasos-avance")).toHaveCount(0);
+      await expect(app.getByRole("region", { name: "Primeros pasos" })).toHaveCount(0);
+      await expect(lista(app)).toBeVisible();
+    });
+
+    test("la raíz espera una respuesta que llega antes del límite (1 s): entra al Resumen", async ({ app }) => {
+      await simular(app, true, 1_000);
+      await app.goto("/");
+      await expect(app).toHaveURL(/\/inicio$/, { timeout: 8_000 });
+    });
+
     test("la raíz entra al Resumen cuando faltan pasos", async ({ app }) => {
       await simular(app, true);
       await app.goto("/");
@@ -180,6 +213,12 @@ test.describe("Inicio de la cuenta vacía", () => {
   });
 
   test.describe("sin sesión", () => {
+    test("si la renovación de la sesión no contesta, la raíz no se queda cargando: a los 5 s sigue a la Bandeja", async ({ page }) => {
+      await page.route("**/api/auth/refresh", () => new Promise(() => undefined)); // nunca contesta
+      await page.goto("/");
+      await expect(page).toHaveURL(/\/bandeja/, { timeout: 9_000 });
+    });
+
     test("la raíz lleva a ingresar y nunca al Resumen", async ({ page }) => {
       await page.goto("/");
       await expect(page).toHaveURL(/\/login/);
@@ -225,6 +264,57 @@ test.describe("Inicio de la cuenta vacía", () => {
       await simular(page, false);
       await ingresar(page, USUARIOS.asesor);
       await expect(page).toHaveURL(/\/bandeja/, { timeout: 15_000 });
+    });
+  });
+
+  // Entradas que no pasan por el formulario de ingreso: se les da la sesión real del propietario y se simula la respuesta de la lista.
+  test.describe("registro y Google con la lista simulada", () => {
+    async function entrarPorVerificacion(page: Page) {
+      await page.route("**/api/auth/register/verify", (route) => route.fulfill({ status: 200, contentType: "application/json", body: sesionDe("propietario") }));
+      await page.route("**/api/auth/refresh", (route) => route.fulfill({ status: 200, contentType: "application/json", body: sesionDe("propietario") }));
+      await page.goto("/registro/verificar#token-de-prueba");
+      await page.getByLabel("Contraseña").fill("ClaveSegura-2026");
+      await page.getByRole("button", { name: "Verificar y entrar" }).click();
+    }
+    async function entrarPorGoogle(page: Page) {
+      await page.route("**/api/auth/refresh", (route) => route.fulfill({ status: 200, contentType: "application/json", body: sesionDe("propietario") }));
+      await page.goto("/ingreso/google");
+    }
+
+    test("registro con la cuenta incompleta entra al Resumen", async ({ page }) => {
+      await simular(page, true);
+      await entrarPorVerificacion(page);
+      await expect(page).toHaveURL(/\/inicio$/, { timeout: 15_000 });
+    });
+
+    test("registro con la cuenta completa entra a la Bandeja (quien ya tenía cuenta)", async ({ page }) => {
+      await simular(page, false);
+      await entrarPorVerificacion(page);
+      await expect(page).toHaveURL(/\/bandeja/, { timeout: 15_000 });
+    });
+
+    test("registro con el servidor lento entra a la Bandeja sin esperar", async ({ page }) => {
+      await simular(page, true, 20_000);
+      await entrarPorVerificacion(page);
+      await expect(page).toHaveURL(/\/bandeja/, { timeout: 10_000 });
+    });
+
+    test("Google con la cuenta incompleta entra al Resumen", async ({ page }) => {
+      await simular(page, true);
+      await entrarPorGoogle(page);
+      await expect(page).toHaveURL(/\/inicio$/, { timeout: 15_000 });
+    });
+
+    test("Google con la cuenta completa entra a la Bandeja", async ({ page }) => {
+      await simular(page, false);
+      await entrarPorGoogle(page);
+      await expect(page).toHaveURL(/\/bandeja/, { timeout: 15_000 });
+    });
+
+    test("Google con el servidor lento entra a la Bandeja sin esperar", async ({ page }) => {
+      await simular(page, true, 20_000);
+      await entrarPorGoogle(page);
+      await expect(page).toHaveURL(/\/bandeja/, { timeout: 10_000 });
     });
   });
 

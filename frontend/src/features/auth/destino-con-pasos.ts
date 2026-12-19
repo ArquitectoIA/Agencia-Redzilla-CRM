@@ -1,4 +1,6 @@
 import { ayudaService } from "@/features/ayuda/api/ayuda.service";
+import { getQueryClient } from "@/providers/app-providers";
+import { useSession } from "./store/session.store";
 import { destinoDeEntrada } from "./google";
 import type { SessionUser } from "./types";
 
@@ -15,6 +17,8 @@ export async function destinoConPasos(user: SessionUser, espera = ESPERA_MS): Pr
   if (base !== "/bandeja") return base;
   try {
     const pasos = await Promise.race([ayudaService.primerosPasos(), new Promise<null>((r) => setTimeout(() => r(null), espera))]);
+    // Lo que ya se preguntó se guarda para que el Resumen no vuelva a preguntar ni a reservar sitio.
+    if (pasos) getQueryClient().setQueryData(["primeros-pasos", useSession.getState().activeAccountId], pasos);
     return pasos?.visible ? "/inicio" : base;
   } catch {
     return base;
