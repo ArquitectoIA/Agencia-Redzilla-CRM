@@ -26,6 +26,8 @@ export interface SessionAccount {
   currency: string;
   branding: Branding | null;
   agency: { id: string; name: string; branding: Branding | null };
+  /** G3 · Entra por ser del equipo de la plataforma (no es miembro): para verla se indica el motivo, que queda anotado. */
+  porOperador?: boolean;
 }
 
 export interface SessionUser {
