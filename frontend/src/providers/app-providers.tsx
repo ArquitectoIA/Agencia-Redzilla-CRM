@@ -21,7 +21,7 @@ function makeClient() {
   });
 }
 
-function getQueryClient() {
+export function getQueryClient() {
   if (typeof window === "undefined") return makeClient();
   browserQueryClient ??= makeClient();
   return browserQueryClient;

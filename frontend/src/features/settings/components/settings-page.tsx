@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Pencil, Phone, Plus, Trash2 } from "lucide-react";
+import { Copy, Pencil, Phone, Plus, QrCode, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
@@ -23,6 +23,7 @@ import { ConectarCanal } from "./conectar-canal";
 import { ConectarWhatsapp } from "./conectar-whatsapp";
 import { EditarCanal, esNumeroReal } from "./editar-canal";
 import { LlamadasHorario } from "./llamadas-horario";
+import { ProbarNumero } from "./probar-numero";
 import { ApiWebhooksTab } from "./api-webhooks-tab";
 import { AuditoriaTab } from "@/features/audit/components/auditoria-tab";
 import type { Pipeline } from "@/features/pipeline/types";
@@ -255,6 +256,7 @@ function ChannelsTab() {
   const [conectando, setConectando] = useState(false);
   const [conectandoWhatsapp, setConectandoWhatsapp] = useState(false);
   const [desactivando, setDesactivando] = useState<Channel | null>(null);
+  const [probando, setProbando] = useState<Channel | null>(null);
   const cambiarEstado = (c: Channel, activo: boolean, alTerminar?: () => void) =>
     updateChannel.mutate(
       { id: c.id, status: activo ? "CONNECTED" : "DISCONNECTED" },
@@ -334,6 +336,12 @@ function ChannelsTab() {
                     label={`Canal ${c.name} activo`}
                   />
                 </div>
+                {/* B3 · Probar que el número recibe y compartir su chat. */}
+                {puedeLlamadas && c.type === "WHATSAPP" && c.status === "CONNECTED" ? (
+                  <Button size="sm" variant="secondary" className="min-h-11 basis-full sm:min-h-9 sm:basis-auto" aria-label={`Probar ${c.name}`} onClick={() => setProbando(c)}>
+                    <QrCode /> Probar mi número y compartir
+                  </Button>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -361,6 +369,7 @@ function ChannelsTab() {
       <ConectarWhatsapp open={conectandoWhatsapp} onClose={() => setConectandoWhatsapp(false)} />
       <EditarCanal channel={editando} onClose={() => setEditando(null)} />
       <LlamadasHorario channel={llamadas} onClose={() => setLlamadas(null)} />
+      <ProbarNumero channel={probando} onClose={() => setProbando(null)} />
       <Dialog
         open={!!desactivando}
         onOpenChange={(abierto) => !abierto && setDesactivando(null)}

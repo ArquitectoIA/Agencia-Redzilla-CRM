@@ -171,7 +171,7 @@ test("crea la cuenta con Facebook sin contraseña: confirma el correo con un có
 
   await codigo.fill(await codigoDelCorreo(ana.email!));
   await entrar.click();
-  await expect(page).toHaveURL(/\/bandeja/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
   const sesion = await (await page.request.post("/api/auth/refresh")).json();
   expect(sesion.user).toMatchObject({ email: ana.email, tienePassword: false });
   expect(sesion.user.accounts[0]).toMatchObject({ name: `Tienda de ${ana.name}`, role: "OWNER", plan: "Demo" });
@@ -191,7 +191,7 @@ test("si Facebook no entrega correo, Redzy lo pide antes de crear la cuenta", as
   await page.getByRole("button", { name: "Enviarme el código" }).click();
   await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo(suyo));
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page).toHaveURL(/\/bandeja/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
   expect((await (await page.request.post("/api/auth/refresh")).json()).user.email).toBe(suyo);
 });
 
@@ -207,7 +207,7 @@ test("un código equivocado no entra y deja intentar otra vez", async ({ page },
   await expect(page).toHaveURL(/\/registro\/facebook/);
   await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo(ana.email!));
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page).toHaveURL(/\/bandeja/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
 });
 
 test("la segunda vez entra directo, sin escribir nada, aunque Facebook ya no dé el correo", async ({ page }, info) => {
@@ -218,13 +218,13 @@ test("la segunda vez entra directo, sin escribir nada, aunque Facebook ya no dé
   await page.getByRole("button", { name: "Enviarme el código" }).click();
   await page.getByLabel("Código de 6 números").fill(await codigoDelCorreo(ana.email!));
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page).toHaveURL(/\/bandeja/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
 
   await page.context().clearCookies(); // sale: se borra la sesión
   facebook.elegida = { id: ana.id, name: ana.name }; // y Facebook ya no entrega el correo
   await page.goto("/login");
   await botonFacebook(page).click();
-  await expect(page).toHaveURL(/\/bandeja/, { timeout: 20_000 });
+  await expect(page).toHaveURL(/\/inicio/, { timeout: 20_000 });
   await expect(page.getByLabel("Código de 6 números")).toHaveCount(0);
 });
 
