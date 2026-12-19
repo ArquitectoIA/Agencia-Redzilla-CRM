@@ -105,7 +105,8 @@ describe('AuditService.listForAccount', () => {
     const { prisma, svc } = nuevo();
     await svc.listForAccount('a1', { type: 'contactos' });
     const c = JSON.stringify(prisma.auditLog.findMany.mock.calls[0][0].where);
-    for (const p of ['person.tag.', 'person.plan.', 'person.payment.']) expect(c).toContain(`"NOT":{"OR":[`), expect(c).toContain(`"startsWith":"${p}"`);
+    expect(c).toContain('"NOT":{"OR":[');
+    for (const p of ['person.tag.', 'person.plan.', 'person.payment.']) expect(c).toContain(`"startsWith":"${p}"`);
     await svc.listForAccount('a1', { type: 'cuenta' });
     const u = JSON.stringify(prisma.auditLog.findMany.mock.calls[1][0].where);
     expect(u).toContain('"startsWith":"account."');
