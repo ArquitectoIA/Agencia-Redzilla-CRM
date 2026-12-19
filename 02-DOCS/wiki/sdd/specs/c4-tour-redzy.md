@@ -6,13 +6,13 @@ tags: [sdd, spec, bienvenida, tour, redzy]
 timestamp: 2026-12-19T15:00:00Z
 topic: sdd
 slug: c4-tour-redzy
-status: draft
+status: approved
 branch: feat/c4-tour-redzy
 ---
 
 # Spec — Tour de bienvenida con Redzy (C4)
 
-> Slug: `c4-tour-redzy` · Status: draft (pendiente de que la persona responsable la apruebe) · Created: 2026-12-19
+> Slug: `c4-tour-redzy` · Status: approved (la persona responsable la aprobó en el chat el 2026-12-19) · Created: 2026-12-19
 > Inherits: [constitution](../constitution.md) · Tarea C4 de `etapa-01-tareas.md`, módulo M4 del PRD. Depende de C1 (bienvenida, ya fusionada).
 
 ## Problem & why
@@ -63,12 +63,12 @@ Vitest (servicio y e2e del endpoint: sin sesión 401, solo toca a quien lo pide,
 - Mientras dura el tour, tocar fuera de la tarjeta no abre nada ni lo cierra. Dentro de un chat en celular no hay barra de abajo: el tour no inventa pasos.
 
 ## Acceptance criteria
-- [ ] «Hacer el tour» aparece en la bienvenida del dueño y administrador y arranca el tour; el asesor invitado no lo ve.
-- [ ] El tour recorre Bandeja, Contactos, Embudo, Redzy y Ayuda (5 pasos) y cada zona queda iluminada en la barra que se ve.
-- [ ] «Saltar» es visible en todos los pasos y mide 44 px o más.
-- [ ] «Repetir tour» está en Ayuda y dice si ya se hizo.
-- [ ] `POST /ayuda/tour/visto` sin sesión da 401 y solo cambia la fila de quien lo pide.
-- [ ] A 375 px y a 1366 px no hay desplazamiento lateral y el paso cambia en menos de 400 ms.
+- [x] «Hacer el tour» aparece en la bienvenida del dueño y administrador y arranca el tour; el asesor invitado no lo ve.
+- [x] El tour recorre Bandeja, Contactos, Embudo, Redzy y Ayuda (5 pasos) y cada zona queda iluminada en la barra que se ve.
+- [x] «Saltar» es visible en todos los pasos y mide 44 px o más.
+- [x] «Repetir tour» está en Ayuda y dice si ya se hizo.
+- [x] `POST /ayuda/tour/visto` sin sesión da 401 y solo cambia la fila de quien lo pide.
+- [x] A 375 px y a 1366 px no hay desplazamiento lateral y el paso cambia en menos de 400 ms.
 
 ## Points to clarify
 Ninguno abierto: las dos decisiones (Redzy solo se señala; migración aprobada) ya las tomó la persona responsable.
