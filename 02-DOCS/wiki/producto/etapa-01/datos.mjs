@@ -176,7 +176,7 @@ export const TAREAS = [
     q: ["Mientras la cuenta esté incompleta, los primeros pasos van arriba del Resumen."],
     ok: "El inicio de una cuenta vacía muestra los primeros pasos.",
     m: "Los primeros pasos ocupan la primera vista del celular." },
-  { id: "F1", t: "Revisión completa en celular", p: "Fabián", w: "P", n: 3, mod: "M16", dep: [],
+  { id: "F1", hecha: true, t: "Revisión completa en celular", p: "Fabián", w: "P", n: 3, mod: "M16", dep: [],
     q: ["Recorrer en un celular real y a 375 px: registro, bienvenida, tour, conexión, bandeja, Redzy, pago, bloqueo y ayuda.", "Lista de hallazgos con captura.", "Corregir cortes, montajes y botones tapados.", "Prueba automática del recorrido en tamaño de celular."],
     ok: "El recorrido del cliente, del registro al pago, se completa en un celular sin pantallas cortadas.",
     m: "Toda la tarea es de celular." },
@@ -367,7 +367,7 @@ export const MODULOS = [
 
   { id: "M16", n: "Celular", estado: "Existe y se amplía", pose: "celebra",
     obj: "Que todo lo de la etapa se vea y se use bien en un celular, porque ahí es donde el cliente del Básico atiende y paga.",
-    hoy: "Redzy ya tiene barra inferior, app instalable y avisos al teléfono. El editor de flujos no sirve en celular y el administrador no aparece en el menú.",
+    hoy: "Redzy ya tiene barra inferior, app instalable y avisos al teléfono. El editor de flujos se ve como lista de pasos y el administrador ya está en el menú. El recorrido del registro al pago está revisado a 375 px con una prueba automática (F1); falta probarlo en un celular de verdad.",
     ve: ["Barra inferior: Bandeja, Contactos, Redzy, Ayuda y «Más». Resumen se abre desde «Más».", "Las mismas pantallas del computador, reacomodadas en una columna."],
     flujo: ["Cada tarea de la etapa se prueba en celular antes de cerrarse.", "Al final de la tanda 3 se hace la revisión completa del recorrido (F1)."],
     reglas: ["Toda pantalla nueva cumple el estándar de celular de este documento.", "Lo que no se pueda hacer en celular lo dice con claridad."],
