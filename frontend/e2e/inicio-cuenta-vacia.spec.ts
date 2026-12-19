@@ -155,6 +155,15 @@ test.describe("Inicio de la cuenta vacía", () => {
       await expect(app).toHaveURL(/\/inicio$/, { timeout: 8_000 });
     });
 
+    test("si la lista falla (500) en el Resumen, la reserva se quita enseguida y el saludo vuelve a completo", async ({ app }) => {
+      await app.route("**/api/ayuda/primeros-pasos", (route) => route.fulfill({ status: 500, json: { message: "Error" } }));
+      await abrir(app, "/inicio");
+      // Con reintentos la reserva duraría unos 3 s; sin ellos se quita de inmediato.
+      await expect(app.getByTestId("primeros-pasos-cargando")).toHaveCount(0, { timeout: 1_500 });
+      await expect(saludo(app)).toHaveAttribute("data-compacto", "false", { timeout: 1_500 });
+      await expect(lista(app)).toHaveCount(0);
+    });
+
     test("la raíz entra al Resumen cuando faltan pasos", async ({ app }) => {
       await simular(app, true);
       await app.goto("/");
@@ -213,6 +222,16 @@ test.describe("Inicio de la cuenta vacía", () => {
   });
 
   test.describe("sin sesión", () => {
+    test("una renovación de sesión que tarda 1 s es legítima: la raíz espera y entra al Resumen", async ({ page }) => {
+      await simular(page, true);
+      await page.route("**/api/auth/refresh", async (route) => {
+        await new Promise((r) => setTimeout(r, 1_000));
+        await route.fulfill({ status: 200, contentType: "application/json", body: sesionDe("propietario") }).catch(() => undefined);
+      });
+      await page.goto("/");
+      await expect(page).toHaveURL(/\/inicio$/, { timeout: 12_000 });
+    });
+
     test("si la renovación de la sesión no contesta, la raíz no se queda cargando: a los 5 s sigue a la Bandeja", async ({ page }) => {
       await page.route("**/api/auth/refresh", () => new Promise(() => undefined)); // nunca contesta
       await page.goto("/");
@@ -232,12 +251,35 @@ test.describe("Inicio de la cuenta vacía", () => {
       test.skip(!["escritorio-1366", "movil-375"].includes(info.project.name), "Solo 1366 px y 375 px");
     });
 
-    test("quien tiene pasos por hacer entra al Resumen (la pregunta ya lleva la sesión)", async ({ page }) => {
+    test("quien tiene pasos por hacer entra al Resumen: la pregunta lleva la sesión, se hace una sola vez y no hay reserva ni salto", async ({ page }) => {
       const pedidas = await simular(page, true);
+      // Anota si alguna vez se pintó la reserva de carga (aunque sea un instante).
+      await page.addInitScript(() => {
+        const mirar = () => {
+          if (document.querySelector('[data-testid="primeros-pasos-cargando"]')) (window as unknown as { __reservaVista: boolean }).__reservaVista = true;
+        };
+        new MutationObserver(mirar).observe(document, { childList: true, subtree: true });
+      });
       await ingresar(page, USUARIOS.propietario);
       await expect(page).toHaveURL(/\/inicio$/, { timeout: 15_000 });
       await expect(lista(page)).toBeVisible();
-      expect(pedidas.total).toBeGreaterThan(0);
+      await page.waitForTimeout(800);
+      // El Resumen usa la respuesta que ya se pidió al ingresar: ni vuelve a preguntar ni reserva sitio.
+      expect(pedidas.total).toBe(1);
+      expect(await page.evaluate(() => (window as unknown as { __reservaVista?: boolean }).__reservaVista ?? false)).toBe(false);
+    });
+
+    test("el equipo de la plataforma sin cuentas sigue yendo a Empresas aunque la lista diga que faltan pasos", async ({ page }) => {
+      // Sin exigir sesión ni cuenta: si la web preguntara igual, la lista diría «faltan pasos» y la mandaría al Resumen.
+      await page.route("**/api/ayuda/primeros-pasos", (route) => route.fulfill({ json: respuesta(true) }));
+      // El ingreso real del operador, pero sin ninguna cuenta de cliente.
+      await page.route("**/api/auth/login", async (route) => {
+        const real = await route.fetch();
+        const cuerpo = await real.json();
+        await route.fulfill({ response: real, json: { ...cuerpo, user: { ...cuerpo.user, accounts: [], agencies: [] } } });
+      });
+      await ingresar(page, USUARIOS.operador);
+      await expect(page).toHaveURL(/\/admin\/empresas/, { timeout: 15_000 });
     });
 
     test("con la cuenta completa entra a la Bandeja", async ({ page }) => {

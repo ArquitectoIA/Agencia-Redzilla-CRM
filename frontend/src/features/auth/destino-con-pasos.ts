@@ -15,10 +15,12 @@ const ESPERA_MS = 1500;
 export async function destinoConPasos(user: SessionUser, espera = ESPERA_MS): Promise<string | null> {
   const base = destinoDeEntrada(user);
   if (base !== "/bandeja") return base;
+  // La cuenta se anota antes de preguntar: la respuesta se guarda siempre bajo la cuenta a la que se le preguntó.
+  const cuenta = useSession.getState().activeAccountId;
   try {
     const pasos = await Promise.race([ayudaService.primerosPasos(), new Promise<null>((r) => setTimeout(() => r(null), espera))]);
     // Lo que ya se preguntó se guarda para que el Resumen no vuelva a preguntar ni a reservar sitio.
-    if (pasos) getQueryClient().setQueryData(["primeros-pasos", useSession.getState().activeAccountId], pasos);
+    if (pasos) getQueryClient().setQueryData(["primeros-pasos", cuenta], pasos);
     return pasos?.visible ? "/inicio" : base;
   } catch {
     return base;
