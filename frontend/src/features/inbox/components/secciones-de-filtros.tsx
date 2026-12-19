@@ -128,7 +128,7 @@ export function BotonAdministrarEtiquetas({ onClick }: { onClick: () => void }) 
       type="button"
       onClick={onClick}
       aria-label="Administrar etiquetas"
-      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-sm font-medium text-foreground transition hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand"
+      className="inline-flex h-8 max-md:h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-sm font-medium text-foreground transition hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-brand"
     >
       <Settings2 className="size-4" />
       Etiquetas

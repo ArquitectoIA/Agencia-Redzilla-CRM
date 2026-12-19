@@ -200,7 +200,7 @@ export function LoginForm() {
               }}
               aria-label={verClave ? "Ocultar contraseña" : "Mostrar contraseña"}
               aria-pressed={verClave}
-              className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted transition hover:bg-surface-2 hover:text-foreground"
+              className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted max-md:after:absolute max-md:after:top-1/2 max-md:after:left-1/2 max-md:after:size-11 max-md:after:-translate-x-1/2 max-md:after:-translate-y-1/2 transition hover:bg-surface-2 hover:text-foreground"
             >
               {verClave ? <EyeOff className="size-4" strokeWidth={1.75} /> : <Eye className="size-4" strokeWidth={1.75} />}
             </button>
@@ -294,7 +294,7 @@ export function LoginForm() {
         </Link>
       </p>
       {process.env.NODE_ENV !== "production" ? (
-        <div className="login-chat rounded-xl border border-dashed border-border p-2.5" style={{ animationDelay: "520ms" }}>
+        <div data-solo-desarrollo className="login-chat rounded-xl border border-dashed border-border p-2.5" style={{ animationDelay: "520ms" }}>
           <p className="text-center text-xs text-muted">Demo · contraseña <code className="font-mono">Redzy2026!</code></p>
           <div className="mt-2 flex flex-wrap justify-center gap-1.5">
             {DEMO_USERS.map((u) => (

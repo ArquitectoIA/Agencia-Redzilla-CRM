@@ -4,6 +4,10 @@ import { Loader2 } from "lucide-react";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
+/** En celular el botón chico amplía su zona de toque a 44 px sin cambiar su tamaño: una capa invisible centrada. */
+const TOQUE_CELULAR =
+  "max-md:[&:not(.absolute):not(.fixed):not(.sticky)]:relative max-md:after:absolute max-md:after:top-1/2 max-md:after:left-1/2 max-md:after:size-full max-md:after:min-h-11 max-md:after:min-w-11 max-md:after:-translate-x-1/2 max-md:after:-translate-y-1/2";
+
 const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium transition-[background,color,box-shadow,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
   {
@@ -17,11 +21,11 @@ const buttonVariants = cva(
         link: "text-brand underline-offset-4 hover:underline px-0",
       },
       size: {
-        sm: "h-8 px-3 text-[13px]",
-        md: "h-10 px-4",
+        sm: `h-8 px-3 text-[13px] ${TOQUE_CELULAR}`,
+        md: "h-10 px-4 max-md:h-11",
         lg: "h-11 px-5 text-[15px]",
-        icon: "size-9",
-        "icon-sm": "size-8",
+        icon: `size-9 ${TOQUE_CELULAR}`,
+        "icon-sm": `size-8 ${TOQUE_CELULAR}`,
       },
     },
     defaultVariants: { variant: "secondary", size: "md" },

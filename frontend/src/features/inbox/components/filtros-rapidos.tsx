@@ -36,7 +36,7 @@ export function FiltrosRapidos({
 }) {
   const pastilla = (activa: boolean) =>
     cn(
-      "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition",
+      "inline-flex h-8 max-md:h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold whitespace-nowrap transition",
       activa ? "border-brand bg-brand-soft text-brand" : "border-border bg-surface text-muted hover:bg-surface-2 hover:text-foreground",
     );
   return (

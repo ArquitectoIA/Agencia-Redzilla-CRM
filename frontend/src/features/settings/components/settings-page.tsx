@@ -72,7 +72,7 @@ function AccountForm({ data }: { data: AccountSettings }) {
           </Field>
           <Field label="Color principal">
             <div className="flex gap-2">
-              <input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} className="h-10 w-14 cursor-pointer rounded-lg border border-border bg-surface" />
+              <input type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} className="h-10 max-md:h-11 w-14 cursor-pointer rounded-lg border border-border bg-surface" />
               <Input value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} className="font-mono" />
             </div>
           </Field>
@@ -418,7 +418,7 @@ function TagsTab() {
       <CardHeader title="Catálogo de etiquetas" description="Catálogo cerrado: Redzy solo usa estos nombres, así filtros, reparto y difusiones hablan el mismo idioma." />
       <div className="flex flex-wrap gap-2 p-5">
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre" className="max-w-56" />
-        <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 w-12 rounded-lg border border-border" />
+        <input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-10 max-md:h-11 w-12 rounded-lg border border-border" />
         <Select value={category} onChange={(e) => setCategory(e.target.value)} className="w-40">
           {["servicio", "intención", "objeción", "origen", "ciudad"].map((c) => (
             <option key={c}>{c}</option>

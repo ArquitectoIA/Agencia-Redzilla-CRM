@@ -79,7 +79,7 @@ export function HomePage() {
       </div>
 
       {isAdvisor ? (
-        <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
           <AttentionPanel title="Mi día" />
           <Card>
             <CardHeader title="Seguimientos de hoy" description="Lo que prometiste hacer hoy" />
@@ -122,7 +122,7 @@ export function HomePage() {
             <KpiCard label="Conversión" value={`${o.kpis.conversionRate.value}%`} hint="Ventas ganadas sobre conversaciones nuevas del periodo." href="/pipeline" />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
             <AttentionPanel />
             <Card>
               <CardHeader title="Meta del mes" description="Gradiente de objetivo: cada venta acerca la meta" />
@@ -132,7 +132,7 @@ export function HomePage() {
             </Card>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
             <Card>
               <CardHeader title="Volumen de mensajes" description="Recibidos y enviados por día" />
               <div className="px-3 pt-3 pb-4">

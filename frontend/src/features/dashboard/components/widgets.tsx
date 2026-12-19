@@ -103,7 +103,7 @@ export function FunnelBars({ data, currency }: { data: { stageId: string; name: 
   return (
     <div className="space-y-2.5">
       {data.map((d) => (
-        <Link key={d.stageId} href="/pipeline" className="group block">
+        <Link key={d.stageId} href="/pipeline" className="group block max-md:py-1.5">
           <div className="mb-1 flex items-baseline justify-between text-[13px]">
             <span className="font-medium">{d.name}</span>
             <span className="text-muted tabular">
