@@ -53,7 +53,7 @@ test.describe("Un solo nombre: Redzy", () => {
     await abrir(app, "/bandeja?vista=todas");
     if (esMovil(app)) {
       await abrir(app, "/contactos");
-      await app.getByRole("button", { name: "Perfil y más secciones" }).click();
+      await app.getByRole("button", { name: "Más secciones y perfil" }).click();
       const entrada = app.getByRole("menuitem", { name: "Redzy", exact: true });
       await expect(entrada).toBeVisible();
       await captura(app, "menu");
