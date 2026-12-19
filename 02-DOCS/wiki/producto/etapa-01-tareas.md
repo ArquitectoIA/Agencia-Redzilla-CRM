@@ -546,7 +546,7 @@ Son 24 tareas y 7 arreglos. Cada una es un PR hacia `desarrollo` y se da por hec
 
 #### F1 · Revisión completa en celular
 
-**Tarea** · Plataforma · Módulo M16 · Sin dependencias
+**✔ Terminada** · **Tarea** · Plataforma · Módulo M16 · Sin dependencias
 
 **Qué se construye**
 

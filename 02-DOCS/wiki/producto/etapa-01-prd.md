@@ -937,7 +937,7 @@ En Redzy cada cosa se puede hacer de tres formas: la IA la hace sola, Redzy la h
 
 **Objetivo.** Que todo lo de la etapa se vea y se use bien en un celular, porque ahí es donde el cliente del Básico atiende y paga.
 
-**Cómo está hoy.** Redzy ya tiene barra inferior, app instalable y avisos al teléfono. El editor de flujos no sirve en celular y el administrador no aparece en el menú.
+**Cómo está hoy.** Redzy ya tiene barra inferior, app instalable y avisos al teléfono. El editor de flujos se ve como lista de pasos y el administrador ya está en el menú. El recorrido del registro al pago está revisado a 375 px con una prueba automática (F1); falta probarlo en un celular de verdad.
 
 **Casos de uso**
 
