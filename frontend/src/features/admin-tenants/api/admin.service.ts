@@ -131,6 +131,10 @@ export const adminService = {
   suspendAccount: (id: string, motivo: string) => api.post(`/admin/accounts/${id}/suspender`, { motivo }, { noAccount: true }),
   extendTrial: (id: string, dias: number, motivo: string) => api.post(`/admin/accounts/${id}/extender-prueba`, { dias, motivo }, { noAccount: true }),
   activateAccount: (id: string, hasta: string, motivo: string) => api.post(`/admin/accounts/${id}/activar`, { hasta, motivo }, { noAccount: true }),
+  /** G3 · Entrar a ver una empresa: pide el motivo y lo anota; el servidor no deja pasar sin esto al operador que no es miembro. */
+  enterAccount: (id: string, motivo: string) => api.post<{ ok: boolean }>(`/admin/accounts/${id}/entrar`, { motivo }, { noAccount: true }),
+  auditoria: (q: ConsultaAuditoria) => api.get<PaginaAuditoria>("/admin/auditoria", { query: q, noAccount: true }),
+  filtrosDeAuditoria: () => api.get<FiltrosAuditoria>("/admin/auditoria/filtros", { noAccount: true }),
   plans: () => api.get<{ items: PlanDelCatalogo[] }>("/admin/plans", { noAccount: true }),
   savePlan: (plan: string, data: Omit<PlanDelCatalogo, "plan">) => api.put<PlanDelCatalogo>(`/admin/plans/${encodeURIComponent(plan)}`, data, { noAccount: true }),
   accountPayments: (id: string) => api.get<{ items: AdminPayment[] }>(`/admin/accounts/${id}/pagos`, { noAccount: true }),
@@ -141,3 +145,35 @@ export const adminService = {
   prices: () => api.get<ModelPrice[]>("/admin/ai/prices", { noAccount: true }),
   setPrice: (data: { provider: string; model: string; inputPerMTok: number; outputPerMTok: number; cachedPerMTok?: number }) => api.post<ModelPrice>("/admin/ai/prices", data, { noAccount: true }),
 };
+
+/** G3 · Una anotación de lo que hizo el equipo de Redzy. */
+export interface AnotacionDelEquipo {
+  id: string;
+  at: string;
+  accion: string;
+  etiqueta: string;
+  persona: { id: string; name: string; email: string } | null;
+  cuenta: { id: string; name: string } | null;
+  motivo: string | null;
+  detalle: string | null;
+}
+
+export interface PaginaAuditoria {
+  items: AnotacionDelEquipo[];
+  siguiente: string | null;
+}
+
+export type ConsultaAuditoria = {
+  cuentaId?: string;
+  personaId?: string;
+  accion?: string;
+  desde?: string;
+  hasta?: string;
+  cursor?: string;
+  limite?: number;
+};
+
+export interface FiltrosAuditoria {
+  equipo: { id: string; name: string; email: string }[];
+  acciones: { codigo: string; etiqueta: string }[];
+}

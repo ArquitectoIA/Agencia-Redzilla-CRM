@@ -2,21 +2,17 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
 import { Building2, CreditCard, LogIn, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, Field, Input, Select, Skeleton } from "@/components/ui/primitives";
 import { Dialog } from "@/components/ui/overlays";
 import { PERIODOS, valorConCatalogo } from "@/features/shell/planes";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
-import { useSession } from "@/features/auth/store/session.store";
-import { refreshSession } from "@/lib/api/client";
-import { marcarEntradaSinChat } from "@/features/shell/entrada";
 import { formatNumber, formatUsd, timeAgo } from "@/lib/format";
 import type { AdminAccount } from "../api/admin.service";
 import { AccionDeCuenta, type TipoDeAccion } from "./accion-de-cuenta";
 import { EstadoDeLaCuenta, textoDeDias, textoDeRenovacion } from "./estado-de-cuenta";
+import { useEntrarACuenta } from "./entrar-a-cuenta";
 import { PagosDeCuenta } from "./pagos-de-cuenta";
 import { PlanesEditor } from "./planes-editor";
 import { TarjetaDeEmpresa } from "./tarjeta-de-empresa";
@@ -33,10 +29,6 @@ const slugify = (s: string) =>
 
 /** Panel central: varias empresas con sus datos separados. */
 export function TenantsPage() {
-  const router = useRouter();
-  const qc = useQueryClient();
-  const setActiveAccount = useSession((s) => s.setActiveAccount);
-  const user = useSession((s) => s.user);
   const [agencyId, setAgencyId] = useState("");
   const { data: agencies } = useAgencies();
   const { data: planes } = usePlanes();
@@ -56,14 +48,9 @@ export function TenantsPage() {
     { contacts: 0, conversations: 0, ai: 0 },
   );
 
-  async function enter(accountId: string) {
-    // El operador entra a cualquier cuenta como propietario; la sesión trae la lista actualizada.
-    if (!user?.accounts.some((a) => a.id === accountId)) await refreshSession();
-    setActiveAccount(accountId);
-    qc.clear();
-    marcarEntradaSinChat();
-    router.push("/bandeja");
-  }
+  // G3 · «Entrar» pide el motivo y lo anota antes de pasar a la cuenta.
+  const { entrar, dialogo: dialogoEntrar } = useEntrarACuenta();
+  const enter = (id: string) => entrar({ id, name: (accounts ?? []).find((c) => c.id === id)?.name ?? "la empresa" });
 
   return (
     <PageContainer className="space-y-6">
@@ -262,6 +249,7 @@ export function TenantsPage() {
       <PlanesEditor />
 
       {accion ? <AccionDeCuenta key={accion.tipo + accion.cuenta.id} tipo={accion.tipo} cuenta={accion.cuenta} onClose={() => setAccion(null)} /> : null}
+      {dialogoEntrar}
       {verPagos ? <PagosDeCuenta cuenta={verPagos} onClose={() => setVerPagos(null)} /> : null}
 
       <Dialog

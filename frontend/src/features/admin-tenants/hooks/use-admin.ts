@@ -1,9 +1,9 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { refreshSession } from "@/lib/api/client";
-import { adminService, type PlanDelCatalogo } from "../api/admin.service";
+import { adminService, type ConsultaAuditoria, type PlanDelCatalogo } from "../api/admin.service";
 
 export function useAgencies() {
   return useQuery({ queryKey: ["admin", "agencies"], queryFn: adminService.agencies });
@@ -133,4 +133,18 @@ export function useAdminMutations() {
       onError: (e) => toast.error(e.message),
     }),
   };
+}
+
+/** G3 · Lo que hizo el equipo de Redzy, de a páginas (se carga más al bajar). */
+export function useAuditoriaDelEquipo(filtros: Omit<ConsultaAuditoria, "cursor">) {
+  return useInfiniteQuery({
+    queryKey: ["admin", "auditoria", filtros],
+    queryFn: ({ pageParam }) => adminService.auditoria({ ...filtros, cursor: pageParam || undefined }),
+    initialPageParam: "",
+    getNextPageParam: (ultima) => ultima.siguiente ?? undefined,
+  });
+}
+
+export function useFiltrosDeAuditoria() {
+  return useQuery({ queryKey: ["admin", "auditoria", "filtros"], queryFn: adminService.filtrosDeAuditoria, staleTime: 60_000 });
 }
