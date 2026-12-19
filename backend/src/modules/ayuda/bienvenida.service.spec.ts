@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BienvenidaService } from './bienvenida.service.js';
 
-type Fila = { id: string; bienvenidaVistaAt: Date | null };
+type Fila = { id: string; bienvenidaVistaAt: Date | null; tourVistoAt?: Date | null };
 
 function build(inicial: Fila[]) {
   const filas = inicial.map((f) => ({ ...f }));
@@ -10,8 +10,9 @@ function build(inicial: Fila[]) {
       updateMany: vi.fn(async ({ where, data }) => {
         let count = 0;
         for (const f of filas) {
-          if (f.id === where.id && (where.bienvenidaVistaAt === null ? f.bienvenidaVistaAt === null : true)) {
-            f.bienvenidaVistaAt = data.bienvenidaVistaAt;
+          const cumple = (campo: 'bienvenidaVistaAt' | 'tourVistoAt') => !(campo in where) || (where[campo] === null ? (f[campo] ?? null) === null : true);
+          if (f.id === where.id && cumple('bienvenidaVistaAt') && cumple('tourVistoAt')) {
+            Object.assign(f, data);
             count++;
           }
         }
@@ -45,5 +46,25 @@ describe('BienvenidaService (C1)', () => {
     const { service, filas } = build([{ id: 'u1', bienvenidaVistaAt: null }]);
     await service.marcarVista('otro');
     expect(filas[0]!.bienvenidaVistaAt).toBeNull();
+  });
+
+  describe('tour (C4)', () => {
+    it('anota el tour como hecho solo para la persona que lo termina o lo salta', async () => {
+      const { service, filas } = build([
+        { id: 'u1', bienvenidaVistaAt: null, tourVistoAt: null },
+        { id: 'u2', bienvenidaVistaAt: null, tourVistoAt: null },
+      ]);
+      expect(await service.marcarTourVisto('u1')).toEqual({ visto: true });
+      expect(filas.find((f) => f.id === 'u1')!.tourVistoAt).toBeInstanceOf(Date);
+      // Otra persona (de otra cuenta o de la misma) no se toca: regla 7.
+      expect(filas.find((f) => f.id === 'u2')!.tourVistoAt).toBeNull();
+    });
+
+    it('repetirlo no mueve la fecha de la primera vez', async () => {
+      const primera = new Date('2026-12-01T10:00:00Z');
+      const { service, filas } = build([{ id: 'u1', bienvenidaVistaAt: null, tourVistoAt: primera }]);
+      expect(await service.marcarTourVisto('u1')).toEqual({ visto: true });
+      expect(filas[0]!.tourVistoAt).toEqual(primera);
+    });
   });
 });

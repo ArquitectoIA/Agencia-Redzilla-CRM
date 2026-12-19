@@ -118,7 +118,7 @@ export function BarraSuperior() {
           {/* Redzy, la asistente: le pides una tarea en una frase desde cualquier pantalla (D1). */}
           {cuenta?.role !== "VIEWER" ? <BotonRedzy /> : null}
           {/* Ayuda, resaltada. En tableta (se toca con el dedo) mide 44 px; en computador, algo menos. */}
-          <BotonAyuda className={cn("inline-flex h-11 items-center gap-2 rounded-lg px-3.5 font-bold transition hover:brightness-110 lg:h-9", VERDE_DE_AYUDA)}>
+          <BotonAyuda data-tour="ayuda" className={cn("inline-flex h-11 items-center gap-2 rounded-lg px-3.5 font-bold transition hover:brightness-110 lg:h-9", VERDE_DE_AYUDA)}>
             <IconoDeAyuda />
             Ayuda
           </BotonAyuda>

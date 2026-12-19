@@ -36,6 +36,8 @@ export interface SessionUser {
   isPlatformAdmin: boolean;
   /** Ya vio la ventana de bienvenida (C1): sale una sola vez por persona. */
   bienvenidaVista: boolean;
+  /** Ya terminó o saltó el tour de bienvenida (C4): «Repetir tour» en Ayuda no lo borra. */
+  tourVisto?: boolean;
   /** Tiene contraseña. Quien entró solo con Google puede no tenerla todavía (A8). */
   tienePassword: boolean;
   /** Entra con su cuenta de Google. */
