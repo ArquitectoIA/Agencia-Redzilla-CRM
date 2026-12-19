@@ -196,7 +196,8 @@ test.describe("Tour de bienvenida (C4)", () => {
   test("mientras dura el tour, tocar fuera de la tarjeta no abre nada ni lo cierra", async ({ app }) => {
     await entrar(app, "propietario");
     await repetirTour(app);
-    await app.mouse.click(5, 5);
+    const bandeja = await caja(anclaje(app, "bandeja"));
+    await app.mouse.click(bandeja.x + bandeja.width / 2, bandeja.y + bandeja.height / 2);
     await expect(tarjeta(app)).toBeVisible();
     await expect(app).toHaveURL(/\/ayuda$/);
   });
@@ -300,14 +301,17 @@ test.describe("Tour en celular (C4)", () => {
     await expect.poll(() => avisos.tour).toBe(1);
   });
 
-  test("dentro de un chat la barra de abajo no existe: el tour no inventa pasos", async ({ app }) => {
+  test("dentro de un chat la barra de abajo no existe: no queda ninguna zona que señalar, así que el tour no tiene pasos", async ({ app }) => {
     test.skip(!celular(app), "es del celular");
     await entrar(app, "propietario");
     await abrir(app, "/bandeja");
+    // Con la barra visible hay zonas que señalar (si no, la comprobación de abajo no probaría nada).
+    await expect(anclaje(app, "bandeja")).toBeVisible();
     const primero = app.locator('a[href^="/bandeja/"]').first();
-    test.skip((await primero.count()) === 0, "sin conversaciones de ejemplo");
+    await expect(primero).toBeVisible();
     await primero.click();
     await expect(app).toHaveURL(/\/bandeja\/[^/]+/);
-    await expect(app.getByTestId("tour-tarjeta")).toHaveCount(0);
+    await expect(app.locator('[data-tour]:visible')).toHaveCount(0);
   });
+
 });
