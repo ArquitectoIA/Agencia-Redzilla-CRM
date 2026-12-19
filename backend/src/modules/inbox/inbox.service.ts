@@ -10,10 +10,10 @@ import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identit
 import { TenantContext, isAdvisorScoped, type TenantScope } from '../../common/context/tenant-context.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import type { AccountRole, AiState, ChannelType, ConversationStatus, Message, SenderType } from '../../generated/prisma/client.js';
-import { codigoDeError, type InboundMessage } from '../channels/channel-adapter.js';
+import { codigoDeError, type InboundMessage, type PhoneMessage } from '../channels/channel-adapter.js';
 import { resolutionDueAt } from './sla-policy.js';
 import { acceptMediaFile } from '../channels/template-draft.js';
-import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, TX_CON_CANDADO, type BroadcastMedia, type BroadcastSendResult, type InboxView, type MessageStatusEvent } from './inbox.types.js';
+import { DIFUSION_ENTREGABLE, DIFUSION_VENTANA_MS, INBOX_VIEWS, MESSAGE_STATUS_EVENT, SERVICE_WINDOW_MS, EchoBeforeMessageError, StatusBeforeMessageError, broadcastMark, claveChatSilencioso, TX_CON_CANDADO, type BroadcastMedia, type BroadcastSendResult, type InboxView, type MessageStatusEvent } from './inbox.types.js';
 import { pickRecipient } from './recipient.js';
 import { SEND_BLOCK_MESSAGES, sendState, type SendBlock } from './send-state.js';
 import { vistaPreviaDelTipo } from './message-preview.js';
@@ -2276,11 +2276,139 @@ export class InboxService {
    * el estado). Sin ningún envío en curso el identificador es de otro sistema y nunca va a existir: se descarta sin reintentar.
    */
   private async estadoSinMensaje(accountId: string) {
+    if (await this.hayEnvioEnCurso(accountId)) throw new StatusBeforeMessageError();
+  }
+
+  /** ¿Hay en la cuenta un mensaje saliente de los últimos minutos que todavía no guardó su identificador de Meta? */
+  private async hayEnvioEnCurso(accountId: string): Promise<boolean> {
     const enCurso = await this.prisma.message.findFirst({
       where: { accountId, direction: 'OUTBOUND', status: 'PENDING', externalId: null, createdAt: { gt: new Date(Date.now() - ENVIO_EN_CURSO_MS) } },
       select: { id: true },
     });
-    if (enCurso) throw new StatusBeforeMessageError();
+    return enCurso !== null;
+  }
+
+  /**
+   * B2 · Coexistencia. Guarda lo que no escribió el cliente: el eco de lo que la persona envió desde la app WhatsApp Business de su
+   * teléfono, o un mensaje del historial que Meta entrega al conectar.
+   *
+   * Eco: es saliente (el contacto es el destinatario), así que NO abre la ventana de 24 h ni dispara «mensaje recibido». Pausa a la IA
+   * en ese chat (menos en modo entrenamiento, como cuando responde una persona en Redzy), apaga el reloj de atención y los sin leer.
+   * Historial: entra en silencio y con su fecha original; nunca despierta a la IA, a los flujos ni a los avisos.
+   * Devuelve `null` si no creó nada (ya estaba guardado, o era una edición o un borrado).
+   */
+  async ingestFromPhone(msg: PhoneMessage, personId: string, options: { sinEsperar?: boolean } = {}) {
+    if (msg.edit || msg.revoke) {
+      await this.aplicarCambioDelTelefono(msg);
+      return null;
+    }
+    const duplicado = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId: msg.accountId, externalId: msg.externalMessageId } }, select: { id: true } });
+    if (duplicado) return null; // Meta reenvía avisos, o es un mensaje que Redzy ya envió: idempotencia por wamid (regla 11).
+    // Puede ser el aviso de un mensaje que Redzy está enviando justo ahora y aún no guardó su identificador: se espera, no se duplica.
+    if (!msg.imported && !options.sinEsperar && (await this.hayEnvioEnCurso(msg.accountId))) throw new EchoBeforeMessageError();
+
+    const now = new Date(msg.timestamp);
+    const entrante = msg.direction === 'INBOUND';
+    const vista = (msg.body ?? vistaPreviaDelTipo(msg.type, msg.payload)).slice(0, 140);
+    const buscar = (db: Pick<Prisma.TransactionClient, 'conversation'>) =>
+      db.conversation.findFirst({ where: { accountId: msg.accountId, personId, channelId: msg.channelId, status: { not: 'RESOLVED' } }, orderBy: { lastMessageAt: 'desc' } });
+    let conversation = await buscar(this.prisma);
+    if (!conversation) {
+      // Mismo candado que usa un mensaje que llega, para que un eco y una respuesta a la vez no abran dos chats.
+      conversation = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${claveChatSilencioso(msg.accountId, personId, msg.channelId)}))`;
+        const ahora = await buscar(tx);
+        if (ahora) return ahora;
+        return tx.conversation.create({
+          data: {
+            accountId: msg.accountId,
+            personId,
+            channelId: msg.channelId,
+            // Un chat que nace del historial lleva la fecha de su primer mensaje y ya sabe cuál fue el último.
+            ...(msg.imported ? { createdAt: now, lastMessageAt: now, lastMessagePreview: vista, ...(entrante ? { lastInboundAt: now } : {}) } : {}),
+          },
+        });
+      }, TX_CON_CANDADO);
+    }
+
+    // El entrenamiento solo importa para el eco en vivo: se mira antes de abrir la transacción.
+    const entrenando = !msg.imported && conversation.aiState === 'ATTENDING' && !!(await this.prisma.aiAgentConfig.findUnique({ where: { accountId: msg.accountId }, select: { trainingMode: true } }))?.trainingMode;
+    const pausaLaIa = !msg.imported && conversation.aiState === 'ATTENDING' && !entrenando;
+    const chatId = conversation.id;
+    const firstResponseAt = conversation.firstResponseAt;
+    const aiState = conversation.aiState;
+    // El mensaje y lo que cambia en el chat van juntos: si algo falla a medias, el reintento no encuentra el mensaje «ya guardado» con el chat desfasado.
+    const { message, updated } = await this.prisma.$transaction(async (tx) => {
+      const creado = await tx.message.create({
+        data: {
+          accountId: msg.accountId,
+          conversationId: chatId,
+          direction: msg.direction,
+          senderType: entrante ? 'CONTACT' : 'USER',
+          type: msg.type,
+          body: msg.body,
+          payload: msg.payload as Prisma.InputJsonValue | undefined,
+          externalId: msg.externalMessageId,
+          status: entrante ? 'RECEIVED' : (msg.status ?? 'SENT'),
+          fromPhone: !entrante,
+          imported: msg.imported,
+          createdAt: now,
+          attachment: msg.media
+            ? { create: { accountId: msg.accountId, kind: msg.media.kind, mimeType: msg.media.mimeType, fileName: msg.media.fileName, providerMediaId: msg.media.providerMediaId, status: 'PENDING' } }
+            : undefined,
+        },
+        include: { attachment: ADJUNTO_VISIBLE },
+      });
+      if (msg.imported) {
+        // Solo adelanta lo «último» del chat si este mensaje es más nuevo. Nada de sin leer, reloj de atención, IA, avisos ni sonidos.
+        // La comparación va en la propia actualización: el historial llega en paralelo y dos lotes a la vez no pueden dejar el más viejo.
+        await tx.conversation.updateMany({ where: { id: chatId, accountId: msg.accountId, lastMessageAt: { lt: now } }, data: { lastMessageAt: now, lastMessagePreview: vista } });
+        if (entrante) {
+          await tx.conversation.updateMany({ where: { id: chatId, accountId: msg.accountId, OR: [{ lastInboundAt: null }, { lastInboundAt: { lt: now } }] }, data: { lastInboundAt: now } });
+        }
+        return { message: creado, updated: null };
+      }
+      // Eco en vivo: una persona respondió desde el teléfono (sin sesión en Redzy). Se hace lo mismo que cuando responde en Redzy,
+      // menos tomar el chat (no hay a quién asignárselo) y menos mirar el chat como leído por alguien.
+      const actualizado = await tx.conversation.update({
+        where: { id: chatId },
+        data: {
+          awaitingSince: null,
+          slaDueAt: null,
+          unreadCount: 0,
+          status: 'OPEN',
+          firstResponseAt: firstResponseAt ?? now,
+          hiddenAt: null,
+          lastMessageAt: now,
+          lastMessagePreview: vista,
+          aiState: pausaLaIa ? 'PAUSED' : aiState,
+        },
+        include: conversationInclude,
+      });
+      return { message: creado, updated: actualizado };
+    });
+    if (!updated) return { conversation, message };
+    await this.channels.touch(msg.channelId);
+    this.realtime.toAccount(msg.accountId, 'message.created', message);
+    this.realtime.toAccount(msg.accountId, 'conversation.updated', updated);
+    if (pausaLaIa) await this.addSystemNote(msg.accountId, chatId, '⏸️ Redzy se pausó porque respondieron desde el teléfono.');
+    return { conversation: updated, message };
+  }
+
+  /** B2 · Editar o borrar desde el teléfono un mensaje que ya está en el chat. Si no existe en esta cuenta, no hace nada. */
+  private async aplicarCambioDelTelefono(msg: PhoneMessage): Promise<void> {
+    const original = msg.edit?.originalExternalId ?? msg.revoke?.originalExternalId;
+    if (!original) return;
+    const actual = await this.prisma.message.findUnique({ where: { accountId_externalId: { accountId: msg.accountId, externalId: original } }, select: { id: true, accountId: true, payload: true } });
+    if (!actual) return;
+    const data: Prisma.MessageUpdateInput = msg.revoke
+      ? { body: null, payload: { ...((actual.payload ?? {}) as Record<string, unknown>), revoked: true } as Prisma.InputJsonValue }
+      : msg.edit?.body !== undefined
+        ? { body: msg.edit.body }
+        : {};
+    if (Object.keys(data).length === 0) return;
+    const updated = await this.prisma.message.update({ where: { id: actual.id }, data, include: { attachment: ADJUNTO_VISIBLE } });
+    this.realtime.toAccount(msg.accountId, 'message.updated', updated);
   }
 
   /** Lectura de un mensaje para otros módulos (por ejemplo la IA): solo de esa cuenta y solo lo necesario. */

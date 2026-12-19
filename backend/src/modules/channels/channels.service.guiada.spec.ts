@@ -2,10 +2,10 @@ import { BadRequestException, ConflictException, ForbiddenException, ServiceUnav
 import { describe, expect, it, vi } from 'vitest';
 import { TenantContext } from '../../common/context/tenant-context.js';
 
-const meta = vi.hoisted(() => ({ conectar: vi.fn() }));
+const meta = vi.hoisted(() => ({ conectar: vi.fn(), historial: vi.fn(async () => ({ ok: true as const })) }));
 const ajustes = vi.hoisted(() => ({ valor: { META_APP_ID: '123456', META_APP_SECRET: 'secreto-de-la-app', META_GRAPH_VERSION: 'v23.0', META_EMBEDDED_CONFIG_ID: 'cfg-1' } as Record<string, string> }));
 vi.mock('../../config/env.js', () => ({ env: () => ajustes.valor }));
-vi.mock('./whatsapp-embedded.js', async (original) => ({ ...(await original<typeof import('./whatsapp-embedded.js')>()), conectarConMeta: meta.conectar }));
+vi.mock('./whatsapp-embedded.js', async (original) => ({ ...(await original<typeof import('./whatsapp-embedded.js')>()), conectarConMeta: meta.conectar, pedirHistorial: meta.historial }));
 
 import { ChannelsService } from './channels.service.js';
 import { MetaConexionError } from './whatsapp-embedded.js';
