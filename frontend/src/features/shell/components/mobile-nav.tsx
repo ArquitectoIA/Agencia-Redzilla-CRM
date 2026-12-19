@@ -21,8 +21,8 @@ const celda = "relative flex h-16 flex-col items-center justify-center gap-0.5";
 
 /**
  * Barra de abajo del celular (PWA): fija, pegada al borde inferior, recta y con las esquinas de arriba apenas redondeadas.
- * En el centro va siempre la Bandeja, en un círculo del color de la marca; a la izquierda, Perfil y Resumen; a la derecha,
- * Contactos y Ayuda, resaltada. Todo lo demás (Difusiones, Embudo…) está dentro de Perfil.
+ * En el centro va siempre la Bandeja, en un círculo del color de la marca; a la izquierda, Más y Redzy; a la derecha,
+ * Contactos y Ayuda, resaltada. Todo lo demás (Difusiones, Embudo…) está dentro de Más.
  */
 export function MobileNav() {
   const pathname = usePathname();
@@ -32,7 +32,7 @@ export function MobileNav() {
   const conRedzy = role !== "VIEWER";
   const redzyAbierto = useRedzy((s) => s.abierto);
   const abrirRedzy = useRedzy((s) => s.abrir);
-  // Con el menú de Perfil abierto, Perfil queda activo (isotipo rojo y nombre en negrita) y las demás opciones se desactivan.
+  // Con el menú «Más» abierto, «Más» queda activo (isotipo rojo y nombre en negrita) y las demás opciones se desactivan.
   const [perfilAbierto, setPerfilAbierto] = useState(false);
 
   const { resumen, bandeja, contactos, grupos } = useMemo(() => {
@@ -41,9 +41,9 @@ export function MobileNav() {
     const resumen = buscar("/inicio");
     const bandeja = buscar("/bandeja");
     const contactos = buscar("/contactos");
-    // Con Redzy en la barra, Resumen se abre desde «Perfil» (queda en sus grupos).
+    // Con Redzy en la barra, Resumen se abre desde «Más» (queda en sus grupos).
     const enBarra = new Set([conRedzy ? undefined : resumen, bandeja, contactos].filter(Boolean).map((i) => (i as NavItem).href));
-    // Lo que no cabe en la barra (Difusiones, Embudo, Seguimientos, Flujos, Agente IA, Informes…) y Configuración, dentro del menú de Perfil.
+    // Lo que no cabe en la barra (Difusiones, Embudo, Seguimientos, Flujos, Agente IA, Informes…) y Configuración, dentro del menú «Más».
     const grupos: GrupoMenu[] = visibles.map((g) => ({ ...g, items: g.items.filter((i) => !enBarra.has(i.href)) })).filter((g) => g.items.length > 0);
     // Solo el equipo de la plataforma ve Empresas, Consumo IA e IA de la plataforma.
     if (user?.isPlatformAdmin) grupos.push(GRUPO_PLATAFORMA);
@@ -77,9 +77,9 @@ export function MobileNav() {
   return (
     <nav aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-40 rounded-t-2xl border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] shadow-[0_-6px_20px_-12px_rgba(0,0,0,0.35)] md:hidden">
       <div className="grid grid-cols-5 items-center">
-        {/* Perfil: abre las demás secciones y el menú de la persona (estado, avisos, tema, cerrar sesión). */}
+        {/* Más: abre las demás secciones y el menú de la persona (estado, avisos, tema, cerrar sesión). */}
         {user ? (
-          <UserMenu align="start" aria-label="Perfil y más secciones" dataTour="pipeline" grupos={grupos} onOpenChange={setPerfilAbierto} triggerClassName={cn(celda, "transition-colors", perfilAbierto ? "text-foreground" : "text-muted")}>
+          <UserMenu align="start" aria-label="Más secciones y perfil" dataTour="pipeline" grupos={grupos} onOpenChange={setPerfilAbierto} triggerClassName={cn(celda, "transition-colors", perfilAbierto ? "text-foreground" : "text-muted")}>
             {/* El isotipo de Redzilla en el gris de los demás íconos del menú. */}
             {perfilAbierto ? (
               <Isotype variant="red" size={26} />
@@ -90,7 +90,7 @@ export function MobileNav() {
                 <Isotype variant="white" size={26} className="hidden opacity-55 dark:block" />
               </>
             )}
-            <span className={cn(etiqueta, perfilAbierto && "font-bold")}>Perfil</span>
+            <span className={cn(etiqueta, perfilAbierto && "font-bold")}>Más</span>
           </UserMenu>
         ) : (
           <span />

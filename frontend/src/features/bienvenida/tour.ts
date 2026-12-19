@@ -9,7 +9,7 @@ export interface PasoDelTour {
   titulo: string;
   /** Frase de Redzy en computador. */
   frase: string;
-  /** Frase de Redzy en celular, cuando la zona está en otro lugar (el Embudo vive dentro de «Perfil»). */
+  /** Frase de Redzy en celular, cuando la zona está en otro lugar (el Embudo vive dentro de «Más»). */
   fraseCelular?: string;
 }
 
@@ -20,7 +20,7 @@ export const PASOS_DEL_TOUR: PasoDelTour[] = [
     zona: "pipeline",
     titulo: "Embudo",
     frase: "Mueve a cada cliente por tus etapas de venta y no pierdas ninguna oportunidad.",
-    fraseCelular: "El Embudo está dentro de «Perfil». Ábrelo ahí para mover a tus clientes por etapas.",
+    fraseCelular: "El Embudo está dentro de «Más». Ábrelo ahí para mover a tus clientes por etapas.",
   },
   { zona: "redzy", titulo: "Redzy", frase: "Soy yo. Pídeme una tarea en una frase, desde cualquier pantalla." },
   { zona: "ayuda", titulo: "Ayuda", frase: "¿Dudas? Aquí nos escribes, ves videos cortos y repites este tour cuando quieras." },

@@ -226,17 +226,17 @@ test.describe("Redzy · permisos y aislamiento", () => {
 });
 
 test.describe("Redzy · en el celular", () => {
-  test("ocupa el puesto de Resumen; Resumen se abre desde «Perfil» y «Ayuda» sigue donde estaba", async ({ app }) => {
+  test("ocupa el puesto de Resumen; Resumen se abre desde «Más» y «Ayuda» sigue donde estaba", async ({ app }) => {
     test.skip(!enCelular(app), "Solo aplica a la barra de abajo del celular");
     await abrir(app, "/inicio");
     const barra = app.getByRole("navigation", { name: "Navegación principal" });
     await expect(barra.getByTestId("redzy-en-barra")).toBeVisible();
     await expect(barra.getByRole("link", { name: "Resumen" })).toHaveCount(0);
     const nombres = (await barra.locator("a, button").allInnerTexts()).map((t) => t.trim()).filter((t) => t && !/^\d+\+?$/.test(t));
-    expect(nombres).toEqual(["Perfil", "Redzy", "Contactos", "Ayuda"]);
+    expect(nombres).toEqual(["Más", "Redzy", "Contactos", "Ayuda"]);
     const celda = (await barra.getByTestId("redzy-en-barra").boundingBox())!;
     expect(celda.height).toBeGreaterThanOrEqual(44);
-    await barra.getByRole("button", { name: "Perfil y más secciones" }).click();
+    await barra.getByRole("button", { name: "Más secciones y perfil" }).click();
     await expect(app.getByRole("menu").getByRole("menuitem", { name: /Resumen/ })).toBeVisible();
   });
 

@@ -108,7 +108,7 @@ test.describe("Tour de bienvenida (C4)", () => {
     }
   });
 
-  test("en celular el Embudo se señala en «Perfil» y la frase lo dice; en computador, en la barra lateral", async ({ app }) => {
+  test("en celular el Embudo se señala en «Más» y la frase lo dice; en computador, en la barra lateral", async ({ app }) => {
     await entrar(app, "propietario");
     await repetirTour(app);
     await siguiente(app).click();
@@ -116,8 +116,8 @@ test.describe("Tour de bienvenida (C4)", () => {
     const embudo = app.getByRole("dialog", { name: "Embudo", exact: true });
     await expect(embudo).toBeVisible();
     if (celular(app)) {
-      await expect(embudo.getByText(/dentro de «Perfil»/)).toBeVisible();
-      await expect(anclaje(app, "pipeline")).toHaveAttribute("aria-label", "Perfil y más secciones");
+      await expect(embudo.getByText(/dentro de «Más»/)).toBeVisible();
+      await expect(anclaje(app, "pipeline")).toHaveAttribute("aria-label", "Más secciones y perfil");
     } else {
       await expect(embudo.getByText(/Mueve a cada cliente/)).toBeVisible();
       await expect(anclaje(app, "pipeline")).toHaveAttribute("href", "/pipeline");

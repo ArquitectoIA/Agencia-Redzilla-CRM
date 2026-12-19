@@ -211,7 +211,7 @@ test.describe("Secuencias (E1)", () => {
   test("«Secuencias» está en el menú y el gerente puede entrar", async ({ app }) => {
     await simular(app);
     await abrir(app, "/inicio");
-    if (esCelular(app)) await app.getByRole("button", { name: "Perfil y más secciones" }).click();
+    if (esCelular(app)) await app.getByRole("button", { name: "Más secciones y perfil" }).click();
     await expect(app.getByRole(esCelular(app) ? "menuitem" : "link", { name: "Secuencias" }).first()).toBeVisible();
   });
 });

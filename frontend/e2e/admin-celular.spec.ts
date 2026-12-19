@@ -1,7 +1,7 @@
 import { abrir, desplazamientoHorizontal, expect, test } from "./fixtures";
 
 /**
- * U8 · Administrador en celular: «Empresas», «Consumo IA» e «IA de la plataforma» entran al menú «Perfil» del celular
+ * U8 · Administrador en celular: «Empresas», «Consumo IA» e «IA de la plataforma» entran al menú «Más» del celular
  * (solo para el equipo de la plataforma) y cada empresa se ve como tarjeta, sin tabla ancha ni desplazamiento de lado.
  * Se prueba en celular (375 px) y en computador (1366 px).
  */
@@ -13,10 +13,10 @@ test.describe("Menú del administrador en celular", () => {
   test.describe("equipo de la plataforma", () => {
     test.use({ rol: "operador" });
 
-    test("el menú Perfil trae las tres entradas y cada una lleva a su pantalla", async ({ app }, info) => {
+    test("el menú Más trae las tres entradas y cada una lleva a su pantalla", async ({ app }, info) => {
       test.skip(!esCelular(app.viewportSize()?.width), "Solo celular: en computador están en la barra lateral.");
       await abrir(app, "/admin/empresas");
-      await app.getByRole("button", { name: "Perfil y más secciones" }).click();
+      await app.getByRole("button", { name: "Más secciones y perfil" }).click();
       for (const nombre of ENTRADAS) {
         const entrada = app.getByRole("menuitem", { name: nombre });
         await expect(entrada).toBeVisible();
@@ -98,7 +98,7 @@ test.describe("Menú del administrador en celular", () => {
     test("no ve las entradas del administrador en el menú del celular", async ({ app }) => {
       test.skip(!esCelular(app.viewportSize()?.width), "Solo celular.");
       await abrir(app, "/inicio");
-      await app.getByRole("button", { name: "Perfil y más secciones" }).click();
+      await app.getByRole("button", { name: "Más secciones y perfil" }).click();
       await expect(app.getByRole("menuitem", { name: "Cerrar sesión" })).toBeVisible();
       for (const nombre of ENTRADAS) await expect(app.getByRole("menuitem", { name: nombre })).toHaveCount(0);
     });
