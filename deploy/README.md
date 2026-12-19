@@ -29,6 +29,9 @@ El cliente toca «Conectar WhatsApp» (Ajustes → Canales) y sigue el asistente
 - **Asistencia a la vista:** `NEXT_PUBLIC_SOPORTE_WHATSAPP` ya se incrusta al compilar la web (arriba). Confirmar que esté puesto en Environment: si no, el botón «Escribir al WhatsApp de asistencia» abre WhatsApp sin número.
 - **El cliente paga a Meta con su propio medio de pago** (lo pide el asistente de Meta); Redzy no factura mensajes.
 
+### Coexistencia: campos del webhook (B2)
+Además de `messages`, la app de Meta debe estar suscrita a `smb_message_echoes` (lo que se escribe desde el teléfono), `history` (el historial, una sola vez) y `smb_app_state_sync`. La app WhatsApp Business del teléfono debe ser 2.24.17 o más nueva. El servidor pide el historial al terminar la conexión en coexistencia.
+
 ## Webhook de Bold (cobro de la suscripción)
 URL que se registra en el panel de Bold: `https://<dominio>/api/webhooks/bold`.
 

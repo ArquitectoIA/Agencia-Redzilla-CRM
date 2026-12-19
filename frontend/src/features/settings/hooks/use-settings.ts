@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useSession } from "@/features/auth/store/session.store";
 import { refreshSession } from "@/lib/api/client";
 import { settingsService, type AjustesLlamada } from "../api/settings.service";
+import { hayHistorialEnCurso } from "../lib/historial";
 
 /** B1 · Datos públicos para abrir el asistente de Meta; solo se piden cuando la hoja está abierta. */
 export function useConfigGuiada(abierta: boolean) {
@@ -14,7 +15,8 @@ export function useConfigGuiada(abierta: boolean) {
 
 export function useChannels() {
   const acc = useSession((s) => s.activeAccountId);
-  return useQuery({ queryKey: ["channels", acc], queryFn: settingsService.channels, enabled: !!acc, staleTime: 60_000 });
+  // B2 · Mientras el historial del teléfono se está trayendo, la lista se refresca sola para mostrar el avance.
+  return useQuery({ queryKey: ["channels", acc], queryFn: settingsService.channels, enabled: !!acc, staleTime: 60_000, refetchInterval: (q) => (hayHistorialEnCurso(q.state.data) ? 5_000 : false) });
 }
 
 /** El horario de llamadas de un número; solo se pide cuando la ventana está abierta. */
