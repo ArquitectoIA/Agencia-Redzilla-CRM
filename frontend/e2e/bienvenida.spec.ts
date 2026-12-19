@@ -29,7 +29,7 @@ const llamada = (page: Page) => page.getByRole("link", { name: "Agendar llamada 
 test.describe("Ventana de bienvenida", () => {
   test.use({ rol: "propietario" });
 
-  test("en el primer ingreso Redzy saluda por el nombre y ofrece la llamada o explorar (el tour queda oculto hasta C4)", async ({ app }) => {
+  test("en el primer ingreso Redzy saluda por el nombre y ofrece el tour, la llamada o explorar", async ({ app }) => {
     await conBienvenida(app, "propietario");
     await abrir(app, "/bandeja");
     const v = ventana(app);
@@ -39,7 +39,7 @@ test.describe("Ventana de bienvenida", () => {
     await expect(llamada(app)).toHaveAttribute("href", LLAMADA);
     await expect(llamada(app)).toHaveAttribute("target", "_blank");
     await expect(explorar(app)).toBeVisible();
-    await expect(app.getByRole("button", { name: "Hacer el tour" })).toHaveCount(0);
+    await expect(app.getByRole("button", { name: "Hacer el tour" })).toBeVisible();
     expect(await desplazamientoHorizontal(app)).toBe(0);
   });
 

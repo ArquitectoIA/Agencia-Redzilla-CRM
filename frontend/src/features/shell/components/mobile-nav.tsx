@@ -60,7 +60,7 @@ export function MobileNav() {
     const Icon = item.icon;
     const cantidad = item.badge ? badges[item.badge] : 0;
     return (
-      <Link key={item.href} href={item.href} aria-current={activo ? "page" : undefined} className={cn(celda, "transition-colors", activo ? "text-foreground" : "text-muted")}>
+      <Link key={item.href} href={item.href} data-tour={item.href.slice(1)} aria-current={activo ? "page" : undefined} className={cn(celda, "transition-colors", activo ? "text-foreground" : "text-muted")}>
         <span className="relative">
           <Icon className={cn("size-[22px]", activo && "text-brand")} />
           {cantidad ? <span className="absolute -top-1.5 -right-2.5 min-w-4 rounded-[6px] bg-brand px-1 text-center text-[11px] leading-4 font-semibold text-white">{cantidad > 99 ? "99+" : cantidad}</span> : null}
@@ -79,7 +79,7 @@ export function MobileNav() {
       <div className="grid grid-cols-5 items-center">
         {/* Perfil: abre las demás secciones y el menú de la persona (estado, avisos, tema, cerrar sesión). */}
         {user ? (
-          <UserMenu align="start" aria-label="Perfil y más secciones" grupos={grupos} onOpenChange={setPerfilAbierto} triggerClassName={cn(celda, "transition-colors", perfilAbierto ? "text-foreground" : "text-muted")}>
+          <UserMenu align="start" aria-label="Perfil y más secciones" dataTour="pipeline" grupos={grupos} onOpenChange={setPerfilAbierto} triggerClassName={cn(celda, "transition-colors", perfilAbierto ? "text-foreground" : "text-muted")}>
             {/* El isotipo de Redzilla en el gris de los demás íconos del menú. */}
             {perfilAbierto ? (
               <Isotype variant="red" size={26} />
@@ -96,7 +96,7 @@ export function MobileNav() {
           <span />
         )}
         {conRedzy ? (
-          <button type="button" onClick={abrirRedzy} aria-label="Redzy, tu asistente" aria-haspopup="dialog" aria-expanded={redzyAbierto} data-testid="redzy-en-barra" className={cn(celda, "cursor-pointer transition-colors", redzyAbierto ? "text-foreground" : "text-muted")}>
+          <button type="button" onClick={abrirRedzy} aria-label="Redzy, tu asistente" aria-haspopup="dialog" aria-expanded={redzyAbierto} data-testid="redzy-en-barra" data-tour="redzy" className={cn(celda, "cursor-pointer transition-colors", redzyAbierto ? "text-foreground" : "text-muted")}>
             <Image src="/redzy/saluda.webp" alt="" width={32} height={32} className="size-8 object-contain" />
             <span className={cn(etiqueta, redzyAbierto && "font-bold")}>Redzy</span>
           </button>
@@ -108,6 +108,7 @@ export function MobileNav() {
         {bandeja && BandejaIcon ? (
           <Link href={bandeja.href} aria-label={bandeja.label} aria-current={enBandeja ? "page" : undefined} className="relative flex h-16 items-center justify-center">
             <span
+              data-tour="bandeja"
               className={cn(
                 "relative -mt-5 grid size-[60px] place-items-center rounded-full bg-brand text-white ring-[5px] ring-surface transition-transform active:scale-95",
                 "shadow-[0_8px_16px_-6px_var(--brand)]",
@@ -123,7 +124,7 @@ export function MobileNav() {
         )}
 
         {enlace(contactos)}
-        <BotonAyuda className={cn(celda, "text-foreground")}>
+        <BotonAyuda data-tour="ayuda" className={cn(celda, "text-foreground")}>
           <span className={cn("grid h-7 w-12 place-items-center rounded-full", VERDE_DE_AYUDA)}>
             <IconoDeAyuda className="size-[18px]" />
           </span>
