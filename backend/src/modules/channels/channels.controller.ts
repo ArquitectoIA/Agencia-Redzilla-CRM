@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AccountScoped, PermitidoBloqueada } from '../../common/decorators/auth.decorators.js';
 import { ChannelsService } from './channels.service.js';
@@ -32,6 +32,9 @@ export const updateSchema = z.object({
   wabaId: wabaId.optional(),
   status: z.enum(['CONNECTED', 'DISCONNECTED']).optional(),
 });
+
+/** E4 · El mensaje inicial del botón; el tope lo pone `normalizarMensaje`, aquí solo se frena lo exagerado. */
+const botonWebSchema = z.object({ mensaje: z.string().max(2000).optional() });
 
 @Controller('channels')
 export class ChannelsController {
@@ -71,6 +74,20 @@ export class ChannelsController {
   @Patch(':id')
   update(@Param('id') id: string, @Body({ schema: updateSchema }) body: z.infer<typeof updateSchema>) {
     return this.channels.update(id, body);
+  }
+
+  /** E4 · Los números entre los que se elige para el botón de la web (va antes de `:id` por claridad). */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get('boton-web/numeros')
+  numerosBotonWeb() {
+    return this.channels.numerosParaBotonWeb();
+  }
+
+  /** E4 · El enlace y el código del botón de la web para ese número, con su mensaje inicial. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get(':id/boton-web')
+  botonWeb(@Param('id') id: string, @Query({ schema: botonWebSchema }) q: z.infer<typeof botonWebSchema>) {
+    return this.channels.botonWeb(id, q.mensaje);
   }
 
   /** B3 · El número limpio y el enlace de chat para compartir. */

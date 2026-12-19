@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, Pencil, Phone, Plus, QrCode, Trash2 } from "lucide-react";
+import { Code2, Copy, Pencil, Phone, Plus, QrCode, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/overlays";
@@ -25,10 +25,12 @@ import { EstadoDelHistorial } from "./estado-del-historial";
 import { EditarCanal, esNumeroReal } from "./editar-canal";
 import { LlamadasHorario } from "./llamadas-horario";
 import { ProbarNumero } from "./probar-numero";
+import { BotonWeb } from "./boton-web";
 import { ApiWebhooksTab } from "./api-webhooks-tab";
+import { AuditoriaTab } from "@/features/audit/components/auditoria-tab";
 import type { Pipeline } from "@/features/pipeline/types";
 
-const TABS = ["cuenta", "equipo", "canales", "etiquetas", "embudo", "api"] as const;
+const TABS = ["cuenta", "equipo", "canales", "etiquetas", "embudo", "api", "auditoria"] as const;
 type Tab = (typeof TABS)[number];
 
 /** Un interruptor con su nombre a la vista, para que se sepa cuál es cuál. */
@@ -257,6 +259,7 @@ function ChannelsTab() {
   const [conectandoWhatsapp, setConectandoWhatsapp] = useState(false);
   const [desactivando, setDesactivando] = useState<Channel | null>(null);
   const [probando, setProbando] = useState<Channel | null>(null);
+  const [botonWeb, setBotonWeb] = useState(false);
   const cambiarEstado = (c: Channel, activo: boolean, alTerminar?: () => void) =>
     updateChannel.mutate(
       { id: c.id, status: activo ? "CONNECTED" : "DISCONNECTED" },
@@ -347,6 +350,18 @@ function ChannelsTab() {
             ))}
           </ul>
         )}
+        {/* E4 · Botón de WhatsApp para la página web del cliente, con código y QR. */}
+        {puedeLlamadas && data?.length ? (
+          <div className="flex flex-col gap-3 border-t border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Botón de WhatsApp para tu web</p>
+              <p className="text-[13px] text-muted">Pon un botón en tu página, o imprime un código QR, para que te escriban con un toque.</p>
+            </div>
+            <Button size="sm" variant="secondary" className="min-h-11 w-full sm:min-h-9 sm:w-auto" onClick={() => setBotonWeb(true)}>
+              <Code2 /> Crear mi botón
+            </Button>
+          </div>
+        ) : null}
         {puedeEditar ? (
           <details className="border-t border-border px-5 text-[13px]">
             <summary className="min-h-11 cursor-pointer py-3 font-medium">Avanzado</summary>
@@ -371,6 +386,7 @@ function ChannelsTab() {
       <EditarCanal channel={editando} onClose={() => setEditando(null)} />
       <LlamadasHorario channel={llamadas} onClose={() => setLlamadas(null)} />
       <ProbarNumero channel={probando} onClose={() => setProbando(null)} />
+      <BotonWeb open={botonWeb} onClose={() => setBotonWeb(false)} />
       <Dialog
         open={!!desactivando}
         onOpenChange={(abierto) => !abierto && setDesactivando(null)}
@@ -487,10 +503,10 @@ function StagesEditor({ pipeline }: { pipeline: Pipeline }) {
 
 export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
   const account = useActiveAccount();
-  // Llaves y webhooks dan acceso a los datos de la cuenta: solo propietario y administrador.
+  // Llaves, webhooks y la auditoría muestran datos de toda la cuenta: solo propietario y administrador.
   const veApi = account?.role === "OWNER" || account?.role === "ADMIN";
   const [tab, setTab] = useState<Tab>(() => TABS.find((t) => t === tabInicial) ?? "cuenta");
-  const tabVisible: Tab = tab === "api" && !veApi ? "cuenta" : tab;
+  const tabVisible: Tab = (tab === "api" || tab === "auditoria") && !veApi ? "cuenta" : tab;
   return (
     <PageContainer className="space-y-6">
       <PageHeader title="Ajustes" description={account?.name} />
@@ -510,10 +526,10 @@ export function SettingsPage({ tabInicial }: { tabInicial?: string }) {
           { value: "canales", label: "Canales" },
           { value: "etiquetas", label: "Etiquetas" },
           { value: "embudo", label: "Embudo" },
-          ...(veApi ? [{ value: "api" as const, label: "API y webhooks" }] : []),
+          ...(veApi ? [{ value: "api" as const, label: "API y webhooks" }, { value: "auditoria" as const, label: "Auditoría" }] : []),
         ]}
       />
-      {tabVisible === "cuenta" ? <AccountTab /> : tabVisible === "equipo" ? <TeamTab /> : tabVisible === "canales" ? <ChannelsTab /> : tabVisible === "etiquetas" ? <TagsTab /> : tabVisible === "api" ? <ApiWebhooksTab /> : <PipelineTab />}
+      {tabVisible === "cuenta" ? <AccountTab /> : tabVisible === "equipo" ? <TeamTab /> : tabVisible === "canales" ? <ChannelsTab /> : tabVisible === "etiquetas" ? <TagsTab /> : tabVisible === "api" ? <ApiWebhooksTab /> : tabVisible === "auditoria" ? <AuditoriaTab /> : <PipelineTab />}
     </PageContainer>
   );
 }

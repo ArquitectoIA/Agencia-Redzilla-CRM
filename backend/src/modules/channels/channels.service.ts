@@ -12,6 +12,7 @@ import { PlanLimitsService } from '../plan-limits/plan-limits.service.js';
 import { whatsappMode, type WhatsappMode } from './whatsapp-mode.js';
 import { env } from '../../config/env.js';
 import { conectarConMeta, MetaConexionError, pedirHistorial, type ConexionMeta } from './whatsapp-embedded.js';
+import { codigoDelBoton, normalizarMensaje } from './boton-web.js';
 import { codigoDePrueba, enlaceDeChat, esMensajeDePrueba, LIMITE_DE_PRUEBA_SEG, numeroDeChat, PARECE_PRUEBA, pruebaVigente, TEXTO_DE_PRUEBA } from './recepcion.js';
 import { CHANNEL_ADAPTERS, type AvisoDeHistorial, type ChannelAdapter, type InboundMessage, type OutboundMessage, type OutboundTarget, type RemoteFile, type RemoteTemplate, type SendResult, type TemplateDefinition } from './channel-adapter.js';
 
@@ -468,6 +469,33 @@ export class ChannelsService {
     const channel = await this.canalDeLaCuenta(channelId);
     const numero = numeroDeChat(channel.displayIdentifier);
     return { numero, enlace: numero ? enlaceDeChat(numero) : null };
+  }
+
+  /** ¿Este canal sirve para un botón en una página web? WhatsApp, conectado, con número usable y, en producción, real (uno de prueba no recibe). */
+  private numeroParaBoton(c: ChannelConnection): string | null {
+    if (c.type !== 'WHATSAPP' || c.status !== 'CONNECTED') return null;
+    if (env().NODE_ENV === 'production' && isSimulated(c)) return null;
+    return numeroDeChat(c.displayIdentifier);
+  }
+
+  /** E4 · Los números de la cuenta entre los que se puede elegir para el botón web. Nada secreto: id, nombre y número limpio. */
+  async numerosParaBotonWeb(): Promise<{ id: string; nombre: string; numero: string }[]> {
+    const canales = await this.prisma.channelConnection.findMany({
+      where: { accountId: TenantContext.current().accountId, type: 'WHATSAPP', status: 'CONNECTED' },
+      orderBy: { createdAt: 'asc' },
+    });
+    return canales.flatMap((c) => {
+      const numero = this.numeroParaBoton(c);
+      return numero ? [{ id: c.id, nombre: c.name, numero }] : [];
+    });
+  }
+
+  /** E4 · El enlace y el código del botón web para un número de la cuenta, con un mensaje inicial. */
+  async botonWeb(channelId: string, mensaje: string | undefined): Promise<{ numero: string; enlace: string; html: string }> {
+    const channel = await this.canalDeLaCuenta(channelId);
+    const numero = this.numeroParaBoton(channel);
+    if (!numero) throw new NotFoundException('Este canal no sirve para el botón: debe ser un WhatsApp conectado y con su número guardado');
+    return { numero, ...codigoDelBoton(numero, normalizarMensaje(mensaje)) };
   }
 
   /** B3 · Botón «Probar mi número»: deja anotado un código nuevo y da el «hola» que hay que escribirle al número. */

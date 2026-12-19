@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Copy, Download, LifeBuoy, Loader2, MessageCircle } from "lucide-react";
+import { CheckCircle2, Copy, LifeBuoy, Loader2, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { HojaInferior } from "@/components/ui/hoja-inferior";
 import { Aviso } from "@/components/ui/primitives";
@@ -10,10 +10,8 @@ import { useActiveAccount } from "@/features/auth/store/session.store";
 import { useNumeroSoporte } from "@/features/shell/hooks/use-numero-soporte";
 import { enlaceDeAyuda } from "@/features/shell/soporte";
 import type { Channel, PruebaIniciada } from "../api/settings.service";
+import { botonEnlace, CodigoQr } from "./codigo-qr";
 import { useCompartirCanal, useEstadoDePrueba, useIniciarPrueba } from "../hooks/use-settings";
-
-/** Un enlace que se ve y se toca como botón (mínimo 44 px de alto en celular). */
-const botonEnlace = "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-medium text-foreground hover:bg-surface-2";
 
 /** «573001234567» → «+573001234567»: el número viene limpio, solo dígitos. */
 const verNumero = (digitos: string) => `+${digitos}`;
@@ -119,16 +117,6 @@ function Contenido({ channel, onClose }: { channel: Channel; onClose: () => void
 }
 
 function Compartir({ enlace }: { enlace: string }) {
-  const [qr, setQr] = useState<string | null>(null);
-  useEffect(() => {
-    let vigente = true;
-    // La librería se carga solo al abrir esta hoja y dibuja el QR en este navegador: el enlace no viaja a ningún servicio.
-    import("qrcode").then(({ default: QRCode }) => QRCode.toDataURL(enlace, { width: 480, margin: 2, errorCorrectionLevel: "M" })).then((url) => vigente && setQr(url)).catch(() => vigente && setQr(null));
-    return () => {
-      vigente = false;
-    };
-  }, [enlace]);
-
   async function copiar() {
     try {
       await navigator.clipboard.writeText(enlace);
@@ -152,22 +140,8 @@ function Compartir({ enlace }: { enlace: string }) {
           <MessageCircle className="size-4" aria-hidden /> Abrir el chat
         </a>
       </div>
-      <div className="flex flex-col items-center gap-3 rounded-xl bg-surface-2 p-4">
-        {qr ? (
-          // Blanco puro y sin tema: un QR sobre fondo gris o oscuro no se lee.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={qr} alt="Código QR de tu chat de WhatsApp" width={192} height={192} className="size-48 rounded-lg bg-white" />
-        ) : (
-          <div role="status" aria-label="Dibujando el código QR" className="grid size-48 place-items-center rounded-lg bg-white text-[13px] text-muted">
-            Dibujando…
-          </div>
-        )}
-        {qr ? (
-          <a href={qr} download="qr-whatsapp.png" className={botonEnlace}>
-            <Download className="size-4" aria-hidden /> Descargar QR
-          </a>
-        ) : null}
-      </div>
+      <CodigoQr enlace={enlace} alt="Código QR de tu chat de WhatsApp" archivo="qr-whatsapp.png" />
+
     </div>
   );
 }
