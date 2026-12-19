@@ -31,9 +31,9 @@ function leerCursor(cursor?: string): PuntoDeLectura | undefined {
   return { at, id };
 }
 
-function finDelDia(fecha: string) {
-  return new Date(`${fecha}T23:59:59.999Z`);
-}
+/** El equipo trabaja en Colombia (UTC-5, sin horario de verano) y la pantalla muestra esa hora: «un día» es el día de allá. */
+const inicioDelDia = (fecha: string) => new Date(`${fecha}T00:00:00.000-05:00`);
+const finDelDia = (fecha: string) => new Date(`${fecha}T23:59:59.999-05:00`);
 
 function texto(v: unknown): string | null {
   return typeof v === 'string' && v.trim() ? v : null;
@@ -80,7 +80,7 @@ export class AdminAuditService {
 
   async consultar(q: ConsultaDeAuditoria): Promise<{ items: AnotacionDelEquipo[]; siguiente: string | null }> {
     const despuesDe = leerCursor(q.cursor);
-    const desde = q.desde ? new Date(`${q.desde}T00:00:00.000Z`) : undefined;
+    const desde = q.desde ? inicioDelDia(q.desde) : undefined;
     const hasta = q.hasta ? finDelDia(q.hasta) : undefined;
     if (desde && hasta && desde > hasta) throw new BadRequestException('La fecha «desde» no puede ser posterior a «hasta»');
     const take = q.limite + 1;

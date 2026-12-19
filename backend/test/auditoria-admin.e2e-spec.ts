@@ -32,7 +32,7 @@ describe('Auditoría del administrador', () => {
     return accountId ? r.set('x-account-id', accountId) : r;
   };
   const limpiar = async () => {
-    await prisma.auditLog.deleteMany({ where: { createdAt: { gte: desde }, action: { in: ['account.entered', 'account.plan_changed'] } } });
+    await prisma.auditLog.deleteMany({ where: { createdAt: { gte: desde }, action: { in: ['account.entered', 'account.plan_changed'] }, actorId: operador.id } });
     if (cambioDeLlave) await prisma.platformAiKeyChange.deleteMany({ where: { id: cambioDeLlave } });
   };
 
@@ -47,6 +47,8 @@ describe('Auditoría del administrador', () => {
     operador = await login('operador@redzy.app');
     dueno = await login('daniel@redzilla.co');
     otroDueno = await login('dueno@sonrisa.co');
+    // Parte sin entradas previas del operador (otras pruebas de la misma base también «entran» a cuentas, y valen 8 horas).
+    await prisma.auditLog.deleteMany({ where: { action: 'account.entered', actorId: operador.id } });
   }, 90_000);
 
   afterAll(async () => {

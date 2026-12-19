@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { operadorEntroConMotivo } from './entrada-de-operador.js';
-import { VIGENCIA_DE_ENTRADA_MS } from './acciones-del-equipo.js';
 
 describe('operadorEntroConMotivo (G3)', () => {
   const ahora = new Date('2027-01-10T15:00:00.000Z');
@@ -9,7 +8,7 @@ describe('operadorEntroConMotivo (G3)', () => {
     const count = vi.fn(async (_q: unknown) => 1);
     expect(await operadorEntroConMotivo({ auditLog: { count } } as never, 'op1', 'a1', ahora)).toBe(true);
     expect(count).toHaveBeenCalledWith({
-      where: { action: 'account.entered', actorId: 'op1', entity: 'Account', entityId: 'a1', createdAt: { gte: new Date(ahora.getTime() - VIGENCIA_DE_ENTRADA_MS) } },
+      where: { action: 'account.entered', actorId: 'op1', entity: 'Account', entityId: 'a1', createdAt: { gte: new Date(ahora.getTime() - 8 * 60 * 60 * 1000) /* la vigencia es de 8 horas exactas */ } },
     });
   });
 

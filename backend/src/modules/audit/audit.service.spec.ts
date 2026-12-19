@@ -61,6 +61,15 @@ describe('AuditService.listTeam (G3)', () => {
     expect(and).toContainEqual({ createdAt: { gte: desde, lte: hasta } });
   });
 
+  it('con solo «desde» o solo «hasta» también filtra por fecha', async () => {
+    const { service, findMany } = build();
+    const d = new Date('2027-01-01T00:00:00Z');
+    await service.listTeam({ take: 10, desde: d });
+    await service.listTeam({ take: 10, hasta: d });
+    expect(findMany.mock.calls[0][0].where.AND).toContainEqual({ createdAt: { gte: d } });
+    expect(findMany.mock.calls[1][0].where.AND).toContainEqual({ createdAt: { lte: d } });
+  });
+
   it('para seguir en la página siguiente usa fecha e id, sin saltarse las que comparten el mismo instante', async () => {
     const { service, findMany } = build();
     const at = new Date('2027-01-10T15:00:00Z');

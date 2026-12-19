@@ -21,6 +21,9 @@ import { ConversationPresence } from './conversation-presence.js';
 /** Evento interno: se cerró un socket de una persona en una cuenta (puede tener otros abiertos). */
 export const USUARIO_DESCONECTADO = 'realtime.usuario-desconectado';
 
+/** Cada cuánto un socket de operador comprueba que su permiso de entrada sigue vigente. */
+export const REVISION_DE_ENTRADA_MS = 5 * 60 * 1000;
+
 /**
  * Socket.IO autenticado con el access token. Cada socket entra a la sala de su
  * usuario y a la de la cuenta activa (verificando la membresía).
@@ -67,11 +70,13 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
         });
         // A4 · Cuenta bloqueada por falta de pago: no recibe mensajes ni presencia en vivo (el administrador de plataforma, sí).
         if (member && !user.isPlatformAdmin && (await estaBloqueada(this.prisma, accountId))) throw new Error('cuenta bloqueada');
-        // G3 · El operador que no es miembro recibe lo de una cuenta en vivo solo si anotó el motivo de entrar.
-        const operadorConMotivo = !member && user.isPlatformAdmin && (await operadorEntroConMotivo(this.prisma, user.id, accountId));
-        if (member || operadorConMotivo) {
+        // G3 · El operador que no es miembro activo recibe lo de una cuenta en vivo solo si anotó el motivo de entrar (igual que AccountGuard).
+        const porOperador = user.isPlatformAdmin && !member?.isActive;
+        const permitido = porOperador ? await operadorEntroConMotivo(this.prisma, user.id, accountId) : !!member;
+        if (permitido) {
           await client.join(`account:${accountId}`);
           client.data.accountId = accountId;
+          if (porOperador) this.vigilarEntradaDelOperador(client, user.id, accountId);
           if (member) {
             await this.prisma.membership.update({
               where: { id: member.id },
@@ -87,7 +92,26 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     }
   }
 
+  /**
+   * G3 · El permiso de entrar vale 8 horas: un socket que sigue abierto lo vuelve a comprobar cada pocos minutos y, si ya no vale, sale de la
+   * cuenta y se corta. Sin esto el tiempo real seguiría llegando después de que las rutas ya cerraron.
+   */
+  private vigilarEntradaDelOperador(client: Socket, userId: string, accountId: string) {
+    const revisar = async () => {
+      const vigente = await operadorEntroConMotivo(this.prisma, userId, accountId).catch(() => true);
+      if (vigente) return;
+      clearInterval(client.data.vigilancia as NodeJS.Timeout);
+      await client.leave(`account:${accountId}`);
+      client.data.accountId = undefined;
+      client.disconnect(true);
+    };
+    const reloj = setInterval(() => void revisar(), REVISION_DE_ENTRADA_MS);
+    reloj.unref?.();
+    client.data.vigilancia = reloj;
+  }
+
   async handleDisconnect(client: Socket) {
+    if (client.data?.vigilancia) clearInterval(client.data.vigilancia as NodeJS.Timeout);
     const { userId, accountId } = client.data ?? {};
     if (!userId || !accountId) return;
     // Cada cierre se avisa dentro del servidor (p. ej. llamadas): quien escucha decide si la persona de verdad se fue de esta cuenta.

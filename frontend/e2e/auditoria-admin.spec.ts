@@ -74,22 +74,62 @@ test.describe("Auditoría del administrador (G3)", () => {
       await app.screenshot({ path: `e2e/capturas/auditoria-admin/${info.project.name}-filtrada.png`, fullPage: true });
     });
 
-    test("se filtra por persona del equipo y por tipo de acción, y sin resultados lo dice", async ({ app, request }) => {
+    test("se filtra por persona del equipo y por tipo de acción: lo que coincide aparece y lo que no, no", async ({ app, request }) => {
       const empresa = await crearEmpresa(request);
       await llamar(request, "POST", `/admin/accounts/${empresa.id}/entrar`, { motivo: "Motivo para filtrar por persona" });
+      const filtros = (await (await llamar(request, "GET", "/admin/auditoria/filtros")).json()) as { equipo: { id: string; name: string }[] };
+      const yo = filtros.equipo.find((p) => /operador/i.test(p.name))!;
+      const otra = filtros.equipo.find((p) => p.id !== yo.id);
       await abrir(app, "/admin/auditoria");
-      if (esCelular(app)) {
-        await app.getByRole("button", { name: /^Filtros/ }).click();
-        const hoja = app.getByRole("dialog", { name: "Filtros" });
-        await hoja.getByLabel("Tipo de acción").selectOption({ label: "Suspendió la empresa" });
-        await hoja.getByLabel("Empresa").selectOption({ label: empresa.nombre });
-        await hoja.getByRole("button", { name: "Aplicar" }).click();
-      } else {
-        await app.getByLabel("Tipo de acción").selectOption({ label: "Suspendió la empresa" });
-        await app.getByLabel("Empresa", { exact: true }).selectOption({ label: empresa.nombre });
-      }
+      const elegir = async (campo: string, etiqueta: string) => {
+        if (esCelular(app)) await app.getByRole("dialog", { name: "Filtros" }).getByLabel(campo, { exact: true }).selectOption({ label: etiqueta });
+        else await app.getByLabel(campo, { exact: true }).selectOption({ label: etiqueta });
+      };
+      const aplicar = async () => {
+        if (esCelular(app)) await app.getByRole("dialog", { name: "Filtros" }).getByRole("button", { name: "Aplicar" }).click();
+      };
+      if (esCelular(app)) await app.getByRole("button", { name: /^Filtros/ }).click();
+      await elegir("Empresa", empresa.nombre);
+      await elegir("Persona del equipo", yo.name);
+      await elegir("Tipo de acción", "Entró a ver la empresa");
+      await aplicar();
+      // Coincide con los tres filtros: aparece con su motivo.
+      await expect(app.getByText("Motivo para filtrar por persona")).toBeVisible();
+      // Otro tipo de acción sobre la misma empresa y persona: no hay nada.
+      if (esCelular(app)) await app.getByRole("button", { name: /^Filtros/ }).click();
+      await elegir("Tipo de acción", "Suspendió la empresa");
+      await aplicar();
       await expect(app.getByTestId("auditoria-vacia")).toBeVisible();
-      await expect(app.getByRole("option", { name: /Operador/i }).first()).toBeAttached();
+      await expect(app.getByText("Motivo para filtrar por persona")).toHaveCount(0);
+      // Otra persona del equipo (si hay): tampoco.
+      if (otra) {
+        if (esCelular(app)) await app.getByRole("button", { name: /^Filtros/ }).click();
+        await elegir("Tipo de acción", "Entró a ver la empresa");
+        await elegir("Persona del equipo", otra.name);
+        await aplicar();
+        await expect(app.getByText("Motivo para filtrar por persona")).toHaveCount(0);
+      }
+    });
+
+    test("el selector de cuenta de la barra lateral también pide el motivo y lo anota", async ({ app, request }) => {
+      test.skip(esCelular(app), "La barra lateral solo existe en computador.");
+      const empresa = await crearEmpresa(request);
+      await abrir(app, "/admin/empresas");
+      // Una cuenta a la que el operador entra por ser del equipo (no es miembro): la sesión la marca porOperador.
+      const me = (await (await llamar(request, "GET", "/auth/me")).json()) as { accounts: { id: string; name: string; porOperador?: boolean }[] };
+      // La cuenta activa al abrir es la primera de la lista (el operador del sembrado no es miembro de ninguna).
+      const propia = me.accounts[0]!;
+      await app.locator("aside").getByRole("button").filter({ hasText: propia.name }).first().click();
+      const ajena = me.accounts.find((a) => a.porOperador && a.id !== propia.id && a.id !== empresa.id)!;
+      await app.getByRole("menuitem", { name: new RegExp(ajena.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) }).first().click();
+      const ventana = app.getByRole("dialog", { name: "Entrar a ver la empresa" });
+      await expect(ventana).toBeVisible();
+      await ventana.getByLabel("Motivo").fill("Entro desde el selector");
+      await ventana.getByRole("button", { name: "Entrar" }).click();
+      await expect(app).toHaveURL(/\/bandeja/);
+      const consulta = await llamar(request, "GET", `/admin/auditoria?cuentaId=${ajena.id}&accion=account.entered`);
+      const { items } = (await consulta.json()) as { items: { motivo: string }[] };
+      expect(items.map((i) => i.motivo)).toContain("Entro desde el selector");
     });
 
     test("«Entrar» pide el motivo, no avanza sin él y lo deja anotado", async ({ app, request }, info) => {

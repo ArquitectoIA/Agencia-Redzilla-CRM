@@ -79,10 +79,36 @@ describe('consulta de auditoría del equipo (G3)', () => {
     await expect(service.consultar(q({ desde: '2027-02-01', hasta: '2027-01-01' }))).rejects.toThrow();
   });
 
-  it('el filtro de fecha hasta incluye todo ese día', async () => {
+  it('el filtro de fecha toma el día de Colombia: una acción de las 8 pm de allá cae en ese día', async () => {
     const { service, listTeam } = build([]);
     await service.consultar(q({ desde: '2027-01-05', hasta: '2027-01-05' }));
-    expect(listTeam).toHaveBeenCalledWith(expect.objectContaining({ desde: new Date('2027-01-05T00:00:00.000Z'), hasta: new Date('2027-01-05T23:59:59.999Z') }));
+    // El día es el de Colombia (UTC-5): de las 05:00 UTC de ese día a las 04:59 UTC del siguiente.
+    expect(listTeam).toHaveBeenCalledWith(expect.objectContaining({ desde: new Date('2027-01-05T05:00:00.000Z'), hasta: new Date('2027-01-06T04:59:59.999Z') }));
+  });
+
+  it('persona, desde y hasta llegan también a las llaves de IA y al registro', async () => {
+    const { service, listTeam, cambios } = build([]);
+    await service.consultar(q({ personaId: 'op1', desde: '2027-01-05', hasta: '2027-01-06' }));
+    const esperado = expect.objectContaining({ personaId: 'op1', desde: new Date('2027-01-05T05:00:00.000Z'), hasta: new Date('2027-01-07T04:59:59.999Z') });
+    expect(listTeam).toHaveBeenCalledWith(esperado);
+    expect(cambios).toHaveBeenCalledWith(esperado);
+  });
+
+  it('una acción que no es de una empresa (agencia, plan) sale sin empresa; si la empresa ya no existe lo dice', async () => {
+    const { service } = build([
+      { id: 'r1', createdAt: t('10:00:02'), accountId: null, actorId: 'op1', action: 'agency.created', entity: 'Agency', entityId: 'ag1', diff: { name: 'Mi agencia' } },
+      { id: 'r2', createdAt: t('10:00:01'), accountId: null, actorId: 'op1', action: 'account.suspended', entity: 'Account', entityId: 'borrada', diff: { motivo: 'Contracargo' } },
+    ]);
+    const { items } = await service.consultar(q());
+    expect(items[0]).toMatchObject({ cuenta: null, detalle: 'Agencia: Mi agencia' });
+    expect(items[1].cuenta).toEqual({ id: 'borrada', name: 'Empresa eliminada' });
+  });
+
+  it('con exactamente el límite de filas no hay página siguiente', async () => {
+    const filas = [2, 1].map((n) => ({ id: `r${n}`, createdAt: t(`10:00:0${n}`), accountId: null, actorId: 'op1', action: 'account.entered', entity: 'Account', entityId: 'a1', diff: { motivo: 'm' } }));
+    const pagina = await build(filas).service.consultar(q({ limite: 2 }));
+    expect(pagina.items).toHaveLength(2);
+    expect(pagina.siguiente).toBeNull();
   });
 
   it('el esquema rechaza un tipo de acción que no existe', () => {

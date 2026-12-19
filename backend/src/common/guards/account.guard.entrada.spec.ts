@@ -26,6 +26,19 @@ describe('AccountGuard · entrar a una cuenta con motivo (G3)', () => {
     expect((error as ForbiddenException).getResponse()).toMatchObject({ code: 'ENTRADA_SIN_MOTIVO' });
   });
 
+  it('pregunta por ESE operador y ESA cuenta, no por otra entrada', async () => {
+    const { guard, ctx, prisma } = montar({ entradas: 1 });
+    await TenantContext.open(() => guard.canActivate(ctx));
+    expect(prisma.auditLog.count).toHaveBeenCalledWith({ where: expect.objectContaining({ action: 'account.entered', actorId: 'op1', entity: 'Account', entityId: 'a1' }) });
+  });
+
+  it('una cuenta que no existe da «sin acceso», no pide motivo', async () => {
+    const { guard, ctx, prisma } = montar({ entradas: 0 });
+    prisma.account.count.mockResolvedValue(0);
+    const error = await TenantContext.open(() => guard.canActivate(ctx)).catch((e: unknown) => e);
+    expect((error as ForbiddenException).message).toMatch(/No tienes acceso/);
+  });
+
   it('el operador con la entrada anotada pasa como propietario', async () => {
     const { guard, ctx } = montar({ entradas: 1 });
     await TenantContext.open(async () => {
