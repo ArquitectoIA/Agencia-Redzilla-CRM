@@ -73,6 +73,27 @@ export class ChannelsController {
     return this.channels.update(id, body);
   }
 
+  /** B3 · El número limpio y el enlace de chat para compartir. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get(':id/compartir')
+  compartir(@Param('id') id: string) {
+    return this.channels.datosParaCompartir(id);
+  }
+
+  /** B3 · «Probar mi número»: da el «hola» con código que hay que escribirle al número. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Post(':id/prueba-recepcion')
+  iniciarPrueba(@Param('id') id: string) {
+    return this.channels.iniciarPruebaDeRecepcion(id);
+  }
+
+  /** B3 · Cómo va la prueba: esperando, recibida o vencida. */
+  @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
+  @Get(':id/prueba-recepcion')
+  estadoDePrueba(@Param('id') id: string) {
+    return this.channels.estadoDeLaPrueba(id);
+  }
+
   /** Si el número recibe llamadas y en qué horario (lo ve y lo cambia la gerencia de esa cuenta). */
   @AccountScoped('OWNER', 'ADMIN', 'MANAGER')
   @Get(':id/llamadas')
