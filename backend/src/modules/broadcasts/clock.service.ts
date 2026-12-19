@@ -161,7 +161,7 @@ export class BroadcastClockService {
         excluded: result.excluded,
         ...(b.scheduledAt ? { scheduledAt: b.scheduledAt.toISOString() } : {}),
         automatic: true,
-      });
+      }, { kind: 'AUTOMATION' });
       return;
     }
     // No arranca. Nunca se queda `SCHEDULED` reintentando cada minuto: se cancela con su motivo. El enum no tiene motivo para

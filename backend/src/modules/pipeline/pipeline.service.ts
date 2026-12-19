@@ -3,7 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service.js';
 import { RealtimeService } from '../../infrastructure/realtime/realtime.service.js';
 import { EventsService } from '../events/events.service.js';
-import { AuditService } from '../audit/audit.service.js';
+import { AuditService, type AuditOrigin } from '../audit/audit.service.js';
 import { TenantContext, isAdvisorScoped } from '../../common/context/tenant-context.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import { onDomain, type DomainEventEnvelope } from '../events/domain-events.js';
@@ -760,16 +760,18 @@ export class PipelineService {
       isQualified: true,
       by: 'ai',
     });
+    await this.audit.logFor(accountId, null, 'opportunity.moved', 'Opportunity', opp.id, { from: opp.stage.name, to: qualified.name }, { kind: 'AI' });
     this.realtime.toAccount(accountId, 'opportunity.updated', { id: opp.id });
   }
 
-  async moveByStageName(accountId: string, opportunityId: string, stageName: string) {
-    const opp = await this.prisma.opportunity.findFirst({ where: { id: opportunityId, accountId } });
+  async moveByStageName(accountId: string, opportunityId: string, stageName: string, origin?: AuditOrigin) {
+    const opp = await this.prisma.opportunity.findFirst({ where: { id: opportunityId, accountId }, include: { stage: { select: { name: true } } } });
     if (!opp) return;
     const stage = await this.prisma.stage.findFirst({ where: { pipelineId: opp.pipelineId, name: stageName, kind: 'OPEN' } });
     if (!stage || stage.id === opp.stageId) return;
     await this.prisma.opportunity.update({ where: { id: opp.id }, data: { stageId: stage.id, stageEnteredAt: new Date() } });
     await this.events.publish(accountId, 'opportunity.stage_changed', { opportunityId, fromStageId: opp.stageId, toStageId: stage.id, toStageName: stage.name, by: 'automation' });
+    if (origin) await this.audit.logFor(accountId, null, 'opportunity.moved', 'Opportunity', opp.id, { from: opp.stage.name, to: stage.name }, origin);
     this.realtime.toAccount(accountId, 'opportunity.updated', { id: opportunityId });
   }
 

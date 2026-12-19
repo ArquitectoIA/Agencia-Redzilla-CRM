@@ -45,7 +45,7 @@ describe('reloj: programadas que llegan a su hora', () => {
   it('arrancada: audita con cantidades y sin nombres ni teléfonos, a nombre de quien la creó', async () => {
     const { clock, audit } = build({ due: [due()], launch: { state: 'started', recipients: 7, excluded: { NO_IDENTIFIER: 1, OPTED_OUT: 2, BLOCKED: 3 } } });
     await clock.runDue(NOW);
-    expect(audit.logFor).toHaveBeenCalledWith('a1', 'u1', 'broadcast.started', 'Broadcast', 'b1', { recipients: 7, excluded: { NO_IDENTIFIER: 1, OPTED_OUT: 2, BLOCKED: 3 }, scheduledAt: '2026-12-10T14:59:00.000Z', automatic: true });
+    expect(audit.logFor).toHaveBeenCalledWith('a1', 'u1', 'broadcast.started', 'Broadcast', 'b1', { recipients: 7, excluded: { NO_IDENTIFIER: 1, OPTED_OUT: 2, BLOCKED: 3 }, scheduledAt: '2026-12-10T14:59:00.000Z', automatic: true }, { kind: 'AUTOMATION' });
   });
 
   it.each([

@@ -6,6 +6,7 @@ import { TenantContext } from '../../common/context/tenant-context.js';
 import { IDENTITY_MERGING, type IdentityMergingEvent } from '../identity/identity.service.js';
 import type { TagSource } from '../../generated/prisma/client.js';
 import { randomBytes } from 'node:crypto';
+import { AuditService, type AuditOrigin } from '../audit/audit.service.js';
 import { esDeFabrica, PROPIA_PREFIX, SYSTEM_TAG_CATEGORY, SYSTEM_TAGS } from './system-tags.js';
 
 /** Catálogo cerrado de etiquetas por cuenta: el agente de IA no inventa nombres. */
@@ -14,6 +15,7 @@ export class TagsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: EventsService,
+    private readonly audit?: AuditService,
   ) {}
 
   list() {
@@ -80,7 +82,7 @@ export class TagsService {
   }
 
   /** Pone una etiqueta a una persona (manual o por IA, con su confianza). */
-  async tagPerson(accountId: string, personId: string, tagId: string, source: TagSource, opts: { confidence?: number; userId?: string } = {}) {
+  async tagPerson(accountId: string, personId: string, tagId: string, source: TagSource, opts: { confidence?: number; userId?: string; origin?: AuditOrigin } = {}) {
     const tag = await this.prisma.tag.findFirst({ where: { id: tagId, accountId } });
     if (!tag) throw new NotFoundException('Etiqueta no encontrada');
     const created = await this.prisma.personTag.createMany({
@@ -89,14 +91,16 @@ export class TagsService {
     });
     if (created.count) {
       await this.events.publish(accountId, 'lead.tagged', { personId, tagId, tag: tag.name, source, by: opts.userId ?? 'ai' });
+      // Quien no tiene sesión (la IA, un flujo) lo deja anotado aquí; la persona lo anota en su controlador.
+      if (opts.origin) await this.audit?.logFor(accountId, null, 'person.tag.added', 'Person', personId, { tag: tag.name }, opts.origin);
     }
     return tag;
   }
 
-  async tagPersonByNames(accountId: string, personId: string, names: string[], confidence?: number) {
+  async tagPersonByNames(accountId: string, personId: string, names: string[], confidence?: number, origin?: AuditOrigin) {
     if (!names.length) return [];
     const tags = await this.prisma.tag.findMany({ where: { accountId, name: { in: names } } });
-    for (const t of tags) await this.tagPerson(accountId, personId, t.id, 'AI', { confidence });
+    for (const t of tags) await this.tagPerson(accountId, personId, t.id, 'AI', { confidence, origin });
     return tags;
   }
 

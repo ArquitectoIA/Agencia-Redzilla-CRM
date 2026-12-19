@@ -180,6 +180,9 @@ describe('Redzy · registro y deshacer (HTTP)', () => {
         },
       });
       expect(audit).not.toBeNull();
+      // G2: en la auditoría de la cuenta consta como hecho por Redzy, aprobado por quien dijo «Sí».
+      expect(audit).toMatchObject({ actorKind: 'REDZY', actorId: gerente.userId });
+      expect(audit?.diff).toMatchObject({ title: fila.title });
     });
 
     it('un asesor ni ve lo de otra persona (404) y otra empresa tampoco', async () => {

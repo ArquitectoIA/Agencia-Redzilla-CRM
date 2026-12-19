@@ -357,9 +357,15 @@ model AuditLog {
   entity    String
   entityId  String?
   diff      Json?
+  /// G2 · Quién actuó: USER (una persona), AI (la IA de la cuenta), REDZY (el asistente, aprobado por `actorId`), AUTOMATION (un flujo o el reloj) o PLATFORM (equipo de Redzy, se ve en G3).
+  actorKind String   @default("USER")
+  /// G2 · El flujo o la difusión que originó la acción automática, con su nombre al momento de hacerla.
+  sourceId   String?
+  sourceName String?
   createdAt DateTime @default(now())
 
   @@index([accountId, createdAt])
+  @@index([accountId, actorId, createdAt])
   @@index([entityId], type: Hash)
 }
 
