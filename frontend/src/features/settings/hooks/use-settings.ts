@@ -117,6 +117,18 @@ export function useCompartirCanal(channelId: string | null) {
   return useQuery({ queryKey: ["canal-compartir", acc, channelId], queryFn: () => settingsService.compartirCanal(channelId as string), enabled: !!acc && !!channelId, staleTime: 60_000 });
 }
 
+/** E4 · Los números entre los que se elige para el botón de la web; solo se piden con la hoja abierta. */
+export function useNumerosBotonWeb(abierto: boolean) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["boton-web-numeros", acc], queryFn: settingsService.numerosBotonWeb, enabled: !!acc && abierto, staleTime: 30_000 });
+}
+
+/** E4 · El código del botón para un número y un mensaje (el servidor lo arma y lo escapa). */
+export function useBotonWeb(channelId: string | null, mensaje: string) {
+  const acc = useSession((s) => s.activeAccountId);
+  return useQuery({ queryKey: ["boton-web", acc, channelId, mensaje], queryFn: () => settingsService.botonWeb(channelId as string, mensaje), enabled: !!acc && !!channelId, staleTime: 60_000, placeholderData: (previo) => previo });
+}
+
 /** B3 · Cómo va la prueba de recepción: se pregunta cada 2 segundos mientras se espera el «hola». */
 export function useEstadoDePrueba(channelId: string, codigo: string | null) {
   const acc = useSession((s) => s.activeAccountId);
