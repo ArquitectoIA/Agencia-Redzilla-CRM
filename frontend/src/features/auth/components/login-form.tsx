@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { authService } from "../api/auth.service";
 import { mensajeDeError } from "../mensaje-de-error";
 import { destinoDeEntrada } from "../google";
+import { destinoConPasos } from "../destino-con-pasos";
 import { useAvisoDeGoogle } from "../use-aviso-de-google";
 import { useAvisoDeFacebook } from "../use-aviso-de-facebook";
 import { BotonGoogle } from "./boton-google";
@@ -99,7 +100,10 @@ export function LoginForm() {
           throw new Error("Tu usuario todavía no tiene ninguna cuenta activa. Pide a quien te invitó que te la active.");
         }
         setSession(res.accessToken, res.user);
+        // U10: quien tiene primeros pasos por hacer entra al Resumen. Se pregunta ya, mientras corren las animaciones.
+        const destinoFinal = destinoConPasos(res.user);
         router.prefetch(destino);
+        router.prefetch("/inicio");
         if (process.env.NODE_ENV === "development") void fetch(destino).catch(() => null);
         const conteo = tieneCuentas ? inboxService.counts().catch(() => null) : Promise.resolve(null);
         // [H-6] El dinosaurio celebra un momento; [K-2] luego la tarjeta se abre como puerta doble y se entra al sistema.
@@ -124,7 +128,7 @@ export function LoginForm() {
             description: typeof pendientes === "number" ? (pendientes > 0 ? `Tienes ${pendientes} ${pendientes === 1 ? "chat" : "chats"} sin responder.` : "Estás al día: no tienes chats sin responder.") : "Qué bueno verte de nuevo.",
           });
         });
-        router.replace(destino);
+        router.replace((await destinoFinal) ?? destino);
       } catch (e) {
         // Si el servidor no responde (error 5xx) se avisa con claridad, en vez del mensaje genérico.
         setError(e instanceof ApiError && e.status >= 500 ? "No pudimos conectar con el servidor. Intenta de nuevo en un momento." : (e as Error).message);

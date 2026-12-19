@@ -7,6 +7,7 @@ import { Loader2 } from "lucide-react";
 import { refreshSession } from "@/lib/api/client";
 import { authService } from "../api/auth.service";
 import { destinoDeEntrada } from "../google";
+import { destinoConPasos } from "../destino-con-pasos";
 import { useSession } from "../store/session.store";
 import { AccesoMarco, ENLACE_ACCESO } from "./acceso-marco";
 
@@ -32,7 +33,7 @@ export function IngresoGoogle() {
         void authService.logout().catch(() => undefined);
         return setFallo("sin-cuenta");
       }
-      router.replace(destino);
+      router.replace((await destinoConPasos(user)) ?? destino);
     })();
   }, [router]);
 

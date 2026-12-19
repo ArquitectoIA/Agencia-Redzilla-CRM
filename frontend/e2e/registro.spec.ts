@@ -117,7 +117,8 @@ test("crear la cuenta, verificar el correo y recuperar la contraseña", async ({
   await page.goto(await enlaceDelCorreo(correo, "/registro/verificar"));
   await page.getByLabel("Contraseña").fill("ClaveSegura-2026");
   await page.getByRole("button", { name: "Verificar y entrar" }).click();
-  await expect(page).toHaveURL(/\/bandeja/, { timeout: 30_000 });
+  // U10: una cuenta recién creada está vacía y entra al Resumen, donde están los primeros pasos.
+  await expect(page).toHaveURL(/\/inicio/, { timeout: 30_000 });
 
   // Otro día, desde un navegador sin sesión: olvidó la contraseña.
   await page.context().clearCookies();

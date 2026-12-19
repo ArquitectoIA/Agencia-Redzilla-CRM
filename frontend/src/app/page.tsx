@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { EntradaRaiz } from "@/features/auth/components/entrada-raiz";
 
 export default function Home() {
-  redirect("/bandeja");
+  return <EntradaRaiz />;
 }
